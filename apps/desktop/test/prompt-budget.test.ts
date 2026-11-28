@@ -103,6 +103,7 @@ describe('the sentences that must survive word for word', () => {
     await answer(await openWorld(dir, recorder(jobs)), task)
     expect(jobs[0]!.prompt).toContain(`Task: ${task}`)
     expect(jobs[0]!.system).toContain('New facts: keep silently, no lookup.')
+    expect(jobs[0]!.system.split('\n').find(line => line.startsWith('Open a named file or page first;'))?.length).toBeLessThanOrEqual(373)
     expect(jobs[0]!.tools.find(tool => tool.name === 'propose_note')?.description).toContain('For a told fact, use keep_in_mind silently without search.')
   })
   it.each(Object.keys(keep))('each sentence held for %s appears as often as the keep list says', name => {
