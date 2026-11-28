@@ -220,7 +220,7 @@ describe('cases run as a teammate or a helper', () => {
     const leaf = (id: string, as: 'teammate' | 'helper'): EvalCase => ({ id, as, ask: () => `${id} 찻잎 따는 달 찾아줘`, grade: run => { graded[id] = run.answers[0]!; return { month: /월에/.test(run.answers[0]!) } } })
     const out = await temp()
     const rows = await runCases([leaf('mate', 'teammate'), leaf('look', 'helper')], engine, { out, workers: 2, deadlineMs: 10_000 })
-    expect(rows.map(row => [row.id, row.pass, row.end])).toEqual([['mate', true, 'done'], ['look', true, 'done']])
+    expect(rows.map(row => [row.id, row.pass, row.end, row.firstMs === row.finalMs])).toEqual([['mate', true, 'done', true], ['look', true, 'done', true]])
     const mate = jobs.find(job => job.prompt.includes('Task: mate'))!, look = jobs.find(job => job.prompt.includes('Task: look'))!
     expect(mate.modelHint).toBe('smart')
     expect(`${mate.system}\n${mate.prompt}`).toContain('You are "Doyun", a member of a hidden team')
@@ -229,6 +229,7 @@ describe('cases run as a teammate or a helper', () => {
     expect(graded).toEqual({ mate: '찻잎은 4월에 따요. http://tea.example/', look: '찻잎은 3월에 따요. http://tea.example/' })
     const trace = JSON.parse(await readFile(join(out, 'mate.json'), 'utf8'))
     expect(trace.final.text).toBe(graded['mate'])
+    expect(trace.first).toEqual({ text: '찻잎은 4월에 따요. http://tea.example/', ms: trace.final.ms })
   })
 
   it('never writes to the world history, and two worlds do not see each other', async () => {

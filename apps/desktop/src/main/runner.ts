@@ -117,6 +117,7 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
         persona: memberPersona({ id: 'member-1', parentId: null, depth: 1, role: MEMBER_NAME, brief: message, lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: new Date().toISOString() }),
       })).answer
     trace.final = { text, ms: ms() }
+    if (text.trim()) trace.first = { text: text.trim().split('\n')[0]!, ms: trace.final.ms }
   } catch (cause) {
     trace.final = { text: '', ms: ms() }
     trace.error = cause instanceof Error ? cause.message : String(cause)
