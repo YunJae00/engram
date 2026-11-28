@@ -12,6 +12,15 @@ it('reads a page as text and links without a browser', () => {
   expect(page.links).toEqual([{ text: '부산 날씨', url: 'https://weather.example/w/busan' }])
 })
 
+it('exposes GET selector detail addresses when only a plain read is available', () => {
+  const page = plainPage('<form method="get" action="/inventory?month=11"><label>품목<select name="item"><option value="A&amp;B">종이</option><option value="C">잉크</option></select></label><button type="submit">보기</button></form>', 'https://stock.example/')
+  expect(page.links).toEqual([
+    { text: '종이', url: 'https://stock.example/inventory?month=11&item=A%26B' },
+    { text: '잉크', url: 'https://stock.example/inventory?month=11&item=C' },
+  ])
+  expect(plainPage('<form method="post" action="/remove"><select name="item"><option value="A">종이</option></select></form>', 'https://stock.example/').links).toEqual([])
+})
+
 it('fetches without cookies and keeps a refusal status', async () => {
   const fetcher = vi.fn(async () => new Response(`<title>없음</title><p>${long}</p>`, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } }))
   const page = await fetchPlainPage('https://weather.example/x', undefined, fetcher)

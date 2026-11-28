@@ -15,6 +15,10 @@ const decode = (text: string): string => text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+
   return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
 })
 const words = (html: string): string => decode(html.replace(/<[^>]+>/g, ' ')).replace(/[ \t\r\f\v]+/g, ' ').trim()
+const attribute = (html: string, name: string): string | undefined => {
+  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(html)
+  return match ? decode(match[1] ?? match[2] ?? match[3] ?? '') : undefined
+}
 
 export function plainPage(html: string, url: string): WebPage {
   const title = words(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '')
@@ -28,6 +32,26 @@ export function plainPage(html: string, url: string): WebPage {
       const to = new URL(decode(match[1] ?? match[2] ?? match[3] ?? ''), url), key = `${to.href}\n${text}`
       if (/^https?:$/.test(to.protocol) && !seen.has(key)) { seen.add(key); links.push({ text: text.slice(0, 160), url: to.href }) }
     } catch {}
+  }
+  for (const form of body.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi)) {
+    if (links.length >= LINKS_MAX || !/^(get)?$/i.test(attribute(form[1] ?? '', 'method') ?? '')) continue
+    const selects = [...(form[2] ?? '').matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select\s*>/gi)]
+    if (selects.length !== 1 || /<input\b[^>]*\bname\s*=/i.test(form[2] ?? '')) continue
+    const name = attribute(selects[0]![1] ?? '', 'name')
+    if (!name) continue
+    for (const option of (selects[0]![2] ?? '').matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option\s*>/gi)) {
+      if (links.length >= LINKS_MAX) break
+      const label = words(option[2] ?? '')
+      const value = attribute(option[1] ?? '', 'value') ?? label
+      if (!label || !value) continue
+      try {
+        const to = new URL(attribute(form[1] ?? '', 'action') || url, url)
+        if (!/^https?:$/.test(to.protocol)) continue
+        to.searchParams.set(name, value)
+        const key = `${to.href}\n${label}`
+        if (!seen.has(key)) { seen.add(key); links.push({ text: label.slice(0, 160), url: to.href }) }
+      } catch {}
+    }
   }
   const text = decode(body.replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/section|\/article|\/table)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' '))
     .replace(/[ \t\r\f\v]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim()
