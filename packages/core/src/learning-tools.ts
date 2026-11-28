@@ -23,7 +23,7 @@ export function keepInMindTool(deps: { keep(lines: string[], scope: 'everyone' |
       if (!facts.length) throw new Error('Give one to three facts, each a complete sentence.')
       if (facts.some(one => !passesPrivacyLint(one))) throw new Error('That holds an address with a key, a password or a token; keep it without them.')
       await deps.keep(facts, args['scope'] === 'this bot' ? 'this bot' : 'everyone', ...(replaces.length ? [replaces] : []))
-      return `Kept ${facts.length} for later conversations.`
+      return JSON.stringify({ count: facts.length })
     },
   }
 }

@@ -4,7 +4,7 @@ import { keepHowToTool, keepInMindTool, searchChatsTool } from '../src/learning-
 it('keeps up to three clean facts and refuses ones carrying a key', async () => {
   const keep = vi.fn(async () => undefined)
   const tool = keepInMindTool({ keep })
-  expect(await tool.run({ facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe('Kept 3 for later conversations.')
+  expect(await tool.run({ facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe('{"count":3}')
   expect(keep).toHaveBeenCalledWith(['Time Report is reached from PageOne - https://pageone.example/portal', 'b', 'c'], 'everyone')
   await tool.run({ facts: ['The board is https://x.example/board?id=7&session=zzz&token=abcdefghijklmnopqrstuvwxyz0123456789'] }, { task: '' })
   expect(keep).toHaveBeenLastCalledWith(['The board is https://x.example/board?id=7'], 'everyone')

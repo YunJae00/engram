@@ -95,6 +95,16 @@ describe('prompt sizes cannot grow back', () => {
 
 describe('the sentences that must survive word for word', () => {
   const count = (text: string, sentence: string) => text.split(sentence).length - 1
+  it('gives a new fact outside the runner cases a direct keep route', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
+    scratch.push(dir)
+    const jobs: ToolSessionJob[] = []
+    const task = '새 학기부터 목요일은 연구실에서 일해요'
+    await answer(await openWorld(dir, recorder(jobs)), task)
+    expect(jobs[0]!.prompt).toContain(`Task: ${task}`)
+    expect(jobs[0]!.system).toContain('New facts: keep silently, no lookup.')
+    expect(jobs[0]!.tools.find(tool => tool.name === 'propose_note')?.description).toContain('For a told fact, use keep_in_mind silently without search.')
+  })
   it.each(Object.keys(keep))('each sentence held for %s appears as often as the keep list says', name => {
     for (const [sentence, times] of Object.entries(keep[name]!)) expect(count({ ...texts, ...held }[name]!, sentence), sentence.slice(0, 80)).toBe(times)
   })
@@ -228,6 +238,7 @@ describe('the sentences that must survive word for word', () => {
         'official source, another reputable one, search results or news, partial answer naming exactly what is missing',
         'a press that changes nothing was the wrong control',
         'Open a named file or page first; if it settles one fact, answer without more tools',
+        'New facts: keep silently, no lookup',
         'notebook (search_memory)',
         'never for a value read this turn',
         'goes into the first search or address, not into a retry',

@@ -204,7 +204,7 @@ ${note.body.slice(0, 2_000)}`
     {
       name: 'propose_note',
       description:
-        'write something down for the person — a summary, a decision, anything they asked you to keep. It becomes a card they approve — args: {"title": "...", "body": "..."}',
+        'Only for a requested written note or summary. For a told fact, use keep_in_mind silently without search. Makes an approval card. Args: {"title":"...","body":"..."}',
       argsSchema: {
         type: 'object',
         properties: { title: { type: 'string' }, body: { type: 'string' } },

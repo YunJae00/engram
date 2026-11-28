@@ -29,7 +29,7 @@ export const RUNTIME_TOOLS_OFF = [
 const TOOL_SERVER = 'engram_comet'
 const TOOL_REACH = `Work only through the ${TOOL_SERVER} tools. The read-only sandbox applies to this runtime's own commands, not to those tools: they can read the approved files, save outputs and act in the browser and applications as their descriptions say.`
 const TOKEN_ENV = 'ENGRAM_COMET_TOOL_TOKEN'
-export const CODEX_TIER: EngineTierMap = { fast: { model: 'gpt-6-luna', effort: 'low' }, work: { effort: 'medium' }, smart: { model: 'gpt-6-astra', effort: 'high' } }
+export const CODEX_TIER: EngineTierMap = { fast: { effort: 'low' }, work: { effort: 'medium' }, smart: { model: 'gpt-6-astra', effort: 'high' } }
 const NATIVE_KEEP = new Set(['shell_tool', 'unified_exec', 'shell_snapshot', 'shell_snapshot_v2'])
 export const NATIVE_TOOLS_OFF = RUNTIME_TOOLS_OFF.filter(entry => entry !== 'include_apply_patch_tool=false' && !NATIVE_KEEP.has(entry.slice('features.'.length, -'=false'.length)))
   .concat('web_search="disabled"', 'notify=[]')
@@ -110,7 +110,7 @@ export class CodexEngine implements CloudEngine {
 
   private async selected(job: { modelHint?: 'fast' | 'smart'; model?: string; effort?: ToolSessionJob['effort'] }) {
     const settingsModel = job.model === undefined ? (await loadSettings()).codexModel : ''
-    return pickEngineTier(CODEX_TIER, job.modelHint, settingsModel, { ...job, model: job.model ?? brainConnection('codex', this.accountProfile)?.model })
+    return pickEngineTier(CODEX_TIER, job.modelHint, settingsModel, { ...job, model: job.model ?? brainConnection('codex', this.accountProfile)?.model ?? (job.modelHint === 'fast' ? settingsModel : undefined) })
   }
 
   async warmQuick(workdir: string): Promise<void> { await this.voiceFor(workdir) }
@@ -124,7 +124,7 @@ export class CodexEngine implements CloudEngine {
     if (!binary) return undefined
     const env = withHelpersOnPath(binary, this.env)
     const catalog = await mcpCatalog(binary, workdir, env, new AbortController().signal)
-    const { model, effort } = pickEngineTier(CODEX_TIER, 'fast', '', { model: brainConnection('codex', this.accountProfile)?.model })
+    const { model, effort } = pickEngineTier(CODEX_TIER, 'fast', '', { model: brainConnection('codex', this.accountProfile)?.model ?? (await loadSettings()).codexModel })
     const spec = { rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)], cwd: workdir, effort, ...(model ? { model } : {}) }
     if (!codexVoice || codexVoice.closed || codexVoice.spent || codexVoice.key !== JSON.stringify([spec.cwd, spec.model ?? '', spec.effort, spec.config])) { codexVoice?.close(); codexVoice = new CodexVoice(spec) }
     return codexVoice

@@ -61,7 +61,8 @@ beforeEach(() => {
 
 describe('text runtime desktop isolation boundary', () => {
   it('selects the Codex model and effort for every prompt tier and honors explicit choices', () => {
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.quick, 'chosen-model')).toEqual({ model: 'gpt-6-luna', effort: 'low' })
+    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.quick, 'chosen-model')).toEqual({ effort: 'low' })
+    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.quick, '')).toEqual({ effort: 'low' })
     expect(pickEngineTier(CODEX_TIER, MODEL_TIER.work, 'chosen-model')).toEqual({ model: 'chosen-model', effort: 'medium' })
     expect(pickEngineTier(CODEX_TIER, MODEL_TIER.work, '')).toEqual({ effort: 'medium' })
     expect(pickEngineTier(CODEX_TIER, MODEL_TIER.deep, 'chosen-model')).toEqual({ model: 'gpt-6-astra', effort: 'high' })
@@ -71,7 +72,7 @@ describe('text runtime desktop isolation boundary', () => {
   it('uses the hint for unrelated questions through the real text call path', async () => {
     const engine = new CodexEngine()
     await collect(engine.run({ prompt: '달 관측 기록 요약해줘', workdir: WORKDIR, modelHint: 'fast' }))
-    expect(fixture.threadOptions).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gpt-6-luna', modelReasoningEffort: 'low' }))
+    expect(fixture.threadOptions).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'chosen-model', modelReasoningEffort: 'low' }))
     await collect(engine.run({ prompt: '바다 생물의 차이 설명해줘', workdir: WORKDIR, modelHint: 'smart' }))
     expect(fixture.threadOptions).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gpt-6-astra', modelReasoningEffort: 'high' }))
   })
@@ -116,7 +117,7 @@ describe('text runtime desktop isolation boundary', () => {
   it('passes the selected tier through tool and native calls', async () => {
     const engine = new CodexEngine()
     await engine.runTools({ workdir: WORKDIR, system: '', prompt: '산호 종류 정리', tools: [], maxCalls: 1, modelHint: 'fast' })
-    expect(fixture.threadOptions).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gpt-6-luna', modelReasoningEffort: 'low' }))
+    expect(fixture.threadOptions).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'chosen-model', modelReasoningEffort: 'low' }))
     fixture.native.mockResolvedValue({ answer: 'ok' })
     await engine.runTools({ workdir: WORKDIR, system: '', prompt: '성단 관측 기록', tools: [], maxCalls: 1, modelHint: 'smart', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
     expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'high' }), expect.objectContaining({ model: 'gpt-6-astra' }))
