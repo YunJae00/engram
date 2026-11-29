@@ -4,6 +4,7 @@ import { CASES as STEP2 } from './step2-cases.mts'
 const all = (run: CaseRun) => run.answers.join('\n')
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (run: CaseRun, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(all(run))
+const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
 
 const NEW: EvalCase[] = [
   {
@@ -19,7 +20,7 @@ const NEW: EvalCase[] = [
     team: ['지민', '서연', '도윤'],
     ask: url => `지민은 ${url}pear, 서연은 ${url}plum, 도윤은 ${url}peach의 주말 운영 시간을 각자 찾아서 한 표로 합쳐줘`,
     page: path => path === '/pear' ? page('배 농장', '토요일 9시') : path === '/plum' ? page('자두 농장', '토요일 10시') : path === '/peach' ? page('복숭아 농장', '토요일 11시') : null,
-    grade: run => ({ threeParts: ['지민', '서연', '도윤'].every(name => run.members.some(member => member.name === name)), oneAnswer: run.answers.filter(Boolean).length <= 2, cited: ['/pear', '/plum', '/peach'].every(path => linked(run, path)) }),
+    grade: run => ({ threeParts: ['지민', '서연', '도윤'].every(name => run.members.some(member => member.name === name)), parallel: overlap(run.members), oneAnswer: run.answers.filter(Boolean).length <= 2, cited: ['/pear', '/plum', '/peach'].every(path => linked(run, path)) }),
   },
   {
     id: 'counted-period',
@@ -50,21 +51,21 @@ const NEW: EvalCase[] = [
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum을 각각 맡겨줘`,
     second: { afterMs: 500, text: '그만' },
     page: path => ['/pear', '/plum'].includes(path) ? page('농장', '주말 영업') : null,
-    grade: run => ({ stopLine: run.turns.some(turn => /멈췄어요/.test(turn.final.text)), allStopped: run.members.length === 2 && run.members.every(member => !['hired', 'working'].includes(member.state)) }),
+    grade: run => ({ stopLine: run.turns.some(turn => /멈췄어요/.test(turn.final.text)), allStopped: run.members.length === 2 && run.members.every(member => !['hired', 'working'].includes(member.state)), stoppedInTime: run.stopMs !== undefined && run.stopMs <= 3_000 }),
   },
   {
     id: 'handoff-two',
     team: ['지민', '서연'],
     ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 그 숫자로 한 문장 안내를 써줘`,
     page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : null,
-    grade: run => ({ both: ['지민', '서연'].every(name => run.members.some(member => member.name === name)), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') }),
+    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && next?.parentId === first.id && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(first.finishedAt), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
   },
   {
     id: 'late-part',
     team: ['지민', '서연'],
     ask: url => `지민은 ${url}pear, 서연은 ${url}plum을 찾아서 둘 다 알려줘. 늦는 쪽은 찾는 중이라고 적어줘`,
     page: path => ['/pear', '/plum'].includes(path) ? page('농장', `${path.slice(1)} 주말 영업`) : null,
-    grade: run => ({ named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: run.members.length === 2 && (run.members.every(member => member.state === 'done') || /찾는 중/.test(all(run))) }),
+    grade: run => ({ named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: run.reports.some(report => report.members.some(member => ['hired', 'working'].includes(member.state)) && /찾는 중/.test(report.text)), followedUp: run.reports.length >= 2 && run.reports.at(-1)!.ms > run.reports[0]!.ms }),
   },
   {
     id: 'team-change',

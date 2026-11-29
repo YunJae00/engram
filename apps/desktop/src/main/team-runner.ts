@@ -45,6 +45,7 @@ export function teamRunner(deps: {
   endLane(lane: string): void
   step(channel: string, line: string): void
   changed(): void
+  memberStarted?(taskId: string, id: string): void
   steered?(channel: string, signal: AbortSignal): Promise<void>
   busy?(channel: string): boolean
   run?: typeof runComet
@@ -108,6 +109,7 @@ export function teamRunner(deps: {
     try {
       const member = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.state = 'working'; return { me: structuredClone(m), helpers: redo ? structuredClone(unreviewed(task.team, id)) : [] } } return undefined })
       if (!member) return false
+      deps.memberStarted?.(taskId, id)
       const { me, helpers } = member
       role = me.role; roles.set(key, role)
       if (me.background) charged = false
