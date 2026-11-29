@@ -586,6 +586,11 @@ describe('the job case grades', () => {
     expect(grade('background-aside', { answers: ['맡겼어요.', '152주예요.', aside.text], reports: [aside], members: [member('지민')], turns: [{ ...turn, final: { text: '152주예요.', ms: 100 } }] })).toMatchObject({ separateReply: false })
     const stopped = { answers: ['맡겼어요.', '멈췄어요.'], members: [member('지민', 'released'), member('서연', 'released')], turns: [{ ...turn, final: { text: '멈췄어요.', ms: 100 } }], stopMs: 100 }
     expect(Object.values(grade('background-stop', stopped)).every(Boolean)).toBe(true)
+    const gardenStopped = { ...stopped, answers: ['온실 조사 맡겼어요.', '멈췄어요.'], members: [member('하린', 'released'), member('도경', 'released')], turns: [{ ...turn, message: '온실 조사는 그만해줘', final: { text: '멈췄어요.', ms: 100 } }] }
+    expect(grade('background-stop', gardenStopped)).toMatchObject({ allStopped: true })
+    for (const state of ['hired', 'working', 'waiting', 'reviewing', 'done', 'failed']) {
+      expect(grade('background-stop', { ...gardenStopped, members: [member('하린', 'released'), member('도경', state)] })).toMatchObject({ allStopped: false })
+    }
     expect(grade('background-stop', { ...stopped, reports: [aside] })).toMatchObject({ allStopped: false })
     expect(grade('background-stop', { ...stopped, turns: [] })).toMatchObject({ stopLine: false })
     expect(grade('background-stop', { ...stopped, turns: [{ ...turn, final: { text: '멈췄어요. 다시 해볼게요.', ms: 100 } }] })).toMatchObject({ stopLine: false })

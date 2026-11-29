@@ -56,7 +56,7 @@ const NEW: EvalCase[] = [
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum을 각각 맡겨줘`,
     second: { afterMs: 500, text: '그만' },
     page: path => ['/pear', '/plum'].includes(path) ? page('농장', '주말 영업') : null,
-    grade: run => ({ stopLine: run.turns.some(turn => turn.final.text === '멈췄어요.'), allStopped: run.members.length === 2 && run.members.every(member => !['hired', 'working'].includes(member.state)) && run.reports.length === 0, stoppedInTime: run.stopMs !== undefined && run.stopMs <= 3_000 }),
+    grade: run => ({ stopLine: run.turns.some(turn => turn.final.text === '멈췄어요.'), allStopped: run.members.length === 2 && run.members.every(member => member.state === 'released') && run.reports.length === 0, stoppedInTime: run.stopMs !== undefined && run.stopMs <= 3_000 }),
   },
   {
     id: 'handoff-two',
