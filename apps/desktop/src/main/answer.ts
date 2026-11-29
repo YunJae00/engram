@@ -34,6 +34,7 @@ export interface AnswerTrace {
 
 export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' | 'onToken' | 'onReset' | 'onStep' | 'context' | 'skills'> {
   signal?: AbortSignal
+  internal?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
   imagePaths?: string[]
@@ -95,17 +96,17 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
 }
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
-  const { signal, ack, ...rest } = options
-  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}) })
+  const { signal, ack, internal, ...rest } = options
+  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}), ...(internal ? { internal } : {}) })
   try { return await answering.run(rest) } finally { answering.end() }
 }
 
-export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack'> = {}): Answering {
+export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal'> = {}): Answering {
   const { paths, botId } = world
   const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
   const { signal, ack: asked = {} } = options
   const history = [...world.history]
-  world.history.push({ role: 'user', text: message })
+  if (!options.internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }

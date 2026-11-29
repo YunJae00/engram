@@ -309,7 +309,9 @@ describe('jobs reached through the answer path', () => {
     })
     const [row] = await runCases([{ id: 'greenhouse-order', team: ['지민'], ask: () => '온실 개장 시간 지민에게 맡겨줘', second: { afterMs: 500, text: '한 시간은 몇 분이야?' }, grade: run => ({ earlyReport: (run.reports[0]?.ms ?? Infinity) < 500, ordered: run.turns[0]?.final.text === '온실은 열 시에 열어요.' && run.turns[1]?.final.text === '60분이에요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ earlyReport: true, ordered: true })
-    expect(followupHistory).toContain('온실은 열 시에 열어요.')
+    expect(followupHistory).toContain('You: 온실은 열 시에 열어요.')
+    expect(followupHistory).not.toContain('The agents on the person')
+    expect(followupHistory.match(/^User:/gm)).toHaveLength(1)
   })
 
   it('aborts every active teammate part when the runner deadline ends', async () => {
@@ -530,11 +532,15 @@ describe('the job case grades', () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['split-three'])
     const names = ['지민', '서연', '도윤']
     const members = names.map((name, index) => ({ id: String(index), parentId: null, name, state: 'done', hiredAt: new Date(0).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }))
-    const findings = ['| 담당 | 발견 |', '|---|---|', ...names.map((name, index) => `| ${name} | [온실 ${index + 1}](http://127.0.0.1:1234/${['pear', 'plum', 'peach'][index]}) |`)].join('\n')
+    const links = names.map((name, index) => `| ${name} | [온실 ${index + 1}](http://127.0.0.1:1234/${['pear', 'plum', 'peach'][index]}) |`)
+    const findings = ['| 담당 | 주말 개장 | 출처 |', '|---|---|---|', ...links.map((line, index) => line.replace(' | [', ` | ${[9, 10, 11][index]}시 | [`))].join('\n')
     const report = { text: findings, members: names.map(name => ({ name, state: 'done' })), ms: 300 }
     const run = { answers: ['셋에게 맡겼어요.', findings], members, reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     expect(one!.grade(run)).toMatchObject({ threeParts: true, parallel: true, oneAnswer: true, merged: true })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: ['| 담당 | 출처 |', '|---|---|', ...links].join('\n') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, answers: [findings], reports: [{ ...report, text: '' }] })).toMatchObject({ merged: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('10시', '') }] })).toMatchObject({ merged: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: findings.split('\n').slice(0, -1).join('\n') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('도윤', '') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('](http://127.0.0.1:1234/peach)', ' 발견') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('| 도윤 |', '| 지민 |') }] })).toMatchObject({ merged: false })

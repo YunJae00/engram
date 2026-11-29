@@ -237,7 +237,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         const current = (await listTasks(world.paths)).find(found => found.id === id)
         if (current) {
           const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
-          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal })).trace
+          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
           turns.push(result)
           deliveries.push({ text: result.final.text, members: states, ms: Math.round(performance.now() - startedAt) })
         }
