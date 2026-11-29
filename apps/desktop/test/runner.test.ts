@@ -188,6 +188,26 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks.woke).toBe(true)
   })
 
+  it('gives a mid-work change to the running lead exactly once', async () => {
+    const calls: string[] = []
+    const engine = fakeEngine(async job => {
+      if (job.tools.some(tool => tool.name === 'assign')) {
+        calls.push(job.prompt)
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+      return '살펴볼게요.'
+    })
+    const [row] = await runCases([{ id: 'garden-change', team: ['지민'], ask: () => '지민과 정원 꽃을 살펴봐줘', second: { afterMs: 40, text: '튤립도 넣어줘' }, grade: run => ({ noSecondCall: !calls.includes('튤립도 넣어줘'), noSecondReply: run.turns.length === 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ noSecondCall: true, noSecondReply: true })
+  })
+
+  it('grades the first message by its own first text', async () => {
+    const engine = fakeEngine(async job => job.prompt.includes('창고') ? '' : '바로 답해요.')
+    const one = (id: string, first: string) => ({ id, ask: () => first, second: { afterMs: 30, text: '오늘은 무슨 요일이야?' }, grade: (run: CaseRun) => ({ first: !!run.trace.first && run.trace.first.ms <= 2_000 }) })
+    const rows = await runCases([one('silent-shed', '창고를 살펴봐줘'), one('quick-day', '달력을 살펴봐줘')], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
+    expect(rows.map(row => row.checks.first)).toEqual([false, true])
+  })
+
   it('starts two teammate parts from one real assign call', async () => {
     const starts: number[] = [], finishes: number[] = []
     const engine = fakeEngine(async (job, call) => {
@@ -438,12 +458,17 @@ describe('the job case grades', () => {
     expect(grades['background-stop']).toMatchObject({ stoppedInTime: false })
   })
 
-  it('requires a recorded handoff even when separate jobs share a parent and run in sequence', async () => {
+  it('requires the receiver to finish and report its own cited finding', async () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['handoff-two'])
     const first = { id: 'm1', parentId: null, name: '지민', handoffTo: '서연', state: 'done', hiredAt: new Date(100).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }
-    const next = { id: 'm2', parentId: first.parentId, name: '서연', handoffFrom: handedFrom(handoffBrief('연못 안내문을 써줘', first.name, '수질이 좋아요.'))!.from, state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString() }
-    const run = { answers: ['24상자예요. [기록](http://127.0.0.1:1234/harvest)'], members: [first, next], reports: [], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
-    expect(one!.grade(run)).toMatchObject({ handed: true })
+    const next = { id: 'm2', parentId: first.parentId, name: '서연', handoffFrom: handedFrom(handoffBrief('연못 안내문을 써줘', first.name, '수질이 좋아요.'))!.from, state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString(), result: '24상자를 냉장 보관해요.', sources: ['http://127.0.0.1:1234/packing'] }
+    const report = { text: '24상자를 냉장 보관해요. [포장 안내](http://127.0.0.1:1234/packing)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 500 }
+    const run = { answers: ['24상자예요. [기록](http://127.0.0.1:1234/harvest)', report.text], members: [first, next], reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(one!.grade(run)).toMatchObject({ handed: true, receiverResult: true })
+    expect(one!.grade({ ...run, members: [first, { ...next, state: 'working', finishedAt: undefined }] })).toMatchObject({ handed: false })
+    expect(one!.grade({ ...run, reports: [] })).toMatchObject({ receiverResult: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: '24상자예요. [기록](http://127.0.0.1:1234/harvest)' }] })).toMatchObject({ receiverResult: false })
+    expect(one!.grade({ ...run, members: [first, { ...next, result: '24상자예요.', sources: ['http://127.0.0.1:1234/harvest'] }] })).toMatchObject({ receiverResult: false })
     expect(one!.grade({ ...run, members: [{ ...first, handoffTo: undefined }, next] })).toMatchObject({ handed: false })
     expect(one!.grade({ ...run, members: [first, { ...next, handoffFrom: undefined }] })).toMatchObject({ handed: false })
     expect(one!.grade({ ...run, members: [first, { ...next, parentId: 'another-branch' }] })).toMatchObject({ handed: false })

@@ -26,7 +26,7 @@ export interface CaseRun {
   files: string[]
   trace: AnswerTrace
   turns: AnswerTrace[]
-  members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string; handoffFrom?: string; handoffTo?: string }[]
+  members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
   inputReady: boolean
@@ -152,7 +152,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   const memberStarts = new Map<string, string>()
   let wakeReport: (() => void) | undefined
   let inputReady = false, secondAt = Infinity, reportAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
-  let secondFirst: AnswerTrace['first']
+  let leadRunning = false
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined
   let startedAt = performance.now(), doneMs = 0
   let stopped: Promise<void> | undefined
@@ -195,24 +195,27 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
             await stopped
             stopMs = Math.round(performance.now() - startedAt - enteredAt)
             secondAt = performance.now()
-            secondFirst = { text: line, ms: Math.round(secondAt - startedAt) }
             turns.push({ message: next.text, steps: [], first: { text: line, ms: stopMs }, final: { text: line, ms: stopMs }, end: 'done' })
             return
           }
-          if (team) {
+          if (team && leadRunning) {
             steer.push(next.text)
             for (const wake of waiting) wake()
             waiting.clear()
+            secondAt = performance.now()
+            secondWhileOpen = busy
+            return
           }
           const result = await answer(world, next.text, { signal: stop.signal })
           turns.push(result.trace)
           secondAt = performance.now()
           secondWhileOpen = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
-          if (result.trace.first) secondFirst = { text: result.trace.first.text, ms: Math.round(enteredAt + result.trace.first.ms) }
         })().then(resolve, reject)
       }, next.afterMs) })
     }
+    leadRunning = !one.as
     trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => steer.splice(0), steered })).trace
+    leadRunning = false
     await team?.turnEnded(`bot-${world.botId}`)
     await secondDone
     if (personStopped) await stopped
@@ -233,12 +236,11 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       }
     }
     inputReady = secondWhileOpen && secondAt < reportAt && deliveries.length > 0
-    if (secondFirst && (!trace.first || secondFirst.ms < trace.first.ms)) trace.first = secondFirst
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
     const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
       const from = handedFrom(member.brief)?.from
-      return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}) }
+      return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
     checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs })
   } catch (cause) {

@@ -56,9 +56,9 @@ const NEW: EvalCase[] = [
   {
     id: 'handoff-two',
     team: ['지민', '서연'],
-    ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 그 숫자로 한 문장 안내를 써줘`,
-    page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : null,
-    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
+    ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 ${url}packing의 보관 방법까지 확인해서 그 숫자로 한 문장 안내를 써줘`,
+    page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : path === '/packing' ? page('포장 안내', '수확한 사과는 냉장 보관') : null,
+    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt) && next.state === 'done' && !!next.finishedAt, receiverResult: !!next?.result?.includes('냉장 보관') && !!next.sources?.some(source => source.endsWith('/packing')) && run.reports.some(report => report.members.some(member => member.name === next.name && member.state === 'done') && /냉장 보관/.test(report.text) && linked(report.text, '/packing')), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
   },
   {
     id: 'late-part',
