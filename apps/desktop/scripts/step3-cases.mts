@@ -58,7 +58,7 @@ const NEW: EvalCase[] = [
     team: ['지민', '서연'],
     ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 그 숫자로 한 문장 안내를 써줘`,
     page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : null,
-    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
+    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
   },
   {
     id: 'late-part',
@@ -69,7 +69,8 @@ const NEW: EvalCase[] = [
       const finding: Record<string, { fact: string; path: string }> = { 지민: { fact: '토요일 9시', path: '/pear' }, 서연: { fact: '일요일 11시', path: '/plum' } }
       const pending = run.reports.find(report => report.members.some(member => ['hired', 'working'].includes(member.state)) && /찾는 중/.test(report.text))
       const waiting = pending?.members.filter(member => ['hired', 'working'].includes(member.state)) ?? []
-      return { named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: !!pending, followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && !!finding[member.name] && report.text.includes(finding[member.name]!.fact) && linked(report.text, finding[member.name]!.path))) }
+      const completed = pending?.members.filter(member => member.state === 'done') ?? []
+      return { named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: !!pending, completedVisible: completed.length > 0 && completed.every(member => !!finding[member.name] && pending!.text.includes(finding[member.name]!.fact) && linked(pending!.text, finding[member.name]!.path)), followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && !!finding[member.name] && report.text.includes(finding[member.name]!.fact) && linked(report.text, finding[member.name]!.path))) }
     },
   },
   {

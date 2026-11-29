@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backgroundOpen, continuationPrompt, createBot, createTask, engineCwd, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runComet, updateTask, type Engine, type VaultPaths } from 'core'
+import { backgroundOpen, continuationPrompt, createBot, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runComet, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -26,7 +26,7 @@ export interface CaseRun {
   files: string[]
   trace: AnswerTrace
   turns: AnswerTrace[]
-  members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string }[]
+  members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string; handoffFrom?: string; handoffTo?: string }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
   inputReady: boolean
@@ -236,7 +236,10 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     if (secondFirst && (!trace.first || secondFirst.ms < trace.first.ms)) trace.first = secondFirst
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
-    const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => ({ id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}) })) ?? []
+    const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
+      const from = handedFrom(member.brief)?.from
+      return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}) }
+    }) ?? []
     checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)

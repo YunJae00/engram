@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HELPER_PERSONA, LOOKUP_TOOLS, type Engine, type ToolSessionJob } from 'core'
+import { handedFrom, handoffBrief, HELPER_PERSONA, LOOKUP_TOOLS, type Engine, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { teamRunner } from '../src/main/team-runner.js'
@@ -438,24 +438,28 @@ describe('the job case grades', () => {
     expect(grades['background-stop']).toMatchObject({ stoppedInTime: false })
   })
 
-  it('accepts a sequential handoff with shared parent lineage and rejects a different branch', async () => {
+  it('requires a recorded handoff even when separate jobs share a parent and run in sequence', async () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['handoff-two'])
-    const first = { id: 'm1', parentId: null, name: '지민', state: 'done', hiredAt: new Date(100).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }
-    const next = { id: 'm2', parentId: first.parentId, name: '서연', state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString() }
+    const first = { id: 'm1', parentId: null, name: '지민', handoffTo: '서연', state: 'done', hiredAt: new Date(100).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }
+    const next = { id: 'm2', parentId: first.parentId, name: '서연', handoffFrom: handedFrom(handoffBrief('연못 안내문을 써줘', first.name, '수질이 좋아요.'))!.from, state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString() }
     const run = { answers: ['24상자예요. [기록](http://127.0.0.1:1234/harvest)'], members: [first, next], reports: [], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     expect(one!.grade(run)).toMatchObject({ handed: true })
+    expect(one!.grade({ ...run, members: [{ ...first, handoffTo: undefined }, next] })).toMatchObject({ handed: false })
+    expect(one!.grade({ ...run, members: [first, { ...next, handoffFrom: undefined }] })).toMatchObject({ handed: false })
     expect(one!.grade({ ...run, members: [first, { ...next, parentId: 'another-branch' }] })).toMatchObject({ handed: false })
   })
 
-  it('requires the late teammate to finish and its finding to appear in the later report', async () => {
+  it('requires each available finding in the interim answer and the delayed finding later', async () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['late-part'])
-    const pending = { text: '지민은 찾았고 서연은 아직 찾는 중이에요.', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'working' }], ms: 100 }
+    const pending = { text: '지민이 찾은 배 농장은 토요일 9시에 열어요. [배 농장](http://127.0.0.1:1234/pear) 서연은 아직 찾는 중이에요.', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'working' }], ms: 100 }
     const repeated = { text: '서연은 아직 찾는 중이에요.', members: pending.members, ms: 200 }
     const finished = { text: '서연이 찾았어요. 자두 농장은 일요일 11시에 열어요. [자두 농장](http://127.0.0.1:1234/plum)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 200 }
     const run = { answers: [pending.text, finished.text], members: [], reports: [pending, finished], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(one!.grade({ ...run, reports: [{ ...pending, text: '지민은 찾았고 서연은 아직 찾는 중이에요.' }, finished] })).toMatchObject({ completedVisible: false, followedUp: true })
+    expect(one!.grade({ ...run, reports: [{ ...pending, text: '지민이 찾은 배 농장은 토요일 9시에 열어요. 서연은 아직 찾는 중이에요.' }, finished] })).toMatchObject({ completedVisible: false })
     expect(one!.grade({ ...run, reports: [pending, repeated] })).toMatchObject({ followedUp: false })
     expect(one!.grade({ ...run, reports: [pending, { ...finished, text: '서연이 끝냈어요.' }] })).toMatchObject({ followedUp: false })
-    expect(one!.grade(run)).toMatchObject({ followedUp: true })
+    expect(one!.grade(run)).toMatchObject({ completedVisible: true, followedUp: true })
   })
 })
 
