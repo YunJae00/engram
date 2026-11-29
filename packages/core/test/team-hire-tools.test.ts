@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import stack5 from './fixtures/grokbar-stack5-team.json' with { type: 'json' }
 import { createTask, listTasks, parseAsk, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { TEAM_LEAD_RULE } from '../src/prompt.js'
-import { foundNothing, siteName, LINK_CHECK_MS, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MERGED_SHAPE, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, memberPersona, memberTask, settleMember, withoutExtras, teamHireTools, teamNote, teamReviewIssue, teamTree, teamUnverified, TEAM_TOKEN_RESERVE, type MemberRedo, type TeamHost } from '../src/team-hire-tools.js'
+import { foundNothing, siteName, LINK_CHECK_MS, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MERGED_SHAPE, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, memberLifecycle, memberPersona, memberTask, settleMember, withoutExtras, teamHireTools, teamNote, teamReviewIssue, teamTree, teamUnverified, TEAM_TOKEN_RESERVE, type MemberRedo, type TeamHost } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { deadOf, NO_LIVE_SOURCE, withLiveSources } from '../src/team-hire-tools.js'
 import { handBacks } from '../src/company-tools.js'
@@ -35,6 +35,17 @@ function world(goal = '서울·제주·부산 날씨 조사해서 PDF로') {
 }
 
 describe('team hire tools', () => {
+  it('stores a completed ferry part and releases its session through the shared contract', () => {
+    const { state } = world('Compare ferry sailings')
+    state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    const one = memberLifecycle.create(state.task, null, { role: 'Ulleungdo', brief: 'First ferry sailing' }, '2026-11-30T00:00:00.000Z')
+    expect(memberLifecycle.start(one)?.state).toBe('working')
+    memberLifecycle.finish(one, { answer: 'The first ferry leaves at 09:00 https://ferry.example/timetable', sources: ['https://ferry.example/timetable'] }, '2026-11-30T00:01:00.000Z')
+    expect(one).toMatchObject({ state: 'done', sources: ['https://ferry.example/timetable'] })
+    expect(memberLifecycle.release(one, '2026-11-30T00:02:00.000Z')).toBe('team-t1-m1')
+    expect(memberLifecycle.release(one, '2026-11-30T00:02:00.000Z')).toBeUndefined()
+  })
+
   it('tells the lead not to hire for a simple ask; a task without a team needs no team check', () => {
     expect(TEAM_LEAD_RULE).toContain('never hire')
     expect(TEAM_LEAD_RULE).toContain('prefer 1 to 3 members')

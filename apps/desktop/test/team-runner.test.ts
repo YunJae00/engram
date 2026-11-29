@@ -77,6 +77,26 @@ describe('team runner', () => {
     expect(w.pool.running).toBe(0)
   })
 
+  it('starts three ferry timetable parts together and cancels each before any result is stored', async () => {
+    const signals: AbortSignal[] = []
+    const w = await world(4, turn => new Promise((_resolve, reject) => {
+      signals.push(turn.signal)
+      turn.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+    }))
+    const hiring = w.lead('hire_members', { members: [
+      { role: 'Ulleungdo', brief: 'Find the first ferry departure from Ulleungdo' },
+      { role: 'Geojedo', brief: 'Find the first ferry departure from Geojedo' },
+      { role: 'Wando', brief: 'Find the first ferry departure from Wando' },
+    ] })
+    await vi.waitFor(() => expect(signals).toHaveLength(3))
+    expect(w.peak.top).toBe(3)
+    await w.team.stop('bot-b1')
+    await hiring
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+    expect((await w.members()).map(m => [m.state, m.result])).toEqual([['released', undefined], ['released', undefined], ['released', undefined]])
+    expect(w.closed).toHaveLength(3)
+  })
+
   it('does not deadlock with one slot: a waiting parent gives its slot back, three levels deep', async () => {
     const w = await world(1, async turn => {
       if (turn.role === 'seoul') {

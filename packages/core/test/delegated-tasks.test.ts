@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { cometRecord, continuationPrompt, createTask, listTasks, logTask, SOURCE_TITLES_RULE, tasksToResume, updateTask } from '../src/delegated-tasks.js'
+import { cometRecord, continuationPrompt, createMember, createTask, listTasks, logTask, releaseMembers, SOURCE_TITLES_RULE, startMember, tasksToResume, updateTask } from '../src/delegated-tasks.js'
 import type { VaultPaths } from '../src/vault.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -61,4 +61,20 @@ it('counts how often a comet\'s checked work was confirmed, leaving unchecked ta
   await updateTask(paths, theirs.id, task => { task.verified = true })
   expect(cometRecord(await listTasks(paths), 'bot-1')).toEqual({ confirmed: 1, checked: 2 })
   expect(cometRecord(await listTasks(paths), 'bot-3')).toEqual({ confirmed: 0, checked: 0 })
+})
+
+it('creates, starts and cancels three ferry comparisons through one stored lifecycle', async () => {
+  const paths = await tempPaths()
+  const task = await createTask(paths, 'Compare ferry departures for three islands', 'bot-a')
+  const at = '2026-11-30T00:00:00.000Z'
+  await updateTask(paths, task.id, t => {
+    t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    for (const island of ['Ulleungdo', 'Geojedo', 'Wando']) createMember(t, null, { role: island, brief: `${island} ferry departures` }, at)
+    expect(t.team.hires).toBe(3)
+    expect(t.team.members.map(startMember).map(m => m?.state)).toEqual(['working', 'working', 'working'])
+  })
+  const stored = (await listTasks(paths)).find(t => t.id === task.id)!
+  expect(stored.team!.members.map(m => m.sessionKey)).toEqual(['team-' + task.id + '-m1', 'team-' + task.id + '-m2', 'team-' + task.id + '-m3'])
+  await updateTask(paths, task.id, t => { expect(releaseMembers(t.team!, at)).toHaveLength(3) })
+  expect((await listTasks(paths)).find(t => t.id === task.id)!.team!.members.map(m => m.state)).toEqual(['released', 'released', 'released'])
 })

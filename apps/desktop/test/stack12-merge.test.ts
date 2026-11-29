@@ -44,7 +44,7 @@ describe('stack-12 merge: time and the anonymous helpers', () => {
     const runner = src('../src/main/team-runner.ts')
     expect(runner).toMatch(/if \(me\.botId\) reserve = setTimeout\(answerNow/)
     expect(runner).not.toMatch(/const structured/)
-    expect(runner).toContain('settleMember(m, { ...outcome, ')
+    expect(runner).toContain('memberLifecycle.finish(m, { ...outcome, ')
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/\bsolo\b|teamAsk/)
     expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
   })

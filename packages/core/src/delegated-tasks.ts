@@ -41,6 +41,31 @@ export const TEAM_MAX_HIRES = 8
 export const TEAM_MAX_DEPTH = 3
 export const MEMBER_RESULT_CHARS = 2000
 export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working'))
+export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string): TeamMember {
+  if (!task.team) throw new Error('No team on this task.')
+  const id = `m${task.team.members.length + 1}`
+  const member: TeamMember = { ...part, id, parentId, depth: (task.team.members.find(m => m.id === parentId)?.depth ?? 0) + 1, state: 'hired', sessionKey: `team-${task.id}-${id}`, hiredAt: at }
+  task.team.members.push(member)
+  task.team.hires++
+  return member
+}
+
+export function startMember(member: TeamMember): TeamMember | undefined {
+  if (member.state !== 'hired') return undefined
+  member.state = 'working'
+  return structuredClone(member)
+}
+
+export function releaseMember(member: TeamMember, at: string): string | undefined {
+  if (member.state === 'released') return undefined
+  member.state = 'released'
+  member.finishedAt ??= at
+  return member.sessionKey
+}
+
+export function releaseMembers(team: TaskTeam, at: string): string[] {
+  return team.members.flatMap(m => { const key = releaseMember(m, at); return key ? [key] : [] })
+}
 const MEMBER_STATES = ['hired', 'working', 'waiting', 'reviewing', 'done', 'failed', 'released']
 const count = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 0
 function validTeam(team: Partial<TaskTeam> | null): boolean {

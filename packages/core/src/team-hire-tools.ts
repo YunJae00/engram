@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { formatAsk, parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
-import { datedText, logTask, MEMBER_RESULT_CHARS, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 export const TEAM_TOKEN_RESERVE = 45_000
 const HIRE_MAX_PER_CALL = 4
@@ -83,9 +83,7 @@ export function failOnRestart(team: TaskTeam, at: string, why = 'the app restart
 }
 
 export function releaseAll(team: TaskTeam, at: string): string[] {
-  const open = team.members.filter(m => m.state !== 'released')
-  for (const m of open) { m.state = 'released'; m.finishedAt ??= at }
-  return open.map(m => m.sessionKey)
+  return releaseMembers(team, at)
 }
 
 const PROGRESS_ONLY = /^(?:[^\n]{0,120}(?:겠습니다|겠어요|[할볼릴]게요|하는 중(?:입니다|이에요)?)|(?:I['’]ll|I will|I am going to|I'm going to|Let me|Searching|Looking|Checking)\b[^\n]{0,120})[.!…\s]*$/i
@@ -331,6 +329,14 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
   else if (member.lookup && member.state === 'done' && !tail && answer && answeredLookup(answer, member.sources)) member.review = { ok: true, note: AUTO_REVIEW }
 }
 
+export const memberLifecycle = {
+  create: createMember,
+  start: startMember,
+  finish: settleMember,
+  release: releaseMember,
+  cancel: releaseMembers,
+}
+
 const MONEY = /\d[\d,.]*\s*(?:만\s?|천\s?|억\s?)?(?:원|달러|엔|유로|위안|파운드)|[$€₩¥£]\s?\d|\b(?:USD|KRW|EUR|JPY)\s?\d|\d\s?(?:USD|KRW|EUR|JPY|dollars?|won)\b/i
 const PRICE_ASK = /가격|출고가|얼마|\bprice\b/i
 export function priorPriceQuery(member: Pick<TeamMember, 'brief' | 'query'>, answer: string): string {
@@ -518,12 +524,7 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
         }
         task.team = team
         const at = new Date().toISOString()
-        const ids = wanted.map(m => {
-          const id = `m${team.members.length + 1}`
-          team.members.push({ id, parentId: host.self, depth, role: m.role, brief: measured(notes ? `${m.brief}\n\nNotes from ${parent?.role ?? 'the lead'}:\n${notes}` : m.brief, measure), ...(m.deliverable ? { deliverable: m.deliverable } : {}), ...(m.lookup ? { lookup: true } : {}), ...(m.topic ? { topic: m.topic } : {}), ...(measure ? { measure } : {}), ...(m.lookup && m.query ? { query: datedQuery(m.query, `${m.brief} ${said}`) } : {}), state: 'hired', sessionKey: `team-${task.id}-${id}`, hiredAt: at })
-          return id
-        })
-        team.hires += n
+        const ids = wanted.map(m => memberLifecycle.create(task, host.self, { role: m.role, brief: measured(notes ? `${m.brief}\n\nNotes from ${parent?.role ?? 'the lead'}:\n${notes}` : m.brief, measure), ...(m.deliverable ? { deliverable: m.deliverable } : {}), ...(m.lookup ? { lookup: true } : {}), ...(m.topic ? { topic: m.topic } : {}), ...(measure ? { measure } : {}), ...(m.lookup && m.query ? { query: datedQuery(m.query, `${m.brief} ${said}`) } : {}) }, at).id)
         logTask(task, `Hired ${wanted.map(m => m.role).join(', ')}`)
         return { ids }
       })
