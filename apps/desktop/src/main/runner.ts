@@ -3,12 +3,15 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { engineCwd, loadBots, LOOKUP_TOOLS, memberPersona, runComet, type Engine, type VaultPaths } from 'core'
+import { backgroundOpen, continuationPrompt, createBot, createTask, engineCwd, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runComet, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import { openStudies } from './study-offers.js'
+import type { teamRunner } from './team-runner.js'
+import { STOP_WORDS, stopLine } from './locale/stop-words.js'
+import { threadKorean } from './usage-limit.js'
 
 const SETTLE_MS = 3_000
 const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
@@ -22,6 +25,11 @@ export interface CaseRun {
   steps: string[]
   files: string[]
   trace: AnswerTrace
+  turns: AnswerTrace[]
+  members: { name: string; state: string; hiredAt: string; finishedAt?: string }[]
+  roster: string[]
+  inputReady: boolean
+  doneMs: number
 }
 export interface EvalCase {
   id: string
@@ -29,6 +37,8 @@ export interface EvalCase {
   as?: 'teammate' | 'helper'
   page?(path: string): { html: string; status?: number } | null
   aside?: { afterMs: number; text: string }
+  second?: { afterMs: number; text: string }
+  team?: string[]
   before?: string[]
   files?: Record<string, string>
   judged?: boolean
@@ -126,14 +136,23 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
   return trace
 }
 
-async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, worlds: string[]): Promise<CaseRow> {
+async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, worlds: string[], makeTeam?: typeof teamRunner): Promise<CaseRow> {
   const log: SiteLog = { visits: [], posts: [] }
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), deadlineMs)
   const steer: string[] = []
-  let aside: NodeJS.Timeout | undefined
+  let aside: NodeJS.Timeout | undefined, second: NodeJS.Timeout | undefined
   const before: AnswerTrace[] = []
+  const turns: AnswerTrace[] = []
+  let secondDone: Promise<void> | undefined
+  const reports: string[] = []
+  let wakeReport: (() => void) | undefined
+  let inputReady = true, secondAt = Infinity, reportAt = Infinity
+  let secondFirst: AnswerTrace['first']
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined
+  let startedAt = performance.now(), doneMs = 0
+  let stopped: Promise<void> | undefined
+  let personStopped = false
   let server: Server | undefined
   try {
     const served = await servePages(one, log)
@@ -141,35 +160,91 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const dir = await mkdtemp(join(out, `${one.id}-`))
     worlds.push(dir)
     const world = await openWorld(dir, engine)
+    const team = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {} })
+    if (team) {
+      world.team = team
+      stop.signal.addEventListener('abort', () => { stopped = team.stop(`bot-${world.botId}`) }, { once: true })
+      team.reportTo((_channel, id) => { reports.push(id); wakeReport?.() })
+    }
     await engine.warmQuick?.(engineCwd(world.paths))
     await settle()
     const own = await seedFiles(world.paths, one.files ?? {})
+    for (const name of one.team ?? []) await createBot(world.paths, { name })
     for (const ask of one.before ?? []) { before.push((await answer(world, ask, { signal: stop.signal })).trace); await settle() }
+    const message = one.ask(served.url)
+    const task = await createTask(world.paths, message, world.botId)
+    await updateTask(world.paths, task.id, current => { current.state = 'running' })
     const waiting = new Set<() => void>()
+    startedAt = performance.now()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
     if (one.aside) aside = setTimeout(() => { steer.push(one.aside!.text); for (const wake of waiting) wake(); waiting.clear() }, one.aside.afterMs)
-    trace = one.as ? await handBack(world, one.as, one.ask(served.url), stop.signal) : (await answer(world, one.ask(served.url), { signal: stop.signal, takeSteer: () => steer.splice(0), steered })).trace
+    if (one.second) {
+      const next = one.second
+      secondDone = new Promise((resolve, reject) => { second = setTimeout(() => {
+        void (async () => {
+          const enteredAt = performance.now() - startedAt
+          const line = STOP_WORDS.test(next.text) ? stopLine(threadKorean(next.text, world.history)) : undefined
+          const busy = !trace || (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
+          if (line && team && busy) {
+            personStopped = true
+            doneMs = Math.round(enteredAt)
+            secondFirst = { text: line, ms: doneMs }
+            secondAt = performance.now()
+            turns.push({ message: next.text, steps: [], first: { text: line, ms: 0 }, final: { text: line, ms: 0 }, end: 'done' })
+            stop.abort()
+            return
+          }
+          const result = await answer(world, next.text, { signal: stop.signal })
+          turns.push(result.trace)
+          secondAt = performance.now()
+          if (result.trace.first) secondFirst = { text: result.trace.first.text, ms: Math.round(enteredAt + result.trace.first.ms) }
+        })().then(resolve, reject)
+      }, next.afterMs) })
+    }
+    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => steer.splice(0), steered })).trace
+    await team?.turnEnded(`bot-${world.botId}`)
+    await secondDone
+    if (personStopped) await stopped
+    let nextReport = 0
+    while (!stop.signal.aborted) {
+      const open = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
+      if (nextReport >= reports.length && !open) break
+      if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
+      while (nextReport < reports.length && !stop.signal.aborted) {
+        const id = reports[nextReport++]!
+        const current = (await listTasks(world.paths)).find(found => found.id === id)
+        if (current) { turns.push((await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal })).trace); reportAt = performance.now() }
+      }
+    }
+    inputReady = secondAt <= reportAt
+    if (secondFirst && (!trace.first || secondFirst.ms < trace.first.ms)) trace.first = secondFirst
+    doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
-    checks = one.grade({ answers: [trace.final.text], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace })
+    const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => ({ name: member.role, state: member.state, hiredAt: member.hiredAt, ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}) })) ?? []
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, members, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, doneMs })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {
+    doneMs ||= Math.round(performance.now() - startedAt)
     clearTimeout(timer)
     clearTimeout(aside)
+    clearTimeout(second)
     server?.close()
   }
-  const error = failure ?? [...before, trace].find(one => one?.error)?.error
-  const end = trace?.end ?? 'error'
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, end, site: log, checks, ...(error ? { error } : {}) }, null, 2))
-  return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: trace?.final.ms ?? 0, end, ...(error ? { error } : {}) }
+  await stopped
+  if (stopped) await settle()
+  const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error
+  const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
+  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), end, site: log, checks, ...(error ? { error } : {}) }, null, 2))
+  return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 
-export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number }): Promise<CaseRow[]> {
+export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number; team?: typeof teamRunner }): Promise<CaseRow[]> {
   await mkdir(options.out, { recursive: true })
   const queue = [...cases], rows: CaseRow[] = [], worlds: string[] = []
   await Promise.all(Array.from({ length: Math.max(1, Math.min(options.workers, queue.length)) }, async () => {
     for (let one = queue.shift(); one; one = queue.shift()) {
-      const row = await runCase(one, engine, options.out, options.deadlineMs, worlds).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
+      const row = await runCase(one, engine, options.out, options.deadlineMs, worlds, options.team).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
       rows.push(row)
     }
   }))

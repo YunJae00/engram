@@ -6,6 +6,9 @@ import { changeCheckpoint, readCheckpoint } from './comet-checkpoint.js'
 import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, workSoFar } from './turn-state.js'
+import { STOP_WORDS, stopLine } from './locale/stop-words.js'
+
+export { STOP_WORDS, stopLine } from './locale/stop-words.js'
 
 interface AsideIpcDeps {
   paths: VaultPaths
@@ -15,10 +18,6 @@ interface AsideIpcDeps {
   setOffersAside(botId: string): Promise<void>
   stop?(channel: string, said: string): Promise<void>
 }
-
-export const STOP_WORDS = /^\s*(멈춰|멈춰\s?줘|멈춰요|그만|그만\s?해|그만\s?해\s?줘|그만해요|중지|중지\s?해|중지\s?해\s?줘|중단|중단\s?해|중단\s?해\s?줘|스톱|취소|취소\s?해|취소\s?해\s?줘|stop|stop it|cancel|cancel it|abort)\s*[.!~]*\s*$/i
-
-export const stopLine = (korean: boolean): string => korean ? '멈췄어요.' : 'Stopped.'
 
 let stopListening: (() => void) | undefined
 

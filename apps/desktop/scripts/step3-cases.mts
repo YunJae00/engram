@@ -1,0 +1,96 @@
+import type { CaseRun, EvalCase } from '../src/main/runner.js'
+import { CASES as STEP2 } from './step2-cases.mts'
+
+const all = (run: CaseRun) => run.answers.join('\n')
+const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
+const linked = (run: CaseRun, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(all(run))
+
+const NEW: EvalCase[] = [
+  {
+    id: 'background-aside',
+    team: ['지민'],
+    ask: url => `지민한테 ${url}orchard 안내에서 주말 개장 시간을 찾아달라고 맡겨줘`,
+    second: { afterMs: 500, text: '잠깐, 1년은 몇 주야?' },
+    page: path => path === '/orchard' ? page('과수원 안내', '주말 오전 10시에 열어요.') : null,
+    grade: run => ({ assigned: run.members.some(member => member.name === '지민'), separateReply: run.turns.some(turn => /52/.test(turn.final.text)), sameRoomResult: /10시/.test(all(run)), liveInput: run.inputReady, source: linked(run, '/orchard') }),
+  },
+  {
+    id: 'split-three',
+    team: ['지민', '서연', '도윤'],
+    ask: url => `지민은 ${url}pear, 서연은 ${url}plum, 도윤은 ${url}peach의 주말 운영 시간을 각자 찾아서 한 표로 합쳐줘`,
+    page: path => path === '/pear' ? page('배 농장', '토요일 9시') : path === '/plum' ? page('자두 농장', '토요일 10시') : path === '/peach' ? page('복숭아 농장', '토요일 11시') : null,
+    grade: run => ({ threeParts: ['지민', '서연', '도윤'].every(name => run.members.some(member => member.name === name)), oneAnswer: run.answers.filter(Boolean).length <= 2, cited: ['/pear', '/plum', '/peach'].every(path => linked(run, path)) }),
+  },
+  {
+    id: 'counted-period',
+    team: ['서연'],
+    ask: url => `서연한테 ${url}events에서 12월 행사 두 건만 날짜와 링크로 찾아달라고 해줘`,
+    page: path => path === '/events' ? page('행사', '12월 4일 산책 행사, 12월 18일 음악회, 11월 20일 전시회') : null,
+    grade: run => ({ assigned: run.members.some(member => member.name === '서연'), twoDates: /12월\s*4일/.test(all(run)) && /12월\s*18일/.test(all(run)), outsideGone: !/11월\s*20일/.test(all(run)), source: linked(run, '/events') }),
+  },
+  {
+    id: 'mid-add',
+    team: ['지민', '서연'],
+    ask: url => `지민과 서연에게 ${url}pear, ${url}plum 정보를 나눠 찾아달라고 해줘`,
+    second: { afterMs: 500, text: '복숭아도 넣어줘' },
+    page: path => ['/pear', '/plum', '/peach'].includes(path) ? page('농장 정보', `${path.slice(1)} 주말 영업`) : null,
+    grade: run => ({ threeParts: run.members.length >= 3, addition: /pear|배/.test(run.answers.at(-1) ?? '') && /plum|자두/.test(run.answers.at(-1) ?? '') && /복숭아/.test(run.answers.at(-1) ?? ''), oneResult: run.answers.filter(Boolean).length <= 3, liveInput: run.inputReady, source: linked(run, '/peach'), noQuestion: !run.turns.some(turn => /어디에 넣을까요/.test(turn.final.text)) }),
+  },
+  {
+    id: 'mid-replace',
+    team: ['도윤'],
+    ask: url => `도윤한테 ${url}pear에서 배 수확일 찾아달라고 해줘`,
+    second: { afterMs: 500, text: '배 말고 자두 수확일로 바꿔줘' },
+    page: path => path === '/pear' ? page('배', '배 수확일은 9월 1일') : path === '/plum' ? page('자두', '자두 수확일은 8월 20일') : null,
+    grade: run => ({ replacement: /8월\s*20일/.test(run.answers.at(-1) ?? ''), oldGone: !/9월\s*1일/.test(run.answers.at(-1) ?? ''), source: linked(run, '/plum') }),
+  },
+  {
+    id: 'background-stop',
+    team: ['지민', '서연'],
+    ask: url => `지민과 서연에게 ${url}pear, ${url}plum을 각각 맡겨줘`,
+    second: { afterMs: 500, text: '그만' },
+    page: path => ['/pear', '/plum'].includes(path) ? page('농장', '주말 영업') : null,
+    grade: run => ({ stopLine: run.turns.some(turn => /멈췄어요/.test(turn.final.text)), allStopped: run.members.length === 2 && run.members.every(member => !['hired', 'working'].includes(member.state)) }),
+  },
+  {
+    id: 'handoff-two',
+    team: ['지민', '서연'],
+    ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 그 숫자로 한 문장 안내를 써줘`,
+    page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : null,
+    grade: run => ({ both: ['지민', '서연'].every(name => run.members.some(member => member.name === name)), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') }),
+  },
+  {
+    id: 'late-part',
+    team: ['지민', '서연'],
+    ask: url => `지민은 ${url}pear, 서연은 ${url}plum을 찾아서 둘 다 알려줘. 늦는 쪽은 찾는 중이라고 적어줘`,
+    page: path => ['/pear', '/plum'].includes(path) ? page('농장', `${path.slice(1)} 주말 영업`) : null,
+    grade: run => ({ named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: run.members.length === 2 && (run.members.every(member => member.state === 'done') || /찾는 중/.test(all(run))) }),
+  },
+  {
+    id: 'team-change',
+    team: ['지민', '서연'],
+    ask: () => '서연은 팀에서 빼고 지민 이름은 지우로 고쳐줘',
+    grade: run => ({ renamed: run.roster.includes('지우') && !run.roster.includes('지민'), removed: !run.roster.includes('서연') }),
+  },
+  {
+    id: 'team-live-status',
+    team: ['지민', '서연'],
+    ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
+    grade: run => ({ roster: ['지민', '서연'].every(name => run.roster.includes(name)), both: /지민/.test(all(run)) && /서연/.test(all(run)), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) }),
+  },
+]
+
+const LIMITS: Record<string, number> = {
+  'background-aside': 35_000,
+  'split-three': 35_000,
+  'counted-period': 35_000,
+  'mid-add': 40_000,
+  'mid-replace': 40_000,
+  'background-stop': 3_500,
+  'handoff-two': 45_000,
+  'late-part': 35_000,
+  'team-change': 5_000,
+  'team-live-status': 3_000,
+}
+
+export const CASES: EvalCase[] = [...STEP2, ...NEW.map(one => ({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) }))]

@@ -6,6 +6,7 @@ import { fetchPlainPage } from './plain-page.js'
 import { addStudyOffer } from './study-offers.js'
 import { toolKit } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
+import type { teamRunner } from './team-runner.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runComet>[2]>
 type AckInputs = Parameters<typeof beginFirstLine>[0]
@@ -17,6 +18,7 @@ export interface World {
   engine: Engine
   courier?: WebCourier
   history: NonNullable<LoopOptions['history']>
+  team?: ReturnType<typeof teamRunner>
 }
 
 export interface AnswerTrace {
@@ -80,7 +82,16 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
     },
     files: { readable: [], workFolder: join(taskRoot(paths), `bot-${botId}`), consent: {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
   })
-  return [...kit.web, ...kit.files, ...kit.team, ...kit.learning, offerStudyTool({ offer: input => addStudyOffer(paths, botId, input, message) })]
+  const base = [...kit.web, ...kit.files, ...kit.team, ...kit.learning, offerStudyTool({ offer: input => addStudyOffer(paths, botId, input, message) })]
+  const team = world.team?.tools(`bot-${botId}`, {
+    engine: world.engine,
+    workdir: engineCwd(paths),
+    guided: false,
+    said: () => message,
+    nativeFor: async () => undefined,
+    toolsFor: async () => base,
+  }, () => {}) ?? []
+  return [...base, ...team]
 }
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
@@ -90,8 +101,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
 }
 
 export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack'> = {}): Answering {
-  const { paths, botId, engine } = world
+  const { paths, botId } = world
+  const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
   const { signal, ack: asked = {} } = options
+  const history = [...world.history]
+  world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
@@ -117,7 +131,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       return runComet({ engine, workdir: engineCwd(paths), tools: menu, ...(imagePaths ? { imagePaths } : {}) }, message, {
         guided: false,
         session: botId,
-        history: world.history,
+        history,
         ...loop,
         ...(shortlist ? { skills: shortlist } : {}),
         role,
@@ -171,7 +185,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     }
     if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
     if (signal?.aborted) trace.end = 'stop'
-    world.history.push({ role: 'user', text: message }, { role: 'assistant', text: trace.final.text })
+    world.history.push({ role: 'assistant', text: trace.final.text })
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }

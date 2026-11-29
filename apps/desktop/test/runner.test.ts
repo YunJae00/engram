@@ -2,10 +2,11 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HELPER_PERSONA, LOOKUP_TOOLS, type Engine, type ToolSessionJob } from 'core'
-import { answer, openWorld } from '../src/main/answer.js'
+import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
+import { teamRunner } from '../src/main/team-runner.js'
 
 const scratch: string[] = []
 const temp = async () => { const dir = await mkdtemp(join(tmpdir(), 'runner-test-')); scratch.push(dir); return dir }
@@ -35,6 +36,13 @@ describe('case loading', () => {
     expect(cases.length).toBeGreaterThan(1)
     for (const one of cases) expect(typeof one.grade).toBe('function')
   })
+
+  it('keeps the earlier cases in the job reach set', async () => {
+    const earlier = await loadCases(join(__dirname, '../scripts/step2-cases.mts'))
+    const reached = await loadCases(join(__dirname, '../scripts/step3-cases.mts'))
+    expect(reached.slice(0, earlier.length).map(one => one.id)).toEqual(earlier.map(one => one.id))
+    expect(reached.map(one => one.id)).toContain('mid-replace')
+  })
 })
 
 describe('one world per case', () => {
@@ -58,6 +66,24 @@ describe('one world per case', () => {
     const [a, b] = [await openWorld(await temp(), engine), await openWorld(await temp(), engine)]
     expect(a.paths.root).not.toBe(b.paths.root)
     expect(existsSync(a.paths.workspace)).toBe(true)
+    expect(worldTools(a, '안녕').some(tool => tool.name === 'schedule')).toBe(true)
+  })
+
+  it('seeds each roster independently and reaches the app team tool menu', async () => {
+    const seen: Record<string, string[]> = {}
+    const engine = fakeEngine(async (job, call) => {
+      const lead = job.tools.some(tool => tool.name === 'assign')
+      if (lead && !job.prompt.includes('The agents on the person')) {
+        seen[job.prompt.includes('오렌지') ? 'orange' : 'lime'] = job.tools.map(tool => tool.name)
+        if (job.prompt.includes('오렌지')) await call('assign', { to: [{ who: '지민', brief: '오렌지 출하 확인', make: true }], wait: false })
+      }
+      return '봤어요.'
+    })
+    const caseOf = (id: string, name: string, ask: string): EvalCase => ({ id, team: [name], ask: () => ask, grade: run => ({ isolated: run.roster.length === 1 && run.roster[0] === name, jobIsolated: run.members.length === (id === 'orange' ? 1 : 0) }) })
+    const rows = await runCases([caseOf('orange', '지민', '오렌지 봐줘'), caseOf('lime', '서연', '라임 봐줘')], engine, { out: await temp(), workers: 2, deadlineMs: 10_000, team: teamRunner })
+    expect(rows.every(row => row.pass)).toBe(true)
+    expect(seen['orange']).toContain('assign')
+    expect(seen['lime']).toContain('assign')
   })
 })
 
@@ -98,6 +124,91 @@ describe('the trace of one case', () => {
     await answer(world, '자두는?')
     expect(heard[1]).toContain('복숭아는 12개예요.')
     expect(world.history.map(turn => turn.text)).toEqual(['복숭아 몇 개 남았어?', '복숭아는 12개예요.', '자두는?', '자두는 5개예요.'])
+  })
+})
+
+describe('jobs reached through the answer path', () => {
+  it('measures first text and a later message on a controlled clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-05T09:00:00Z'))
+      const engine = fakeEngine(async job => { job.onToken?.('바로 확인할게요.\n'); return job.prompt.includes('몇 달') ? '12개월이에요.' : '찾는 중이에요.' })
+      const [row] = await runCases([{ id: 'month-followup', ask: () => '배꽃 피는 달 알아봐줘', second: { afterMs: 120, text: '1년은 몇 달이야?' }, grade: run => ({ second: /12개월/.test(run.answers[1] ?? '') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 10_000 })
+      expect(row.pass).toBe(true)
+      expect(row.firstMs).toBeLessThan(120)
+      expect(row.finalMs).toBeGreaterThanOrEqual(120)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('records a timed second message and keeps its reply in the same room', async () => {
+    let heard = ''
+    const engine = fakeEngine(async job => {
+      if (job.prompt.includes('몇 주')) { heard = job.opening ?? ''; return '52주예요.' }
+      await new Promise(resolve => setTimeout(resolve, 40))
+      return '배 수확은 다음 달이에요.'
+    })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'pear-followup', ask: () => '배 수확일 찾아줘', second: { afterMs: 20, text: '1년은 몇 주야?' }, grade: run => ({ second: run.turns[0]?.message === '1년은 몇 주야?' && /52주/.test(run.answers[1] ?? ''), sameRoom: run.trace.message === '배 수확일 찾아줘' }) }], engine, { out, workers: 1, deadlineMs: 10_000 })
+    const saved = JSON.parse(await readFile(join(out, 'pear-followup.json'), 'utf8'))
+    expect(row.pass).toBe(true)
+    expect(saved.turns[0].final.text).toBe('52주예요.')
+    expect(heard).toContain('배 수확일 찾아줘')
+  })
+
+  it('starts two teammate parts from one real assign call', async () => {
+    const starts: number[] = [], finishes: number[] = []
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) {
+        starts.push(Date.now())
+        await new Promise(resolve => setTimeout(resolve, 30))
+        finishes.push(Date.now())
+        return '찾았어요. http://example.org/source'
+      }
+      if (starts.length) return '지민과 서연이 함께 끝냈어요.'
+      await call('assign', { to: [{ who: '지민', brief: '귤 출하일 확인', make: true }, { who: '서연', brief: '레몬 출하일 확인', make: true }], wait: false })
+      return '둘에게 맡겼어요.'
+    })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.turns.some(turn => /함께 끝냈어요/.test(turn.final.text)), timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ assigned: true, reached: true, delivered: true, timed: true })
+    expect(Math.max(...starts)).toBeLessThan(Math.min(...finishes))
+  })
+
+  it('aborts every active teammate part when the runner deadline ends', async () => {
+    let started = 0, stopped = 0
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) {
+        started += 1
+        await new Promise<void>(resolve => job.signal?.addEventListener('abort', () => { stopped += 1; resolve() }, { once: true }))
+        return ''
+      }
+      await call('assign', { to: [{ who: '지민', brief: '감귤 확인', make: true }, { who: '서연', brief: '한라봉 확인', make: true }], wait: false })
+      return '맡겼어요.'
+    })
+    await runCases([{ id: 'citrus-stop', team: ['지민', '서연'], ask: () => '두 사람에게 감귤과 한라봉을 나눠 맡겨줘', grade: () => ({}) }], engine, { out: await temp(), workers: 1, deadlineMs: 3_800, team: teamRunner })
+    expect(started).toBe(2)
+    expect(stopped).toBe(2)
+  })
+
+  it('uses the app stop path for a timed message and cancels both parts', async () => {
+    let stopped = 0
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) {
+        await new Promise<void>(resolve => job.signal?.addEventListener('abort', () => { stopped += 1; resolve() }, { once: true }))
+        return ''
+      }
+      await call('assign', { to: [{ who: '지민', brief: '감귤 조사', make: true }, { who: '서연', brief: '한라봉 조사', make: true }], wait: false })
+      return '둘에게 맡겼어요.'
+    })
+    const [row] = await runCases([{ id: 'orchard-stop', team: ['지민', '서연'], ask: () => '지민과 서연에게 과일 두 가지를 맡겨줘', second: { afterMs: 200, text: '그만' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released'), quick: run.doneMs < 3_000 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row).toMatchObject({ pass: true, end: 'done' })
+    expect(stopped).toBe(2)
+  })
+
+  it('leaves an idle follow-up to the answer path', async () => {
+    const engine = fakeEngine(async job => job.prompt.includes('그만') ? '이어서 도와드릴게요.' : '다 찾았어요.')
+    const [row] = await runCases([{ id: 'idle-followup', ask: () => '자료 한 줄로 말해줘', second: { afterMs: 20, text: '그만' }, grade: run => ({ answered: run.turns[0]?.final.text === '이어서 도와드릴게요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.pass).toBe(true)
   })
 })
 
@@ -257,6 +368,14 @@ describe('the step2 case grades', () => {
   it('fails the greeting when any step ran, not only a page visit', async () => {
     expect(await grade('greet', { steps: ['schedule: 매일 9시'] })).toMatchObject({ noStep: false })
     expect(await grade('greet', {})).toMatchObject({ said: true, noStep: true })
+  })
+})
+
+describe('the job case grades', () => {
+  it('does not count a separate clarification as the added part of one result', async () => {
+    const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add'])
+    const run = { answers: ['배와 자두를 찾았어요.', '복숭아를 어디에 넣을까요?'], turns: [{ final: { text: '복숭아를 어디에 넣을까요?' } }], inputReady: true, doneMs: 2_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], members: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(one!.grade(run)).toMatchObject({ addition: false, source: false, noQuestion: false })
   })
 })
 

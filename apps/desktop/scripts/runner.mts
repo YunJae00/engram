@@ -23,11 +23,12 @@ const out = await mkdtemp(join(repo, 'tmp', 'runner', `${new Date().toISOString(
 initLog(out)
 const inputs = selected === 'claude' ? runtimeInputs(home!) : undefined
 if (selected === 'codex') registerHooks({ resolve(specifier, context, nextResolve) { return specifier === 'electron' ? { url: new URL('./runner-electron.mts', import.meta.url).href, shortCircuit: true } : nextResolve(specifier, context) } })
+const { teamRunner } = await import('../src/main/team-runner.js')
 const codex = selected === 'codex' ? await import('../src/main/engine-codex.js') : undefined
 if (codex) { const { initializeAccountProfiles } = await import('../src/main/account-profiles.js'); await initializeAccountProfiles(runnerUserData) }
 const engine = inputs ? new ClaudeEngine(inputs, process.env['ENGRAM_RUNNER_PROFILE'] ?? 'system') : new codex!.CodexEngine(process.env['ENGRAM_RUNNER_PROFILE'] || undefined)
 const started = Date.now()
-const rows = await runCases(cases, engine, { out, workers: Number(arg('workers') ?? 2), deadlineMs: Number(arg('deadline') ?? 480) * 1000 })
+const rows = await runCases(cases, engine, { out, workers: Number(arg('workers') ?? 2), deadlineMs: Number(arg('deadline') ?? 480) * 1000, team: teamRunner })
 if (inputs) { inputs.sessions.closeAll(); closeVoices(inputs) }
 else codex!.closeCodexSessions()
 console.log(summaryTable(rows))
