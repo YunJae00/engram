@@ -202,6 +202,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
             midTurnAt = performance.now()
             midTurn = { message: next.text, steps: [], final: { text: '', ms: 0 }, end: 'done' }
             turns.push(midTurn)
+            world.history.push({ role: 'user', text: next.text })
             steer.push(next.text)
             for (const wake of waiting) wake()
             waiting.clear()

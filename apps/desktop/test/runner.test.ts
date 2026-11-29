@@ -173,8 +173,10 @@ describe('jobs reached through the answer path', () => {
   })
 
   it('records a lead-answered mid-work aside as its own turn before the report', async () => {
+    let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
+      if (job.prompt.includes('The agents on the person')) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
       job.onSteerable?.(async () => { job.onToken?.('열두 달이에요.'); return true })
       await call('assign', { to: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }], wait: false })
       await new Promise(resolve => setTimeout(resolve, 100))
@@ -186,6 +188,8 @@ describe('jobs reached through the answer path', () => {
     expect(saved.turns[0].message).toBe('한 해는 몇 달이야?')
     expect(saved.turns[0].final.text).toBe('열두 달이에요.')
     expect(row.checks).toEqual({ aside: true, live: true, report: true })
+    expect(reportHistory).toContain('User: 한 해는 몇 달이야?')
+    expect(reportHistory.match(/User: 한 해는 몇 달이야\?/g)).toHaveLength(1)
   })
 
   it('does not count an unanswered mid-work aside when only a later report arrives', async () => {
@@ -540,6 +544,7 @@ describe('the job case grades', () => {
     expect(one!.grade({ ...run, reports: [{ ...report, text: ['| 담당 | 출처 |', '|---|---|', ...links].join('\n') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, answers: [findings], reports: [{ ...report, text: '' }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('10시', '') }] })).toMatchObject({ merged: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('9시', '19시') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.split('\n').slice(0, -1).join('\n') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('도윤', '') }] })).toMatchObject({ merged: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('](http://127.0.0.1:1234/peach)', ' 발견') }] })).toMatchObject({ merged: false })

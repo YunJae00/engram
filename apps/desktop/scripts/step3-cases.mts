@@ -4,7 +4,7 @@ import { CASES as STEP2 } from './step2-cases.mts'
 const all = (run: CaseRun) => run.answers.join('\n')
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (run: CaseRun | string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(typeof run === 'string' ? run : all(run))
-const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && line.includes(name) && line.includes(finding) && linked(line, path))
+const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && line.includes(name) && line.split('|').some(cell => !cell.includes('](') && cell.match(/\d+시/g)?.includes(finding)) && linked(line, path))
 const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
 const weekendHours = [{ name: '지민', path: '/pear', finding: '9시' }, { name: '서연', path: '/plum', finding: '10시' }, { name: '도윤', path: '/peach', finding: '11시' }]
 
