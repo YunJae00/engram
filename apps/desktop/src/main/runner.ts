@@ -151,7 +151,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   const deliveries: CaseRun['reports'] = []
   const memberStarts = new Map<string, string>()
   let wakeReport: (() => void) | undefined
-  let inputReady = false, replyAt = Infinity, reportAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
+  let inputReady = false, replyAt = Infinity, reportVisibleAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
   let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midReset = false
   let leadRunning = false
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined
@@ -171,7 +171,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     if (team) {
       world.team = team
       stop.signal.addEventListener('abort', () => { stopped = team.stop(`bot-${world.botId}`) }, { once: true })
-      team.reportTo((_channel, id) => { reportAt = Math.min(reportAt, performance.now()); reports.push(id); wakeReport?.() })
+      team.reportTo((_channel, id) => { reports.push(id); wakeReport?.() })
     }
     await engine.warmQuick?.(engineCwd(world.paths))
     await settle()
@@ -244,13 +244,14 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
           const reportStartedAt = performance.now()
           const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
           turns.push(result)
+          if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
           deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
         }
       }
     }
     await secondDone
     if (personStopped) await stopped
-    inputReady = secondWhileOpen && replyAt < reportAt && deliveries.length > 0
+    inputReady = secondWhileOpen && replyAt < reportVisibleAt && reportVisibleAt < Infinity
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
     const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {

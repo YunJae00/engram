@@ -207,6 +207,26 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ report: true, visibleBeforeCompletion: true })
   })
 
+  it('keeps live input when the reply appears after report notice but before report text', async () => {
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '수국은 오전에 피어요. http://example.org/hydrangea' }
+      if (job.prompt.includes('몇 분')) {
+        await new Promise(resolve => setTimeout(resolve, 300))
+        job.onToken?.('육십 분이에요.')
+        return '육십 분이에요.'
+      }
+      if (job.prompt.includes('The agents on the person')) {
+        await new Promise(resolve => setTimeout(resolve, 240))
+        job.onToken?.('수국은 오전에 피어요.')
+        return '수국은 오전에 피어요.'
+      }
+      await call('assign', { to: [{ who: '지민', brief: '수국 개화 시간 확인', make: true }], wait: false })
+      return '지민에게 맡겼어요.'
+    })
+    const [row] = await runCases([{ id: 'hydrangea-report-visibility', team: ['지민'], ask: () => '수국 개화 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 시간은 몇 분이야?' }, grade: run => ({ live: run.inputReady, reportAfterReply: run.reports[0]!.ms > 400 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ live: true, reportAfterReply: true })
+  })
+
   it('records a lead-answered mid-work aside as its own turn before the report', async () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
