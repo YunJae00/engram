@@ -151,7 +151,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   const deliveries: CaseRun['reports'] = []
   const memberStarts = new Map<string, string>()
   let wakeReport: (() => void) | undefined
-  let inputReady = false, secondAt = Infinity, reportAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
+  let inputReady = false, replyAt = Infinity, reportAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
+  let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midReset = false
   let leadRunning = false
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined
   let startedAt = performance.now(), doneMs = 0
@@ -194,28 +195,36 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
             stop.abort()
             await stopped
             stopMs = Math.round(performance.now() - startedAt - enteredAt)
-            secondAt = performance.now()
             turns.push({ message: next.text, steps: [], first: { text: line, ms: stopMs }, final: { text: line, ms: stopMs }, end: 'done' })
             return
           }
           if (team && leadRunning) {
+            midTurnAt = performance.now()
+            midTurn = { message: next.text, steps: [], final: { text: '', ms: 0 }, end: 'done' }
+            turns.push(midTurn)
             steer.push(next.text)
             for (const wake of waiting) wake()
             waiting.clear()
-            secondAt = performance.now()
             secondWhileOpen = busy
             return
           }
           const result = await answer(world, next.text, { signal: stop.signal })
           turns.push(result.trace)
-          secondAt = performance.now()
-          secondWhileOpen = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
+          replyAt = result.trace.final.text.trim() ? performance.now() : Infinity
+          secondWhileOpen = busy
         })().then(resolve, reject)
       }, next.afterMs) })
     }
     leadRunning = !one.as
-    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => steer.splice(0), steered })).trace
+    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) midTurnTaken = true; return said }, steered, onToken: (text, held) => { if (midTurnTaken && !held) { midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text } }, onReset: () => { if (midTurnTaken) { midReset = true; midFirstAt = Infinity; midReply = '' } } })).trace
     leadRunning = false
+    const reply = midReply.trim() || (midReset ? trace.final.text.trim() : '')
+    if (midTurn && reply) {
+      replyAt = performance.now()
+      const ms = Math.round(replyAt - midTurnAt)
+      midTurn.first = { text: reply.split('\n')[0]!, ms: Math.round(Math.min(midFirstAt, replyAt) - midTurnAt) }
+      midTurn.final = { text: reply, ms }
+    }
     await team?.turnEnded(`bot-${world.botId}`)
     await secondDone
     if (personStopped) await stopped
@@ -235,7 +244,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         }
       }
     }
-    inputReady = secondWhileOpen && secondAt < reportAt && deliveries.length > 0
+    inputReady = secondWhileOpen && replyAt < reportAt && deliveries.length > 0
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
     const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
