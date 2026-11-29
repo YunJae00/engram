@@ -210,21 +210,23 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
             secondWhileOpen = busy
             return
           }
+          const replyStartedAt = performance.now()
           const result = await answer(world, next.text, { signal: stop.signal })
           turns.push(result.trace)
-          replyAt = result.trace.final.text.trim() ? performance.now() : Infinity
+          replyAt = result.trace.first ? replyStartedAt + result.trace.first.ms : Infinity
           secondWhileOpen = busy
         })().then(resolve, reject)
       }, next.afterMs) })
     }
     leadRunning = !one.as
-    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) midTurnTaken = true; return said }, steered, onToken: (text, held) => { if (midTurnTaken && !held) { midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text } }, onReset: () => { if (midTurnTaken) { midReset = true; midFirstAt = Infinity; midReply = '' } } })).trace
+    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) midTurnTaken = true; return said }, steered, onToken: (text, held) => { if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text } }, onReset: () => { if (midTurnTaken) { midReset = true; midFirstAt = Infinity; midReply = '' } } })).trace
     leadRunning = false
     const reply = midReply.trim() || (midReset ? trace.final.text.trim() : '')
     if (midTurn && reply) {
-      replyAt = performance.now()
-      const ms = Math.round(replyAt - midTurnAt)
-      midTurn.first = { text: reply.split('\n')[0]!, ms: Math.round(Math.min(midFirstAt, replyAt) - midTurnAt) }
+      const finishedAt = performance.now()
+      replyAt = Math.min(midFirstAt, finishedAt)
+      const ms = Math.round(finishedAt - midTurnAt)
+      midTurn.first = { text: reply.split('\n')[0]!, ms: Math.round(replyAt - midTurnAt) }
       midTurn.final = { text: reply, ms }
     }
     await team?.turnEnded(`bot-${world.botId}`)
@@ -239,9 +241,10 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         const current = (await listTasks(world.paths)).find(found => found.id === id)
         if (current) {
           const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
+          const reportStartedAt = performance.now()
           const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
           turns.push(result)
-          deliveries.push({ text: result.final.text, members: states, ms: Math.round(performance.now() - startedAt) })
+          deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
         }
       }
     }

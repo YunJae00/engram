@@ -172,6 +172,41 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ live: true, result: true })
   })
 
+  it.each([
+    { id: 'visible-before-report', streamDelay: 0, live: true },
+    { id: 'visible-after-report', streamDelay: 360, live: false },
+  ])('grades $id by first visible reply text', async ({ id, streamDelay, live }) => {
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '개장 시간은 아홉 시예요. http://example.org/garden' }
+      if (job.prompt.includes('몇 달')) {
+        await new Promise(resolve => setTimeout(resolve, streamDelay))
+        job.onToken?.('열두 달이에요.')
+        await new Promise(resolve => setTimeout(resolve, streamDelay ? 10 : 400))
+        return '열두 달이에요.'
+      }
+      if (job.prompt.includes('The agents on the person')) return '아홉 시예요.'
+      await call('assign', { to: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }], wait: false })
+      return '지민에게 맡겼어요.'
+    })
+    const [row] = await runCases([{ id, team: ['지민'], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 해는 몇 달이야?' }, grade: run => ({ live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ live, report: true })
+  })
+
+  it('dates a background report when its first text appears', async () => {
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) return '온실은 열 시에 열어요. http://example.org/greenhouse'
+      if (job.prompt.includes('The agents on the person')) {
+        job.onToken?.('열 시에 열어요.')
+        await new Promise(resolve => setTimeout(resolve, 200))
+        return '열 시에 열어요.'
+      }
+      await call('assign', { to: [{ who: '지민', brief: '온실 개장 시간 조사', make: true }], wait: false })
+      return '지민에게 맡겼어요.'
+    })
+    const [row] = await runCases([{ id: 'greenhouse-report-time', team: ['지민'], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ report: true, visibleBeforeCompletion: true })
+  })
+
   it('records a lead-answered mid-work aside as its own turn before the report', async () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
