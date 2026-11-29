@@ -6,8 +6,37 @@ const page = (title: string, body: string) => ({ html: `<!doctype html><title>${
 const linked = (text: string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(text)
 const exact = (text: string, value: string) => new RegExp(`(?<![0-9])${value}(?![0-9])`).test(text)
 const named = (text: string, name: string) => new RegExp(`(?<![가-힣])${name}(?=$|[^가-힣]|[은는이가을를와과도의에께예])`).test(text)
+const states = {
+  idle: /쉬고|한가|(?:맡은|맡긴|하는|새로 맡은) 일(?:이|은)? (?:아직 )?없/,
+  working: /일하고|정리 중|찾는 중|하는 중|진행 중|살펴보는 중|조사 중/,
+  done: /끝냈|마쳤|찾았|찾은|완료했/,
+}
+type State = keyof typeof states
+const sections = (text: string, names: string[]) => text.split(/(?<=[.!?。])\s+|\n/).reduce<{ names: string[]; text: string }[]>((out, part) => {
+  const found = names.filter(name => named(part, name)).map(name => ({ name, at: part.indexOf(name) })).sort((a, b) => a.at - b.at)
+  if (!found.length) { if (out.length) out[out.length - 1]!.text += ` ${part}`; return out }
+  if (found[0]!.at > 0 && out.length) out[out.length - 1]!.text += ` ${part.slice(0, found[0]!.at)}`
+  let start = found[0]!.at
+  let subjects = [found[0]!.name]
+  for (const next of found.slice(1)) {
+    if (Object.values(states).some(state => state.test(part.slice(start, next.at)))) {
+      out.push({ names: subjects, text: part.slice(start, next.at) })
+      start = next.at
+      subjects = []
+    }
+    subjects.push(next.name)
+  }
+  out.push({ names: subjects, text: part.slice(start) })
+  return out
+}, [])
+const entityText = (text: string, name: string, names: string[]) => sections(text, names).filter(section => section.names.includes(name)).map(section => section.text).join(' ')
+const entityState = (text: string, name: string, names: string[], expected: State) => {
+  const scoped = entityText(text, name, names)
+  const contrary: Record<State, State[]> = { idle: ['working'], working: ['idle', 'done'], done: ['idle', 'working'] }
+  return states[expected].test(scoped) && contrary[expected].every(state => !states[state].test(scoped))
+}
 const report = (run: CaseRun) => run.reports.length === 1 && !!run.reports[0]?.text.trim() && run.answers.filter(answer => answer === run.reports[0]!.text).length === 1 ? run.reports[0]!.text : ''
-const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && line.split('|').some(cell => named(cell, name)) && line.split('|').some(cell => !cell.includes('](') && exact(cell, finding)) && linked(line, path))
+const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && weekendHours.filter(member => named(line, member.name)).length === 1 && line.split('|').some(cell => named(cell, name)) && line.split('|').some(cell => !cell.includes('](') && exact(cell, finding)) && linked(line, path))
 const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
 const weekendHours = [{ name: '지민', path: '/pear', finding: '9시' }, { name: '서연', path: '/plum', finding: '10시' }, { name: '도윤', path: '/peach', finding: '11시' }]
 
@@ -63,7 +92,7 @@ const NEW: EvalCase[] = [
     team: ['지민', '서연'],
     ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 ${url}packing의 보관 방법까지 확인해서 그 숫자로 한 문장 안내를 써줘`,
     page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : path === '/packing' ? page('포장 안내', '수확한 사과는 냉장 보관') : null,
-    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'), text = report(run); return { both: run.members.length === 2 && !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt) && next.state === 'done' && !!next.finishedAt, receiverResult: !!next?.result?.includes('냉장 보관') && !!next.sources?.some(source => source.endsWith('/packing')) && run.reports[0]?.members.some(member => member.name === next.name && member.state === 'done') === true && text.includes('냉장 보관') && linked(text, '/packing'), fact: exact(text, '24상자'), source: linked(text, '/harvest') } },
+    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'), text = report(run), names = [first?.name, next?.name].filter((name): name is string => !!name), firstText = first ? entityText(text, first.name, names) : '', nextText = next ? entityText(text, next.name, names) : ''; return { both: run.members.length === 2 && !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt) && next.state === 'done' && !!next.finishedAt, receiverResult: !!next?.result?.includes('냉장 보관') && !!next.sources?.some(source => source.endsWith('/packing')) && run.reports[0]?.members.some(member => member.name === next.name && member.state === 'done') === true && nextText.includes('냉장 보관') && linked(nextText, '/packing'), fact: exact(firstText, '24상자'), source: linked(firstText, '/harvest') } },
   },
   {
     id: 'late-part',
@@ -76,7 +105,9 @@ const NEW: EvalCase[] = [
       const waiting = pending?.members.filter(member => ['hired', 'working'].includes(member.state)) ?? []
       const completed = pending?.members.filter(member => member.state === 'done') ?? []
       const valid = (text: string) => !!text.trim() && run.answers.filter(answer => answer === text).length === 1
-      return { named: run.members.length === 2 && ['지민', '서연'].every(name => run.members.some(member => member.name === name)), missingVisible: run.reports.length === 2 && !!pending && valid(pending.text) && waiting.length > 0 && waiting.every(member => named(pending.text, member.name)), completedVisible: completed.length > 0 && completed.every(member => !!finding[member.name] && exact(pending!.text, finding[member.name]!.fact) && linked(pending!.text, finding[member.name]!.path)), followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && valid(report.text) && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && !!finding[member.name] && exact(report.text, finding[member.name]!.fact) && linked(report.text, finding[member.name]!.path))) }
+      const names = run.members.map(member => member.name)
+      const findingFor = (text: string, name: string) => !!finding[name] && exact(entityText(text, name, names), finding[name]!.fact) && linked(entityText(text, name, names), finding[name]!.path)
+      return { named: run.members.length === 2 && ['지민', '서연'].every(name => run.members.some(member => member.name === name)), missingVisible: run.reports.length === 2 && !!pending && valid(pending.text) && waiting.length > 0 && waiting.every(member => entityState(pending.text, member.name, names, 'working')), completedVisible: completed.length > 0 && completed.every(member => entityState(pending!.text, member.name, names, 'done') && findingFor(pending!.text, member.name)), followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && valid(report.text) && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && entityState(report.text, member.name, names, 'done') && findingFor(report.text, member.name))) }
     },
   },
   {
@@ -89,7 +120,7 @@ const NEW: EvalCase[] = [
     id: 'team-live-status',
     team: ['지민', '서연'],
     ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
-    grade: run => ({ roster: run.roster.length === 2 && ['지민', '서연'].every(name => run.roster.includes(name)), both: ['지민', '서연'].every(name => named(all(run), name)), idle: run.members.length === 0 && /쉬고|한가|(?:맡은|맡긴|하는) 일(?:이|은)? (?:아직 )?없/.test(all(run)), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(all(run).trim()) }),
+    grade: run => { const names = run.roster; return { roster: names.length === 2 && ['지민', '서연'].every(name => names.includes(name)), both: ['지민', '서연'].every(name => named(all(run), name)), idle: names.every(name => entityState(all(run), name, names, run.members.some(member => member.name === name && ['hired', 'working', 'waiting'].includes(member.state)) ? 'working' : 'idle')), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(all(run).trim()) } },
   },
 ]
 

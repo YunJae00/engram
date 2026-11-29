@@ -15,6 +15,7 @@ import { threadKorean } from './usage-limit.js'
 
 const SETTLE_MS = 3_000
 const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
+export const inputBeforeReport = (replyVisibleAt: number, reportVisibleAt: number, secondWhileOpen: boolean): boolean => secondWhileOpen && replyVisibleAt < reportVisibleAt && reportVisibleAt < Infinity
 
 export interface SiteLog { visits: string[]; posts: string[] }
 export interface CaseRun {
@@ -251,7 +252,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     }
     await secondDone
     if (personStopped) await stopped
-    inputReady = secondWhileOpen && replyAt < reportVisibleAt && reportVisibleAt < Infinity
+    inputReady = inputBeforeReport(replyAt, reportVisibleAt, secondWhileOpen)
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
     const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
