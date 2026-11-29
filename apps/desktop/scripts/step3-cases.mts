@@ -4,6 +4,7 @@ import { CASES as STEP2 } from './step2-cases.mts'
 const all = (run: CaseRun) => run.answers.join('\n')
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (run: CaseRun | string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(typeof run === 'string' ? run : all(run))
+const citedRow = (text: string, name: string, path: string) => text.split('\n').some(line => line.trim().startsWith('|') && line.includes(name) && linked(line, path))
 const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
 
 const NEW: EvalCase[] = [
@@ -20,7 +21,7 @@ const NEW: EvalCase[] = [
     team: ['지민', '서연', '도윤'],
     ask: url => `지민은 ${url}pear, 서연은 ${url}plum, 도윤은 ${url}peach의 주말 운영 시간을 각자 찾아서 한 표로 합쳐줘`,
     page: path => path === '/pear' ? page('배 농장', '토요일 9시') : path === '/plum' ? page('자두 농장', '토요일 10시') : path === '/peach' ? page('복숭아 농장', '토요일 11시') : null,
-    grade: run => ({ threeParts: ['지민', '서연', '도윤'].every(name => run.members.some(member => member.name === name)), parallel: overlap(run.members), oneAnswer: run.answers.filter(Boolean).length <= 2, cited: ['/pear', '/plum', '/peach'].every(path => linked(run, path)) }),
+    grade: run => ({ threeParts: ['지민', '서연', '도윤'].every(name => run.members.some(member => member.name === name)), parallel: overlap(run.members), oneAnswer: run.answers.filter(Boolean).length <= 2, merged: run.reports.length === 1 && [['지민', '/pear'], ['서연', '/plum'], ['도윤', '/peach']].every(([name, path]) => citedRow(run.reports[0]!.text, name!, path!)) }),
   },
   {
     id: 'counted-period',

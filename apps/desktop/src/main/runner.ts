@@ -226,8 +226,6 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       midTurn.final = { text: reply, ms }
     }
     await team?.turnEnded(`bot-${world.botId}`)
-    await secondDone
-    if (personStopped) await stopped
     let nextReport = 0
     while (!stop.signal.aborted) {
       const open = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
@@ -245,6 +243,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         }
       }
     }
+    await secondDone
+    if (personStopped) await stopped
     inputReady = secondWhileOpen && replyAt < reportAt && deliveries.length > 0
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []

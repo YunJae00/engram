@@ -297,6 +297,21 @@ describe('jobs reached through the answer path', () => {
     expect((await running)[0]?.checks).toEqual({ delivered: true })
   })
 
+  it('delivers a completed background report before a later timed question', async () => {
+    let finished = false
+    let followupHistory = ''
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) { finished = true; return '온실은 열 시에 열어요. http://example.org/greenhouse' }
+      if (job.prompt.includes('몇 분')) { followupHistory = job.opening ?? ''; return '60분이에요.' }
+      if (finished) return '온실은 열 시에 열어요.'
+      await call('assign', { to: [{ who: '지민', brief: '온실 개장 시간 확인', make: true }], wait: false })
+      return '지민에게 맡겼어요.'
+    })
+    const [row] = await runCases([{ id: 'greenhouse-order', team: ['지민'], ask: () => '온실 개장 시간 지민에게 맡겨줘', second: { afterMs: 500, text: '한 시간은 몇 분이야?' }, grade: run => ({ earlyReport: (run.reports[0]?.ms ?? Infinity) < 500, ordered: run.turns[0]?.final.text === '온실은 열 시에 열어요.' && run.turns[1]?.final.text === '60분이에요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ earlyReport: true, ordered: true })
+    expect(followupHistory).toContain('온실은 열 시에 열어요.')
+  })
+
   it('aborts every active teammate part when the runner deadline ends', async () => {
     let started = 0, stopped = 0
     const engine = fakeEngine(async (job, call) => {
@@ -511,6 +526,20 @@ describe('the step2 case grades', () => {
 })
 
 describe('the job case grades', () => {
+  it('requires every teammate finding in one cited background result', async () => {
+    const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['split-three'])
+    const names = ['지민', '서연', '도윤']
+    const members = names.map((name, index) => ({ id: String(index), parentId: null, name, state: 'done', hiredAt: new Date(0).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }))
+    const findings = ['| 담당 | 발견 |', '|---|---|', ...names.map((name, index) => `| ${name} | [온실 ${index + 1}](http://127.0.0.1:1234/${['pear', 'plum', 'peach'][index]}) |`)].join('\n')
+    const report = { text: findings, members: names.map(name => ({ name, state: 'done' })), ms: 300 }
+    const run = { answers: ['셋에게 맡겼어요.', findings], members, reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(one!.grade(run)).toMatchObject({ threeParts: true, parallel: true, oneAnswer: true, merged: true })
+    expect(one!.grade({ ...run, answers: [findings], reports: [{ ...report, text: '' }] })).toMatchObject({ merged: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('도윤', '') }] })).toMatchObject({ merged: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('](http://127.0.0.1:1234/peach)', ' 발견') }] })).toMatchObject({ merged: false })
+    expect(one!.grade({ ...run, reports: [{ ...report, text: findings.replace('| 도윤 |', '| 지민 |') }] })).toMatchObject({ merged: false })
+  })
+
   it('does not count a separate clarification as the added part of one result', async () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add'])
     const run = { answers: ['배와 자두를 찾았어요.', '복숭아를 어디에 넣을까요?'], turns: [{ final: { text: '복숭아를 어디에 넣을까요?' } }], inputReady: true, doneMs: 2_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], members: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
