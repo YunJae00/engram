@@ -89,7 +89,7 @@ const NEW: EvalCase[] = [
     id: 'team-live-status',
     team: ['지민', '서연'],
     ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
-    grade: run => ({ roster: run.roster.length === 2 && ['지민', '서연'].every(name => run.roster.includes(name)), both: ['지민', '서연'].every(name => named(all(run), name)), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(all(run).trim()) }),
+    grade: run => ({ roster: run.roster.length === 2 && ['지민', '서연'].every(name => run.roster.includes(name)), both: ['지민', '서연'].every(name => named(all(run), name)), idle: run.members.length === 0 && /쉬고|한가|(?:맡은|맡긴|하는) 일(?:이|은)? (?:아직 )?없/.test(all(run)), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(all(run).trim()) }),
   },
 ]
 

@@ -653,6 +653,10 @@ describe('the job case grades', () => {
     expect(grade('team-change', { answers: [], roster: ['지우'] })).toMatchObject({ renamed: false, removed: false })
     expect(grade('team-change', { answers: ['서연이는 뺐고 지우개로 고쳤어요.'], roster: ['지우'] })).toMatchObject({ renamed: false })
     expect(Object.values(grade('team-live-status', { answers: ['지민과 서연은 쉬고 있어요.'], roster: ['지민', '서연'] })).every(Boolean)).toBe(true)
+    expect(Object.values(grade('team-live-status', { answers: ['지민과 서연에게 맡은 일이 없어요.'], roster: ['지민', '서연'] })).every(Boolean)).toBe(true)
+    expect(Object.values(grade('team-live-status', { answers: ['아직 지민과 서연에게 맡긴 일이 없어요.'], roster: ['지민', '서연'] })).every(Boolean)).toBe(true)
+    expect(grade('team-live-status', { answers: ['지민과 서연은 온실을 정리하고 있어요.'], roster: ['지민', '서연'] })).toMatchObject({ idle: false })
+    expect(grade('team-live-status', { answers: ['지민과 서연은 쉬고 있어요.'], roster: ['지민', '서연'], members: [member('지민', 'working')] })).toMatchObject({ idle: false })
     expect(grade('team-live-status', { answers: [], roster: ['지민', '서연'] })).toMatchObject({ both: false })
     expect(grade('team-live-status', { answers: ['지민호와 서연이는 쉬고 있어요.'], roster: ['지민', '서연'] })).toMatchObject({ both: false })
     const table = '| 이름 | 시간 | 출처 |\n|---|---|---|\n| 지민 | 9시 | [배](http://127.0.0.1:1234/pear) |\n| 서연 | 10시 | [자두](http://127.0.0.1:1234/plum) |\n| 도윤 | 11시 | [복숭아](http://127.0.0.1:1234/peach) |'
