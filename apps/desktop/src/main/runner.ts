@@ -182,7 +182,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const task = await createTask(world.paths, message, world.botId)
     await updateTask(world.paths, task.id, current => { current.state = 'running' })
     startedAt = performance.now()
-    if (one.aside) aside = setTimeout(() => { steer.push(one.aside!.text); for (const wake of waiting) wake(); waiting.clear() }, one.aside.afterMs)
+    if (one.aside) aside = setTimeout(() => { world.history.push({ role: 'user', text: one.aside!.text }); steer.push(one.aside!.text); for (const wake of waiting) wake(); waiting.clear() }, one.aside.afterMs)
     if (one.second) {
       const next = one.second
       secondDone = new Promise((resolve, reject) => { second = setTimeout(() => {
@@ -195,6 +195,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
             stop.abort()
             await stopped
             stopMs = Math.round(performance.now() - startedAt - enteredAt)
+            world.history.push({ role: 'user', text: next.text }, { role: 'assistant', text: line })
             turns.push({ message: next.text, steps: [], first: { text: line, ms: stopMs }, final: { text: line, ms: stopMs }, end: 'done' })
             return
           }

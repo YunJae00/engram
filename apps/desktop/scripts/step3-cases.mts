@@ -3,8 +3,11 @@ import { CASES as STEP2 } from './step2-cases.mts'
 
 const all = (run: CaseRun) => run.answers.join('\n')
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
-const linked = (run: CaseRun | string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(typeof run === 'string' ? run : all(run))
-const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && line.includes(name) && line.split('|').some(cell => !cell.includes('](') && cell.match(/\d+시/g)?.includes(finding)) && linked(line, path))
+const linked = (text: string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(text)
+const exact = (text: string, value: string) => new RegExp(`(?<![0-9])${value}(?![0-9])`).test(text)
+const named = (text: string, name: string) => new RegExp(`(?<![가-힣])${name}(?=$|[^가-힣]|[은는이가을를와과도의에께예])`).test(text)
+const report = (run: CaseRun) => run.reports.length === 1 && !!run.reports[0]?.text.trim() && run.answers.filter(answer => answer === run.reports[0]!.text).length === 1 ? run.reports[0]!.text : ''
+const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && line.split('|').some(cell => named(cell, name)) && line.split('|').some(cell => !cell.includes('](') && exact(cell, finding)) && linked(line, path))
 const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
 const weekendHours = [{ name: '지민', path: '/pear', finding: '9시' }, { name: '서연', path: '/plum', finding: '10시' }, { name: '도윤', path: '/peach', finding: '11시' }]
 
@@ -15,21 +18,21 @@ const NEW: EvalCase[] = [
     ask: url => `지민한테 ${url}orchard 안내에서 주말 개장 시간을 찾아달라고 맡겨줘`,
     second: { afterMs: 500, text: '잠깐, 1년은 몇 주야?' },
     page: path => path === '/orchard' ? page('과수원 안내', '주말 오전 10시에 열어요.') : null,
-    grade: run => ({ assigned: run.members.some(member => member.name === '지민'), separateReply: run.turns.some(turn => /52/.test(turn.final.text)), sameRoomResult: /10시/.test(all(run)), liveInput: run.inputReady, source: linked(run, '/orchard') }),
+    grade: run => ({ assigned: run.members.some(member => member.name === '지민'), separateReply: run.turns.some(turn => turn.message === '잠깐, 1년은 몇 주야?' && exact(turn.final.text, '52주')), sameRoomResult: exact(report(run), '10시'), liveInput: run.inputReady, source: linked(report(run), '/orchard') }),
   },
   {
     id: 'split-three',
     team: ['지민', '서연', '도윤'],
     ask: url => `${weekendHours.map(({ name, path }) => `${name}은 ${url}${path.slice(1)}`).join(', ')}의 주말 운영 시간을 각자 찾아서 한 표로 합쳐줘`,
     page: path => { const found = weekendHours.find(one => one.path === path); return found ? page('농장 안내', `토요일 ${found.finding}`) : null },
-    grade: run => ({ threeParts: weekendHours.every(({ name }) => run.members.some(member => member.name === name)), parallel: overlap(run.members), oneAnswer: run.answers.filter(Boolean).length <= 2, merged: run.reports.length === 1 && weekendHours.every(({ name, path, finding }) => citedRow(run.reports[0]!.text, name, path, finding)) }),
+    grade: run => ({ threeParts: run.members.length === 3 && weekendHours.every(({ name }) => run.members.some(member => member.name === name)), parallel: overlap(run.members), oneAnswer: !!report(run) && run.answers.filter(Boolean).length <= 2, merged: weekendHours.every(({ name, path, finding }) => citedRow(report(run), name, path, finding)) }),
   },
   {
     id: 'counted-period',
     team: ['서연'],
     ask: url => `서연한테 ${url}events에서 12월 행사 두 건만 날짜와 링크로 찾아달라고 해줘`,
     page: path => path === '/events' ? page('행사', '12월 4일 산책 행사, 12월 18일 음악회, 11월 20일 전시회') : null,
-    grade: run => ({ assigned: run.members.some(member => member.name === '서연'), twoDates: /12월\s*4일/.test(all(run)) && /12월\s*18일/.test(all(run)), outsideGone: !/11월\s*20일/.test(all(run)), source: linked(run, '/events') }),
+    grade: run => ({ assigned: run.members.length === 1 && run.members[0]?.name === '서연', twoDates: exact(report(run), '12월 4일') && exact(report(run), '12월 18일'), outsideGone: !run.answers.some(answer => exact(answer, '11월 20일')), source: linked(report(run), '/events') }),
   },
   {
     id: 'mid-add',
@@ -37,7 +40,7 @@ const NEW: EvalCase[] = [
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum 정보를 나눠 찾아달라고 해줘`,
     second: { afterMs: 500, text: '복숭아도 넣어줘' },
     page: path => ['/pear', '/plum', '/peach'].includes(path) ? page('농장 정보', `${path.slice(1)} 주말 영업`) : null,
-    grade: run => ({ threeParts: run.members.length >= 3, addition: /pear|배/.test(run.answers.at(-1) ?? '') && /plum|자두/.test(run.answers.at(-1) ?? '') && /복숭아/.test(run.answers.at(-1) ?? ''), oneResult: run.answers.filter(Boolean).length <= 3, liveInput: run.inputReady, source: linked(run, '/peach'), noQuestion: !run.turns.some(turn => /어디에 넣을까요/.test(turn.final.text)) }),
+    grade: run => ({ threeParts: run.members.length >= 3, addition: /pear|배/.test(report(run)) && /plum|자두/.test(report(run)) && /peach|복숭아/.test(report(run)), oneResult: !!report(run) && run.answers.filter(Boolean).length <= 3 && !run.answers.some(answer => answer !== report(run) && ['/pear', '/plum', '/peach'].some(path => linked(answer, path))), liveInput: run.inputReady, source: ['/pear', '/plum', '/peach'].every(path => linked(report(run), path)), noQuestion: !run.turns.some(turn => /어디에 넣을까요/.test(turn.final.text)) }),
   },
   {
     id: 'mid-replace',
@@ -45,7 +48,7 @@ const NEW: EvalCase[] = [
     ask: url => `도윤한테 ${url}pear에서 배 수확일 찾아달라고 해줘`,
     second: { afterMs: 500, text: '배 말고 자두 수확일로 바꿔줘' },
     page: path => path === '/pear' ? page('배', '배 수확일은 9월 1일') : path === '/plum' ? page('자두', '자두 수확일은 8월 20일') : null,
-    grade: run => ({ replacement: /8월\s*20일/.test(run.answers.at(-1) ?? ''), oldGone: !/9월\s*1일/.test(run.answers.at(-1) ?? ''), source: linked(run, '/plum') }),
+    grade: run => ({ replacement: exact(report(run), '8월 20일'), oldGone: !run.answers.some(answer => exact(answer, '9월 1일') || linked(answer, '/pear')), source: linked(report(run), '/plum') }),
   },
   {
     id: 'background-stop',
@@ -53,14 +56,14 @@ const NEW: EvalCase[] = [
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum을 각각 맡겨줘`,
     second: { afterMs: 500, text: '그만' },
     page: path => ['/pear', '/plum'].includes(path) ? page('농장', '주말 영업') : null,
-    grade: run => ({ stopLine: run.turns.some(turn => /멈췄어요/.test(turn.final.text)), allStopped: run.members.length === 2 && run.members.every(member => !['hired', 'working'].includes(member.state)), stoppedInTime: run.stopMs !== undefined && run.stopMs <= 3_000 }),
+    grade: run => ({ stopLine: run.turns.some(turn => turn.final.text === '멈췄어요.'), allStopped: run.members.length === 2 && run.members.every(member => !['hired', 'working'].includes(member.state)) && run.reports.length === 0, stoppedInTime: run.stopMs !== undefined && run.stopMs <= 3_000 }),
   },
   {
     id: 'handoff-two',
     team: ['지민', '서연'],
     ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 ${url}packing의 보관 방법까지 확인해서 그 숫자로 한 문장 안내를 써줘`,
     page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : path === '/packing' ? page('포장 안내', '수확한 사과는 냉장 보관') : null,
-    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt) && next.state === 'done' && !!next.finishedAt, receiverResult: !!next?.result?.includes('냉장 보관') && !!next.sources?.some(source => source.endsWith('/packing')) && run.reports.some(report => report.members.some(member => member.name === next.name && member.state === 'done') && /냉장 보관/.test(report.text) && linked(report.text, '/packing')), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
+    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'), text = report(run); return { both: run.members.length === 2 && !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt) && next.state === 'done' && !!next.finishedAt, receiverResult: !!next?.result?.includes('냉장 보관') && !!next.sources?.some(source => source.endsWith('/packing')) && run.reports[0]?.members.some(member => member.name === next.name && member.state === 'done') === true && text.includes('냉장 보관') && linked(text, '/packing'), fact: exact(text, '24상자'), source: linked(text, '/harvest') } },
   },
   {
     id: 'late-part',
@@ -72,20 +75,21 @@ const NEW: EvalCase[] = [
       const pending = run.reports.find(report => report.members.some(member => ['hired', 'working'].includes(member.state)) && /찾는 중/.test(report.text))
       const waiting = pending?.members.filter(member => ['hired', 'working'].includes(member.state)) ?? []
       const completed = pending?.members.filter(member => member.state === 'done') ?? []
-      return { named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: !!pending, completedVisible: completed.length > 0 && completed.every(member => !!finding[member.name] && pending!.text.includes(finding[member.name]!.fact) && linked(pending!.text, finding[member.name]!.path)), followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && !!finding[member.name] && report.text.includes(finding[member.name]!.fact) && linked(report.text, finding[member.name]!.path))) }
+      const valid = (text: string) => !!text.trim() && run.answers.filter(answer => answer === text).length === 1
+      return { named: run.members.length === 2 && ['지민', '서연'].every(name => run.members.some(member => member.name === name)), missingVisible: run.reports.length === 2 && !!pending && valid(pending.text) && waiting.length > 0 && waiting.every(member => named(pending.text, member.name)), completedVisible: completed.length > 0 && completed.every(member => !!finding[member.name] && exact(pending!.text, finding[member.name]!.fact) && linked(pending!.text, finding[member.name]!.path)), followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && valid(report.text) && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && !!finding[member.name] && exact(report.text, finding[member.name]!.fact) && linked(report.text, finding[member.name]!.path))) }
     },
   },
   {
     id: 'team-change',
     team: ['지민', '서연'],
     ask: () => '서연은 팀에서 빼고 지민 이름은 지우로 고쳐줘',
-    grade: run => ({ renamed: run.roster.includes('지우') && !run.roster.includes('지민'), removed: !run.roster.includes('서연') }),
+    grade: run => ({ renamed: run.roster.includes('지우') && !run.roster.includes('지민') && named(all(run), '지우'), removed: !run.roster.includes('서연') && named(all(run), '서연') }),
   },
   {
     id: 'team-live-status',
     team: ['지민', '서연'],
     ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
-    grade: run => ({ roster: ['지민', '서연'].every(name => run.roster.includes(name)), both: /지민/.test(all(run)) && /서연/.test(all(run)), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) }),
+    grade: run => ({ roster: run.roster.length === 2 && ['지민', '서연'].every(name => run.roster.includes(name)), both: ['지민', '서연'].every(name => named(all(run), name)), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(all(run).trim()) }),
   },
 ]
 

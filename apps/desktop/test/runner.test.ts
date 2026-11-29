@@ -236,6 +236,22 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ noSecondCall: true, recordedTurn: true })
   })
 
+  it('includes a timed scope change in the later result step history', async () => {
+    let reportHistory = ''
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) return '복숭아는 금요일에 익어요. http://example.org/peach'
+      if (job.prompt.includes('The agents on the person')) { reportHistory = job.opening ?? ''; return '복숭아는 금요일에 익어요.' }
+      job.onSteerable?.(async () => true)
+      await call('assign', { to: [{ who: '지민', brief: '복숭아 수확일 확인', make: true }], wait: false })
+      await new Promise(resolve => setTimeout(resolve, 120))
+      return '맡겼어요.'
+    })
+    const [row] = await runCases([{ id: 'peach-steer-history', team: ['지민'], ask: () => '복숭아 수확일을 지민에게 맡겨줘', second: { afterMs: 40, text: '천도복숭아도 함께 살펴줘' }, grade: run => ({ delivered: run.reports.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks.delivered).toBe(true)
+    expect(reportHistory).toContain('User: 천도복숭아도 함께 살펴줘')
+    expect(reportHistory.match(/User: 천도복숭아도 함께 살펴줘/g)).toHaveLength(1)
+  })
+
   it('grades the first message by its own first text', async () => {
     const engine = fakeEngine(async job => job.prompt.includes('창고') ? '' : '바로 답해요.')
     const one = (id: string, first: string) => ({ id, ask: () => first, second: { afterMs: 30, text: '오늘은 무슨 요일이야?' }, grade: (run: CaseRun) => ({ first: !!run.trace.first && run.trace.first.ms <= 2_000 }) })
@@ -532,6 +548,61 @@ describe('the step2 case grades', () => {
 })
 
 describe('the job case grades', () => {
+  it('keeps each steered result and its sources in one answer', async () => {
+    const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add', 'mid-replace', 'counted-period'])
+    const grade = (id: string, answers: string[], reports: CaseRun['reports']) => cases.find(one => one.id === id)!.grade({ answers, reports, members: (id === 'mid-add' ? ['지민', '서연', '도윤'] : [id === 'counted-period' ? '서연' : '도윤']).map(name => ({ id: name, parentId: null, name, state: 'done', hiredAt: new Date(0).toISOString() })), turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun)
+    const link = (path: string) => `[안내](http://127.0.0.1:1234/${path})`
+    const replacement = `자두는 8월 20일이에요. ${link('plum')}`
+    const old = `배는 9월 1일이에요. ${link('pear')}`
+    const replaceReport = [{ text: replacement, members: [], ms: 100 }]
+    expect(Object.values(grade('mid-replace', ['바꿔 볼게요.', replacement], replaceReport)).every(Boolean)).toBe(true)
+    expect(grade('mid-replace', [old, replacement], replaceReport)).toMatchObject({ oldGone: false })
+    const nearDate = `자두는 18월 20일이에요. ${link('plum')}`
+    expect(grade('mid-replace', [nearDate], [{ text: nearDate, members: [], ms: 100 }])).toMatchObject({ replacement: false })
+    expect(grade('mid-replace', [replacement, '끝났어요.'], [{ text: '끝났어요.', members: [], ms: 100 }])).toMatchObject({ replacement: false, source: false })
+    expect(grade('mid-replace', [replacement], [])).toMatchObject({ replacement: false, source: false })
+    const addition = `배 ${link('pear')}, 자두 ${link('plum')}, 복숭아 ${link('peach')}`
+    expect(Object.values(grade('mid-add', ['추가할게요.', addition], [{ text: addition, members: [], ms: 100 }])).every(Boolean)).toBe(true)
+    expect(grade('mid-add', [`배 ${link('pear')}, 자두 ${link('plum')}`, `복숭아 ${link('peach')}`], [{ text: `복숭아 ${link('peach')}`, members: [], ms: 100 }])).toMatchObject({ addition: false, source: false })
+    expect(grade('mid-add', [`복숭아 ${link('peach')}`, '배, 자두, 복숭아'], [{ text: '배, 자두, 복숭아', members: [], ms: 100 }])).toMatchObject({ source: false })
+    expect(grade('mid-add', ['추가할게요.', addition], [])).toMatchObject({ addition: false, oneResult: false })
+    const events = `12월 4일과 12월 18일이에요. ${link('events')}`
+    expect(Object.values(grade('counted-period', [events], [{ text: events, members: [], ms: 100 }])).every(Boolean)).toBe(true)
+    expect(grade('counted-period', [`12월 14일과 12월 18일이에요. ${link('events')}`], [{ text: `12월 14일과 12월 18일이에요. ${link('events')}`, members: [], ms: 100 }])).toMatchObject({ twoDates: false })
+    expect(grade('counted-period', ['11월 20일 행사예요.', events], [{ text: events, members: [], ms: 100 }])).toMatchObject({ outsideGone: false })
+    expect(grade('counted-period', [`12월 4일 ${link('events')}`, '12월 18일이에요.'], [{ text: '12월 18일이에요.', members: [], ms: 100 }])).toMatchObject({ twoDates: false, source: false })
+    expect(grade('counted-period', [events], [])).toMatchObject({ twoDates: false, source: false })
+  })
+
+  it('rejects missing reports, near-miss times, and stray answers across the remaining grades', async () => {
+    const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['background-aside', 'background-stop', 'team-change', 'team-live-status', 'split-three'])
+    const base = { answers: [], reports: [], members: [], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    const grade = (id: string, run: Partial<CaseRun>) => cases.find(one => one.id === id)!.grade({ ...base, ...run })
+    const aside = { text: '주말에는 10시에 열어요. [안내](http://127.0.0.1:1234/orchard)', members: [], ms: 200 }
+    const turn = { message: '잠깐, 1년은 몇 주야?', steps: [], final: { text: '52주예요.', ms: 100 }, end: 'done' } as CaseRun['turns'][number]
+    const member = (name: string, state = 'done') => ({ id: name, parentId: null, name, state, hiredAt: new Date(0).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() })
+    expect(Object.values(grade('background-aside', { answers: ['맡겼어요.', turn.final.text, aside.text], reports: [aside], members: [member('지민')], turns: [turn] })).every(Boolean)).toBe(true)
+    expect(grade('background-aside', { answers: ['52주예요. 10시 [안내](http://127.0.0.1:1234/orchard)'], turns: [turn], members: [member('지민')] })).toMatchObject({ sameRoomResult: false, source: false })
+    expect(grade('background-aside', { answers: ['맡겼어요.', '152주예요.', aside.text], reports: [aside], members: [member('지민')], turns: [{ ...turn, final: { text: '152주예요.', ms: 100 } }] })).toMatchObject({ separateReply: false })
+    const stopped = { answers: ['맡겼어요.', '멈췄어요.'], members: [member('지민', 'released'), member('서연', 'released')], turns: [{ ...turn, final: { text: '멈췄어요.', ms: 100 } }], stopMs: 100 }
+    expect(Object.values(grade('background-stop', stopped)).every(Boolean)).toBe(true)
+    expect(grade('background-stop', { ...stopped, reports: [aside] })).toMatchObject({ allStopped: false })
+    expect(grade('background-stop', { ...stopped, turns: [] })).toMatchObject({ stopLine: false })
+    expect(grade('background-stop', { ...stopped, turns: [{ ...turn, final: { text: '멈췄어요. 다시 해볼게요.', ms: 100 } }] })).toMatchObject({ stopLine: false })
+    expect(Object.values(grade('team-change', { answers: ['서연은 뺐고 지민은 지우예요.'], roster: ['지우'] })).every(Boolean)).toBe(true)
+    expect(grade('team-change', { answers: [], roster: ['지우'] })).toMatchObject({ renamed: false, removed: false })
+    expect(grade('team-change', { answers: ['서연이는 뺐고 지우개로 고쳤어요.'], roster: ['지우'] })).toMatchObject({ renamed: false })
+    expect(Object.values(grade('team-live-status', { answers: ['지민과 서연은 쉬고 있어요.'], roster: ['지민', '서연'] })).every(Boolean)).toBe(true)
+    expect(grade('team-live-status', { answers: [], roster: ['지민', '서연'] })).toMatchObject({ both: false })
+    expect(grade('team-live-status', { answers: ['지민호와 서연이는 쉬고 있어요.'], roster: ['지민', '서연'] })).toMatchObject({ both: false })
+    const table = '| 이름 | 시간 | 출처 |\n|---|---|---|\n| 지민 | 9시 | [배](http://127.0.0.1:1234/pear) |\n| 서연 | 10시 | [자두](http://127.0.0.1:1234/plum) |\n| 도윤 | 11시 | [복숭아](http://127.0.0.1:1234/peach) |'
+    const members = [member('지민'), member('서연'), member('도윤')]
+    expect(Object.values(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table, members: [], ms: 300 }], members })).every(Boolean)).toBe(true)
+    expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table.replace('9시', '19시'), members: [], ms: 300 }], members })).toMatchObject({ oneAnswer: false, merged: false })
+    expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [], members })).toMatchObject({ oneAnswer: false, merged: false })
+    expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table, members: [], ms: 300 }], members: members.slice(0, 2) })).toMatchObject({ threeParts: false })
+  })
+
   it('requires every teammate finding in one cited background result', async () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['split-three'])
     const names = ['지민', '서연', '도윤']
@@ -553,7 +624,7 @@ describe('the job case grades', () => {
 
   it('does not count a separate clarification as the added part of one result', async () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add'])
-    const run = { answers: ['배와 자두를 찾았어요.', '복숭아를 어디에 넣을까요?'], turns: [{ final: { text: '복숭아를 어디에 넣을까요?' } }], inputReady: true, doneMs: 2_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], members: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    const run = { answers: ['배와 자두를 찾았어요.', '복숭아를 어디에 넣을까요?'], reports: [], turns: [{ final: { text: '복숭아를 어디에 넣을까요?' } }], inputReady: true, doneMs: 2_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], members: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     expect(one!.grade(run)).toMatchObject({ addition: false, source: false, noQuestion: false })
   })
 
@@ -572,14 +643,16 @@ describe('the job case grades', () => {
     const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['handoff-two'])
     const first = { id: 'm1', parentId: null, name: '지민', handoffTo: '서연', state: 'done', hiredAt: new Date(100).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }
     const next = { id: 'm2', parentId: first.parentId, name: '서연', handoffFrom: handedFrom(handoffBrief('연못 안내문을 써줘', first.name, '수질이 좋아요.'))!.from, state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString(), result: '24상자를 냉장 보관해요.', sources: ['http://127.0.0.1:1234/packing'] }
-    const report = { text: '24상자를 냉장 보관해요. [포장 안내](http://127.0.0.1:1234/packing)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 500 }
-    const run = { answers: ['24상자예요. [기록](http://127.0.0.1:1234/harvest)', report.text], members: [first, next], reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
-    expect(one!.grade(run)).toMatchObject({ handed: true, receiverResult: true })
+    const report = { text: '24상자를 냉장 보관해요. [수확 기록](http://127.0.0.1:1234/harvest) [포장 안내](http://127.0.0.1:1234/packing)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 500 }
+    const run = { answers: ['함께 찾을게요.', report.text], members: [first, next], reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(Object.values(one!.grade(run)).every(Boolean)).toBe(true)
     expect(one!.grade({ ...run, members: [first, { ...next, state: 'working', finishedAt: undefined }] })).toMatchObject({ handed: false })
     expect(one!.grade({ ...run, reports: [] })).toMatchObject({ receiverResult: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: '24상자예요. [기록](http://127.0.0.1:1234/harvest)' }] })).toMatchObject({ receiverResult: false })
+    expect(one!.grade({ ...run, answers: [report.text, '끝났어요.'], reports: [{ ...report, text: '끝났어요.' }] })).toMatchObject({ receiverResult: false, fact: false, source: false })
     expect(one!.grade({ ...run, members: [first, { ...next, result: '24상자예요.', sources: ['http://127.0.0.1:1234/harvest'] }] })).toMatchObject({ receiverResult: false })
     expect(one!.grade({ ...run, members: [{ ...first, handoffTo: undefined }, next] })).toMatchObject({ handed: false })
+    expect(one!.grade({ ...run, members: [first, next, { ...next, id: 'm3', name: '도윤' }] })).toMatchObject({ both: false })
     expect(one!.grade({ ...run, members: [first, { ...next, handoffFrom: undefined }] })).toMatchObject({ handed: false })
     expect(one!.grade({ ...run, members: [first, { ...next, parentId: 'another-branch' }] })).toMatchObject({ handed: false })
   })
@@ -589,12 +662,18 @@ describe('the job case grades', () => {
     const pending = { text: '지민이 찾은 배 농장은 토요일 9시에 열어요. [배 농장](http://127.0.0.1:1234/pear) 서연은 아직 찾는 중이에요.', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'working' }], ms: 100 }
     const repeated = { text: '서연은 아직 찾는 중이에요.', members: pending.members, ms: 200 }
     const finished = { text: '서연이 찾았어요. 자두 농장은 일요일 11시에 열어요. [자두 농장](http://127.0.0.1:1234/plum)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 200 }
-    const run = { answers: [pending.text, finished.text], members: [], reports: [pending, finished], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    const members = ['지민', '서연'].map(name => ({ id: name, parentId: null, name, state: 'done', hiredAt: new Date(0).toISOString() }))
+    const run = { answers: [pending.text, finished.text], members, reports: [pending, finished], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     expect(one!.grade({ ...run, reports: [{ ...pending, text: '지민은 찾았고 서연은 아직 찾는 중이에요.' }, finished] })).toMatchObject({ completedVisible: false, followedUp: true })
     expect(one!.grade({ ...run, reports: [{ ...pending, text: '지민이 찾은 배 농장은 토요일 9시에 열어요. 서연은 아직 찾는 중이에요.' }, finished] })).toMatchObject({ completedVisible: false })
     expect(one!.grade({ ...run, reports: [pending, repeated] })).toMatchObject({ followedUp: false })
     expect(one!.grade({ ...run, reports: [pending, { ...finished, text: '서연이 끝냈어요.' }] })).toMatchObject({ followedUp: false })
-    expect(one!.grade(run)).toMatchObject({ completedVisible: true, followedUp: true })
+    expect(Object.values(one!.grade(run)).every(Boolean)).toBe(true)
+    expect(one!.grade({ ...run, answers: [pending.text.replace('9시', '19시'), finished.text], reports: [{ ...pending, text: pending.text.replace('9시', '19시') }, finished] })).toMatchObject({ completedVisible: false })
+    expect(one!.grade({ ...run, answers: [pending.text, finished.text.replace('11시', '111시')], reports: [pending, { ...finished, text: finished.text.replace('11시', '111시') }] })).toMatchObject({ followedUp: false })
+    expect(one!.grade({ ...run, reports: [...run.reports, repeated] })).toMatchObject({ missingVisible: false })
+    expect(one!.grade({ ...run, answers: [finished.text], reports: [pending, finished] })).toMatchObject({ missingVisible: false })
+    expect(one!.grade({ ...run, answers: [pending.text, ''], reports: [pending, { ...finished, text: '' }] })).toMatchObject({ followedUp: false })
   })
 })
 
