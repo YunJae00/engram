@@ -232,7 +232,7 @@ describe('the sentences that must survive word for word', () => {
         'A failed, empty or cut-short read or search is not proof',
         'Do every item asked without asking to continue',
         'Partial is only for a real barrier',
-        'call ask_person and wait when only the person can clear it',
+        'For values only the person knows, call ask_person before any report, even if editing is unavailable',
         'Never invent success, repeat a side effect or widen the ask',
         'If a page or search fails, is empty, blocked or cut short',
         'reload it; try its address, menus and sections',
