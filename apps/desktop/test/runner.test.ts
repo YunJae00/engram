@@ -431,11 +431,31 @@ describe('the job case grades', () => {
     const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['split-three', 'handoff-two', 'late-part', 'background-stop'])
     const member = (id: string, name: string, start: number, finish: number, parentId: string | null = null) => ({ id, parentId, name, state: 'done', hiredAt: new Date(start).toISOString(), startedAt: new Date(start).toISOString(), finishedAt: new Date(finish).toISOString() })
     const base = { answers: ['지민, 서연, 도윤이 끝냈어요. 24상자예요. [기록](http://127.0.0.1:1234/harvest)'], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], reports: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as unknown as CaseRun
-    const grades = Object.fromEntries(cases.map(one => [one.id, one.grade({ ...base, members: [member('a', '지민', 100, 200), member('b', '서연', 300, 400), member('c', '도윤', 500, 600)], stopMs: 3_100 })]))
+    const grades = Object.fromEntries(cases.map(one => [one.id, one.grade({ ...base, members: [member('a', '지민', 100, 200), member('b', '서연', 300, 400, 'other-branch'), member('c', '도윤', 500, 600)], stopMs: 3_100 })]))
     expect(grades['split-three']).toMatchObject({ parallel: false })
     expect(grades['handoff-two']).toMatchObject({ handed: false })
     expect(grades['late-part']).toMatchObject({ missingVisible: false, followedUp: false })
     expect(grades['background-stop']).toMatchObject({ stoppedInTime: false })
+  })
+
+  it('accepts a sequential handoff with shared parent lineage and rejects a different branch', async () => {
+    const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['handoff-two'])
+    const first = { id: 'm1', parentId: null, name: '지민', state: 'done', hiredAt: new Date(100).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }
+    const next = { id: 'm2', parentId: first.parentId, name: '서연', state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString() }
+    const run = { answers: ['24상자예요. [기록](http://127.0.0.1:1234/harvest)'], members: [first, next], reports: [], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(one!.grade(run)).toMatchObject({ handed: true })
+    expect(one!.grade({ ...run, members: [first, { ...next, parentId: 'another-branch' }] })).toMatchObject({ handed: false })
+  })
+
+  it('requires the late teammate to finish and its finding to appear in the later report', async () => {
+    const [one] = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['late-part'])
+    const pending = { text: '지민은 찾았고 서연은 아직 찾는 중이에요.', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'working' }], ms: 100 }
+    const repeated = { text: '서연은 아직 찾는 중이에요.', members: pending.members, ms: 200 }
+    const finished = { text: '서연이 찾았어요. 자두 농장은 일요일 11시에 열어요. [자두 농장](http://127.0.0.1:1234/plum)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 200 }
+    const run = { answers: [pending.text, finished.text], members: [], reports: [pending, finished], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    expect(one!.grade({ ...run, reports: [pending, repeated] })).toMatchObject({ followedUp: false })
+    expect(one!.grade({ ...run, reports: [pending, { ...finished, text: '서연이 끝냈어요.' }] })).toMatchObject({ followedUp: false })
+    expect(one!.grade(run)).toMatchObject({ followedUp: true })
   })
 })
 

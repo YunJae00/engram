@@ -3,7 +3,7 @@ import { CASES as STEP2 } from './step2-cases.mts'
 
 const all = (run: CaseRun) => run.answers.join('\n')
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
-const linked = (run: CaseRun, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(all(run))
+const linked = (run: CaseRun | string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(typeof run === 'string' ? run : all(run))
 const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
 
 const NEW: EvalCase[] = [
@@ -58,14 +58,19 @@ const NEW: EvalCase[] = [
     team: ['지민', '서연'],
     ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 그 숫자로 한 문장 안내를 써줘`,
     page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : null,
-    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && next?.parentId === first.id && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(first.finishedAt), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
+    grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'); return { both: !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt), fact: /24상자/.test(all(run)), source: linked(run, '/harvest') } },
   },
   {
     id: 'late-part',
     team: ['지민', '서연'],
     ask: url => `지민은 ${url}pear, 서연은 ${url}plum을 찾아서 둘 다 알려줘. 늦는 쪽은 찾는 중이라고 적어줘`,
-    page: path => ['/pear', '/plum'].includes(path) ? page('농장', `${path.slice(1)} 주말 영업`) : null,
-    grade: run => ({ named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: run.reports.some(report => report.members.some(member => ['hired', 'working'].includes(member.state)) && /찾는 중/.test(report.text)), followedUp: run.reports.length >= 2 && run.reports.at(-1)!.ms > run.reports[0]!.ms }),
+    page: path => path === '/pear' ? page('배 농장', '토요일 9시 영업') : path === '/plum' ? page('자두 농장', '일요일 11시 영업') : null,
+    grade: run => {
+      const finding: Record<string, { fact: string; path: string }> = { 지민: { fact: '토요일 9시', path: '/pear' }, 서연: { fact: '일요일 11시', path: '/plum' } }
+      const pending = run.reports.find(report => report.members.some(member => ['hired', 'working'].includes(member.state)) && /찾는 중/.test(report.text))
+      const waiting = pending?.members.filter(member => ['hired', 'working'].includes(member.state)) ?? []
+      return { named: /지민/.test(all(run)) && /서연/.test(all(run)), missingVisible: !!pending, followedUp: waiting.length > 0 && run.reports.some(report => report.ms > pending!.ms && waiting.every(member => report.members.some(later => later.name === member.name && later.state === 'done') && !!finding[member.name] && report.text.includes(finding[member.name]!.fact) && linked(report.text, finding[member.name]!.path))) }
+    },
   },
   {
     id: 'team-change',
