@@ -231,8 +231,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     let nextReport = 0
     while (!stop.signal.aborted) {
       const open = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
-      if (nextReport >= reports.length && !open) break
-      if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
+      const pending = team?.reportPending(task.id)
+      if (nextReport >= reports.length && !open && !pending) break
+      if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), ...(pending ? [pending] : []), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
       while (nextReport < reports.length && !stop.signal.aborted) {
         const id = reports[nextReport++]!
         const current = (await listTasks(world.paths)).find(found => found.id === id)

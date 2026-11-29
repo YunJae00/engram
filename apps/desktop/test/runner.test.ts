@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handedFrom, handoffBrief, HELPER_PERSONA, LOOKUP_TOOLS, type Engine, type ToolSessionJob } from 'core'
+import { handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, type Engine, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { teamRunner } from '../src/main/team-runner.js'
@@ -256,6 +256,45 @@ describe('jobs reached through the answer path', () => {
     const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.turns.some(turn => /함께 끝냈어요/.test(turn.final.text)), timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ assigned: true, reached: true, delivered: true, timed: true })
     expect(Math.max(...starts)).toBeLessThan(Math.min(...finishes))
+  })
+
+  it('waits for a deferred report after the last teammate finishes', async () => {
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    let reportStarted!: () => void
+    const started = new Promise<void>(resolve => { reportStarted = resolve })
+    let reportChecked!: () => void
+    const checked = new Promise<void>(resolve => { reportChecked = resolve })
+    let finished = 0, graded = false, settled = false
+    let terminal = false
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) { finished++; return '찾았어요. http://example.org/source' }
+      if (finished === 2) return '두 사람이 함께 찾았어요.'
+      await call('assign', { to: [{ who: '지민', brief: '배 재배법 확인', make: true }, { who: '서연', brief: '사과 재배법 확인', make: true }], wait: false })
+      return '둘에게 맡겼어요.'
+    })
+    const makeTeam: typeof teamRunner = deps => {
+      const team = teamRunner(deps)
+      return {
+        ...team,
+        reportTo: callback => team.reportTo(async (channel, id) => { reportStarted(); await held; callback(channel, id) }),
+        reportPending: id => { if (terminal) reportChecked(); return team.reportPending(id) },
+        turnEnded: async channel => {
+          await team.turnEnded(channel)
+          await vi.waitFor(async () => expect((await listTasks(deps.paths)).some(task => task.team?.members.length === 2 && task.team.members.every(member => member.state === 'done'))).toBe(true), { timeout: 5_000 })
+          await started
+          terminal = true
+        },
+      }
+    }
+    const running = runCases([{ id: 'orchard-report', team: ['지민', '서연'], ask: () => '배와 사과 재배법을 나눠 찾아줘', grade: run => { graded = true; return { delivered: run.reports.length === 1 && run.reports[0]?.text === '두 사람이 함께 찾았어요.' } } }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: makeTeam })
+    void running.then(() => { settled = true })
+    expect(await Promise.race([checked.then(() => 'checked'), running.then(() => 'settled')])).toBe('checked')
+    expect(finished).toBe(2)
+    expect(graded).toBe(false)
+    expect(settled).toBe(false)
+    release()
+    expect((await running)[0]?.checks).toEqual({ delivered: true })
   })
 
   it('aborts every active teammate part when the runner deadline ends', async () => {

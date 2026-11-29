@@ -64,9 +64,10 @@ export function teamRunner(deps: {
   const roles = new Map<string, string>()
   const halting = new Set<string>()
   const leads = new Map<string, { job: ToolSessionJob; spent: number }>()
-  let report: ((channel: string, taskId: string) => void) | undefined
+  let report: ((channel: string, taskId: string) => void | Promise<void>) | undefined
   const laterKits = new Map<string, TurnKit>()
   const told = new Set<string>()
+  const pendingReports = new Map<string, Promise<void>>()
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
   const now = () => new Date().toISOString()
@@ -292,10 +293,12 @@ export function teamRunner(deps: {
       if (late?.length && !halting.has(leadChannel) && !told.has(taskId)) report?.(leadChannel, taskId)
     }
     await arm()
+    let resolveReport!: () => void
+    pendingReports.set(taskId, new Promise<void>(resolve => { resolveReport = resolve }))
     void Promise.all(ids.map(id => (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, undefined, kit, share)))).finally(() => clearTimeout(cap)).then(async () => {
       const task = await find(taskId)
-      if (task && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && !backgroundOpen(task) && !told.has(taskId)) { told.add(taskId); report?.(leadChannel, taskId) }
-    }).catch(error => flog('team', error))
+      if (task && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && !backgroundOpen(task) && !told.has(taskId)) { told.add(taskId); await report?.(leadChannel, taskId) }
+    }).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
   }
 
   async function orphan(taskId: string, id: string, ended: TeamMember['state'] | undefined): Promise<void> {
@@ -386,7 +389,8 @@ export function teamRunner(deps: {
         return ask ? ask({ ...what, words: `${prefix}${what.words}` }) : 'cancel'
       }) as Ask
     },
-    reportTo(tell: (channel: string, taskId: string) => void): void { report = tell },
+    reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },
+    reportPending(taskId: string): Promise<void> | undefined { return pendingReports.get(taskId) },
     waiting: (channel: string): boolean => waitingLanes.has(channel),
     note: (channel: string): string => notes.get(channel) ?? '',
     async stop(channel: string): Promise<void> {
