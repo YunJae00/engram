@@ -52,13 +52,13 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
   expect(started.started).toEqual([{ who: '하늘', part: '데크 오븐 가격과 출시일' }, { who: '바다', part: '스파이럴 반죽기 가격과 출시일' }, { who: '마루', part: '발효기 가격과 출시일' }])
   expect(started.addedToTeam).toEqual(['하늘', '바다', '마루'])
   expect(tool.closes).toBeUndefined()
-  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1
+  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('Hand-backs:') + 1
   const reports = lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number])
   expect(reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', '데크 오븐 가격과 출시일', answers['하늘']![0]], ['바다', '스파이럴 반죽기 가격과 출시일', answers['바다']![0]], ['마루', '발효기 가격과 출시일', answers['마루']![0]]])
   expect(reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
   expect(prompt).toContain(Object.values(answers).map(([, page]) => `- ${page}`).join('\n'))
-  expect(prompt).toContain('each fact followed by its source as a markdown link whose address is copied exactly from the source table')
-  expect(prompt).toContain('Write the one result for the person now, in their language')
+  expect(prompt).toContain('each fact with a markdown link copied from the sources')
+  expect(prompt).toContain('Write the one result in the person\'s language')
 })
 
 test('C3 (c8b run) → k1: when every teammate says nothing new was found, the lead is given exactly those words to write from, and nothing is produced without a hand-back', () => {

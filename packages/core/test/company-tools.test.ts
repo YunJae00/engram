@@ -303,7 +303,7 @@ const facts = (reply: string): Started => {
 interface Card { ask: string; backs: { who: string; part?: string; state: string; status?: string; result?: string; sources?: string[] }[]; sources: string[] }
 const card = (t: DelegatedTask): Card => {
   const lines = continuationPrompt(t, 'report').split('\n'), after = (head: string): number => lines.indexOf(head) + 1, block = (from: number): string[] => lines.slice(from, lines.indexOf('', from))
-  return { ask: lines[after('The ask card:')]!, backs: block(after('The hand-backs, exactly as handed back:')).map(line => JSON.parse(line) as Card['backs'][number]), sources: block(after('The source table:')).filter(line => line !== '(no sources)').map(line => line.slice(2)) }
+  return { ask: lines[after('Ask card:')]!, backs: block(after('Hand-backs:')).map(line => JSON.parse(line) as Card['backs'][number]), sources: block(after('Sources:')).filter(line => line !== '(none)').map(line => line.slice(2)) }
 }
 const RUNS = { runs: expect.any(String) as string }
 
@@ -407,14 +407,14 @@ test('a failed part is said as failed, and an agent who needs the person is aske
   const out = card(failing.task)
   expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'done'], ['서연', 'failed']])
   expect(out.backs[0]!.result).toBe('지민 결과 https://example.com/a')
-  expect(continuationPrompt(failing.task, 'report')).toContain('failed says plainly what is missing')
+  expect(continuationPrompt(failing.task, 'report')).toContain('failed or nothing says what is missing')
   expect(failing.task.team!.members.map(m => m.state)).toEqual(['done', 'failed'])
   const asking = await office(() => ({ answer: '어느 달인가요?', asked: true }))
   await asking.assign({ ask: 'a', parts: [{ who: '지민', brief: 'a' }] })
   asking.finish(asking.later.at(-1)!)
   expect(asking.task.team!.members[0]).toMatchObject({ state: 'waiting', result: '어느 달인가요?' })
   expect(card(asking.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['지민', 'asks the person', '어느 달인가요?']])
-  expect(continuationPrompt(asking.task, 'report')).toContain('ends the result with its question')
+  expect(continuationPrompt(asking.task, 'report')).toContain('one asking the person ends with its question')
 })
 
 test('a handoff with no new brief joins the job the agent is on, or takes their last finished result', async () => {
@@ -435,7 +435,7 @@ test('a handoff with no new brief joins the job the agent is on, or takes their 
   expect(o.task.team!.members[0]).toMatchObject({ writer: true, title: '홍보 문구 3개', background: true })
   o.finish(o.later.at(-1)!)
   expect(card(o.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['서연', 'done', '서연 결과']])
-  expect(continuationPrompt(o.task, 'report')).toContain('the earlier one is where its facts came from: keep those facts')
+  expect(continuationPrompt(o.task, 'report')).toContain('A handed-on part\'s last result is the deliverable')
   expect(o.task.team!.members[0]!.lookup).toBeUndefined()
   expect(o.task.team!.members[0]!.brief).toBe(handoffBrief('홍보 문구 3개', '지민', '11월 20일 서울 AI 서밋 https://example.com/summit', '행사'))
   expect(handedFrom(o.task.team!.members[0]!.brief)).toEqual({ brief: '홍보 문구 3개', from: '지민', job: '행사', result: '11월 20일 서울 AI 서밋 https://example.com/summit' })

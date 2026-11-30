@@ -15,7 +15,7 @@ const temporary = async (tag: string): Promise<VaultPaths> => {
 }
 afterEach(() => { turnGoals.delete('bot-b1'); asides.delete('bot-b1') })
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
+const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
 
 it('C5 class: a quick model that would take 4.5 s is never asked about a teammate\'s answer: two entries without their days reach the hand-back as written, after one model run', async () => {
   const paths = await temporary('no-judge')

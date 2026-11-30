@@ -20,7 +20,7 @@ class Typist extends MockEngine {
 const session = (draft: string, ask: string) => runToolSession({ engine: new Typist(draft), workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask)
 const posted = async (draft: string, ask: string): Promise<string> => (await session(draft, ask)).answer
 
-const handedBack = (task: DelegatedTask): Handed['reports'] => { const lines = continuationPrompt(task, 'report').split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1; return lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Handed['reports'][number]) }
+const handedBack = (task: DelegatedTask): Handed['reports'] => { const lines = continuationPrompt(task, 'report').split('\n'), from = lines.indexOf('Hand-backs:') + 1; return lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Handed['reports'][number]) }
 const part = (id: string, role: string, brief: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: '', ...rest })
 const OVEN = 'https://oven.example/news', CRUST = 'https://crust.example/notice', DOUGH = 'https://dough.example/board'
 const ASK = '동네 빵집 세 곳 새 메뉴 좀 봐줘. 솔, 별, 달이 한 곳씩 맡으면 돼'

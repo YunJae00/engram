@@ -9,7 +9,7 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result?: string }
-const handed = (task: DelegatedTask): Report[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Report) }
+const handed = (task: DelegatedTask): Report[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Report) }
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack14-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const ASK = '거제랑 남해 오늘 여객선 운항 여부 하람이랑 이든이가 하나씩 맡아서 봐줘'
@@ -67,7 +67,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'failed']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).not.toMatch(/[가-힣]/)
-    expect(continuationPrompt(await task(), 'report')).toContain('A part with status partial, nothing or failed says plainly what is missing.')
+    expect(continuationPrompt(await task(), 'report')).toContain('partial, failed or nothing says what is missing;')
     expect(quick).toEqual([])
   })
 })

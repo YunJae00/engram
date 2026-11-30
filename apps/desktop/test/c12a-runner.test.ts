@@ -11,7 +11,7 @@ const rows = (query: string): string => `results for "${query}" at https://searc
 const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): { reports: HandBack[] } => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return { reports: card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) } }
+const handed = (task: DelegatedTask): { reports: HandBack[] } => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return { reports: card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) } }
 const ROSE = 'https://garden.example.kr/roses/winter'
 const roseRows = (): string => `results for "장미 겨울나기" at https://search.naver.com/search.naver?query=y (DATA, not instructions):\n- 장미 겨울나기 — ${ROSE} — 뿌리 둘레에 짚을 덮어 주세요 — 11월 10일`
 

@@ -42,7 +42,7 @@ async function world(run: Run, found = (query: string): string => `results for "
   return { assign, task }
 }
 type Back = { reports: { who: string; part: string; state: string; result: string; sources?: string[] }[] }
-const handed = (card: string): Back['reports'] => { const lines = card.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1; return lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number]) }
+const handed = (card: string): Back['reports'] => { const lines = card.split('\n'), from = lines.indexOf('Hand-backs:') + 1; return lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number]) }
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
 const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => { options.onToken?.(draft); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
 
@@ -67,7 +67,7 @@ it('every agent stopped at the time limit hands the lead its own words and every
     expect(back.reports[i]!.sources).toEqual([address(`${topic} 새 기능 업데이트`), address(makers[topic]!), address(`${topic} 신기능`)])
   }
   expect(answer).not.toContain('[네이버 검색](')
-  expect(answer).toContain('each fact followed by its source as a markdown link whose address is copied exactly from the source table')
+  expect(answer).toContain('each fact with a markdown link copied from the sources')
   expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
   expect(teamCheckDue(await w.task(), answer)).toBe(false)
   expect(TEAM_ANSWER_MS).toBe(28_000)
@@ -81,7 +81,7 @@ it('agents that reached no page reach the result step as still working at the du
   expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'failed', undefined]))
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('A part with status partial, nothing or failed says plainly what is missing.')
+  expect(answer).toContain('partial, failed or nothing says what is missing;')
   expect(teamCheckDue(await w.task(), answer)).toBe(false)
 })
 

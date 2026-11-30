@@ -45,15 +45,15 @@ test('a split research ask: assign starts each part in the background and the re
   expect(JSON.parse(reply).started).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, part: `${one.topic} 변경 사항` })))
   expect(later).toEqual([task.team!.members.map(m => m.id)])
   for (const m of task.team!.members) settled(m, BRANCHES[m.role]!.answer, [BRANCHES[m.role]!.page])
-  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1
+  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('Hand-backs:') + 1
   const reports = lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number])
   expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, `${one.topic} 변경 사항`, 'done', one.answer]))
   expect(reports.flatMap(r => links(r.result))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
   expect(prompt).toContain(Object.values(BRANCHES).map(one => `- ${one.page}`).join('\n'))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
-  expect(prompt).toContain('Write the one result for the person now, in their language')
-  expect(prompt).toContain('each part under the name of the teammate who did it')
+  expect(prompt).toContain('Write the one result in the person\'s language')
+  expect(prompt).toContain('each part under its teammate\'s name')
   expect(prompt).not.toMatch(/더라고요|네요|in every sentence/)
 })
 
@@ -191,4 +191,18 @@ test('r3 → stack-11: no item is dropped by wording: a right item worded unlike
     for (const word of ['둔산동', '카탄', '온천']) expect(m.result).toContain(word)
   }
   expect(keptItems(brief, '가나 행사\n다라 행사')).toBe('가나 행사\n다라 행사')
+})
+
+test('the result step carries the person\'s ask once, as the ask card, and its instruction stays within the size of the old report instruction', () => {
+  const ask = '이번 주말 도예 공방 원데이 클래스 두 곳, 가격이랑 시간, 짧게'
+  const potter = settled(member({ id: 'p1', role: '나래', brief: '도예 공방 원데이 클래스 찾기' }), '흙손공방 토요일 2시, 5만 원', ['https://clay.example/sat'])
+  const card = { ...job([potter]), goal: ask }
+  card.team!.ask = ask
+  const prompt = continuationPrompt(card, 'report')
+  expect(prompt.split(ask).length - 1).toBe(1)
+  expect(prompt.endsWith(`Ask card:\n${ask}`)).toBe(true)
+  expect(prompt).not.toContain('verbatim')
+  expect(prompt.split('\n')[0]!.length).toBeLessThanOrEqual(657)
+  const older = continuationPrompt({ ...job([potter]), goal: ask }, 'report')
+  expect(older.split(ask).length - 1).toBe(1)
 })

@@ -81,7 +81,7 @@ describe('C5 replay', () => {
     await updateTask(paths, created.id, t => { t.state = 'waiting' })
     await vi.waitFor(() => expect(reported).toBe(1), { timeout: 5_000 })
     const task = (await listTasks(paths)).find(t => t.id === created.id)!, m = task.team!.members[0]!
-    const answer = continuationPrompt(task, 'report'), lines = answer.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1
+    const answer = continuationPrompt(task, 'report'), lines = answer.split('\n'), from = lines.indexOf('Hand-backs:') + 1
     console.log(`[replay C5] judges=${judges} runs=${runs}\n${answer}`)
     expect([runs, judges]).toEqual([1, 0])
     expect(m.data).toBeUndefined()

@@ -14,7 +14,7 @@ const temporary = async (tag: string): Promise<VaultPaths> => {
 }
 afterEach(() => { turnGoals.delete('bot-b1'); asides.delete('bot-b1') })
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
+const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
 
 async function oneTeammate(tag: string, brief: string, answer: string, page: string) {
   const paths = await temporary(tag)

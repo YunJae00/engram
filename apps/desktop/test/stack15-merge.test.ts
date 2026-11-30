@@ -170,7 +170,7 @@ describe('stack-15 merge: call counts', () => {
     await three.assign.run({ ask, parts: [{ who: '하람', brief: '여수 오늘 바다 날씨' }, { who: '이든', brief: '통영 오늘 바다 날씨' }, { who: '보라', brief: '거제 오늘 바다 날씨' }] }, { task: ask })
     await three.waiting()
     await vi.waitFor(() => expect(three.reported).toHaveLength(1), { timeout: 5_000 })
-    const card = continuationPrompt(await three.task(), 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1
+    const card = continuationPrompt(await three.task(), 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1
     const reports = card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Report)
     console.log(`[stack15] C3-shape team answer: ${models.length} model calls, ${three.quick.length} quick calls`)
     expect(reports.map(one => [one.who, one.result])).toEqual(Object.entries(where).map(([who, [place, url]]) => [who, `${place} 바다는 오늘 잔잔해요. ${url}`]))

@@ -33,7 +33,7 @@ it('a hand-off ends the turn on the ack, leaves the thread free, and the report 
   expect(s.sent).toHaveLength(3)
   expect(s.sent[2]!.extra).toMatchObject({ quiet: true, report: true })
   expect(s.sent[2]!.extra?.verification).toBeUndefined()
-  expect(s.sent[2]!.request.message).toContain(`The hand-backs, exactly as handed back:\n${JSON.stringify({ who: '지민', state: 'done', result: '11월 20일 서울 AI 서밋 https://example.com/summit' })}\n`)
+  expect(s.sent[2]!.request.message).toContain(`Hand-backs:\n${JSON.stringify({ who: '지민', state: 'done', result: '11월 20일 서울 AI 서밋 https://example.com/summit' })}\n`)
   expect(await first(s)).toMatchObject({ state: 'done', result: '지민 보고: 11월 20일 서울 AI 서밋' })
   expect(awaitingEmployees(await first(s))).toBe(false)
   expect(s.runner.activeChannels()).toEqual([])
