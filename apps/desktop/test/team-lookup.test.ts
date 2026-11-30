@@ -53,7 +53,7 @@ it('passes a sourced ferry lookup hand-back without rewriting its text or addres
     return { answer: 'unused model prose', steps: [], fellBack: false }
   })
   const out = JSON.parse(await w.hire([{ role: '울릉도', brief: '울릉도 배편 시간표', lookup: true }]))
-  expect(out.members[0]).toMatchObject({ state: 'released', result: item.text, sources: item.sources })
+  expect(out.members[0]).toMatchObject({ state: 'released', result: `${item.text} (${item.date})`, sources: item.sources })
   expect((await w.members())[0]!.handBack?.items).toEqual([item])
 })
 

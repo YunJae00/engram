@@ -5,9 +5,9 @@ export function readCard(prompt: string): Card {
   const lines = prompt.split('\n')
   const sources: string[] = []
   const cited = (line: string): { text: string; marks: string[] } => {
-    const tail = /(?:^| )\[\d+(?:: [^\]\s]+)?\](?: \[\d+(?:: [^\]\s]+)?\])*$/.exec(line)
+    const tail = /(?:^| )\[\d+(?::\s?[^\]\s]+)?\](?: \[\d+(?::\s?[^\]\s]+)?\])*$/.exec(line)
     if (!tail) return { text: line, marks: [] }
-    const marks = [...tail[0].matchAll(/\[(\d+)(?:: ([^\]\s]+))?\]/g)].map(one => { if (one[2]) sources[Number(one[1]) - 1] = one[2]; return sources[Number(one[1]) - 1]! })
+    const marks = [...tail[0].matchAll(/\[(\d+)(?::\s?([^\]\s]+))?\]/g)].map(one => { if (one[2]) sources[Number(one[1]) - 1] = one[2]; return sources[Number(one[1]) - 1]! })
     return { text: line.slice(0, tail.index), marks }
   }
   const parts: CardPart[] = []

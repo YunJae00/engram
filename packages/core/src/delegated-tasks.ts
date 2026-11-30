@@ -37,6 +37,7 @@ export const datedText = (f: { text: string; date?: string | undefined }): strin
 export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFact }; items?: string[]; note?: string }
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
+export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
 export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; voice?: string; deliverable?: string; lookup?: boolean; query?: string; writer?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; sources?: string[]; shown?: string[]; said?: string; read?: true; empty?: true; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; approvedAt?: string; planTurn?: number; lateTold?: true; lateDone?: true; posted?: string[] }
 export const TEAM_MAX_HIRES = 6
@@ -199,7 +200,13 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
   const state = atWork(m) ? 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.handBack?.status ?? 'done'
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
-  const body = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${item.text}${cite(item.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? []).trimStart()
+  const groups = new Map<string, { texts: string[]; sources: readonly string[] }>()
+  for (const item of m.handBack?.items ?? []) {
+    const key = [...new Set(item.sources)].join('\n')
+    if (!groups.has(key)) groups.set(key, { texts: [], sources: [...new Set(item.sources)] })
+    groups.get(key)!.texts.push(handedText(item))
+  }
+  const body = state === 'working' ? '' : m.handBack ? [...groups.values()].map(group => `${group.texts.join('\n')}${cite(group.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? []).trimStart()
   return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${body ? `: ${body}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
@@ -207,7 +214,7 @@ function resultCard(task: DelegatedTask): string[] {
   const givers = parts.filter(m => m.then && m.state !== 'failed' && !atWork(m) && parts.some(next => next.botId === m.then!.botId && next.id !== m.id && atWork(next)))
   const shown = givers.length ? givers : team?.lateTold ? parts.filter(m => m.late) : parts
   const urls: string[] = []
-  const cite = (sources: readonly string[]): string => sources.map(url => urls.includes(url) ? ` [${urls.indexOf(url) + 1}]` : ` [${urls.push(url)}: ${url}]`).join('')
+  const cite = (sources: readonly string[]): string => sources.map(url => urls.includes(url) ? ` [${urls.indexOf(url) + 1}]` : ` [${urls.push(url)}:${url}]`).join('')
   return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), '', 'Ask card:', team?.ask ?? task.goal]
 }
 

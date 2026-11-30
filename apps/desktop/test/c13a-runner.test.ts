@@ -224,12 +224,12 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   expect(prompt).toContain(`Ask card:\n${card}`)
   expect(prompt).toContain([
     'Results:',
-    '- 하람 [done]:   리프트는 토요일 8시 30분에 열어요  [1: https://ski.example/lift?day=sat]',
-    '- helper [done]: 스키 렌탈은 하루 4만 원이에요 [2: https://ski.example/rental]',
-    '헬멧 대여는 5천 원이에요 [2]',
+    '- 하람 [done]:   리프트는 토요일 8시 30분에 열어요  (2026-12-05) [1:https://ski.example/lift?day=sat]',
+    '- helper [done]: 스키 렌탈은 하루 4만 원이에요',
+    '헬멧 대여는 5천 원이에요 [2:https://ski.example/rental]',
     '',
     'Ask card:',
   ].join('\n'))
   for (const url of ['https://ski.example/lift?day=sat', 'https://ski.example/rental']) expect(prompt.split(url)).toHaveLength(2)
-  expect(readCard(prompt).parts.map(one => one.sources)).toEqual([['https://ski.example/lift?day=sat'], ['https://ski.example/rental', 'https://ski.example/rental']])
+  expect(readCard(prompt).parts.map(one => one.sources)).toEqual([['https://ski.example/lift?day=sat'], ['https://ski.example/rental']])
 })

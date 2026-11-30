@@ -59,7 +59,7 @@ describe('team hire tools', () => {
     expect(await call([item])).toMatchObject({ accepted: true, status: 'partial', missing: 1 })
     memberLifecycle.finish(one, { answer: 'ignored', handBack: received.at(-1)!.back }, '2026-11-30T00:01:00.000Z')
     expect(one.handBack!.items[0]).toEqual(item)
-    expect(one.result).toBe(item.text)
+    expect(one.result).toBe(`${item.text} (${item.date})`)
     expect(one.sources).toEqual(item.sources)
     expect(one.review).toEqual({ ok: true, note: AUTO_REVIEW })
   })

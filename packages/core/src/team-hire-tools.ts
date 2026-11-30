@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { formatAsk, parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
-import { createMember, datedText, hireCap, hireRefusal, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, handedText, hireCap, hireRefusal, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 export const TEAM_TOKEN_RESERVE = 45_000
 const HIRE_MAX_PER_CALL = 4
@@ -321,7 +321,7 @@ const wholeSentences = (text: string): string => {
 export function settleMember(member: TeamMember, outcome: MemberOutcome, at: string, korean = false): void {
   if (outcome.handBack) {
     member.handBack = { ...structuredClone(outcome.handBack), status: new Set(outcome.handBack.items.map(item => item.text.trim())).size < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
-    member.result = outcome.handBack.items.map(item => item.text).join('\n')
+    member.result = outcome.handBack.items.map(handedText).join('\n')
     member.sources = outcome.handBack.items.flatMap(item => item.sources)
     member.state = 'done'
     member.finishedAt = at

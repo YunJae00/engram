@@ -3,7 +3,7 @@ import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, employeeNote, employeesAnswer, handBacks, handedFrom, handoffBrief, partOutcome, WRITER_RULE, type AssignHost } from '../src/company-tools.js'
-import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { keptItems, settleMember, sourceName } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -198,7 +198,7 @@ const sentReport = (ask: string, members: TeamMember[]): string => {
   task.team!.ask = ask
   return continuationPrompt(task, 'report')
 }
-const handing = (id: string, role: string, items: { text: string; sources: string[]; date?: string }[], over: Partial<TeamMember> = {}): TeamMember => ({ ...member({ id, role, brief: role, state: 'released', result: items.map(item => item.text).join('\n'), handBack: { items, status: 'done' } }), ...over })
+const handing = (id: string, role: string, items: { text: string; sources: string[]; date?: string }[], over: Partial<TeamMember> = {}): TeamMember => ({ ...member({ id, role, brief: role, state: 'released', result: items.map(handedText).join('\n'), handBack: { items, status: 'done' } }), ...over })
 
 const BASE_REPORT_LEAD = 655
 const baseReport = (goal: string, parts: { role: string; result: string }[]): number => [BASE_REPORT_LEAD, '\n\nTheir reports:', ...parts.map(p => `\n- ${p.role} [done]: ${p.result}`), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
@@ -219,7 +219,7 @@ test('the report prompt sent is longer than the base report prompt for the same 
     const prompt = sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items, { brief: p.topic, topic: p.topic })))
     const pages = [...new Set(one.parts.flatMap(p => p.items.flatMap(item => item.sources)))]
     for (const url of pages) expect(prompt.split(url)).toHaveLength(2)
-    const base = baseReport(one.ask, one.parts.map(p => ({ role: p.role, result: p.items.map(item => item.text).join('\n') })))
+    const base = baseReport(one.ask, one.parts.map(p => ({ role: p.role, result: p.items.map(handedText).join('\n') })))
     expect(prompt.length).toBeLessThanOrEqual(base + pages.reduce((n, url) => n + url.length + 6, 0))
     expect(prompt.endsWith(`Ask card:\n${one.ask}`)).toBe(true)
     expect(prompt.split(one.ask)).toHaveLength(2)
@@ -233,16 +233,33 @@ test('the report prompt sent is longer than the base report prompt for the same 
 test('a multi-part result: each page appears once in the report prompt however many parts and items cite it, and each part keeps its own pages', () => {
   const market = 'https://market.example.kr/winter', hall = 'https://hall.example.kr/notice/12', bus = 'https://bus.example.kr/route/7'
   const prompt = sentReport('이번 달 동네 겨울 장터랑 구민회관 행사, 셔틀버스까지 정리해줘', [
-    handing('a', '소윤', [{ text: '겨울 장터는 12월 13일에 열려요', sources: [market], date: '12월 13일' }, { text: '장터 셔틀은 7번 버스가 다녀요', sources: [market, bus] }]),
+    handing('a', '소윤', [{ text: '겨울 장터는 13일에 열려요', sources: [market], date: '2026-12-13' }, { text: '장터 셔틀은 7번 버스가 다녀요', sources: [market, bus] }]),
     settled(member({ id: 'b', role: '태오', brief: '구민회관 행사' }), '구민회관은 12월 20일에 송년 음악회를 해요', [hall, market]),
     handing('c', '라온', [{ text: '7번 버스는 20분마다 와요', sources: [bus] }], { want: 2 }),
   ])
   for (const url of [market, hall, bus]) expect(prompt.split(url)).toHaveLength(2)
   expect(readCard(prompt).parts).toEqual([
-    { who: '소윤', state: 'done', result: '겨울 장터는 12월 13일에 열려요\n장터 셔틀은 7번 버스가 다녀요', sources: [market, market, bus] },
+    { who: '소윤', state: 'done', result: '겨울 장터는 13일에 열려요 (2026-12-13)\n장터 셔틀은 7번 버스가 다녀요', sources: [market, market, bus] },
     { who: '태오', state: 'done', result: '구민회관은 12월 20일에 송년 음악회를 해요', sources: [hall, market] },
     { who: '라온', state: 'done', missing: 1, result: '7번 버스는 20분마다 와요', sources: [bus] },
   ])
+})
+
+test('a long counted hand-back adds nothing per item: items citing the same pages share one mark, each item keeps its date, and the prompt stays within base plus each page once', () => {
+  const pool = 'https://pool.example.kr/lanes/winter-schedule', gym = 'https://gym.example.kr/classes', park = 'https://park.example.kr/rink'
+  const slots = Array.from({ length: 40 }, (_, i) => ({ text: `${i + 1}번째 자유수영은 오전 ${6 + (i % 4)}시예요`, sources: [i % 3 === 0 ? gym : i % 3 === 1 ? pool : park], date: `2026-12-${String(1 + (i % 28)).padStart(2, '0')}` }))
+  const crossed = Array.from({ length: 30 }, (_, i) => ({ text: `강습 ${i + 1}반`, sources: i % 2 ? [pool, gym] : [gym] }))
+  const ask = '이번 달 동네 수영장이랑 체육관 시간표 다 모아줘'
+  const parts = [{ role: '보람', items: slots }, { role: '하윤', items: crossed }]
+  const prompt = sentReport(ask, parts.map((p, i) => handing(`p${i}`, p.role, p.items)))
+  for (const url of [pool, gym, park]) expect(prompt.split(url)).toHaveLength(2)
+  const base = baseReport(ask, parts.map(p => ({ role: p.role, result: p.items.map(handedText).join('\n') })))
+  expect(prompt.length).toBeLessThanOrEqual(base + [pool, gym, park].reduce((n, url) => n + url.length + 6, 0))
+  for (const slot of slots) expect(prompt).toContain(`${slot.text} (${slot.date})`)
+  const card = readCard(prompt)
+  expect(card.parts.map(p => p.result!.split('\n').sort())).toEqual(parts.map(p => p.items.map(handedText).sort()))
+  expect(card.sources.sort()).toEqual([gym, park, pool].sort())
+  expect(prompt.match(/\[\d+[:\]]/g)!.length).toBeLessThanOrEqual(6)
 })
 
 test('the turns after the result: a later turn of the job carries no hand-back, and a late part\'s own result step carries only that part', () => {

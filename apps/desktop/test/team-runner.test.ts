@@ -83,7 +83,7 @@ describe('team runner', () => {
     })
     const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Ulleungdo', brief: 'Find two November ferry departures', lookup: true, want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }] }))
     expect(rounds).toBe(2)
-    expect(out.members[0]).toMatchObject({ state: 'released', result: '09:00 departure\n14:30 departure', sources: ['https://ferry.example/timetable?route=U', 'https://ferry.example/timetable?route=U'] })
+    expect(out.members[0]).toMatchObject({ state: 'released', result: '09:00 departure (2026-11-12)\n14:30 departure (2026-11-12)', sources: ['https://ferry.example/timetable?route=U', 'https://ferry.example/timetable?route=U'] })
     expect((await w.members())[0]!.handBack?.items).toEqual([item('09:00 departure'), item('14:30 departure')])
   })
 
