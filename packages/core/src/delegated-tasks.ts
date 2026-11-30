@@ -45,6 +45,7 @@ const TEAM_MAX_RUNNING = 8
 const SELF_MAX_PARTS = 2
 const SELF_MAX_DEPTH = 1
 export const MEMBER_RESULT_CHARS = 2000
+export const hireCap = (team: TaskTeam): number => Math.min(team.maxHires, TEAM_MAX_HIRES)
 export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working'))
 export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string): TeamMember {
   if (!task.team) throw new Error('No team on this task.')
@@ -113,12 +114,12 @@ export const TASK_TOKEN_BUDGET = 300_000
 const AT_WORK: readonly MemberState[] = ['hired', 'working', 'waiting', 'reviewing']
 export function hireRefusal(task: DelegatedTask, parentId: string | null, parts: number, own: number, tasks: readonly DelegatedTask[]): string | undefined {
   const team = task.team!, parent = team.members.find(m => m.id === parentId), depth = (parent?.depth ?? 0) + 1
-  const left = team.maxHires - team.hires
+  const cap = hireCap(team), deepest = Math.min(team.maxDepth, TEAM_MAX_DEPTH), left = cap - team.hires
   const open = tasks.filter(t => t.id !== task.id && !['done', 'failed', 'stopped'].includes(t.state)).concat(task).flatMap(t => (t.team?.members ?? []).filter(m => AT_WORK.includes(m.state)).map(m => ({ m, own: m.botId === t.botId && t.botId === task.botId })))
   const selfOpen = open.filter(one => one.own).length
-  if (depth > team.maxDepth) return `Depth limit: a depth-${team.maxDepth} member cannot hire. Do this part yourself.`
+  if (depth > deepest) return `Depth limit: a depth-${deepest} member cannot hire. Do this part yourself.`
   if (own && depth > SELF_MAX_DEPTH) return `Depth limit: a part of your own runs at depth ${SELF_MAX_DEPTH} only. Do this part yourself.`
-  if (parts > left) return `Hire budget: ${team.hires} of ${team.maxHires} used, ${left} left. Hire at most ${left} or do the work yourself.`
+  if (parts > left) return `Hire budget: ${team.hires} of ${cap} used, ${left} left. Hire at most ${left} or do the work yourself.`
   if (own && selfOpen + own > SELF_MAX_PARTS) return `Own part limit: ${selfOpen} of ${SELF_MAX_PARTS} of your own parts are working. Wait for one to finish or do this part now.`
   if (open.length + parts > TEAM_MAX_RUNNING) return `Running limit: ${open.length} of ${TEAM_MAX_RUNNING} parts are working across the app. Hire at most ${Math.max(0, TEAM_MAX_RUNNING - open.length)} or do the work yourself.`
   if ((task.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || task.turns >= TASK_MAX_TURNS) return `Job limit: this job used its ${TASK_TOKEN_BUDGET} tokens or ${TASK_MAX_TURNS} steps. Finish with what exists.`
@@ -171,11 +172,11 @@ export async function createTask(paths: VaultPaths, goal: string, botId: string,
   return mutate(paths, (tasks) => { tasks.push(task); return task })
 }
 
-export function updateTask(paths: VaultPaths, id: string, change: (task: DelegatedTask) => void, now = new Date()): Promise<DelegatedTask | undefined> {
+export function updateTask(paths: VaultPaths, id: string, change: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => void, now = new Date()): Promise<DelegatedTask | undefined> {
   return mutate(paths, (tasks) => {
     const task = tasks.find((t) => t.id === id)
     if (!task) return undefined
-    change(task)
+    change(task, tasks)
     task.updatedAt = now.toISOString()
     if (['done', 'failed', 'stopped'].includes(task.state)) task.finishedAt ??= task.updatedAt
     task.log = task.log.slice(-LOG_LINES)

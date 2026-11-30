@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { formatAsk, parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
-import { createMember, datedText, hireRefusal, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, hireCap, hireRefusal, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 export const TEAM_TOKEN_RESERVE = 45_000
 const HIRE_MAX_PER_CALL = 4
@@ -68,9 +68,8 @@ export interface MemberRedo { note: string; answered?: boolean }
 export interface TeamHost {
   self: string | null
   load(): Promise<DelegatedTask | undefined>
-  tasks?(): Promise<DelegatedTask[]>
   steered?(signal: AbortSignal): Promise<void>
-  change<T>(work: (task: DelegatedTask) => T): Promise<T | undefined>
+  change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
   run(ids: string[], signal?: AbortSignal, redo?: MemberRedo): Promise<void>
   release(ids: string[]): Promise<void>
   live(id: string): boolean
@@ -465,7 +464,7 @@ export function teamTree(team: TaskTeam | undefined): string {
     }
   }
   walk(null)
-  return [...lines, `hires ${team.hires}/${team.maxHires}`].join('\n')
+  return [...lines, `hires ${team.hires}/${hireCap(team)}`].join('\n')
 }
 
 export function teamNote(team: TaskTeam | undefined): string {
@@ -504,7 +503,7 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
     const auto = ended.filter(accepted).map(m => m.id)
     if (auto.length) await host.change(task => { for (const m of task.team?.members ?? []) if (auto.includes(m.id) && !m.review) m.review = { ok: true, note: AUTO_REVIEW } })
     await host.release(auto)
-    const hiresLeft = team ? team.maxHires - team.hires : 0
+    const hiresLeft = team ? hireCap(team) - team.hires : 0
     if (steered) return JSON.stringify({ members: mine.map(m => working(m) ? { id: m.id, role: m.role, state: 'working' } : view(m)), hiresLeft, note: STEER_NOTE })
     const partial = ended.some(m => m.state === 'waiting') && ended.some(m => m.state === 'done')
     const settled = (m: TeamMember): boolean => accepted(m) || m.state === 'released'
@@ -538,13 +537,12 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
       if (wanted.some(m => m.period && (!/^\d{4}-\d{2}-\d{2}$/.test(m.period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(m.period.to) || m.period.from > m.period.to))) throw new Error('Period needs valid from and to dates.')
       const notes = text(args['notes'], 1500).slice(0, 1500), measure = text(args['measure'], 300).slice(0, 300)
       if ((await host.tokensLeft()) < TEAM_TOKEN_RESERVE) return TOKEN_REFUSAL
-      const others = await host.tasks?.() ?? []
-      const out = await host.change((task): { refuse: string } | { ids: string[] } => {
+      const out = await host.change((task, all): { refuse: string } | { ids: string[] } => {
         if (task.state !== 'running') return { refuse: 'No running task: nothing was hired.' }
         const team = task.team ?? newTeam()
         const parent = host.self === null ? undefined : team.members.find(m => m.id === host.self)
         if (host.self !== null && (!parent || parent.state === 'released')) return { refuse: 'You are no longer on this team: nothing was hired.' }
-        const refuse = hireRefusal({ ...task, team }, host.self, wanted.length, 0, others)
+        const refuse = hireRefusal({ ...task, team }, host.self, wanted.length, 0, all ?? [])
         if (refuse) return { refuse }
         if (host.self === null && !team.approvedAt && (team.big || bigPlan(task.goal, wanted, args['big'] === true))) {
           task.team = team
@@ -574,7 +572,7 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
       const id = String(args['id'] ?? ''), ok = args['ok'] === true, note = text(args['note'], 1500).slice(0, 1500)
       if (!ok && !note) throw new Error('note says what to redo, or carries the person\'s answer.')
       const busy = host.live(id)
-      const plan = await host.change((task): { refuse: string } | { act: 'accept' | 'spent' | 'redo' | 'answer'; role: string } => {
+      const plan = await host.change((task, all): { refuse: string } | { act: 'accept' | 'spent' | 'redo' | 'answer'; role: string } => {
         const team = task.team, member = team?.members.find(m => m.id === id && m.parentId === host.self)
         if (!team || !member) return { refuse: `No member "${id}" hired by you.` }
         if (ok && member.state === 'released' && member.review?.ok) return { act: 'accept', role: member.role }
@@ -582,7 +580,9 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
         if (busy || !['done', 'failed', 'waiting'].includes(member.state)) return { refuse: `${member.role} is ${busy ? 'working' : member.state}; it can be reviewed once it has reported.` }
         if (ok) { member.review = { ok: true, note }; return { act: 'accept', role: member.role } }
         const answer = member.state === 'waiting'
-        if ((!answer && (member.review?.ok === false || member.lookup)) || team.hires + 1 > team.maxHires) { member.review = { ok: false, note }; return { act: 'spent', role: member.role } }
+        if ((!answer && (member.review?.ok === false || member.lookup)) || team.hires + 1 > hireCap(team)) { member.review = { ok: false, note }; return { act: 'spent', role: member.role } }
+        const refuse = answer ? undefined : hireRefusal(task, host.self, 1, 0, all ?? [])
+        if (refuse) return { refuse }
         if (!answer) member.review = { ok: false, note }
         team.hires++; member.state = 'hired'; delete member.finishedAt
         return { act: answer ? 'answer' : 'redo', role: member.role }

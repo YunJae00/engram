@@ -113,3 +113,32 @@ it('still reads a stored job whose helpers went three levels deep under the old 
   })
   expect((await listTasks(paths))[0]!.team!.members.map(m => m.depth)).toEqual([1, 2, 3])
 })
+
+it('holds a running stored job from the older, larger limits to the current hire and depth limits', async () => {
+  const paths = await tempPaths()
+  const task = await createTask(paths, 'Compare swimming pool lane hours', 'bot-pool')
+  const at = '2026-11-30T00:00:00.000Z'
+  await updateTask(paths, task.id, t => {
+    t.state = 'running'
+    t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    for (const pool of ['Mokdong', 'Jamsil', 'Olympic', 'Ttukseom', 'Yeouido']) createMember(t, null, { role: pool, brief: 'lane hours' }, at)
+    createMember(t, 'm1', { role: 'Mokdong weekend', brief: 'weekend lane hours' }, at)
+  })
+  const stored = (await listTasks(paths))[0]!
+  expect(hireRefusal(stored, null, 1, 0, [])).toBe('Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.')
+  expect(hireRefusal({ ...stored, team: { ...stored.team!, hires: 2 } }, 'm6', 1, 0, [])).toBe('Depth limit: a depth-2 member cannot hire. Do this part yourself.')
+})
+
+it('lets only one of two jobs that change at the same moment take the last app-wide working slot', async () => {
+  const paths = await tempPaths()
+  const at = '2026-11-30T00:00:00.000Z'
+  const open = async (botId: string, parts: number) => {
+    const task = await createTask(paths, 'Check bike rental stations', botId)
+    await updateTask(paths, task.id, t => { t.state = 'running'; t.team = { members: [], hires: 0, maxHires: 6, maxDepth: 2, big: false }; for (let i = 0; i < parts; i++) createMember(t, null, { role: `station ${i + 1}`, brief: 'free bikes now' }, at) })
+    return task.id
+  }
+  const ids = [await open('bot-east', 4), await open('bot-west', 3)]
+  const said = await Promise.all(ids.map(id => updateTask(paths, id, (t, all) => { const refuse = hireRefusal(t, null, 1, 0, all); if (!refuse) createMember(t, null, { role: 'riverside', brief: 'free bikes now' }, at); t.question = refuse ?? '' })))
+  expect(said.map(t => t!.question)).toEqual(['', 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.'])
+  expect((await listTasks(paths)).flatMap(t => t.team!.members).length).toBe(8)
+})

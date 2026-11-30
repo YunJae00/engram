@@ -14,11 +14,11 @@ const three = [{ role: '서울 조사', brief: 'Seoul weather', deliverable: 'su
 
 function world(goal = '서울·제주·부산 날씨 조사해서 PDF로') {
   const task: DelegatedTask = { id: 't1', goal, botId: 'b1', state: 'running', turns: 1, createdAt: '2026-11-14T00:00:00.000Z', updatedAt: '2026-11-14T00:00:00.000Z', approvals: [], log: [] }
-  const state = { task, tokens: 200_000, said: goal, runs: [] as { id: string; redo?: MemberRedo }[], released: [] as string[], answer: (id: string) => `result of ${id}`, asks: new Set<string>(), gate: undefined as Promise<void> | undefined, steer: undefined as Promise<void> | undefined, live: new Set<string>() }
+  const state = { task, tokens: 200_000, said: goal, runs: [] as { id: string; redo?: MemberRedo }[], released: [] as string[], answer: (id: string) => `result of ${id}`, asks: new Set<string>(), others: [] as DelegatedTask[], gate: undefined as Promise<void> | undefined, steer: undefined as Promise<void> | undefined, live: new Set<string>() }
   const host = (self: string | null): TeamHost => ({
     self,
     load: async () => structuredClone(state.task),
-    change: async work => work(state.task),
+    change: async work => work(state.task, [state.task, ...state.others]),
     run: async (ids, _signal, redo) => {
       for (const id of ids) state.live.add(id)
       await state.gate
@@ -480,6 +480,20 @@ describe('team hire tools', () => {
     expect(state.task.team!.members[1]!.review).toEqual({ ok: true, note: 'good' })
     expect(state.released).toEqual(['m1', 'm2'])
     expect(teamReviewIssue(state.task)).toBe('')
+  })
+
+  it('refuses to redo a pottery class lookup while eight parts work in other jobs, and redoes it once one ends', async () => {
+    const { state, call } = world('Find pottery class times')
+    await call(null, 'hire_members', { members: [{ role: 'Studio', brief: 'Pottery class times this Saturday' }] })
+    const busy = (botId: string, n: number): DelegatedTask => ({ ...structuredClone(state.task), id: `t-${botId}`, botId, team: { members: Array.from({ length: n }, (_, i) => ({ id: `m${i + 1}`, parentId: null, depth: 1, role: `kiln ${i + 1}`, brief: 'glaze firing slots', state: 'working' as const, sessionKey: `${botId}${i}`, hiredAt: '2026-11-30T00:00:00.000Z' })), hires: n, maxHires: 6, maxDepth: 2, big: false } })
+    state.others = [busy('b2', 5), busy('b3', 3)]
+    const runs = state.runs.length
+    expect(await call(null, 'review_member', { id: 'm1', ok: false, note: 'Add the evening class' })).toBe('Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.')
+    expect(state.runs).toHaveLength(runs)
+    expect(state.task.team!).toMatchObject({ hires: 1, members: [{ state: 'done' }] })
+    state.others[1]!.state = 'done'
+    expect(JSON.parse(await call(null, 'review_member', { id: 'm1', ok: false, note: 'Add the evening class' })).state).toBe('released')
+    expect(state.runs.at(-1)).toEqual({ id: 'm1', redo: { note: 'Add the evening class', answered: false } })
   })
 
   it('does not run a second redo: the member is released with its last result', async () => {

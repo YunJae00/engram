@@ -6,7 +6,7 @@ import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-t
 import { formatAsk } from './ask.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn, readBotTranscript } from './bots.js'
-import { logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TeamMember } from './delegated-tasks.js'
+import { hireCap, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TeamMember } from './delegated-tasks.js'
 import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type TeamHost } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 import { scheduleWordsKo } from './schedule-tools.js'
@@ -591,7 +591,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       for (const part of parts) if (!part.brief && !staff.has(part.who)) refused.push(`${josa(part.who, '이', '가')} 끝낸 일이 아직 없어서 넘길 게 없어요.`)
       if (refused.length) return [...new Set(refused)].join('\n')
       const FULL = '지금은 더 맡길 수 없어요. 하던 일이 끝난 뒤에 다시 말해 주세요.'
-      const full = (task: DelegatedTask, count: number): boolean => (task.state !== 'running' && !steer) || (task.team?.hires ?? 0) + count > (task.team?.maxHires ?? TEAM_MAX_HIRES)
+      const full = (task: DelegatedTask, count: number): boolean => (task.state !== 'running' && !steer) || (task.team?.hires ?? 0) + count > (task.team ? hireCap(task.team) : TEAM_MAX_HIRES)
       if (hiring.size && (await on.change(task => full(task, parts.length)) ?? true)) return FULL
 
       const voices: string[] = []

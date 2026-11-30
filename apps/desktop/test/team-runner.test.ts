@@ -199,6 +199,28 @@ describe('team runner', () => {
     expect(w.pool.running).toBe(0)
   })
 
+  it('gives the last app-wide slot to only one of two threads hiring a gallery helper at the same moment', async () => {
+    const started: string[] = []
+    const w = await world(8, turn => new Promise((_resolve, reject) => {
+      started.push(turn.role)
+      turn.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+    }))
+    const other = await createTask(w.paths, 'List this weekend gallery openings', 'b2')
+    await updateTask(w.paths, other.id, t => { t.state = 'running'; t.turns = 1 })
+    const rooms = (n: number, area: string) => ({ members: Array.from({ length: n }, (_, i) => ({ role: `${area} ${i + 1}`, brief: `Opening night of gallery ${i + 1} in ${area}` })) })
+    const hire = (args: Record<string, unknown>) => use(w.team.tools('bot-b2', w.kit), 'hire_members', args)
+    const busy = [w.lead('hire_members', rooms(3, 'Samcheong')), w.lead('hire_members', rooms(1, 'Bukchon')), hire(rooms(3, 'Hannam'))]
+    await vi.waitFor(() => expect(started).toHaveLength(7))
+    const said: string[] = []
+    const race = [w.lead('hire_members', rooms(1, 'Seongsu')), hire(rooms(1, 'Euljiro'))].map(p => p.then(out => { said.push(out); return out }))
+    await vi.waitFor(() => expect(said).toEqual(['Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.']))
+    expect(started).toHaveLength(8)
+    await w.team.stop('bot-b1')
+    await w.team.stop('bot-b2')
+    await Promise.all([...busy, ...race])
+    expect(w.pool.running).toBe(0)
+  })
+
   it('does not deadlock with one slot: a waiting parent gives its slot back, two levels deep', async () => {
     const w = await world(1, async turn => {
       if (turn.role === 'seoul') {

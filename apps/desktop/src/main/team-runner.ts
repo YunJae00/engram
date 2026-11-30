@@ -1,4 +1,4 @@
-import { ANSWER_NOW, backgroundOpen, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, MEMBER_RESULT_CHARS, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamHireTools, teamNote, unreviewed, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamHost, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, backgroundOpen, failOnRestart, handBackTool, hireCap, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, MEMBER_RESULT_CHARS, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamHireTools, teamNote, unreviewed, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamHost, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, whileWaitingForPerson } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -74,9 +74,9 @@ export function teamRunner(deps: {
   const looked = new Map<string, { sources: string[]; kept: string[] }>()
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
   const remember = (task: DelegatedTask) => { if (task.team && !TERMINAL.includes(task.state)) notes.set(channelOf(task), teamNote(task.team)); else notes.delete(channelOf(task)) }
-  async function change<T>(taskId: string, work: (task: DelegatedTask) => T): Promise<T | undefined> {
+  async function change<T>(taskId: string, work: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => T): Promise<T | undefined> {
     let out: T | undefined
-    const task = await updateTask(paths, taskId, t => { out = work(t) })
+    const task = await updateTask(paths, taskId, (t, all) => { out = work(t, all) })
     if (task) remember(task)
     deps.changed()
     return task ? out : undefined
@@ -278,7 +278,7 @@ export function teamRunner(deps: {
     } else if (redo) return
     const next = await change(taskId, task => {
       const team = task.team, m = team?.members.find(one => one.id === id)
-      if (!team || !m?.then || m.state !== 'done' || team.hires >= team.maxHires) return undefined
+      if (!team || !m?.then || m.state !== 'done' || team.hires >= hireCap(team)) return undefined
       const to = memberLifecycle.create(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.result ?? '', m.brief), botId: m.then.botId, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), ...(writesFromHandover(m.then.brief) ? { writer: true as const } : { lookup: true }), ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, now()).id
       logTask(task, `${m.role} handed over to ${m.then.who}`)
       return { to, background: !!m.background }
@@ -367,7 +367,6 @@ export function teamRunner(deps: {
       const load = async () => (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
       const host: TeamHost = {
         self, load,
-        tasks: () => listTasks(paths),
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         run: async (ids, signal, redo) => { const task = await load(); if (task) await runMembers(task.id, leadChannel, channel, self, ids, signal, kit, redo) },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },
