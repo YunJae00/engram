@@ -518,7 +518,8 @@ describe('earlier asks and the work folder', () => {
       return '옮겼어요.'
     })
     const listed: string[][] = []
-    await runCases([{ id: 'shed', files: { '창고/씨앗목록.txt': '호박 3봉지', '창고/농기구.md': '삽 2개' }, ask: () => '씨앗 목록 정리 폴더로 옮겨줘', grade: run => { listed.push(run.files); return {} } }], engine, { out: await temp(), workers: 1, deadlineMs: 10_000 })
+    const [row] = await runCases([{ id: 'shed', files: { '창고/씨앗목록.txt': '호박 3봉지', '창고/농기구.md': '삽 2개' }, ask: () => '씨앗 목록 정리 폴더로 옮겨줘', grade: run => { listed.push(run.files); return { direct: run.members.length === 0 } } }], engine, { out: await temp(), workers: 1, deadlineMs: 10_000, team: teamRunner })
+    expect(row.pass).toBe(true)
     expect(read.join('')).toContain('호박 3봉지')
     expect(listed).toEqual([['정리/목록/씨앗목록.txt', '창고/농기구.md']])
   })
