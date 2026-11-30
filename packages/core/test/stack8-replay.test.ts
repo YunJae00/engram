@@ -57,8 +57,8 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
   expect(reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', '데크 오븐 가격과 출시일', answers['하늘']![0]], ['바다', '스파이럴 반죽기 가격과 출시일', answers['바다']![0]], ['마루', '발효기 가격과 출시일', answers['마루']![0]]])
   expect(reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
   expect(sources).toEqual(Object.values(answers).map(([, page]) => page))
-  expect(prompt).toContain('each fact with a markdown link copied from the sources')
-  expect(prompt).toContain('Write the one result in the person\'s language')
+  expect(prompt).toContain('with links to its sources')
+  expect(prompt).toContain('Write the one result from what is below')
 })
 
 test('C3 (c8b run) → k1: when every teammate says nothing new was found, the lead is given exactly those words to write from, and nothing is produced without a hand-back', () => {

@@ -68,7 +68,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'failed']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).not.toMatch(/[가-힣]/)
-    expect(continuationPrompt(await task(), 'report')).toContain('partial, failed or nothing says what is missing;')
+    expect(continuationPrompt(await task(), 'report')).toContain('what a partial, failed or empty part is missing')
     expect(quick).toEqual([])
   })
 })
