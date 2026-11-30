@@ -363,7 +363,7 @@ test('assign runs each agent as a member of their own, adds an unknown name on t
   o.finish(o.later.at(-1)!)
   const back = card(o.task)
   expect(back.ask).toBe('노션, 슬랙, 리니어 신기능')
-  expect(back.backs.map(r => [r.who, r.part, r.state, r.result])).toEqual([['지민', '노션 신기능', 'done', '지민 결과 https://example.com/m1'], ['서연', '슬랙 신기능', 'done', '서연 결과 https://example.com/m2'], ['도윤', '리니어 신기능', 'done', '도윤 결과 https://example.com/m3']])
+  expect(back.backs.map(r => [r.who, r.part, r.state, r.result])).toEqual([['지민', undefined, 'done', '지민 결과 https://example.com/m1'], ['서연', undefined, 'done', '서연 결과 https://example.com/m2'], ['도윤', undefined, 'done', '도윤 결과 https://example.com/m3']])
   expect(o.task.team!.members.map(m => [m.botId === (m.role === '도윤' ? lee.id : m.botId), m.lookup, m.state, m.background])).toEqual([[true, true, 'done', true], [true, true, 'done', true], [true, true, 'done', true]])
   expect(o.task.team!.members[0]!.botId).toBe((await o.named('지민'))!.id)
   expect(o.tool.closes).toBeUndefined()
@@ -409,7 +409,7 @@ test('a failed part is said as failed, and an agent who needs the person is aske
   await asking.assign({ ask: 'a', parts: [{ who: '지민', brief: 'a' }] })
   asking.finish(asking.later.at(-1)!)
   expect(asking.task.team!.members[0]).toMatchObject({ state: 'waiting', result: '어느 달인가요?' })
-  expect(card(asking.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['지민', 'asks the person', '어느 달인가요?']])
+  expect(card(asking.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['지민', 'asking', '어느 달인가요?']])
   expect(continuationPrompt(asking.task, 'report')).toContain('end with the question of a part asking the person')
 })
 

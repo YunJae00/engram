@@ -60,7 +60,7 @@ it('every agent stopped at the time limit hands the lead its own words and every
   })
   const { card: answer, back, ms } = await w.assign()
   expect(ms).toBeLessThan(2_000)
-  expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual(TEAM.map(([who, topic]) => [who, `${topic} 신기능`, 'done']))
+  expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual(TEAM.map(([who]) => [who, undefined, 'done']))
   const makers: Record<string, string> = { 노션: 'Notion releases 업데이트', 슬랙: 'Slack release notes 업데이트', 리니어: 'Linear changelog 업데이트' }
   for (const [i, [, topic]] of TEAM.entries()) {
     expect(back.reports[i]!.result).toContain(`${topic}이 AI 요약 기능을 냈어요.`)
@@ -96,7 +96,7 @@ it('c4: agents stopped before they wrote anything hand back what they read and w
   const { card: answer, back } = await w.assign()
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
   for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toMatchObject({ who, part: `${topic} 신기능`, state: 'done', result: '새 기능' })
+    expect(back.reports[i]).toMatchObject({ who, state: 'done', result: '새 기능' })
     expect(back.reports[i]!.sources![0]).toBe(address(`${topic} 새 기능 업데이트`))
   }
   expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
@@ -110,7 +110,7 @@ it('stack-6: teammates that never got to search reach the result step as still w
   const { card: answer, back } = await first.late()
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
   for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toMatchObject({ who, part: `${topic} 신기능`, state: 'done' })
+    expect(back.reports[i]).toMatchObject({ who, state: 'done' })
     expect(back.reports[i]!.result.split('\n')[0]).toBe('새 기능')
     expect(back.reports[i]!.sources![0]).toBe(address(`${topic} 새 기능 업데이트`))
   }

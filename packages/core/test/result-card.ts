@@ -1,47 +1,30 @@
-interface CardItem { text: string; sources: string[] }
-export interface CardPart { who: string; part?: string; state: string; status?: string; missing?: number; result?: string; sources?: string[]; items?: CardItem[] }
+export interface CardPart { who: string; part?: string; state: string; missing?: number; result?: string; sources?: string[] }
 export interface Card { parts: CardPart[]; sources: string[]; ask: string }
-
-const block = (lines: string[], head: string): string[] => {
-  const from = lines.indexOf(head)
-  if (from < 0) return []
-  const end = lines.indexOf('', from + 1)
-  return lines.slice(from + 1, end < 0 ? undefined : end)
-}
 
 export function readCard(prompt: string): Card {
   const lines = prompt.split('\n')
   const sources: string[] = []
-  const cited = (text: string): CardItem => {
-    const tail = /(?:^| )\[\d+(?:: [^\]\s]+)?\](?: \[\d+(?:: [^\]\s]+)?\])*$/.exec(text)
-    if (!tail) return { text, sources: [] }
+  const cited = (line: string): { text: string; marks: string[] } => {
+    const tail = /(?:^| )\[\d+(?:: [^\]\s]+)?\](?: \[\d+(?:: [^\]\s]+)?\])*$/.exec(line)
+    if (!tail) return { text: line, marks: [] }
     const marks = [...tail[0].matchAll(/\[(\d+)(?:: ([^\]\s]+))?\]/g)].map(one => { if (one[2]) sources[Number(one[1]) - 1] = one[2]; return sources[Number(one[1]) - 1]! })
-    return { text: text.slice(0, tail.index), sources: marks }
+    return { text: line.slice(0, tail.index), marks }
   }
   const parts: CardPart[] = []
-  const bodies: { first?: string; rest: string[] }[] = []
-  for (const line of block(lines, 'Results:')) {
-    const head = line.startsWith('  ') ? null : /^- (.+?)(?: \(([^()]+)\))? \[([^\]]+)\](?:: (.*))?$/.exec(line)
-    if (!head) { bodies[bodies.length - 1]!.rest.push(line); continue }
-    const [state, ...rest] = head[3]!.split(', ')
-    const missing = rest.find(one => one.endsWith(' missing'))
-    const status = rest.find(one => !one.endsWith(' missing'))
-    parts.push({ who: head[1]!, ...(head[2] ? { part: head[2] } : {}), state: state!, ...(status ? { status } : {}), ...(missing ? { missing: Number.parseInt(missing, 10) } : {}) })
-    bodies.push({ ...(head[4] === undefined ? {} : { first: head[4] }), rest: [] })
+  const bodies: string[][] = []
+  const from = lines.indexOf('Results:'), at = lines.lastIndexOf('Ask card:')
+  for (const line of from < 0 ? [] : lines.slice(from + 1, at < 0 ? undefined : at - 1)) {
+    const head = /^- (.+?)(?: \(([^()]+)\))? \[(working|asking|failed|done|partial|nothing)(?:, (\d+) missing)?\](?:: (.*))?$/.exec(line)
+    if (!head) { bodies[bodies.length - 1]!.push(line); continue }
+    parts.push({ who: head[1]!, ...(head[2] ? { part: head[2] } : {}), state: head[3]!, ...(head[4] ? { missing: Number(head[4]) } : {}) })
+    bodies.push(head[5] === undefined ? [] : [head[5]])
   }
   parts.forEach((part, i) => {
-    const { first, rest } = bodies[i]!
-    if (first === undefined && rest.length) {
-      const items: string[] = []
-      for (const line of rest) if (line.startsWith('  - ')) items.push(line.slice(4)); else items[items.length - 1] += `\n${line.slice(4)}`
-      part.items = items.map(cited)
-      return
-    }
-    if (part.state === 'working' && first === undefined) return
-    const one = cited([first ?? '', ...rest.map(line => line.slice(2))].join('\n'))
-    part.result = one.text
-    if (one.sources.length) part.sources = one.sources
+    if (!bodies[i]!.length) return
+    const read = bodies[i]!.map(cited)
+    part.result = read.map(one => one.text).join('\n')
+    const marks = read.flatMap(one => one.marks)
+    if (marks.length) part.sources = marks
   })
-  const at = lines.indexOf('Ask card:')
   return { parts, sources, ask: at < 0 ? '' : lines.slice(at + 1).join('\n') }
 }

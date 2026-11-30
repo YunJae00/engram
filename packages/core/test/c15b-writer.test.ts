@@ -48,7 +48,7 @@ test('there is no host rendering to fall to: what the result step gets is data f
   expect(Object.keys(back)).toEqual(['reports', 'note'])
   expect(back.reports).toEqual([{ who: '솔', part: '오븐', state: 'done', result: sol.result, sources: [OVEN] }])
   const job: DelegatedTask = { id: 't1', goal: ASK, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ ...sol, background: true }], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
-  expect(handedBack(job)).toEqual([{ who: '솔', part: '오븐', state: 'done', result: sol.result, sources: [OVEN] }])
+  expect(handedBack(job)).toEqual([{ who: '솔', state: 'done', result: sol.result, sources: [OVEN] }])
   expect(assignTool({} as never, {} as never, () => undefined).closes).toBeUndefined()
 })
 
@@ -115,7 +115,7 @@ test('the result step of an assign hands back the parts it started on this turn 
   }
   const started = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask: ASK, parts: [{ who: '솔', brief: '오븐 새 메뉴 알아봐' }] }, { task: ASK })) as { started: { who: string; part: string }[] }
   expect(started.started).toEqual([{ who: '솔', part: '오븐 새 메뉴' }])
-  expect(handedBack(task).map(r => [r.who, r.part, r.result])).toEqual([['솔', '오븐 새 메뉴', `밤식빵이 새로 나왔어요. ${OVEN}`]])
+  expect(handedBack(task).map(r => [r.who, r.part, r.result])).toEqual([['솔', undefined, `밤식빵이 새로 나왔어요. ${OVEN}`]])
   expect(task.team!.members.map(m => m.id)).toEqual(['m1', 'm2'])
 })
 

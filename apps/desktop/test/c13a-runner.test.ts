@@ -56,7 +56,7 @@ it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result
   expect(w.reported[0]! - back['이든']!).toBeLessThan(5 * S)
   expect(w.reported[0]! - started).toBeGreaterThanOrEqual(25 * S)
   const backs = handed(await w.task())
-  expect(backs.map(r => [r.who, r.part, r.state])).toEqual([['하람', '배추 텃밭 소식', 'done'], ['이든', '무 텃밭 소식', 'done']])
+  expect(backs.map(r => [r.who, r.part, r.state])).toEqual([['하람', undefined, 'done'], ['이든', undefined, 'done']])
   for (const who of ['하람', '이든']) expect(of(await w.task(), who)!.result).toContain(said(who))
   await wait(60)
   expect(w.reported).toHaveLength(1)
@@ -224,13 +224,12 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   expect(prompt).toContain(`Ask card:\n${card}`)
   expect(prompt).toContain([
     'Results:',
-    '- 하람 (토요일 리프트 운영 시간) [done]:   리프트는 토요일 8시 30분에 열어요  (2026-12-05) [1: https://ski.example/lift?day=sat]',
-    '- helper (스키 렌탈 요금) [done]',
-    '  - 스키 렌탈은 하루 4만 원이에요 [2: https://ski.example/rental]',
-    '  - 헬멧 대여는 5천 원이에요 [2]',
+    '- 하람 [done]:   리프트는 토요일 8시 30분에 열어요  [1: https://ski.example/lift?day=sat]',
+    '- helper [done]: 스키 렌탈은 하루 4만 원이에요 [2: https://ski.example/rental]',
+    '헬멧 대여는 5천 원이에요 [2]',
     '',
     'Ask card:',
   ].join('\n'))
   for (const url of ['https://ski.example/lift?day=sat', 'https://ski.example/rental']) expect(prompt.split(url)).toHaveLength(2)
-  expect(readCard(prompt).parts.map(one => one.items ?? one.sources)).toEqual([['https://ski.example/lift?day=sat'], items['helper']])
+  expect(readCard(prompt).parts.map(one => one.sources)).toEqual([['https://ski.example/lift?day=sat'], ['https://ski.example/rental', 'https://ski.example/rental']])
 })

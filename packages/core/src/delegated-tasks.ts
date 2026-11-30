@@ -195,19 +195,12 @@ export function tasksToResume(tasks: DelegatedTask[]): DelegatedTask[] {
 export const CHECK_SCRATCH = '.check'
 
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
-const under = (head: string, text: string): string[] => {
-  const [first = '', ...rest] = text.split('\n')
-  return [first ? `${head}: ${first}` : head, ...rest.map(line => `  ${line}`)]
-}
-function partLines(m: TeamMember, cite: (sources: readonly string[]) => string): string[] {
-  const state = atWork(m) ? 'working' : m.state === 'waiting' ? 'asks the person' : m.state === 'failed' || m.review?.ok === false ? 'failed' : 'done'
-  const head = `- ${m.role}${m.topic ? ` (${m.topic})` : ''}`
-  if (state === 'working') return [`${head} [working]`]
-  if (!m.handBack) return under(`${head} [${state}]`, m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? []).trimStart())
-  const missing = m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
-  const tag = `${head} [${[state, ...(m.handBack.status === 'done' ? [] : [m.handBack.status]), ...(missing ? [`${missing} missing`] : [])].join(', ')}]`
-  const items = m.handBack.items.map(item => `${item.text}${item.date ? ` (${item.date})` : ''}${cite(item.sources)}`)
-  return items.length === 1 ? under(tag, items[0]!) : [tag, ...items.flatMap(item => item.split('\n').map((line, i) => `${i ? '    ' : '  - '}${line}`))]
+function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
+  const state = atWork(m) ? 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.handBack?.status ?? 'done'
+  const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
+  const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
+  const body = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${item.text}${cite(item.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? []).trimStart()
+  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${body ? `: ${body}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
   const team = task.team, parts = (team?.members ?? []).filter(m => m.background && m.parentId === null && !(m.state === 'released' && !m.result) && !team?.posted?.includes(m.id))
@@ -215,7 +208,7 @@ function resultCard(task: DelegatedTask): string[] {
   const shown = givers.length ? givers : team?.lateTold ? parts.filter(m => m.late) : parts
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.map(url => urls.includes(url) ? ` [${urls.indexOf(url) + 1}]` : ` [${urls.push(url)}: ${url}]`).join('')
-  return ['', 'Results:', ...shown.flatMap(m => partLines(m, cite)), '', 'Ask card:', team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), '', 'Ask card:', team?.ask ?? task.goal]
 }
 
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'verify' | 'report', detail = ''): string {

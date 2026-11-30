@@ -47,7 +47,7 @@ test('a split research ask: assign starts each part in the background and the re
   expect(later).toEqual([task.team!.members.map(m => m.id)])
   for (const m of task.team!.members) settled(m, BRANCHES[m.role]!.answer, [BRANCHES[m.role]!.page])
   const prompt = continuationPrompt(task, 'report'), { parts: reports, sources } = readCard(prompt)
-  expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, `${one.topic} 변경 사항`, 'done', one.answer]))
+  expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, undefined, 'done', one.answer]))
   expect(reports.flatMap(r => links(r.result ?? ''))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
   expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
@@ -203,26 +203,31 @@ const handing = (id: string, role: string, items: { text: string; sources: strin
 const BASE_REPORT_LEAD = 655
 const baseReport = (goal: string, parts: { role: string; result: string }[]): number => [BASE_REPORT_LEAD, '\n\nTheir reports:', ...parts.map(p => `\n- ${p.role} [done]: ${p.result}`), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
 
-test('a result step prompt is never longer than the base report prompt for the same parts, except by the part topics and cited sources it now carries: its own text is at least 80 characters shorter, so one part with its topic and one source fits within the base size', () => {
+const urlOf = (head: string, size: number): string => `${head}?q=${'w'.repeat(size - head.length - 3)}`
+test('the report prompt sent is longer than the base report prompt for the same parts only by each distinct page, once, plus at most 6 characters of mark', () => {
+  const short = urlOf('https://ice.example.kr/a', 30), long = urlOf('https://market.example.kr/winter/notice/2026/12/13', 194), hall = urlOf('https://hall.example.kr/notice/12', 160)
   const cases = [
-    { ask: '이번 겨울 동네 스케이트장 개장일이랑 요금', parts: [{ role: '다온', topic: '스케이트장 개장일과 요금', result: '구민 스케이트장은 12월 20일에 열고 한 시간에 3천 원이에요', sources: [`https://rink.example.kr/${'season/'.repeat(4)}open`] }] },
-    { ask: '주말 등산 대신 걷기 좋은 숲길 두 곳', parts: [{ role: '서하', topic: '평지 숲길', result: '하늘숲길은 경사가 거의 없어요\n왕복 한 시간 반이면 돼요', sources: ['https://trail.example.kr/sky', 'https://map.example.kr/p/77'] }, { role: '윤슬', topic: '숲길 주차', result: '입구 공영주차장이 하루 2천 원이에요', sources: ['https://map.example.kr/p/77'] }] },
-    { ask: '연말 가족 모임 식당 예약 가능 여부', parts: [{ role: '이든', topic: '단체석 예약 확인', result: '단체석은 12월 28일 저녁만 남았어요', sources: [] }] },
+    { ask: '이번 겨울 동네 스케이트장 개장일이랑 요금', parts: [{ role: '다온', topic: '스케이트장 개장일과 요금', items: [{ text: '구민 스케이트장은 12월 20일에 열고 한 시간에 3천 원이에요', sources: [short] }] }] },
+    { ask: '이번 달 겨울 장터 언제 열려?', parts: [{ role: '소윤', topic: '겨울 장터 일정', items: [{ text: '겨울 장터는 12월 13일에 열려요', sources: [long], date: '2026-12-13' }] }] },
+    { ask: '겨울 장터랑 구민회관 송년 행사, 가는 버스까지 한 번에 정리해줘', parts: [
+      { role: '소윤', topic: '겨울 장터 일정과 장소', items: [{ text: '겨울 장터는 12월 13일에 열려요', sources: [long], date: '2026-12-13' }, { text: '장소는 시청 앞 광장이에요\n오후 2시부터 9시까지 해요', sources: [long, hall] }] },
+      { role: '태오', topic: '구민회관 송년 음악회', items: [{ text: '구민회관은 12월 20일에 송년 음악회를 해요', sources: [hall, long] }] },
+      { role: '라온', topic: '행사장 가는 버스 노선', items: [{ text: '7번 버스가 장터와 구민회관을 다 지나가요', sources: [hall] }] },
+    ] },
   ]
   for (const one of cases) {
-    const prompt = sentReport(one.ask, one.parts.map((p, i) => settled(member({ id: `m${i}`, role: p.role, brief: p.topic, topic: p.topic }), p.result, p.sources)))
-    const addresses = [...new Set(one.parts.flatMap(p => p.sources))]
-    for (const p of one.parts) expect(prompt).toContain(`- ${p.role} (${p.topic}) [done]`)
-    for (const url of addresses) expect(prompt.split(url)).toHaveLength(2)
-    const data = [...prompt.matchAll(/ \[\d+(?:: [^\]\s]+)?\]/g)].map(cite => cite[0]).concat(one.parts.map(p => ` (${p.topic})`)).reduce((n, piece) => n + piece.length, 0)
-    expect(prompt.length - data).toBeLessThanOrEqual(baseReport(one.ask, one.parts) - 80)
-    if (addresses.length <= 1) expect(prompt.length).toBeLessThanOrEqual(baseReport(one.ask, one.parts))
+    const prompt = sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items, { brief: p.topic, topic: p.topic })))
+    const pages = [...new Set(one.parts.flatMap(p => p.items.flatMap(item => item.sources)))]
+    for (const url of pages) expect(prompt.split(url)).toHaveLength(2)
+    const base = baseReport(one.ask, one.parts.map(p => ({ role: p.role, result: p.items.map(item => item.text).join('\n') })))
+    expect(prompt.length).toBeLessThanOrEqual(base + pages.reduce((n, url) => n + url.length + 6, 0))
     expect(prompt.endsWith(`Ask card:\n${one.ask}`)).toBe(true)
     expect(prompt.split(one.ask)).toHaveLength(2)
     expect(prompt).not.toMatch(/[{}"]|\(none\)|verbatim/)
   }
-  const rink = sentReport(cases[0]!.ask, [settled(member({ id: 'r', role: '다온', brief: '스케이트장', topic: '스케이트장' }), cases[0]!.parts[0]!.result, cases[0]!.parts[0]!.sources)])
-  expect(readCard(rink).parts).toEqual([{ who: '다온', part: '스케이트장', state: 'done', result: cases[0]!.parts[0]!.result, sources: cases[0]!.parts[0]!.sources }])
+  const plain = sentReport('연말 가족 모임 식당 예약 되는지', [settled(member({ id: 'e', role: '이든', brief: '단체석 예약 확인', topic: '단체석 예약 확인' }), '단체석은 12월 28일 저녁만 남았어요')])
+  expect(plain.length).toBeLessThanOrEqual(baseReport('연말 가족 모임 식당 예약 되는지', [{ role: '이든', result: '단체석은 12월 28일 저녁만 남았어요' }]))
+  expect(readCard(plain).parts).toEqual([{ who: '이든', state: 'done', result: '단체석은 12월 28일 저녁만 남았어요' }])
 })
 
 test('a multi-part result: each page appears once in the report prompt however many parts and items cite it, and each part keeps its own pages', () => {
@@ -234,7 +239,7 @@ test('a multi-part result: each page appears once in the report prompt however m
   ])
   for (const url of [market, hall, bus]) expect(prompt.split(url)).toHaveLength(2)
   expect(readCard(prompt).parts).toEqual([
-    { who: '소윤', state: 'done', items: [{ text: '겨울 장터는 12월 13일에 열려요 (12월 13일)', sources: [market] }, { text: '장터 셔틀은 7번 버스가 다녀요', sources: [market, bus] }] },
+    { who: '소윤', state: 'done', result: '겨울 장터는 12월 13일에 열려요\n장터 셔틀은 7번 버스가 다녀요', sources: [market, market, bus] },
     { who: '태오', state: 'done', result: '구민회관은 12월 20일에 송년 음악회를 해요', sources: [hall, market] },
     { who: '라온', state: 'done', missing: 1, result: '7번 버스는 20분마다 와요', sources: [bus] },
   ])

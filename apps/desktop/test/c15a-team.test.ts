@@ -47,7 +47,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   expect(m.data?.facts.map(f => [f.text, f.url])).toEqual([['성북 벼룩시장이 12월에 열려요.', PAGE], ['마포 헌책 장터가 12월에 열려요.', PAGE]])
   const back = handed(task)
   expect(back).toHaveLength(1)
-  expect(back[0]).toMatchObject({ who: '보람', part: '동네 벼룩시장 일정', state: 'done' })
+  expect(back[0]).toMatchObject({ who: '보람', state: 'done' })
   expect(back[0]!.result).toBe(m.result)
   for (const words of ['성북 벼룩시장이 12월에 열려요.', '마포 헌책 장터가 12월에 열려요.', PAGE]) expect(back[0]!.result).toContain(words)
   expect(m.sources?.length).toBeGreaterThan(0)

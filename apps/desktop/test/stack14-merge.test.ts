@@ -45,7 +45,7 @@ describe('stack-14 merge: one clock', () => {
     expect(JSON.stringify(JSON.parse(raw), (key, value) => key === 'who' || key === 'part' ? '' : value)).not.toMatch(/[가-힣]/)
     await report
     expect(Date.now() - began).toBeLessThan(TEAM_ANSWER_MS)
-    expect(handed(await task()).map(one => [one.who, one.part, one.state, one.result])).toEqual([['하람', '거제 여객선 운항 여부', 'done', words.하람], ['이든', '남해 여객선 운항 여부', 'done', words.이든]])
+    expect(handed(await task()).map(one => [one.who, one.part, one.state, one.result])).toEqual([['하람', undefined, 'done', words.하람], ['이든', undefined, 'done', words.이든]])
     expect(runs.sort()).toEqual(['이든', '하람'])
     expect(quick).toEqual([])
     expect(assign.closes).toBeUndefined()
