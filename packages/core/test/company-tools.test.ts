@@ -472,12 +472,25 @@ test('a finished job waits for the agent\'s own turn to end and goes into their 
   expect((await readBotTranscript(o.paths, kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', '내 질문'], ['assistant', '내 답'], ['user', '노션 조사'], ['assistant', '노션 결과'], ['user', '다음 질문']])
 })
 
-test('assign refuses a removed agent and the primary bot, and starts nothing', async () => {
+test('assign refuses the primary bot and then starts nothing and brings nobody back', async () => {
   const o = await office()
   await o.run({ remove: ['서연'] })
-  expect(facts(await o.assign({ ask: 'a, b', parts: [{ who: '서연', brief: 'a' }, { who: '엔그램', brief: 'b' }] }))).toEqual({ started: [], refused: [{ who: '서연', reason: expect.stringMatching(/Taken off the team earlier/) as string }, { who: '엔그램', reason: expect.stringMatching(/own bot, not a teammate/) as string }] })
+  expect(facts(await o.assign({ ask: 'a, b', parts: [{ who: '서연', brief: 'a' }, { who: '엔그램', brief: 'b' }] }))).toEqual({ started: [], refused: [{ who: '엔그램', reason: expect.stringMatching(/own bot, not a teammate/) as string }] })
   expect(o.task.team).toBeUndefined()
   expect(o.later).toEqual([])
+  expect(await o.named('서연')).toBeUndefined()
+})
+
+test('a teammate taken off earlier and named in assign is back on the team with their own memory and voice and has the part, so a line said before the call holds', async () => {
+  const o = await office()
+  const before = (await o.named('서연'))!
+  await o.run({ remove: ['서연'] })
+  expect(facts(await o.assign({ ask: '도서관 두 곳 휴관일', parts: [{ who: '서연이', brief: '중앙도서관 이번 달 휴관일 찾아줘' }, { who: '지민', brief: '시립도서관 이번 달 휴관일 찾아줘' }] }))).toEqual({ started: [{ who: '서연', part: '중앙도서관 휴관일' }, { who: '지민', part: '시립도서관 휴관일' }], addedToTeam: ['서연'], ...RUNS })
+  const back = (await o.named('서연'))!
+  expect(back.id).toBe(before.id)
+  expect(back.purpose).toBe(before.purpose)
+  expect(o.task.team!.members.map(m => [m.role, m.botId])).toEqual([['서연', before.id], ['지민', (await o.named('지민'))!.id]])
+  expect(o.later).toHaveLength(1)
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {

@@ -592,7 +592,6 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       for (const one of [...parts.filter(part => part.who), ...(then ? [then] : [])]) {
         if (staff.has(one.who) || hiring.has(one.who)) continue
         if (active.some(bot => bot.primary && bot.name.trim() === one.who)) refused.push({ who: one.who, reason: 'This is the person\'s own bot, not a teammate.' })
-        else if (gone.some(bot => bot.name.trim() === one.who)) refused.push({ who: one.who, reason: 'Taken off the team earlier; the team tool can bring them back.' })
         else hiring.set(one.who, `${topicOf(one.brief) || '팀'} 담당`.slice(0, BOT_LABEL_CHARS))
       }
       if (from && !staff.has(from)) refused.push({ who: from, reason: 'Not on the team, so there is no work of theirs to hand over.' })
@@ -608,6 +607,8 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
 
       const voices: string[] = []
       for (const [name, title] of hiring) {
+        const back = gone.filter(bot => bot.name.trim() === name).at(-1)
+        if (back) { staff.set(name, await restoreBot(paths, back.id)); continue }
         voices.push(nextVoice(employees(active), voices))
         const bot = await createBot(paths, { name, purpose: withVoice(title, voices.at(-1)!) })
         staff.set(name, await updateBot(paths, bot.id, { label: title }))
