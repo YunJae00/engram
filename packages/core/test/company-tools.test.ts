@@ -253,7 +253,7 @@ test('what the team did comes from the one team record, with the records kept pe
   expect(await companyNote(paths, { bots, message: '지민 뭐해?', chief: true })).not.toContain('The team\'s record')
 })
 
-import { assignTool, employeeNote, employeeWriteBack, handedFrom, chainPart, handoffBrief, isHireAsk, COMPANY_LANE_TOOLS, type AssignHost } from '../src/company-tools.js'
+import { assignTool, steerTool, employeeNote, employeeWriteBack, handedFrom, chainPart, handoffBrief, isHireAsk, COMPANY_LANE_TOOLS, type AssignHost } from '../src/company-tools.js'
 import { keptItems, periodsIn, settleMember, sourceName } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
 import { CUT_SHORT, handBacks, lateOwed, partOutcome, WRITER_RULE } from '../src/company-tools.js'
@@ -294,8 +294,8 @@ async function office(work: (member: TeamMember) => { answer: string; asked?: bo
     held: botId => { const m = away.team!.members[0]!; return holding && m.botId === botId && !m.then && (m.state === 'hired' || m.state === 'working') ? { task: away, member: m } : undefined },
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
   }
-  const tool = assignTool(c.paths, host, c.changed)
-  return { ...c, task, away, later, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
+  const tool = assignTool(c.paths, host, c.changed), steer = steerTool(c.paths, host, c.changed)
+  return { ...c, task, away, later, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
 }
 interface Started { started: { who: string; part: string; thenTo?: string; from?: string }[]; addedToTeam?: string[]; handsOverWhenDone?: { from: string; to: string }[]; takenOff?: string[]; refused?: { who: string; reason: string }[]; runs?: string }
 const facts = (reply: string): Started => {
@@ -312,7 +312,7 @@ test('steer changes handed-off work that is still running even after its turn en
   o.task.state = 'waiting'
   for (const m of o.task.team!.members) { m.state = 'working'; m.result = '반쯤 찾은 목록' }
   o.steerable(true)
-  expect(facts(await o.assign({ ask: '광주, 여수 맛집', steer: '광주 맛집', parts: [{ who: '하린', brief: '여수 맛집 찾아줘' }], stop: ['전주 맛집'] }))).toEqual({ started: [{ who: '하린', part: '여수 맛집' }], addedToTeam: ['하린'], takenOff: ['전주 맛집'], ...RUNS })
+  expect(facts(await o.steer({ ask: '광주, 여수 맛집', job: '전주 맛집', replace: [{ who: '하린', brief: '여수 맛집 찾아줘' }] }))).toEqual({ started: [{ who: '하린', part: '여수 맛집' }], addedToTeam: ['하린'], takenOff: ['전주 맛집'], ...RUNS })
   expect(o.tool.closes).toBeUndefined()
   expect(o.task.team!.ask).toBe('광주, 여수 맛집')
   const members = o.task.team!.members
@@ -325,13 +325,14 @@ test('steer changes handed-off work that is still running even after its turn en
 
 test('steer never starts work of its own: with nothing handed off still running, or a stop that matches no running part, it changes nothing and says why', async () => {
   const o = await office()
-  await expect(o.assign({ ask: '울산 날씨', steer: '울산 날씨', parts: [{ who: '지민', brief: '울산 날씨' }] })).rejects.toThrow(/No work handed off earlier is still running/)
+  await expect(o.steer({ ask: '울산 날씨', job: '울산 날씨', add: [{ who: '지민', brief: '울산 날씨' }] })).rejects.toThrow(/No work handed off earlier is still running/)
   expect(o.task.team).toBeUndefined()
   await o.assign({ ask: '울산 날씨', parts: [{ who: '지민', brief: '울산 날씨' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
-  await expect(o.assign({ ask: '창원 날씨', steer: '울산 날씨', parts: [{ who: '서연', brief: '창원 날씨' }], stop: ['김해'] })).rejects.toThrow('Nothing still running matches stop. Running now: 지민 (울산 날씨).')
-  await expect(o.assign({ ask: '창원 날씨', steer: '마산', parts: [{ who: '서연', brief: '창원 날씨' }] })).rejects.toThrow('No work still running has a part named 마산. Running now: 지민 (울산 날씨).')
+  await expect(o.steer({ ask: '창원 날씨', job: '김해', replace: [{ who: '서연', brief: '창원 날씨' }] })).rejects.toThrow('No work still running has a part named 김해. Running now: 지민 (울산 날씨).')
+  await expect(o.steer({ ask: '창원 날씨', job: '마산', add: [{ who: '서연', brief: '창원 날씨' }] })).rejects.toThrow('No work still running has a part named 마산. Running now: 지민 (울산 날씨).')
+  await expect(o.steer({ ask: '창원 날씨', job: '울산 날씨' })).rejects.toThrow('steer needs add or replace.')
   expect(o.task.team!.members.map(m => [m.topic, m.state])).toEqual([['울산 날씨', 'working']])
 })
 
@@ -341,18 +342,44 @@ test('a change that would go past the job\'s hire cap is refused before the new 
   for (const m of o.task.team!.members) m.state = 'working'
   o.task.team!.maxHires = o.task.team!.hires
   o.steerable(true)
-  expect(facts(await o.assign({ ask: '양양 숙소도', steer: '속초 숙소', parts: [{ who: '태오', brief: '양양 숙소 찾아줘' }] }))).toEqual({ started: [], refused: [{ who: '태오', reason: expect.stringMatching(/^Hire budget: 2 of 2 used, 0 left/) as string }] })
+  expect(facts(await o.steer({ ask: '양양 숙소도', job: '속초 숙소', add: [{ who: '태오', brief: '양양 숙소 찾아줘' }] }))).toEqual({ started: [], refused: [{ who: '태오', reason: expect.stringMatching(/^Hire budget: 2 of 2 used, 0 left/) as string }] })
   expect(await o.named('태오')).toBeUndefined()
   expect(o.later).toHaveLength(1)
   expect(o.task.team!.members.map(m => [m.topic, m.state])).toEqual([['속초 숙소', 'working'], ['강릉 숙소', 'working']])
 })
 
-test('a change whose stop names nothing running is refused before anyone new joins the team', async () => {
+test('a replacement with no part named swaps out every part of the one running job, finished ones too, so the old scope leaves no words in its one result', async () => {
+  const o = await office()
+  await o.assign({ ask: '울릉도 배편 시간', parts: [{ who: '지민', brief: '포항-울릉도 배편 시간 찾아줘' }, { who: '서연', brief: '강릉-울릉도 배편 시간 찾아줘' }] })
+  o.finish(['m1'])
+  o.task.team!.members[1]!.state = 'working'
+  o.steerable(true)
+  expect(o.task.team!.members[0]!.result).toContain('지민 결과')
+  expect(facts(await o.steer({ ask: '울릉도 말고 독도 배편 시간', replace: [{ who: '지민', brief: '울릉도-독도 배편 시간 찾아줘' }] }))).toEqual({ started: [{ who: '지민', part: '울릉도-독도 배편 시간' }], takenOff: ['포항-울릉도 배편 시간', '강릉-울릉도 배편 시간'], ...RUNS })
+  expect(o.task.team!.ask).toBe('울릉도 말고 독도 배편 시간')
+  expect(o.task.team!.members.map(m => [m.topic, m.state])).toEqual([['포항-울릉도 배편 시간', 'released'], ['강릉-울릉도 배편 시간', 'released'], ['울릉도-독도 배편 시간', 'hired']])
+  o.finish(['m3'])
+  const { backs } = card(o.task)
+  expect(backs.map(one => one.who)).toEqual(['지민'])
+  expect(JSON.stringify(backs)).not.toMatch(/포항|강릉/)
+})
+
+test('with two jobs running, a change that names neither is refused and changes nothing', async () => {
+  const o = await office()
+  await o.assign({ ask: '제주 렌터카', parts: [{ who: '지민', brief: '제주 렌터카 요금' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined })
+  const tool = steerTool(o.paths, { self: null, load: async () => o.task, change: async work => work(o.task, []), run: async () => undefined, release: async () => undefined, live: () => false, tokensLeft: async () => 1, personSaid: () => '', later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', topic: '부산 렌터카 요금' }])], held: () => undefined, job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
+  await expect(tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' })).rejects.toThrow(/^More than one running job is open; name the topic of a part in the one to change\. Running now: 지민 \(제주 렌터카 요금\), 지민 \(부산 렌터카 요금\)\.$/)
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['working'])
+})
+
+test('a change that names no part of the running job is refused before anyone new joins the team', async () => {
   const o = await office()
   await o.assign({ ask: '한강 야경 명소, 자전거 대여소', parts: [{ who: '지민', brief: '야경 명소' }, { who: '서연', brief: '자전거 대여소' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
-  await expect(o.assign({ ask: '한강 캠핑장', steer: '야경 명소', parts: [{ who: '유나', brief: '한강 캠핑장 찾아줘' }], stop: ['자전거 대여소', '수영장'] })).rejects.toThrow('Nothing still running matches stop. Running now: 지민 (야경 명소), 서연 (자전거 대여소).')
+  await expect(o.steer({ ask: '한강 캠핑장', job: '수영장', replace: [{ who: '유나', brief: '한강 캠핑장 찾아줘' }] })).rejects.toThrow('No work still running has a part named 수영장. Running now: 지민 (야경 명소), 서연 (자전거 대여소).')
   expect(await o.named('유나')).toBeUndefined()
   expect(o.task.team!.members.map(m => [m.topic, m.state])).toEqual([['야경 명소', 'working'], ['자전거 대여소', 'working']])
 })
@@ -497,7 +524,7 @@ test('a teammate taken off earlier and named in assign is back on the team with 
 })
 
 test('every refusal assign can give leaves the team, the removed teammates and the jobs as they were', async () => {
-  const cases: { why: string; setup?: (o: Awaited<ReturnType<typeof office>>) => void; args: Record<string, unknown>; throws?: true }[] = [
+  const cases: { why: string; setup?: (o: Awaited<ReturnType<typeof office>>) => void; args: Record<string, unknown>; throws?: true; steer?: true }[] = [
     { why: 'own bot', args: { ask: '꽃집, 빵집', parts: [{ who: '서연', brief: '시장 꽃집 영업시간' }, { who: '엔그램', brief: '시장 빵집 영업시간' }] } },
     { why: 'source not on the team', args: { ask: '서연이 하던 걸로 포스터 문구', then: { who: '하린', brief: '포스터 문구 한 줄', after: '서연' } } },
     { why: 'source has no work', args: { ask: '지민이 한 걸로 안내문', then: { who: '서연', brief: '안내문 두 줄 쓰기', after: '지민' } } },
@@ -511,7 +538,7 @@ test('every refusal assign can give leaves the team, the removed teammates and t
     { why: 'then without after', args: { ask: '전시', parts: [{ brief: '미술관 전시 일정' }], then: { who: '서연', brief: '소개 한 줄' } }, throws: true },
     { why: 'hand-over to a removed teammate when the source job is full', setup: o => { o.holding(true); o.away.team!.hires = TEAM_MAX_HIRES }, args: { ask: '지민이 하던 꽃시장 조사로 지도 설명', then: { who: '서연', brief: '꽃시장 지도 설명 두 줄', after: '지민' } } },
     { why: 'hand-over to a new teammate when the source job is full', setup: o => { o.holding(true); o.away.team!.hires = TEAM_MAX_HIRES }, args: { ask: '지민이 하던 꽃시장 조사로 지도 설명', then: { who: '하린', brief: '꽃시장 지도 설명 두 줄', after: '지민' } } },
-    { why: 'steer with nothing running', args: { ask: '전시', steer: '전시 일정', parts: [{ who: '서연', brief: '박물관 전시 일정' }] }, throws: true },
+    { why: 'steer with nothing running', args: { ask: '전시', job: '전시 일정', add: [{ who: '서연', brief: '박물관 전시 일정' }] }, throws: true, steer: true },
   ]
   for (const one of cases) {
     const o = await office()
@@ -520,8 +547,9 @@ test('every refusal assign can give leaves the team, the removed teammates and t
     const { listTasks } = await import('../src/delegated-tasks.js')
     const state = async () => JSON.stringify([(await loadBots(o.paths)).map(bot => [bot.id, bot.name, bot.label]), (await loadArchivedBots(o.paths)).map(bot => bot.id), (await listTasks(o.paths)).map(t => [t.id, t.state, t.team]), o.task.team ?? null, o.later, o.away])
     const before = await state(), calls = o.changed.mock.calls.length
-    if (one.throws) await expect(o.assign(one.args), one.why).rejects.toThrow()
-    else expect(facts(await o.assign(one.args)), one.why).toMatchObject({ started: [], refused: [expect.anything()] })
+    const call = one.steer ? o.steer : o.assign
+    if (one.throws) await expect(call(one.args), one.why).rejects.toThrow()
+    else expect(facts(await call(one.args)), one.why).toMatchObject({ started: [], refused: [expect.anything()] })
     expect(await state(), one.why).toBe(before)
     expect(o.changed.mock.calls.length, one.why).toBe(calls)
   }

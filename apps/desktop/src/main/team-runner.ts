@@ -5,7 +5,7 @@ import { flog } from './flog.js'
 import { withFiles } from './native-tools.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, checkedSearch, setJudgeLog, handedData, employeeNote, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, followsLate, partOutcome, makerFirst, markLate, REPORT_WRITER_MS, WRITER_RULE } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, setJudgeLog, handedData, employeeNote, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, followsLate, partOutcome, makerFirst, markLate, REPORT_WRITER_MS, WRITER_RULE } from 'core'
 
 export const WRITER_HARD_MS = 20_000
 const OPENING_LINE_CHARS = 60
@@ -343,6 +343,26 @@ export function teamRunner(deps: {
     }
   }
 
+  async function halt(channel: string): Promise<string[]> {
+    const stopped: string[] = []
+    halting.add(channel)
+    try {
+      for (const one of live.values()) if (one.channel === channel) one.control.abort()
+      for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && t.team?.members.some(m => m.state !== 'released'))) {
+        told.add(task.id)
+        const keys = await change(task.id, t => {
+          if (!t.team) return []
+          stopped.push(...t.team.members.filter(m => m.parentId === null && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => m.topic || m.role))
+          return memberLifecycle.cancel(t.team, now())
+        })
+        for (const key of keys ?? []) deps.closeSession(key)
+        screen.delete(task.id)
+      }
+      notes.delete(channel)
+    } finally { halting.delete(channel) }
+    return stopped
+  }
+
   async function settle(task: DelegatedTask): Promise<void> {
     if (!task.team) return
     for (const m of task.team.members) deps.closeSession(m.sessionKey)
@@ -374,7 +394,7 @@ export function teamRunner(deps: {
         ...(self === null && deps.steered ? { steered: (signal: AbortSignal) => deps.steered!(leadChannel, signal) } : {}),
       }
       if (!staffChanged || self !== null) return teamHireTools(host)
-      return [...teamHireTools(host), assignTool(paths, {
+      const jobHost: AssignHost = {
         ...host,
         later: async ids => { const task = await load(); if (task) await later(task.id, leadChannel, ids, kit) },
         running: async () => (await listTasks(paths)).filter(t => channelOf(t) === leadChannel && !TERMINAL.includes(t.state) && backgroundOpen(t)).flatMap(job => {
@@ -389,7 +409,8 @@ export function teamRunner(deps: {
           return undefined
         },
         job: taskId => ({ change: work => change(taskId, work), later: ids => later(taskId, leadChannel, ids, laterKits.get(taskId) ?? kit) }),
-      }, staffChanged)]
+      }
+      return [...teamHireTools(host), assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), stopTool(() => halt(leadChannel))]
     },
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
       const lane = laneMember(channel)
@@ -406,17 +427,7 @@ export function teamRunner(deps: {
     reportPending(taskId: string): Promise<void> | undefined { return pendingReports.get(taskId) },
     waiting: (channel: string): boolean => waitingLanes.has(channel),
     note: (channel: string): string => notes.get(channel) ?? '',
-    async stop(channel: string): Promise<void> {
-      halting.add(channel)
-      try {
-        for (const one of live.values()) if (one.channel === channel) one.control.abort()
-        for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && t.team?.members.some(m => m.state !== 'released'))) {
-          for (const key of await change(task.id, t => t.team ? memberLifecycle.cancel(t.team, now()) : []) ?? []) deps.closeSession(key)
-          screen.delete(task.id)
-        }
-        notes.delete(channel)
-      } finally { halting.delete(channel) }
-    },
+    async stop(channel: string): Promise<void> { await halt(channel) },
     settled: settle,
     async turnEnded(channel: string): Promise<void> {
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && t.team)) {
