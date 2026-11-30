@@ -54,6 +54,20 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
 }
 
 describe('team runner', () => {
+  it('continues when two sourced museum entries describe the same opening slot', async () => {
+    let rounds = 0
+    const w = await world(2, async turn => {
+      rounds++
+      const items = rounds === 1
+        ? [{ text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { text: 'Opens at 10:00', sources: ['https://arts.example/notice'] }]
+        : [{ text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { text: 'Opens at 13:00', sources: ['https://museum.example/calendar'] }]
+      expect(JSON.parse(await use(turn.tools, 'hand_back', { items, status: 'done' })).accepted).toBe(rounds === 2)
+      return ''
+    })
+    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Gallery', brief: 'Find two museum opening slots', lookup: true, want: 2 }] }))
+    expect(rounds).toBe(2)
+    expect(out.members[0]).toMatchObject({ state: 'released', status: 'done', missing: 0, result: 'Opens at 10:00\nOpens at 13:00' })
+  })
   it('asks a ferry teammate to search again until the counted sourced hand-back is full', async () => {
     const item = (text: string) => ({ text, sources: ['https://ferry.example/timetable?route=U'], date: '2026-11-12' })
     let rounds = 0

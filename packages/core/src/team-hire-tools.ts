@@ -9,7 +9,7 @@ const TEAM_PLAN_OK = ['이대로 진행', 'Go ahead as planned']
 const TEAM_PLAN_FIX = ['고칠 점 말할게', 'I want changes']
 const TEAM_PLAN_YES = /^\s*(이대로 진행(해|해줘|해주세요)?|go ahead as planned|go ahead|응|네|예|좋아|좋아요|진행해|진행해줘|yes|ok|okay)\s*[.!~]*\s*$/i
 const CODING = /코딩|코드|개발|프로그램|앱\s*(을|를)?\s*만들|웹\s*사이트|\b(cod(e|ing)|develop\w*|implement\w*|program\w*|app|website|software|repo(sitory)?)\b/i
-const MEMBER_RULE = 'Do only your part, and only what it asks: no optional extras. Never wait with a shell sleep or by polling memory; when a tool cannot run now, use another source or report what you have. You may hire helpers only if your part clearly has separable pieces; review what they return before you report. Report the result in at most 2000 characters, then the files you made by path. You do not talk to the person: when only they can answer, call ask_person once and stop.'
+const MEMBER_RULE = 'Do only your part, no extras. Never wait by sleeping or polling; if a tool cannot run, use another source or report what you have. Hire helpers only for separable pieces; review them before reporting. For sourced work, call hand_back with items, sources and dates; if short, search again with new ask words. For other work, report in 2000 characters, then files by path. Do not speak to the person; call ask_person once if only they can answer.'
 export const MEMBER_BLOCKED = /^(new_bot|agents|assign|agents_now|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 const TOKEN_REFUSAL = 'The task token budget is nearly used. Do not hire. Finish with what exists and close with what is done, what is missing and what comes next.'
@@ -48,7 +48,7 @@ export interface MemberOutcome { answer: string; asked?: boolean; budgetExhauste
 export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void): AgentTool {
   return {
     name: 'hand_back',
-    description: 'Hand your final sourced items to the lead. Each item needs its exact source address and, when a period was requested, its date. If more items are needed and time remains, keep looking with new search words.',
+    description: '',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
     async run(args) {
       const back = args as unknown as HandBack
@@ -56,9 +56,10 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
       if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(url => typeof url !== 'string' || !/^https?:\/\/\S+$/.test(url)))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and source addresses.' })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' })
       if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
-      if ((back.status === 'nothing' || back.items.length < (member.want ?? 0)) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing: Math.max(0, (member.want ?? 0) - back.items.length) }) }
+      const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
+      if ((back.status === 'nothing' || missing > 0) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       receive(structuredClone(back), true)
-      return JSON.stringify({ accepted: true, status: back.items.length < (member.want ?? 0) ? 'partial' : back.status, missing: Math.max(0, (member.want ?? 0) - back.items.length) })
+      return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
     },
   }
 }
@@ -315,7 +316,7 @@ const wholeSentences = (text: string): string => {
 }
 export function settleMember(member: TeamMember, outcome: MemberOutcome, at: string, korean = false): void {
   if (outcome.handBack) {
-    member.handBack = { ...structuredClone(outcome.handBack), status: outcome.handBack.items.length < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
+    member.handBack = { ...structuredClone(outcome.handBack), status: new Set(outcome.handBack.items.map(item => item.text.trim())).size < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
     member.result = outcome.handBack.items.map(item => item.text).join('\n')
     member.sources = outcome.handBack.items.flatMap(item => item.sources)
     member.state = 'done'
@@ -444,9 +445,8 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
   return [
     dateLine(`${member.brief} ${goal}`, now), '',
     'Your part:', member.brief,
-    ...(!member.writer ? ['', 'Finish with hand_back: each item has its exact text, source addresses, and date when a period applies.'] : []),
-    ...(member.want ? ['', `Find ${member.want} sourced items.`] : []),
-    ...(member.period ? [`Only items dated ${member.period.from} through ${member.period.to}.`] : []),
+    ...(member.want ? ['', `Count: ${member.want}.`] : []),
+    ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.answered ? 'The person answered your question:' : 'Your lead reviewed this and asks for a redo:', redo.note] : []),
     ...(helpers.length ? ['', 'Your helpers, not reviewed yet (a helper that asked gets the answer through review_member({id, ok:false, note:<the answer>}); review every helper before you report):', ...helpers.map(h => `- ${h.role} (${h.id}) [${h.state}]: ${(h.result ?? '').slice(0, 600)}`)] : []),
@@ -477,7 +477,7 @@ export function teamNote(team: TaskTeam | undefined): string {
 const askUp = (members: readonly TeamMember[]): string | undefined => { const asking = members.filter(m => m.state === 'waiting'); return asking.length ? formatAsk(asking.map(m => `${m.role}: ${m.result ?? ''}`).join('\n'), []) : undefined }
 const accepted = (m: TeamMember): boolean => m.state === 'done' && (!!m.lookup && !m.files?.length || m.review?.ok === true && m.review.note === AUTO_REVIEW)
 const measured = (brief: string, measure: string): string => measure ? `${brief}\n\nMeasure each compared point exactly this way, the same for every part: ${measure}. A value you can only find on another basis (another model or tier, unit or day) is given labeled with what it is.` : brief
-const view = (m: TeamMember) => ({ id: m.id, role: m.role, state: accepted(m) ? 'released' : m.state, result: m.result ?? '', files: m.files ?? [], ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.handBack ? { status: m.handBack.status, missing: Math.max(0, (m.want ?? 0) - m.handBack.items.length) } : {}), ...(accepted(m) ? { accepted: true } : {}), ...(m.state === 'waiting' ? { ask: `${m.role}: ${m.result ?? ''}` } : {}) })
+const view = (m: TeamMember) => ({ id: m.id, role: m.role, state: accepted(m) ? 'released' : m.state, result: m.result ?? '', files: m.files ?? [], ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.handBack ? { status: m.handBack.status, missing: Math.max(0, (m.want ?? 0) - new Set(m.handBack.items.map(item => item.text.trim())).size) } : {}), ...(accepted(m) ? { accepted: true } : {}), ...(m.state === 'waiting' ? { ask: `${m.role}: ${m.result ?? ''}` } : {}) })
 const text = (value: unknown, max: number): string => typeof value === 'string' ? value.trim().slice(0, max + 1) : ''
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'

@@ -206,8 +206,7 @@ export function teamRunner(deps: {
           whole = undefined
           if (handed) break
           if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
-            if (candidate) { prompt = `Keep looking for the missing items using new search words from the person's ask. Time left: ${Math.round(left())} ms. Your previous hand-back: ${JSON.stringify(candidate)}`; continue }
-            if (handBackAttempted) { prompt = `Your hand-back was refused: ${handBackRefusal}. Check the input, search again if needed, and call hand_back.`; continue }
+            if (handBackAttempted) { prompt = `${memberTask(me, goal, redo, helpers)}\n${handBackRefusal}`; continue }
           }
           const prior = !priced && search && !result.asked && !result.budgetExhausted && !control.signal.aborted ? priorPriceQuery(me, outcome.answer) : ''
           if (prior && search) {

@@ -57,6 +57,21 @@ describe('team hire tools', () => {
     expect(one.sources).toEqual(item.sources)
     expect(one.review).toEqual({ ok: true, note: AUTO_REVIEW })
   })
+  it('counts two citations of one museum opening slot as one item', async () => {
+    const { state } = world('Compare museum opening slots')
+    state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    const one = memberLifecycle.create(state.task, null, { role: 'Gallery', brief: 'Find two opening slots', want: 2 }, '2026-11-30T00:00:00.000Z')
+    let left = 9000
+    let received: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    const tool = handBackTool(one, () => left, back => { received = back })
+    const items = [{ text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { text: 'Opens at 10:00', sources: ['https://arts.example/notice'] }]
+    const call = () => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
+    expect(await call()).toMatchObject({ accepted: false, keepLooking: true, missing: 1 })
+    left = 2000
+    expect(await call()).toMatchObject({ accepted: true, status: 'partial', missing: 1 })
+    memberLifecycle.finish(one, { answer: '', handBack: received }, '2026-11-30T00:01:00.000Z')
+    expect(one.handBack?.status).toBe('partial')
+  })
   it('stores a completed ferry part and releases its session through the shared contract', () => {
     const { state } = world('Compare ferry sailings')
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
