@@ -72,9 +72,9 @@ describe('one world per case', () => {
     const seen: Record<string, string[]> = {}
     const engine = fakeEngine(async (job, call) => {
       const lead = job.tools.some(tool => tool.name === 'assign')
-      if (lead && !job.prompt.includes('The agents on the person')) {
+      if (lead && !job.prompt.includes('The parts you handed out in the background')) {
         seen[job.prompt.includes('오렌지') ? 'orange' : 'lime'] = job.tools.map(tool => tool.name)
-        if (job.prompt.includes('오렌지')) await call('assign', { to: [{ who: '지민', brief: '오렌지 출하 확인', make: true }], wait: false })
+        if (job.prompt.includes('오렌지')) await call('assign', { ask: '오렌지 봐줘', parts: [{ who: '지민', brief: '오렌지 출하 확인', make: true }] })
       }
       return '봤어요.'
     })
@@ -172,8 +172,8 @@ describe('jobs reached through the answer path', () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 350)); return '달맞이꽃은 밤에 피어요. http://example.org/flowers' }
       if (job.prompt.includes('몇 시')) return '여덟 시예요.'
-      if (job.prompt.includes('The agents on the person')) return '달맞이꽃은 밤에 피어요.'
-      await call('assign', { to: [{ who: '지민', brief: '달맞이꽃 개화 시간 조사', make: true }], wait: false })
+      if (job.prompt.includes('The parts you handed out in the background')) return '달맞이꽃은 밤에 피어요.'
+      await call('assign', { ask: '달맞이꽃 개화 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '달맞이꽃 개화 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
     const [row] = await runCases([{ id: 'flower-aside', team: ['지민'], ask: () => '달맞이꽃 개화 시간을 지민에게 맡겨줘', second: { afterMs: 120, text: '지금 몇 시야?' }, grade: run => ({ live: run.inputReady, result: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
@@ -192,8 +192,8 @@ describe('jobs reached through the answer path', () => {
         await new Promise(resolve => setTimeout(resolve, streamDelay ? 10 : 400))
         return '열두 달이에요.'
       }
-      if (job.prompt.includes('The agents on the person')) return '아홉 시예요.'
-      await call('assign', { to: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }], wait: false })
+      if (job.prompt.includes('The parts you handed out in the background')) return '아홉 시예요.'
+      await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
     const [row] = await runCases([{ id, team: ['지민'], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 해는 몇 달이야?' }, grade: run => ({ live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
@@ -203,12 +203,12 @@ describe('jobs reached through the answer path', () => {
   it('dates a background report when its first text appears', async () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) return '온실은 열 시에 열어요. http://example.org/greenhouse'
-      if (job.prompt.includes('The agents on the person')) {
+      if (job.prompt.includes('The parts you handed out in the background')) {
         job.onToken?.('열 시에 열어요.')
         await new Promise(resolve => setTimeout(resolve, 200))
         return '열 시에 열어요.'
       }
-      await call('assign', { to: [{ who: '지민', brief: '온실 개장 시간 조사', make: true }], wait: false })
+      await call('assign', { ask: '온실 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '온실 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
     const [row] = await runCases([{ id: 'greenhouse-report-time', team: ['지민'], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
@@ -223,12 +223,12 @@ describe('jobs reached through the answer path', () => {
         job.onToken?.('육십 분이에요.')
         return '육십 분이에요.'
       }
-      if (job.prompt.includes('The agents on the person')) {
+      if (job.prompt.includes('The parts you handed out in the background')) {
         await new Promise(resolve => setTimeout(resolve, 240))
         job.onToken?.('수국은 오전에 피어요.')
         return '수국은 오전에 피어요.'
       }
-      await call('assign', { to: [{ who: '지민', brief: '수국 개화 시간 확인', make: true }], wait: false })
+      await call('assign', { ask: '수국 개화 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '수국 개화 시간 확인', make: true }] })
       return '지민에게 맡겼어요.'
     })
     const [row] = await runCases([{ id: 'hydrangea-report-visibility', team: ['지민'], ask: () => '수국 개화 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 시간은 몇 분이야?' }, grade: run => ({ live: run.inputReady, reportAfterReply: run.reports[0]!.ms > 400 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
@@ -239,9 +239,9 @@ describe('jobs reached through the answer path', () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
-      if (job.prompt.includes('The agents on the person')) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
+      if (job.prompt.includes('The parts you handed out in the background')) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
       job.onSteerable?.(async () => { job.onToken?.('열두 달이에요.'); return true })
-      await call('assign', { to: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }], wait: false })
+      await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       await new Promise(resolve => setTimeout(resolve, 100))
       return '맡겼어요.'
     })
@@ -258,9 +258,9 @@ describe('jobs reached through the answer path', () => {
   it('does not count an unanswered mid-work aside when only a later report arrives', async () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
-      if (job.prompt.includes('The agents on the person')) return '토요일 아홉 시예요.'
+      if (job.prompt.includes('The parts you handed out in the background')) return '토요일 아홉 시예요.'
       if (job.prompt.includes('몇 달')) return ''
-      await call('assign', { to: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }], wait: false })
+      await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       return '맡겼어요.'
     })
     const out = await temp()
@@ -303,9 +303,9 @@ describe('jobs reached through the answer path', () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) return '복숭아는 금요일에 익어요. http://example.org/peach'
-      if (job.prompt.includes('The agents on the person')) { reportHistory = job.opening ?? ''; return '복숭아는 금요일에 익어요.' }
+      if (job.prompt.includes('The parts you handed out in the background')) { reportHistory = job.opening ?? ''; return '복숭아는 금요일에 익어요.' }
       job.onSteerable?.(async () => true)
-      await call('assign', { to: [{ who: '지민', brief: '복숭아 수확일 확인', make: true }], wait: false })
+      await call('assign', { ask: '복숭아 수확일을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '복숭아 수확일 확인', make: true }] })
       await new Promise(resolve => setTimeout(resolve, 120))
       return '맡겼어요.'
     })
@@ -332,7 +332,7 @@ describe('jobs reached through the answer path', () => {
         return '찾았어요. http://example.org/source'
       }
       if (starts.length) return '지민과 서연이 함께 끝냈어요.'
-      await call('assign', { to: [{ who: '지민', brief: '귤 출하일 확인', make: true }, { who: '서연', brief: '레몬 출하일 확인', make: true }], wait: false })
+      await call('assign', { ask: '지민은 귤, 서연은 레몬 출하일을 찾아줘', parts: [{ who: '지민', brief: '귤 출하일 확인', make: true }, { who: '서연', brief: '레몬 출하일 확인', make: true }] })
       return '둘에게 맡겼어요.'
     })
     const out = await temp()
@@ -353,7 +353,7 @@ describe('jobs reached through the answer path', () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { finished++; return '찾았어요. http://example.org/source' }
       if (finished === 2) return '두 사람이 함께 찾았어요.'
-      await call('assign', { to: [{ who: '지민', brief: '배 재배법 확인', make: true }, { who: '서연', brief: '사과 재배법 확인', make: true }], wait: false })
+      await call('assign', { ask: '배와 사과 재배법을 나눠 찾아줘', parts: [{ who: '지민', brief: '배 재배법 확인', make: true }, { who: '서연', brief: '사과 재배법 확인', make: true }] })
       return '둘에게 맡겼어요.'
     })
     const makeTeam: typeof teamRunner = deps => {
@@ -387,13 +387,13 @@ describe('jobs reached through the answer path', () => {
       if (!job.tools.some(tool => tool.name === 'assign')) { finished = true; return '온실은 열 시에 열어요. http://example.org/greenhouse' }
       if (job.prompt.includes('몇 분')) { followupHistory = job.opening ?? ''; return '60분이에요.' }
       if (finished) return '온실은 열 시에 열어요.'
-      await call('assign', { to: [{ who: '지민', brief: '온실 개장 시간 확인', make: true }], wait: false })
+      await call('assign', { ask: '온실 개장 시간 지민에게 맡겨줘', parts: [{ who: '지민', brief: '온실 개장 시간 확인', make: true }] })
       return '지민에게 맡겼어요.'
     })
     const [row] = await runCases([{ id: 'greenhouse-order', team: ['지민'], ask: () => '온실 개장 시간 지민에게 맡겨줘', second: { afterMs: 500, text: '한 시간은 몇 분이야?' }, grade: run => ({ earlyReport: (run.reports[0]?.ms ?? Infinity) < 500, ordered: run.turns[0]?.final.text === '온실은 열 시에 열어요.' && run.turns[1]?.final.text === '60분이에요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ earlyReport: true, ordered: true })
     expect(followupHistory).toContain('You: 온실은 열 시에 열어요.')
-    expect(followupHistory).not.toContain('The agents on the person')
+    expect(followupHistory).not.toContain('The parts you handed out in the background')
     expect(followupHistory.match(/^User:/gm)).toHaveLength(1)
   })
 
@@ -405,7 +405,7 @@ describe('jobs reached through the answer path', () => {
         await new Promise<void>(resolve => job.signal?.addEventListener('abort', () => { stopped += 1; resolve() }, { once: true }))
         return ''
       }
-      await call('assign', { to: [{ who: '지민', brief: '감귤 확인', make: true }, { who: '서연', brief: '한라봉 확인', make: true }], wait: false })
+      await call('assign', { ask: '두 사람에게 감귤과 한라봉을 나눠 맡겨줘', parts: [{ who: '지민', brief: '감귤 확인', make: true }, { who: '서연', brief: '한라봉 확인', make: true }] })
       return '맡겼어요.'
     })
     await runCases([{ id: 'citrus-stop', team: ['지민', '서연'], ask: () => '두 사람에게 감귤과 한라봉을 나눠 맡겨줘', grade: () => ({}) }], engine, { out: await temp(), workers: 1, deadlineMs: 3_800, team: teamRunner })
@@ -420,7 +420,7 @@ describe('jobs reached through the answer path', () => {
         await new Promise<void>(resolve => job.signal?.addEventListener('abort', () => { stopped += 1; resolve() }, { once: true }))
         return ''
       }
-      await call('assign', { to: [{ who: '지민', brief: '감귤 조사', make: true }, { who: '서연', brief: '한라봉 조사', make: true }], wait: false })
+      await call('assign', { ask: '지민과 서연에게 과일 두 가지를 맡겨줘', parts: [{ who: '지민', brief: '감귤 조사', make: true }, { who: '서연', brief: '한라봉 조사', make: true }] })
       return '둘에게 맡겼어요.'
     })
     const [row] = await runCases([{ id: 'orchard-stop', team: ['지민', '서연'], ask: () => '지민과 서연에게 과일 두 가지를 맡겨줘', second: { afterMs: 200, text: '그만' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released'), quick: run.doneMs < 3_000 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })

@@ -3,7 +3,7 @@ import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, employeeNote, employeesAnswer, handBacks, handedFrom, handoffBrief, partOutcome, WRITER_RULE, type AssignHost } from '../src/company-tools.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { keptItems, settleMember, sourceName } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -26,23 +26,35 @@ const BRANCHES: Record<string, { topic: string; answer: string; page: string }> 
   하율: { topic: '숲속도서관', answer: '숲속도서관은 11월 3일에 어린이실을 새로 열었어요. [숲속도서관](https://forest-lib.example.kr/open/2026)', page: 'https://forest-lib.example.kr/open/2026' },
 }
 
-test('a split research ask: assign hands the lead each part as the teammate wrote it, links and all, and the merged answer is the lead\'s own to write', async () => {
+test('a split research ask: assign starts each part in the background and the result step gets each part as the teammate wrote it, links and all, and the merged answer is the lead\'s own to write', async () => {
   const paths = await initVault(await tmpVaultRoot('c11a-assign'), { git: false })
   const lead = await createBot(paths, { name: '엔그램' })
   const task = { id: 't1', goal: '도서관 세 곳 이번 달 변경 사항', botId: lead.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
+  const later: string[][] = []
   const host: AssignHost = {
     self: null, load: async () => task, change: async work => work(task),
-    run: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settled(m, BRANCHES[m.role]!.answer, [BRANCHES[m.role]!.page]) },
+    run: async () => { throw new Error('assign never waits') },
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async () => undefined, running: async () => [], attach: async () => false,
+    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async ids => { later.push(ids) }, running: async () => [], attach: async () => false,
   }
-  const out = back(await assignTool(paths, host, () => undefined).run({ wait: true, to: Object.entries(BRANCHES).map(([who, one]) => ({ who, brief: `이번 달 ${one.topic} 변경 사항 조사`, topic: one.topic })) }, { task: '' }))
-  expect(out.reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, one.topic, 'done', one.answer]))
-  expect(out.reports.flatMap(r => links(r.result))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
-  expect(out.reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
+  const tool = assignTool(paths, host, () => undefined)
+  const args = { ask: '도서관 세 곳 이번 달 변경 사항', parts: Object.entries(BRANCHES).map(([who, one]) => ({ who, brief: `이번 달 ${one.topic} 변경 사항 조사` })) }
+  const reply = await tool.run(args, { task: '' })
+  expect(tool.closes).toBeUndefined()
+  expect(Object.keys(JSON.parse(reply)).join(' ')).not.toMatch(/[가-힣]/)
+  expect(JSON.parse(reply).started).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, part: `${one.topic} 변경 사항` })))
+  expect(later).toEqual([task.team!.members.map(m => m.id)])
+  for (const m of task.team!.members) settled(m, BRANCHES[m.role]!.answer, [BRANCHES[m.role]!.page])
+  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1
+  const reports = lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number])
+  expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, `${one.topic} 변경 사항`, 'done', one.answer]))
+  expect(reports.flatMap(r => links(r.result))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
+  expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
+  expect(prompt).toContain(Object.values(BRANCHES).map(one => `- ${one.page}`).join('\n'))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
-  expect(out.note).toContain('Give the person ONE merged answer in their language that reads as the teammates talking')
-  expect(out.note).not.toMatch(/더라고요|네요|in every sentence/)
+  expect(prompt).toContain('Write the one result for the person now, in their language')
+  expect(prompt).toContain('each part under the name of the teammate who did it')
+  expect(prompt).not.toMatch(/더라고요|네요|in every sentence/)
 })
 
 test('what the structure check refused is now asked of the lead in the hand-back note: no name-and-colon line, every teammate named, each source linked from what was handed back; no check is left to refuse an answer', () => {

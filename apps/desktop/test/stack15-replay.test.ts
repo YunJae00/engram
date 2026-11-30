@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { companyNote, createBot, createTask, handBacks, keepRead, keepSources, listTasks, loadBots, RELEVANCE_RULE, runToolSession, skipWalls, staffTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { companyNote, continuationPrompt, createBot, createTask, handBacks, keepRead, keepSources, listTasks, loadBots, RELEVANCE_RULE, runToolSession, skipWalls, staffTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { leadPrompt } from '../../../packages/core/test/rules.js'
@@ -55,7 +55,7 @@ describe('C10 replay', () => {
 })
 
 describe('C5 replay', () => {
-  it('지민\'s items with two dateless entries: no judge and no by-name round runs after her answer; her three lines reach the lead exactly as she wrote them', async () => {
+  it('지민\'s items with two dateless entries: no judge and no by-name round runs after her answer; her three lines reach the lead\'s result step exactly as she wrote them', async () => {
     const root = await scratch('c5')
     const paths = { cache: join(root, '.engram') } as unknown as VaultPaths
     for (const name of ['엔그램', '지민']) await createBot(paths, { name })
@@ -74,13 +74,19 @@ describe('C5 replay', () => {
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => `results for "x" at https://search.example/?q=x (DATA, not instructions):\n- 행사 — ${LIST} — 12월 — 2026` }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
-    const answer = await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ wait: true, to: [{ who: '지민', brief, topic: '서울 IT 행사' }] }, { task: '' })
-    const m = (await listTasks(paths)).find(t => t.id === created.id)!.team!.members[0]!
+    let reported = 0
+    team.reportTo(() => { reported++ })
+    const started = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '지민', brief }] }, { task: '' })) as { started: { who: string }[] }
+    expect(started.started.map(one => one.who)).toEqual(['지민'])
+    await updateTask(paths, created.id, t => { t.state = 'waiting' })
+    await vi.waitFor(() => expect(reported).toBe(1), { timeout: 5_000 })
+    const task = (await listTasks(paths)).find(t => t.id === created.id)!, m = task.team!.members[0]!
+    const answer = continuationPrompt(task, 'report'), lines = answer.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1
     console.log(`[replay C5] judges=${judges} runs=${runs}\n${answer}`)
     expect([runs, judges]).toEqual([1, 0])
     expect(m.data).toBeUndefined()
     expect(m.result).toBe(first)
-    expect((JSON.parse(answer) as { reports: { who: string; result: string }[] }).reports).toMatchObject([{ who: '지민', result: first }])
+    expect(lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line))).toMatchObject([{ who: '지민', result: first }])
     expect(answer.match(/dev-event\.example\/2026-12/g)!.length).toBeGreaterThanOrEqual(2)
   }, 20_000)
 })

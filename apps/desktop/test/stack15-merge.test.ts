@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createBot, loadBotMemory, PERSON_MEMORY, createTask, employeesAnswer, handBacks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask, employeesAnswer, handBacks, listTasks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
@@ -30,8 +30,12 @@ const crew = async (tag: string, names: string[], ask: string, run: Run) => {
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+  const reported: number[] = []
+  team.reportTo(() => { reported.push(Date.now()) })
   const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
-  return { team, quick, assign: team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')! }
+  const task = async (): Promise<DelegatedTask> => (await listTasks(paths)).find(t => t.id === created.id)!
+  const waiting = () => updateTask(paths, created.id, t => { t.state = 'waiting' })
+  return { team, quick, reported, task, waiting, assign: team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')! }
 }
 afterEach(() => { vi.useRealTimers() })
 
@@ -100,21 +104,24 @@ describe('stack-15 merge: the lead\'s answer check and background memory do not 
 })
 
 describe('stack-15 merge: stop', () => {
-  it('"멈춰" while a teammate still writes ends the lead\'s wait at once, with no further call', async () => {
+  it('"멈춰" while a teammate still writes ends that part at once, with no further call', async () => {
     let runs = 0, started: (() => void) | undefined
     const writing = new Promise<void>(resolve => { started = resolve })
-    const { team, assign, quick } = await crew('stop', ['하람', '이든'], '여수 통영 바다 날씨', async (_deps, _prompt, options = {}) => {
+    const { team, assign, quick, task, waiting } = await crew('stop', ['하람', '이든'], '여수 통영 바다 날씨', async (_deps, _prompt, options = {}) => {
       options.onStart?.(); runs++
       if ((options.persona ?? '').includes('하람')) return { answer: `여수 바다는 오늘 잔잔해요. ${YEOSU}`, steps: [], fellBack: false }
       started!()
       return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     })
-    const work = assign.run({ wait: true, to: [{ who: '하람', brief: '여수 오늘 바다 날씨', topic: '여수' }, { who: '이든', brief: '통영 오늘 바다 날씨', topic: '통영' }] }, { task: '' }).catch(() => 'stopped')
+    const args = { ask: '여수 통영 바다 날씨', parts: [{ who: '하람', brief: '여수 오늘 바다 날씨' }, { who: '이든', brief: '통영 오늘 바다 날씨' }] }
+    expect(assign.closes).toBeUndefined()
+    expect((JSON.parse(await assign.run(args, { task: '' })) as { started: { who: string }[] }).started.map(one => one.who)).toEqual(['하람', '이든'])
+    await waiting()
     await writing
     const at = Date.now()
     await team.stop('bot-b1')
-    await work
     expect(Date.now() - at).toBeLessThan(500)
+    expect((await task()).team!.members.map(m => [m.role, m.state])).toEqual([['하람', 'released'], ['이든', 'released']])
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(runs).toBe(2)
     expect(quick).toEqual([])
@@ -160,9 +167,13 @@ describe('stack-15 merge: call counts', () => {
       const who = Object.keys(where).find(name => (options.persona ?? '').includes(name))!
       return { answer: `${where[who]![0]} 바다는 오늘 잔잔해요. ${where[who]![1]}`, steps: [], fellBack: false }
     })
-    const answer = JSON.parse(await three.assign.run({ wait: true, to: [{ who: '하람', brief: '여수 오늘 바다 날씨', topic: '여수' }, { who: '이든', brief: '통영 오늘 바다 날씨', topic: '통영' }, { who: '보라', brief: '거제 오늘 바다 날씨', topic: '거제' }] }, { task: ask })) as { reports: Report[] }
+    await three.assign.run({ ask, parts: [{ who: '하람', brief: '여수 오늘 바다 날씨' }, { who: '이든', brief: '통영 오늘 바다 날씨' }, { who: '보라', brief: '거제 오늘 바다 날씨' }] }, { task: ask })
+    await three.waiting()
+    await vi.waitFor(() => expect(three.reported).toHaveLength(1), { timeout: 5_000 })
+    const card = continuationPrompt(await three.task(), 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1
+    const reports = card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Report)
     console.log(`[stack15] C3-shape team answer: ${models.length} model calls, ${three.quick.length} quick calls`)
-    expect(answer.reports.map(one => [one.who, one.result])).toEqual(Object.entries(where).map(([who, [place, url]]) => [who, `${place} 바다는 오늘 잔잔해요. ${url}`]))
+    expect(reports.map(one => [one.who, one.result])).toEqual(Object.entries(where).map(([who, [place, url]]) => [who, `${place} 바다는 오늘 잔잔해요. ${url}`]))
     expect(models).toHaveLength(3)
     expect(three.quick).toEqual([])
   })

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
-import { createBot, createTask, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import { emptyRetryNote, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 
@@ -13,6 +13,8 @@ const temporary = async (tag: string): Promise<VaultPaths> => {
   return { cache: join(await mkdtemp(join(root, `engram-c14a-${tag}-`)), '.engram') } as unknown as VaultPaths
 }
 afterEach(() => { turnGoals.delete('bot-b1'); asides.delete('bot-b1') })
+type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
+const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
 
 async function oneTeammate(tag: string, brief: string, answer: string, page: string) {
   const paths = await temporary(tag)
@@ -30,9 +32,15 @@ async function oneTeammate(tag: string, brief: string, answer: string, page: str
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x (DATA, not instructions):\n- ${brief} — ${page} — 일정 — 2026` }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 600 })
   const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
-  const out = await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ wait: true, to: [{ who: '다온', brief, topic: brief }] }, { task: '' })
-  const m = (await listTasks(paths)).find(t => t.id === created.id)!.team!.members[0]!
-  const back = (JSON.parse(out) as { reports: { who: string; result: string; sources?: string[] }[] }).reports[0]!
+  let reported!: () => void
+  const report = new Promise<void>(resolve => { reported = resolve })
+  team.reportTo(() => reported())
+  const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '다온', brief }] }, { task: '' })) as { started: { who: string }[] }
+  expect(out.started.map(one => one.who)).toEqual(['다온'])
+  await report
+  const task = (await listTasks(paths)).find(t => t.id === created.id)!, m = task.team!.members[0]!
+  const back = handed(task)[0]!
+  expect(back).toMatchObject({ who: '다온', state: 'done' })
   return { prompts, judged, m, back }
 }
 

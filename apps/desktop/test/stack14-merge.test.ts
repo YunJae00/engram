@@ -2,17 +2,18 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, createBot, createTask, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS, timeBoxed, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { ANSWER_FROM_THIS, continuationPrompt, createBot, createTask, listTasks, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS, timeBoxed, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Report = { who: string; part?: string; state: string; result: string }
+type Report = { who: string; part?: string; state: string; result?: string }
+const handed = (task: DelegatedTask): Report[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Report) }
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack14-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const ASK = '거제랑 남해 오늘 여객선 운항 여부 하람이랑 이든이가 하나씩 맡아서 봐줘'
-const TO = [{ who: '하람', brief: '거제 오늘 여객선 운항 여부', topic: '거제' }, { who: '이든', brief: '남해 오늘 여객선 운항 여부', topic: '남해' }]
+const PARTS = [{ who: '하람', brief: '거제 오늘 여객선 운항 여부' }, { who: '이든', brief: '남해 오늘 여객선 운항 여부' }]
 const GEOJE = '거제 여객선은 오늘 첫 배부터 정상 운항해요. https://ferry.example.kr/geoje'
 const crew = async (tag: string, run: Run) => {
   const paths = await vault(tag)
@@ -23,42 +24,50 @@ const crew = async (tag: string, run: Run) => {
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ASK, nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
   const assign = team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!
-  return { team, assign, quick }
+  let reported!: () => void
+  const report = new Promise<void>(resolve => { reported = resolve })
+  team.reportTo(() => reported())
+  const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
+  return { team, assign, quick, report, task, id: created.id }
 }
 const whoOf = (persona = ''): '하람' | '이든' => persona.includes('이든') ? '이든' : '하람'
 afterEach(() => { vi.useRealTimers() })
 
 describe('stack-14 merge: one clock', () => {
-  it('the hand-back costs no model call of the host: two parts come back in their own words well before 35 s, and the turn stays open for the lead to write', async () => {
+  it('the hand-back costs no model call of the host: two parts reach the result step in their own words well before 35 s, and assign never closes the turn', async () => {
     const words = { 하람: GEOJE, 이든: '남해 여객선은 오늘 오후 배가 결항이에요. https://ferry.example.kr/namhae' }
     const runs: string[] = []
-    const { assign, quick } = await crew('clock', async (_deps, _prompt, options = {}) => { options.onStart?.(); const who = whoOf(options.persona); runs.push(who); return { answer: words[who], steps: [], fellBack: false } })
+    const { assign, quick, report, task } = await crew('clock', async (_deps, _prompt, options = {}) => { options.onStart?.(); const who = whoOf(options.persona); runs.push(who); return { answer: words[who], steps: [], fellBack: false } })
     const began = Date.now()
-    const out = JSON.parse(await assign.run({ wait: true, to: TO }, { task: ASK })) as { reports: Report[]; note: string }
+    const raw = await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
+    expect((JSON.parse(raw) as { started: { who: string }[] }).started.map(one => one.who)).toEqual(['하람', '이든'])
+    expect(JSON.stringify(JSON.parse(raw), (key, value) => key === 'who' || key === 'part' ? '' : value)).not.toMatch(/[가-힣]/)
+    await report
     expect(Date.now() - began).toBeLessThan(TEAM_ANSWER_MS)
-    expect(out.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['하람', '거제', 'done', words.하람], ['이든', '남해', 'done', words.이든]])
+    expect(handed(await task()).map(one => [one.who, one.part, one.state, one.result])).toEqual([['하람', '거제 여객선 운항 여부', 'done', words.하람], ['이든', '남해 여객선 운항 여부', 'done', words.이든]])
     expect(runs.sort()).toEqual(['이든', '하람'])
     expect(quick).toEqual([])
-    expect(assign.closes?.({ wait: true, to: TO })).toBe(false)
-    expect(assign.closes?.({ wait: false, to: TO })).toBe(true)
+    expect(assign.closes).toBeUndefined()
   })
 })
 
 describe('stack-14 merge: a part retried empty reaches the writer as a missing part', () => {
   it('c14a retries the empty part once; it is then handed back as failed beside the part that has words, and nothing is written or asked by the host', async () => {
     const runs: Record<string, number> = { 하람: 0, 이든: 0 }
-    const { assign, quick } = await crew('retry', async (_deps, _prompt, options = {}) => {
+    const { assign, quick, report, task } = await crew('retry', async (_deps, _prompt, options = {}) => {
       options.onStart?.()
       const who = whoOf(options.persona)
       runs[who]!++
       return { answer: who === '하람' ? GEOJE : '', steps: [], fellBack: false }
     })
-    const out = JSON.parse(await assign.run({ wait: true, to: TO }, { task: ASK })) as { reports: Report[]; note: string }
+    await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
+    await report
     expect(runs).toEqual({ 하람: 1, 이든: 2 })
-    expect(out.reports.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'failed']])
-    expect(out.reports[0]!.result).toBe(GEOJE)
-    expect(out.reports[1]!.result).not.toMatch(/[가-힣]/)
-    expect(out.note).toContain('Say plainly which part failed or is missing.')
+    const backs = handed(await task())
+    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'failed']])
+    expect(backs[0]!.result).toBe(GEOJE)
+    expect(backs[1]!.result).not.toMatch(/[가-힣]/)
+    expect(continuationPrompt(await task(), 'report')).toContain('A part with status partial, nothing or failed says plainly what is missing.')
     expect(quick).toEqual([])
   })
 })
@@ -69,31 +78,31 @@ describe('stack-14 merge: stop', () => {
     let searches = 0, started: (() => void) | undefined
     const searching = new Promise<void>(resolve => { started = resolve })
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async (_args, context) => { searches++; started!(); return hanging(context.signal) } }
-    const { team, assign } = await crew('stop-search', async (_deps, _prompt, options = {}) => { options.onStart?.(); await search.run({ query: '여객선 운항' }, { task: '', signal: options.signal }); return { answer: GEOJE, steps: [], fellBack: false } })
-    const work = assign.run({ wait: true, to: TO.slice(0, 1) }, { task: ASK }).catch(() => 'stopped')
+    const { team, assign, id } = await crew('stop-search', async (_deps, _prompt, options = {}) => { options.onStart?.(); await search.run({ query: '여객선 운항' }, { task: '', signal: options.signal }); return { answer: GEOJE, steps: [], fellBack: false } })
+    await assign.run({ ask: ASK, parts: PARTS.slice(0, 1) }, { task: ASK })
     await searching
     const at = Date.now()
     await team.stop('bot-b1')
-    await work
+    await team.reportPending(id)
     expect(Date.now() - at).toBeLessThan(500)
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(searches).toBe(1)
   })
 
-  it('a stop while one part is done and the other still writes ends the wait at once, with no further model call of any kind', async () => {
+  it('a stop while one part is done and the other still writes ends the background job at once, with no further model call of any kind', async () => {
     let runs = 0, started: (() => void) | undefined
     const writing = new Promise<void>(resolve => { started = resolve })
-    const { team, assign, quick } = await crew('stop-wait', async (_deps, _prompt, options = {}) => {
+    const { team, assign, quick, id } = await crew('stop-wait', async (_deps, _prompt, options = {}) => {
       options.onStart?.(); runs++
       if (whoOf(options.persona) === '하람') return { answer: GEOJE, steps: [], fellBack: false }
       started!()
       return hanging(options.signal)
     })
-    const work = assign.run({ wait: true, to: TO }, { task: ASK }).catch(() => 'stopped')
+    await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
     await writing
     const at = Date.now()
     await team.stop('bot-b1')
-    await work
+    await team.reportPending(id)
     expect(Date.now() - at).toBeLessThan(500)
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(runs).toBe(2)

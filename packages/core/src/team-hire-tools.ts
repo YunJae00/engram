@@ -24,6 +24,10 @@ const REVIEW_NOTE = 'Review each member with review_member before you report, al
 
 export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
 export const TEAM_ANSWER_MS = 28_000
+export const RESULT_STEP_MS = 6_000
+const SPLIT_CAP_MS = 35_000
+const CHAIN_CAP_MS = 45_000
+export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => !!m.then) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
 export const LOOKUP_MAX_CALLS = 4
 export const LOOKUP_CALL_MS = 5_500

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
 import { createBot } from '../src/bots.js'
 import { assignTool, employeesAnswer, handBacks, partOutcome, type AssignHost } from '../src/company-tools.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -27,7 +27,7 @@ test('C3 → k1: a teammate who found nothing new this week hands back their own
   expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished.')
 })
 
-test('R2 → k1: assign with wait hands the lead each teammate\'s price and date lines exactly as written, with the pages read, and does not close the turn', async () => {
+test('R2 → k1: assign starts each teammate in the background and never closes the turn; the result step gets each teammate\'s price and date lines exactly as written, with the pages read', async () => {
   const paths = await initVault(await tmpVaultRoot('stack8-assign'), { git: false })
   const lead = await createBot(paths, { name: '엔그램' })
   const task = { id: 't1', goal: '제과 기계 가격 비교', botId: lead.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
@@ -38,19 +38,27 @@ test('R2 → k1: assign with wait hands the lead each teammate\'s price and date
   }
   const host: AssignHost = {
     self: null, load: async () => task, change: async work => work(task),
-    run: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: answers[m.role]![0], sources: [answers[m.role]![1]] }, '2026-11-17T05:00:00.000Z', true) },
+    run: async () => { throw new Error('assign never waits') },
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async () => undefined, running: async () => [], attach: async () => false,
+    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
+    later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: answers[m.role]![0], sources: [answers[m.role]![1]] }, '2026-11-17T05:00:00.000Z', true) },
+    running: async () => [], attach: async () => false,
   }
   const tool = assignTool(paths, host, () => undefined)
-  const out = back(await tool.run({ wait: true, to: [{ who: '하늘', brief: '데크 오븐 가격과 출시일 조사', topic: '데크 오븐' }, { who: '바다', brief: '스파이럴 반죽기 가격과 출시일 조사', topic: '반죽기' }, { who: '마루', brief: '발효기 가격과 출시일 조사', topic: '발효기' }] }, { task: '' }))
-  expect(out.reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', '데크 오븐', answers['하늘']![0]], ['바다', '반죽기', answers['바다']![0]], ['마루', '발효기', answers['마루']![0]]])
-  expect(out.reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
-  expect(out.added).toEqual(['하늘·바다·마루는 새로 넣었어요.'])
-  expect(out.note).toContain('never a site name alone')
-  expect(out.note).toContain('Give the person ONE merged answer in their language')
-  const closes = tool.closes as (args: Record<string, unknown>) => boolean
-  expect([closes({ wait: true }), closes({ wait: false })]).toEqual([false, true])
+  const args = { ask: '제과 기계 세 가지 가격과 출시일 비교', parts: [{ who: '하늘', brief: '데크 오븐 가격과 출시일 조사' }, { who: '바다', brief: '스파이럴 반죽기 가격과 출시일 조사' }, { who: '마루', brief: '발효기 가격과 출시일 조사' }] }
+  const reply = await tool.run(args, { task: '' })
+  const started = JSON.parse(reply) as { started: { who: string; part: string }[]; addedToTeam?: string[] }
+  expect(Object.keys(started).join(' ')).not.toMatch(/[가-힣]/)
+  expect(started.started).toEqual([{ who: '하늘', part: '데크 오븐 가격과 출시일' }, { who: '바다', part: '스파이럴 반죽기 가격과 출시일' }, { who: '마루', part: '발효기 가격과 출시일' }])
+  expect(started.addedToTeam).toEqual(['하늘', '바다', '마루'])
+  expect(tool.closes).toBeUndefined()
+  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('The hand-backs, exactly as handed back:') + 1
+  const reports = lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number])
+  expect(reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', '데크 오븐 가격과 출시일', answers['하늘']![0]], ['바다', '스파이럴 반죽기 가격과 출시일', answers['바다']![0]], ['마루', '발효기 가격과 출시일', answers['마루']![0]]])
+  expect(reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
+  expect(prompt).toContain(Object.values(answers).map(([, page]) => `- ${page}`).join('\n'))
+  expect(prompt).toContain('each fact followed by its source as a markdown link whose address is copied exactly from the source table')
+  expect(prompt).toContain('Write the one result for the person now, in their language')
 })
 
 test('C3 (c8b run) → k1: when every teammate says nothing new was found, the lead is given exactly those words to write from, and nothing is produced without a hand-back', () => {

@@ -3,10 +3,9 @@ import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { loadBotMemory, memoryIds, mergeMemory, renderMemory, type BotMemoryFile } from './bot-memory.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot, type BotTask } from './bots.js'
 import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
-import { formatAsk } from './ask.js'
 import { recordFacts } from './bot-memory.js'
-import { appendBotTurn, readBotTranscript } from './bots.js'
-import { hireCap, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TeamMember } from './delegated-tasks.js'
+import { appendBotTurn } from './bots.js'
+import { createMember, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type TeamHost } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 import { scheduleWordsKo } from './schedule-tools.js'
@@ -37,7 +36,6 @@ const workOf = (purpose: string): string => purpose.replace(VOICE_LINE, '').trim
 const withVoice = (work: string, voice: string): string => `${work.trim().slice(0, 1900)}\n말투: ${voice.replace(/\s+/g, ' ').trim().slice(0, 80)}`.trim()
 const nextVoice = (team: readonly Pick<Bot, 'purpose'>[], taken: readonly string[] = []): string => { const used = [...team.map(voiceOf), ...taken]; return VOICES.find(voice => !used.includes(voice)) ?? VOICES[used.length % VOICES.length]! }
 const SPEAKS = /말투|말해|말하|말을|어투|톤으로|목소리/u
-const REMOVED = (name: string): string => `${josa(name, '은', '는')} 전에 뺀 팀원이에요. "${name} 다시 불러와"라고 하면 돌아와요.`
 
 export function staffTool(paths: VaultPaths, changed: () => void): AgentTool {
   return {
@@ -401,7 +399,7 @@ export async function companyNote(paths: VaultPaths, input: { bots: readonly Bot
   const staff = employees(input.bots)
   if (!staff.length && !input.chief) return ''
   const lines = [input.chief
-    ? 'The person works with one flat team of agents by chat: each agent below is a bot of its own, all equal, and the person is directly over all of them. You are the one they talk to. Do a change to the team (add, rename, remove, bring back) with ONE agents call for the whole sentence: no question, no confirmation, and never mention bots, tools or the sidebar. Hand work to agents with ONE assign call for the whole sentence (wait false when the person just hands a job off, wait true when they want the result in this answer); someone named who is not on the team yet is added by that same call, and you never do an assigned part yourself. Something to be done regularly or later ("매주 월요일 9시에 AI 뉴스 정리해줘") is kept with ONE schedule add call; "내 일정 뭐 있어?" asks what is kept (schedule list): one line each, when and what. Answer questions about who someone is or what they do from the lines below with no tool call. Short and natural, in the person\'s language, with no titles, ranks or office talk.'
+    ? 'The person works with one flat team of agents by chat: each agent below is a bot of its own, all equal, and the person is directly over all of them. You are the one they talk to. Do a change to the team (add, rename, remove, bring back) with ONE agents call for the whole sentence: no question, no confirmation, and never mention bots, tools or the sidebar. Hand work to agents with ONE assign call for the whole sentence: it starts the job in the background and returns at once, you tell the person in one short line who has what, and the one result comes back to this thread by itself; someone named who is not on the team yet is added by that same call, and you never do an assigned part yourself. Something to be done regularly or later ("매주 월요일 9시에 AI 뉴스 정리해줘") is kept with ONE schedule add call; "내 일정 뭐 있어?" asks what is kept (schedule list): one line each, when and what. Answer questions about who someone is or what they do from the lines below with no tool call. Short and natural, in the person\'s language, with no titles, ranks or office talk.'
     : 'The person works with a team of agents by chat; each agent below is a bot of its own. Answer questions about who someone is or what they do from these lines with no tool call, short and natural, in the person\'s language.']
   lines.push(staff.length ? 'Team now:' : 'Team now: nobody yet.')
   for (const bot of staff) {
@@ -431,7 +429,6 @@ export interface AssignHost extends TeamHost {
   later(ids: string[]): Promise<void>
   running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[] }>>
   attach(botId: string, then: NonNullable<TeamMember['then']>): Promise<boolean>
-  write?: ReportWriter
 }
 
 const READS_WEB = /조사|검색|찾아|알아\s*[봐보]|최신|뉴스|확인/u
@@ -539,26 +536,37 @@ export function employeesAnswer(task: DelegatedTask | undefined): string | undef
   return members && handBacks(members)
 }
 
-export type ReportWriter = (prompt: string, ms?: number) => Promise<string | undefined>
 export const REPORT_WRITER_MS = 4000
 
 const ASSIGN_MAX = 4
 const ASSIGN_NOTE = 'Each report is accepted as it is: do not call review_member for it. Give the person ONE merged answer in their language that reads as the teammates talking: one short lead-in line, then who did what in natural sentences that name each agent (never a line that starts with a name and a colon), their part named, each agent\'s source right after what it backs as a markdown link copied from sources or from their result, never a site name alone; a file an agent made is named in their line. A table only when the person asked to compare or for a table. No sections per agent, no closing offer or question. Mention anyone in "added" in one short line. Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one. Say plainly which part failed or is missing. ' + SOURCE_TITLES_RULE + ' A report with state waiting needs the person: close with its question, and when they answer pass it with review_member({id, ok:false, note:<answer>}).'
 
+const HELPER = 'helper'
+const NO_JOB = 'This thread has no running job to add parts to.'
+const newTeam = (): TaskTeam => ({ members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: TEAM_MAX_DEPTH, big: false })
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const object = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+const periodOf = (value: unknown): { period: { from: string; to: string } } | Record<string, never> => {
+  const from = said(object(value)?.['from'], 10), to = said(object(value)?.['to'], 10)
+  return DAY.test(from) && DAY.test(to) && from <= to ? { period: { from, to } } : {}
+}
+const wantOf = (value: unknown): { want: number } | Record<string, never> => Number.isInteger(value) && (value as number) > 0 ? { want: value as number } : {}
+
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'assign',
-    closes: args => args['wait'] === false || !!said(args['steer'], 60),
-    description: `Hand work to agents on the person's team by name; each does their part as themselves, with their own role and memory, side by side. ONE call for the whole sentence, 1 to ${ASSIGN_MAX} parts, no question and no confirmation. to: who (the agent's name as it is on the team: "지민이는" names 지민), brief (their whole part, complete on its own, at most 3 short lines; only what the person asked for), topic (the name of their part in the person's own words, a word or two). Someone named who is not on the team yet is added by this same call, with role (a few words that fit the part). then {who, brief}: when who finishes, their result goes to this second agent, who does brief with it; leave the first brief out to hand over the work that agent is on now or last finished. make true only for a part that creates or changes a file or acts on a page; otherwise the part is a fast read-only lookup. wait false when the person just hands the job off: the reply is shown to the person as your answer and ends the turn, and the result comes back here by itself when the work is done. wait true when they want the result in this answer: it returns what every agent handed back, and you write the one merged answer from that. steer (a topic or agent name in it) when the person changes work handed off earlier that is still running: to joins that work and its one result, stop lists its parts taken off.`,
+    description: `Start a job: hand work to teammates by name, or to an unnamed helper when nobody is named, all side by side. ONE call for the whole ask, no question and no confirmation. ask: the ask card, written once: what the person asked, the count, the period and every constraint in their own words (tone, language, length). parts, 1 to ${ASSIGN_MAX}: who (a teammate's name as it is on the team: "지민이는" names 지민; leave it out for an unnamed helper; a name not on the team yet adds that teammate), brief (their whole part, complete on its own, at most 3 short lines; only what the person asked for), want (how many items, when the ask counts them), period ({from, to} as YYYY-MM-DD, when the items must fall in those dates), make true only for a part that creates or changes a file or acts on a page. then {who, brief, after}: when the part of after (a name; the first part when left out) hands back, its result goes to who, who does brief with it; when after names a teammate who has no part here, the work that teammate is on now or last finished goes over. The job never waits: the call returns at once with what started, you tell the person in one short line who has what, and the one result comes back to this thread by itself. steer (a part's topic or a teammate's name) when the person changes work still running: parts join it and its one result, stop lists its parts taken off.`,
     argsSchema: {
-      type: 'object', additionalProperties: false, required: ['to', 'wait'],
+      type: 'object', additionalProperties: false, required: ['ask', 'parts'],
       properties: {
-        to: { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who, brief: who, topic: who, role: who, make: { type: 'boolean' }, then: { type: 'object', additionalProperties: false, required: ['who', 'brief'], properties: { who, brief: who, role: who } } } } },
-        wait: { type: 'boolean' }, steer: who, stop: { type: 'array', items: who },
+        ask: who,
+        parts: { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', additionalProperties: false, required: ['brief'], properties: { who, brief: who, want: { type: 'integer', minimum: 1 }, period: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: who, to: who } }, make: { type: 'boolean' } } } },
+        then: { type: 'object', additionalProperties: false, required: ['who', 'brief'], properties: { who, brief: who, after: who } },
+        steer: who, stop: { type: 'array', items: who },
       },
     },
     async run(args, context) {
-      const steer = said(args['steer'], 60), wait = !steer && args['wait'] !== false
+      const steer = said(args['steer'], 60)
       const stop = steer ? names(args['stop']) : []
       const jobs = steer ? await host.running() : []
       const steered = jobs.filter(one => one.parts.some(m => named(m, steer)))
@@ -566,33 +574,37 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       if (steer && !job) throw new Error(!jobs.length ? 'No work handed off earlier is still running in this thread; call assign without steer.' : `${steered.length ? `More than one running work has a part named ${steer}; steer with the topic of a part in the one to change.` : `No work still running has a part named ${steer}.`} Running now: ${runningNow(jobs.flatMap(one => one.parts))}.`)
       if (job && stop.some(name => !job.parts.some(m => named(m, name) && atWork(m)))) throw new Error(`Nothing still running matches stop. Running now: ${runningNow(job.parts)}.`)
       const on = job ?? host
-      const parts = rows(args['to']).map(row => {
-        const next = typeof row['then'] === 'object' && row['then'] !== null ? row['then'] as Record<string, unknown> : undefined
-        return { who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), topic: said(row['topic'], 30), title: said(row['role'], BOT_LABEL_CHARS), make: row['make'] === true, ...(next ? { then: { who: said(next['who'], 60), brief: String(next['brief'] ?? '').trim().slice(0, 1500), title: said(next['role'], BOT_LABEL_CHARS) } } : {}) }
-      })
-      if ((!parts.length && !stop.length) || parts.length > ASSIGN_MAX) throw new Error(`to needs 1 to ${ASSIGN_MAX} parts, each with who and brief.`)
-      if (parts.some(part => !part.who || (!part.brief && !part.then) || (part.then && (!part.then.who || !part.then.brief)))) throw new Error('Each part needs who and brief; then needs who and brief.')
+      const card = String(args['ask'] ?? '').trim().slice(0, 1500)
+      const parts = rows(args['parts']).map(row => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), make: row['make'] === true, ...wantOf(row['want']), ...periodOf(row['period']) }))
+      const given = object(args['then'])
+      const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
+      if ((!parts.length && !then && !stop.length) || parts.length > ASSIGN_MAX) throw new Error(`parts needs 1 to ${ASSIGN_MAX} parts, each with a brief.`)
+      if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
+      if (then && !then.after && !parts.some(part => part.who)) throw new Error('then needs after: the teammate whose result goes over.')
       const active = await loadBots(paths), gone = await loadArchivedBots(paths)
       const staff = new Map(active.filter(bot => !bot.primary).map(bot => [bot.name.trim(), bot]))
       const known = [...staff.keys(), ...active.filter(bot => bot.primary).map(bot => bot.name.trim()), ...gone.map(bot => bot.name.trim())]
-      for (const one of parts.flatMap(part => [part, ...(part.then ? [part.then] : [])])) one.who = teamName(one.who, known) ?? bareName(one.who)
-      const refused: string[] = [], hiring = new Map<string, string>()
-      for (const one of parts.flatMap(part => [part, ...(part.then ? [part.then] : [])])) {
+      const resolve = (name: string): string => name && (teamName(name, known) ?? bareName(name))
+      for (const part of parts) part.who = resolve(part.who)
+      if (then) { then.who = resolve(then.who); then.after = resolve(then.after) || parts.find(part => part.who)!.who }
+      const from = then && !parts.some(part => part.who === then.after) ? then.after : undefined
+      const refused: { who: string; reason: string }[] = [], hiring = new Map<string, string>()
+      for (const one of [...parts.filter(part => part.who), ...(then ? [then] : [])]) {
         if (staff.has(one.who) || hiring.has(one.who)) continue
-        if (active.some(bot => bot.primary && bot.name.trim() === one.who)) refused.push(`${one.who}한테는 맡길 수 없어요. 팀원 이름을 알려 주세요.`)
-        else if (gone.some(bot => bot.name.trim() === one.who)) refused.push(REMOVED(one.who))
-        else hiring.set(one.who, one.title || ('topic' in one && one.topic ? `${one.topic} 담당`.slice(0, BOT_LABEL_CHARS) : '팀원'))
+        if (active.some(bot => bot.primary && bot.name.trim() === one.who)) refused.push({ who: one.who, reason: 'This is the person\'s own bot, not a teammate.' })
+        else if (gone.some(bot => bot.name.trim() === one.who)) refused.push({ who: one.who, reason: 'Taken off the team earlier; the team tool can bring them back.' })
+        else hiring.set(one.who, `${topicOf(one.brief) || '팀'} 담당`.slice(0, BOT_LABEL_CHARS))
       }
+      if (from && !staff.has(from)) refused.push({ who: from, reason: 'Not on the team, so there is no work of theirs to hand over.' })
+      if (refused.length) return JSON.stringify({ started: [], refused })
       const thread = (await host.load())?.botId
-      const tasks = parts.some(part => !part.brief) && thread ? (await listTasks(paths)).filter(task => task.botId === thread) : []
+      const tasks = from && thread ? (await listTasks(paths)).filter(task => task.botId === thread) : []
       const lastJob = (botId: string): TeamMember | undefined => tasks.flatMap(task => task.team?.members ?? [])
         .filter(m => m.botId === botId && (m.state === 'done' || m.state === 'released') && m.review?.ok !== false && !!m.result && !m.result.startsWith('Failed: '))
         .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0]
-      for (const part of parts) if (!part.brief && !staff.has(part.who)) refused.push(`${josa(part.who, '이', '가')} 끝낸 일이 아직 없어서 넘길 게 없어요.`)
-      if (refused.length) return [...new Set(refused)].join('\n')
-      const FULL = '지금은 더 맡길 수 없어요. 하던 일이 끝난 뒤에 다시 말해 주세요.'
-      const full = (task: DelegatedTask, count: number): boolean => (task.state !== 'running' && !steer) || (task.team?.hires ?? 0) + count > (task.team ? hireCap(task.team) : TEAM_MAX_HIRES)
-      if (hiring.size && (await on.change(task => full(task, parts.length)) ?? true)) return FULL
+      const count = parts.length + (from ? 1 : 0)
+      const refusal = (task: DelegatedTask, tasks: readonly DelegatedTask[] = []): string => task.state !== 'running' && !steer ? NO_JOB : hireRefusal({ ...task, team: task.team ?? newTeam() }, null, count, 0, tasks) ?? ''
+      if (hiring.size) { const why = await on.change((task, tasks) => refusal(task, tasks)) ?? NO_JOB; if (why) return JSON.stringify({ started: [], refused: [{ who: [...hiring.keys()].join(', '), reason: why }] }) }
 
       const voices: string[] = []
       for (const [name, title] of hiring) {
@@ -601,68 +613,57 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
         staff.set(name, await updateBot(paths, bot.id, { label: title }))
       }
       if (hiring.size) changed()
-      const joined = [...hiring.keys()].join('·')
 
-      const lines: string[] = []
-      const wanted: { bot: Bot; brief: string; topic: string; make: boolean; writer?: true; from?: string; then?: NonNullable<TeamMember['then']> }[] = []
-      for (const part of parts) {
-        const bot = staff.get(part.who)!, next = part.then ? { botId: staff.get(part.then.who)!.id, who: part.then.who, brief: part.then.brief, ...(voiceOf(staff.get(part.then.who)!) ? { voice: voiceOf(staff.get(part.then.who)!)! } : {}) } : undefined
-        if (part.brief) { wanted.push({ bot, brief: part.brief, topic: part.topic, make: part.make, ...(next ? { then: next } : {}) }); continue }
-        if (await host.attach(bot.id, next!)) { lines.push(`${josa(bot.name, '이', '가')} 끝내면 ${next!.who}한테 넘길게요.`); continue }
-        const last = lastJob(bot.id)
-        if (!last) return [...lines, `${josa(bot.name, '이', '가')} 끝낸 일이 아직 없어서 넘길 게 없어요.`].join(' ')
-        wanted.push({ bot: staff.get(next!.who)!, brief: handoffBrief(next!.brief, bot.name, last.result!, last.brief), topic: part.topic, make: part.make, from: bot.name, ...(!part.make && writesFromHandover(next!.brief) ? { writer: true as const } : {}) })
+      const next = (name: string, brief: string): NonNullable<TeamMember['then']> => { const bot = staff.get(name)!, voice = voiceOf(bot); return { botId: bot.id, who: name, brief, ...(voice ? { voice } : {}) } }
+      const handed: string[] = []
+      const wanted: { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; writer?: true; then?: NonNullable<TeamMember['then']> }[] = []
+      const first = then && !from ? parts.findIndex(part => part.who === then.after) : -1
+      parts.forEach((part, i) => wanted.push({ ...part, ...(part.who ? { bot: staff.get(part.who)! } : {}), ...(i === first ? { then: next(then!.who, then!.brief) } : {}) }))
+      if (then && from) {
+        const bot = staff.get(from)!
+        if (await host.attach(bot.id, next(then.who, then.brief))) handed.push(from)
+        else {
+          const last = lastJob(bot.id)
+          if (!last) return JSON.stringify({ started: [], refused: [{ who: from, reason: 'Has no finished work yet, so there is nothing to hand over.' }] })
+          wanted.push({ bot: staff.get(then.who)!, brief: handoffBrief(then.brief, from, last.result!, last.brief), make: false, ...(writesFromHandover(then.brief) ? { writer: true as const } : {}) })
+        }
       }
-      if (!wanted.length && !stop.length) return lines.join(' ')
-      const out = await on.change((task): { refuse: string } | { missing: string } | { ids: string[]; off: TeamMember[] } => {
-        const team = task.team ?? { members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: TEAM_MAX_DEPTH, big: false }
-        if (full(task, wanted.length)) return { refuse: FULL }
+      if (!wanted.length && !stop.length) return JSON.stringify({ started: [], ...(handed.length ? { handsOverWhenDone: handed.map(name => ({ from: name, to: then!.who })) } : {}) })
+      const out = await on.change((task, tasks): { refuse: string } | { missing: string } | { ids: string[]; off: TeamMember[] } => {
+        const why = refusal(task, tasks)
+        if (why) return { refuse: why }
+        const team = task.team ??= newTeam()
         const off = team.members.filter(m => m.parentId === null && atWork(m) && stop.some(name => named(m, name)))
         if (stop.length && !off.length) return { missing: `Nothing still running matches stop. Running now: ${runningNow(team.members)}.` }
-        task.team = team
+        if (card) team.ask = card
         const at = new Date().toISOString()
         const ids = wanted.map(one => {
-          const id = `m${team.members.length + 1}`
-          team.members.push({ id, parentId: null, depth: 1, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), role: one.bot.name, brief: one.brief, botId: one.bot.id, ...(voiceOf(one.bot) ? { voice: voiceOf(one.bot)! } : {}), title: jobTitle(one.brief), ...(one.topic || topicOf(one.brief) ? { topic: one.topic || topicOf(one.brief) } : {}), ...(one.writer ? { writer: true as const } : one.make ? {} : { lookup: true as const, ...(searchWords(one.brief, undefined, context.task) ? { query: searchWords(one.brief, undefined, context.task)! } : {}) }), ...(wait ? {} : { background: true as const }), ...(one.then ? { then: one.then } : {}), state: 'hired', sessionKey: `team-${task.id}-${id}`, hiredAt: at })
-          return id
+          const query = !one.writer && !one.make ? searchWords(one.brief, undefined, context.task) : undefined, topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
+          return createMember(task, null, {
+            role: one.bot?.name ?? HELPER, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
+            ...(one.writer ? { writer: true as const } : one.make ? {} : { lookup: true as const, ...(query ? { query } : {}) }),
+            ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
+            background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}),
+          }, at).id
         })
-        team.hires += ids.length
-        logTask(task, steer ? `Changed while working: added ${wanted.map(one => one.bot.name).join(', ') || 'nobody'}, took off ${off.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot.name).join(', ')}`)
+        logTask(task, steer ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? HELPER).join(', ') || 'nobody'}, took off ${off.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? HELPER).join(', ')}`)
         return { ids, off: structuredClone(off) }
       })
       if (out && 'missing' in out) throw new Error(out.missing)
-      if (!out || 'refuse' in out) return [...lines, out?.refuse ?? '지금은 맡길 수 없어요. 다시 말해 주세요.'].join(' ')
-      if (steer) {
-        if (out.ids.length) await on.later(out.ids)
-        const offIds = out.off.map(m => m.id)
+      if (!out || 'refuse' in out) return JSON.stringify({ started: [], refused: [{ who: wanted.map(one => one.bot?.name ?? HELPER).join(', '), reason: out?.refuse ?? NO_JOB }] })
+      if (out.ids.length) await on.later(out.ids)
+      const offIds = out.off.map(m => m.id)
+      if (offIds.length) {
         await on.release(offIds)
         await on.change(task => { for (const m of task.team?.members ?? []) if (offIds.includes(m.id)) { m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data } })
-        const added = listed(wanted.map(one => one.topic || one.bot.name)), taken = listed(out.off.map(m => m.topic || m.role))
-        const line = added && taken ? `${taken} 말고 ${ro(added)} 바꿀게요.` : added ? `${added}도 넣을게요.` : `${josa(taken, '은', '는')} 뺄게요.`
-        return [...lines, joined ? `${josa(joined, '은', '는')} 새로 넣고, ${line}` : line].join(' ')
       }
-      if (!wait) {
-        await host.later(out.ids)
-        const names = [...new Set(wanted.map(one => one.bot.name))], only = wanted.length === 1 ? wanted[0]! : undefined
-        const said = thread ? (await readBotTranscript(paths, thread, 40).catch(() => [])).filter(turn => turn.role === 'assistant').map(turn => turn.text).join('\n') : ''
-        const pick = (forms: readonly (readonly [string, string])[]): string => (forms.find(([, words]) => !said.includes(words)) ?? forms[0]!)[0]
-        const who = names.join(', ')
-        const handed = only?.from ? pick([[`${josa(only.from, '이', '가')} 한 걸 ${only.bot.name}한테 넘겼어요.`, '넘겼어요'], [`${josa(only.bot.name, '이', '가')} ${only.from} 걸 이어서 할 거예요.`, '이어서 할']])
-          : only?.then ? pick([[`${only.bot.name}한테 맡기고, 끝나면 ${only.then.who}한테 넘길게요.`, '넘길게요'], [`${josa(only.bot.name, '이', '가')} 먼저 하고 ${josa(only.then.who, '이', '가')} 이어서 할 거예요.`, '이어서 할']])
-          : `${names.length > 1 ? pick([[`${who}한테 나눠 맡겼어요.`, '나눠 맡겼어요'], [`${who}한테 하나씩 넘겨 놨어요.`, '넘겨 놨어요'], [`${josa(who, '이', '가')} 나눠서 볼 거예요.`, '볼 거예요']])
-            : pick([[`${who}한테 맡겼어요.`, '맡겼어요'], [`${who}한테 넘겨 놨어요.`, '넘겨 놨어요'], [`${josa(who, '이', '가')} 바로 볼 거예요.`, '볼 거예요']])}${wanted.filter(one => one.then).map(one => ` ${josa(one.bot.name, '이', '가')} 끝내면 ${one.then!.who}한테 넘길게요.`).join('')}`
-        return [...lines, joined ? `${josa(joined, '은', '는')} 새로 넣고, ${handed}` : handed].join(' ')
-      }
-      if (joined) lines.unshift(`${josa(joined, '은', '는')} 새로 넣었어요.`)
-
-      await host.run(out.ids, context.signal)
-      const mine = (members: readonly TeamMember[]) => members.slice(members.findIndex(m => m.id === out.ids[0])).filter(m => m.parentId === null && !!m.botId)
-      const settled = await host.change(task => mine(task.team?.members ?? []).filter(m => m.state === 'done' || m.state === 'failed').map(m => { m.review ??= { ok: m.state === 'done', note: 'auto: employee report' }; return m.id })) ?? []
-      await host.release(settled)
-      const team = (await host.load())?.team, reports = mine(team?.members ?? [])
-      const asking = reports.filter(m => m.state === 'waiting')
-      if (asking.length && !reports.some(m => m.result && m.review?.ok)) return formatAsk(asking.map(m => `${m.role}: ${m.result ?? ''}`).join('\n'), [])
-      return handBacks(reports, lines)
+      return JSON.stringify({
+        started: wanted.map(one => ({ who: one.bot?.name ?? HELPER, part: topicOf(one.brief) || jobTitle(one.brief), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
+        ...(hiring.size ? { addedToTeam: [...hiring.keys()] } : {}),
+        ...(handed.length ? { handsOverWhenDone: handed.map(name => ({ from: name, to: then!.who })) } : {}),
+        ...(out.off.length ? { takenOff: out.off.map(m => m.topic || m.role) } : {}),
+        runs: 'in the background; the one result comes back to this thread by itself',
+      })
     },
   }
 }

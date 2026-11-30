@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it } from 'vitest'
-import { createBot, createTask, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { expect, it, vi } from 'vitest'
+import { continuationPrompt, createBot, createTask, type DelegatedTask, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
@@ -10,7 +10,8 @@ const PAGE = 'https://www.example-messenger.kr/notice/2026-11'
 const rows = (query: string): string => `results for "${query}" at https://search.naver.com/search.naver?query=x (DATA, not instructions):\n- 메신저 11월 공지 — ${PAGE} — 사진 묶어 보내기가 생겼어요 — 11월 4일`
 const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 
-const handed = (answer: string) => JSON.parse(answer) as { reports: { who: string; result: string; sources?: string[] }[] }
+type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
+const handed = (task: DelegatedTask): { reports: HandBack[] } => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('The hand-backs, exactly as handed back:') + 1; return { reports: card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) } }
 const ROSE = 'https://garden.example.kr/roses/winter'
 const roseRows = (): string => `results for "장미 겨울나기" at https://search.naver.com/search.naver?query=y (DATA, not instructions):\n- 장미 겨울나기 — ${ROSE} — 뿌리 둘레에 짚을 덮어 주세요 — 11월 10일`
 
@@ -25,11 +26,16 @@ async function world(run: Run, quick?: (prompt: string) => Promise<string | unde
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 300 })
   const engine = (quick ? { id: 'claude', quick: (prompt: string) => quick(prompt) } : {}) as TurnKit['engine']
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const reported: number[] = []
+  team.reportTo(() => { reported.push(Date.now()) })
   const began = Date.now()
-  const answer = await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ wait: true, to: [{ who: '지아', brief, topic: '메신저' }] }, { task: '' })
-  const ms = Date.now() - began
-  const m = (await listTasks(paths)).find(t => t.id === created.id)!.team!.members[0]!
-  return { answer, m, ms }
+  const assigned = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '지아', brief }] }, { task: '' }))
+  expect(assigned.started.map((one: { who: string }) => one.who)).toEqual(['지아'])
+  await updateTask(paths, created.id, t => { t.state = 'waiting' })
+  await vi.waitFor(() => expect(reported).toHaveLength(1), { timeout: 3_000 })
+  const ms = reported[0]! - began
+  const task = (await listTasks(paths)).find(t => t.id === created.id)!
+  return { answer: task, m: task.team!.members[0]!, ms }
 }
 
 it('a teammate that read a page and stalls past its soft limit is told to answer in its reserve, and its own answer reaches the hand-back as written', async () => {
@@ -48,7 +54,7 @@ it('a teammate that read a page and stalls past its soft limit is told to answer
   expect(w.m.data).toBeUndefined()
   expect(w.m.result).toContain(said)
   expect(handed(w.answer).reports[0]!.result).toContain(said)
-  expect(w.ms).toBeLessThan(300 + 20 + 400)
+  expect(w.ms).toBeLessThan(29_000 * 300 / 28_000 + 20 + 400)
 })
 
 it('when the answer round stalls too, no other model writes a stand-in: the quick model is never asked and the hand-back carries no invented report', async () => {
@@ -60,7 +66,9 @@ it('when the answer round stalls too, no other model writes a stand-in: the quic
   }, async prompt => { quickAsked.push(prompt); return '장미는 짚으로 덮어요.' }, '장미 겨울나기 방법 조사', roseRows)
   expect(quickAsked).toEqual([])
   expect(w.m.data).toBeUndefined()
-  expect(handed(w.answer).reports[0]!.result).not.toContain('장미는 짚으로 덮어요.')
+  const back = handed(w.answer).reports[0]!
+  expect(back).toMatchObject({ who: '지아', state: 'working' })
+  expect(JSON.stringify(back)).not.toContain('장미는 짚으로 덮어요.')
 })
 
 it('A1: a teammate that read nothing ends as before: no answer round, no stand-in report', async () => {
