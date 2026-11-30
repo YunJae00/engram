@@ -200,13 +200,7 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
   const state = atWork(m) ? 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.handBack?.status ?? 'done'
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
-  const groups = new Map<string, { texts: string[]; sources: readonly string[] }>()
-  for (const item of m.handBack?.items ?? []) {
-    const key = [...new Set(item.sources)].join('\n')
-    if (!groups.has(key)) groups.set(key, { texts: [], sources: [...new Set(item.sources)] })
-    groups.get(key)!.texts.push(handedText(item))
-  }
-  const body = state === 'working' ? '' : m.handBack ? [...groups.values()].map(group => `${group.texts.join('\n')}${cite(group.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? []).trimStart()
+  const body = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${body ? `: ${body}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
@@ -214,7 +208,7 @@ function resultCard(task: DelegatedTask): string[] {
   const givers = parts.filter(m => m.then && m.state !== 'failed' && !atWork(m) && parts.some(next => next.botId === m.then!.botId && next.id !== m.id && atWork(next)))
   const shown = givers.length ? givers : team?.lateTold ? parts.filter(m => m.late) : parts
   const urls: string[] = []
-  const cite = (sources: readonly string[]): string => sources.map(url => urls.includes(url) ? ` [${urls.indexOf(url) + 1}]` : ` [${urls.push(url)}:${url}]`).join('')
+  const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
   return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), '', 'Ask card:', team?.ask ?? task.goal]
 }
 
