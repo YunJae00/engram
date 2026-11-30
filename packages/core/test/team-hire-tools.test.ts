@@ -35,6 +35,13 @@ function world(goal = '서울·제주·부산 날씨 조사해서 PDF로') {
 }
 
 describe('team hire tools', () => {
+  it('keeps an ordinary coastal timetable turn within the base prompt length', () => {
+    const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Harbor', brief: 'Check coastal sailings', state: 'hired', sessionKey: 's', hiredAt: '' }
+    const prompt = memberPersona(one) + memberTask(one, 'Compare crossings', undefined, [], new Date('2026-11-30T00:00:00Z'))
+    expect(prompt).not.toContain('Count:')
+    expect(prompt).not.toContain('Dates:')
+    expect(prompt.length).toBeLessThanOrEqual(682)
+  })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
     const { state } = world('Compare ferry timetables')
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }

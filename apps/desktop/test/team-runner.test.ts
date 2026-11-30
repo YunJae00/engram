@@ -84,6 +84,26 @@ describe('team runner', () => {
     expect((await w.members())[0]!.handBack?.items).toEqual([item('09:00 departure'), item('14:30 departure')])
   })
 
+  it('sends ferry count and dates once, then only the hand-back refusal on retry', async () => {
+    const prompts: string[] = []
+    const w = await world(2, async turn => {
+      prompts.push(turn.prompt)
+      if (prompts.length === 1) await use(turn.tools, 'hand_back', { items: [{ text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }], status: 'partial' })
+      else await use(turn.tools, 'hand_back', { items: [{ text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }, { text: 'Evening crossing', sources: ['https://harbor.example/evening'], date: '2026-11-13' }], status: 'done' })
+      return ''
+    })
+    await w.lead('hire_members', { members: [{ role: 'Harbor', brief: 'Find two island crossings', lookup: true, want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }] })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
+    expect(prompts[1]).not.toContain('Count:')
+    expect(prompts[1]).not.toContain('Dates:')
+    expect(prompts[1]).not.toContain('Your part:')
+    expect(prompts[1]).toContain('keepLooking')
+    expect(prompts[1]!.match(/keepLooking/g)).toHaveLength(1)
+    expect(prompts[1]).toMatch(/^\{"accepted":false,"keepLooking":true,/)
+    expect(prompts[1]!.length).toBeLessThanOrEqual(prompts[0]!.length + 1)
+  })
+
   it('keeps the helper review gate on a sourced ferry hand-back', async () => {
     const w = await world(2, async turn => {
       if (turn.role === 'Ulleungdo') {

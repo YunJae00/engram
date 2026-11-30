@@ -206,7 +206,7 @@ export function teamRunner(deps: {
           whole = undefined
           if (handed) break
           if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
-            if (handBackAttempted) { prompt = `${memberTask(me, goal, redo, helpers)}\n${handBackRefusal}`; continue }
+            if (handBackAttempted) { prompt = handBackRefusal; continue }
           }
           const prior = !priced && search && !result.asked && !result.budgetExhausted && !control.signal.aborted ? priorPriceQuery(me, outcome.answer) : ''
           if (prior && search) {
