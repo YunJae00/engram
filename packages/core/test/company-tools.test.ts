@@ -253,7 +253,7 @@ test('what the team did comes from the one team record, with the records kept pe
   expect(await companyNote(paths, { bots, message: '지민 뭐해?', chief: true })).not.toContain('The team\'s record')
 })
 
-import { assignTool, steerTool, employeeNote, employeeWriteBack, handedFrom, chainPart, handoffBrief, isHireAsk, COMPANY_LANE_TOOLS, type AssignHost } from '../src/company-tools.js'
+import { assignTool, steerTool, stopTool, employeeNote, employeeWriteBack, handedFrom, chainPart, handoffBrief, isHireAsk, COMPANY_LANE_TOOLS, type AssignHost } from '../src/company-tools.js'
 import { keptItems, periodsIn, settleMember, sourceName } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
 import { CUT_SHORT, handBacks, lateOwed, partOutcome, WRITER_RULE } from '../src/company-tools.js'
@@ -333,6 +333,7 @@ test('steer never starts work of its own: with nothing handed off still running,
   await expect(o.steer({ ask: '창원 날씨', job: '김해', replace: [{ who: '서연', brief: '창원 날씨' }] })).rejects.toThrow('No work still running has a part named 김해. Running now: 지민 (울산 날씨).')
   await expect(o.steer({ ask: '창원 날씨', job: '마산', add: [{ who: '서연', brief: '창원 날씨' }] })).rejects.toThrow('No work still running has a part named 마산. Running now: 지민 (울산 날씨).')
   await expect(o.steer({ ask: '창원 날씨', job: '울산 날씨' })).rejects.toThrow('steer needs add or replace.')
+  await expect(o.steer({ ask: '창원 날씨', job: '울산 날씨', add: [{ who: '서연', topic: '창원 날씨' }] })).rejects.toThrow('Each part needs a brief')
   expect(o.task.team!.members.map(m => [m.topic, m.state])).toEqual([['울산 날씨', 'working']])
 })
 
@@ -1497,4 +1498,12 @@ test('s1a: one path: the lane model\'s first step calls agents, assign, schedule
   expect(await turn('팀 현황', 'agents_now', {})).toBe(status)
   expect(new Set(seen.map(one => JSON.stringify(one))).size).toBe(1)
   expect(seen[0]).toEqual({ tools: ['agents', 'assign', 'schedule', 'agents_now'], effort: 'low', hint: 'smart' })
+})
+
+test('the job menu with steer and stop sends the model no more text than assign alone did before they existed', () => {
+  const host = {} as AssignHost
+  const menu = [assignTool({} as never, host, () => {}), steerTool({} as never, host, () => {}), stopTool(async () => [])]
+  const size = menu.reduce((sum, tool) => sum + tool.description.length + JSON.stringify(tool.argsSchema).length, 0)
+  expect(size).toBeLessThanOrEqual(2102)
+  expect(menu.map(tool => tool.name)).toEqual(['assign', 'steer', 'stop'])
 })
