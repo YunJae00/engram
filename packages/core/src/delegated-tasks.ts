@@ -35,7 +35,9 @@ export const datedText = (f: { text: string; date?: string | undefined }): strin
   return stated ? f.text : f.text.replace(/([.!?]?)\s*$/u, ` (${date})$1`)
 }
 export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFact }; items?: string[]; note?: string }
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; voice?: string; deliverable?: string; lookup?: boolean; query?: string; writer?: true; topic?: string; measure?: string; title?: string; state: MemberState; result?: string; files?: string[]; sources?: string[]; shown?: string[]; said?: string; read?: true; empty?: true; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
+interface HandBackItem { text: string; sources: string[]; date?: string }
+export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; voice?: string; deliverable?: string; lookup?: boolean; query?: string; writer?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; sources?: string[]; shown?: string[]; said?: string; read?: true; empty?: true; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; hires: number; maxHires: number; maxDepth: number; big: boolean; approvedAt?: string; planTurn?: number; lateTold?: true; lateDone?: true; posted?: string[] }
 export const TEAM_MAX_HIRES = 8
 export const TEAM_MAX_DEPTH = 3
@@ -72,7 +74,11 @@ function validTeam(team: Partial<TaskTeam> | null): boolean {
   return !!team && Array.isArray(team.members) && count(team.hires) && count(team.maxHires) && count(team.maxDepth) && typeof team.big === 'boolean' && team.members.every(m =>
     typeof m?.id === 'string' && typeof m.role === 'string' && typeof m.brief === 'string' && typeof m.sessionKey === 'string' && (m.parentId === null || typeof m.parentId === 'string')
     && Number.isInteger(m.depth) && m.depth >= 1 && m.depth <= TEAM_MAX_DEPTH && MEMBER_STATES.includes(m.state) && (m.result === undefined || typeof m.result === 'string' && m.result.length <= MEMBER_RESULT_CHARS)
-    && (m.files === undefined || Array.isArray(m.files) && m.files.every(f => typeof f === 'string')) && Number.isFinite(Date.parse(m.hiredAt)))
+    && (m.files === undefined || Array.isArray(m.files) && m.files.every(f => typeof f === 'string'))
+    && (m.want === undefined || Number.isInteger(m.want) && m.want > 0)
+    && (m.period === undefined || /^\d{4}-\d{2}-\d{2}$/.test(m.period.from) && /^\d{4}-\d{2}-\d{2}$/.test(m.period.to) && m.period.from <= m.period.to)
+    && (m.handBack === undefined || Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))
+    && Number.isFinite(Date.parse(m.hiredAt)))
 }
 
 export interface DelegatedTask {

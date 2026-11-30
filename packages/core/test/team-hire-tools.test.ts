@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import stack5 from './fixtures/grokbar-stack5-team.json' with { type: 'json' }
 import { createTask, listTasks, parseAsk, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { TEAM_LEAD_RULE } from '../src/prompt.js'
-import { foundNothing, siteName, LINK_CHECK_MS, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MERGED_SHAPE, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, memberLifecycle, memberPersona, memberTask, settleMember, withoutExtras, teamHireTools, teamNote, teamReviewIssue, teamTree, teamUnverified, TEAM_TOKEN_RESERVE, type MemberRedo, type TeamHost } from '../src/team-hire-tools.js'
+import { foundNothing, handBackTool, siteName, LINK_CHECK_MS, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MERGED_SHAPE, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, memberLifecycle, memberPersona, memberTask, settleMember, withoutExtras, teamHireTools, teamNote, teamReviewIssue, teamTree, teamUnverified, TEAM_TOKEN_RESERVE, type MemberRedo, type TeamHost } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { deadOf, NO_LIVE_SOURCE, withLiveSources } from '../src/team-hire-tools.js'
 import { handBacks } from '../src/company-tools.js'
@@ -35,6 +35,28 @@ function world(goal = '서울·제주·부산 날씨 조사해서 PDF로') {
 }
 
 describe('team hire tools', () => {
+  it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
+    const { state } = world('Compare ferry timetables')
+    state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    const one = memberLifecycle.create(state.task, null, { role: 'Ulleungdo', brief: 'Find November ferry departures', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }, '2026-11-30T00:00:00.000Z')
+    const received: { back: Parameters<Parameters<typeof handBackTool>[2]>[0]; ready: boolean }[] = []
+    let left = 9000
+    const tool = handBackTool(one, () => left, (back, ready) => received.push({ back, ready }))
+    const item = { text: '  09:15  울릉도 → 포항  ', sources: ['https://ferry.example/schedule?day=01&boat=A', 'https://port.example/notice'], date: '2026-11-10' }
+    const call = (items: unknown[], status = 'done') => tool.run({ items, status }, { task: '' }).then(JSON.parse)
+    expect((await call([{ ...item, sources: [] }])).reason).toContain('source')
+    expect((await call([{ ...item, date: '2026-12-01' }])).reason).toContain('period')
+    expect((await call([], 'nothing')).keepLooking).toBe(true)
+    expect((await call([item])).keepLooking).toBe(true)
+    expect(received.at(-1)).toEqual({ back: { items: [item], status: 'done' }, ready: false })
+    left = 2000
+    expect(await call([item])).toMatchObject({ accepted: true, status: 'partial', missing: 1 })
+    memberLifecycle.finish(one, { answer: 'ignored', handBack: received.at(-1)!.back }, '2026-11-30T00:01:00.000Z')
+    expect(one.handBack!.items[0]).toEqual(item)
+    expect(one.result).toBe(item.text)
+    expect(one.sources).toEqual(item.sources)
+    expect(one.review).toEqual({ ok: true, note: AUTO_REVIEW })
+  })
   it('stores a completed ferry part and releases its session through the shared contract', () => {
     const { state } = world('Compare ferry sailings')
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }

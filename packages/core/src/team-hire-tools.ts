@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { formatAsk, parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
-import { createMember, datedText, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 export const TEAM_TOKEN_RESERVE = 45_000
 const HIRE_MAX_PER_CALL = 4
@@ -44,7 +44,24 @@ export function skipWalls(tool: AgentTool): AgentTool {
   return { ...tool, run: async (args, context) => skip(await tool.run(args, context), args), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: skip(out.text, args) } } } : {}) }
 }
 
-export interface MemberOutcome { answer: string; asked?: boolean; budgetExhausted?: boolean; timedOut?: boolean; error?: string; sources?: string[]; read?: string; report?: MemberData | null }
+export interface MemberOutcome { answer: string; asked?: boolean; budgetExhausted?: boolean; timedOut?: boolean; error?: string; sources?: string[]; read?: string; report?: MemberData | null; handBack?: HandBack }
+export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void): AgentTool {
+  return {
+    name: 'hand_back',
+    description: 'Hand your final sourced items to the lead. Each item needs its exact source address and, when a period was requested, its date. If more items are needed and time remains, keep looking with new search words.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
+    async run(args) {
+      const back = args as unknown as HandBack
+      if (!Array.isArray(back.items) || !['done', 'partial', 'nothing'].includes(back.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
+      if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(url => typeof url !== 'string' || !/^https?:\/\/\S+$/.test(url)))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and source addresses.' })
+      if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' })
+      if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
+      if ((back.status === 'nothing' || back.items.length < (member.want ?? 0)) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing: Math.max(0, (member.want ?? 0) - back.items.length) }) }
+      receive(structuredClone(back), true)
+      return JSON.stringify({ accepted: true, status: back.items.length < (member.want ?? 0) ? 'partial' : back.status, missing: Math.max(0, (member.want ?? 0) - back.items.length) })
+    },
+  }
+}
 export interface MemberRedo { note: string; answered?: boolean }
 
 export interface TeamHost {
@@ -297,6 +314,15 @@ const wholeSentences = (text: string): string => {
   return ends ? text.slice(0, ends.index + ends[0].length).trim() : ''
 }
 export function settleMember(member: TeamMember, outcome: MemberOutcome, at: string, korean = false): void {
+  if (outcome.handBack) {
+    member.handBack = { ...structuredClone(outcome.handBack), status: outcome.handBack.items.length < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
+    member.result = outcome.handBack.items.map(item => item.text).join('\n')
+    member.sources = outcome.handBack.items.flatMap(item => item.sources)
+    member.state = 'done'
+    member.finishedAt = at
+    member.review = { ok: true, note: AUTO_REVIEW }
+    return
+  }
   const said = saidOnce(outcome.answer.trim(), member.brief.split('\n')[0]!)
   const read = outcome.error || outcome.asked ? '' : (outcome.read ?? '').trim()
   const answer = outcome.timedOut && (PROGRESS_ONLY.test(said) || !!read && WALLED.test(said)) ? '' : said
@@ -418,6 +444,9 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
   return [
     dateLine(`${member.brief} ${goal}`, now), '',
     'Your part:', member.brief,
+    ...(!member.writer ? ['', 'Finish with hand_back: each item has its exact text, source addresses, and date when a period applies.'] : []),
+    ...(member.want ? ['', `Find ${member.want} sourced items.`] : []),
+    ...(member.period ? [`Only items dated ${member.period.from} through ${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.answered ? 'The person answered your question:' : 'Your lead reviewed this and asks for a redo:', redo.note] : []),
     ...(helpers.length ? ['', 'Your helpers, not reviewed yet (a helper that asked gets the answer through review_member({id, ok:false, note:<the answer>}); review every helper before you report):', ...helpers.map(h => `- ${h.role} (${h.id}) [${h.state}]: ${(h.result ?? '').slice(0, 600)}`)] : []),
@@ -448,7 +477,7 @@ export function teamNote(team: TaskTeam | undefined): string {
 const askUp = (members: readonly TeamMember[]): string | undefined => { const asking = members.filter(m => m.state === 'waiting'); return asking.length ? formatAsk(asking.map(m => `${m.role}: ${m.result ?? ''}`).join('\n'), []) : undefined }
 const accepted = (m: TeamMember): boolean => m.state === 'done' && (!!m.lookup && !m.files?.length || m.review?.ok === true && m.review.note === AUTO_REVIEW)
 const measured = (brief: string, measure: string): string => measure ? `${brief}\n\nMeasure each compared point exactly this way, the same for every part: ${measure}. A value you can only find on another basis (another model or tier, unit or day) is given labeled with what it is.` : brief
-const view = (m: TeamMember) => ({ id: m.id, role: m.role, state: accepted(m) ? 'released' : m.state, result: m.result ?? '', files: m.files ?? [], ...(m.sources?.length ? { sources: m.sources } : {}), ...(accepted(m) ? { accepted: true } : {}), ...(m.state === 'waiting' ? { ask: `${m.role}: ${m.result ?? ''}` } : {}) })
+const view = (m: TeamMember) => ({ id: m.id, role: m.role, state: accepted(m) ? 'released' : m.state, result: m.result ?? '', files: m.files ?? [], ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.handBack ? { status: m.handBack.status, missing: Math.max(0, (m.want ?? 0) - m.handBack.items.length) } : {}), ...(accepted(m) ? { accepted: true } : {}), ...(m.state === 'waiting' ? { ask: `${m.role}: ${m.result ?? ''}` } : {}) })
 const text = (value: unknown, max: number): string => typeof value === 'string' ? value.trim().slice(0, max + 1) : ''
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'
@@ -468,7 +497,7 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
     const working = (m: TeamMember): boolean => steered && (host.live(m.id) || m.state === 'hired' || m.state === 'working')
     const ended = mine.filter(m => !working(m))
     for (const m of ended) open.delete(m.id)
-    const looked = host.alive ? ended.filter(m => m.lookup && m.state === 'done') : []
+    const looked = host.alive ? ended.filter(m => m.lookup && m.state === 'done' && !m.handBack) : []
     const due = looked.length ? await host.due?.() : undefined
     if (looked.length && await withLiveSources(looked, host.alive!, due === undefined ? LINK_CHECK_MS : Math.max(0, Math.min(LINK_CHECK_MS, due - Date.now())))) await host.change(task => { for (const m of task.team?.members ?? []) { const fixed = looked.find(one => one.id === m.id); if (fixed) { m.result = fixed.result; if (fixed.sources?.length) m.sources = fixed.sources; else delete m.sources } } })
     const auto = ended.filter(accepted).map(m => m.id)
@@ -488,7 +517,7 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['members'],
       properties: {
-        members: { type: 'array', maxItems: HIRE_MAX_PER_CALL, items: { type: 'object', additionalProperties: false, required: ['role', 'brief'], properties: { role: { type: 'string' }, brief: { type: 'string' }, deliverable: { type: 'string' }, lookup: { type: 'boolean' }, query: { type: 'string' }, topic: { type: 'string' } } } },
+        members: { type: 'array', maxItems: HIRE_MAX_PER_CALL, items: { type: 'object', additionalProperties: false, required: ['role', 'brief'], properties: { role: { type: 'string' }, brief: { type: 'string' }, deliverable: { type: 'string' }, lookup: { type: 'boolean' }, query: { type: 'string' }, topic: { type: 'string' }, want: { type: 'integer', minimum: 1 }, period: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } } } },
         notes: { type: 'string' }, big: { type: 'boolean' }, measure: { type: 'string' }, stop: { type: 'array', items: { type: 'string' } },
       },
     },
@@ -502,9 +531,10 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
       }
       if (!asked.length && (open.size || took.length)) return collect()
       const said = host.personSaid()
-      const wanted = asked.map(m => ({ role: text(m?.['role'], 40), brief: withoutExtras(text(m?.['brief'], 1500), said), deliverable: withoutExtras(text(m?.['deliverable'], 300), said), lookup: m?.['lookup'] === true, query: text(m?.['query'], 120).slice(0, 120), topic: text(m?.['topic'], 40).replace(/[|()[\]]/g, ' ').trim().slice(0, 40) }))
+      const wanted = asked.map(m => ({ role: text(m?.['role'], 40), brief: withoutExtras(text(m?.['brief'], 1500), said), deliverable: withoutExtras(text(m?.['deliverable'], 300), said), lookup: m?.['lookup'] === true, query: text(m?.['query'], 120).slice(0, 120), topic: text(m?.['topic'], 40).replace(/[|()[\]]/g, ' ').trim().slice(0, 40), want: Number.isInteger(m?.['want']) && Number(m['want']) > 0 ? Number(m['want']) : undefined, period: typeof m?.['period'] === 'object' && m['period'] !== null ? m['period'] as { from: string; to: string } : undefined }))
       if (!wanted.length || wanted.length > HIRE_MAX_PER_CALL) throw new Error(`members needs 1 to ${HIRE_MAX_PER_CALL} entries, each with role, brief and deliverable.`)
       if (wanted.some(m => !m.role || m.role.length > 40 || !m.brief || m.brief.length > 1500 || m.deliverable.length > 300)) throw new Error('Each member needs role (1 to 40 characters), brief (1 to 1500) and deliverable (at most 300).')
+      if (wanted.some(m => m.period && (!/^\d{4}-\d{2}-\d{2}$/.test(m.period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(m.period.to) || m.period.from > m.period.to))) throw new Error('Period needs valid from and to dates.')
       const notes = text(args['notes'], 1500).slice(0, 1500), measure = text(args['measure'], 300).slice(0, 300)
       if ((await host.tokensLeft()) < TEAM_TOKEN_RESERVE) return TOKEN_REFUSAL
       const n = wanted.length
@@ -524,7 +554,7 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
         }
         task.team = team
         const at = new Date().toISOString()
-        const ids = wanted.map(m => memberLifecycle.create(task, host.self, { role: m.role, brief: measured(notes ? `${m.brief}\n\nNotes from ${parent?.role ?? 'the lead'}:\n${notes}` : m.brief, measure), ...(m.deliverable ? { deliverable: m.deliverable } : {}), ...(m.lookup ? { lookup: true } : {}), ...(m.topic ? { topic: m.topic } : {}), ...(measure ? { measure } : {}), ...(m.lookup && m.query ? { query: datedQuery(m.query, `${m.brief} ${said}`) } : {}) }, at).id)
+        const ids = wanted.map(m => memberLifecycle.create(task, host.self, { role: m.role, brief: measured(notes ? `${m.brief}\n\nNotes from ${parent?.role ?? 'the lead'}:\n${notes}` : m.brief, measure), ...(m.deliverable ? { deliverable: m.deliverable } : {}), ...(m.lookup ? { lookup: true } : {}), ...(m.topic ? { topic: m.topic } : {}), ...(m.want ? { want: m.want } : {}), ...(m.period ? { period: m.period } : {}), ...(measure ? { measure } : {}), ...(m.lookup && m.query ? { query: datedQuery(m.query, `${m.brief} ${said}`) } : {}) }, at).id)
         logTask(task, `Hired ${wanted.map(m => m.role).join(', ')}`)
         return { ids }
       })

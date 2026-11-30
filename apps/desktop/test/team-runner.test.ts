@@ -54,6 +54,50 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
 }
 
 describe('team runner', () => {
+  it('asks a ferry teammate to search again until the counted sourced hand-back is full', async () => {
+    const item = (text: string) => ({ text, sources: ['https://ferry.example/timetable?route=U'], date: '2026-11-12' })
+    let rounds = 0
+    const w = await world(2, async turn => {
+      rounds++
+      const items = rounds === 1 ? [item('09:00 departure')] : [item('09:00 departure'), item('14:30 departure')]
+      const out = JSON.parse(await use(turn.tools, 'hand_back', { items, status: 'done' }))
+      expect(out.accepted).toBe(rounds === 2)
+      return ''
+    })
+    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Ulleungdo', brief: 'Find two November ferry departures', lookup: true, want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }] }))
+    expect(rounds).toBe(2)
+    expect(out.members[0]).toMatchObject({ state: 'released', result: '09:00 departure\n14:30 departure', sources: ['https://ferry.example/timetable?route=U', 'https://ferry.example/timetable?route=U'] })
+    expect((await w.members())[0]!.handBack?.items).toEqual([item('09:00 departure'), item('14:30 departure')])
+  })
+
+  it('keeps the helper review gate on a sourced ferry hand-back', async () => {
+    const w = await world(2, async turn => {
+      if (turn.role === 'Ulleungdo') {
+        const hired = JSON.parse(await use(turn.tools, 'hire_members', { members: [{ role: 'Harbor', brief: 'Read the harbor notice' }] }))
+        expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '09:00 departure', sources: ['https://ferry.example/timetable'] }], status: 'done' })).accepted).toBe(false)
+        await use(turn.tools, 'review_member', { id: hired.members[0].id, ok: true, note: 'checked' })
+        expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '09:00 departure', sources: ['https://ferry.example/timetable'] }], status: 'done' })).accepted).toBe(true)
+        return ''
+      }
+      return 'Harbor notice checked'
+    })
+    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Ulleungdo', brief: 'Find the first ferry departure' }] }))
+    expect(out.members[0]).toMatchObject({ result: '09:00 departure', accepted: true })
+  })
+
+  it('keeps a truthful partial ferry hand-back when its due time arrives', async () => {
+    let rounds = 0
+    const w = await world(2, async turn => {
+      rounds++
+      if (rounds === 1) await use(turn.tools, 'hand_back', { items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }], status: 'partial' })
+      else await new Promise(resolve => setTimeout(resolve, 90))
+      return ''
+    }, { answerMs: 100 })
+    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Wando', brief: 'Find three ferry departures', lookup: true, want: 3 }] }))
+    expect(rounds).toBe(2)
+    expect(out.members[0]).toMatchObject({ status: 'partial', missing: 2 })
+    expect((await w.members())[0]).toMatchObject({ state: 'released', result: '07:40 departure', handBack: { status: 'partial', items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
+  })
   it('runs the lookup members of one hire side by side in the lead\'s slot even when the pool target is 1', async () => {
     const w = await world(1, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny` })
     const out = JSON.parse(await w.lead('hire_members', { members: three.members.map(m => ({ ...m, lookup: true })) }))

@@ -1,4 +1,4 @@
-import { ANSWER_NOW, backgroundOpen, failOnRestart, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, MEMBER_RESULT_CHARS, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamHireTools, teamNote, unreviewed, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamHost, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, backgroundOpen, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, MEMBER_RESULT_CHARS, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamHireTools, teamNote, unreviewed, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamHost, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, whileWaitingForPerson } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -116,6 +116,7 @@ export function teamRunner(deps: {
       if (me.background) charged = false
       const persona = memberPersona(me) + (me.botId ? await employeeNote(paths, me.botId, undefined, me.writer ? 'writer' : me.lookup ? 'lookup' : undefined) : '') + (me.writer ? ` ${WRITER_RULE}` : '')
       let outcome: MemberOutcome
+      let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
       let timedOut = false, draft = '', read = false, hardStop: ReturnType<typeof setTimeout> | undefined, whole: MemberOutcome | undefined
       const sources = new Set<string>(), kept: string[] = []
       const before = redo && looked.get(key)
@@ -166,7 +167,15 @@ export function teamRunner(deps: {
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
-        tools = menu.map(tool => screenGuard(me.lookup ? boxed(tool) : tool, taskId, me))
+        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
+        tools = me.writer ? [] : [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : tool, taskId, me)), { ...handBack, run: async (args, context) => {
+          handBackAttempted = true
+          const open = unreviewed((await find(taskId))?.team, id)
+          if (open.length) { handBackRefusal = `Review helpers before handing back: ${open.map(m => m.role).join(', ')}`; return JSON.stringify({ accepted: false, reason: handBackRefusal }) }
+          const out = await handBack.run(args, context)
+          handBackRefusal = out
+          return out
+        } }]
         let prompt = memberTask(me, goal, redo, helpers)
         const search = me.lookup && me.query && !redo ? tools.find(tool => tool.name === 'search_web') : undefined
         if (search) {
@@ -195,6 +204,11 @@ export function teamRunner(deps: {
           const cutShort = !!me.lookup && result.stopped === 'calls' && !result.asked
           outcome = { answer: withFiles(result.answer, result.files), ...(result.asked ? { asked: true } : {}), ...(result.budgetExhausted ? { budgetExhausted: true } : {}), ...(cutShort ? { timedOut: true } : {}) }
           whole = undefined
+          if (handed) break
+          if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
+            if (candidate) { prompt = `Keep looking for the missing items using new search words from the person's ask. Time left: ${Math.round(left())} ms. Your previous hand-back: ${JSON.stringify(candidate)}`; continue }
+            if (handBackAttempted) { prompt = `Your hand-back was refused: ${handBackRefusal}. Check the input, search again if needed, and call hand_back.`; continue }
+          }
           const prior = !priced && search && !result.asked && !result.budgetExhausted && !control.signal.aborted ? priorPriceQuery(me, outcome.answer) : ''
           if (prior && search) {
             priced = true
@@ -212,24 +226,26 @@ export function teamRunner(deps: {
         ...(me.lookup ? { light: true } : {}),
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
       })
-      if (answering && !control.signal.aborted) {
+      if (answering && !control.signal.aborted && !handed) {
         draft = ''
         try { outcome = { answer: (await turn(`${ANSWER_NOW} Write it as the report block your rules describe. What you read:\n${kept.join('\n\n').slice(0, 6000)}`, [])).answer } } catch { outcome = { answer: '' } }
       }
       clearTimeout(reserve)
       const opening = !!me.lookup && !read && !draft.trim().includes('\n') && draft.trim().length <= OPENING_LINE_CHARS
-      if (timedOut && !signal?.aborted) outcome = whole ?? { answer: opening ? '' : draft, timedOut: true }
+      if ((handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted) outcome = { answer: '', handBack: handed ?? candidate }
+      else if (timedOut && !signal?.aborted) outcome = whole ?? { answer: opening ? '' : draft, timedOut: true }
       else if (control.signal.aborted) outcome = { answer: '', error: 'it was stopped.' }
+      else if (handBackAttempted && !candidate) outcome = { answer: '', error: 'No valid sourced hand-back.' }
       clearTimeout(hardStop)
       reading.delete(key)
-      const report = !!me.botId && (!!me.lookup || !!me.writer) && !outcome.error && !outcome.asked ? handedData(outcome.answer, me, [...sources], isKorean(goal)) : undefined
+      const report = !!me.botId && (!!me.lookup || !!me.writer) && !outcome.handBack && !outcome.error && !outcome.asked ? handedData(outcome.answer, me, [...sources], isKorean(goal)) : undefined
       await change(taskId, task => {
         if (!charged) task.tokensUsed = (task.tokensUsed ?? 0) + used
         const m = task.team?.members.find(one => one.id === id)
-        if (me.lookup && !me.botId && outcome.answer && kept.length) outcome = { ...outcome, answer: figurePages(outcome.answer, kept.join('\n')) }
+        if (me.lookup && !me.botId && !outcome.handBack && outcome.answer && kept.length) outcome = { ...outcome, answer: figurePages(outcome.answer, kept.join('\n')) }
         if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halting.has(leadChannel))) {
           memberLifecycle.finish(m, { ...outcome, ...(sources.size ? { sources: [...sources] } : {}), ...(kept.length ? { read: [...new Set(kept)].join('\n\n') } : {}), ...(report ? { report } : {}) }, now(), isKorean(goal))
-          if (me.lookup && !me.botId) m.shown = [...new Set([...sources, ...kept.flatMap(text => text.match(/https?:\/\/[^\s)\]>"'|]+/g) ?? [])])]
+          if (me.lookup && !me.botId && !outcome.handBack) m.shown = [...new Set([...sources, ...kept.flatMap(text => text.match(/https?:\/\/[^\s)\]>"'|]+/g) ?? [])])]
           if (!redo && me.lookup && !outcome.error && !control.signal.aborted && !halting.has(leadChannel) && (m.state === 'done' || m.state === 'failed') && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
             for (const field of ['result', 'sources', 'read', 'empty', 'unfinished', 'data', 'review', 'finishedAt', 'shown'] as const) delete m[field]
             m.state = 'hired'; retry = true

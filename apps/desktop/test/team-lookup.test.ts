@@ -6,7 +6,7 @@ import { createTask, handBacks, listTasks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, TE
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Seen = { tools: string[]; options: NonNullable<Parameters<Run>[2]> }
+type Seen = { tools: string[]; available: AgentTool[]; options: NonNullable<Parameters<Run>[2]> }
 const tool = (name: string): AgentTool => ({ name, description: '', argsSchema: {}, run: async () => name })
 
 async function world(script: (seen: Seen) => Promise<Awaited<ReturnType<Run>>>, answerMs?: number) {
@@ -16,7 +16,7 @@ async function world(script: (seen: Seen) => Promise<Awaited<ReturnType<Run>>>, 
   const created = await createTask(paths, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 알려줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const seen: Seen[] = []
-  const run: Run = async (deps, _prompt, options = {}) => { const one = { tools: deps.tools.map(t => t.name), options }; seen.push(one); return script(one) }
+  const run: Run = async (deps, _prompt, options = {}) => { const one = { tools: deps.tools.map(t => t.name), available: deps.tools, options }; seen.push(one); return script(one) }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...(answerMs ? { answerMs } : {}) })
   const nativeFor = vi.fn(async () => ({ cwd: '/task' }) as never)
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor,
@@ -30,7 +30,7 @@ it('runs a lookup member on the faster tier with reading tools only, no shell an
   const w = await world(async () => ({ answer: '서울 맑음 12도 (https://weather.example)', steps: [], fellBack: false }))
   const out = JSON.parse(await w.hire([{ role: '서울 조사', brief: '서울 오늘 날씨', lookup: true }, { role: '보고서', brief: '엑셀로 정리' }]))
   const [lookup, work] = w.seen
-  expect(lookup!.tools.sort()).toEqual(['ask_person', 'look', 'open_page', 'read_pages', 'search_web'])
+  expect(lookup!.tools.sort()).toEqual(['ask_person', 'hand_back', 'look', 'open_page', 'read_pages', 'search_web'])
   expect(lookup!.options).toMatchObject({ role: 'deep', maxCalls: LOOKUP_MAX_CALLS })
   expect(lookup!.options.deadlineMs).toBeGreaterThan(10_000)
   expect(lookup!.options.deadlineMs).toBeLessThanOrEqual(11_000)
@@ -44,6 +44,17 @@ it('runs a lookup member on the faster tier with reading tools only, no shell an
   expect(work!.options.native).toBeTruthy()
   expect(w.nativeFor).toHaveBeenCalledTimes(1)
   expect(out.members.map((m: { state: string }) => m.state)).toEqual(['released', 'done'])
+})
+
+it('passes a sourced ferry lookup hand-back without rewriting its text or address', async () => {
+  const item = { text: '  울릉도 09:15 출항  ', sources: ['https://ferry.example/schedule?route=U&day=12'], date: '2026-11-12' }
+  const w = await world(async seen => {
+    expect(JSON.parse(await seen.available.find(tool => tool.name === 'hand_back')!.run({ items: [item], status: 'done' }, { task: '' })).accepted).toBe(true)
+    return { answer: 'unused model prose', steps: [], fellBack: false }
+  })
+  const out = JSON.parse(await w.hire([{ role: '울릉도', brief: '울릉도 배편 시간표', lookup: true }]))
+  expect(out.members[0]).toMatchObject({ state: 'released', result: item.text, sources: item.sources })
+  expect((await w.members())[0]!.handBack?.items).toEqual([item])
 })
 
 it('hands the lead what a lookup member had when it stops at its call or time limit', async () => {
@@ -98,7 +109,7 @@ it('a lookup member told a page needs the person reads on instead of ending the 
   const created = await createTask(paths, '서울 날씨 조사해서 알려줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
-    run: async deps => { for (const t of deps.tools) said.push(`${t.name}: ${await t.run({ url: 'https://search.example/?q=x' }, { task: '' })}`); return { answer: '서울 12도 (https://weather.example)', steps: [], fellBack: false } } })
+    run: async deps => { for (const t of deps.tools.filter(tool => tool.name !== 'hand_back')) said.push(`${t.name}: ${await t.run({ url: 'https://search.example/?q=x' }, { task: '' })}`); return { answer: '서울 12도 (https://weather.example)', steps: [], fellBack: false } } })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined,
     toolsFor: async () => ['open_page', 'search_web', 'ask_person'].map(name => ({ ...tool(name), run: async () => wall })) }
   const out = JSON.parse(await team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!.run({ members: [{ role: '서울 조사', brief: '서울 오늘 날씨', lookup: true }] }, { task: '' }))
