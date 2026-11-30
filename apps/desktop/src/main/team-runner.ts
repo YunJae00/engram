@@ -287,11 +287,16 @@ export function teamRunner(deps: {
     if (next) await runOne(taskId, leadChannel, next.to, signal, kit, budget)
   }
 
+  async function dispatch(taskId: string, leadChannel: string, ids: string[], kit: TurnKit, signal?: AbortSignal, redo?: MemberRedo): Promise<{ all: () => Promise<void[]>; light: boolean }> {
+    const share = Math.floor(Math.max(0, await tokensLeft(taskId)) / ids.length)
+    const light = new Set(((await find(taskId))?.team?.members ?? []).filter(m => (m.lookup || m.writer) && ids.includes(m.id)).map(m => m.id))
+    return { all: () => Promise.all(ids.map(id => (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, signal, kit, share, redo)))), light: light.size === ids.length }
+  }
+
   async function later(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<void> {
     laterKits.set(taskId, kit)
     told.delete(taskId)
-    const share = Math.floor(Math.max(0, await tokensLeft(taskId)) / ids.length)
-    const light = new Set(((await find(taskId))?.team?.members ?? []).filter(m => m.lookup || m.writer).map(m => m.id))
+    const { all } = await dispatch(taskId, leadChannel, ids, kit)
     let cap: ReturnType<typeof setTimeout> | undefined
     const arm = async (): Promise<void> => {
       const task = await find(taskId)
@@ -308,7 +313,7 @@ export function teamRunner(deps: {
     await arm()
     let resolveReport!: () => void
     pendingReports.set(taskId, new Promise<void>(resolve => { resolveReport = resolve }))
-    void Promise.all(ids.map(id => (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, undefined, kit, share)))).finally(() => clearTimeout(cap)).then(async () => {
+    void all().finally(() => clearTimeout(cap)).then(async () => {
       const task = await find(taskId)
       if (task && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && !backgroundOpen(task) && !told.has(taskId)) { told.add(taskId); await report?.(leadChannel, taskId) }
     }).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
@@ -331,10 +336,8 @@ export function teamRunner(deps: {
     await mark('working', 'waiting')
     waitingLanes.set(callerLane, (waitingLanes.get(callerLane) ?? 0) + 1)
     try {
-      const share = Math.floor(Math.max(0, await tokensLeft(taskId)) / ids.length)
-      const light = new Set(((await find(taskId))?.team?.members ?? []).filter(m => (m.lookup || m.writer) && ids.includes(m.id)).map(m => m.id))
-      const all = () => Promise.all(ids.map(id => (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, signal, kit, share, redo))))
-      await (light.size === ids.length ? all() : whileWaitingForPerson(all))
+      const { all, light } = await dispatch(taskId, leadChannel, ids, kit, signal, redo)
+      await (light ? all() : whileWaitingForPerson(all))
     } finally {
       const left = (waitingLanes.get(callerLane) ?? 1) - 1
       if (left) waitingLanes.set(callerLane, left); else waitingLanes.delete(callerLane)
@@ -364,6 +367,7 @@ export function teamRunner(deps: {
       const load = async () => (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
       const host: TeamHost = {
         self, load,
+        tasks: () => listTasks(paths),
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         run: async (ids, signal, redo) => { const task = await load(); if (task) await runMembers(task.id, leadChannel, channel, self, ids, signal, kit, redo) },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },

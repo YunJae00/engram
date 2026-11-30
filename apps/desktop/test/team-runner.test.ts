@@ -175,25 +175,44 @@ describe('team runner', () => {
     expect(w.closed).toHaveLength(3)
   })
 
-  it('does not deadlock with one slot: a waiting parent gives its slot back, three levels deep', async () => {
+  it('refuses library opening-hour helpers beyond eight working parts across two threads, and starts them again once a thread stops', async () => {
+    const started: string[] = []
+    const w = await world(8, turn => new Promise((_resolve, reject) => {
+      started.push(turn.role)
+      turn.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+    }))
+    const other = await createTask(w.paths, 'Check the opening hours of five libraries', 'b2')
+    await updateTask(w.paths, other.id, t => { t.state = 'running'; t.turns = 1 })
+    const branches = (n: number, area: string, from = 1) => ({ members: Array.from({ length: n }, (_, i) => ({ role: `${area} ${from + i}`, brief: `Opening hours of the ${area} library branch ${from + i}` })) })
+    const first = [w.lead('hire_members', branches(3, 'Mapo')), w.lead('hire_members', branches(1, 'Mapo', 4))]
+    await vi.waitFor(() => expect(started).toHaveLength(4))
+    const hire = (args: Record<string, unknown>) => use(w.team.tools('bot-b2', w.kit), 'hire_members', args)
+    const second = [hire(branches(3, 'Jongno')), hire(branches(1, 'Jongno', 4))]
+    await vi.waitFor(() => expect(started).toHaveLength(8))
+    expect(await hire(branches(1, 'Gangnam'))).toBe('Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.')
+    await w.team.stop('bot-b1')
+    await Promise.all(first)
+    const third = hire(branches(1, 'Gangnam'))
+    await vi.waitFor(() => expect(started).toContain('Gangnam 1'))
+    await w.team.stop('bot-b2')
+    await Promise.all([...second, third])
+    expect(w.pool.running).toBe(0)
+  })
+
+  it('does not deadlock with one slot: a waiting parent gives its slot back, two levels deep', async () => {
     const w = await world(1, async turn => {
       if (turn.role === 'seoul') {
         const hired = JSON.parse(await use(turn.tools, 'hire_members', { members: [{ role: 'helper', brief: 'sub part' }] }))
         await use(turn.tools, 'review_member', { id: hired.members[0].id, ok: true, note: 'fine' })
         return `seoul with ${hired.members[0].result}`
       }
-      if (turn.role === 'helper') {
-        const hired = JSON.parse(await use(turn.tools, 'hire_members', { members: [{ role: 'deep', brief: 'deep part' }] }))
-        await use(turn.tools, 'review_member', { id: hired.members[0].id, ok: true, note: 'fine' })
-        return `helper with ${hired.members[0].result}`
-      }
-      if (turn.role === 'deep') return `deep refused: ${await use(turn.tools, 'hire_members', { members: [{ role: 'deeper', brief: 'x' }] })}`
+      if (turn.role === 'helper') return `helper refused: ${await use(turn.tools, 'hire_members', { members: [{ role: 'deep', brief: 'deep part' }] })}`
       return 'unused'
     })
     const out = JSON.parse(await w.lead('hire_members', { members: [three.members[0]] }))
-    expect(out.members[0].result).toBe('seoul with helper with deep refused: Depth limit: a depth-3 member cannot hire. Do this part yourself.')
+    expect(out.members[0].result).toBe('seoul with helper refused: Depth limit: a depth-2 member cannot hire. Do this part yourself.')
     expect(w.peak.running).toBe(1)
-    expect((await w.members()).map(m => [m.id, m.parentId, m.depth, m.state])).toEqual([['m1', null, 1, 'done'], ['m2', 'm1', 2, 'released'], ['m3', 'm2', 3, 'released']])
+    expect((await w.members()).map(m => [m.id, m.parentId, m.depth, m.state])).toEqual([['m1', null, 1, 'done'], ['m2', 'm1', 2, 'released']])
     expect((await w.members())[1]!.review).toEqual({ ok: true, note: 'fine' })
     expect(await w.lead('team_status')).toContain('  - helper (m2) [released]')
   })

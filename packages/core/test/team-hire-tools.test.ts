@@ -101,7 +101,7 @@ describe('team hire tools', () => {
     const { state, call } = world()
     const out = JSON.parse(await call(null, 'hire_members', { members: three, notes: 'Use Celsius' }))
     expect(out.members.map((m: { id: string; state: string; result: string }) => [m.id, m.state, m.result])).toEqual([['m1', 'done', 'result of m1'], ['m2', 'done', 'result of m2'], ['m3', 'done', 'result of m3']])
-    expect(out.hiresLeft).toBe(5)
+    expect(out.hiresLeft).toBe(3)
     expect(state.task.team!.members[0]).toMatchObject({ parentId: null, depth: 1, sessionKey: 'team-t1-m1' })
     expect(state.task.team!.members[0]!.brief).toContain('Notes from the lead:\nUse Celsius')
     expect(teamUnverified(state.task)).toBe(true)
@@ -309,24 +309,23 @@ describe('team hire tools', () => {
     expect((full as TeamMember).result).toContain('서울 12도 (https://weather.example)')
   })
 
-  it('lets a member hire a helper at depth 2 and 3, and refuses a depth-3 member', async () => {
+  it('lets a member hire a helper at depth 2, and refuses a depth-2 member', async () => {
     const { state, call } = world()
     await call(null, 'hire_members', { members: [three[0]] })
     await call('m1', 'hire_members', { members: [{ role: 'helper', brief: 'part' }] })
-    await call('m2', 'hire_members', { members: [{ role: 'deep', brief: 'part' }] })
-    expect(state.task.team!.members.map(m => [m.id, m.parentId, m.depth])).toEqual([['m1', null, 1], ['m2', 'm1', 2], ['m3', 'm2', 3]])
-    expect(await call('m3', 'hire_members', { members: [{ role: 'too deep', brief: 'part' }] })).toBe('Depth limit: a depth-3 member cannot hire. Do this part yourself.')
-    expect(state.task.team!.members).toHaveLength(3)
+    expect(state.task.team!.members.map(m => [m.id, m.parentId, m.depth])).toEqual([['m1', null, 1], ['m2', 'm1', 2]])
+    expect(await call('m2', 'hire_members', { members: [{ role: 'too deep', brief: 'part' }] })).toBe('Depth limit: a depth-2 member cannot hire. Do this part yourself.')
+    expect(state.task.team!.members).toHaveLength(2)
   })
 
   it('enforces the hire budget, also for calls that arrive together', async () => {
     const { state, call } = world()
     const two = { members: [three[0], three[1]] }
     const outs = await Promise.all([call(null, 'hire_members', two), call(null, 'hire_members', two), call(null, 'hire_members', two), call(null, 'hire_members', two), call(null, 'hire_members', two)])
-    expect(outs.filter(out => out.startsWith('Hire budget:'))).toHaveLength(1)
-    expect(state.task.team!.hires).toBe(8)
-    expect(await call(null, 'hire_members', { members: [three[2]] })).toBe('Hire budget: 8 of 8 used, 0 left. Hire at most 0 or do the work yourself.')
-    expect(state.task.team!.members).toHaveLength(8)
+    expect(outs.filter(out => out.startsWith('Hire budget:'))).toHaveLength(2)
+    expect(state.task.team!.hires).toBe(6)
+    expect(await call(null, 'hire_members', { members: [three[2]] })).toBe('Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.')
+    expect(state.task.team!.members).toHaveLength(6)
   })
 
   it('refuses to hire when the token budget is nearly used', async () => {
@@ -575,8 +574,8 @@ describe('team hire tools', () => {
     expect(await call(null, 'team_status')).toBe('No team on this task.')
     await call(null, 'hire_members', { members: [three[0]] })
     await call('m1', 'hire_members', { members: [{ role: 'helper', brief: 'part' }] })
-    expect(await call(null, 'team_status')).toBe('- 서울 조사 (m1) [done] — result of m1\n  - helper (m2) [done] — result of m2\nhires 2/8')
-    expect(teamTree(state.task.team)).toContain('hires 2/8')
+    expect(await call(null, 'team_status')).toBe('- 서울 조사 (m1) [done] — result of m1\n  - helper (m2) [done] — result of m2\nhires 2/6')
+    expect(teamTree(state.task.team)).toContain('hires 2/6')
   })
 
   it('marks members that were working as failed after a restart', async () => {

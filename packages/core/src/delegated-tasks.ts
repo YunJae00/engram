@@ -39,8 +39,11 @@ interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; voice?: string; deliverable?: string; lookup?: boolean; query?: string; writer?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; sources?: string[]; shown?: string[]; said?: string; read?: true; empty?: true; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; hires: number; maxHires: number; maxDepth: number; big: boolean; approvedAt?: string; planTurn?: number; lateTold?: true; lateDone?: true; posted?: string[] }
-export const TEAM_MAX_HIRES = 8
-export const TEAM_MAX_DEPTH = 3
+export const TEAM_MAX_HIRES = 6
+export const TEAM_MAX_DEPTH = 2
+const TEAM_MAX_RUNNING = 8
+const SELF_MAX_PARTS = 2
+const SELF_MAX_DEPTH = 1
 export const MEMBER_RESULT_CHARS = 2000
 export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working'))
 export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string): TeamMember {
@@ -73,7 +76,7 @@ const count = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 0
 function validTeam(team: Partial<TaskTeam> | null): boolean {
   return !!team && Array.isArray(team.members) && count(team.hires) && count(team.maxHires) && count(team.maxDepth) && typeof team.big === 'boolean' && team.members.every(m =>
     typeof m?.id === 'string' && typeof m.role === 'string' && typeof m.brief === 'string' && typeof m.sessionKey === 'string' && (m.parentId === null || typeof m.parentId === 'string')
-    && Number.isInteger(m.depth) && m.depth >= 1 && m.depth <= TEAM_MAX_DEPTH && MEMBER_STATES.includes(m.state) && (m.result === undefined || typeof m.result === 'string' && m.result.length <= MEMBER_RESULT_CHARS)
+    && Number.isInteger(m.depth) && m.depth >= 1 && m.depth <= Math.max(team.maxDepth!, TEAM_MAX_DEPTH) && MEMBER_STATES.includes(m.state) && (m.result === undefined || typeof m.result === 'string' && m.result.length <= MEMBER_RESULT_CHARS)
     && (m.files === undefined || Array.isArray(m.files) && m.files.every(f => typeof f === 'string'))
     && (m.want === undefined || Number.isInteger(m.want) && m.want > 0)
     && (m.period === undefined || /^\d{4}-\d{2}-\d{2}$/.test(m.period.from) && /^\d{4}-\d{2}-\d{2}$/.test(m.period.to) && m.period.from <= m.period.to)
@@ -107,6 +110,20 @@ export interface DelegatedTask {
 
 export const TASK_MAX_TURNS = 50
 export const TASK_TOKEN_BUDGET = 300_000
+const AT_WORK: readonly MemberState[] = ['hired', 'working', 'waiting', 'reviewing']
+export function hireRefusal(task: DelegatedTask, parentId: string | null, parts: number, own: number, tasks: readonly DelegatedTask[]): string | undefined {
+  const team = task.team!, parent = team.members.find(m => m.id === parentId), depth = (parent?.depth ?? 0) + 1
+  const left = team.maxHires - team.hires
+  const open = tasks.filter(t => t.id !== task.id && !['done', 'failed', 'stopped'].includes(t.state)).concat(task).flatMap(t => (t.team?.members ?? []).filter(m => AT_WORK.includes(m.state)).map(m => ({ m, own: m.botId === t.botId && t.botId === task.botId })))
+  const selfOpen = open.filter(one => one.own).length
+  if (depth > team.maxDepth) return `Depth limit: a depth-${team.maxDepth} member cannot hire. Do this part yourself.`
+  if (own && depth > SELF_MAX_DEPTH) return `Depth limit: a part of your own runs at depth ${SELF_MAX_DEPTH} only. Do this part yourself.`
+  if (parts > left) return `Hire budget: ${team.hires} of ${team.maxHires} used, ${left} left. Hire at most ${left} or do the work yourself.`
+  if (own && selfOpen + own > SELF_MAX_PARTS) return `Own part limit: ${selfOpen} of ${SELF_MAX_PARTS} of your own parts are working. Wait for one to finish or do this part now.`
+  if (open.length + parts > TEAM_MAX_RUNNING) return `Running limit: ${open.length} of ${TEAM_MAX_RUNNING} parts are working across the app. Hire at most ${Math.max(0, TEAM_MAX_RUNNING - open.length)} or do the work yourself.`
+  if ((task.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || task.turns >= TASK_MAX_TURNS) return `Job limit: this job used its ${TASK_TOKEN_BUDGET} tokens or ${TASK_MAX_TURNS} steps. Finish with what exists.`
+  return undefined
+}
 const LOG_LINES = 60
 const KEEP_FINISHED = 100
 

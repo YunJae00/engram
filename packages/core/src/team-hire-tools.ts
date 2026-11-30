@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { formatAsk, parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
-import { createMember, datedText, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, hireRefusal, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 export const TEAM_TOKEN_RESERVE = 45_000
 const HIRE_MAX_PER_CALL = 4
@@ -68,6 +68,7 @@ export interface MemberRedo { note: string; answered?: boolean }
 export interface TeamHost {
   self: string | null
   load(): Promise<DelegatedTask | undefined>
+  tasks?(): Promise<DelegatedTask[]>
   steered?(signal: AbortSignal): Promise<void>
   change<T>(work: (task: DelegatedTask) => T): Promise<T | undefined>
   run(ids: string[], signal?: AbortSignal, redo?: MemberRedo): Promise<void>
@@ -537,16 +538,14 @@ export function teamHireTools(host: TeamHost): AgentTool[] {
       if (wanted.some(m => m.period && (!/^\d{4}-\d{2}-\d{2}$/.test(m.period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(m.period.to) || m.period.from > m.period.to))) throw new Error('Period needs valid from and to dates.')
       const notes = text(args['notes'], 1500).slice(0, 1500), measure = text(args['measure'], 300).slice(0, 300)
       if ((await host.tokensLeft()) < TEAM_TOKEN_RESERVE) return TOKEN_REFUSAL
-      const n = wanted.length
+      const others = await host.tasks?.() ?? []
       const out = await host.change((task): { refuse: string } | { ids: string[] } => {
         if (task.state !== 'running') return { refuse: 'No running task: nothing was hired.' }
         const team = task.team ?? newTeam()
         const parent = host.self === null ? undefined : team.members.find(m => m.id === host.self)
         if (host.self !== null && (!parent || parent.state === 'released')) return { refuse: 'You are no longer on this team: nothing was hired.' }
-        const depth = (parent?.depth ?? 0) + 1
-        if (depth > team.maxDepth) return { refuse: `Depth limit: a depth-${team.maxDepth} member cannot hire. Do this part yourself.` }
-        const left = team.maxHires - team.hires
-        if (n > left) return { refuse: `Hire budget: ${team.hires} of ${team.maxHires} used, ${left} left. Hire at most ${left} or do the work yourself.` }
+        const refuse = hireRefusal({ ...task, team }, host.self, wanted.length, 0, others)
+        if (refuse) return { refuse }
         if (host.self === null && !team.approvedAt && (team.big || bigPlan(task.goal, wanted, args['big'] === true))) {
           task.team = team
           if (team.planTurn !== undefined && task.turns > team.planTurn && TEAM_PLAN_YES.test(host.personSaid())) { team.approvedAt = new Date().toISOString(); logTask(task, 'Team plan approved') }

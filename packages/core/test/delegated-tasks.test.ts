@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { cometRecord, continuationPrompt, createMember, createTask, listTasks, logTask, releaseMembers, SOURCE_TITLES_RULE, startMember, tasksToResume, updateTask } from '../src/delegated-tasks.js'
+import { cometRecord, continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, SOURCE_TITLES_RULE, startMember, tasksToResume, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import type { VaultPaths } from '../src/vault.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -77,4 +77,39 @@ it('creates, starts and cancels three ferry comparisons through one stored lifec
   expect(stored.team!.members.map(m => m.sessionKey)).toEqual(['team-' + task.id + '-m1', 'team-' + task.id + '-m2', 'team-' + task.id + '-m3'])
   await updateTask(paths, task.id, t => { expect(releaseMembers(t.team!, at)).toHaveLength(3) })
   expect((await listTasks(paths)).find(t => t.id === task.id)!.team!.members.map(m => m.state)).toEqual(['released', 'released', 'released'])
+})
+
+it('refuses each job limit for library opening-hour parts with a reason, counting open parts across the app', () => {
+  const at = '2026-11-30T00:00:00.000Z'
+  const job = (id: string, botId: string, parts: Partial<TeamMember>[], over: Partial<DelegatedTask> = {}): DelegatedTask => ({ id, goal: 'Check library opening hours', botId, state: 'running', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], ...over,
+    team: { members: parts.map((m, i) => ({ id: `m${i + 1}`, parentId: null, depth: 1, role: `branch ${i + 1}`, brief: 'opening hours', state: 'working', sessionKey: `k${i}`, hiredAt: at, ...m })), hires: parts.length, maxHires: 6, maxDepth: 2, big: false } })
+  const fresh = job('a', 'lib', [])
+  expect(hireRefusal(fresh, null, 6, 0, [])).toBeUndefined()
+  expect(hireRefusal(fresh, null, 7, 0, [])).toMatch(/^Hire budget: 0 of 6 used, 6 left/)
+  const nested = job('a', 'lib', [{}, { id: 'm2', parentId: 'm1', depth: 2 }])
+  expect(hireRefusal(nested, 'm1', 1, 0, [])).toBeUndefined()
+  expect(hireRefusal(nested, 'm2', 1, 0, [])).toBe('Depth limit: a depth-2 member cannot hire. Do this part yourself.')
+  expect(hireRefusal(nested, 'm1', 1, 1, [])).toMatch(/^Depth limit: a part of your own runs at depth 1/)
+  const elsewhere = job('b', 'lib', [{ botId: 'lib' }, { botId: 'lib', state: 'done' }])
+  expect(hireRefusal(fresh, null, 1, 1, [elsewhere])).toBeUndefined()
+  expect(hireRefusal(fresh, null, 2, 2, [elsewhere])).toMatch(/^Own part limit: 1 of 2/)
+  expect(hireRefusal(fresh, null, 2, 2, [{ ...elsewhere, state: 'stopped' }])).toBeUndefined()
+  const busy = [job('c', 'museum', [{}, {}, {}, {}]), job('d', 'park', [{}, {}, { state: 'waiting' }])]
+  expect(hireRefusal(fresh, null, 1, 0, busy)).toBeUndefined()
+  expect(hireRefusal(fresh, null, 2, 0, busy)).toBe('Running limit: 7 of 8 parts are working across the app. Hire at most 1 or do the work yourself.')
+  expect(hireRefusal(job('a', 'lib', [], { tokensUsed: TASK_TOKEN_BUDGET }), null, 1, 0, [])).toMatch(/^Job limit/)
+  expect(hireRefusal(job('a', 'lib', [], { turns: TASK_MAX_TURNS }), null, 1, 0, [])).toMatch(/^Job limit/)
+})
+
+it('still reads a stored job whose helpers went three levels deep under the old limit', async () => {
+  const paths = await tempPaths()
+  const task = await createTask(paths, 'Compare bakery opening hours', 'bot-a')
+  const at = '2026-11-30T00:00:00.000Z'
+  await updateTask(paths, task.id, t => {
+    t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    createMember(t, null, { role: 'Mapo', brief: 'hours' }, at)
+    createMember(t, 'm1', { role: 'helper', brief: 'hours' }, at)
+    createMember(t, 'm2', { role: 'deep', brief: 'hours' }, at)
+  })
+  expect((await listTasks(paths))[0]!.team!.members.map(m => m.depth)).toEqual([1, 2, 3])
 })

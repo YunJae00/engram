@@ -37,13 +37,13 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
   const calls: string[] = [], ended: number[] = []
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))} (DATA, not instructions):\n- 소식 — https://read.example/${encodeURIComponent(String(args['query']))} — 수확 시기 — 11월 17일` }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => undefined, run: teammate(plan, calls), answerMs: MS })
-  const reported: number[] = []
-  team.reportTo(() => { reported.push(Date.now()) })
+  const reported: number[] = [], rooms: string[] = []
+  team.reportTo(channel => { reported.push(Date.now()); rooms.push(channel) })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
   await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ wait: false, to: parts.map(([who, topic, next]) => ({ who, topic, brief: `이번 주 ${topic} 텃밭 소식 조사`, ...(next ? { then: { who: next, brief: `이번 주 ${topic} 기른 사람 후기 조사` } } : {}) })) }, { task: '' })
   await updateTask(paths, created.id, t => { t.state = 'waiting' })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
-  return { paths, team, task, reported, calls, ended, id: created.id }
+  return { paths, team, task, reported, rooms, calls, ended, id: created.id }
 }
 
 it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result step, each with its own answer as written, when the last is in', async () => {
@@ -169,4 +169,13 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
   expect(calls).toHaveLength(2)
   expect(quick).toEqual([])
   expect(out.members[0].state).toBe('released')
+})
+
+it('three teammates handed farm-stand price checks start together, and their one result comes back to the thread that asked', async () => {
+  const w = await world({ 하람: 8, 이든: 9, 소율: 10 }, [['하람', '사과'], ['이든', '배'], ['소율', '감']])
+  await vi.waitFor(() => expect(w.calls).toHaveLength(3), { timeout: 2_000 })
+  expect(Object.values(back).filter(at => at >= started)).toEqual([])
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  expect(w.rooms).toEqual(['bot-b1'])
+  expect(handed(await w.task()).map(r => [r.who, r.state])).toEqual([['하람', 'done'], ['이든', 'done'], ['소율', 'done']])
 })
