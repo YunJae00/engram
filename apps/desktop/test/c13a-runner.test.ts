@@ -4,12 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { companyStatus, continuationPrompt, createBot, createTask, handoffShown, type DelegatedTask, lateShown, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const MS = 280, S = MS / 28
 const said = (who: string): string => `${who}가 찾은 이번 주 텃밭 소식이에요. https://garden.example/${encodeURIComponent(who)}`
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
+const handed = (task: DelegatedTask): HandBack[] => readCard(continuationPrompt(task, 'report')).parts
 const of = (task: DelegatedTask, who: string): HandBack | undefined => handed(task).find(r => r.who === who)
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run => async (deps, _prompt, options = {}) => {
@@ -221,9 +222,15 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   expect(task.team!.members.map(m => [m.role, m.botId === undefined, m.want, m.period, m.background])).toEqual([['하람', false, undefined, { from: '2026-12-05', to: '2026-12-05' }, true], ['helper', true, 2, undefined, true]])
   const prompt = continuationPrompt(task, 'report')
   expect(prompt).toContain(`Ask card:\n${card}`)
-  expect(handed(task)).toEqual([
-    { who: '하람', part: '토요일 리프트 운영 시간', state: 'done', status: 'done', items: items['하람'] },
-    { who: 'helper', part: '스키 렌탈 요금', state: 'done', status: 'done', missing: 0, items: items['helper'] },
-  ])
-  expect(prompt.split('Sources:\n')[1]!.split('\n\n')[0]).toBe('- https://ski.example/lift?day=sat\n- https://ski.example/rental')
+  expect(prompt).toContain([
+    'Results:',
+    '- 하람 (토요일 리프트 운영 시간) [done]:   리프트는 토요일 8시 30분에 열어요  (2026-12-05) [1: https://ski.example/lift?day=sat]',
+    '- helper (스키 렌탈 요금) [done]',
+    '  - 스키 렌탈은 하루 4만 원이에요 [2: https://ski.example/rental]',
+    '  - 헬멧 대여는 5천 원이에요 [2]',
+    '',
+    'Ask card:',
+  ].join('\n'))
+  for (const url of ['https://ski.example/lift?day=sat', 'https://ski.example/rental']) expect(prompt.split(url)).toHaveLength(2)
+  expect(readCard(prompt).parts.map(one => one.items ?? one.sources)).toEqual([['https://ski.example/lift?day=sat'], items['helper']])
 })

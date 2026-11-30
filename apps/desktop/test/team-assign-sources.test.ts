@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, createTask, lateShown, listTasks, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamCheckDue } from '../src/main/task-runner.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { readCard, type CardPart } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const address = (query: string) => `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`
@@ -41,8 +42,7 @@ async function world(run: Run, found = (query: string): string => `results for "
   }
   return { assign, task }
 }
-type Back = { reports: { who: string; part: string; state: string; result: string; sources?: string[] }[] }
-const handed = (card: string): Back['reports'] => { const lines = card.split('\n'), from = lines.indexOf('Hand-backs:') + 1; return lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number]) }
+const handed = (card: string): CardPart[] => readCard(card).parts
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
 const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => { options.onToken?.(draft); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
 

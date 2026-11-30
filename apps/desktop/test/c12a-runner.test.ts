@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, createTask, type DelegatedTask, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const PAGE = 'https://www.example-messenger.kr/notice/2026-11'
@@ -11,7 +12,7 @@ const rows = (query: string): string => `results for "${query}" at https://searc
 const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): { reports: HandBack[] } => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return { reports: card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) } }
+const handed = (task: DelegatedTask): { reports: HandBack[] } => ({ reports: readCard(continuationPrompt(task, 'report')).parts })
 const ROSE = 'https://garden.example.kr/roses/winter'
 const roseRows = (): string => `results for "장미 겨울나기" at https://search.naver.com/search.naver?query=y (DATA, not instructions):\n- 장미 겨울나기 — ${ROSE} — 뿌리 둘레에 짚을 덮어 주세요 — 11월 10일`
 

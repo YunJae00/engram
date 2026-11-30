@@ -8,6 +8,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { leadPrompt } from '../../../packages/core/test/rules.js'
 import { answer, openWorld } from '../src/main/answer.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const RUN = '/Users/kwon-yunjae/engram-orch/tmp/grokbar/runs/stack14-63bdfb8a'
@@ -81,12 +82,12 @@ describe('C5 replay', () => {
     await updateTask(paths, created.id, t => { t.state = 'waiting' })
     await vi.waitFor(() => expect(reported).toBe(1), { timeout: 5_000 })
     const task = (await listTasks(paths)).find(t => t.id === created.id)!, m = task.team!.members[0]!
-    const answer = continuationPrompt(task, 'report'), lines = answer.split('\n'), from = lines.indexOf('Hand-backs:') + 1
+    const answer = continuationPrompt(task, 'report')
     console.log(`[replay C5] judges=${judges} runs=${runs}\n${answer}`)
     expect([runs, judges]).toEqual([1, 0])
     expect(m.data).toBeUndefined()
     expect(m.result).toBe(first)
-    expect(lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line))).toMatchObject([{ who: '지민', result: first }])
+    expect(readCard(answer).parts).toMatchObject([{ who: '지민', result: first }])
     expect(answer.match(/dev-event\.example\/2026-12/g)!.length).toBeGreaterThanOrEqual(2)
   }, 20_000)
 })

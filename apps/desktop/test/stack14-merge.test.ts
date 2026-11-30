@@ -6,10 +6,11 @@ import { ANSWER_FROM_THIS, continuationPrompt, createBot, createTask, listTasks,
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result?: string }
-const handed = (task: DelegatedTask): Report[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Report) }
+const handed = (task: DelegatedTask): Report[] => readCard(continuationPrompt(task, 'report')).parts
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack14-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const ASK = '거제랑 남해 오늘 여객선 운항 여부 하람이랑 이든이가 하나씩 맡아서 봐줘'

@@ -300,11 +300,7 @@ const facts = (reply: string): Started => {
   expect(JSON.stringify([Object.keys(out), out.runs ?? '', (out.refused ?? []).map(one => one.reason)])).not.toMatch(/[가-힣]/u)
   return out
 }
-interface Card { ask: string; backs: { who: string; part?: string; state: string; status?: string; result?: string; sources?: string[] }[]; sources: string[] }
-const card = (t: DelegatedTask): Card => {
-  const lines = continuationPrompt(t, 'report').split('\n'), after = (head: string): number => lines.indexOf(head) + 1, block = (from: number): string[] => lines.slice(from, lines.indexOf('', from))
-  return { ask: lines[after('Ask card:')]!, backs: block(after('Hand-backs:')).map(line => JSON.parse(line) as Card['backs'][number]), sources: block(after('Sources:')).filter(line => line !== '(none)').map(line => line.slice(2)) }
-}
+const card = (t: DelegatedTask) => { const { ask, parts, sources } = readCard(continuationPrompt(t, 'report')); return { ask, backs: parts, sources } }
 const RUNS = { runs: expect.any(String) as string }
 
 test('steer changes handed-off work that is still running even after its turn ended: a new name joins it, a taken-off part keeps no result', async () => {
@@ -1286,6 +1282,7 @@ test('c9b r2: assign stores each teammate\'s own voice on their part and on the 
 import { runComet } from '../src/agent-session.js'
 import type { ToolSessionJob } from '../src/engine/types.js'
 import { scheduleTool } from '../src/schedule-tools.js'
+import { readCard } from './result-card.js'
 
 test('s1a: a status ask or a question about what the team did over a span takes the team lane for the primary bot, and no other bot', () => {
   const lead = { staff: ['하늘', '보람'], chief: true }

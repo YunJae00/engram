@@ -6,6 +6,7 @@ import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { readCard } from './result-card.js'
 
 const member = (id: string, role: string, brief: string, result: string, topic?: string): TeamMember =>
   ({ id, parentId: null, depth: 1, role, brief, ...(topic ? { topic } : {}), lookup: true, state: 'released', sessionKey: `s-${id}`, hiredAt: '2026-11-17T04:21:10.414Z', result, review: { ok: true, note: 'auto' } }) as TeamMember
@@ -52,11 +53,10 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
   expect(started.started).toEqual([{ who: '하늘', part: '데크 오븐 가격과 출시일' }, { who: '바다', part: '스파이럴 반죽기 가격과 출시일' }, { who: '마루', part: '발효기 가격과 출시일' }])
   expect(started.addedToTeam).toEqual(['하늘', '바다', '마루'])
   expect(tool.closes).toBeUndefined()
-  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('Hand-backs:') + 1
-  const reports = lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number])
+  const prompt = continuationPrompt(task, 'report'), { parts: reports, sources } = readCard(prompt)
   expect(reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', '데크 오븐 가격과 출시일', answers['하늘']![0]], ['바다', '스파이럴 반죽기 가격과 출시일', answers['바다']![0]], ['마루', '발효기 가격과 출시일', answers['마루']![0]]])
   expect(reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
-  expect(prompt).toContain(Object.values(answers).map(([, page]) => `- ${page}`).join('\n'))
+  expect(sources).toEqual(Object.values(answers).map(([, page]) => page))
   expect(prompt).toContain('each fact with a markdown link copied from the sources')
   expect(prompt).toContain('Write the one result in the person\'s language')
 })

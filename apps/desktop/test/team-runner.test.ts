@@ -6,8 +6,9 @@ import { continuationPrompt, createTask, listTasks, parseAsk, updateTask, type A
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): Back[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as Back) }
+const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
 const facts = (text: string): Record<string, unknown> & { started: unknown[] } => { expect(JSON.stringify(JSON.parse(text), (key, value: unknown) => NAMED.has(key) ? undefined : value)).not.toMatch(/[가-힣]/); return JSON.parse(text) }
 

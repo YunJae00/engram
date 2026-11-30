@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import { emptyRetryNote, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const temporary = async (tag: string): Promise<VaultPaths> => {
@@ -14,7 +15,7 @@ const temporary = async (tag: string): Promise<VaultPaths> => {
 }
 afterEach(() => { turnGoals.delete('bot-b1'); asides.delete('bot-b1') })
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
-const handed = (task: DelegatedTask): HandBack[] => { const card = continuationPrompt(task, 'report').split('\n'), from = card.indexOf('Hand-backs:') + 1; return card.slice(from, card.indexOf('', from)).map(line => JSON.parse(line) as HandBack) }
+const handed = (task: DelegatedTask): HandBack[] => readCard(continuationPrompt(task, 'report')).parts
 
 async function oneTeammate(tag: string, brief: string, answer: string, page: string) {
   const paths = await temporary(tag)

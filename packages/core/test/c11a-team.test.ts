@@ -7,6 +7,7 @@ import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/
 import { keptItems, settleMember, sourceName } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { readCard } from './result-card.js'
 
 const NOW = new Date('2026-11-18T03:00:00Z')
 const at = new Date(NOW.getTime() - 5_000).toISOString()
@@ -45,12 +46,11 @@ test('a split research ask: assign starts each part in the background and the re
   expect(JSON.parse(reply).started).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, part: `${one.topic} 변경 사항` })))
   expect(later).toEqual([task.team!.members.map(m => m.id)])
   for (const m of task.team!.members) settled(m, BRANCHES[m.role]!.answer, [BRANCHES[m.role]!.page])
-  const prompt = continuationPrompt(task, 'report'), lines = prompt.split('\n'), from = lines.indexOf('Hand-backs:') + 1
-  const reports = lines.slice(from, lines.indexOf('', from)).map(line => JSON.parse(line) as Back['reports'][number])
+  const prompt = continuationPrompt(task, 'report'), { parts: reports, sources } = readCard(prompt)
   expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, `${one.topic} 변경 사항`, 'done', one.answer]))
-  expect(reports.flatMap(r => links(r.result))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
+  expect(reports.flatMap(r => links(r.result ?? ''))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
-  expect(prompt).toContain(Object.values(BRANCHES).map(one => `- ${one.page}`).join('\n'))
+  expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
   expect(prompt).toContain('Write the one result in the person\'s language')
   expect(prompt).toContain('each part under its teammate\'s name')
@@ -193,16 +193,54 @@ test('r3 → stack-11: no item is dropped by wording: a right item worded unlike
   expect(keptItems(brief, '가나 행사\n다라 행사')).toBe('가나 행사\n다라 행사')
 })
 
-test('the result step carries the person\'s ask once, as the ask card, and its instruction stays within the size of the old report instruction', () => {
-  const ask = '이번 주말 도예 공방 원데이 클래스 두 곳, 가격이랑 시간, 짧게'
-  const potter = settled(member({ id: 'p1', role: '나래', brief: '도예 공방 원데이 클래스 찾기' }), '흙손공방 토요일 2시, 5만 원', ['https://clay.example/sat'])
-  const card = { ...job([potter]), goal: ask }
-  card.team!.ask = ask
-  const prompt = continuationPrompt(card, 'report')
-  expect(prompt.split(ask).length - 1).toBe(1)
-  expect(prompt.endsWith(`Ask card:\n${ask}`)).toBe(true)
-  expect(prompt).not.toContain('verbatim')
-  expect(prompt.split('\n')[0]!.length).toBeLessThanOrEqual(657)
-  const older = continuationPrompt({ ...job([potter]), goal: ask }, 'report')
-  expect(older.split(ask).length - 1).toBe(1)
+const sentReport = (ask: string, members: TeamMember[]): string => {
+  const task = { ...job(members), goal: ask }
+  task.team!.ask = ask
+  return continuationPrompt(task, 'report')
+}
+const handing = (id: string, role: string, items: { text: string; sources: string[]; date?: string }[], over: Partial<TeamMember> = {}): TeamMember => ({ ...member({ id, role, brief: role, state: 'released', result: items.map(item => item.text).join('\n'), handBack: { items, status: 'done' } }), ...over })
+
+test('a one-teammate result: the whole report prompt sent is no longer than the same prompt on this cut\'s base, and still carries the page to link', () => {
+  const pottery = sentReport('이번 주말 도예 공방 원데이 클래스 두 곳, 가격이랑 시간, 짧게', [settled(member({ id: 'p1', role: '나래', brief: '도예 공방 원데이 클래스 찾기' }), '흙손공방 토요일 2시, 5만 원', ['https://clay.example/sat'])])
+  const pool = sentReport('동네 구민 수영장 이번 주 자유수영 시간 알려줘', [settled(member({ id: 'w1', role: '하린', brief: '구민 수영장 자유수영 시간' }), '구민 수영장 자유수영은 평일 저녁 7시부터 9시까지예요.', ['https://pool.example.kr/free-swim'])])
+  expect(pottery.length).toBeLessThanOrEqual(770)
+  expect(pool.length).toBeLessThanOrEqual(774)
+  expect(pool.split('https://pool.example.kr/free-swim')).toHaveLength(2)
+  expect(readCard(pool).parts).toEqual([{ who: '하린', state: 'done', result: '구민 수영장 자유수영은 평일 저녁 7시부터 9시까지예요.', sources: ['https://pool.example.kr/free-swim'] }])
+  expect(pool.endsWith('Ask card:\n동네 구민 수영장 이번 주 자유수영 시간 알려줘')).toBe(true)
+  expect(pool.split('동네 구민 수영장 이번 주 자유수영 시간 알려줘')).toHaveLength(2)
+  expect(pool).not.toMatch(/[{}"]|\(none\)|verbatim/)
+})
+
+test('a multi-part result: each page appears once in the report prompt however many parts and items cite it, and each part keeps its own pages', () => {
+  const market = 'https://market.example.kr/winter', hall = 'https://hall.example.kr/notice/12', bus = 'https://bus.example.kr/route/7'
+  const prompt = sentReport('이번 달 동네 겨울 장터랑 구민회관 행사, 셔틀버스까지 정리해줘', [
+    handing('a', '소윤', [{ text: '겨울 장터는 12월 13일에 열려요', sources: [market], date: '12월 13일' }, { text: '장터 셔틀은 7번 버스가 다녀요', sources: [market, bus] }]),
+    settled(member({ id: 'b', role: '태오', brief: '구민회관 행사' }), '구민회관은 12월 20일에 송년 음악회를 해요', [hall, market]),
+    handing('c', '라온', [{ text: '7번 버스는 20분마다 와요', sources: [bus] }], { want: 2 }),
+  ])
+  for (const url of [market, hall, bus]) expect(prompt.split(url)).toHaveLength(2)
+  expect(readCard(prompt).parts).toEqual([
+    { who: '소윤', state: 'done', items: [{ text: '겨울 장터는 12월 13일에 열려요 (12월 13일)', sources: [market] }, { text: '장터 셔틀은 7번 버스가 다녀요', sources: [market, bus] }] },
+    { who: '태오', state: 'done', result: '구민회관은 12월 20일에 송년 음악회를 해요', sources: [hall, market] },
+    { who: '라온', state: 'done', missing: 1, result: '7번 버스는 20분마다 와요', sources: [bus] },
+  ])
+})
+
+test('the turns after the result: a later turn of the job carries no hand-back, and a late part\'s own result step carries only that part', () => {
+  const ask = '이번 주 동네 도서관 두 곳 휴관일 알려줘', early = 'https://lib-a.example.kr/closed', late = 'https://lib-b.example.kr/closed'
+  const task = { ...job([settled(member({ id: 'a', role: '도하', brief: '가람도서관 휴관일' }), '가람도서관은 월요일에 쉬어요', [early]), member({ id: 'b', role: '이안', brief: '누리도서관 휴관일', late: true })]), goal: ask }
+  task.team!.ask = ask
+  expect(continuationPrompt(task, 'report')).toContain('- 이안 [working]')
+  task.team!.lateTold = true
+  for (const reason of ['limit', 'restart', 'answer', 'approved'] as const) {
+    const next = continuationPrompt(task, reason)
+    expect(next).not.toContain('Results:')
+    expect(next).not.toContain(early)
+    expect(next).not.toContain('가람도서관은 월요일에 쉬어요')
+  }
+  settled(task.team!.members[1]!, '누리도서관은 화요일에 쉬어요', [late])
+  const second = continuationPrompt(task, 'report')
+  expect(readCard(second).parts).toEqual([{ who: '이안', state: 'done', result: '누리도서관은 화요일에 쉬어요', sources: [late] }])
+  expect(second).not.toContain(early)
 })
