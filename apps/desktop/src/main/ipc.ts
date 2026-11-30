@@ -1456,7 +1456,7 @@ export function registerIpc(ctx: VaultContext): void {
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   const told = taskNotices(paths, broadcast)
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'comet:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, steered: followUpSaid, busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c) })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'comet:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, steered: followUpSaid, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c) })
   const tasks = taskRunner({
     paths,
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },

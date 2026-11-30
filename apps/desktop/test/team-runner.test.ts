@@ -2,9 +2,11 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createTask, listTasks, hireCap, LOOKUP_RULE, memberPersona, parseAsk, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
+import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, LOOKUP_RULE, memberPersona, parseAsk, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
+import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
@@ -22,7 +24,7 @@ const found = (text: string, url: string, note?: string) => `${text} — ${url}$
 const made = (...items: string[]) => items.join('\n')
 const three = { members: [{ role: 'seoul', brief: 'Seoul weather' }, { role: 'jeju', brief: 'Jeju weather' }, { role: 'busan', brief: 'Busan weather' }] }
 
-async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked: true }>, more: { answerMs?: number } = {}) {
+async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked: true }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'engram-team-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
@@ -667,25 +669,35 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await vi.waitFor(() => expect([...w.reported].sort()).toEqual([`bot-b1 ${w.id}`, `bot-b1 ${second.id}`].sort()))
   })
 
-  it('stop in any wording halts every part of the thread\'s jobs within three seconds, marks nothing failed, and no result follows', async () => {
-    let go!: () => void
+  it('stop in any wording ends the waiting job as stopped through the room\'s stop, stores one stop line, and nothing posts after it', async () => {
+    let go!: () => void, endTurn!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
-    const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found('등대는 9시에 열어요.', 'https://lighthouse.example/open'))) }))
-    await w.assign({ ask: '오동도, 영도 등대 개방 시간', parts: [{ who: '지민', brief: '오동도 등대 개방 시간 알아봐줘' }, { who: '서연', brief: '영도 등대 개방 시간 알아봐줘' }] })
+    const leadTurn = new Promise<void>(resolve => { endTurn = resolve })
+    const ask = '오동도, 영도 등대 개방 시간'
+    const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found('등대는 9시에 열어요.', 'https://lighthouse.example/open'))) }), { stop: channel => room(channel) })
+    const t = await setup(async () => undefined, true, undefined, undefined, { root: join(w.paths.cache, '..') } as VaultPaths)
+    const room = stopper(t.paths, { ends: () => [leadTurn], goal: () => ask, halt: async channel => { endTurn(); if (channel) { await t.runner.stopChannel(channel); await w.team.stop(channel) } } })
+    await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })
+    await w.assign({ ask, parts: [{ who: '지민', brief: '오동도 등대 개방 시간 알아봐줘' }, { who: '서연', brief: '영도 등대 개방 시간 알아봐줘' }] })
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'working']))
-    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await updateTask(w.paths, w.id, task => { task.state = 'waiting' })
     await w.team.turnEnded('bot-b1')
+    await appendBotTurn(t.paths, 'b1', { role: 'user', text: '아 그거 이제 됐어, 신경 꺼', at: new Date().toISOString() })
     const at = Date.now()
     const out = JSON.parse(await w.stop()) as { stopped: string[] }
-    expect(Date.now() - at).toBeLessThan(3_000)
-    expect(Object.keys(out)).toEqual(['stopped'])
     expect(out.stopped).toHaveLength(2)
     expect((await w.members()).map(m => m.state)).toEqual(['released', 'released'])
-    expect((await w.task()).state).toBe('waiting')
+    await t.settle('stopped')
+    await vi.waitFor(async () => expect((await readBotTranscript(t.paths, 'b1')).at(-1)?.text).toBe('멈췄어요.'))
+    expect(Date.now() - at).toBeLessThan(3_000)
     go()
     await new Promise(resolve => setTimeout(resolve, 50))
+    await w.team.turnEnded('bot-b1')
     expect(w.reported).toEqual([])
+    expect((await w.task()).state).toBe('stopped')
     expect((await w.members()).every(m => m.state === 'released')).toBe(true)
+    expect((await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)).toEqual([ask, '아 그거 이제 됐어, 신경 꺼', '멈췄어요.'])
+    expect(t.delivered).toEqual([])
     await expect(w.steer({ ask: '영도 말고 태종대', add: [{ who: '서연', brief: '태종대 등대 개방 시간 알아봐줘' }] })).rejects.toThrow(/No work handed off earlier is still running/)
   })
 

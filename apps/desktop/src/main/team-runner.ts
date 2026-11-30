@@ -47,6 +47,7 @@ export function teamRunner(deps: {
   changed(): void
   memberStarted?(taskId: string, id: string): void
   steered?(channel: string, signal: AbortSignal): Promise<void>
+  stop?(channel: string): Promise<void>
   busy?(channel: string): boolean
   run?: typeof runComet
   answerMs?: number
@@ -410,7 +411,7 @@ export function teamRunner(deps: {
         },
         job: taskId => ({ change: work => change(taskId, work), later: ids => later(taskId, leadChannel, ids, laterKits.get(taskId) ?? kit) }),
       }
-      return [...teamHireTools(host), assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), stopTool(() => halt(leadChannel))]
+      return [...teamHireTools(host), assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
     },
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
       const lane = laneMember(channel)
