@@ -35,11 +35,10 @@ function world(goal = '서울·제주·부산 날씨 조사해서 PDF로') {
 }
 
 describe('team hire tools', () => {
-  it('keeps an ordinary coastal timetable turn within the base prompt length', () => {
-    const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Harbor', brief: 'Check coastal sailings', state: 'hired', sessionKey: 's', hiredAt: '' }
-    const prompt = memberPersona(one) + memberTask(one, 'Compare crossings', undefined, [], new Date('2026-11-30T00:00:00Z'))
-    expect(prompt).not.toContain('Count:')
-    expect(prompt).not.toContain('Dates:')
+  it('keeps a counted dated library search within the base prompt length', () => {
+    const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Library', brief: 'Find two library notices', want: 2, period: { from: '2026-11-01', to: '2026-11-30' }, state: 'hired', sessionKey: 's', hiredAt: '' }
+    const prompt = memberPersona(one) + memberTask(one, 'Compare notices', undefined, [], new Date('2026-11-30T00:00:00Z'))
+    expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
     expect(prompt.length).toBeLessThanOrEqual(682)
   })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
