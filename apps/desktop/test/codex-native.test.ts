@@ -569,21 +569,15 @@ describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
   })
 
   it('logs when the first words came and whether the runtime was already open', async () => {
-    const { initLog } = await import('../src/main/flog.js')
-    const { mkdtemp, readFile } = await import('node:fs/promises')
-    const { join } = await import('node:path')
-    const { tmpdir } = await import('node:os')
-    const dir = await mkdtemp(join(tmpdir(), 'codex-latency-'))
-    initLog(dir)
+    const log = vi.spyOn(await import('../src/main/flog.js'), 'flog').mockImplementation(() => {})
     const server = kept(answers('Noon.'))
     try {
       await runCodexNative(plain('clock', 'When?'), rules(server.rpc))
       await runCodexNative(plain('clock', 'Again?'), rules(server.rpc))
       expect(server.procs).toHaveLength(1)
-      await new Promise(resolve => setTimeout(resolve, 50))
-      const lines = (await readFile(join(dir, 'engram-main.log'), 'utf8')).split('\n').filter(line => line.includes('[engine-turn-latency]'))
-      expect(lines.slice(-2).map(line => /reused=(\w+)/.exec(line)![1])).toEqual(['false', 'true'])
-      expect(lines.slice(-2).every(line => /first_token_ms=\d+/.test(line))).toBe(true)
-    } finally { closeCodexSessions() }
+      const lines = log.mock.calls.filter(([tag]) => tag === 'engine-turn-latency').map(([, detail]) => String(detail))
+      expect(lines.map(line => /reused=(\w+)/.exec(line)![1])).toEqual(['false', 'true'])
+      expect(lines.every(line => /first_token_ms=\d+/.test(line))).toBe(true)
+    } finally { log.mockRestore(); closeCodexSessions() }
   })
 })
