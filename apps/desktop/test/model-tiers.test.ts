@@ -167,7 +167,7 @@ describe('instant first line', () => {
   it('shows the voice its earlier lines, has it answer a greeting, a thanks, a telling or a one-step question in full, and hand everything else off', () => {
     const prompt = quickPrompt('이 사진 배경 지워줄 수 있어?', true, ['파일부터 열어 볼게요.'])
     expect(prompt).toContain('Your first sentences earlier in this conversation: "파일부터 열어 볼게요."')
-    expect(prompt).toContain('Answer in full yourself only when the reply needs nothing but this message and common knowledge (a greeting, thanks, small talk, a complaint, something they only tell you, a definition, a calculation, a well-known fact')
+    expect(prompt).toContain('Answer in full yourself only when the reply needs nothing but this message and common knowledge (a greeting, thanks, small talk, a complaint, news about their own life, a definition, a calculation, a well-known fact')
     expect(prompt).toContain('and the message names no address, page, file or folder, even a local or broken one')
     expect(prompt.indexOf('names no address')).toBeLessThan(prompt.indexOf(HAND_OFF_TOOL.name))
     expect(prompt).toContain('Hand off everything else')
@@ -186,8 +186,20 @@ describe('instant first line', () => {
       const prompt = quickPrompt(korean ? '저 다음 주부터 매일 아침 수영 다녀요' : 'Starting next week I swim every morning', korean)
       const hand = prompt.slice(prompt.indexOf('Hand off everything else'), prompt.indexOf('When unsure'))
       expect(prompt).toContain('Judge by the ask, not its subject. Hand off everything else')
-      expect(prompt.indexOf('something they only tell you')).toBeLessThan(prompt.indexOf('Judge by the ask'))
+      expect(prompt.indexOf('news about their own life')).toBeLessThan(prompt.indexOf('Judge by the ask'))
       expect(hand).not.toMatch(/schedules|the team|documents/)
+      expect(hand).toContain('anything to do')
+    }
+  })
+
+  it('keeps only news about the person in the quick tier\'s whole answers, so a hold or instruction about earlier work goes to the lead that can see and keep it', () => {
+    for (const korean of [true, false]) {
+      const prompt = quickPrompt(korean ? '그 초안은 괜찮네요. 올리는 건 제가 말할 때 해요' : 'The draft looks fine. Post it only when I say so', korean)
+      const whole = prompt.slice(prompt.indexOf('Answer in full yourself'), prompt.indexOf('Judge by the ask'))
+      const hand = prompt.slice(prompt.indexOf('Hand off everything else'), prompt.indexOf('When unsure'))
+      expect(whole).toContain('news about their own life')
+      expect(whole).not.toMatch(/tell you|instruct|hold/)
+      expect(hand).toContain('anything that needs earlier messages')
       expect(hand).toContain('anything to do')
     }
   })
