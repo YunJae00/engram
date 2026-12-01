@@ -121,7 +121,7 @@ describe('how the bot is told to talk', () => {
   it('asks the same one prompt to answer a greeting, a thanks or a one-step question in full itself and to hand off anything to look up or do, whatever the wording', () => {
     for (const said of ['오후도 힘내요', '덕분에 살았어요', '광년은 몇 킬로미터야?']) {
       const prompt = quickPrompt(said, true)
-      expect(prompt).toMatch(/a greeting, thanks, small talk, a complaint, news about their own life, a definition, a calculation, a well-known fact/)
+      expect(prompt).toMatch(/a greeting, thanks, small talk, a complaint, something they only tell you, a definition, a calculation, a well-known fact/)
       expect(prompt).toMatch(/Hand off everything else: anything to look up or check as it is now/)
       expect(prompt).toContain(JSON.stringify(said))
     }

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MODEL_TIER, pickEngineTier, type Engine, type EngineCwd, type QuickReply, type ReasoningEffort, type ToolSessionJob } from 'core'
+import { MODEL_TIER, pickEngineTier, promptFor, type Engine, type EngineCwd, type QuickReply, type ReasoningEffort, type ToolSessionJob } from 'core'
 
 const fixture = vi.hoisted(() => ({ native: vi.fn(), ask: vi.fn(), settings: vi.fn() }))
 vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}), decisionConnectionState: () => ({ available: false, reason: 'missing-connection' }) }))
@@ -84,6 +84,22 @@ describe('a turn is simple chat exactly when the quick step answers with no hand
     const { result } = await answer(await openWorld(dir, engine), '좋은 아침이에요')
     expect(result?.answer).toBe('배는 아홉 시에 떠나요.')
     expect(runTools).not.toHaveBeenCalled()
+  })
+})
+
+describe('both engines\' quick steps judge the same words, and the ChatGPT one adds none of its own', () => {
+  it('gives the ChatGPT and Claude quick steps one identical prompt, and the ChatGPT voice receives it unchanged', async () => {
+    const asked: Record<string, string[]> = { codex: [], claude: [] }
+    for (const id of ['codex', 'claude'] as const) {
+      const turn = beginFirstLine({ channel: 'bot-ferry', message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id, quick: async (prompt: string) => { asked[id]!.push(prompt); return { text: '네, 그대로 둘게요.' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
+      firstLineReady('bot-ferry')
+      expect(await turn).toEqual({ answer: '네, 그대로 둘게요.' })
+    }
+    expect(asked.codex).toEqual(asked.claude)
+    expect(asked.codex).toEqual([promptFor('quick', { message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, said: [] })])
+    fixture.ask.mockResolvedValueOnce({ text: '네, 그대로 둘게요.' })
+    await new CodexEngine().quick(asked.codex[0]!, { workdir: WORKDIR, timeoutMs: 1000 })
+    expect(fixture.ask.mock.lastCall![0]).toBe(asked.codex[0])
   })
 })
 
