@@ -330,3 +330,20 @@ test('the turns after the result: a later turn of the job carries no hand-back, 
   expect(readCard(second).parts).toEqual([{ who: '이안', state: 'done', result: '누리도서관은 화요일에 쉬어요', sources: [late] }])
   expect(second).not.toContain(early)
 })
+
+test('a teammate who takes a hand-over and also has a part of their own: the card holds back only the hand-over still being written, never the one they already finished', () => {
+  const ask = '갈 만한 캠핑장 찾으면 그걸로 안내 문자 써주고, 장비 대여 가격도 알아봐줘'
+  const site = 'https://camp.example.kr/site/42', rent = 'https://rent.example.kr/tent'
+  const giver = settled(member({ id: 'g', role: '하람', brief: '가평 캠핑장 찾기', then: { botId: 'bot-w', who: '소윤', brief: '안내 문자 써' } }), '가평 솔숲캠핑장이 계곡 옆이에요', [site])
+  const writing = member({ id: 'w', role: '소윤', botId: 'bot-w', lookup: false, writer: true, brief: handoffBrief('안내 문자 써', '하람', giver.result!, giver.brief) })
+  const own = member({ id: 'o', role: '소윤', botId: 'bot-w', brief: '텐트 대여 가격 조사' })
+  const task = { ...job([giver, own, writing]), goal: ask }
+  task.team!.ask = ask
+  expect(readCard(continuationPrompt(task, 'report')).parts.map(p => [p.who, p.state])).toEqual([['하람', 'done']])
+  settled(writing, '이번 주말 가평 솔숲캠핑장으로 가요. 계곡 바로 옆이에요.')
+  const card = readCard(continuationPrompt(task, 'report')).parts
+  expect(card.map(p => [p.who, p.state])).toEqual([['하람', 'done'], ['소윤', 'working'], ['소윤', 'done']])
+  expect(card[2]!.result).toBe('이번 주말 가평 솔숲캠핑장으로 가요. 계곡 바로 옆이에요.')
+  settled(own, '텐트 대여는 하루 3만 원이에요', [rent])
+  expect(readCard(continuationPrompt(task, 'report')).parts.map(p => p.state)).toEqual(['done', 'done', 'done'])
+})

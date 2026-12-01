@@ -196,6 +196,13 @@ export function tasksToResume(tasks: DelegatedTask[]): DelegatedTask[] {
 export const CHECK_SCRATCH = '.check'
 
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
+export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || !m.result?.trim() || m.result.startsWith('Failed: ') ? '' : m.result.trim()
+const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
+export function handedFrom(brief: string): { brief: string; from: string; job: string; result: string } | undefined {
+  const at = HANDED.exec(brief)
+  return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
+}
+export const handingOn = (members: readonly TeamMember[]): TeamMember[] => members.filter(m => !!m.then && !!delivered(m) && members.some(next => atWork(next) && handedFrom(next.brief)?.from === m.role))
 function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
   const state = atWork(m) ? 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.handBack?.status ?? 'done'
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
@@ -205,7 +212,7 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
 }
 function resultCard(task: DelegatedTask): string[] {
   const team = task.team, parts = (team?.members ?? []).filter(m => m.background && m.parentId === null && !(m.state === 'released' && !m.result) && !team?.posted?.includes(m.id))
-  const givers = parts.filter(m => m.then && m.state !== 'failed' && !atWork(m) && parts.some(next => next.botId === m.then!.botId && next.id !== m.id && atWork(next)))
+  const givers = handingOn(parts)
   const shown = givers.length ? givers : team?.lateTold ? parts.filter(m => m.late) : parts
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''

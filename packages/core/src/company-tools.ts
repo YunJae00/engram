@@ -5,10 +5,11 @@ import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBo
 import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
-import { createMember, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, handedFrom, handingOn, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type TeamHost } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 import { scheduleWordsKo } from './schedule-tools.js'
+export { handedFrom }
 
 export const employees = (bots: readonly Bot[]): Bot[] => bots.filter(bot => bot.primary !== true && !!bot.label?.trim())
 
@@ -444,11 +445,6 @@ export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullab
   logTask(task, `${m.role} handed over to ${m.then.who}`)
   return to
 }
-const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
-export function handedFrom(brief: string): { brief: string; from: string; job: string; result: string } | undefined {
-  const at = HANDED.exec(brief)
-  return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
-}
 
 export async function employeeNote(paths: VaultPaths, botId: string, now?: Date, kind?: 'writer' | 'lookup'): Promise<string> {
   const bots = await loadBots(paths), bot = bots.find(one => one.id === botId)
@@ -492,7 +488,6 @@ const brought = (d: MemberData): string => {
 
 const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 export const CUT_SHORT = /\n\((?:[^()\n]*한도에서 멈춤[^()\n]*|stopped at [^()\n]*)\)$/
-const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || !m.result?.trim() || m.result.startsWith('Failed: ') ? '' : m.result.trim()
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const named = (m: TeamMember, name: string): boolean => m.parentId === null && (name === m.id || name === m.topic || name === m.role)
 const runningNow = (members: readonly TeamMember[]): string => members.filter(m => m.parentId === null && atWork(m)).map(m => `${m.role}${m.topic ? ` (${m.topic})` : ''}`).join(', ')
@@ -508,7 +503,6 @@ function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMemb
   if (task!.team!.lateTold) return all.filter(m => m.late)
   return all.map(m => { if (!m.late) return m; const still: TeamMember = { ...m, state: 'working' }; delete still.result; return still })
 }
-const handingOn = (members: readonly TeamMember[]): TeamMember[] => members.filter(m => !!m.then && !!delivered(m) && members.some(next => atWork(next) && handedFrom(next.brief)?.from === m.role))
 export function handoffShown(task: DelegatedTask): void {
   const team = task.team, givers = handingOn((team?.members ?? []).filter(m => m.background && !team?.posted?.includes(m.id)))
   if (team && givers.length) team.posted = [...(team.posted ?? []), ...givers.map(m => m.id)]
