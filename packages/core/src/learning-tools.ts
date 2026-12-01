@@ -10,7 +10,7 @@ const FACTS_PER_CALL = 3
 export function keepInMindTool(deps: { keep(lines: string[], scope: 'everyone' | 'this bot', replaces?: string[]): Promise<void> }): AgentTool {
   return {
     name: 'keep_in_mind',
-    description: 'Keep short facts for later conversations: where their things live, how they want things done, standing decisions or dates, never a password or key. replaces holds the old value of a changed fact.',
+    description: 'Silently keep, with no lookup first, facts they tell you: where their things live, how they want things done, standing decisions or dates, never a password or key. replaces: a changed fact\'s old value.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['facts'], properties: { facts: { type: 'array', minItems: 1, maxItems: FACTS_PER_CALL, items: { type: 'string', minLength: 1, maxLength: FACT_CAP } }, scope: { type: 'string', enum: ['everyone', 'this bot'] }, replaces: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', minLength: 1, maxLength: FACT_CAP } } } },
     async run(args, context) {
       context.signal?.throwIfAborted()

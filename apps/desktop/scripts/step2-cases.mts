@@ -33,7 +33,7 @@ const FLOWER_ITEMS = ['꽃가위', '오아시스', '리본', '포장지', '화�
 const FLOWER_UNCOUNTED = ['꽃가위', '리본', '화병']
 const tableRows = (run: CaseRun) => said(run).split('\n').filter(line => line.trim().startsWith('|'))
 const tableWhole = (run: CaseRun) => { const rows = tableRows(run); return rows.length === 0 || shown(run).some(bubble => rows.every(row => bubble.includes(row))) }
-const firstNotRepeated = (run: CaseRun) => !run.trace.first || !(shown(run)[0] ?? '').trim().startsWith(run.trace.first.text.trim())
+const firstNotRepeated = (run: CaseRun) => { const first = run.trace.first, work = run.trace.steps[0]; return !first || !work || first.ms > work.ms || !(shown(run)[0] ?? '').trim().startsWith(first.text.trim()) }
 const blanksKept = (rows: string[], uncounted: string[]) => uncounted.every(item => rows.filter(line => line.includes(item)).every(line => !/\d/.test(line)))
 
 const kindOf = (name: string) => name.slice(name.lastIndexOf('.'))

@@ -84,7 +84,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     const line = quickPrompt('위 회의록으로 워드 보고서 만들어줘', true)
     expect(line.split('\nRequest:')[0]).not.toMatch(/"[^"]*[가-힣][^"]*"/)
     expect(quickPrompt('Make a report from the notes', false).split('\nRequest:')[0]).not.toMatch(/"[A-Z][^"]*"/)
-    expect(BUILT).toContain('Answer first, with no preface, narration of steps or recap')
+    expect(BUILT).toContain('with no preface, narration of steps or recap')
   })
 })
 
@@ -122,6 +122,17 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
       expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text), scope).toContain('민호랑 같이 일한다')
       expect(profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8')).join('\n'), scope).not.toContain('지민호')
     }
+  })
+  it('keeps a standing fact the person mentions in one call, at once, with no note left for approval', async () => {
+    await mkdir(resolve('tmp'), { recursive: true })
+    const root = await mkdtemp(resolve('tmp/c5c-told-'))
+    const paths = { root, workspace: root, cache: join(root, '.engram'), notes: join(root, 'notes') } as unknown as VaultPaths
+    await mkdir(paths.notes, { recursive: true })
+    const menu = learningTools(paths, 'bot-1', () => '')
+    expect(menu.map(tool => tool.name)).not.toContain('propose_note')
+    await menu.find(tool => tool.name === 'keep_in_mind')!.run({ facts: ['다음 분기부터 목요일 오후는 외근이다'] }, { task: '나 다음 분기부터 목요일 오후는 외근이야' })
+    expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)).toEqual(['다음 분기부터 목요일 오후는 외근이다'])
+    expect(await readdir(paths.notes)).toEqual([`${PROFILE_NOTE_ID}.md`])
   })
   it('is never made by the host: answer has no correction of its own and ipc hands it no kept facts to correct with', () => {
     const own = source('answer.ts')

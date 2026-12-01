@@ -605,6 +605,14 @@ describe('the step2 case grades', () => {
     expect(copied).toMatchObject({ eachOnce: false, leftNone: false })
   })
 
+  it('counts a first line as repeated only when it was on screen before the lead began its work', async () => {
+    const note = '공구함 목록에서 드라이버는 2개예요.'
+    const trace = (first: { text: string; ms: number }) => ({ message: '', steps: [{ line: 'file_read: 공구함.md', ms: 4_000 }], first, final: { text: note, ms: 9_000 }, end: 'done' as const })
+    expect(await grade('named-file-direct', { answers: [note], trace: trace({ text: note, ms: 9_000 }) })).toMatchObject({ firstNotRepeated: true })
+    expect(await grade('named-file-direct', { answers: [`공구함 목록 볼게요.\n${note}`], trace: trace({ text: '공구함 목록 볼게요.', ms: 900 }) })).toMatchObject({ firstNotRepeated: false })
+    expect(await grade('named-file-direct', { answers: [note], trace: trace({ text: '공구함 목록 볼게요.', ms: 900 }) })).toMatchObject({ firstNotRepeated: true })
+  })
+
   it('fails the greeting when any step ran, not only a page visit', async () => {
     expect(await grade('greet', { steps: ['schedule: 매일 9시'] })).toMatchObject({ noStep: false })
     expect(await grade('greet', {})).toMatchObject({ said: true, noStep: true })
