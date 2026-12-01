@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NativeTools, ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
-import { claimCodexWorkFolder, closeCodexSessions, runCodexNative, warmCodexSession, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { claimCodexWorkFolder, closeCodexSessions, openCodexSpare, runCodexNative, warmCodexSession, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { NATIVE_TOOLS_OFF, RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
 type Data = Record<string, unknown>
 type Script = (server: { notify(method: string, params: Data): void; request(method: string, params: Data): Promise<unknown> }) => Promise<void>
@@ -393,4 +393,195 @@ it('reuses a directly opened session after spare warming without changing its wo
   await runCodexNative({ ...job({ ...hands, cwd: second }), sessionKey: 'direct' }, spec(rpc))
   expect(sent.filter(call => call.method === 'thread/start')).toHaveLength(2)
   closeCodexSessions()
+})
+
+describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
+  type Proc = { id: number; sent: { method: string; params: Data }[]; shutdown: ReturnType<typeof vi.fn>; crash(error: Error): void }
+  function kept(reply: (turn: { proc: Proc; words: string; notify(method: string, params: Data): void }) => void | Promise<void>) {
+    const procs: Proc[] = []
+    const rpc: CodexRpcFactory = (_options, notify, _request, ended) => {
+      const proc: Proc = { id: procs.length + 1, sent: [], shutdown: vi.fn(async () => {}), crash: ended }
+      procs.push(proc)
+      let turns = 0
+      const threadId = `thread-${proc.id}`
+      return {
+        initialize: async () => {},
+        shutdown: proc.shutdown,
+        send: async (method, params) => {
+          proc.sent.push({ method, params })
+          if (method === 'thread/start') return { thread: { id: threadId } }
+          if (method === 'turn/start') {
+            const turnId = `turn-${proc.id}-${++turns}`
+            const words = String((params['input'] as Data[])[0]!['text'])
+            setTimeout(() => void reply({ proc, words, notify: (m, p) => notify(m, { threadId, turnId, ...p }) }), 0)
+            return { turn: { id: turnId } }
+          }
+          return {}
+        },
+      }
+    }
+    return { rpc, procs, all: () => procs.flatMap(proc => proc.sent) }
+  }
+  const answers = (text: string) => ({ notify }: { notify(method: string, params: Data): void }) => {
+    notify('item/agentMessage/delta', { delta: text })
+    notify(...completed({ id: 'm', type: 'agentMessage', text }))
+    notify('turn/completed', { turn: { status: 'completed' } })
+  }
+  const plain = (key: string | undefined, prompt: string, extra: Partial<ToolSessionJob> = {}): ToolSessionJob => ({ workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'rules', prompt, tools: [], maxCalls: 10, opening: 'Earlier: the ferry leaves at nine', ...(key ? { sessionKey: key } : {}), ...extra })
+  const rules = (rpc: CodexRpcFactory, instructions = 'harbor rules') => ({ rpc, env: {}, config: ['features.apps=false'], instructions, model: 'picked' })
+
+  it('runs one process and one thread per key, sends the conversation only with the first turn, and never shares a thread between keys', async () => {
+    const server = kept(answers('Pier 3.'))
+    try {
+      expect(await runCodexNative(plain('ferry', 'Which pier?'), rules(server.rpc))).toEqual({ answer: 'Pier 3.' })
+      expect(await runCodexNative(plain('ferry', 'And on Sunday?'), rules(server.rpc))).toEqual({ answer: 'Pier 3.' })
+      expect(server.procs).toHaveLength(1)
+      const first = server.procs[0]!.sent
+      expect(first.filter(one => one.method === 'thread/start')).toHaveLength(1)
+      expect(first.filter(one => one.method === 'turn/start').map(one => (one.params['input'] as { text: string }[])[0]!.text)).toEqual(['Earlier: the ferry leaves at nine\n\nWhich pier?', 'And on Sunday?'])
+      await runCodexNative(plain('warehouse', 'Where is the key?'), rules(server.rpc, 'warehouse rules'))
+      expect(server.procs).toHaveLength(2)
+      expect(server.procs.map(proc => proc.sent.find(one => one.method === 'thread/start')!.params['baseInstructions'])).toEqual(['harbor rules', 'warehouse rules'])
+    } finally { closeCodexSessions() }
+  })
+
+  it('replaces the coding base prompt with the rules and stays read-only, where the native path keeps developer instructions', async () => {
+    const server = kept(answers('ok'))
+    try {
+      await runCodexNative(plain('lighthouse', 'Hours?', { effort: 'medium' }), rules(server.rpc))
+      const thread = server.all().find(one => one.method === 'thread/start')!.params, turn = server.all().find(one => one.method === 'turn/start')!.params
+      expect(thread).toEqual({ cwd: 'C:/vault', approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: 'harbor rules', ephemeral: true, model: 'picked' })
+      expect(turn).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, effort: 'medium' })
+      const own = kept(answers('ok'))
+      await runCodexNative(job(native(async () => ({ behavior: 'allow' }))), spec(own.rpc))
+      const nativeThread = own.all().find(one => one.method === 'thread/start')!.params
+      expect(nativeThread['developerInstructions']).toBe('rules')
+      expect(nativeThread).not.toHaveProperty('baseInstructions')
+    } finally { closeCodexSessions() }
+  })
+
+  it('streams text as it comes and starts a new draft when a tool call follows text', async () => {
+    const order: string[] = []
+    const server = kept(async ({ notify }) => {
+      notify('item/agentMessage/delta', { delta: 'Looking up the tide.' })
+      await new Promise(resolve => setTimeout(resolve, 5))
+      order.push('before-tool')
+      notify('item/started', { item: { id: 'c', type: 'mcpToolCall', tool: 'search_web' } })
+      notify('item/agentMessage/delta', { delta: 'High tide at 6.' })
+      notify(...completed({ id: 'm', type: 'agentMessage', text: 'High tide at 6.' }))
+      notify('turn/completed', { turn: { status: 'completed' } })
+    })
+    try {
+      const result = await runCodexNative(plain('tide', 'Tide?', { onToken: text => order.push(`token ${text}`), onReset: (_drop, tool) => order.push(`reset ${tool}`) }), rules(server.rpc))
+      expect(result).toEqual({ answer: 'High tide at 6.' })
+      expect(order).toEqual(['token Looking up the tide.', 'before-tool', 'reset search_web', 'token High tide at 6.'])
+    } finally { closeCodexSessions() }
+  })
+
+  it('declines every approval the runtime asks for', async () => {
+    const replies: unknown[] = []
+    const server = kept(async ({ notify }) => {
+      replies.push(await requestOf(notify))
+      notify('turn/completed', { turn: { status: 'completed' } })
+    })
+    let requestOf: (notify: unknown) => Promise<unknown> = async () => undefined
+    const rpc: CodexRpcFactory = (options, notify, request, ended) => {
+      requestOf = async () => Promise.all([
+        request('item/commandExecution/requestApproval', { threadId: 'thread-1', kind: 'command', command: 'rm -rf x' }),
+        request('item/fileChange/requestApproval', { threadId: 'thread-1', itemId: 'f' }),
+      ])
+      return server.rpc(options, notify, request, ended)
+    }
+    try {
+      await runCodexNative(plain('gate', 'Delete it'), rules(rpc))
+      expect(replies).toEqual([[{ decision: 'decline' }, { decision: 'decline' }]])
+    } finally { closeCodexSessions() }
+  })
+
+  it('opens a fresh runtime after an idle exit and sends the conversation again', async () => {
+    const server = kept(answers('Gate 4.'))
+    try {
+      await runCodexNative(plain('bus', 'Which gate?'), rules(server.rpc))
+      server.procs[0]!.crash(new Error('runtime exited'))
+      expect(await runCodexNative(plain('bus', 'Still gate 4?'), rules(server.rpc))).toEqual({ answer: 'Gate 4.' })
+      expect(server.procs).toHaveLength(2)
+      expect((server.procs[1]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text).toBe('Earlier: the ferry leaves at nine\n\nStill gate 4?')
+    } finally { closeCodexSessions() }
+  })
+
+  it('sends a turn once more on a fresh runtime when it died before any tool ran, and never after one did', async () => {
+    const before = kept(({ proc, notify }) => {
+      if (proc.id === 1) { notify('item/agentMessage/delta', { delta: 'The ferry' }); setTimeout(() => proc.crash(new Error('runtime exited')), 0); return }
+      answers('The ferry leaves at nine.')({ notify })
+    })
+    const resets: (boolean | undefined)[] = []
+    try {
+      expect(await runCodexNative(plain('ferry', 'When?', { onReset: drop => resets.push(drop) }), rules(before.rpc))).toEqual({ answer: 'The ferry leaves at nine.' })
+      expect(before.procs).toHaveLength(2)
+      expect(resets).toEqual([true])
+      const after = kept(({ proc, notify }) => {
+        notify('item/started', { item: { id: 'c', type: 'mcpToolCall', tool: 'file_write' } })
+        setTimeout(() => proc.crash(new Error('runtime exited')), 0)
+      })
+      expect(await runCodexNative(plain('notes', 'Save it'), rules(after.rpc))).toEqual({ answer: '', error: 'runtime exited' })
+      expect(after.procs).toHaveLength(1)
+    } finally { closeCodexSessions() }
+  })
+
+  it('stops a turn: interrupts it, shuts the runtime down, resolves canceled and delivers nothing after', async () => {
+    let late: (() => void) | undefined
+    const server = kept(({ proc, notify }) => { if (proc.id === 1) late = () => answers('too late')({ notify }); else answers('next')({ notify }) })
+    const stop = new AbortController()
+    const tokens: string[] = []
+    try {
+      const pending = runCodexNative(plain('stop', 'Long job', { signal: stop.signal, onToken: text => tokens.push(text) }), rules(server.rpc))
+      await new Promise(resolve => setTimeout(resolve, 5))
+      stop.abort()
+      expect(await pending).toEqual({ answer: '', error: 'canceled' })
+      expect(server.all().filter(one => one.method === 'turn/interrupt')).toHaveLength(1)
+      expect(server.procs[0]!.shutdown).toHaveBeenCalled()
+      late?.()
+      expect(tokens).toEqual([])
+      await runCodexNative(plain('stop', 'Next'), rules(server.rpc))
+      expect(server.procs).toHaveLength(2)
+    } finally { closeCodexSessions() }
+  })
+
+  it('takes a ready spare with no rules in it, then gives it its own rules and thread', async () => {
+    const server = kept(answers('Shelf B.'))
+    try {
+      const spare = openCodexSpare({ rpc: server.rpc, env: {}, config: ['features.apps=false'] }, 'C:/vault')
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(server.procs[0]!.sent).toEqual([])
+      expect(await runCodexNative(plain('shelf', 'Which shelf?'), rules(server.rpc), spare)).toEqual({ answer: 'Shelf B.' })
+      expect(server.procs).toHaveLength(1)
+      expect(server.procs[0]!.sent.find(one => one.method === 'thread/start')!.params['baseInstructions']).toBe('harbor rules')
+      await runCodexNative(plain('shelf', 'And the ladder?'), rules(server.rpc))
+      expect(server.procs).toHaveLength(1)
+      const stale = openCodexSpare({ rpc: server.rpc, env: {}, config: [] }, 'C:/vault')
+      stale.close()
+      await runCodexNative(plain('dock', 'Dock?'), rules(server.rpc), stale)
+      expect(server.procs).toHaveLength(3)
+      expect(server.procs[1]!.sent).toEqual([])
+    } finally { closeCodexSessions() }
+  })
+
+  it('logs when the first words came and whether the runtime was already open', async () => {
+    const { initLog } = await import('../src/main/flog.js')
+    const { mkdtemp, readFile } = await import('node:fs/promises')
+    const { join } = await import('node:path')
+    const { tmpdir } = await import('node:os')
+    const dir = await mkdtemp(join(tmpdir(), 'codex-latency-'))
+    initLog(dir)
+    const server = kept(answers('Noon.'))
+    try {
+      await runCodexNative(plain('clock', 'When?'), rules(server.rpc))
+      await runCodexNative(plain('clock', 'Again?'), rules(server.rpc))
+      expect(server.procs).toHaveLength(1)
+      await new Promise(resolve => setTimeout(resolve, 50))
+      const lines = (await readFile(join(dir, 'engram-main.log'), 'utf8')).split('\n').filter(line => line.includes('[engine-turn-latency]'))
+      expect(lines.slice(-2).map(line => /reused=(\w+)/.exec(line)![1])).toEqual(['false', 'true'])
+      expect(lines.slice(-2).every(line => /first_token_ms=\d+/.test(line))).toBe(true)
+    } finally { closeCodexSessions() }
+  })
 })

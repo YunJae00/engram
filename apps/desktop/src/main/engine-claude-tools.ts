@@ -72,7 +72,10 @@ export function shapeOf(schema: object): Record<string, ZodTypeAny> {
 }
 
 export const TOOL_SERVER = 'engram'
+export const PRELOADED_TOOLS_MAX = 16
+
+export const toolLookup = (tools: ToolSessionCall[]): string[] => tools.length > PRELOADED_TOOLS_MAX ? ['ToolSearch'] : []
 
 export function allowedToolNames(tools: ToolSessionCall[]): string[] {
-  return [...(tools.length ? ['ToolSearch'] : []), ...tools.map((tool) => `mcp__${TOOL_SERVER}__${tool.name}`)]
+  return [...toolLookup(tools), ...tools.map((tool) => `mcp__${TOOL_SERVER}__${tool.name}`)]
 }

@@ -1,6 +1,6 @@
 import { type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
-import { allowedToolNames, shapeOf, TOOL_SERVER } from './engine-claude-tools.js'
+import { allowedToolNames, PRELOADED_TOOLS_MAX, shapeOf, toolLookup, TOOL_SERVER } from './engine-claude-tools.js'
 import { dirname } from 'node:path'
 import { flog } from './flog.js'
 import { spawnRuntime } from './process-client.js'
@@ -45,7 +45,6 @@ interface SessionSpec {
 const IDLE_MS = 60 * 60_000
 export const STEP_IDLE_MS = 25_000
 const RETRY_STEP = 'Your last request got no reply in time and was cut. Carry on from exactly where you were: the tool calls already made have their results above, so do not make them again.'
-export const PRELOADED_TOOLS_MAX = 16
 
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content
@@ -163,7 +162,7 @@ class WarmSession {
         spawnClaudeCodeProcess: spawnRuntime,
         abortController: this.abort,
         systemPrompt: job.system,
-        ...(job.native ? { additionalDirectories: job.native.readRoots, ...native, ...('sandbox' in job.native ? { sandbox: job.native.sandbox } : {}) } : { tools: job.tools.length ? ['ToolSearch'] : [], permissionMode: 'dontAsk' }),
+        ...(job.native ? { additionalDirectories: job.native.readRoots, ...native, ...('sandbox' in job.native ? { sandbox: job.native.sandbox } : {}) } : { tools: toolLookup(job.tools), permissionMode: 'dontAsk' }),
         mcpServers: { [TOOL_SERVER]: server },
         strictMcpConfig: true,
         allowedTools: allowedToolNames(job.tools),

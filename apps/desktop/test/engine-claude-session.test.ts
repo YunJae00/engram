@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const timingLog = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/flog.js', () => ({ flog: timingLog }))
-import { SessionPool, type SdkUserMessage, type SessionSdk, PRELOADED_TOOLS_MAX } from '../src/main/engine-claude-session.js'
+import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { PRELOADED_TOOLS_MAX } from '../src/main/engine-claude-tools.js'
 
 function fakeSdk(log: string[], compact = false) {
   let processes = 0
@@ -53,7 +54,7 @@ function job(prompt: string, extra: Partial<ToolSessionJob> = {}): ToolSessionJo
 }
 
 describe('a warm session: one process, many turns', () => {
-  it('puts a small tool menu in the prompt whole and leaves a large one to be searched', async () => {
+  it('puts a small tool menu in the prompt whole with no lookup step, and leaves a large one to be searched', async () => {
     const { sdk, optionsSeen } = fakeSdk([])
     const pool = new SessionPool(), base = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }
     const many = Array.from({ length: PRELOADED_TOOLS_MAX + 1 }, (_, i) => ({ ...job('x').tools[0]!, name: `tool_${i}` }))
@@ -62,6 +63,8 @@ describe('a warm session: one process, many turns', () => {
       await pool.run(job('Large', { sessionKey: 'a:large', tools: many }), base)
       const servers = optionsSeen.map(options => (options['mcpServers'] as Record<string, { alwaysLoad?: boolean }>)['engram']!)
       expect(servers.map(server => server.alwaysLoad)).toEqual([true, undefined])
+      expect(optionsSeen.map(options => options['tools'])).toEqual([[], ['ToolSearch']])
+      expect(optionsSeen.map(options => (options['allowedTools'] as string[]).includes('ToolSearch'))).toEqual([false, true])
     } finally { pool.closeAll() }
   })
   it('keeps account sessions separate and closes every account copy of a conversation', async () => {
@@ -136,8 +139,8 @@ describe('a warm session: one process, many turns', () => {
     try {
       await pool.run(job('Inspect A', { sessionKey: 'lane-a', tools }), spec)
       expect(optionsSeen[0]).toMatchObject({
-        tools: ['ToolSearch'], strictMcpConfig: true, settingSources: [], permissionMode: 'dontAsk',
-        allowedTools: ['ToolSearch', 'mcp__engram__look_desktop', 'mcp__engram__read_desktop', 'mcp__engram__desktop_action'],
+        tools: [], strictMcpConfig: true, settingSources: [], permissionMode: 'dontAsk',
+        allowedTools: ['mcp__engram__look_desktop', 'mcp__engram__read_desktop', 'mcp__engram__desktop_action'],
       })
       expect(Object.keys(optionsSeen[0]!['mcpServers'] as object)).toEqual(['engram'])
       expect(outcomes[0]).toEqual({ content: [
@@ -146,7 +149,7 @@ describe('a warm session: one process, many turns', () => {
       ] })
       await pool.run(job('Inspect A without input', { sessionKey: 'lane-a', tools: tools.filter((tool) => tool.name === 'read_desktop') }), spec)
       expect(processes()).toBe(2)
-      expect(optionsSeen[1]!['allowedTools']).toEqual(['ToolSearch', 'mcp__engram__read_desktop'])
+      expect(optionsSeen[1]!['allowedTools']).toEqual(['mcp__engram__read_desktop'])
       expect(optionsSeen[1]!['strictMcpConfig']).toBe(true)
     } finally { pool.closeAll() }
   })

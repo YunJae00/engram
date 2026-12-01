@@ -541,15 +541,17 @@ describe('instant first line', () => {
     expect(source('index.ts')).not.toContain('warmQuick')
   })
 
-  it('opens the voice ahead for the channels that say first lines, and only for Claude', async () => {
+  it('opens the voice ahead for the channels that say first lines, on Claude and on ChatGPT alike', async () => {
     const warm = vi.fn(async () => undefined)
     warmFirstLine({ id: 'claude', warmQuick: warm }, WORKDIR)
     expect(warm).toHaveBeenCalledExactlyOnceWith(WORKDIR)
+    warmFirstLine({ id: 'codex', warmQuick: warm }, WORKDIR)
+    expect(warm).toHaveBeenCalledTimes(2)
     warmFirstLine({ id: 'mock', warmQuick: warm } as never, WORKDIR)
     warmFirstLine(undefined, WORKDIR)
     vi.stubEnv('ENGRAM_ENGINE', 'mock')
     warmFirstLine({ id: 'claude', warmQuick: warm }, WORKDIR)
-    expect(warm).toHaveBeenCalledOnce()
+    expect(warm).toHaveBeenCalledTimes(2)
     expect(source('index.ts')).toContain('warmFirstLine(live, engineCwd(ctx.paths))')
   })
 

@@ -71,7 +71,7 @@ describe('the Claude engine built from plain inputs', () => {
     const options = w.seen[0]!.options
     expect(options).toMatchObject({
       cwd: '/orchard', systemPrompt: 'You keep the orchard harvest ledger.', model: 'sonnet', effort: 'medium', maxTurns: 400,
-      tools: ['ToolSearch'], permissionMode: 'dontAsk', allowedTools: ['ToolSearch', 'mcp__engram__crate_count'],
+      tools: [], permissionMode: 'dontAsk', allowedTools: ['mcp__engram__crate_count'],
       strictMcpConfig: true, includePartialMessages: true, persistSession: false, settingSources: [],
     })
     const server = (options['mcpServers'] as Record<string, { name: string; alwaysLoad?: boolean; tools: { name: string; description: string }[] }>)['engram']!

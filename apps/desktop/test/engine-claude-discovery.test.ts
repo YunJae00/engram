@@ -18,12 +18,12 @@ it.each([false, true])('discovers app tools in a spare and reused session with n
       processes++
       expect(options['strictMcpConfig']).toBe(true)
       expect(options['settingSources']).toEqual([])
-      if (!nativeEnabled) expect(options['tools']).toEqual(['ToolSearch'])
+      if (!nativeEnabled) expect(options['tools']).toEqual([])
       const server = (options['mcpServers'] as Record<string, { tools: { handler(args: unknown): Promise<unknown> }[] }>)['engram']!
       const signal = (options['abortController'] as AbortController).signal
       async function* run() {
         for await (const message of prompt) {
-          expect(options['allowedTools']).toEqual(['ToolSearch', 'mcp__engram__list_windows'])
+          expect(options['allowedTools']).toEqual(['mcp__engram__list_windows'])
           if (nativeEnabled) {
             const id = `discovery-${++searches}`, input = { query: 'select:mcp__engram__list_windows' }
             const canUse = options['canUseTool'] as (name: string, args: unknown, context: { signal: AbortSignal; toolUseID: string }) => Promise<{ behavior: string }>

@@ -1,4 +1,4 @@
-import { promptFor, type Engine, type EngineCwd, type FirstLine } from 'core'
+import { promptFor, type Engine, type EngineCwd, type FirstLine, type QuickReply } from 'core'
 import { flog } from './flog.js'
 
 export const FIRST_LINE_BUDGET_MS = 3000
@@ -32,6 +32,13 @@ export function wantsFirstLine(ask: FirstLineAsk): string | null {
   return null
 }
 
+function quickRoute(reply: QuickReply | undefined): QuickTurn {
+  if (!reply) return undefined
+  if (reply.handOff !== undefined) return { brief: reply.handOff }
+  const answer = reply.text.trim()
+  return answer ? { answer } : undefined
+}
+
 export function cleanLine(raw: string, max = LINE_MAX): string | undefined {
   const line = raw.trim().replace(/^(["'“‘])([^]*)(["'”’])$/, '$2').trim()
   if (!line || line.includes('\n') || line.includes('```') || [...line].length > max) return undefined
@@ -63,22 +70,23 @@ export async function beginFirstLine(ask: FirstLineAsk & { engine(): Promise<Voi
   try {
     const engine = await ask.engine()
     if (ask.signal.aborted) return undefined
-    if (engine?.id !== 'claude' || !engine.quick) { clearTimeout(timer); close('skipped', 'engine'); return undefined }
+    if (!engine?.quick || engine.id === 'mock') { clearTimeout(timer); close('skipped', 'engine'); return undefined }
     const said = await ask.said?.().catch(() => []) ?? []
     if (ask.signal.aborted) return undefined
     const voiced = (text: string): void => { const line = cleanLine(text, ACK_MAX); if (line && !turn.line) { clearTimeout(timer); say(line, 'voiced') } }
     const reply = await engine.quick(promptFor('quick', { message: ask.message, korean: ask.korean, said }), { workdir: ask.workdir, timeoutMs: FIRST_LINE_BUDGET_MS, onHandOff: voiced })
     if (ask.signal.aborted) return undefined
-    if (reply.handOff === undefined) {
-      if (!reply.text.trim()) { log({ channel: ask.channel, outcome: 'silent', ms: Date.now() - started }); return undefined }
+    const route = quickRoute(reply)
+    if (!route) { log({ channel: ask.channel, outcome: 'silent', ms: Date.now() - started }); return undefined }
+    if ('answer' in route) {
       clearTimeout(timer)
       turn.open = false
       log({ channel: ask.channel, outcome: 'answered', ms: Date.now() - started })
-      return { answer: reply.text.trim() }
+      return route
     }
-    log({ channel: ask.channel, outcome: 'handed', brief: reply.handOff, ms: Date.now() - started })
+    log({ channel: ask.channel, outcome: 'handed', brief: route.brief, ms: Date.now() - started })
     voiced(reply.text)
-    return { brief: reply.handOff }
+    return route
   } catch (error) {
     log({ channel: ask.channel, outcome: 'failed', reason: error instanceof Error ? error.message : String(error), ms: Date.now() - started })
     return undefined
@@ -130,7 +138,7 @@ export function firstLineCarried(channel: string): string | undefined {
 
 export function warmFirstLine(engine: Pick<Engine, 'id' | 'warmQuick'> | undefined, workdir: EngineCwd): void {
   if (process.env['ENGRAM_ENGINE'] === 'mock' || process.env['ENGRAM_ENGINE'] === 'none') return
-  if (engine?.id !== 'claude' || !engine.warmQuick) return
+  if (!engine?.warmQuick || engine.id === 'mock') return
   void engine.warmQuick(workdir).catch(() => undefined)
 }
 

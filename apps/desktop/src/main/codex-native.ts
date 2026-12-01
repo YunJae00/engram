@@ -32,11 +32,12 @@ interface CodexNativeSpec {
   model?: string
 }
 
-type Job = ToolSessionJob & { native: NativeTools }
 type NativeResult = ToolSessionResult & { commandsDenied?: true }
+type TurnResult = ToolSessionResult & { resend?: true }
+export interface CodexSpare { readonly stale: boolean; close(): void }
 
 interface Turn {
-  job: Job
+  job: ToolSessionJob
   answer: string
   note?: string
   turnId: string
@@ -44,11 +45,15 @@ interface Turn {
   ready: boolean
   restart: boolean
   refused: boolean
+  acted: boolean
+  fresh: boolean
+  startedAt: number
+  firstAt?: number
   recorded: Set<string>
   changes: Map<string, string[]>
   controller: AbortController
   cancel(): void
-  resolve(result: ToolSessionResult): void
+  resolve(result: TurnResult): void
 }
 
 class CodexSession {
@@ -57,37 +62,42 @@ class CodexSession {
   private threadId = ''
   private turn: Turn | null = null
   private closed = false
+  private initialized: Promise<void> | undefined
   private readonly completedTurns = new Set<string>()
   lastUsed = Date.now()
 
-  constructor(private readonly spec: CodexNativeSpec, private readonly cwd: string, readonly signature: string, private readonly onEnd: () => void) {
+  constructor(private spec: CodexNativeSpec, private readonly cwd: string, public signature: string, public onEnd: () => void, private readonly hands: boolean) {
     this.rpc = spec.rpc({ cwd, env: spec.env, config: spec.config }, (method, params) => this.notify(method, params), (method, params) => this.request(method, params), (error) => this.end(error))
   }
 
   get busy(): boolean { return this.turn !== null }
   get stale(): boolean { return this.closed || Date.now() - this.lastUsed > IDLE_MS }
 
+  initialize(): Promise<void> { return this.initialized ??= this.rpc.initialize() }
+
+  adopt(spec: CodexNativeSpec, signature: string, onEnd: () => void): void {
+    this.spec = spec
+    this.signature = signature
+    this.onEnd = onEnd
+  }
+
   async open(ready: boolean): Promise<void> {
-    await this.rpc.initialize()
-    const thread = await this.rpc.send('thread/start', {
-      cwd: this.cwd, approvalPolicy: ready ? 'never' : 'untrusted', approvalsReviewer: 'user', sandbox: 'workspace-write', ephemeral: true,
-      developerInstructions: this.spec.instructions, ...(this.spec.model ? { model: this.spec.model } : {}),
-    })
+    await this.initialize()
+    const rules = this.hands
+      ? { approvalPolicy: ready ? 'never' : 'untrusted', approvalsReviewer: 'user', sandbox: 'workspace-write', developerInstructions: this.spec.instructions }
+      : { approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: this.spec.instructions }
+    const thread = await this.rpc.send('thread/start', { cwd: this.cwd, ...rules, ephemeral: true, ...(this.spec.model ? { model: this.spec.model } : {}) })
     this.threadId = text(object(thread['thread'])['id'])
     if (!this.threadId) throw new Error('The ChatGPT runtime did not open a session.')
   }
 
-  run(job: Job, fresh: boolean): Promise<ToolSessionResult> {
+  run(job: ToolSessionJob, fresh: boolean): Promise<TurnResult> {
     if (this.closed || job.signal?.aborted) return Promise.resolve({ answer: '', error: job.signal?.aborted ? 'canceled' : 'the session was closed' })
-    return new Promise<ToolSessionResult>((resolve) => {
+    return new Promise<TurnResult>((resolve) => {
       const turn: Turn = {
-        job, answer: '', turnId: '', settled: false, ready: job.native.ready?.() ?? false, restart: false, refused: false,
+        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, restart: false, refused: false, acted: false, fresh, startedAt: Date.now(),
         recorded: new Set(), changes: new Map(), controller: new AbortController(), resolve,
-        cancel: () => {
-          if (this.threadId && turn.turnId) void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
-          this.finish(turn, { answer: turn.answer, error: 'canceled' })
-          this.close()
-        },
+        cancel: () => this.close(),
       }
       this.turn = turn
       this.lastUsed = Date.now()
@@ -102,18 +112,23 @@ class CodexSession {
     if (this.closed) return
     this.closed = true
     this.onEnd()
-    if (this.turn) this.finish(this.turn, { answer: this.turn.answer, error: 'canceled' })
+    const turn = this.turn
+    if (turn) {
+      if (this.threadId && turn.turnId) void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
+      this.finish(turn, { answer: turn.answer, error: 'canceled' })
+    }
     void this.rpc.shutdown().catch(() => undefined)
   }
 
   private end(error: Error): void {
-    if (this.turn) this.finish(this.turn, { answer: this.turn.answer, error: error.message })
+    if (this.turn) this.finish(this.turn, { answer: this.turn.answer, error: error.message, ...(!this.hands && !this.turn.acted ? { resend: true as const } : {}) })
     this.close()
   }
 
-  private finish(turn: Turn, result: ToolSessionResult): void {
+  private finish(turn: Turn, result: TurnResult): void {
     if (turn.settled) return
     turn.settled = true
+    flog('engine-turn-latency', `first_token_ms=${turn.firstAt === undefined ? 'none' : turn.firstAt - turn.startedAt} reused=${!turn.fresh}`)
     if (turn.turnId) this.completedTurns.add(turn.turnId)
     turn.controller.abort()
     turn.job.onSteerable?.(null)
@@ -125,8 +140,8 @@ class CodexSession {
 
   private async startTurn(turn: Turn, words: string): Promise<void> {
     const started = await this.rpc.send('turn/start', {
-      threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready ? 'never' : 'untrusted',
-      sandboxPolicy: { type: 'workspaceWrite', writableRoots: [this.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true },
+      threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready || !this.hands ? 'never' : 'untrusted',
+      sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
       ...(turn.job.effort ? { effort: turn.job.effort } : {}),
     })
     turn.turnId = text(object(started['turn'])['id'])
@@ -150,6 +165,7 @@ class CodexSession {
     })
     try {
       if (call.signal.aborted) return await canceled
+      if (!turn.job.native) return { behavior: 'deny', message: 'This turn has no commands.' }
       const result = await Promise.race([turn.job.native.decide(name, input, call.signal), canceled])
       if (call.signal.aborted) return { behavior: 'deny', message: 'The call was canceled.' }
       if (result.behavior === 'deny') flog('native-tools', `denied ${name}: ${result.message ?? ''}`)
@@ -176,16 +192,16 @@ class CodexSession {
       return
     }
     job.onProgress?.()
-    if (method === 'item/agentMessage/delta') { job.onToken?.(text(params['delta'])); return }
+    if (method === 'item/agentMessage/delta') { turn.firstAt ??= Date.now(); job.onToken?.(text(params['delta'])); return }
     const item = object(params['item']), id = text(item['id']), type = text(item['type'])
     const paths = (): string => (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])).join(', ')
     if (method === 'item/started') {
       if (type === 'agentMessage' && turn.answer) job.onReset?.()
-      if (type && type !== 'agentMessage' && type !== 'userMessage' && type !== 'reasoning') { job.onReset?.(undefined, text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
+      if (type && type !== 'agentMessage' && type !== 'userMessage' && type !== 'reasoning') { turn.acted = true; job.onReset?.(undefined, text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
       if (type === 'fileChange') turn.changes.set(id, (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])))
       if (type === 'commandExecution' || type === 'fileChange') {
         recorded.add(id)
-        job.native.onCall?.(type === 'commandExecution' ? 'Bash' : 'Write', type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
+        job.native?.onCall?.(type === 'commandExecution' ? 'Bash' : 'Write', type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
       }
       return
     }
@@ -193,9 +209,9 @@ class CodexSession {
       if (type === 'agentMessage') turn.answer = text(item['text']) || turn.answer
       if (type === 'commandExecution' || type === 'fileChange') {
         const name = type === 'commandExecution' ? 'Bash' : 'Write'
-        if (!recorded.has(id)) job.native.onCall?.(name, type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
+        if (!recorded.has(id)) job.native?.onCall?.(name, type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
         recorded.delete(id)
-        job.native.onResult?.(name, text(item['status']) === 'completed' && (type !== 'commandExecution' || item['exitCode'] === 0))
+        job.native?.onResult?.(name, text(item['status']) === 'completed' && (type !== 'commandExecution' || item['exitCode'] === 0))
       }
       return
     }
@@ -227,6 +243,7 @@ class CodexSession {
     if (!turn || turn.settled || params['threadId'] !== this.threadId) throw new Error('This request does not belong to the active turn.')
     const requestedTurn = text(params['turnId'])
     if (requestedTurn && (this.completedTurns.has(requestedTurn) || turn.turnId && requestedTurn !== turn.turnId)) throw new Error('This request belongs to a previous turn.')
+    if (!this.hands && method.endsWith('/requestApproval')) return { decision: 'decline' }
     if (method === 'item/commandExecution/requestApproval') {
       const command = commandOf(params)
       if (turn.ready || turn.restart || turn.refused || params['kind'] !== 'command' || params['reason'] || params['networkApprovalContext'] || !command) return { decision: 'decline' }
@@ -271,13 +288,20 @@ export const codexSpareCount = (): number => [...spares.values()].filter(one => 
 export async function warmCodexSession(spec: CodexNativeSpec, native: NativeTools): Promise<boolean> {
   sweep()
   if (spares.has(native.cwd) || spares.size >= 4) return false
-  const session = new CodexSession(spec, native.cwd, signatureOf(native, spec), () => { if (spares.get(native.cwd)?.session === session) spares.delete(native.cwd) })
+  const session = new CodexSession(spec, native.cwd, signatureOf(native, spec), () => { if (spares.get(native.cwd)?.session === session) spares.delete(native.cwd) }, true)
   let failure: unknown
   const opening = session.open(false).then(() => true, (error: unknown) => { failure = error; session.close(); return false })
   spares.set(native.cwd, { session, cwd: native.cwd, opening })
   flog('engine-codex', `warming a spare session in ${native.cwd}`)
   if (!(await opening)) throw failure
   return true
+}
+
+export function openCodexSpare(spec: Omit<CodexNativeSpec, 'instructions'>, cwd: string): CodexSpare {
+  const session = new CodexSession({ ...spec, instructions: '' }, cwd, '', () => undefined, false)
+  session.initialize().catch(() => session.close())
+  flog('engine-codex', `warming a spare tool session in ${cwd}`)
+  return session
 }
 
 export function closeCodexSession(key: string): void {
@@ -292,31 +316,39 @@ export function closeCodexSessions(): void {
   claimed.clear()
 }
 
-export async function runCodexNative(job: Job, spec: CodexNativeSpec): Promise<NativeResult> {
+export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec, spare?: CodexSpare, resent = false): Promise<NativeResult> {
   if (job.signal?.aborted) return { answer: '', error: 'canceled' }
-  const native = job.native, key = job.sessionKey
-  if (native.mode === 'each') return { answer: '', error: 'ChatGPT uses Engram tools in Ask every time mode; native commands are disabled.', commandsDenied: true }
-  const signature = signatureOf(native, spec)
+  const native = job.native, key = job.sessionKey, cwd = native?.cwd ?? job.workdir
+  if (native?.mode === 'each') return { answer: '', error: 'ChatGPT uses Engram tools in Ask every time mode; native commands are disabled.', commandsDenied: true }
+  const signature = native ? signatureOf(native, spec) : JSON.stringify([cwd, spec.config, spec.instructions, spec.model, spec.env])
   sweep()
   let session = key ? sessions.get(key) : undefined
   if (session && (session.stale || session.busy || session.signature !== signature)) { session.close(); session = undefined }
   const fresh = !session
   let opened = !!session
   let opening: Promise<boolean> | undefined
-  let spare = spares.get(native.cwd)
-  if (spare && spare.session.signature !== signature) { spare.session.close(); spares.delete(native.cwd); spare = undefined }
-  if (!session && key && spare && spare.cwd === native.cwd && spare.session.signature === signature && !spare.session.busy && !spare.session.stale) {
-    const taken = spare
+  const forget = (one: CodexSession) => () => { if (key && sessions.get(key) === one) sessions.delete(key) }
+  let ahead = native ? spares.get(native.cwd) : undefined
+  if (native && ahead && ahead.session.signature !== signature) { ahead.session.close(); spares.delete(native.cwd); ahead = undefined }
+  if (!session && key && native && ahead && ahead.cwd === native.cwd && !ahead.session.busy && !ahead.session.stale) {
+    const taken = ahead
     spares.delete(native.cwd)
     session = taken.session
     sessions.set(key, session)
     opening = taken.opening
     opened = true
   }
+  if (!session && !native && spare && !spare.stale) {
+    const taken = spare as CodexSession
+    taken.adopt(spec, signature, forget(taken))
+    session = taken
+    if (key) sessions.set(key, taken)
+    flog('engine-codex', `${key ?? 'one turn'} takes the spare tool session`)
+  } else spare?.close()
   if (!session) {
-    const opened = new CodexSession(spec, native.cwd, signature, () => { if (key && sessions.get(key) === opened) sessions.delete(key) })
-    session = opened
-    if (key) sessions.set(key, opened)
+    const created: CodexSession = new CodexSession(spec, cwd, signature, () => forget(created)(), !!native)
+    session = created
+    if (key) sessions.set(key, created)
     flog('engine-codex', `opening a session for ${key ?? 'one turn'}`)
   }
   const current = session
@@ -328,9 +360,14 @@ export async function runCodexNative(job: Job, spec: CodexNativeSpec): Promise<N
       if (!(await opening)) { current.close(); return runCodexNative(job, spec) }
       flog('engine-codex', `${key} takes the spare session`)
     }
-    if (!opened) await current.open(native.ready?.() ?? false)
-    const result = await current.run(job, fresh)
+    if (!opened) await current.open(native?.ready?.() ?? false)
+    const { resend, ...result } = await current.run(job, fresh)
     if (!key) current.close()
+    if (resend && !resent && !job.signal?.aborted) {
+      flog('engine-codex', `the runtime ended before a tool ran; ${key ?? 'one turn'} is sent again on a fresh session`)
+      job.onReset?.(true)
+      return runCodexNative(job, spec, undefined, true)
+    }
     return result
   } catch (error) {
     current.close()

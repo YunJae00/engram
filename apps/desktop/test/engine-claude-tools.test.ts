@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { allowedToolNames, shapeOf } from '../src/main/engine-claude-tools.js'
+import { allowedToolNames, PRELOADED_TOOLS_MAX, shapeOf } from '../src/main/engine-claude-tools.js'
 import { fileWorkTools, workbookTool } from 'core'
 
 describe('the comet tools in the runtime\'s shape', () => {
@@ -38,9 +38,13 @@ describe('the comet tools in the runtime\'s shape', () => {
     expect(z.object(shape).parse({ query: 'q' })).toEqual({ query: 'q' })
   })
 
-  it('allows schema discovery and only the offered server tools', () => {
-    expect(allowedToolNames([{ name: 'search_memory', description: '', argsSchema: {}, run: async () => '' }])).toEqual(['ToolSearch', 'mcp__engram__search_memory'])
+  it('allows only the offered server tools, and schema discovery only for a menu too large to preload', () => {
+    const tool = (name: string) => ({ name, description: '', argsSchema: {}, run: async () => '' })
+    expect(allowedToolNames([tool('search_memory')])).toEqual(['mcp__engram__search_memory'])
     expect(allowedToolNames([])).toEqual([])
+    const many = Array.from({ length: PRELOADED_TOOLS_MAX + 1 }, (_, i) => tool(`shelf_${i}`))
+    expect(allowedToolNames(many)[0]).toBe('ToolSearch')
+    expect(allowedToolNames(many.slice(1))).not.toContain('ToolSearch')
   })
 
   it('preserves nested limits so planning and execution receive the same constraints', () => {
