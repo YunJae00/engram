@@ -6,7 +6,8 @@ type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const IDLE_MS = 60 * 60_000
-export const VOICE_RULES = 'Answer from the words you are given. When the words ask you to call a tool after your sentence, send that sentence as a short preamble message and then make the tool call in the same turn.'
+export const VOICE_RULES = 'Answer from the words you are given.'
+const decisionSchema = () => ({ type: 'object', properties: { text: { type: 'string' }, [HAND_OFF_TOOL.name]: { type: 'boolean' } }, required: ['text', HAND_OFF_TOOL.name], additionalProperties: false })
 
 interface CodexVoiceSpec { rpc: CodexRpcFactory; env: NodeJS.ProcessEnv; config: string[]; cwd: string; handsOff?: boolean }
 export interface VoiceAsk {
@@ -21,6 +22,13 @@ export interface VoiceAsk {
 }
 export interface VoiceReply { text: string; handOff?: string }
 export class VoiceLost extends Error {}
+
+function decision(answer: string): { text: string; handOff: boolean } | undefined {
+  try {
+    const parsed = object(JSON.parse(answer))
+    return typeof parsed['text'] === 'string' && typeof parsed[HAND_OFF_TOOL.name] === 'boolean' ? { text: parsed['text'].trim(), handOff: parsed[HAND_OFF_TOOL.name] as boolean } : undefined
+  } catch { return undefined }
+}
 
 interface Asking { turnId: string; said: string; answer: string; options: VoiceAsk; done(reply: VoiceReply | Error): void }
 
@@ -75,7 +83,7 @@ export class CodexVoice {
           const started = await this.rpc.send('turn/start', {
             threadId, input: [{ type: 'text', text: words, text_elements: [] }, ...(options.images ?? []).map(path => ({ type: 'localImage', path }))],
             approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' },
-            ...(options.effort ? { effort: options.effort } : {}), ...(options.model ? { model: options.model } : {}), ...(options.outputSchema ? { outputSchema: options.outputSchema } : {}),
+            ...(options.effort ? { effort: options.effort } : {}), ...(options.model ? { model: options.model } : {}), ...(this.spec.handsOff || options.outputSchema ? { outputSchema: this.spec.handsOff ? decisionSchema() : options.outputSchema } : {}),
           })
           asking.turnId = text(object(started['turn'])['id'])
           if (settled) this.interrupt(threadId, asking.turnId)
@@ -121,18 +129,14 @@ export class CodexVoice {
       return
     }
     const item = object(params['item']), type = text(item['type'])
-    const calling = method === 'item/started' && type === 'mcpToolCall' && text(item['tool']) === HAND_OFF_TOOL.name
-    if (this.spec.handsOff && (calling || method === 'item/completed' && type === 'agentMessage' && text(item['phase']) === 'commentary')) {
-      const said = (text(item['text']) || asking.said).trim()
-      asking.options.onHandOff?.(said)
-      asking.done({ text: said, handOff: text(object(item['arguments'])['brief']) })
-      this.interrupt(text(params['threadId']), asking.turnId || text(params['turnId']))
-      return
-    }
     if (method === 'item/completed' && type === 'agentMessage') asking.answer = text(item['text']) || asking.answer
     if (method !== 'turn/completed') return
-    if (text(object(params['turn'])['status']) === 'completed') asking.done({ text: asking.answer || asking.said })
-    else asking.done(new Error('The voice could not answer.'))
+    if (text(object(params['turn'])['status']) !== 'completed') { asking.done(new Error('The voice could not answer.')); return }
+    if (!this.spec.handsOff) { asking.done({ text: asking.answer || asking.said }); return }
+    const decided = decision(asking.answer || asking.said)
+    if (!decided) { asking.done(new Error('The voice could not answer.')); return }
+    if (decided.handOff) asking.options.onHandOff?.(decided.text)
+    asking.done(decided.handOff ? { text: decided.text, handOff: '' } : { text: decided.text })
   }
 
   private rest(): void {

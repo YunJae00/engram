@@ -90,20 +90,18 @@ describe('text runtime desktop isolation boundary', () => {
       expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gateway-tested', effort: 'high' }))
     } finally { closeCodexSessions() }
   })
-  it('gives only the quick voice a hand-off, through an authenticated loopback tool server holding that one tool', async () => {
+  it('marks only the quick voice as one that hands off, and gives no voice a tool to call', async () => {
     const engine = new CodexEngine()
     try {
       await engine.quick('여름 페리 시간표 찾아줘', { workdir: WORKDIR, timeoutMs: 1000 })
       const quick = fixture.voice.mock.lastCall![0] as { config: string[]; env: Record<string, string>; handsOff?: boolean }
       expect(quick.handsOff).toBe(true)
-      expect(quick.config.slice(1)).toEqual(RUNTIME_TOOLS_OFF)
-      const url = /engram_comet=\{url="([^"]+)"/.exec(quick.config[0]!)![1]!
-      const listed = await (await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${quick.env['ENGRAM_COMET_TOOL_TOKEN']}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json() as { result: { tools: { name: string }[] } }
-      expect(listed.result.tools.map(tool => tool.name)).toEqual(['hand_off'])
+      expect(quick.config.join(' ')).not.toContain('engram_comet')
+      expect(quick.env).not.toHaveProperty('ENGRAM_COMET_TOOL_TOKEN')
       await collect(engine.run({ prompt: '등대 기록 요약', workdir: WORKDIR }))
       const text = fixture.voice.mock.lastCall![0] as { config: string[]; handsOff?: boolean }
       expect(text.handsOff).toBe(false)
-      expect(text.config.join(' ')).not.toContain('engram_comet')
+      expect(text.config).toEqual(quick.config)
       await engine.quick('창고 열쇠 규칙 정리', { workdir: WORKDIR, timeoutMs: 1000 })
       expect(fixture.voice).toHaveBeenCalledTimes(2)
     } finally { closeCodexSessions() }

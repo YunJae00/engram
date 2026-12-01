@@ -82,21 +82,24 @@ it('streams text as it comes and accepts events that arrive before the start rep
   expect(seen).toEqual(['Tide tables are up.'])
 })
 
-it('hands off when the model calls the tool or says its line as a preamble, and stops that turn', async () => {
-  const called = runtime(({ notify }) => {
-    notify('item/agentMessage/delta', { delta: 'Checking the ferry first.' })
-    notify('item/started', { item: { type: 'mcpToolCall', server: 'engram_comet', tool: 'hand_off', arguments: { brief: 'ferry times' } } })
-  })
-  voice = new CodexVoice(spec(called.rpc, true))
+it('asks the hand-off voice to decide on every turn and hands off only on its own word', async () => {
+  const decided = (text: string, hand_off: boolean): string => JSON.stringify({ text, hand_off })
+  const server = runtime(turn => says(turn.words === 'pier number' ? decided('Pier 3.', false) : turn.words === 'mumble' ? 'Pier 3.' : decided('Checking the ferry board first.', true))(turn))
+  voice = new CodexVoice(spec(server.rpc, true))
   const shown: string[] = []
-  expect(await voice.ask('ferry', { onHandOff: said => shown.push(said) })).toEqual({ text: 'Checking the ferry first.', handOff: 'ferry times' })
-  expect(shown).toEqual(['Checking the ferry first.'])
-  await tick()
-  expect(called.sent.find(one => one.method === 'turn/interrupt')!.params).toEqual({ threadId: 'thread-1', turnId: 'turn-1' })
+  expect(await voice.ask('ferry delays this evening', { onHandOff: said => shown.push(said) })).toEqual({ text: 'Checking the ferry board first.', handOff: '' })
+  expect(await voice.ask('pier number', { onHandOff: said => shown.push(said) })).toEqual({ text: 'Pier 3.' })
+  expect(shown).toEqual(['Checking the ferry board first.'])
+  await expect(voice.ask('mumble')).rejects.toThrow('could not answer')
+  const schemas = server.sent.filter(one => one.method === 'turn/start').map(one => one.params['outputSchema'] as { required: string[]; additionalProperties: boolean })
+  expect(schemas).toHaveLength(3)
+  for (const schema of schemas) expect(schema).toMatchObject({ required: ['text', 'hand_off'], additionalProperties: false })
+  expect(server.sent.filter(one => one.method === 'turn/interrupt').map(one => one.params['turnId'])).toEqual(['turn-3'])
   voice.close()
-  const preamble = runtime(({ notify }) => notify('item/completed', { item: { type: 'agentMessage', phase: 'commentary', text: 'Opening the key log.' } }))
-  voice = new CodexVoice(spec(preamble.rpc, true))
-  expect(await voice.ask('keys')).toEqual({ text: 'Opening the key log.', handOff: '' })
+  const plain = runtime(says(decided('Pier 3.', true)))
+  voice = new CodexVoice(spec(plain.rpc))
+  expect(await voice.ask('pier number')).toEqual({ text: decided('Pier 3.', true) })
+  expect(plain.sent.find(one => one.method === 'turn/start')!.params).not.toHaveProperty('outputSchema')
 })
 
 it('takes a preamble as plain text where nothing can be handed off', async () => {

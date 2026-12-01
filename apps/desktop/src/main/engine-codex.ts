@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { logSessionTools } from './session-diagnostics.js'
-import { ENGINE_BUDGETS, HAND_OFF_TOOL, pickEngineTier, type EngineTierMap, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { ENGINE_BUDGETS, pickEngineTier, type EngineTierMap, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { codexBinary, withHelpersOnPath, type CloudEngine } from './engine-cloud.js'
 import { commandText, LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions, type RunText } from './run-text.js'
 import { cloudErrorKind } from './usage-limit.js'
@@ -139,14 +139,12 @@ export class CodexEngine implements CloudEngine {
     if (!binary) throw new Error('the ChatGPT runtime is not part of this build')
     const base = withHelpersOnPath(binary, this.env)
     const catalog = await mcpCatalog(binary, workdir, base, new AbortController().signal)
-    const server = role === 'quick' ? await handOffServer() : undefined
-    const env = server ? { ...base, [TOKEN_ENV]: server.token } : base
-    const config = [...disableMcpOverrides(catalog, server ? { [TOOL_SERVER]: endpointOf(server) } : {}), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
-    const key = JSON.stringify([role, this.accountProfile, env, config, role === 'text' ? workdir : ''])
+    const config = [...disableMcpOverrides(catalog, {}), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
+    const key = JSON.stringify([role, this.accountProfile, base, config, role === 'text' ? workdir : ''])
     const held = (voices.get(key) ?? []).filter(voice => !voice.closed)
     const idle = spread ? undefined : held.find(voice => !voice.busy)
     if (idle || held.length >= VOICE_LANES) { voices.set(key, held); return idle ?? held[0]! }
-    const voice = new CodexVoice({ rpc: appServer(binary), env, config, cwd: workdir, handsOff: !!server })
+    const voice = new CodexVoice({ rpc: appServer(binary), env: base, config, cwd: workdir, handsOff: role === 'quick' })
     voices.set(key, [...held, voice])
     return voice
   }
@@ -381,8 +379,6 @@ async function toolServerFor(key: string, tools: ToolSessionJob['tools'], cwd?: 
 }
 const VOICE_LANES = 2
 const voices = new Map<string, CodexVoice[]>()
-let handingOff: Promise<ToolServer> | undefined
-const handOffServer = (): Promise<ToolServer> => handingOff ??= startToolServer([{ ...HAND_OFF_TOOL, run: async () => 'Handed off.' }])
 let turnSpare: { shape: string; server: ToolServer; session: CodexSpare } | undefined
 function closeTurnSpare(): void {
   if (!turnSpare) return
@@ -395,8 +391,6 @@ export function closeCodexSessions(): void {
   for (const voice of [...voices.values()].flat()) voice.close()
   voices.clear()
   closeTurnSpare()
-  void handingOff?.then(server => server.close())
-  handingOff = undefined
   for (const held of toolServers.values()) void held.server.close()
   toolServers.clear()
   for (const server of spareServers.values()) void server.close()
