@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, runToolSession, type AgentLoopOptions, type Engine, type EngineCwd, type ToolSessionJob, type VaultPaths } from 'core'
@@ -15,6 +15,7 @@ const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await be
 import { cleanLine } from '../src/main/first-line.js'
 import { quickPrompt } from './ack-prompt.js'
 import { learningTools } from '../src/main/learning-wiring.js'
+import { answer, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -35,8 +36,36 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
   it('tells a document ask to make the document, not ask about it, on the one menu, and leaves the real gates where they are', async () => {
     expect(COLLEAGUE_RULE).not.toContain('is made, not asked about')
     for (const part of MAKES_NOT_ASKS) expect(BUILT, part).toContain(part)
-    const { told } = await turn('조사표 정리했어요.', '동아리 회비 내역 엑셀 표로 만들어 둬')
+    const ask = '이번 학기 스터디 출석부 엑셀로 하나 만들어 줘'
+    const book = { name: '스터디 출석부.xlsx', sheets: [{ sheet: '출석', rows: [['이름', '1주', '2주'], ['하린', '출석', '결석'], ['도경', '출석', '출석']] }] }
+    const made = async (calls: boolean) => {
+      await mkdir(resolve('tmp'), { recursive: true })
+      const jobs: ToolSessionJob[] = [], draft = '이름별로 주차 칸을 둔 출석부로 만들었어요.'
+      const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
+        jobs.push(job)
+        if (calls) await job.tools.find(tool => tool.name === 'file_create_workbook')!.run(book, { task: ask })
+        return { answer: draft }
+      } } as unknown as Engine
+      const world = await openWorld(await mkdtemp(resolve('tmp/c5c-doc-')), engine)
+      const { result } = await answer(world, ask)
+      const files = await readdir(join(world.paths.cache, 'artifacts')).catch(() => [] as string[])
+      return { result, jobs, world, draft, files }
+    }
+    const asked = await made(true)
+    expect(asked.jobs).toHaveLength(1)
+    const told = `${asked.jobs[0]!.system}\n${asked.jobs[0]!.prompt}`
     for (const part of [...MAKES_NOT_ASKS, OWN_MATERIAL]) expect(told, part).toContain(part)
+    expect(asked.jobs[0]!.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['file_create_workbook', 'file_edit_package', 'file_create_copy']))
+    expect(asked.result!.steps.map(step => step.tool)).toEqual(['file_create_workbook'])
+    const receipt = JSON.parse(asked.result!.steps[0]!.observation) as { path: string; completeReadback: boolean; sheets: { rows: unknown[][] }[] }
+    expect(receipt.completeReadback).toBe(true)
+    expect(receipt.sheets[0]!.rows).toEqual(book.sheets[0]!.rows)
+    expect((await readFile(receipt.path)).subarray(0, 2).toString()).toBe('PK')
+    expect(asked.files.filter(file => file.endsWith('스터디 출석부.xlsx'))).toHaveLength(1)
+    expect(asked.world.history.at(-1)).toEqual({ role: 'assistant', text: asked.draft })
+    const spoken = await made(false)
+    expect(spoken.result!.steps).toEqual([])
+    expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
     expect(source('answer.ts')).toContain('[...everyTool, escalate]')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
     expect(core('prompt.ts')).toContain('A control that would submit, save, send or buy is pressed like any other - the app stops there itself')
