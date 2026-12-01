@@ -33,7 +33,7 @@ test('the lead says who has what before it hands work out and adds no round afte
   const host: AssignHost = {
     self: null, load: async () => task, change: async work => work(task),
     run: async () => { throw new Error('assign never waits') },
-    release: async () => undefined, live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async () => undefined, running: async () => [], holds: async () => false, attach: async () => false,
+    release: async () => undefined, live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async () => undefined, running: async () => [], holds: async () => false, attach: async () => undefined,
   }
   const tool = assignTool(paths, host, () => undefined)
   const said = tool.description.indexOf('who has what'), before = tool.description.indexOf('before this call')
@@ -56,7 +56,7 @@ test('a split research ask: assign starts each part in the background and the re
     self: null, load: async () => task, change: async work => work(task),
     run: async () => { throw new Error('assign never waits') },
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async ids => { later.push(ids) }, running: async () => [], holds: async () => false, attach: async () => false,
+    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async ids => { later.push(ids) }, running: async () => [], holds: async () => false, attach: async () => undefined,
   }
   const tool = assignTool(paths, host, () => undefined)
   const args = { ask: '도서관 세 곳 이번 달 변경 사항', parts: Object.entries(BRANCHES).map(([who, one]) => ({ who, brief: `이번 달 ${one.topic} 변경 사항 조사` })) }

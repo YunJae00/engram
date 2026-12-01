@@ -43,7 +43,7 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
     live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
     later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: answers[m.role]![0], sources: [answers[m.role]![1]] }, '2026-11-17T05:00:00.000Z', true) },
-    running: async () => [], holds: async () => false, attach: async () => false,
+    running: async () => [], holds: async () => false, attach: async () => undefined,
   }
   const tool = assignTool(paths, host, () => undefined)
   const args = { ask: '제과 기계 세 가지 가격과 출시일 비교', parts: [{ who: '하늘', brief: '데크 오븐 가격과 출시일 조사' }, { who: '바다', brief: '스파이럴 반죽기 가격과 출시일 조사' }, { who: '마루', brief: '발효기 가격과 출시일 조사' }] }

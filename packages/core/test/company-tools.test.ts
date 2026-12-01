@@ -280,7 +280,7 @@ async function office(work: (member: TeamMember) => { answer: string; asked?: bo
   await c.run({ add: [{ name: '지민', role: '리서치 담당', how: '자료를 찾아 출처와 함께 정리한다' }, { name: '서연', role: '카피 담당' }] })
   const task = { id: 't1', goal: '경쟁사 조사', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
   const later: string[][] = [], attached: unknown[] = []
-  let attach = false, steerable = false
+  let attach = false, steerable = false, holding = false, whileAttaching = (): unknown => undefined
   const finish = (ids: string[]) => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, work(m), '2026-11-16T01:00:00.000Z') }
   const host: AssignHost = {
     self: null, load: async () => task, change: async change => change(task),
@@ -289,11 +289,11 @@ async function office(work: (member: TeamMember) => { answer: string; asked?: bo
     live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
     later: async ids => { later.push(ids) },
     running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
-    holds: async () => attach,
-    attach: async (botId, then) => { attached.push({ botId, then }); return attach },
+    holds: async () => attach || holding,
+    attach: async (botId, then) => { await whileAttaching(); if (!attach) return undefined; const one = { botId, then }; attached.push(one); return async () => { attached.splice(attached.indexOf(one), 1) } },
   }
   const tool = assignTool(c.paths, host, c.changed)
-  return { ...c, task, later, attached, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), attachable: (on: boolean) => { attach = on }, steerable: (on: boolean) => { steerable = on } }
+  return { ...c, task, later, attached, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), attachable: (on: boolean) => { attach = on }, finishesFirst: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
 }
 interface Started { started: { who: string; part: string; thenTo?: string; from?: string }[]; addedToTeam?: string[]; handsOverWhenDone?: { from: string; to: string }[]; takenOff?: string[]; refused?: { who: string; reason: string }[]; runs?: string }
 const facts = (reply: string): Started => {
@@ -521,6 +521,56 @@ test('every refusal assign can give leaves the team, the removed teammates and t
     expect(await state(), one.why).toBe(before)
     expect(o.changed.mock.calls.length, one.why).toBe(calls)
   }
+})
+
+test('a hand-over to someone taken off earlier brings them back and says so, even when nothing new starts now', async () => {
+  const o = await office()
+  await o.run({ remove: ['서연'] })
+  o.attachable(true)
+  const out = facts(await o.assign({ ask: '지민이 모은 캠핑장 목록으로 준비물 체크리스트', then: { who: '서연', brief: '준비물 체크리스트 만들기', after: '지민' } }))
+  expect(out).toEqual({ started: [], addedToTeam: ['서연'], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
+  expect((await o.named('서연'))).toBeDefined()
+  expect(o.attached).toEqual([{ botId: (await o.named('지민'))!.id, then: expect.objectContaining({ who: '서연' }) as unknown }])
+  expect(o.changed).toHaveBeenCalled()
+})
+
+test('a teammate who finishes while assign is bringing someone back hands over what they just finished; finishing with nothing usable leaves everything as it was', async () => {
+  const { createTask, updateTask, listTasks } = await import('../src/delegated-tasks.js')
+  const finished = (o: Awaited<ReturnType<typeof office>>, result: string) => async () => {
+    const kim = (await o.named('지민'))!, earlier = await createTask(o.paths, '캠핑장 조사', o.chief.id)
+    await updateTask(o.paths, earlier.id, t => { t.state = 'done'; t.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '캠핑장 조사', botId: kim.id, state: 'done', result, sessionKey: 's', hiredAt: '2026-11-20T00:00:00.000Z', finishedAt: '2026-11-20T00:05:00.000Z' }], hires: 1, maxHires: 8, maxDepth: 3, big: false } })
+  }
+  const hand = { ask: '지민이 찾은 캠핑장으로 짐 목록', then: { who: '서연', brief: '짐 목록 다섯 줄', after: '지민' } }
+
+  const o = await office()
+  await o.run({ remove: ['서연'] })
+  o.finishesFirst(true)
+  o.duringAttach(finished(o, '가평 숲속 캠핑장 https://camp.example/gapyeong'))
+  const out = facts(await o.assign(hand))
+  expect(out).toEqual({ started: [{ who: '서연', part: expect.any(String) as string, from: '지민' }], addedToTeam: ['서연'], ...RUNS })
+  expect(handedFrom(o.task.team!.members[0]!.brief)).toMatchObject({ from: '지민', result: '가평 숲속 캠핑장 https://camp.example/gapyeong' })
+
+  const p = await office()
+  await p.run({ remove: ['서연'] })
+  p.finishesFirst(true)
+  const state = async () => JSON.stringify([(await loadBots(p.paths)).map(bot => bot.id), (await loadArchivedBots(p.paths)).map(bot => bot.id), (await listTasks(p.paths)).map(t => t.team), p.task.team ?? null, p.attached])
+  const before = await state(), calls = p.changed.mock.calls.length
+  expect(facts(await p.assign(hand))).toMatchObject({ started: [], refused: [{ who: '지민' }] })
+  expect(await state()).toBe(before)
+  expect(p.changed.mock.calls.length).toBe(calls)
+})
+
+test('a job that ends while assign is joining a hand-over takes the hand-over back and the teammate it brought back', async () => {
+  const o = await office()
+  await o.run({ remove: ['서연'] })
+  o.attachable(true)
+  o.duringAttach(() => { o.task.state = 'waiting' })
+  const { listTasks } = await import('../src/delegated-tasks.js')
+  const state = async () => JSON.stringify([(await loadBots(o.paths)).map(bot => bot.id), (await loadArchivedBots(o.paths)).map(bot => bot.id), (await listTasks(o.paths)).map(t => t.team), o.task.team ?? null, o.attached, o.later])
+  const before = await state(), calls = o.changed.mock.calls.length
+  expect(facts(await o.assign({ ask: '등산로 통제 구간과 그걸로 안내 한 줄', parts: [{ who: '하린', brief: '북한산 등산로 통제 구간' }], then: { who: '서연', brief: '안내 한 줄', after: '지민' } }))).toMatchObject({ started: [], refused: [expect.anything()] })
+  expect(await state()).toBe(before)
+  expect(o.changed.mock.calls.length).toBe(calls)
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {

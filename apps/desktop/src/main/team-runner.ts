@@ -391,9 +391,9 @@ export function teamRunner(deps: {
           for (const [key, one] of live) {
             if (one.channel !== leadChannel) continue
             const [taskId, id] = key.split('/') as [string, string]
-            if (await change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (!m || !takesThen(m, botId)) return false; m.then = then; return true })) return true
+            if (await change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (!m || !takesThen(m, botId)) return false; m.then = then; return true })) return () => change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (m?.then?.botId === then.botId && m.then.brief === then.brief) delete m.then })
           }
-          return false
+          return undefined
         },
       }, staffChanged)]
     },
