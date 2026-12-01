@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { HAND_OFF_TOOL } from 'core'
 import { CodexVoice, VOICE_RULES, VoiceLost } from '../src/main/engine-codex-voice.js'
 import type { CodexRpcFactory } from '../src/main/codex-native.js'
 
@@ -83,35 +84,34 @@ it('streams text as it comes and accepts events that arrive before the start rep
 })
 
 it('asks the hand-off voice to decide on every turn and hands off only on its own word', async () => {
-  const decided = (text: string, hand_off: boolean): string => JSON.stringify({ text, hand_off })
-  const server = runtime(turn => says(turn.words === 'pier number' ? decided('Pier 3.', false) : turn.words === 'mumble' ? 'Pier 3.' : decided('Checking the ferry board first.', true))(turn))
+  const decided = (text: string, brief?: string): string => JSON.stringify({ text, hand_off: brief === undefined ? null : { brief } })
+  const server = runtime(turn => says(turn.words === 'pier number' ? decided('Pier 3.') : turn.words === 'mumble' ? 'Pier 3.' : turn.words === 'half a call' ? JSON.stringify({ text: 'On it.', hand_off: {} }) : decided('Checking the ferry board first.', 'evening ferry delays'))(turn))
   voice = new CodexVoice(spec(server.rpc, true))
   const shown: string[] = []
-  expect(await voice.ask('ferry delays this evening', { onHandOff: said => shown.push(said) })).toEqual({ text: 'Checking the ferry board first.', handOff: '' })
+  expect(await voice.ask('ferry delays this evening', { onHandOff: said => shown.push(said) })).toEqual({ text: 'Checking the ferry board first.', handOff: 'evening ferry delays' })
   expect(await voice.ask('pier number', { onHandOff: said => shown.push(said) })).toEqual({ text: 'Pier 3.' })
   expect(shown).toEqual(['Checking the ferry board first.'])
   await expect(voice.ask('mumble')).rejects.toThrow('could not answer')
+  await expect(voice.ask('half a call')).rejects.toThrow('could not answer')
   const schemas = server.sent.filter(one => one.method === 'turn/start').map(one => one.params['outputSchema'] as { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean })
-  expect(schemas).toHaveLength(3)
-  for (const schema of schemas) {
-    expect(schema).toMatchObject({ required: ['hand_off', 'text'], additionalProperties: false })
-    expect(Object.keys(schema.properties)).toEqual(['hand_off', 'text'])
-  }
-  expect(server.sent.filter(one => one.method === 'turn/interrupt').map(one => one.params['turnId'])).toEqual(['turn-3'])
+  expect(schemas).toHaveLength(4)
+  for (const schema of schemas) expect(schema).toMatchObject({ required: ['text', 'hand_off'], additionalProperties: false })
+  expect(server.sent.filter(one => one.method === 'turn/interrupt').map(one => one.params['turnId'])).toEqual(['turn-3', 'turn-4'])
   voice.close()
-  const plain = runtime(says(decided('Pier 3.', true)))
+  const plain = runtime(says(decided('Pier 3.', 'pier')))
   voice = new CodexVoice(spec(plain.rpc))
-  expect(await voice.ask('pier number')).toEqual({ text: decided('Pier 3.', true) })
+  expect(await voice.ask('pier number')).toEqual({ text: decided('Pier 3.', 'pier') })
   expect(plain.sent.find(one => one.method === 'turn/start')!.params).not.toHaveProperty('outputSchema')
 })
 
-it('has the hand-off voice settle whether it answers before it writes a word, whatever order the reply keys come in', async () => {
-  const server = runtime(turn => says(turn.words === 'museum closing time' ? JSON.stringify({ hand_off: true, text: 'Opening the museum page first.' }) : JSON.stringify({ text: 'Glad it helped.', hand_off: false }))(turn))
+it('has the hand-off voice write its sentence and then the hand-off call itself, with the call\'s own description and arguments or none', async () => {
+  const server = runtime(turn => says(turn.words === 'when do the allotment plots open' ? JSON.stringify({ text: 'Checking the allotment notice first.', hand_off: { brief: 'allotment opening date' } }) : JSON.stringify({ text: 'Happy to help.', hand_off: null }))(turn))
   voice = new CodexVoice(spec(server.rpc, true))
-  expect(await voice.ask('museum closing time')).toEqual({ text: 'Opening the museum page first.', handOff: '' })
-  expect(await voice.ask('thanks, that helped')).toEqual({ text: 'Glad it helped.' })
-  const [first] = server.sent.filter(one => one.method === 'turn/start').map(one => one.params['outputSchema'] as { properties: Record<string, unknown> })
-  expect(Object.keys(first!.properties)[0]).toBe('hand_off')
+  expect(await voice.ask('when do the allotment plots open')).toEqual({ text: 'Checking the allotment notice first.', handOff: 'allotment opening date' })
+  expect(await voice.ask('cheers for that')).toEqual({ text: 'Happy to help.' })
+  const [schema] = server.sent.filter(one => one.method === 'turn/start').map(one => one.params['outputSchema'] as { properties: Record<string, { description?: string; anyOf?: unknown[] }> })
+  expect(Object.keys(schema!.properties)).toEqual(['text', HAND_OFF_TOOL.name])
+  expect(schema!.properties[HAND_OFF_TOOL.name]).toEqual({ description: HAND_OFF_TOOL.description, anyOf: [{ ...HAND_OFF_TOOL.argsSchema, additionalProperties: false }, { type: 'null' }] })
 })
 
 it('takes a preamble as plain text where nothing can be handed off', async () => {

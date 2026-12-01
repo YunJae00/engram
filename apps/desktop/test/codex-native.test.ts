@@ -438,19 +438,20 @@ describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
       expect(server.procs).toHaveLength(1)
       const first = server.procs[0]!.sent
       expect(first.filter(one => one.method === 'thread/start')).toHaveLength(1)
-      expect(first.filter(one => one.method === 'turn/start').map(one => (one.params['input'] as { text: string }[])[0]!.text)).toEqual(['Earlier: the ferry leaves at nine\n\nWhich pier?', 'And on Sunday?'])
+      expect(first.filter(one => one.method === 'turn/start').map(one => (one.params['input'] as { text: string }[])[0]!.text)).toEqual(['harbor rules\n\nEarlier: the ferry leaves at nine\n\nWhich pier?', 'And on Sunday?'])
       await runCodexNative(plain('warehouse', 'Where is the key?'), rules(server.rpc, 'warehouse rules'))
       expect(server.procs).toHaveLength(2)
-      expect(server.procs.map(proc => proc.sent.find(one => one.method === 'thread/start')!.params['baseInstructions'])).toEqual(['harbor rules', 'warehouse rules'])
+      expect(server.procs.map(proc => (proc.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text.split('\n\n')[0])).toEqual(['harbor rules', 'warehouse rules'])
     } finally { closeCodexSessions() }
   })
 
-  it('replaces the coding base prompt with the rules and stays read-only, where the native path keeps developer instructions', async () => {
+  it('keeps the runtime\'s own base prompt, gives the rules as the head of the thread\'s first message and stays read-only, where the native path keeps developer instructions', async () => {
     const server = kept(answers('ok'))
     try {
       await runCodexNative(plain('lighthouse', 'Hours?', { effort: 'medium' }), rules(server.rpc))
       const thread = server.all().find(one => one.method === 'thread/start')!.params, turn = server.all().find(one => one.method === 'turn/start')!.params
-      expect(thread).toEqual({ cwd: 'C:/vault', approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: 'harbor rules', ephemeral: true, model: 'picked' })
+      expect(thread).toEqual({ cwd: 'C:/vault', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, model: 'picked' })
+      expect((turn['input'] as { text: string }[])[0]!.text).toBe('harbor rules\n\nEarlier: the ferry leaves at nine\n\nHours?')
       expect(turn).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, effort: 'medium' })
       const own = kept(answers('ok'))
       await runCodexNative(job(native(async () => ({ behavior: 'allow' }))), spec(own.rpc))
@@ -498,14 +499,14 @@ describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
     } finally { closeCodexSessions() }
   })
 
-  it('opens a fresh runtime after an idle exit and sends the conversation again', async () => {
+  it('opens a fresh runtime after an idle exit and sends the rules and the conversation again', async () => {
     const server = kept(answers('Gate 4.'))
     try {
       await runCodexNative(plain('bus', 'Which gate?'), rules(server.rpc))
       server.procs[0]!.crash(new Error('runtime exited'))
       expect(await runCodexNative(plain('bus', 'Still gate 4?'), rules(server.rpc))).toEqual({ answer: 'Gate 4.' })
       expect(server.procs).toHaveLength(2)
-      expect((server.procs[1]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text).toBe('Earlier: the ferry leaves at nine\n\nStill gate 4?')
+      expect((server.procs[1]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text).toBe('harbor rules\n\nEarlier: the ferry leaves at nine\n\nStill gate 4?')
     } finally { closeCodexSessions() }
   })
 
@@ -555,7 +556,8 @@ describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
       expect(server.procs[0]!.sent).toEqual([])
       expect(await runCodexNative(plain('shelf', 'Which shelf?'), rules(server.rpc), spare)).toEqual({ answer: 'Shelf B.' })
       expect(server.procs).toHaveLength(1)
-      expect(server.procs[0]!.sent.find(one => one.method === 'thread/start')!.params['baseInstructions']).toBe('harbor rules')
+      expect(server.procs[0]!.sent.find(one => one.method === 'thread/start')!.params).not.toHaveProperty('baseInstructions')
+      expect((server.procs[0]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text.startsWith('harbor rules\n\n')).toBe(true)
       await runCodexNative(plain('shelf', 'And the ladder?'), rules(server.rpc))
       expect(server.procs).toHaveLength(1)
       const stale = openCodexSpare({ rpc: server.rpc, env: {}, config: [] }, 'C:/vault')

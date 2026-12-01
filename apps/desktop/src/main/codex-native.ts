@@ -85,7 +85,7 @@ class CodexSession {
     await this.initialize()
     const rules = this.hands
       ? { approvalPolicy: ready ? 'never' : 'untrusted', approvalsReviewer: 'user', sandbox: 'workspace-write', developerInstructions: this.spec.instructions }
-      : { approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: this.spec.instructions }
+      : { approvalPolicy: 'never', sandbox: 'read-only' }
     const thread = await this.rpc.send('thread/start', { cwd: this.cwd, ...rules, ephemeral: true, ...(this.spec.model ? { model: this.spec.model } : {}) })
     this.threadId = text(object(thread['thread'])['id'])
     if (!this.threadId) throw new Error('The ChatGPT runtime did not open a session.')
@@ -103,7 +103,7 @@ class CodexSession {
       this.lastUsed = Date.now()
       if (job.signal?.aborted) { turn.cancel(); return }
       job.signal?.addEventListener('abort', turn.cancel, { once: true })
-      this.startTurn(turn, [fresh ? job.opening : undefined, job.prompt].filter(Boolean).join('\n\n'))
+      this.startTurn(turn, [fresh && !this.hands ? this.spec.instructions : undefined, fresh ? job.opening : undefined, job.prompt].filter(Boolean).join('\n\n'))
         .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
     })
   }

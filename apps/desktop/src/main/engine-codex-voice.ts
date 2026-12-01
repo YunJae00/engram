@@ -7,7 +7,7 @@ const object = (value: unknown): Data => value && typeof value === 'object' && !
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const IDLE_MS = 60 * 60_000
 export const VOICE_RULES = 'Answer from the words you are given.'
-const decisionSchema = () => ({ type: 'object', properties: { [HAND_OFF_TOOL.name]: { type: 'boolean' }, text: { type: 'string' } }, required: [HAND_OFF_TOOL.name, 'text'], additionalProperties: false })
+const decisionSchema = () => ({ type: 'object', properties: { text: { type: 'string' }, [HAND_OFF_TOOL.name]: { description: HAND_OFF_TOOL.description, anyOf: [{ ...HAND_OFF_TOOL.argsSchema, additionalProperties: false }, { type: 'null' }] } }, required: ['text', HAND_OFF_TOOL.name], additionalProperties: false })
 
 interface CodexVoiceSpec { rpc: CodexRpcFactory; env: NodeJS.ProcessEnv; config: string[]; cwd: string; handsOff?: boolean }
 export interface VoiceAsk {
@@ -23,10 +23,13 @@ export interface VoiceAsk {
 export interface VoiceReply { text: string; handOff?: string }
 export class VoiceLost extends Error {}
 
-function decision(answer: string): { text: string; handOff: boolean } | undefined {
+function decision(answer: string): VoiceReply | undefined {
   try {
-    const parsed = object(JSON.parse(answer))
-    return typeof parsed['text'] === 'string' && typeof parsed[HAND_OFF_TOOL.name] === 'boolean' ? { text: parsed['text'].trim(), handOff: parsed[HAND_OFF_TOOL.name] as boolean } : undefined
+    const parsed = object(JSON.parse(answer)), call = parsed[HAND_OFF_TOOL.name]
+    if (typeof parsed['text'] !== 'string') return undefined
+    if (call === null) return { text: parsed['text'].trim() }
+    const brief = object(call)['brief']
+    return typeof brief === 'string' ? { text: parsed['text'].trim(), handOff: brief.trim() } : undefined
   } catch { return undefined }
 }
 
@@ -135,8 +138,8 @@ export class CodexVoice {
     if (!this.spec.handsOff) { asking.done({ text: asking.answer || asking.said }); return }
     const decided = decision(asking.answer || asking.said)
     if (!decided) { asking.done(new Error('The voice could not answer.')); return }
-    if (decided.handOff) asking.options.onHandOff?.(decided.text)
-    asking.done(decided.handOff ? { text: decided.text, handOff: '' } : { text: decided.text })
+    if (decided.handOff !== undefined) asking.options.onHandOff?.(decided.text)
+    asking.done(decided)
   }
 
   private rest(): void {
