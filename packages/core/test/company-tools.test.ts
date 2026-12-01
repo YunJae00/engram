@@ -430,7 +430,7 @@ test('a handoff with no new brief joins the job the agent is on, or takes their 
   const kim = (await o.named('지민'))!
   await updateTask(o.paths, earlier.id, t => { t.state = 'done'; t.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '행사', botId: kim.id, state: 'released', result: '11월 20일 서울 AI 서밋 https://example.com/summit', sessionKey: 's', hiredAt: '2026-11-16T00:00:00.000Z', finishedAt: '2026-11-16T00:01:00.000Z' }], hires: 1, maxHires: 8, maxDepth: 3, big: false } })
   expect(facts(await o.assign(hand))).toEqual({ started: [{ who: '서연', part: '홍보 문구 3개', from: '지민' }], ...RUNS })
-  expect(o.task.team!.members[0]).toMatchObject({ writer: true, title: '홍보 문구 3개', background: true })
+  expect(o.task.team!.members[0]).toMatchObject({ writer: true, title: '홍보 문구 3개', background: true, givenBy: { task: earlier.id, part: 'm1' } })
   o.finish(o.later.at(-1)!)
   expect(card(o.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['서연', 'done', '서연 결과']])
   expect(continuationPrompt(o.task, 'report')).toContain('A handed-on part\'s last result is the deliverable')
@@ -550,7 +550,7 @@ test('a hand-over to someone still working holds its place in that job when assi
   const id = chainPart(o.away, { ...kim, then: kim.then! }, '2026-11-16T02:00:01.000Z')
   expect(o.away.team!.hires).toBe(TEAM_MAX_HIRES)
   const next = o.away.team!.members.find(m => m.id === id)!
-  expect(next).toMatchObject({ role: '하린', background: true })
+  expect(next).toMatchObject({ role: '하린', background: true, givenBy: { task: o.away.id, part: kim.id } })
   expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: '야시장 세 곳 https://night.example/markets' })
   settleMember(next, { answer: '1. 남문 야시장 2. 중앙 야시장 3. 강변 야시장' }, '2026-11-16T02:01:00.000Z')
   expect(card(o.away).backs.map(r => [r.who, r.state])).toContainEqual(['하린', 'done'])
@@ -568,6 +568,7 @@ test('a source that finishes while assign brings someone back hands over that fi
   expect(await o.named('서연')).toBeDefined()
   const next = o.away.team!.members.find(m => m.role === '서연')!
   expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: '수목원 두 곳 https://arboretum.example/list' })
+  expect(next.givenBy).toEqual({ task: o.away.id, part: kim.id })
   expect(o.later.at(-1)).toEqual([next.id])
   expect(o.away.team!.hires).toBe(2)
 
@@ -713,7 +714,7 @@ test('no writer pass follows the lead: its merged draft, table and link included
 
 test('a hand-off in the background: while the receiver works only the giver is handed back, then both, and a part that asks the person is left to the lead', () => {
   const giver = part('m1', '하늘', '도서관 개관 시간 알아봐', { background: true, result: `새 도서관은 평일 9시에 열어요. ${LIBRARY}`, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 두 줄 써' } })
-  const receiver = part('m2', '보람', handoffBrief('안내 문구 두 줄 써', '하늘', giver.result!, giver.brief), { background: true, lookup: undefined, writer: true, state: 'working' })
+  const receiver = part('m2', '보람', handoffBrief('안내 문구 두 줄 써', '하늘', giver.result!, giver.brief), { background: true, lookup: undefined, writer: true, state: 'working', givenBy: { task: 'job', part: 'm1' } })
   const first = JSON.parse(employeesAnswer(teamTask([giver, receiver]))!) as Handed
   expect(first.reports.map(r => [r.who, r.state])).toEqual([['하늘', 'done']])
   const lines = '평일 아침 9시, 새 도서관이 문을 열어요\n퇴근길에도 들르세요'
@@ -1125,7 +1126,7 @@ test('a part still at work when the others are handed back is in the hand-back a
   expect(lateParts(t)).toEqual(['m2'])
   expect(markLate(t)).toEqual(['m2'])
   expect(lateParts(t)).toEqual([])
-  expect(lateParts(teamTask([{ ...done, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 써' } }, part('m2', '보람', handoffBrief('안내 문구 써', '하늘', done.result!), { background: true, state: 'working' })]))).toEqual([])
+  expect(lateParts(teamTask([{ ...done, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 써' } }, part('m2', '보람', handoffBrief('안내 문구 써', '하늘', done.result!), { background: true, state: 'working', givenBy: { task: 'job', part: 'm1' } })]))).toEqual([])
   expect((JSON.parse(employeesAnswer(t)!) as Handed).reports.map(r => [r.who, r.state, r.result])).toEqual([['하늘', 'done', done.result], ['보람', 'working', '']])
   lateShown(t)
   Object.assign(slow, { state: 'done', result: `2구간이 막혔어요. ${TRAIL}` })

@@ -19,7 +19,7 @@ const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botI
 const PAGE = 'https://harbor.example/ferry'
 const FACT = '섬으로 가는 첫 배는 아침 6시 40분에 떠나요.'
 const giver = part('m1', '솔', '섬 가는 첫 배 시간 알아봐', { background: true, result: `${FACT} ${PAGE}`, then: { botId: 'bot-m2', who: '별', brief: '그걸로 안내판 글귀 하나 지어' } })
-const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { lookup: undefined, writer: true, background: true, ...rest })
+const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { lookup: undefined, writer: true, background: true, givenBy: { task: 't', part: 'm1' }, ...rest })
 
 test('H5 cause: while the receiver still writes, only the giver\'s find is handed back, and the receiver\'s part comes back as its own once the giver was shown', () => {
   const task = job([giver, receiver({ state: 'working' })])

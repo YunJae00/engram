@@ -441,7 +441,7 @@ export const handoffBrief = (brief: string, from: string, result: string, job = 
   return `${brief}\n\nHanded over by ${from}${what ? ` (their job: ${what})` : ''}. Work from this result, and keep the facts you use from it as they are:\n${result.replace(CUT_SHORT, '')}`
 }
 export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullable<TeamMember['then']> }, at: string): string {
-  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.result ?? '', m.brief), botId: m.then.botId, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), ...(writesFromHandover(m.then.brief) ? { writer: true as const } : { lookup: true }), ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
+  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.result ?? '', m.brief), botId: m.then.botId, givenBy: { task: task.id, part: m.id }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), ...(writesFromHandover(m.then.brief) ? { writer: true as const } : { lookup: true }), ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
   logTask(task, `${m.role} handed over to ${m.then.who}`)
   return to
 }
@@ -497,14 +497,14 @@ export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working'
 function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMember[] {
   const posted = task?.team?.posted ?? []
   const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result) && !posted.includes(m.id))
-  const givers = background ? handingOn(all) : []
+  const givers = background ? handingOn(task!, all) : []
   if (givers.length) return givers
   if (!all.some(m => m.late)) return all
   if (task!.team!.lateTold) return all.filter(m => m.late)
   return all.map(m => { if (!m.late) return m; const still: TeamMember = { ...m, state: 'working' }; delete still.result; return still })
 }
 export function handoffShown(task: DelegatedTask): void {
-  const team = task.team, givers = handingOn((team?.members ?? []).filter(m => m.background && !team?.posted?.includes(m.id)))
+  const team = task.team, givers = handingOn(task, (team?.members ?? []).filter(m => m.background && !team?.posted?.includes(m.id)))
   if (team && givers.length) team.posted = [...(team.posted ?? []), ...givers.map(m => m.id)]
 }
 const handsIn = (members: readonly TeamMember[]): boolean => members.some(m => m.state === 'waiting' || !!m.files?.length || /\]\(engram-artifact:/.test(m.result ?? ''))
@@ -512,7 +512,7 @@ const reportable = (task: DelegatedTask | undefined): TeamMember[] | undefined =
   const members = partsOf(task, true)
   return !members.length || handsIn(members) ? undefined : members
 }
-export const followsLate = (m: TeamMember): boolean => !m.then && !handedFrom(m.brief)
+export const followsLate = (m: TeamMember): boolean => !m.then && !m.givenBy
 export function lateParts(task: DelegatedTask): string[] {
   const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && m.parentId === null)
   const open = parts.filter(atWork)
@@ -577,16 +577,16 @@ interface AssignPart { who: string; brief: string; make: boolean; want?: number;
 interface AssignPlan {
   steer: string; stop: string[]; on: Pick<AssignHost, 'change' | 'later' | 'release'>; card: string
   parts: AssignPart[]; then: { who: string; brief: string; after: string } | undefined
-  from: Bot | undefined; held: { taskId: string; id: string } | undefined; last: TeamMember | undefined
+  from: Bot | undefined; held: { taskId: string; id: string } | undefined; last: { task: string; m: TeamMember } | undefined
   staff: Map<string, Bot>; active: Bot[]; gone: Bot[]; hiring: Map<string, string>; count: number
 }
 const refusedAs = (who: string, reason: string): string => JSON.stringify({ started: [], refused: [{ who, reason }] })
 const NOTHING_TO_HAND = 'Has no finished work yet, so there is nothing to hand over.'
 const ENDED = ['done', 'failed', 'stopped']
-const lastWork = (tasks: readonly DelegatedTask[], thread: string, botId: string): TeamMember | undefined =>
-  tasks.filter(task => task.botId === thread).flatMap(task => task.team?.members ?? [])
-    .filter(m => m.botId === botId && (m.state === 'done' || m.state === 'released') && m.review?.ok !== false && !!m.result && !m.result.startsWith('Failed: '))
-    .sort((x, y) => (y.finishedAt ?? '').localeCompare(x.finishedAt ?? ''))[0]
+const lastWork = (tasks: readonly DelegatedTask[], thread: string, botId: string): { task: string; m: TeamMember } | undefined =>
+  tasks.filter(task => task.botId === thread).flatMap(task => (task.team?.members ?? []).map(m => ({ task: task.id, m })))
+    .filter(({ m }) => m.botId === botId && (m.state === 'done' || m.state === 'released') && m.review?.ok !== false && !!m.result && !m.result.startsWith('Failed: '))
+    .sort((x, y) => (y.m.finishedAt ?? '').localeCompare(x.m.finishedAt ?? ''))[0]
 const jobRefusal = (steer: string, count: number, task: DelegatedTask, tasks: readonly DelegatedTask[]): string => task.state !== 'running' && !steer ? NO_JOB : hireRefusal({ ...task, team: task.team ?? newTeam() }, null, count, 0, tasks) ?? ''
 function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember['then']>, at: string): string | boolean {
   const m = task.team?.members.find(one => one.id === id)
@@ -657,12 +657,12 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
 
   const next = (name: string, brief: string): NonNullable<TeamMember['then']> => { const bot = staff.get(name)!, voice = voiceOf(bot); return { botId: bot.id, who: name, brief, ...(voice ? { voice } : {}) } }
   const handed: string[] = [], missed: { from: string; to: string }[] = []
-  const wanted: { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; writer?: true; then?: NonNullable<TeamMember['then']> }[] = []
+  const wanted: { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; writer?: true; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }[] = []
   const first = then && !from ? parts.findIndex(part => part.who === then.after) : -1
   parts.forEach((part, i) => wanted.push({ ...part, ...(part.who ? { bot: staff.get(part.who)! } : {}), ...(i === first ? { then: next(then!.who, then!.brief) } : {}) }))
   if (then && from) {
     const name = from.name.trim()
-    if (last) wanted.push({ bot: staff.get(then.who)!, brief: handoffBrief(then.brief, name, last.result!, last.brief), make: false, ...(writesFromHandover(then.brief) ? { writer: true as const } : {}) })
+    if (last) wanted.push({ bot: staff.get(then.who)!, brief: handoffBrief(then.brief, name, last.m.result!, last.m.brief), givenBy: { task: last.task, part: last.m.id }, make: false, ...(writesFromHandover(then.brief) ? { writer: true as const } : {}) })
     else {
       const job = host.job(held!.taskId), at = await job.change(task => attachTo(task, held!.id, next(then.who, then.brief), new Date().toISOString()))
       if (typeof at === 'string') await job.later([at])
@@ -685,7 +685,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
         role: one.bot?.name ?? HELPER, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
         ...(one.writer ? { writer: true as const } : one.make ? {} : { lookup: true as const, ...(query ? { query } : {}) }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
-        background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}),
+        background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
     })
     logTask(task, steer ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? HELPER).join(', ') || 'nobody'}, took off ${off.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? HELPER).join(', ')}`)
