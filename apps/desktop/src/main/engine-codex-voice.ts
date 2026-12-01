@@ -7,7 +7,7 @@ const object = (value: unknown): Data => value && typeof value === 'object' && !
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const IDLE_MS = 60 * 60_000
 export const VOICE_RULES = 'Answer from the words you are given.'
-const decisionSchema = () => ({ type: 'object', properties: { text: { type: 'string' }, [HAND_OFF_TOOL.name]: { type: 'boolean' } }, required: ['text', HAND_OFF_TOOL.name], additionalProperties: false })
+const decisionSchema = () => ({ type: 'object', properties: { [HAND_OFF_TOOL.name]: { type: 'boolean' }, text: { type: 'string' } }, required: [HAND_OFF_TOOL.name, 'text'], additionalProperties: false })
 
 interface CodexVoiceSpec { rpc: CodexRpcFactory; env: NodeJS.ProcessEnv; config: string[]; cwd: string; handsOff?: boolean }
 export interface VoiceAsk {
