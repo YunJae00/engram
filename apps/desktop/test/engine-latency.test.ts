@@ -85,15 +85,19 @@ describe('the first words come before the answer ends, and a second turn starts 
     expect(runtime.processes()).toBe(1)
   })
 
-  it('ChatGPT simple chat on the quick voice', async () => {
+  it('ChatGPT simple chat: the quick voice streams its line, then the lead writes the final on its kept runtime', async () => {
     const runtime = codexRuntime()
     const voice = new CodexVoice({ rpc: runtime.rpc, env: {}, config: [], cwd: '/harbor' })
+    const spec = { rpc: runtime.rpc, env: {}, config: [], instructions: 'harbor rules' }
     try {
-      const one = await timed(mark => voice.ask('Last ferry?', { onText: mark }))
-      expect(one.result).toEqual({ text: 'The last ferry leaves at nine.' })
-      expect(one.first).toBeLessThan(FINAL_MS)
-      await timed(mark => voice.ask('Thanks!', { onText: mark }))
-      expect(runtime.processes()).toBe(1)
+      for (const words of ['Good morning', 'Thanks!']) {
+        const quick = await timed(mark => voice.ask(words, { onText: mark }))
+        expect(quick.first).toBeLessThan(FINAL_MS)
+        const lead = await timed(mark => runCodexNative(turn(words, mark), spec))
+        expect(lead.first).toBeLessThan(lead.final)
+        expect(lead.result).toEqual({ answer: 'The last ferry leaves at nine.' })
+      }
+      expect(runtime.processes()).toBe(2)
     } finally { voice.close() }
   })
 
@@ -111,14 +115,19 @@ describe('the first words come before the answer ends, and a second turn starts 
     } finally { pool.closeAll() }
   })
 
-  it('Claude simple chat on the quick voice answers whole without a lead session', async () => {
+  it('Claude simple chat: the quick voice ends within its budget, then the lead writes the final on its kept session', async () => {
     const runtime = claudeRuntime()
     const voice = new VoiceSession({ sdk: runtime.sdk, binary: 'claude', workdir: '/harbor', model: 'fixture' })
+    const pool = new SessionPool(), spec = { sdk: runtime.sdk, binary: 'claude', workdir: '/harbor', model: 'fixture' }
     try {
-      const one = await timed(() => voice.ask('Good morning', 5_000))
-      expect(one.result.text).toContain('drawer two')
-      expect(one.final).toBeLessThanOrEqual(FINAL_MS + 100)
-      expect(runtime.processes()).toBe(1)
-    } finally { voice.close() }
+      const quick = await timed(() => voice.ask('Good morning', 5_000))
+      expect(quick.final).toBeLessThanOrEqual(FINAL_MS + 100)
+      const lead = await timed(mark => pool.run(turn('Good morning', mark), spec))
+      expect(lead.first).toBeLessThan(lead.final)
+      expect(lead.result.answer).toContain('drawer two')
+      const again = await timed(mark => pool.run(turn('Thanks!', mark), spec))
+      expect(again.first).toBeLessThan(again.final)
+      expect(runtime.processes()).toBe(2)
+    } finally { voice.close(); pool.closeAll() }
   })
 })

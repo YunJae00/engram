@@ -277,7 +277,7 @@ describe('instant first line', () => {
     expect(ipc).toContain('tapBroadcast(firstLineSaw)')
   })
 
-  it('puts the one safety line up at 1.5 s only when the voice has not spoken by then, and never over a line or a whole answer that came first', async () => {
+  it('puts the one safety line up at 1.5 s only when the voice has not spoken by then, and never over a line that came first, and it stands when a whole answer is withheld', async () => {
     const start = (engine: unknown, patch: Partial<FirstLineAsk> = {}) => {
       endFirstLine('bot-1')
       const show = vi.fn()
@@ -305,10 +305,9 @@ describe('instant first line', () => {
     for (const message of ['거실 조명 색 온도 비교해서 하나 골라줘', '점심 맛있게 드세요', '1미터는 몇 센티야?']) {
       ;({ show, turn } = start(voice(saying('100센티예요.', 600)), { message }))
       await vi.advanceTimersByTimeAsync(600)
-      expect(await turn, message).toEqual({ answer: '100센티예요.' })
-      expect(firstLineNote('bot-1')).toBe('')
+      expect(await turn, message).toBeUndefined()
       await vi.advanceTimersByTimeAsync(3000)
-      expect(show, message).not.toHaveBeenCalled()
+      expect(show, message).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
       for (const reply of [{ text: '' }, { text: '', handOff: '맡길 일' }]) {
         ;({ show } = start(voice(later(reply, 600)), { message }))
         await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
@@ -404,7 +403,7 @@ describe('instant first line', () => {
     expect(source('first-line.ts')).not.toMatch(/chit-chat|SMALL_TALK|GREETING|SMALL_TAIL/)
   })
 
-  it('a greeting or a thanks the voice answers in full ends there: the voice\'s words are the answer, with no line, no note and no safety line', async () => {
+  it('a greeting or a thanks the voice answers in full is withheld: its words are never shown, the turn goes to the lead and the safety line stands', async () => {
     for (const [message, said] of [['좋은 저녁이에요, 내일도 부탁해요', '좋은 저녁이에요, 내일 봬요.'], ['도와줘서 진짜 고마웠어요', '별말씀을요.'], ['Have a nice weekend!', 'You too, enjoy it!']] as const) {
       endFirstLine('bot-1')
       const live = voice(saying(said, 500))
@@ -412,21 +411,20 @@ describe('instant first line', () => {
       firstLineReady('bot-1')
       await vi.advanceTimersByTimeAsync(500)
       expect(live.quick).toHaveBeenCalledOnce()
-      expect(await turn, message).toEqual({ answer: said })
-      expect(firstLineNote('bot-1')).toBe('')
-      expect(firstLineCarried('bot-1')).toBeUndefined()
+      expect(await turn, message).toBeUndefined()
       await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-      expect(show, message).not.toHaveBeenCalled()
+      expect(show, message).not.toHaveBeenCalledWith(said)
+      expect(firstLineCarried('bot-1')).not.toBe(said)
     }
   })
 
-  it('a short general-knowledge question is the quick voice\'s to answer in full, and a step line it hands off with is only the first line, with the lead told it is up', async () => {
+  it('a short general-knowledge question the quick voice answers in full still goes to the lead, and a step line it hands off with is only the first line, with the lead told it is up', async () => {
     expect(quickPrompt('마라톤 거리는 몇 km야?', true)).toContain('a definition, a calculation, a well-known fact')
     let { show, turn } = begin(voice(saying('42.195km예요.', 200)), { message: '마라톤 거리는 몇 km야?' })
     firstLineReady('bot-1')
     await vi.advanceTimersByTimeAsync(200)
-    expect(await turn).toEqual({ answer: '42.195km예요.' })
-    expect(show).not.toHaveBeenCalled()
+    expect(await turn).toBeUndefined()
+    expect(show).not.toHaveBeenCalledWith('42.195km예요.')
     endFirstLine('bot-1')
     ;({ show, turn } = begin(voice(handing('지금 바로 계산해 볼게요.', 200)), { message: '내 출장비 합계 계산해줘' }))
     firstLineReady('bot-1')
@@ -438,7 +436,7 @@ describe('instant first line', () => {
     expect(firstLineCarried('bot-1')).toBe('지금 바로 계산해 볼게요.')
   })
 
-  it('a hand-off line too long or on several lines is not shown and the safety line stands in at 1.5 s, while a whole answer on several lines is the answer', async () => {
+  it('a hand-off line too long or on several lines is not shown and the safety line stands in at 1.5 s, while a whole answer on several lines is withheld for the lead', async () => {
     for (const reply of ['약 42.195km예요.\n올림픽 마라톤도 같은 거리예요.', '회의록을 먼저 꼼꼼하게 읽고 결정된 일과 각자 맡은 일, 그리고 기한을 하나씩 확인해서 짧고 보기 좋게 정리해 드릴게요.']) {
       endFirstLine('bot-1')
       const { show, turn } = begin(voice(handing(reply, 300)))
@@ -452,19 +450,18 @@ describe('instant first line', () => {
     endFirstLine('bot-1')
     const { turn } = begin(voice(saying('약 42.195km예요.\n올림픽 마라톤도 같은 거리예요.', 300)))
     await vi.advanceTimersByTimeAsync(300)
-    expect(await turn).toEqual({ answer: '약 42.195km예요.\n올림픽 마라톤도 같은 거리예요.' })
+    expect(await turn).toBeUndefined()
   })
 
-  it('a message that only tells is answered by the one quick call in full, and no second call is made', async () => {
+  it('a message that only tells makes one quick call, whose whole reply is withheld so the lead answers', async () => {
     const live = voice(saying('알겠어요, 이번 달부터 재택이시군요.', 250))
     const { show, turn } = begin(live, { message: '나 이번 달부터 재택근무해' })
     firstLineReady('bot-1')
     await vi.advanceTimersByTimeAsync(250)
     expect(live.quick).toHaveBeenCalledExactlyOnceWith(quickPrompt('나 이번 달부터 재택근무해', true), expect.anything())
-    expect(await turn).toEqual({ answer: '알겠어요, 이번 달부터 재택이시군요.' })
-    expect(firstLineNote('bot-1')).toBe('')
+    expect(await turn).toBeUndefined()
     await vi.advanceTimersByTimeAsync(3000)
-    expect(show).not.toHaveBeenCalled()
+    expect(show).not.toHaveBeenCalledWith('알겠어요, 이번 달부터 재택이시군요.')
     expect(live.quick).toHaveBeenCalledOnce()
   })
 
@@ -509,7 +506,7 @@ describe('instant first line', () => {
   it('picks the tier from the voice\'s own hand-off call, never from the wording: the same words go either way and unlike words go the same way', async () => {
     const asks = ['우리 동아리 회비 이번 달 얼마 걷혔는지 봐줘', '목련은 언제 펴?', '아까 그 견적 다시 볼래', '오늘 점심 떡볶이 먹었어요']
     for (const message of asks) {
-      for (const [reply, expected] of [[{ text: '장부부터 볼게요.', handOff: '장부 확인' }, { brief: '장부 확인' }], [{ text: '그렇군요.' }, { answer: '그렇군요.' }]] as const) {
+      for (const [reply, expected] of [[{ text: '장부부터 볼게요.', handOff: '장부 확인' }, { brief: '장부 확인' }], [{ text: '그렇군요.' }, undefined]] as const) {
         endFirstLine('bot-1')
         const { turn } = begin(voice(later(reply, 50)), { message })
         firstLineReady('bot-1')

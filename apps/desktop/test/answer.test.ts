@@ -95,18 +95,17 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(trace.first!.ms).toBeLessThan(trace.final.ms)
   })
 
-  it('a quick reply with no hand-off is the whole answer: one quick call, no lead step, no line shown', async () => {
+  it('a quick reply with no hand-off is withheld: one quick call, one lead step, and the lead\'s words are the answer', async () => {
     const quick = vi.fn(async () => ({ text: '한 시간은 3,600초예요.' }))
-    const lead = vi.fn(async () => '쓰이면 안 돼요.')
+    const lead = vi.fn(async () => '한 시간은 3,600초예요. 하루면 86,400초고요.')
     const engine = fake(lead, quick)
     const shown: string[] = []
     const { result, trace } = await answer(await openWorld(await temp(), engine), '한 시간은 몇 초야?', { ack: { show: line => { shown.push(line) } } })
     expect(quick).toHaveBeenCalledOnce()
-    expect(lead).not.toHaveBeenCalled()
-    expect(shown).toEqual([])
-    expect(result?.answer).toBe('한 시간은 3,600초예요.')
-    expect(trace.first?.text).toBe('한 시간은 3,600초예요.')
-    expect(trace.steps).toEqual([])
+    expect(lead).toHaveBeenCalledOnce()
+    expect(shown).not.toContain('한 시간은 3,600초예요.')
+    expect(result?.answer).toBe('한 시간은 3,600초예요. 하루면 86,400초고요.')
+    expect(trace.final.text).toBe('한 시간은 3,600초예요. 하루면 86,400초고요.')
   })
 
   it('a long earlier conversation never reaches the quick tier: its prompt is the same as with none, so a recall of it is handed to the work lead, which reads it', async () => {

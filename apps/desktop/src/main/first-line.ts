@@ -1,4 +1,4 @@
-import { promptFor, type Engine, type EngineCwd, type FirstLine, type QuickReply } from 'core'
+import { promptFor, type Engine, type EngineCwd, type FirstLine } from 'core'
 import { flog } from './flog.js'
 
 export const FIRST_LINE_BUDGET_MS = 3000
@@ -16,7 +16,7 @@ export interface FirstLineAsk {
   limited: boolean
   secret: boolean
 }
-export type QuickTurn = { answer: string } | { brief: string } | undefined
+export type QuickTurn = { brief: string } | undefined
 type Voice = Pick<Engine, 'id' | 'quick'>
 interface Pending { open: boolean; ready: boolean; line?: string; shown?: boolean; carried?: boolean; show?: (line: string) => void; hide?: () => void }
 const turns = new Map<string, Pending>()
@@ -30,12 +30,6 @@ export function wantsFirstLine(ask: FirstLineAsk): string | null {
   if (ask.secret) return 'secret'
   if (ask.message.trim().startsWith('/')) return 'command'
   return null
-}
-
-function quickRoute(engine: Voice['id'], reply: QuickReply): QuickTurn {
-  if (reply.handOff !== undefined) return { brief: reply.handOff }
-  const answer = reply.text.trim()
-  return answer && engine !== 'codex' ? { answer } : undefined
 }
 
 export function cleanLine(raw: string, max = LINE_MAX): string | undefined {
@@ -75,17 +69,10 @@ export async function beginFirstLine(ask: FirstLineAsk & { engine(): Promise<Voi
     const voiced = (text: string): void => { const line = cleanLine(text, ACK_MAX); if (line && !turn.line) { clearTimeout(timer); say(line, 'voiced') } }
     const reply = await engine.quick(promptFor('quick', { message: ask.message, korean: ask.korean, said }), { workdir: ask.workdir, timeoutMs: FIRST_LINE_BUDGET_MS, onHandOff: voiced })
     if (ask.signal.aborted) return undefined
-    const route = quickRoute(engine.id, reply)
-    if (!route) { log({ channel: ask.channel, outcome: reply.text.trim() ? 'withheld' : 'silent', ms: Date.now() - started }); return undefined }
-    if ('answer' in route) {
-      clearTimeout(timer)
-      turn.open = false
-      log({ channel: ask.channel, outcome: 'answered', ms: Date.now() - started })
-      return route
-    }
-    log({ channel: ask.channel, outcome: 'handed', brief: route.brief, ms: Date.now() - started })
+    if (reply.handOff === undefined) { log({ channel: ask.channel, outcome: reply.text.trim() ? 'withheld' : 'silent', ms: Date.now() - started }); return undefined }
+    log({ channel: ask.channel, outcome: 'handed', brief: reply.handOff, ms: Date.now() - started })
     voiced(reply.text)
-    return route
+    return { brief: reply.handOff }
   } catch (error) {
     log({ channel: ask.channel, outcome: 'failed', reason: error instanceof Error ? error.message : String(error), ms: Date.now() - started })
     return undefined

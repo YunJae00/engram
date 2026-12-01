@@ -161,23 +161,20 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     }
     try {
       const decided = await quick
-      if (decided && 'answer' in decided) result = { answer: decided.answer, steps: [], fellBack: false }
-      else {
-        if (decided) trace.brief = decided.brief
-        shortlist = skills ? await skills() : undefined
-        const up = firstLineState(channel)
-        const notes: PromptContext = { ...context?.(), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
-        const handed = new AbortController()
-        const escalate: AgentTool = { ...ESCALATE_TOOL, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
-        try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }
-        catch (cause) {
-          const passed = trace.escalated
-          if (!passed || signal?.aborted) throw cause
-          streamed = ''
-          result = await lead('deep', { ...notes, ...(passed.said ? { firstLine: { shown: passed.said } } : {}), escalated: { why: passed.why, heard } }, everyTool)
-        }
-        result = result.answer.trim() ? result : { ...result, answer: streamed.trim() }
+      if (decided) trace.brief = decided.brief
+      shortlist = skills ? await skills() : undefined
+      const up = firstLineState(channel)
+      const notes: PromptContext = { ...context?.(), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
+      const handed = new AbortController()
+      const escalate: AgentTool = { ...ESCALATE_TOOL, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
+      try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }
+      catch (cause) {
+        const passed = trace.escalated
+        if (!passed || signal?.aborted) throw cause
+        streamed = ''
+        result = await lead('deep', { ...notes, ...(passed.said ? { firstLine: { shown: passed.said } } : {}), escalated: { why: passed.why, heard } }, everyTool)
       }
+      result = result.answer.trim() ? result : { ...result, answer: streamed.trim() }
       trace.final = { text: result.answer, ms: ms() }
     } catch (cause) {
       failure = cause

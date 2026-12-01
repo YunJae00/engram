@@ -188,34 +188,33 @@ describe('the first line is a waiting line, not part of the answer', () => {
     }
   })
 
-  it('takes thanks, praise and goodbyes to the one quick call like any message, and the whole reply it writes is the answer: no line, no note and no safety line', async () => {
+  it('takes thanks, praise and goodbyes to the one quick call like any message, and the whole reply it writes is withheld for the lead and never shown', async () => {
     for (const message of ['오늘 정말 애쓰셨어요', '덕분에 발표 잘 끝났어요', '내일 봬요!', '역시 믿고 맡길 만하네요']) {
       expect(wantsFirstLine({ channel: 'bot-1', message, korean: true, interactive: true, studying: false, limited: false, secret: false }), message).toBeNull()
       endFirstLine('bot-1')
       const { show, quick, decided } = start('별말씀을요.', { message }, 500, true)
       await vi.advanceTimersByTimeAsync(500)
       expect(quick, message).toHaveBeenCalledOnce()
-      expect(await decided, message).toEqual({ answer: '별말씀을요.' })
-      expect(firstLineNote('bot-1')).toBe('')
+      expect(await decided, message).toBeUndefined()
       await vi.advanceTimersByTimeAsync(3000)
-      expect(show, message).not.toHaveBeenCalled()
+      expect(show, message).not.toHaveBeenCalledWith('별말씀을요.')
     }
   })
 
-  it('takes something the person only told to the quick tier, which reads that one message and nothing said before it, and posts its whole reply as written with no lead step', async () => {
+  it('takes something the person only told to the quick tier, which reads that one message and nothing said before it, and the lead, which sees the thread, writes the answer', async () => {
     vi.useRealTimers()
     const said = '이번 토요일에 동생 결혼식이라 아침 일찍 대전 내려가'
     const asked: string[] = []
     const { calls, posted } = await lead(said, [{ role: 'user', text: '주말에 뭐 할지 아직 몰라' }, { role: 'assistant', text: '천천히 정하셔도 돼요.' }], async prompt => { asked.push(prompt); return { text: '축하드려요, 조심히 다녀오세요.' } })
-    expect(calls).toBe(0)
-    expect(posted).toBe('축하드려요, 조심히 다녀오세요.')
+    expect(calls).toBe(1)
+    expect(posted).toBe('네, 그렇게 할게요.')
     expect(asked).toHaveLength(1)
     expect(asked[0]).not.toContain('주말에 뭐 할지 아직 몰라')
     expect(asked[0]).toContain(said)
     expect(source('answer.ts')).not.toMatch(/told:|onlyTells|TOLD_NOTE/)
     expect(source('ipc.ts')).not.toMatch(/reply: !\(turn\?\.context/)
     expect(source('answer.ts')).not.toMatch(/talked|smallTalkAnswer/)
-    expect(source('answer.ts')).toContain("if (decided && 'answer' in decided) result = { answer: decided.answer, steps: [], fellBack: false }")
+    expect(source('answer.ts')).not.toContain("'answer' in decided")
   })
 })
 
