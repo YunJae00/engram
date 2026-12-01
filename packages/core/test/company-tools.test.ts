@@ -253,11 +253,11 @@ test('what the team did comes from the one team record, with the records kept pe
   expect(await companyNote(paths, { bots, message: '지민 뭐해?', chief: true })).not.toContain('The team\'s record')
 })
 
-import { assignTool, employeeNote, employeeWriteBack, handedFrom, handoffBrief, isHireAsk, COMPANY_LANE_TOOLS, type AssignHost } from '../src/company-tools.js'
+import { assignTool, employeeNote, employeeWriteBack, handedFrom, chainPart, handoffBrief, isHireAsk, COMPANY_LANE_TOOLS, type AssignHost } from '../src/company-tools.js'
 import { keptItems, periodsIn, settleMember, sourceName } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
 import { CUT_SHORT, handBacks, lateOwed, partOutcome, WRITER_RULE } from '../src/company-tools.js'
-import { continuationPrompt, SOURCE_TITLES_RULE } from '../src/delegated-tasks.js'
+import { continuationPrompt, listTasks, SOURCE_TITLES_RULE, TEAM_MAX_HIRES } from '../src/delegated-tasks.js'
 import { runToolSession } from '../src/agent-session.js'
 import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -279,21 +279,22 @@ async function office(work: (member: TeamMember) => { answer: string; asked?: bo
   const c = await company()
   await c.run({ add: [{ name: '지민', role: '리서치 담당', how: '자료를 찾아 출처와 함께 정리한다' }, { name: '서연', role: '카피 담당' }] })
   const task = { id: 't1', goal: '경쟁사 조사', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
-  const later: string[][] = [], attached: unknown[] = []
-  let attach = false, steerable = false, holding = false, whileAttaching = (): unknown => undefined
+  const later: string[][] = []
+  const away = { id: 't0', goal: '앞선 일', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '앞선 조사', botId: (await c.named('지민'))!.id, background: true, state: 'working', sessionKey: 's0', hiredAt: '2026-11-16T00:00:00.000Z' }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
+  let steerable = false, holding = false, whileAttaching = (): unknown => undefined
   const finish = (ids: string[]) => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, work(m), '2026-11-16T01:00:00.000Z') }
   const host: AssignHost = {
-    self: null, load: async () => task, change: async change => change(task),
+    self: null, load: async () => task, change: async change => change(task, [...await listTasks(c.paths), task, away]),
     run: async ids => finish(ids),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
     live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
     later: async ids => { later.push(ids) },
     running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
-    holds: async () => attach || holding,
-    attach: async (botId, then) => { await whileAttaching(); if (!attach) return undefined; const one = { botId, then }; attached.push(one); return async () => { attached.splice(attached.indexOf(one), 1) } },
+    held: botId => { const m = away.team!.members[0]!; return holding && m.botId === botId && !m.then && (m.state === 'hired' || m.state === 'working') ? { task: away, member: m } : undefined },
+    job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
   }
   const tool = assignTool(c.paths, host, c.changed)
-  return { ...c, task, later, attached, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), attachable: (on: boolean) => { attach = on }, finishesFirst: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
+  return { ...c, task, away, later, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
 }
 interface Started { started: { who: string; part: string; thenTo?: string; from?: string }[]; addedToTeam?: string[]; handsOverWhenDone?: { from: string; to: string }[]; takenOff?: string[]; refused?: { who: string; reason: string }[]; runs?: string }
 const facts = (reply: string): Started => {
@@ -419,11 +420,11 @@ test('a handoff with no new brief joins the job the agent is on, or takes their 
   const hand = { ask: '지민이 한 걸로 홍보 문구 3개', then: { who: '서연', brief: '홍보 문구 3개', after: '지민' } }
   expect(facts(await o.assign(hand))).toEqual({ started: [], refused: [{ who: '지민', reason: expect.stringMatching(/no finished work/) as string }] })
   expect(o.task.team).toBeUndefined()
-  o.attachable(true)
+  o.holding(true)
   expect(facts(await o.assign(hand))).toEqual({ started: [], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
-  expect(o.attached).toHaveLength(1)
+  expect(o.away.team!.members[0]!.then).toMatchObject({ who: '서연', botId: (await o.named('서연'))!.id })
   expect(o.task.team).toBeUndefined()
-  o.attachable(false)
+  o.holding(false)
   const { createTask, updateTask } = await import('../src/delegated-tasks.js')
   const earlier = await createTask(o.paths, '행사 조사', o.chief.id)
   const kim = (await o.named('지민'))!
@@ -507,6 +508,8 @@ test('every refusal assign can give leaves the team, the removed teammates and t
     { why: 'missing brief', args: { ask: '전시', parts: [{ who: '서연', brief: '' }] }, throws: true },
     { why: 'then without who', args: { ask: '전시', parts: [{ who: '서연', brief: '미술관 전시 일정' }], then: { who: '', brief: '소개 한 줄' } }, throws: true },
     { why: 'then without after', args: { ask: '전시', parts: [{ brief: '미술관 전시 일정' }], then: { who: '서연', brief: '소개 한 줄' } }, throws: true },
+    { why: 'hand-over to a removed teammate when the source job is full', setup: o => { o.holding(true); o.away.team!.hires = TEAM_MAX_HIRES }, args: { ask: '지민이 하던 꽃시장 조사로 지도 설명', then: { who: '서연', brief: '꽃시장 지도 설명 두 줄', after: '지민' } } },
+    { why: 'hand-over to a new teammate when the source job is full', setup: o => { o.holding(true); o.away.team!.hires = TEAM_MAX_HIRES }, args: { ask: '지민이 하던 꽃시장 조사로 지도 설명', then: { who: '하린', brief: '꽃시장 지도 설명 두 줄', after: '지민' } } },
     { why: 'steer with nothing running', args: { ask: '전시', steer: '전시 일정', parts: [{ who: '서연', brief: '박물관 전시 일정' }] }, throws: true },
   ]
   for (const one of cases) {
@@ -514,7 +517,7 @@ test('every refusal assign can give leaves the team, the removed teammates and t
     await o.run({ remove: ['서연'] })
     one.setup?.(o)
     const { listTasks } = await import('../src/delegated-tasks.js')
-    const state = async () => JSON.stringify([(await loadBots(o.paths)).map(bot => [bot.id, bot.name, bot.label]), (await loadArchivedBots(o.paths)).map(bot => bot.id), (await listTasks(o.paths)).map(t => [t.id, t.state, t.team]), o.task.team ?? null, o.later, o.attached])
+    const state = async () => JSON.stringify([(await loadBots(o.paths)).map(bot => [bot.id, bot.name, bot.label]), (await loadArchivedBots(o.paths)).map(bot => bot.id), (await listTasks(o.paths)).map(t => [t.id, t.state, t.team]), o.task.team ?? null, o.later, o.away])
     const before = await state(), calls = o.changed.mock.calls.length
     if (one.throws) await expect(o.assign(one.args), one.why).rejects.toThrow()
     else expect(facts(await o.assign(one.args)), one.why).toMatchObject({ started: [], refused: [expect.anything()] })
@@ -526,51 +529,97 @@ test('every refusal assign can give leaves the team, the removed teammates and t
 test('a hand-over to someone taken off earlier brings them back and says so, even when nothing new starts now', async () => {
   const o = await office()
   await o.run({ remove: ['서연'] })
-  o.attachable(true)
+  o.holding(true)
   const out = facts(await o.assign({ ask: '지민이 모은 캠핑장 목록으로 준비물 체크리스트', then: { who: '서연', brief: '준비물 체크리스트 만들기', after: '지민' } }))
   expect(out).toEqual({ started: [], addedToTeam: ['서연'], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
   expect((await o.named('서연'))).toBeDefined()
-  expect(o.attached).toEqual([{ botId: (await o.named('지민'))!.id, then: expect.objectContaining({ who: '서연' }) as unknown }])
+  expect(o.away.team!.members[0]!.then).toMatchObject({ who: '서연', botId: (await o.named('서연'))!.id })
   expect(o.changed).toHaveBeenCalled()
 })
 
-test('a teammate who finishes while assign is bringing someone back hands over what they just finished; finishing with nothing usable leaves everything as it was', async () => {
-  const { createTask, updateTask, listTasks } = await import('../src/delegated-tasks.js')
-  const finished = (o: Awaited<ReturnType<typeof office>>, result: string) => async () => {
-    const kim = (await o.named('지민'))!, earlier = await createTask(o.paths, '캠핑장 조사', o.chief.id)
-    await updateTask(o.paths, earlier.id, t => { t.state = 'done'; t.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '캠핑장 조사', botId: kim.id, state: 'done', result, sessionKey: 's', hiredAt: '2026-11-20T00:00:00.000Z', finishedAt: '2026-11-20T00:05:00.000Z' }], hires: 1, maxHires: 8, maxDepth: 3, big: false } })
-  }
-  const hand = { ask: '지민이 찾은 캠핑장으로 짐 목록', then: { who: '서연', brief: '짐 목록 다섯 줄', after: '지민' } }
+test('a hand-over to someone still working holds its place in that job when assign answers, so it always starts when they finish', async () => {
+  const o = await office()
+  o.holding(true)
+  o.away.team!.hires = TEAM_MAX_HIRES - 1
+  const out = facts(await o.assign({ ask: '지민이 보고 있는 야시장 정보로 방문 순서 짜기', then: { who: '하린', brief: '야시장 방문 순서 세 줄', after: '지민' } }))
+  expect(out).toEqual({ started: [], addedToTeam: ['하린'], handsOverWhenDone: [{ from: '지민', to: '하린' }] })
+  expect(o.away.team!.hires).toBe(TEAM_MAX_HIRES)
+  const kim = o.away.team!.members[0]!
+  expect(kim.then).toMatchObject({ who: '하린', botId: (await o.named('하린'))!.id })
+  settleMember(kim, { answer: '야시장 세 곳 https://night.example/markets' }, '2026-11-16T02:00:00.000Z')
+  const id = chainPart(o.away, { ...kim, then: kim.then! }, '2026-11-16T02:00:01.000Z')
+  expect(o.away.team!.hires).toBe(TEAM_MAX_HIRES)
+  const next = o.away.team!.members.find(m => m.id === id)!
+  expect(next).toMatchObject({ role: '하린', background: true })
+  expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: '야시장 세 곳 https://night.example/markets' })
+  settleMember(next, { answer: '1. 남문 야시장 2. 중앙 야시장 3. 강변 야시장' }, '2026-11-16T02:01:00.000Z')
+  expect(card(o.away).backs.map(r => [r.who, r.state])).toContainEqual(['하린', 'done'])
+  expect(continuationPrompt(o.away, 'report')).toContain('강변 야시장')
+})
 
+test('a source that finishes while assign brings someone back hands over that finished work at once, and one that stops with nothing says so; nothing is undone', async () => {
   const o = await office()
   await o.run({ remove: ['서연'] })
-  o.finishesFirst(true)
-  o.duringAttach(finished(o, '가평 숲속 캠핑장 https://camp.example/gapyeong'))
-  const out = facts(await o.assign(hand))
-  expect(out).toEqual({ started: [{ who: '서연', part: expect.any(String) as string, from: '지민' }], addedToTeam: ['서연'], ...RUNS })
-  expect(handedFrom(o.task.team!.members[0]!.brief)).toMatchObject({ from: '지민', result: '가평 숲속 캠핑장 https://camp.example/gapyeong' })
+  o.holding(true)
+  const kim = o.away.team!.members[0]!
+  o.duringAttach(() => { settleMember(kim, { answer: '수목원 두 곳 https://arboretum.example/list' }, '2026-11-16T02:00:00.000Z') })
+  const out = facts(await o.assign({ ask: '지민이 찾던 수목원으로 소풍 안내', then: { who: '서연', brief: '소풍 안내 두 줄', after: '지민' } }))
+  expect(out).toEqual({ started: [], addedToTeam: ['서연'], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
+  expect(await o.named('서연')).toBeDefined()
+  const next = o.away.team!.members.find(m => m.role === '서연')!
+  expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: '수목원 두 곳 https://arboretum.example/list' })
+  expect(o.later.at(-1)).toEqual([next.id])
+  expect(o.away.team!.hires).toBe(2)
 
   const p = await office()
   await p.run({ remove: ['서연'] })
-  p.finishesFirst(true)
-  const state = async () => JSON.stringify([(await loadBots(p.paths)).map(bot => bot.id), (await loadArchivedBots(p.paths)).map(bot => bot.id), (await listTasks(p.paths)).map(t => t.team), p.task.team ?? null, p.attached])
-  const before = await state(), calls = p.changed.mock.calls.length
-  expect(facts(await p.assign(hand))).toMatchObject({ started: [], refused: [{ who: '지민' }] })
-  expect(await state()).toBe(before)
-  expect(p.changed.mock.calls.length).toBe(calls)
+  p.holding(true)
+  p.duringAttach(() => { p.away.team!.members[0]!.state = 'failed' })
+  const lost = facts(await p.assign({ ask: '지민이 찾던 수목원으로 소풍 안내', then: { who: '서연', brief: '소풍 안내 두 줄', after: '지민' } }))
+  expect(lost).toEqual({ started: [], addedToTeam: ['서연'], handOverNotStarted: [{ from: '지민', to: '서연' }] })
+  expect(await p.named('서연')).toBeDefined()
+  expect(p.away.team!.hires).toBe(1)
+  expect(p.away.team!.members[0]!.then).toBeUndefined()
+  expect(p.changed).toHaveBeenCalled()
 })
 
-test('a job that ends while assign is joining a hand-over takes the hand-over back and the teammate it brought back', async () => {
+test('two hand-overs and two new parts asked at the same moment never promise more than the job has room for', async () => {
   const o = await office()
-  await o.run({ remove: ['서연'] })
-  o.attachable(true)
-  o.duringAttach(() => { o.task.state = 'waiting' })
-  const { listTasks } = await import('../src/delegated-tasks.js')
-  const state = async () => JSON.stringify([(await loadBots(o.paths)).map(bot => bot.id), (await loadArchivedBots(o.paths)).map(bot => bot.id), (await listTasks(o.paths)).map(t => t.team), o.task.team ?? null, o.attached, o.later])
-  const before = await state(), calls = o.changed.mock.calls.length
-  expect(facts(await o.assign({ ask: '등산로 통제 구간과 그걸로 안내 한 줄', parts: [{ who: '하린', brief: '북한산 등산로 통제 구간' }], then: { who: '서연', brief: '안내 한 줄', after: '지민' } }))).toMatchObject({ started: [], refused: [expect.anything()] })
-  expect(await state()).toBe(before)
-  expect(o.changed.mock.calls.length).toBe(calls)
+  o.holding(true)
+  const away = o.away.team!
+  away.members.push({ ...away.members[0]!, id: 'm2', role: '서연', botId: (await o.named('서연'))!.id, sessionKey: 's1' })
+  away.hires = TEAM_MAX_HIRES - 1
+  const outs = await Promise.all([
+    o.assign({ ask: '지민 걸로 전단', then: { who: '하린', brief: '전단 문구', after: '지민' } }),
+    o.assign({ ask: '서연 걸로 포스터', then: { who: '도윤', brief: '포스터 문구', after: '서연' } }),
+  ]).then(all => all.map(facts))
+  expect(outs.filter(one => one.handsOverWhenDone).length).toBe(1)
+  expect(outs.filter(one => one.refused).length).toBe(1)
+  expect(away.hires).toBe(TEAM_MAX_HIRES)
+  expect(away.members.filter(m => m.then).length).toBe(1)
+
+  o.task.team = { members: [], hires: TEAM_MAX_HIRES - 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false }
+  const parts = await Promise.all([
+    o.assign({ ask: '동물원 휴무', parts: [{ who: '지민', brief: '어린이대공원 휴무일' }] }),
+    o.assign({ ask: '식물원 휴무', parts: [{ who: '서연', brief: '서울식물원 휴무일' }] }),
+  ]).then(all => all.map(facts))
+  expect(parts.filter(one => one.started.length).length).toBe(1)
+  expect(o.task.team.hires).toBe(TEAM_MAX_HIRES)
+  expect(o.task.team.members).toHaveLength(1)
+})
+
+test('a job that ends before a promised hand-over starts gives that as a fact, to the call and to the result step', async () => {
+  const o = await office()
+  o.holding(true)
+  o.duringAttach(() => { o.away.state = 'done' })
+  expect(facts(await o.assign({ ask: '지민이 보던 공연 일정으로 소개 글', then: { who: '서연', brief: '공연 소개 두 줄', after: '지민' } }))).toEqual({ started: [], handOverNotStarted: [{ from: '지민', to: '서연' }] })
+  expect(o.away.team!.hires).toBe(1)
+
+  const p = await office()
+  p.holding(true)
+  await p.assign({ ask: '지민이 보던 공연 일정으로 소개 글', then: { who: '서연', brief: '공연 소개 두 줄', after: '지민' } })
+  p.away.team!.members[0]!.state = 'failed'
+  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[failed\] → 서연 \[not started\]/)
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {
@@ -731,10 +780,10 @@ test('a hand-off from one teammate to the next, and a part each for two, are the
     expect(takesCompanyLane(ask, who), ask).toBe(false)
   const o = await office()
   const hand = { ask: '지민이 한 걸로 안내 글귀 두 개', then: { who: '서연', brief: '안내 글귀 두 개 쓰기', after: '지민' } }
-  o.attachable(true)
+  o.holding(true)
   expect(facts(await o.assign(hand))).toEqual({ started: [], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
-  expect(o.attached.at(-1)).toMatchObject({ then: { who: '서연', brief: '안내 글귀 두 개 쓰기' } })
-  o.attachable(false)
+  expect(o.away.team!.members[0]!.then).toMatchObject({ who: '서연', brief: '안내 글귀 두 개 쓰기' })
+  o.holding(false)
   const { createTask, updateTask } = await import('../src/delegated-tasks.js')
   const earlier = await createTask(o.paths, '경쟁사 조사', o.chief.id), kim = (await o.named('지민'))!
   await updateTask(o.paths, earlier.id, t => { t.state = 'done'; t.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '노션 신기능 조사', botId: kim.id, state: 'released', result: 'Notion Agent 개선 https://www.notion.com/releases', sessionKey: 's', hiredAt: '2026-11-16T00:00:00.000Z', finishedAt: '2026-11-16T00:01:00.000Z' }], hires: 1, maxHires: 8, maxDepth: 3, big: false } })
@@ -1357,6 +1406,7 @@ test('c9 fix 5: each later hand-off in one thread comes back as its own facts na
   expect(await said(p, { ask: '노션, 슬랙 신기능', parts: [{ who: '지민', brief: '노션 신기능 조사' }, { who: '서연', brief: '슬랙 신기능 조사' }] })).toEqual({ started: [{ who: '지민', part: '노션 신기능' }, { who: '서연', part: '슬랙 신기능' }], ...RUNS })
   expect(await said(p, { ask: '피그마, 지라 신기능', parts: [{ who: '지민', brief: '피그마 신기능 조사' }, { who: '서연', brief: '지라 신기능 조사' }] })).toEqual({ started: [{ who: '지민', part: '피그마 신기능' }, { who: '서연', part: '지라 신기능' }], ...RUNS })
   expect(await said(p, { ask: '서울 날씨로 문구 한 줄', parts: [{ who: '지민', brief: '이번 주말 서울 날씨 찾기' }], then: { who: '서연', brief: '문구 한 줄 써줘' } })).toEqual({ started: [{ who: '지민', part: '서울 날씨', thenTo: '서연' }], ...RUNS })
+  delete p.task.team
   expect(await said(p, { ask: '부산 날씨로 문구 한 줄', parts: [{ who: '지민', brief: '이번 주말 부산 날씨 찾기' }], then: { who: '서연', brief: '문구 한 줄 써줘' } })).toEqual({ started: [{ who: '지민', part: '부산 날씨', thenTo: '서연' }], ...RUNS })
 })
 

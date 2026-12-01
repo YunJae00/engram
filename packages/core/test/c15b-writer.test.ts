@@ -111,7 +111,7 @@ test('the result step of an assign hands back the parts it started on this turn 
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
     live: () => false, tokensLeft: async () => 100_000, personSaid: () => ASK,
     later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: `밤식빵이 새로 나왔어요. ${OVEN}` }, 'now', true) },
-    running: async () => [], holds: async () => false, attach: async () => undefined,
+    running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const started = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask: ASK, parts: [{ who: '솔', brief: '오븐 새 메뉴 알아봐' }] }, { task: ASK })) as { started: { who: string; part: string }[] }
   expect(started.started).toEqual([{ who: '솔', part: '오븐 새 메뉴' }])

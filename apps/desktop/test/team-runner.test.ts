@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createTask, listTasks, parseAsk, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, listTasks, hireCap, parseAsk, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
@@ -446,7 +446,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const failed = await staffed(async turn => { if (turn.role === '지민') throw new Error('no source'); return 'never' })
     await failed.assign(handoff)
     await vi.waitFor(() => expect(failed.reported).toEqual([`bot-b1 ${failed.id}`]))
-    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result])).toEqual([['지민', 'failed', 'Failed: no source']])
+    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'failed', 'Failed: no source', '서연']])
     const { loadBotMemory } = await import('core')
     await vi.waitFor(async () => expect((await loadBotMemory(failed.paths, '_team')).facts.map(fact => fact.text.replace(/\d{4}-\d\d-\d\d/, 'day'))).toEqual(['박람회 조사 → 다 못 끝냈어요 (지민, day)']))
     expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
@@ -507,6 +507,31 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect((await w.members()).map(m => [m.role, m.state, m.background, m.result])).toEqual([['지민', 'done', true, '행사 3건 https://example.com/events'], ['서연', 'done', true, '문구 3개 <- 지민 자료']])
     expect((await w.task()).tokensUsed).toBe(1000)
     expect(handed(await w.task()).find(one => one.who === '서연')).toMatchObject({ state: 'done', result: '문구 3개 <- 지민 자료' })
+  })
+
+  it('a hand-over promised to someone still working takes the last free place in their job, starts when they finish even with the job full, and its hand-back reaches the result step; with no place left it is refused and nothing changes', async () => {
+    let go!: () => void
+    const gate = new Promise<void>(resolve => { go = resolve })
+    const w = await staffed(async turn => { if (turn.role === '지민') { await gate; return '공방 두 곳 https://craft.example/studios' } return `체험 안내 <- ${turn.prompt.includes('공방 두 곳') ? '지민 자료' : '없음'}` })
+    await w.assign({ ask: '도자기 공방 찾기', parts: [{ who: '지민', brief: '성수동 도자기 공방 찾기' }] })
+    await vi.waitFor(async () => expect((await w.members())[0]!.state).toBe('working'))
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team!.hires = hireCap(t.team!) })
+    const second = await createTask(w.paths, '지민 공방 조사로 체험 안내', 'b1')
+    await updateTask(w.paths, second.id, t => { t.state = 'running'; t.turns = 1 })
+    const hand = { ask: '지민 공방 조사로 체험 안내', then: { who: '서연', brief: '공방 체험 안내 두 줄', after: '지민' } }
+    const stored = async () => JSON.stringify(await listTasks(w.paths), (key, value: unknown) => key === 'updatedAt' ? undefined : value)
+    const before = await stored()
+    expect(facts(await w.assign(hand))).toMatchObject({ started: [], refused: [expect.anything()] })
+    expect(await stored()).toBe(before)
+    await updateTask(w.paths, w.id, t => { t.team!.hires = hireCap(t.team!) - 1 })
+    expect(facts(await w.assign(hand))).toEqual({ started: [], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
+    expect((await w.task()).team!.hires).toBe(6)
+    await updateTask(w.paths, second.id, t => { t.state = 'done' })
+    go()
+    await vi.waitFor(async () => expect((await w.members()).map(m => [m.role, m.state])).toEqual([['지민', 'done'], ['서연', 'done']]))
+    expect((await w.task()).team!.hires).toBe(6)
+    await vi.waitFor(() => expect(w.reported.length).toBeGreaterThan(0))
+    expect(handed(await w.task()).find(one => one.who === '서연')).toMatchObject({ state: 'done', result: '체험 안내 <- 지민 자료' })
   })
 
   it('an agent mid-turn in their own conversation gets the job on their record after that turn, and the lead has the hand-back without waiting', async () => {

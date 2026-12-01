@@ -48,12 +48,12 @@ const SELF_MAX_DEPTH = 1
 export const MEMBER_RESULT_CHARS = 2000
 export const hireCap = (team: TaskTeam): number => Math.min(team.maxHires, TEAM_MAX_HIRES)
 export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working'))
-export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string): TeamMember {
+export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string, reserved = false): TeamMember {
   if (!task.team) throw new Error('No team on this task.')
   const id = `m${task.team.members.length + 1}`
   const member: TeamMember = { ...part, id, parentId, depth: (task.team.members.find(m => m.id === parentId)?.depth ?? 0) + 1, state: 'hired', sessionKey: `team-${task.id}-${id}`, hiredAt: at }
   task.team.members.push(member)
-  task.team.hires++
+  if (!reserved) task.team.hires++
   return member
 }
 
@@ -201,7 +201,7 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const body = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
-  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${body ? `: ${body}` : ''}`
+  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && m.state === 'failed' ? ` → ${m.then.who} [not started]` : ''}${body ? `: ${body}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
   const team = task.team, parts = (team?.members ?? []).filter(m => m.background && m.parentId === null && !(m.state === 'released' && !m.result) && !team?.posted?.includes(m.id))

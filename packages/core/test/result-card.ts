@@ -1,4 +1,4 @@
-export interface CardPart { who: string; part?: string; state: string; missing?: number; result?: string; sources?: string[] }
+export interface CardPart { who: string; part?: string; state: string; missing?: number; notStarted?: string; result?: string; sources?: string[] }
 export interface Card { parts: CardPart[]; sources: string[]; ask: string }
 
 export function readCard(prompt: string): Card {
@@ -14,10 +14,10 @@ export function readCard(prompt: string): Card {
   const bodies: string[][] = []
   const from = lines.indexOf('Results:'), at = lines.lastIndexOf('Ask card:')
   for (const line of from < 0 ? [] : lines.slice(from + 1, at < 0 ? undefined : at - 1)) {
-    const head = /^- (.+?)(?: \(([^()]+)\))? \[(working|asking|failed|done|partial|nothing)(?:, (\d+) missing)?\](?:: (.*))?$/.exec(line)
+    const head = /^- (.+?)(?: \(([^()]+)\))? \[(working|asking|failed|done|partial|nothing)(?:, (\d+) missing)?\](?: → (\S+) \[not started\])?(?:: (.*))?$/.exec(line)
     if (!head) { bodies[bodies.length - 1]!.push(line); continue }
-    parts.push({ who: head[1]!, ...(head[2] ? { part: head[2] } : {}), state: head[3]!, ...(head[4] ? { missing: Number(head[4]) } : {}) })
-    bodies.push(head[5] === undefined ? [] : [head[5]])
+    parts.push({ who: head[1]!, ...(head[2] ? { part: head[2] } : {}), state: head[3]!, ...(head[4] ? { missing: Number(head[4]) } : {}), ...(head[5] ? { notStarted: head[5] } : {}) })
+    bodies.push(head[6] === undefined ? [] : [head[6]])
   }
   parts.forEach((part, i) => {
     if (!bodies[i]!.length) return

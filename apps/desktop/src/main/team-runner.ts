@@ -1,11 +1,11 @@
-import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, hireCap, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, MEMBER_RESULT_CHARS, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamHireTools, teamNote, unreviewed, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamHost, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, MEMBER_RESULT_CHARS, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamHireTools, teamNote, unreviewed, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamHost, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, whileWaitingForPerson } from './worker-pool.js'
 import { flog } from './flog.js'
 import { withFiles } from './native-tools.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, checkedSearch, setJudgeLog, handedData, employeeNote, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, handoffBrief, jobTitle, lateParts, followsLate, logTask, partOutcome, makerFirst, markLate, REPORT_WRITER_MS, WRITER_RULE, writesFromHandover } from 'core'
+import { assignTool, checkedSearch, setJudgeLog, handedData, employeeNote, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, followsLate, partOutcome, makerFirst, markLate, REPORT_WRITER_MS, WRITER_RULE } from 'core'
 
 export const WRITER_HARD_MS = 20_000
 const OPENING_LINE_CHARS = 60
@@ -278,10 +278,8 @@ export function teamRunner(deps: {
     } else if (redo) return
     const next = await change(taskId, task => {
       const team = task.team, m = team?.members.find(one => one.id === id)
-      if (!team || !m?.then || m.state !== 'done' || team.hires >= hireCap(team)) return undefined
-      const to = memberLifecycle.create(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.result ?? '', m.brief), botId: m.then.botId, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), ...(writesFromHandover(m.then.brief) ? { writer: true as const } : { lookup: true }), ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, now()).id
-      logTask(task, `${m.role} handed over to ${m.then.who}`)
-      return { to, background: !!m.background }
+      if (!team || !m?.then?.botId || m.state !== 'done') return undefined
+      return { to: chainPart(task, { ...m, then: m.then }, now()), background: !!m.background }
     })
     if (next?.background && !halting.has(leadChannel)) report?.(leadChannel, taskId)
     if (next) await runOne(taskId, leadChannel, next.to, signal, kit, budget)
@@ -383,18 +381,14 @@ export function teamRunner(deps: {
           const jobKit = laterKits.get(job.id)
           return jobKit ? [{ parts: job.team?.members ?? [], change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, leadChannel, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }] : []
         }),
-        holds: async botId => {
-          const tasks = await listTasks(paths)
-          return [...live].some(([key, one]) => { const [taskId, id] = key.split('/') as [string, string]; return one.channel === leadChannel && takesThen(tasks.find(t => t.id === taskId)?.team?.members.find(x => x.id === id), botId) })
-        },
-        attach: async (botId, then) => {
+        held: (botId, tasks) => {
           for (const [key, one] of live) {
-            if (one.channel !== leadChannel) continue
-            const [taskId, id] = key.split('/') as [string, string]
-            if (await change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (!m || !takesThen(m, botId)) return false; m.then = then; return true })) return () => change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (m?.then?.botId === then.botId && m.then.brief === then.brief) delete m.then })
+            const [taskId, id] = key.split('/') as [string, string], task = tasks.find(t => t.id === taskId), member = task?.team?.members.find(x => x.id === id)
+            if (one.channel === leadChannel && task && member && takesThen(member, botId)) return { task, member }
           }
           return undefined
         },
+        job: taskId => ({ change: work => change(taskId, work), later: ids => later(taskId, leadChannel, ids, laterKits.get(taskId) ?? kit) }),
       }, staffChanged)]
     },
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
