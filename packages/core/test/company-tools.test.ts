@@ -289,6 +289,7 @@ async function office(work: (member: TeamMember) => { answer: string; asked?: bo
     live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
     later: async ids => { later.push(ids) },
     running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
+    holds: async () => attach,
     attach: async (botId, then) => { attached.push({ botId, then }); return attach },
   }
   const tool = assignTool(c.paths, host, c.changed)
@@ -420,7 +421,7 @@ test('a handoff with no new brief joins the job the agent is on, or takes their 
   expect(o.task.team).toBeUndefined()
   o.attachable(true)
   expect(facts(await o.assign(hand))).toEqual({ started: [], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
-  expect(o.attached).toHaveLength(2)
+  expect(o.attached).toHaveLength(1)
   expect(o.task.team).toBeUndefined()
   o.attachable(false)
   const { createTask, updateTask } = await import('../src/delegated-tasks.js')
@@ -491,6 +492,35 @@ test('a teammate taken off earlier and named in assign is back on the team with 
   expect(back.purpose).toBe(before.purpose)
   expect(o.task.team!.members.map(m => [m.role, m.botId])).toEqual([['서연', before.id], ['지민', (await o.named('지민'))!.id]])
   expect(o.later).toHaveLength(1)
+})
+
+test('every refusal assign can give leaves the team, the removed teammates and the jobs as they were', async () => {
+  const cases: { why: string; setup?: (o: Awaited<ReturnType<typeof office>>) => void; args: Record<string, unknown>; throws?: true }[] = [
+    { why: 'own bot', args: { ask: '꽃집, 빵집', parts: [{ who: '서연', brief: '시장 꽃집 영업시간' }, { who: '엔그램', brief: '시장 빵집 영업시간' }] } },
+    { why: 'source not on the team', args: { ask: '서연이 하던 걸로 포스터 문구', then: { who: '하린', brief: '포스터 문구 한 줄', after: '서연' } } },
+    { why: 'source has no work', args: { ask: '지민이 한 걸로 안내문', then: { who: '서연', brief: '안내문 두 줄 쓰기', after: '지민' } } },
+    { why: 'source has no work, new recipient', args: { ask: '지민이 한 걸로 안내문', then: { who: '하린', brief: '안내문 두 줄 쓰기', after: '지민' } } },
+    { why: 'job limit', setup: o => { o.task.turns = 999 }, args: { ask: '수영장 휴장일', parts: [{ who: '서연', brief: '구민 수영장 휴장일' }, { who: '하린', brief: '시립 수영장 휴장일' }] } },
+    { why: 'job limit with only teammates on the team', setup: o => { o.task.turns = 999 }, args: { ask: '수영장 휴장일', parts: [{ who: '지민', brief: '구민 수영장 휴장일' }] } },
+    { why: 'no running job', setup: o => { o.task.state = 'waiting' }, args: { ask: '전시 일정', parts: [{ who: '서연', brief: '미술관 전시 일정' }] } },
+    { why: 'no running job for a hand-over', setup: o => { o.task.state = 'waiting' }, args: { ask: '전시 일정', parts: [{ who: '지민', brief: '미술관 전시 일정' }], then: { who: '서연', brief: '전시 소개 한 줄', after: '지민' } } },
+    { why: 'missing brief', args: { ask: '전시', parts: [{ who: '서연', brief: '' }] }, throws: true },
+    { why: 'then without who', args: { ask: '전시', parts: [{ who: '서연', brief: '미술관 전시 일정' }], then: { who: '', brief: '소개 한 줄' } }, throws: true },
+    { why: 'then without after', args: { ask: '전시', parts: [{ brief: '미술관 전시 일정' }], then: { who: '서연', brief: '소개 한 줄' } }, throws: true },
+    { why: 'steer with nothing running', args: { ask: '전시', steer: '전시 일정', parts: [{ who: '서연', brief: '박물관 전시 일정' }] }, throws: true },
+  ]
+  for (const one of cases) {
+    const o = await office()
+    await o.run({ remove: ['서연'] })
+    one.setup?.(o)
+    const { listTasks } = await import('../src/delegated-tasks.js')
+    const state = async () => JSON.stringify([(await loadBots(o.paths)).map(bot => [bot.id, bot.name, bot.label]), (await loadArchivedBots(o.paths)).map(bot => bot.id), (await listTasks(o.paths)).map(t => [t.id, t.state, t.team]), o.task.team ?? null, o.later, o.attached])
+    const before = await state(), calls = o.changed.mock.calls.length
+    if (one.throws) await expect(o.assign(one.args), one.why).rejects.toThrow()
+    else expect(facts(await o.assign(one.args)), one.why).toMatchObject({ started: [], refused: [expect.anything()] })
+    expect(await state(), one.why).toBe(before)
+    expect(o.changed.mock.calls.length, one.why).toBe(calls)
+  }
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {

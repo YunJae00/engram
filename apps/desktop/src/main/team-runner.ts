@@ -34,6 +34,7 @@ export interface TurnKit {
 }
 
 const TERMINAL = ['done', 'failed', 'stopped']
+const takesThen = (m: TeamMember | undefined, botId: string): boolean => m?.botId === botId && !m.then && ['hired', 'working'].includes(m.state)
 const reviewFirst = (open: TeamMember[]) => `You reported without reviewing the helpers you hired: ${open.map(m => `${m.role} (${m.id})`).join(', ')}. Read what each returned, call review_member for each one, then report your result again.`
 
 export function teamRunner(deps: {
@@ -382,11 +383,15 @@ export function teamRunner(deps: {
           const jobKit = laterKits.get(job.id)
           return jobKit ? [{ parts: job.team?.members ?? [], change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, leadChannel, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }] : []
         }),
+        holds: async botId => {
+          const tasks = await listTasks(paths)
+          return [...live].some(([key, one]) => { const [taskId, id] = key.split('/') as [string, string]; return one.channel === leadChannel && takesThen(tasks.find(t => t.id === taskId)?.team?.members.find(x => x.id === id), botId) })
+        },
         attach: async (botId, then) => {
           for (const [key, one] of live) {
             if (one.channel !== leadChannel) continue
             const [taskId, id] = key.split('/') as [string, string]
-            if (await change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (m?.botId !== botId || m.then || !['hired', 'working'].includes(m.state)) return false; m.then = then; return true })) return true
+            if (await change(taskId, task => { const m = task.team?.members.find(x => x.id === id); if (!m || !takesThen(m, botId)) return false; m.then = then; return true })) return true
           }
           return false
         },
