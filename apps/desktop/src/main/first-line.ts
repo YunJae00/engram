@@ -32,11 +32,10 @@ export function wantsFirstLine(ask: FirstLineAsk): string | null {
   return null
 }
 
-function quickRoute(reply: QuickReply | undefined): QuickTurn {
-  if (!reply) return undefined
+function quickRoute(engine: Voice['id'], reply: QuickReply): QuickTurn {
   if (reply.handOff !== undefined) return { brief: reply.handOff }
   const answer = reply.text.trim()
-  return answer ? { answer } : undefined
+  return answer && engine !== 'codex' ? { answer } : undefined
 }
 
 export function cleanLine(raw: string, max = LINE_MAX): string | undefined {
@@ -76,8 +75,12 @@ export async function beginFirstLine(ask: FirstLineAsk & { engine(): Promise<Voi
     const voiced = (text: string): void => { const line = cleanLine(text, ACK_MAX); if (line && !turn.line) { clearTimeout(timer); say(line, 'voiced') } }
     const reply = await engine.quick(promptFor('quick', { message: ask.message, korean: ask.korean, said }), { workdir: ask.workdir, timeoutMs: FIRST_LINE_BUDGET_MS, onHandOff: voiced })
     if (ask.signal.aborted) return undefined
-    const route = quickRoute(reply)
-    if (!route) { log({ channel: ask.channel, outcome: 'silent', ms: Date.now() - started }); return undefined }
+    const route = quickRoute(engine.id, reply)
+    if (!route) {
+      log({ channel: ask.channel, outcome: reply.text.trim() ? 'acknowledged' : 'silent', ms: Date.now() - started })
+      voiced(reply.text)
+      return undefined
+    }
     if ('answer' in route) {
       clearTimeout(timer)
       turn.open = false

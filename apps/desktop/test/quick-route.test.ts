@@ -43,15 +43,25 @@ const route = (engine: Partial<Engine>) => {
   return turn
 }
 
-describe('a turn is simple chat exactly when the quick step answers with no hand-off', () => {
+describe('on Claude a turn is simple chat exactly when the quick step answers with no hand-off; on ChatGPT the quick step only acknowledges', () => {
   it.each([
-    ['answered', { answer: '배는 아홉 시에 떠나요.' }],
+    ['answered', undefined],
     ['handed', { brief: '페리 시간표' }],
     ['silent', undefined],
     ['failed', undefined],
     ['timed out', undefined],
   ] as const)('on ChatGPT, a quick step that %s routes the turn to %j', async (outcome, expected) => {
     expect(await route({ id: 'codex', quick: quickBy(outcome) })).toEqual(expected)
+  })
+
+  it.each([
+    ['answered', { answer: '배는 아홉 시에 떠나요.' }],
+    ['handed', { brief: '페리 시간표' }],
+    ['silent', undefined],
+    ['failed', undefined],
+    ['timed out', undefined],
+  ] as const)('on Claude, a quick step that %s routes the turn to %j', async (outcome, expected) => {
+    expect(await route({ id: 'claude', quick: quickBy(outcome) })).toEqual(expected)
   })
 
   it('leaves an engine with no quick step, or the stand-in engine, to the lead', async () => {
@@ -61,7 +71,7 @@ describe('a turn is simple chat exactly when the quick step answers with no hand
     expect(quick).not.toHaveBeenCalled()
   })
 
-  it.each(['handed', 'silent', 'failed', 'timed out'] as const)('a quick step that %s starts the lead at the same tier as an engine with no quick step', async outcome => {
+  it.each(['answered', 'handed', 'silent', 'failed', 'timed out'] as const)('a ChatGPT quick step that %s starts the lead at the same tier as an engine with no quick step', async outcome => {
     const leads: ToolSessionJob[] = []
     const engine = (quick?: () => Promise<QuickReply>): Engine => ({
       id: 'codex', desktopToolIsolation: true, ...(quick ? { quick } : {}),
@@ -77,9 +87,20 @@ describe('a turn is simple chat exactly when the quick step answers with no hand
     expect([leads[1]!.modelHint, leads[1]!.effort, leads[1]!.model]).toEqual([leads[0]!.modelHint, leads[0]!.effort, leads[0]!.model])
   })
 
-  it('an answered quick step is the answer and no lead runs', async () => {
+  it('on ChatGPT a quick reply with text and no hand-off is only the first line, and the lead writes the answer', async () => {
+    const shown: string[] = []
+    const runTools = vi.fn(async () => ({ answer: '세탁소는 저녁 여덟 시까지 열어요.' }))
+    const engine = { id: 'codex', desktopToolIsolation: true, quick: async (): Promise<QuickReply> => ({ text: '세탁소는 여덟 시에 닫아요.' }), detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
+    const dir = await mkdtemp(join(tmpdir(), 'quick-route-')); scratch.push(dir)
+    const { result } = await answer(await openWorld(dir, engine), '동네 세탁소 몇 시까지 해?', { ack: { show: line => shown.push(line) } })
+    expect(runTools).toHaveBeenCalledOnce()
+    expect(result?.answer).toBe('세탁소는 저녁 여덟 시까지 열어요.')
+    expect(shown).toEqual(['세탁소는 여덟 시에 닫아요.'])
+  })
+
+  it('on Claude an answered quick step is the answer and no lead runs', async () => {
     const runTools = vi.fn()
-    const engine = { id: 'codex', desktopToolIsolation: true, quick: quickBy('answered'), detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
+    const engine = { id: 'claude', desktopToolIsolation: true, quick: quickBy('answered'), detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
     const dir = await mkdtemp(join(tmpdir(), 'quick-route-')); scratch.push(dir)
     const { result } = await answer(await openWorld(dir, engine), '좋은 아침이에요')
     expect(result?.answer).toBe('배는 아홉 시에 떠나요.')
@@ -90,10 +111,10 @@ describe('a turn is simple chat exactly when the quick step answers with no hand
 describe('both engines\' quick steps judge the same words, and the ChatGPT one adds none of its own', () => {
   it('gives the ChatGPT and Claude quick steps one identical prompt, and the ChatGPT voice receives it unchanged', async () => {
     const asked: Record<string, string[]> = { codex: [], claude: [] }
-    for (const id of ['codex', 'claude'] as const) {
+    for (const [id, routed] of [['codex', undefined], ['claude', { answer: '네, 그대로 둘게요.' }]] as const) {
       const turn = beginFirstLine({ channel: 'bot-ferry', message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id, quick: async (prompt: string) => { asked[id]!.push(prompt); return { text: '네, 그대로 둘게요.' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
       firstLineReady('bot-ferry')
-      expect(await turn).toEqual({ answer: '네, 그대로 둘게요.' })
+      expect(await turn).toEqual(routed)
     }
     expect(asked.codex).toEqual(asked.claude)
     expect(asked.codex).toEqual([promptFor('quick', { message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, said: [] })])
