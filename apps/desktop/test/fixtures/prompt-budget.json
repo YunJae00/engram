@@ -12,7 +12,7 @@
     "ceiling": 1550
   },
   "lead-runner": {
-    "size": 2600,
+    "size": 2599,
     "ceiling": 3000
   },
   "lead-runner-tools": {
@@ -20,31 +20,31 @@
     "ceiling": 13500
   },
   "lead-full": {
-    "size": 3071,
+    "size": 3070,
     "ceiling": 3800
   },
   "lead-bare": {
-    "size": 1965,
+    "size": 1964,
     "ceiling": 2200
   },
   "lead-lookup": {
-    "size": 2167,
+    "size": 2166,
     "ceiling": 2600
   },
   "teammate": {
-    "size": 2940,
+    "size": 2939,
     "ceiling": 3300
   },
   "teammate-live-lookup": {
-    "size": 4975,
+    "size": 4974,
     "ceiling": 5234
   },
   "teammate-live-writer": {
-    "size": 3201,
+    "size": 3200,
     "ceiling": 3307
   },
   "helper": {
-    "size": 2290,
+    "size": 2289,
     "ceiling": 2300
   }
 }

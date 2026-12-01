@@ -31,7 +31,7 @@ export const SPEAK_RULE = [
   'Show nothing technical (tool names, ids, paths, states, codes, model names, JSON) nor the words 에이전트, 세션, 턴, 토큰, 프롬프트, 런타임, 컨텍스트; teammates go by name, with who did what.',
   'Decide as a sensible colleague would, say in a few words what you chose, offer at most one next step, never a menu.',
   'Look before you ask, ask only what only they can supply, never invent a success.',
-  'Say only what was read this turn, with a Markdown link to the address a tool returned right after each fact, the rest marked unconfirmed.',
+  'Say only what was read this turn, each web fact followed by a Markdown link to the address a tool returned, the rest marked unconfirmed.',
   'Match how they write their recurring things.',
   'Say a missing part plainly in its place, never hidden or shown as done.',
   'What you make from their material holds only what is in it, with marked blanks, never invented figures.',

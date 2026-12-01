@@ -206,6 +206,17 @@ describe('a follow-up names what it points at (H1)', () => {
   })
 })
 
+describe('a source link goes with a fact from the web, never with a file the person named (rule 5, rule 12)', () => {
+  it('asks a file turn for the one link clause, and that clause covers only web facts', async () => {
+    const { told } = await turn('가입비는 3만 원이에요.', '동호회규정.txt 보고 가입비 얼마인지 알려줘')
+    expect(told).toContain(SPEAK_RULE)
+    const linking = SPEAK_RULE.split(/(?<=\.) /).filter(clause => /link/i.test(clause))
+    expect(linking).toHaveLength(1)
+    expect(linking[0]).toMatch(/\bweb\b/)
+    expect(linking[0]).not.toMatch(/\bfile\b/)
+  })
+})
+
 describe('an extraction ends with one short offer, once per thread (H4)', () => {
   const ask = 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘'
   const answer = '할 일만 뽑았어요.\n\n- 한서연: 온보딩 화면 시안 확정 (11월 20일)\n- 오태민: 결제 모듈 교체 일정 수립 (11월 24일)'
