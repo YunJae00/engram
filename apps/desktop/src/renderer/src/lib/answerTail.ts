@@ -1,7 +1,6 @@
 import { withoutReplies } from '../../../../../../packages/core/src/agent-history.js'
 
 const OPENER = '```replies'
-const REPLIES_OPEN = /^[ \t]*```[ \t]*replies[ \t]*$/im
 
 function held(text: string): string {
   const cut = text.lastIndexOf('\n') + 1
@@ -18,9 +17,5 @@ function after(prefix: string, shown: string, raw: string): string {
 export function doneText(full: string, prefix: string | undefined, streamed: string): string | null {
   if (!prefix || !full.startsWith(prefix)) return full || streamed
   const tail = after(prefix, withoutReplies(full), full.slice(prefix.length))
-  if (!tail.trim()) return null
-  const open = full.search(REPLIES_OPEN)
-  const lines = open < 0 ? [] : full.slice(open).split('\n')
-  const close = lines.findIndex((line, index) => index > 0 && /^\s*```\s*$/.test(line))
-  return close < 0 ? tail : `${tail.trimEnd()}\n\n${lines.slice(0, close + 1).join('\n')}`
+  return tail.trim() ? tail : null
 }

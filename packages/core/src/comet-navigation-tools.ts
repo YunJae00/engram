@@ -74,7 +74,7 @@ export function navigationTools(deps: CometToolDeps): AgentTool[] {
       {
         name: 'open_page',
         description:
-          'open any web address, or a local .html file (file:///… or its absolute path), in the built-in browser and read it; a long page comes in parts, "part" picks one and "find" jumps to the part holding a word — args: {"url": "https://...", "part": 1, "find": "..."}',
+          'Open a web address or a local .html file in the built-in browser and read it. A long page comes in parts: part picks one, find jumps to the part holding a word.',
         argsSchema: { type: 'object', properties: { url: { type: 'string' }, part: { type: 'integer' }, find: { type: 'string' } }, required: ['url'] },
         async run(args, context) {
           const asked = str(args, 'url')
@@ -137,7 +137,7 @@ export function navigationTools(deps: CometToolDeps): AgentTool[] {
       },
       {
         name: 'search_web',
-        description: 'search the way the person searches — their own search page, the company intranet included when that is where they search. Returns the results themselves: for each, its title, its own address, the words under it and the date the page shows; a fact that is in them is answered from them, with that result\'s address as the source. Write the query in the person\'s language. "kind": "news" searches news articles, each with its outlet and date (a query that says 뉴스 or news does so by itself) — args: {"query": "...", "kind": "news"}',
+        description: 'Search the web the way the person searches, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
         argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] } }, required: ['query'] },
         async run(args, context) {
           const query = str(args, 'query'), started = Date.now()
@@ -202,7 +202,7 @@ export function navigationTools(deps: CometToolDeps): AgentTool[] {
       {
         name: 'read_open_page',
         description:
-            'read the currently open page, including current form values outside the viewport; deltas replace only indicated body lines in their base observation; control numbers are current; a partial control list names the next part; if the base is gone, read again for a full report; never infer success from an unchanged page; use "find" with a field label before asking the person to resize or concluding a saved value is empty. A long page comes in parts; "part" picks one and "find" jumps to matching text. Distinguish an empty current field from a verified empty saved record — args: {"part": 1, "find": "..."}',
+            'Read the page that is open, form values included. A delta replaces only the lines it names; a long page comes in parts (part, find). An unchanged page is not proof that something worked.',
         argsSchema: { type: 'object', properties: { part: { type: 'integer' }, find: { type: 'string' } } },
         async run(args, context) {
           if (!courier.readOpen) return 'nothing is open — use open_page first'

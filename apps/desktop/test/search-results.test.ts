@@ -69,7 +69,7 @@ it('search_web hands over results a lookup can answer from, and a news ask is se
   expect(new URL(asked[1]!).searchParams.get('where')).toBe('news')
   expect((await tool.run({ query: '국내 AI 스타트업 투자' }, context)).split('\n').filter(line => line.startsWith('- '))).toHaveLength(6)
   expect(new URL(asked[2]!).searchParams.has('where')).toBe(false)
-  expect(tool.description).toMatch(/"kind": "news"/)
+  expect(tool.argsSchema).toMatchObject({ properties: { kind: { enum: ['news'] } } })
 })
 
 it('turns a result\'s age into the calendar date it means and leaves a written date alone', () => {

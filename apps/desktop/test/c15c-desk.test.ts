@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answer, openWorld } from '../src/main/answer.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { MEMORY_YIELDS, turnRunning, yielding } from '../src/main/comet-memory.js'
@@ -16,8 +17,6 @@ const ASK = '리뷰 메모 장점이랑 단점으로 나눠서 정리해줘'
 const DRAFT = '장점\n\n- 가벼워서 오래 껴도 편해요\n- 노이즈 캔슬링이 좋아요\n\n단점\n\n- 가벼워서 오래 껴도 편해요\n- 노이즈 캔슬링이 좋아요'
 const FIXED = '장점\n\n- 가벼워서 오래 껴도 편해요\n- 노이즈 캔슬링이 좋아요\n\n단점\n\n- 배터리가 5시간밖에 안 가요'
 
-const ONCE = 'an item is listed once'
-const ONLY_FILE = 'holds only what is in it: no added item, number, owner, date or question'
 async function deskTurn(draft: string, said = ASK, source = SOURCE) {
   const jobs: ToolSessionJob[] = [], seen: string[] = []
   const quick = vi.fn(async () => '{"problems":[]}')
@@ -42,7 +41,7 @@ describe('a structured desk answer is the model\'s own, posted as written (D1 cl
   })
   it('parts that say the same thing are the model\'s to avoid: it is told once is enough, reads the source with its own file_read, and what it writes is posted in one call', async () => {
     const { posted, told, seen, calls, quick } = await deskTurn(FIXED)
-    expect(told).toContain(ONCE)
+    expect(told).toContain(SPEAK_RULE)
     expect(seen).toContain('배터리가 5시간밖에')
     expect(told).not.toContain('배터리가 5시간밖에')
     expect(posted).toBe(FIXED)
@@ -79,7 +78,7 @@ describe('a structured desk answer is the model\'s own, posted as written (D1 cl
   it('a list with a line the file does not say is posted whole; the rule against it is in the prompt, not after the answer (r2; stack-15)', async () => {
     const draft = '좋은 점\n- 귀가 안 아파요\n- 배터리가 하루 종일 가요\n\n아쉬운 점\n- 없어요'
     const { posted, told } = await deskTurn(draft, '이어폰 리뷰 좋은 점 아쉬운 점으로')
-    expect(told).toContain(ONLY_FILE)
+    expect(told).toContain(SPEAK_RULE)
     expect(posted).toBe(draft)
   })
 })
@@ -140,7 +139,7 @@ describe('the host never drops a copy and never writes a line of its own (r3)', 
   it('an item repeated in two parts stays under both; saying it once is asked of the model', async () => {
     const { posted, told } = await deskTurn(RETRO)
     expect(posted).toBe(RETRO)
-    expect(told).toContain(ONCE)
+    expect(told).toContain(SPEAK_RULE)
   })
   it('no copy is removed: the host does not judge which one is wrong', async () => {
     const { posted, quick } = await deskTurn(RETRO)
@@ -168,7 +167,7 @@ describe('a list goes out whole, every row as written (H2 class, rule 7)', () =>
   })
   it('a one-fact ask from a file is asked to be one sentence in the rules; a longer answer is still posted whole', async () => {
     const { posted, told } = await deskTurn(DRAFT, '방문자 csv에서 10월 방문자 수 알려줘', '지점,요일,방문자')
-    expect(told).toContain('A one-fact ask, also from a file, gets one sentence')
+    expect(told).toContain(SPEAK_RULE)
     expect(posted).toContain('강남점')
     expect(posted.split('\n')).toHaveLength(DRAFT.split('\n').length)
   })

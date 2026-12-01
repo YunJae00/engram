@@ -8,6 +8,8 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { runToolSession, type AgentLoopOptions, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { quickPrompt } from './ack-prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
 const core = (name: string) => readFileSync(new URL(`../../../packages/core/src/${name}`, import.meta.url), 'utf8')
@@ -24,10 +26,10 @@ const shortAnswer = async (answer: string) => (await turn(answer, '매표소 창
 describe('the words of a slide are changed without XML (D5)', () => {
   it('tells the model in the slide tools themselves to use the outline and the slide edits, on the one menu', () => {
     const tools = core('document-tools.ts')
-    expect(tools).toContain('To change the words on a slide of a PPTX write no XML')
-    expect(tools).toContain('after file_read_package outline:true')
-    expect(tools).toContain("every edit is {slide, with} for that slide\\'s title or {slide, text, with} for the one text that reads exactly so")
-    expect(tools).toContain('outline:true returns instead every slide with its number, its title and its other texts and no XML')
+    expect(tools).toContain("slide: { type: 'integer', minimum: 1 }, text: string, with: string")
+    expect(tools).toContain("outline: { type: 'boolean' }")
+    expect(tools).not.toMatch(/description: [`'][^`']*\p{Script=Hangul}/u)
+    expect(tools).not.toMatch(/description: [`'][^`']*\b(answer|reply|instead)\b/i)
     expect(source('answer.ts')).toContain('[...everyTool, escalate]')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskMenu/)
   })
@@ -40,8 +42,8 @@ describe('decisions and tasks are said once (D1)', () => {
 
   it('the model is told to open on the answer and to say each thing under one part; a draft with a promise line and owner / date tails under 결정사항 is posted as written', async () => {
     const { posted, told } = await turn(D1, D1_ASK)
-    expect(told).toContain('The answer is the first line: no preface')
-    expect(told).toContain('an item is listed once')
+    expect(told).toContain(SPEAK_RULE)
+    expect(told).not.toContain('an item is listed once')
     expect(posted).toBe(D1)
     expect(posted.startsWith(D1.split('\n')[0]!)).toBe(true)
     expect(posted.match(/담당: /g)).toHaveLength(4)
@@ -88,16 +90,19 @@ describe('first lines in a thread do not share a frame (D4, D3, D5)', () => {
     const fresh = quickPrompt('위 회의록으로 워드 보고서 만들어줘', true)
     expect(fresh).not.toContain('Your first sentences earlier')
     const later = quickPrompt('fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', true, ['보고서 구성부터 잡을게요.'])
-    for (const said of ['"보고서 구성부터 잡을게요."', '"엑셀로 바로 묶어 볼게요."', '"금방 돼요."', 'Do not reuse their ending, last word or frame']) expect(later, said).toContain(said)
+    expect(later).toContain('"보고서 구성부터 잡을게요."')
+    expect(later).not.toContain('"엑셀로 바로 묶어 볼게요."')
+    expect(later.replace(/"보고서 구성부터 잡을게요\."|Request: .*/g, '')).not.toMatch(/"[^"\n]*[가-힣][^"\n]*"/)
+    expect(later.split('"보고서 구성부터 잡을게요."')).toHaveLength(2)
     expect(quickPrompt('회의록 요약해줘', true, ['지금 시세 확인할게요.'])).toBe(quickPrompt('회의록 요약해줘', true, ['보고서 구성부터 잡을게요.']).replace('"보고서 구성부터 잡을게요."', '"지금 시세 확인할게요."'))
   })
 
   it('asks the voice to build a line another way after an earlier "…부터" line, and only then', () => {
     const ask = '분기별 지출 내역 표로 정리해줘'
     const after = quickPrompt(ask, true, ['영수증부터 모아 볼게요.'])
-    expect(after).toContain('Your first sentences earlier in this conversation: "영수증부터 모아 볼게요."')
-    expect(after).toContain('Do not reuse their ending, last word or frame')
-    expect(quickPrompt(ask, true)).not.toContain('Do not reuse their ending')
+    expect(after).toContain('earlier in this conversation: "영수증부터 모아 볼게요."')
+    expect(after.split('"영수증부터 모아 볼게요."')).toHaveLength(2)
+    expect(quickPrompt(ask, true)).not.toContain('reuse their ending')
   })
   it('has no host line to build after a voice line: the one safety line is all the host writes, whatever came before', () => {
     const first = source('first-line.ts')
@@ -119,7 +124,7 @@ describe('a fact about the person is a state, not an instruction (M3, c11b)', ()
     for (const answer of ['목을 천천히 돌리면서 시작하세요.', '목 돌리기부터 시작하세요.', '민호 님이랑 일하고 계세요. 더 궁금한 거 있으면 말씀하세요.', '디자인을 담당하세요.', '칼국수를 하세요.']) expect(await shortAnswer(answer), answer).toBe(answer)
   })
   it('is said that way in the note and checked on short answers, with no word about memory (c11b: no template phrase)', () => {
-    expect(COLLEAGUE_RULE).toContain('without mentioning memory, records or notes ("제 기록에는…")')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     for (const template of ['같이 일하고 계세요', '살고 계세요']) expect(COLLEAGUE_RULE).not.toContain(template)
     expect(source('ipc.ts')).not.toContain('asState')
   })
@@ -127,8 +132,8 @@ describe('a fact about the person is a state, not an instruction (M3, c11b)', ()
 
 describe('a pick comes with its reason, recommendations with what they went by (H1)', () => {
   it('keeps the rules Q2-Q4 and H2 ride on in the prompts still sent, with no short-ask note left', () => {
-    for (const said of ['text asked for in another language, kept as is after a few warm Korean words', 'never ask which one they mean when the thread already says it', 'say in a few words what you chose']) expect(COLLEAGUE_RULE, said).toContain(said)
-    expect(COLLEAGUE_RULE).toContain('naming any convention it rests on')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
   })
   it('keeps a recommendation\'s lead and every pick under it: nothing is taken off a short answer', async () => {
     const picks = '아버님 무릎 생각해서 많이 안 걷는 걸로 골랐어요.\n\n1. 제주 가시면 해안도로 드라이브가 좋아요.\n2. 오설록 티뮤지엄은 실내라 편해요.\n3. 함덕 해변 카페에서 쉬어 가세요.'

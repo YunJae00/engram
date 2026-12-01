@@ -1,7 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { employeesAnswer, firstFound, firstSearches, handBacks, handedFrom, handoffBrief, makerFirst, makerOf, searchWords, topicOf, WRITER_RULE } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
-import { foundNothing, LOOKUP_RULE, settleMember } from '../src/team-hire-tools.js'
+import { foundNothing, LOOKUP_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
+import { judged, JUDGED } from './rules.js'
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-17T03:00:00Z') }) })
 
@@ -56,7 +57,7 @@ test('c9 fix 1 → k1: a lookup that only saw unrelated results is settled as ha
   expect([found.empty, none.empty]).toEqual([undefined, true])
   const out = back(handBacks([found, none]))
   expect(out.reports.map(r => [r.who, r.part, r.result])).toEqual([['지민', '노션', '노션은 11월 12일에 회의 메모 정리 기능을 냈어요. https://www.notion.com/releases'], ['서연', '슬랙', '슬랙은 이번 주에 새로 나온 기능 소식이 없어요.']])
-  expect(LOOKUP_RULE).toContain('never write about time, limits, attempts, tools, pages that did not open or what you failed to do')
+  expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   expect(foundNothing('이번 주 기준으로는 슬랙 신기능 관련 구체적인 소식이 안 잡히더라고요!')).toBe(true)
 })
 

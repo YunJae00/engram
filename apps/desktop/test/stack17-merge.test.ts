@@ -11,8 +11,9 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
 import { SessionPool, STEP_IDLE_MS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import * as firstLine from '../src/main/first-line.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const src = (file: string): string => readFileSync(join(__dirname, '../src/main', file), 'utf8')
 const ipc = src('ipc.ts')
@@ -38,7 +39,7 @@ describe('stack-17: a correction after a lookup reaches the model as typed, with
     expect(told).not.toContain('What the person asks for now')
     expect(told).not.toContain('the later words hold')
     expect(result?.answer).toBe(draft)
-    expect(COLLEAGUE_CORE_RULE).toContain('A changed ask names the new subject first')
+    expect(told).toContain(SPEAK_RULE)
   })
   it('in the turn, no meaning is built by the host and no judge, page read, helpers\' writer or lead check reads the answer after it; the turn keeps the plain words', () => {
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
@@ -212,9 +213,9 @@ describe('stack-17: a job said only in filler words is still in what the team la
 
 describe('stack-17: the words before a reply in another form keep the 해요체 register', () => {
   it('the one voice rule rules out -습니다 for the whole reply, the foreign line is handed over unchanged, and the reply is posted whole', async () => {
-    expect(COLLEAGUE_CORE_RULE).toContain('in Korean keep the polite-casual -요 form through the whole reply')
-    expect(COLLEAGUE_CORE_RULE).toContain('never switch to -습니다')
-    expect(COLLEAGUE_CORE_RULE).toContain('kept as is after a few warm Korean words')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
+    expect(SPEAK_RULE.length).toBeLessThanOrEqual(1630)
     const reply = '이렇게 쓰면 돼요.\n\nThank you for waiting while we reprint the hiking club roster.'
     expect(await posted(reply, '명단 다시 뽑는 동안 기다려줘서 고맙다는 영어 문장')).toBe(reply)
     expect(fns(firstLine)).toEqual(FIRST_FNS)

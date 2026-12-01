@@ -327,7 +327,7 @@ export function cometFileTools(paths: VaultPaths, lane: string, attachedPaths: s
       approved.add(path)
       return true
     },
-  }), workbookTool(directory, active), ...(folder ? [fileMoveTool(paths, active), ...(renderTool ? [renderTool({ folder: () => ensureTaskFolder(paths, folder), source: async (path) => taskFile(paths, await ensureTaskFolder(paths, folder), path), save: (name, data, args) => save(name, data, placement('render_file', args)), assertActive: active })] : [])] : [])].map((tool): AgentTool => ({ ...tool, ...(tool.name === 'file_create_copy' && folder ? { description: `${tool.description} With content or fromPath it also saves HTML, SVG and scripts (py, js, ts, sh, ps1); with fromPath also PDF, PNG, JPG, GIF and ZIP built in the task folder, up to 50 MB.` } : {}), ...(tool.runRich ? { runRich: async (args, context) => {
+  }), workbookTool(directory, active), ...(folder ? [fileMoveTool(paths, active), ...(renderTool ? [renderTool({ folder: () => ensureTaskFolder(paths, folder), source: async (path) => taskFile(paths, await ensureTaskFolder(paths, folder), path), save: (name, data, args) => save(name, data, placement('render_file', args)), assertActive: active })] : [])] : [])].map((tool): AgentTool => ({ ...tool, ...(tool.name === 'file_create_copy' && folder ? { description: `${tool.description} fromPath hands in a file made in the task folder, PDF and images too.` } : {}), ...(tool.runRich ? { runRich: async (args, context) => {
     assertDesktopTurnNotStopped(lane)
     const outcome = await tool.runRich!(args, context)
     return outcome.image && fitImage ? { ...outcome, image: fitImage(outcome.image) } : outcome

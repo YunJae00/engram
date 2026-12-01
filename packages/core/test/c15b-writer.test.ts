@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
@@ -61,7 +62,7 @@ test('one part that found nothing new beside one that found something: both are 
   expect(back.reports.map(r => [r.who, r.part])).toEqual([['솔', '오븐'], ['별', '크러스트']])
   expect(back.reports[1]!.result).toContain('이번 주에 새로 나온 메뉴 소식은 없어요.')
   expect(back.reports[1]!.sources).toEqual([CRUST])
-  expect(COLLEAGUE_CORE_RULE).toContain('one that found nothing, is said in one plain sentence in its place')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('a week answer that leaves one teammate unnamed is the lane model\'s text as written: it takes the team lane, one call, no check and no repair', async () => {
@@ -83,13 +84,13 @@ test('no host writes the week in the lane model\'s place: the lane note holds ev
 test('the lead\'s answer that says "세 곳 모두" over a part that brought nothing is its own to get right: it is posted unchanged and the rule is in its prompt', async () => {
   const draft = `세 곳 모두 새 메뉴가 나왔어요. [오븐 소식](${OVEN})`
   expect(await posted(draft, ASK)).toBe(draft)
-  expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished')
+  expect(openRuleLines().join('\n')).not.toContain('never left out and never shown as finished')
 })
 
 test('the lead\'s answer that never shows the split the ask asked for is not rewritten: the voice rule asks for who did what', async () => {
   const draft = `오븐은 밤식빵, 도우는 무화과 깜빠뉴를 냈어요. [오븐 소식](${OVEN}) [도우 게시판](${DOUGH})`
   expect(await posted(draft, ASK)).toBe(draft)
-  expect(COLLEAGUE_CORE_RULE).toContain('Teammates\' work is told as a team would, who did what in a natural sentence')
+  expect(openRuleLines().join('\n')).not.toContain('Teammates\' work is told as a team would')
 })
 
 test('no rewrite stands between the lead and the person: a draft with an address nobody read is posted as it is, and the rule against such an address is the model\'s', async () => {
@@ -97,7 +98,7 @@ test('no rewrite stands between the lead and the person: a draft with an address
   const result = await session(draft, ASK)
   expect(result.answer).toBe(draft)
   expect(result.files).toEqual([])
-  expect(COLLEAGUE_CORE_RULE).toContain('never an address from memory or one you put together')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('the result step of an assign hands back the parts it started on this turn only, never a part of the person\'s team from an earlier turn', async () => {
@@ -137,7 +138,7 @@ test('round 2 (finding 1): no repair is ever asked for, so none can be shown wit
 test('round 2 (finding 2): the lead\'s comparison table and its links stand as written, and reshaping a reply is ruled in the prompt, not by a host rewrite', async () => {
   const draft = `두 곳 새 메뉴 비교예요.\n\n| 빵집 | 새 메뉴 | 출처 |\n|---|---|---|\n| 오븐 | 밤식빵 | [오븐 소식](${OVEN}) |\n| 도우 | 무화과 깜빠뉴 | [도우 게시판](${DOUGH}) |`
   expect(await posted(draft, '오븐이랑 도우 새 메뉴 표로 비교해줘')).toBe(draft)
-  expect(COLLEAGUE_CORE_RULE).toContain('is written again in it, every fact and constraint kept')
+  expect(openRuleLines().join('\n')).not.toContain('is written again in it')
 })
 
 test('round 3: a compared subject and the source beside it stay where the lead put them: every row of the posted table is the row it wrote', async () => {

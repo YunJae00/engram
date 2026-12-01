@@ -8,6 +8,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import type { Engine, ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
 
@@ -56,7 +57,7 @@ describe('a missing named part is the model\'s to write, never the host\'s to in
 
   it('the model is told to add nothing that is not in the file, and reads the file with its own call: nothing of it is pre-read into the turn', async () => {
     const { posted, told, read, menu } = await deskTurn(DRAFT)
-    expect(told).toContain('holds only what is in it: no added item, number, owner, date or question')
+    expect(told).toContain(SPEAK_RULE)
     expect(menu).toContain('file_read')
     expect(told).not.toContain('<<<sales-nov.md')
     expect(told).not.toContain(TASKS[0])
@@ -70,7 +71,7 @@ describe('r2: where a line belongs is said in the rules, and the host moves no l
     const misplaced = [...DRAFT.split('\n'), ...TASKS].join('\n')
     const { posted, told } = await deskTurn(misplaced)
     expect(posted).toBe(misplaced)
-    expect(told).toContain('an item is listed once')
+    expect(told).toContain(SPEAK_RULE)
     for (const task of TASKS) expect(posted.split(task)).toHaveLength(2)
   })
   it('the mover, the checker and the desk note are gone from the desk lane: only the keep, slide-title and sort answers are left', () => {
@@ -82,7 +83,7 @@ describe('register of copied lines', () => {
   it('the -요 form is asked of the model for the whole reply, and a copied "…확정한다." line is posted byte-equal with every other line', async () => {
     const draft = `${DRAFT}\n\n미결\n- 판촉물 업체는 다음 주에 확정한다.`
     const { posted, told } = await deskTurn(draft)
-    expect(told).toContain('in Korean keep the polite-casual -요 form through the whole reply')
+    expect(told).toContain(SPEAK_RULE)
     const before = draft.split('\n'), after = posted.split('\n')
     expect(after).toHaveLength(before.length)
     after.forEach((line, i) => expect(line).toBe(before[i]))

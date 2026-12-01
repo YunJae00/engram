@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { suggestedReplies, answerBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerReplies, answerText, memorySources } from '../src/renderer/src/markdown.js'
+import * as markdown from '../src/renderer/src/markdown.js'
+import { answerBubbles, BUBBLES_AT_MOST, drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerText, memorySources } from '../src/renderer/src/markdown.js'
+import { displayTaskAnswer, type ThreadLang } from '../src/renderer/src/lib/threadLang.js'
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const sameAsShown = (bubbles: string[], shownText: string) => bubbles.every(Boolean) && new RegExp('^' + bubbles.map(escapeRegExp).join('\\n(?:[ \\t]*\\n)+') + '$').test(shownText.trim())
+const shown = (message: { text: string; files?: { name: string; href: string }[] }, lang: ThreadLang) => answerText(displayTaskAnswer(withFiles(message), lang))
 
 describe('answerHtml', () => {
   it('renders escaped paragraphs and numbered choices while keeping code escapes literal', () => {
@@ -144,30 +150,31 @@ describe('found items and suggested replies', () => {
     expect(html.match(/<a href="https:\/\/weather\.naver\.com\/today\/\d+"/g)).toHaveLength(3)
   })
 
-  it('takes suggested replies out of the text and offers at most three', () => {
+  it('never draws a replies block, and the renderer has no reply list', () => {
     const text = 'Done.\n\n```replies\n- Show only open ones\n2. Add to my calendar\nApply to the first\nOne too many\n```'
-    expect(answerReplies(text)).toEqual(['Show only open ones', 'Add to my calendar', 'Apply to the first'])
+    expect(answerBubbles(text)).toEqual(['Done.'])
     expect(answerText(text)).toBe('Done.')
     expect(answerHtml(text)).not.toContain('Show only open ones')
     expect(answerText('Done.\n\n```replies\n- Show')).toBe('Done.')
-    expect(answerReplies('Done.\n\n```replies\n- Show')).toEqual([])
+    expect(answerBubbles('Done.\n\n```replies\n- Show')).toEqual(['Done.'])
+    expect(Object.keys(markdown).filter(name => /repl/i.test(name))).toEqual([])
   })
 })
 
 describe('an answer as a few short messages', () => {
   it('keeps reliable localized suggestions without splitting code or reply fences', () => {
-    expect(suggestedReplies('찾았어요.')).toEqual(['좀 더 자세히 알려줘', '핵심만 요약해줘'])
-    expect(suggestedReplies('Done.')).toHaveLength(2)
-    expect(suggestedReplies('Please sign in or complete the check in the open page, then tell me when it is done.', 'ko')).toEqual(['좀 더 자세히 알려줘', '핵심만 요약해줘'])
-    expect(suggestedReplies('Done.', 'en')).toEqual(['Tell me more', 'Summarize the key points'])
-    expect(suggestedReplies('Done.\n```replies\nMore\nMore\n```')).toHaveLength(2)
+    expect(drawnBubbles({ text: '찾았어요.' }, 'ko')).toEqual(['찾았어요.'])
+    expect(drawnBubbles({ text: 'Done.' }, 'en')).toEqual(['Done.'])
+    expect(drawnBubbles({ text: 'Please sign in or complete the check in the open page, then tell me when it is done.' }, 'ko')).toEqual(['Please sign in or complete the check in the open page, then tell me when it is done.'])
+    expect(drawnBubbles({ text: 'Done.' }, 'en').join('')).not.toMatch(/Tell me more|Summarize/)
+    expect(drawnBubbles({ text: 'Done.\n```replies\nMore\nMore\n```' }, 'en')).toEqual(['Done.'])
     expect(answerBubbles('~~~js\na\n\nb\n~~~')).toEqual(['~~~js\na\n\nb\n~~~'])
     expect(answerBubbles('Done.\n\nDetails.\n```replies\nMore\n\n```')).toEqual(['Done.', 'Details.'])
   })
-  it('splits at a blank line outside code, and keeps an answer without one whole, dashes included', () => {
-    expect(answerBubbles('Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.')).toEqual(['Found 3 ferries.', '| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |', 'The last one is at dusk.'])
+  it('splits only between two paragraphs, keeps a block with the text before it, and keeps an answer without a blank line whole, dashes included', () => {
+    expect(answerBubbles('Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.')).toEqual(['Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.'])
     expect(answerBubbles('```\na\n\n\nb\n```')).toEqual(['```\na\n\n\nb\n```'])
-    expect(answerBubbles('````md\n```\ninner\n\n```\n\nstill code\n````\n\nAfter.')).toEqual(['````md\n```\ninner\n\n```\n\nstill code\n````', 'After.'])
+    expect(answerBubbles('````md\n```\ninner\n\n```\n\nstill code\n````\n\nAfter.')).toEqual(['````md\n```\ninner\n\n```\n\nstill code\n````\n\nAfter.'])
     expect(answerBubbles('Just one line.')).toEqual(['Just one line.'])
     expect(answerBubbles('Tide table [1]\n---\nlow at noon')).toEqual(['Tide table [1]\n---\nlow at noon'])
     expect(answerBubbles('Done.\n\n\n')).toEqual(['Done.'])
@@ -263,7 +270,7 @@ it('opens the exact Accessibility settings link through the external window hand
 describe('qa143 one answer, one bubble, one card', () => {
   it('S14/S26 shows a lead line and its details as the blocks the model set apart, with code whole and no heading made of the lead', () => {
     const bubbles = answerBubbles('It is Gyeongbokgung.\n\nBuilt in 1395.\n\n```\na\n\nb\n```\n```replies\nMore\n```')
-    expect(bubbles).toEqual(['It is Gyeongbokgung.', 'Built in 1395.', '```\na\n\nb\n```'])
+    expect(bubbles).toEqual(['It is Gyeongbokgung.', 'Built in 1395.\n\n```\na\n\nb\n```'])
     expect(bubbles.map(bubble => answerHtml(bubble)).join('')).not.toMatch(/<h2|<hr/)
     expect(answerBubbles('Just one line.')).toEqual(['Just one line.'])
   })
@@ -332,5 +339,37 @@ describe('restatedAnswers (qa143 S32)', () => {
     expect(restatedAnswers(said(`Saved as [report](engram-artifact:a.xlsx).`, `Saved as [the file](engram-artifact:a.xlsx).`))).toEqual([false, true, false])
     expect(restatedAnswers(said(first, `${answer}\n\n[report.xlsx](engram-artifact:b.xlsx)`))).toEqual([false, false, false])
     expect(restatedAnswers(said(first, `${answer.replace('12,000', '21,000')}\n\n[Open the report](engram-artifact:a.xlsx)`))).toEqual([false, false, false])
+  })
+})
+
+describe('bubbles are cut by block, at most two, and change no character of what is shown', () => {
+  const pinned: [string, { text: string; files?: { name: string; href: string }[] }, ThreadLang, number][] = [
+    ['a loose list', { text: '창고 정리했어요.\n\n- 노 6개\n\n- 구명조끼 4개\n\n- 밧줄 2개' }, 'ko', 1],
+    ['a table after an empty line', { text: 'Two ferries leave before noon.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n| Heron | 11:10 |' }, 'en', 1],
+    ['four paragraphs', { text: 'The orchard opens at nine.\n\nPicking ends at four.\n\nBring your own basket.\n\nParking is free on weekdays.' }, 'en', 2],
+    ['a block holding only a file card', { text: 'The seating plan is ready.', files: [{ name: 'seats.xlsx', href: '0a1b2c3d-1111-2222-3333-444455556666-seats.xlsx' }] }, 'en', 1],
+    ['an answer ending in a replies block', { text: '견적은 공급처 확인이 올 때까지 보관해 둘게요.\n\n```replies\n지금 견적 보내줘\n공급처에 다시 물어봐\n```' }, 'ko', 1],
+    ['a not-verified answer', { text: 'Not verified as complete.\n\nThe last batch stopped early.\n\nUnverified response:\nThe hall seats 120.\n\nThe stage is 8 metres wide.' }, 'en', 2],
+    ['text split around a tool call', { text: '사진 폴더부터 볼게요.\n\n사진은 날짜별로 세 폴더에 나눠 뒀어요.\n\n가장 많은 건 3월이에요.' }, 'ko', 2],
+  ]
+  it.each(pinned)('%s', (_name, message, lang, count) => {
+    const bubbles = drawnBubbles(message, lang)
+    expect(bubbles).toHaveLength(count)
+    expect(bubbles.length).toBeLessThanOrEqual(BUBBLES_AT_MOST)
+    expect(sameAsShown(bubbles, shown(message, lang))).toBe(true)
+    expect(bubbles.join('\n')).not.toMatch(/```|replies/)
+  })
+  it('keeps the list, the table and every later paragraph whole inside a bubble', () => {
+    expect(drawnBubbles(pinned[0]![1], 'ko')[0]).toContain('- 노 6개\n\n- 구명조끼 4개\n\n- 밧줄 2개')
+    expect(drawnBubbles(pinned[1]![1], 'en')[0]).toMatch(/^Two ferries leave before noon\.\n\n\| Boat/)
+    expect(drawnBubbles(pinned[2]![1], 'en')).toEqual(['The orchard opens at nine.', 'Picking ends at four.\n\nBring your own basket.\n\nParking is free on weekdays.'])
+    expect(answerFiles(drawnBubbles(pinned[3]![1], 'en')[0]!).files.map(file => file.name)).toEqual(['seats.xlsx'])
+    expect(drawnBubbles(pinned[5]![1], 'en')[0]).toBe('The hall seats 120.')
+  })
+  it('the identity check fails when a character is changed, dropped or a bubble is empty', () => {
+    const message = pinned[2]![1], bubbles = drawnBubbles(message, 'en'), text = shown(message, 'en')
+    expect(sameAsShown([bubbles[0]!.replace('nine', 'ten'), bubbles[1]!], text)).toBe(false)
+    expect(sameAsShown([bubbles[0]!], text)).toBe(false)
+    expect(sameAsShown([...bubbles, ''], text)).toBe(false)
   })
 })

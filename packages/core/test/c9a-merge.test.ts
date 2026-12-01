@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { figurePages, isSearchPage, LOOKUP_RULE, pointQueries, settleMember, sourceName, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
+import { figurePages, isSearchPage, pointQueries, settleMember, sourceName, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
 
 const r2 = JSON.parse(readFileSync(new URL('./fixtures/c9a-r2-helpers.json', import.meta.url), 'utf8')) as { members: TeamMember[] }
 const links = (text: string): string[] => [...text.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)].map(found => found[1]!)
@@ -39,7 +39,7 @@ test('c9a R2 → k1: a search page never stands before a real page among the pag
   expect(ferry.result).toBe(answer)
   expect(ferry.sources).toEqual(['https://www.hankyung.com/article/2026111700021', 'https://blog.naver.com/port/7', search('목포 제주 여객선 요금')])
   expect(links(`[a](${ferry.sources![0]})`).some(isSearchPage)).toBe(false)
-  expect(LOOKUP_RULE).toContain('the page itself, never a search-results address, unless the fact was read on the results page itself')
+  expect(isSearchPage(search('목포 제주 여객선 요금'))).toBe(true)
 })
 
 test('c9a r3 (Codex r2) → k1: an article read after several searches is still among the pages handed back, ahead of every search page', () => {

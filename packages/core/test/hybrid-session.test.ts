@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { fileWorkTools } from '../src/file-work.js'
 import { runToolSession } from '../src/agent-session.js'
 import { MockEngine } from '../src/engine/mock.js'
+import { WORK_METHOD_RULE } from '../src/work-capabilities.js'
 import type { EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
 class Planner extends MockEngine {
@@ -24,7 +25,7 @@ it('completes a file workflow through the real session and storage tools without
         return typeof result === 'string' ? result : result.text
       }
       const json = async (name: string, args: Record<string, unknown> = {}) => JSON.parse((await invoke(name, args)).split('\n(')[0]!)
-      expect(job.system).toContain('Respect GUI-only, no-script, no-save')
+      expect(job.system).not.toContain(WORK_METHOD_RULE)
       expect(job.tools.some((tool) => tool.name === 'desktop_action')).toBe(false)
       expect(job.tools.some((tool) => tool.name === 'read_live_document')).toBe(false)
       expect(job.tools.some((tool) => tool.name === 'task_plan')).toBe(false)

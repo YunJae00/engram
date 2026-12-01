@@ -7,9 +7,10 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { runToolSession, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
-import { COLLEAGUE_RULE as VOICE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { ACK_MAX, beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineReady, SAFETY_LINE } from '../src/main/first-line.js'
 import { quickPrompt } from './ack-prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
 const COLLEAGUE_RULE = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
@@ -57,7 +58,7 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
 
   it('a split asked as a question is the voice\'s to name: its prompt carries the split rule and its line is posted as written', async () => {
     const ask = '하은이랑 수진한테 나눠서 숙소 알아봐 줄래?'
-    expect(quickPrompt(ask, true)).toContain('the sentence says the split in their words')
+    expect(quickPrompt(ask, true).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     expect((await run(ask, '하은이랑 수진한테 나눠 맡길게요.', [])).line).toBe('하은이랑 수진한테 나눠 맡길게요.')
     expect((await run('둘이 뭐 하고 있어?', '지금 확인해 볼게요.', [])).line).toBe('지금 확인해 볼게요.')
   })
@@ -67,8 +68,8 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
     expect(first.line).toBe('회의록 내용부터 정리할게요.')
     expect(first.prompt).not.toContain('earlier in this conversation')
     const second = await run(DOCS[1]!, '3분기 실적 내용부터 정리할게요.', [first.line!])
-    expect(second.prompt).toContain('Your first sentences earlier in this conversation: "회의록 내용부터 정리할게요."')
-    expect(second.prompt).toContain('Do not reuse their ending, last word or frame')
+    expect(second.prompt).toContain('earlier in this conversation: "회의록 내용부터 정리할게요."')
+    expect(second.prompt.split('"회의록 내용부터 정리할게요."')).toHaveLength(2)
     expect(second.shown).toBe(1)
     expect(second.line).toBe('3분기 실적 내용부터 정리할게요.')
     expect((await run(DOCS[2]!, '월별로 먼저 더해 볼게요.', [first.line!, second.line!])).line).toBe('월별로 먼저 더해 볼게요.')
@@ -100,7 +101,7 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
 
   it('a split ask is told to the voice as a split, and the voice line is posted as written (T3)', async () => {
     const T3 = '아이폰 18, 갤럭시 S27, 픽셀 11 가격이랑 출시일 비교해줘. 각각 따로 조사시켜'
-    expect(quickPrompt(T3, true)).toContain('the sentence says the split in their words ("셋이 나눠서 알아볼게요.")')
+    expect(quickPrompt(T3, true).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     for (const ask of [T3, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합해줘', '이번 주 경쟁사 3곳 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜']) {
       expect((await run(ask, '가격표부터 훑어볼게요.', [])).line, ask).toBe('가격표부터 훑어볼게요.')
       expect((await run(ask, '셋이 나눠서 알아볼게요.', [])).line).toBe('셋이 나눠서 알아볼게요.')
@@ -112,12 +113,12 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
 
 describe('a figure that rests on a convention says so (Q2)', () => {
   it('asks the lead to name an unstated convention inside its one-sentence answer, and posts that sentence as written', async () => {
-    expect(VOICE).toContain('A one-fact ask, also from a file, gets one sentence naming any convention it rests on')
-    expect(VOICE).toContain('nothing more unless asked')
-    expect(VOICE).not.toContain('31,536,000')
+    expect(COLLEAGUE_RULE).not.toContain('naming any convention it rests on')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(SPEAK_RULE).not.toContain('31,536,000')
     const draft = '30일 기준으로 한 달은 43,200분이에요.'
     const { posted, told } = await deskTurn(draft, '한 달은 몇 분이야?')
-    expect(told).toContain('naming any convention it rests on')
+    expect(told).toContain(SPEAK_RULE)
     expect(posted).toBe(draft)
     expect(source('first-line.ts')).not.toContain('quickAnswerPrompt')
   })
@@ -128,8 +129,8 @@ describe('a tidy job answers with counts, not a file list (F1)', () => {
   const F1 = ['inbox-dump 폴더를 종류별로 정리했어요.', '', '- PDF 폴더: 6개 — 견적서_A사.pdf, 계약서_초안.pdf, 세금계산서_10월.pdf, 제품소개서.pdf, 출장보고.pdf, 회의자료_1103.pdf', '- 이미지 폴더: 4개 — 로고_시안.png, 영수증_사진.png, 좌석배치도.png, 화면캡처_01.png', '- 문서 폴더: 3개 — 인사말.docx, 주간보고_44주차.docx, 채용공고_초안.docx', '- 엑셀 폴더: 3개 — 연락처목록.xlsx, 재고현황.xlsx, 출장비정산.xlsx', '- 텍스트 폴더: 4개 — wifi_안내.txt, 메모.txt, 전화메모_1112.txt, 할일.txt'].join('\n')
 
   it('pins the shape and the one move call in what the model is told; the chat turn reshapes nothing', async () => {
-    expect(source('file-move.ts')).toContain('up to 500 in one call')
-    expect((await deskTurn(F1, F1_ASK)).told).toContain('sorted files are counts per kind')
+    expect(source('file-move.ts')).toContain('maxItems: 500')
+    expect((await deskTurn(F1, F1_ASK)).told).toContain(SPEAK_RULE)
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
   })
 
@@ -166,7 +167,7 @@ describe('a share-ready summary says what it chose and stays short (H3)', () => 
   it('a 결정사항 block that the 할 일 lines say again is the model\'s to leave out: it is told so, and its answer keeps every line it wrote', async () => {
     for (const answer of [H3, marked]) {
       const { posted, told } = await deskTurn(answer, H3_ASK)
-      expect(told).toContain('an item is listed once')
+      expect(told).toContain(SPEAK_RULE)
       expect(posted).toBe(answer)
       expect(posted.match(/온보딩 화면 시안 확정/g)).toHaveLength(2)
       expect(posted.split('\n').length).toBe(answer.split('\n').length)
@@ -187,7 +188,7 @@ describe('a share-ready summary says what it chose and stays short (H3)', () => 
 
   it('the short answer that opens on what was chosen is asked of the model and posted as written; a long one is not cut down by the host', async () => {
     const { posted, told } = await deskTurn(SHORT, H3_ASK)
-    expect(told).toContain('say in a few words what you chose ("팀에 바로 공유할 수 있게 결정사항이랑 할 일로 나눠서 정리했어요.")')
+    expect(told).toContain(SPEAK_RULE)
     expect(posted).toBe(SHORT)
     expect(posted.split('\n').filter(line => line.trim()).length).toBeLessThanOrEqual(9)
     for (const answer of [H3, marked]) {
@@ -208,8 +209,8 @@ describe('a share-ready summary says what it chose and stays short (H3)', () => 
   })
 
   it('pins the open-form choice rule the model gets; the chat turn has no host fix between the model\'s answer and its delivery, and H4\'s offer is the model\'s own line', async () => {
-    expect(COLLEAGUE_RULE).toContain('When the ask is loose, decide the way a sensible colleague would and say in a few words what you chose')
-    expect((await deskTurn(SHORT, H3_ASK)).told).toContain('never offer a menu of options or ask how they want it when one reasonable choice exists')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect((await deskTurn(SHORT, H3_ASK)).told).toContain(SPEAK_RULE)
     const ipc = source('ipc.ts')
     expect(answerSetInTurn(ipc)).toBe(0)
     expect(ipc.split('\n').filter(line => /result\.answer = /.test(line))).toEqual([])
@@ -225,7 +226,7 @@ it('stack-6: "할 일만" is asked of the model as that part only; a reply with 
   const shown = ['회의록에서 할 일을 뽑아봤어요.', '', '할 일', '', ...tasks, '', '미결', '', '결제 모듈 후보 두 곳 중 어디로 갈지는 견적 받은 뒤 다음 회의에서 결정', '다음 회의: 11월 23일(월) 오전 10시'].join('\n')
   const ask = 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘'
   const { posted, told } = await deskTurn(shown, ask)
-  expect(told).toContain('one part asked is one part given')
+  expect(told).toContain(SPEAK_RULE)
   expect(posted).toBe(shown)
   const marked = ['**할 일**', ...tasks.map(line => `- ${line}`), '', '**미결**', '- 결제 모듈 후보 선택', '', '```replies', '담당자별로 나눠줘', '```'].join('\n')
   expect((await deskTurn(marked, ask)).posted).toBe(marked)

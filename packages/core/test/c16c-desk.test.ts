@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runComet } from '../src/agent-session.js'
-import { CHOICE_RULE, COLLEAGUE_CORE_RULE, FILE_JOB_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
@@ -23,8 +23,8 @@ describe('a draft that leaves out a part the ask names is not judged by the host
     expect(answer).toBe(draft)
     expect(jobs).toHaveLength(1)
     expect(jobs[0]!.prompt).toContain(ask)
-    expect(jobs[0]!.system).toContain('Your reply reaches the person exactly as you write it, so write it finished: nobody tidies, checks or completes it after you.')
-    expect(jobs[0]!.system).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished.')
+    expect(jobs[0]!.system).toContain(SPEAK_RULE)
+    expect(jobs[0]!.system).not.toContain('A part still being worked on')
   })
 })
 describe('one closing offer after the work is the writer\'s to keep; a menu before the work is ruled out in the prompt', () => {
@@ -33,10 +33,10 @@ describe('one closing offer after the work is the writer\'s to keep; a menu befo
     const { answer, jobs } = await turn('산행 공지에서 준비물만 뽑아줘', draft)
     expect(answer).toBe(draft)
     expect(jobs).toHaveLength(1)
-    expect(FILE_JOB_RULE).toContain('ends with exactly one short offer line of something new that helps')
-    expect(FILE_JOB_RULE).toContain('a plain sentence, never a note, aside or menu')
-    expect(CHOICE_RULE).toContain('never offer a menu of options or ask how they want it when one reasonable choice exists')
-    expect(jobs[0]!.system).toContain(CHOICE_RULE)
+    expect(jobs[0]!.system).not.toContain('ends with exactly one short offer line')
+    expect(jobs[0]!.system).not.toContain('never a note, aside or menu')
+    expect(jobs[0]!.system).not.toContain('never offer a menu of options')
+    expect(jobs[0]!.system).toContain(SPEAK_RULE)
   })
 })
 describe('a shorter form of the last reply keeps the earlier ask\'s facts by rule, not by a second reading', () => {
@@ -45,7 +45,7 @@ describe('a shorter form of the last reply keeps the earlier ask\'s facts by rul
     const { answer, jobs } = await turn('방금 거 한 줄로 줄여줘', draft)
     expect(answer).toBe(draft)
     expect(jobs).toHaveLength(1)
-    expect(COLLEAGUE_CORE_RULE).toContain('is written again in it, every fact and constraint kept, no value guessed, nothing about the change')
-    expect(jobs[0]!.system).toContain(COLLEAGUE_CORE_RULE)
+    expect(jobs[0]!.system).not.toContain('every fact and constraint kept')
+    expect(jobs[0]!.system).toContain(SPEAK_RULE)
   })
 })

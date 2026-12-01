@@ -10,7 +10,7 @@ function bounded(value: number): number {
 export function calculationTool(assertActive?: () => void): AgentTool {
   return {
     name: 'work_calculate',
-    description: 'Check arithmetic with bounded named calculations, not mental arithmetic. Values are numbers or {ref:"earlier_id"}. subtract/divide take exactly two values; ceil/floor exactly one; other operations take 1-1000. Up to 100 calculations and 10,000 values per call. Returns every operand and result. Uses IEEE-754 floating-point, NOT exact decimal accounting: use integer minor units for money and explicitly choose any rounding policy. No Excel formula execution, scheduling solver, source validation or business verification. A correct calculation does not establish correct assumptions or task completion.',
+    description: 'Named calculations, up to 100 per call; a value may refer to an earlier id. Floating point: use integer minor units for money.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['calculations'], properties: {
       calculations: { type: 'array', minItems: 1, maxItems: 100, items: {
         type: 'object', additionalProperties: false, required: ['id', 'operation', 'values'], properties: {

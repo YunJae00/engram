@@ -3,7 +3,7 @@ import { conversation, RELEVANCE_RULE } from './agent-history.js'
 import { saysSubject } from './search-template.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { DOCUMENT_CHECK_RULE, officeReadEvidence } from './office-verification.js'
-import { COLLEAGUE_RULE, DESKTOP_TASK_RULE, openSystemLines, PLAIN_WORK_RULE, PRIOR_CLAIM_RULE, REFERENCE_ID_RULE, resumeLines, skillIndexLines } from './prompt.js'
+import { DESKTOP_TASK_RULE, openSystemLines, resumeLines, skillIndexLines, SPEAK_RULE } from './prompt.js'
 
 export const OBSERVATION_CAP = 600
 const CARRIED_OBSERVATIONS = 8
@@ -106,14 +106,11 @@ function sharedLines(
     ...skillIndexLines(skills),
     ...resumeLines(resume),
     DOCUMENT_CHECK_RULE,
-    REFERENCE_ID_RULE,
     'You are working on a task for the person you assist.',
     ...conversation(history),
     'Their vault is your notebook: when you do not know how, look there first; never invent.',
     'Write to the person in the language they wrote in.',
-    COLLEAGUE_RULE,
-    PLAIN_WORK_RULE,
-    PRIOR_CLAIM_RULE,
+    SPEAK_RULE,
     history?.length
       ? 'Where the conversation above already says what to work on, use it and do not ask again.'
       : 'Look before you ask: only when the notebook and the page have both come back with nothing is a question the right move.',

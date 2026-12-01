@@ -11,7 +11,8 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import * as firstLine from '../src/main/first-line.js'
 import { answerBubbles } from '../src/renderer/src/markdown.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const fns = (mod: object): string[] => Object.entries(mod).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
 const FIRST_FNS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineCarried', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
@@ -174,7 +175,7 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
     const draft = [LINES.join('\n'), '', block, '', '막차 시간도 필요하면 말해 주세요.'].join('\n')
     const out = await posted(draft)
     expect(out).toBe(draft)
-    expect(answerBubbles(out)).toEqual([LINES.join('\n'), block, '막차 시간도 필요하면 말해 주세요.'])
+    expect(answerBubbles(out)).toEqual([draft])
   })
   it('each part is handed to the lead once, and a draft that says each part once is posted with each page linked once', async () => {
     const got = JSON.parse(handBacks(members)) as { reports: { who: string; result: string; sources: string[] }[] }
@@ -183,7 +184,7 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
     const out = await posted(LINES.join('\n'))
     expect(out.split(`](${PAGE('순천')})`)).toHaveLength(2)
     expect(out.split(`](${PAGE('여수')})`)).toHaveLength(2)
-    expect(COLLEAGUE_CORE_RULE).toContain('an item is listed once')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
   })
   it('a teammate that read two facts on one page hands both back, and a draft that links that page after each is posted as written', async () => {
     const two = teammate('m1', '하람', `순천 첫차는 오전 5시 30분이에요. ${PAGE('순천')}\n순천 막차는 밤 11시예요. ${PAGE('순천')}`, PAGE('순천'))
@@ -251,7 +252,7 @@ describe('stack-19: fixes after the branch results', () => {
     const out = await runToolSession({ engine: { ...brain(async () => ({ answer: short })), quick: async () => { quick++; return '' } } as Engine, workdir: WORKDIR, tools: [] }, '좀 더 짧게')
     expect(out.answer).toBe(short)
     expect(quick).toBe(0)
-    expect(COLLEAGUE_CORE_RULE).toContain('is written again in it, every fact and constraint kept, no value guessed, nothing about the change')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 
@@ -303,7 +304,7 @@ describe('stack-19: Codex-cap decisions', () => {
     const got = JSON.parse(handBacks([member])) as { reports: { result: string }[]; note: string }
     expect(got.reports[0]!.result.split('\n')).toEqual(result.split('\n'))
     expect(got.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
-    expect(COLLEAGUE_CORE_RULE).toContain('A fact read from a page or results carries a Markdown link to it, written by you right after the fact')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(Object.keys(got)).toEqual(['reports', 'note'])
   })
 })

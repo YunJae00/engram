@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { collectionProgress } from '../src/collection-progress.js'
 import type { AgentLoopStep } from '../src/agent-loop.js'
+import { SPEAK_RULE } from '../src/prompt.js'
 
 it('keeps all eleven discovered items pending until their actual fields are read', async () => {
   const steps: AgentLoopStep[] = []
@@ -164,16 +165,23 @@ it.each(['Sign in', '로그인', 'Log in', 'security screen', '보안 화면', '
 it('requires another reading approach and complete scope before a partial finish', async () => {
   const { collectionProgress } = await import('../src/collection-progress.js')
   const description = collectionProgress([]).tool.description
-  expect(description).toContain('If unavailable, try another route, then record unverified')
-  expect(description).toContain('For one result, call once with status, summary and evidenceStep; then answer')
-  expect(description).toContain('file-only answers need no call')
-  expect(description).toContain('Use observed URLs and batch known addresses with read_pages')
-  expect(description).toContain('Stop for approval, interruption')
+  const ctx = { task: 'Read every entry' }
+  const listed = collectionProgress([{ tool: 'open_page', args: {}, observation: 'Entry A: open' }])
+  await listed.tool.run({ items: ['Entry A', 'Entry B'], fields: ['remark'] }, ctx)
+  await expect(listed.tool.run({ item: 'Entry A', values: { remark: 'closed' }, evidenceStep: 1 }, ctx)).rejects.toThrow(/record unverified/)
+  await expect(collectionProgress([]).tool.run({ status: 'complete', summary: 'done' }, ctx)).rejects.toThrow(/Cite the observation/)
+  expect(description.length).toBeLessThanOrEqual(220)
+  expect(description).not.toMatch(/read_pages|open_page|find_procedure/)
+  const unblocked = collectionProgress([])
+  await unblocked.tool.run({ status: 'blocked', summary: 'stuck' }, ctx)
+  expect(unblocked.finish()?.status).toBe('partial')
   const { sessionRules } = await import('./rules.js')
   const rules = sessionRules({ engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
-  expect(rules).toContain('A failed, empty or cut-short read or search is not proof: retry another route')
-  expect(rules).toContain('Do every item asked without asking to continue')
-  expect(rules).toContain('Partial is only for a real barrier')
+  expect(rules).toContain(SPEAK_RULE)
+  await expect(listed.tool.run({ status: 'complete', summary: 'done', evidenceStep: 1 }, ctx)).rejects.toThrow(/Collection incomplete/)
+  const barred = collectionProgress([{ tool: 'open_page', args: {}, observation: '{"error":"policy_denied"}' }])
+  await barred.tool.run({ status: 'blocked', summary: 'stuck' }, ctx)
+  expect(barred.finish()?.status).toBe('blocked')
 })
 
 it('finishes a one-value lookup with the single receipt call, no list registered first', async () => {

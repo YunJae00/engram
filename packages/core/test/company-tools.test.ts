@@ -259,7 +259,8 @@ import * as companyTools from '../src/company-tools.js'
 import { CUT_SHORT, handBacks, lateOwed, partOutcome, WRITER_RULE } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, SOURCE_TITLES_RULE, TEAM_MAX_HIRES } from '../src/delegated-tasks.js'
 import { runToolSession } from '../src/agent-session.js'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { promptParts, SPEAK_RULE } from '../src/prompt.js'
+import { judged, JUDGED, openRuleLines } from './rules.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
 import type { AgentTool } from '../src/agent-loop.js'
@@ -702,8 +703,8 @@ test('the results as they were stored reach the lead whole: every teammate\'s wo
   expect(out.reports.map(r => r.result)).toEqual(c3.map(m => m.result ?? ''))
   expect(out.reports.map(r => r.sources ?? [])).toEqual(c3.map(m => m.sources ?? []))
   expect(handed(c5).reports[0]!.result).toBe(c5[0]!.result)
-  expect(COLLEAGUE_CORE_RULE).toContain('no preface, steps or notes to yourself')
-  expect(COLLEAGUE_CORE_RULE).toContain('In a Korean thread all is Korean')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(promptParts({ engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, '하늘').speak).toBe(SPEAK_RULE)
 })
 
 test('no writer pass follows the lead: its merged draft, table and link included, is the answer byte for byte', async () => {
@@ -966,7 +967,7 @@ test('a teammate cut short with only English rows is handed back in the words it
   const m = part('m1', '하늘', '여객선 증편 소식', { state: 'working' })
   settleMember(m, { answer: '', timedOut: true, read: row }, 'now', true)
   expect(handed([m]).reports[0]!.result).toContain(row)
-  expect(COLLEAGUE_CORE_RULE).toContain('In a Korean thread all is Korean but names, code, addresses, file names')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('every dated item a teammate listed is in the hand-back, and a lead draft that leaves one out is still posted as written', async () => {
@@ -990,7 +991,7 @@ test('three events on one day stay three lines in what the teammate hands back',
 test('a draft with a raw address or a line that is only a name is posted as the model wrote it; the rules ask for a link and for no name-and-colon line', async () => {
   const draft = `하늘:\n새 도서관은 평일 9시에 열어요. ${LIBRARY}`
   expect(await posted(draft, '도서관 여는 시간 알려줘')).toBe(draft)
-  expect(COLLEAGUE_CORE_RULE).toContain('never a site name without its link')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
   expect(handed([]).note).toContain('never a line that starts with a name and a colon')
 })
 
@@ -1045,7 +1046,7 @@ test('a teammate who looked and found nothing new keeps what they read, and the 
   settleMember(m, { answer: '새로 올라온 공지는 없어요.', sources: ['https://club.example/notice'], read: '지난 공지: 2월 정기 산행 안내 https://club.example/notice' }, 'now', true)
   expect(m).toMatchObject({ state: 'done', empty: true, read: true, sources: ['https://club.example/notice'] })
   expect(handed([m]).reports[0]!.result).toContain('https://club.example/notice')
-  expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('c5 C4: "다들 뭐 하고 있어?" is a sentence or two: people in the same state together, a shared job once', async () => {
@@ -1214,7 +1215,7 @@ test('a link line under a list or a table is posted where the model put it', asy
 test('a find dated outside the time asked is handed back with its own date, for the lead to say as it is', () => {
   const old = '가장 최근 개점은 작년 11월 2일 호두 과자점이에요. https://bakery.example/b'
   expect(handed([part('m1', '하늘', '이번 달 새로 연 빵집', { result: old })]).reports[0]!.result).toBe(old)
-  expect(COLLEAGUE_CORE_RULE).toContain('never left out and never shown as finished')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('c6 item 5 (C10): the record the lane model writes the week from says what each job brought, found or not, under its own teammate', async () => {
@@ -1380,7 +1381,7 @@ test('stack-7: a named teammate on a lookup keeps both their way of speaking and
   const member = part('m1', '지민', '갤럭시 S27 가격이랑 출시일 조사', { botId: kim.id })
   const persona = memberPersona(member) + await employeeNote(paths, kim.id)
   expect(persona).toContain(LOOKUP_RULE)
-  expect(persona).toContain('a price with its currency: an answer whose price has no digit is not finished')
+  expect(judged(LOOKUP_RULE, persona)).toEqual(JUDGED)
   expect(persona).toContain('Your temperament:')
   expect(persona.indexOf('Your temperament:')).toBeGreaterThan(persona.indexOf(LOOKUP_RULE))
   expect(persona).not.toContain('```report')

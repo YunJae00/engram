@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { promptFor, vaultPaths, type EngineCwd, type QuickReply, type ToolSessionJob } from 'core'
-import { FILE_JOB_RULE, HAND_OFF_TOOL } from '../../../packages/core/src/prompt.js'
+import { contextText, HAND_OFF_TOOL, sandboxFact, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const fixture = vi.hoisted(() => ({
   query: vi.fn(), binary: vi.fn(), flog: vi.fn(), created: [] as string[],
@@ -128,8 +128,8 @@ describe('instant first line', () => {
     await vi.advanceTimersByTimeAsync(300)
     expect(show).toHaveBeenCalledExactlyOnceWith('보고서를 표로 정리해드릴게요.')
     expect(await turn).toEqual({ brief: '맡길 일' })
-    expect(firstLineNote('bot-1')).toContain('is already on screen when you answer')
-    expect(firstLineNote('bot-1')).not.toContain('보고서를 표로 정리해드릴게요.')
+    expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { shown: '보고서를 표로 정리해드릴게요.' } }))
+    expect(firstLineNote('bot-1')).toContain(JSON.stringify('보고서를 표로 정리해드릴게요.'))
     await vi.advanceTimersByTimeAsync(5000)
     expect(show).toHaveBeenCalledOnce()
   })
@@ -169,12 +169,12 @@ describe('instant first line', () => {
     expect(prompt).toContain('Your first sentences earlier in this conversation: "파일부터 열어 볼게요."')
     expect(prompt).toContain('Answer in full yourself only when the reply needs nothing but this message and common knowledge (a greeting, thanks, small talk, a complaint, something they only tell you, a definition, a calculation, a well-known fact')
     expect(prompt).toContain('and the message names no address, page, file or folder, even a local or broken one')
-    expect(prompt.indexOf('names no address')).toBeLessThan(prompt.indexOf('Write one or two short'))
+    expect(prompt.indexOf('names no address')).toBeLessThan(prompt.indexOf(HAND_OFF_TOOL.name))
     expect(prompt).toContain('Hand off everything else')
     expect(prompt).toContain('and anything to do or you doubt you can do')
-    expect(prompt).toContain('then call hand_off and write nothing after')
+    expect(prompt.split(HAND_OFF_TOOL.name)).toHaveLength(2)
     expect(prompt).toContain('When unsure, hand it off.')
-    expect(prompt).toContain("in the request's language")
+    expect(quickPrompt('x', true).split('\nRequest:')[0]!.length).toBeLessThanOrEqual(1400)
     expect(prompt).not.toMatch(/\bNONE\b/)
     expect(quickPrompt('x', true)).not.toContain('Your first sentences earlier')
     expect(prompt).toContain('anything that needs earlier messages')
@@ -195,7 +195,7 @@ describe('instant first line', () => {
   it('tells the quick tier what its hand-off can do, so its one sentence never refuses work the tools behind it can do', () => {
     for (const korean of [true, false]) {
       const prompt = quickPrompt('격주 금요일마다 화분 물 주라고 챙겨줘', korean)
-      expect(prompt).toContain('a capable coworker who can search the web, use their files and notes, make documents, run the team and schedule work.')
+      expect(prompt.split('\nRequest:')[0]!.length).toBeLessThanOrEqual(1400)
       expect(prompt).toContain('No restating, refusal, filler')
       expect(prompt.indexOf('schedule work')).toBeLessThan(prompt.indexOf('Hand off everything else'))
     }
@@ -225,17 +225,17 @@ describe('instant first line', () => {
     expect(show).not.toHaveBeenCalled()
     firstLineReady('bot-1')
     expect(show).toHaveBeenCalledExactlyOnceWith('보고서를 표로 정리해드릴게요.')
-    expect(firstLineNote('bot-1')).toContain('is already on screen when you answer')
-    expect(firstLineNote('bot-1')).not.toContain('보고서를 표로 정리해드릴게요.')
+    expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { shown: '보고서를 표로 정리해드릴게요.' } }))
+    expect(firstLineNote('bot-1')).toContain(JSON.stringify('보고서를 표로 정리해드릴게요.'))
   })
 
   it('shows a line that arrives after the main prompt was built, and that prompt is told a line may be up', async () => {
     const { show } = begin(voice(handing('보고서를 표로 정리해드릴게요.', 300)))
     firstLineReady('bot-1')
     const note = firstLineNote('bot-1')
-    expect(note).toContain('is already on screen')
-    expect(note).toContain('Do not open with a greeting or a restatement')
-    expect(note).toContain('Write nothing before your first tool call and nothing between tool calls')
+    expect(note).toBe(contextText({ firstLine: { pending: true } }))
+    expect(note).not.toMatch(/greeting/)
+    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })).toContain(SPEAK_RULE)
     await vi.advanceTimersByTimeAsync(300)
     expect(show).toHaveBeenCalledExactlyOnceWith('보고서를 표로 정리해드릴게요.')
     expect(firstLineCarried('bot-1')).toBe('보고서를 표로 정리해드릴게요.')
@@ -290,8 +290,8 @@ describe('instant first line', () => {
     expect(show).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
-    expect(firstLineNote('bot-1')).toContain('is already on screen when you answer')
-    expect(firstLineNote('bot-1')).not.toContain(SAFETY_LINE.ko)
+    expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { shown: SAFETY_LINE.ko } }))
+    expect(firstLineNote('bot-1')).toContain(JSON.stringify(SAFETY_LINE.ko))
     await vi.advanceTimersByTimeAsync(3000)
     expect(show).toHaveBeenCalledOnce()
     expect(await turn).toEqual({ brief: '맡길 일' })
@@ -433,8 +433,8 @@ describe('instant first line', () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(await turn).toEqual({ brief: '맡길 일' })
     expect(show).toHaveBeenCalledExactlyOnceWith('지금 바로 계산해 볼게요.')
-    expect(firstLineNote('bot-1')).toContain('is already on screen when you answer')
-    expect(firstLineNote('bot-1')).not.toContain('지금 바로 계산해 볼게요.')
+    expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { shown: '지금 바로 계산해 볼게요.' } }))
+    expect(firstLineNote('bot-1')).toContain(JSON.stringify('지금 바로 계산해 볼게요.'))
     expect(firstLineCarried('bot-1')).toBe('지금 바로 계산해 볼게요.')
   })
 
@@ -677,10 +677,11 @@ describe('Claude command sandbox', () => {
     expect('sandbox' in open).toBe(false)
     const job = (native: typeof boxed): ToolSessionJob => ({ system: 'Rules. Commands are not sandboxed: use only the files and network access needed for this request.', prompt: 'go', tools: [], workdir: WORKDIR, native })
     expect(signatureOf(job(boxed))).not.toBe(signatureOf(job(open)))
-    const rules = (native: typeof boxed): string => sessionRules({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, native })
-    expect(rules(boxed)).toContain('Commands run in a sandbox with no network')
-    expect(rules(boxed)).not.toContain('not sandboxed')
-    expect(rules(open)).toContain('Commands are not sandboxed: use only the files and network access needed for this request.')
+    const flags = (native: typeof boxed) => ({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, native })
+    const rules = (native: typeof boxed): string => sessionRules(flags(native))
+    expect(rules(boxed)).toContain(sandboxFact(flags(boxed)))
+    expect(rules(boxed)).not.toContain(sandboxFact(flags(open)))
+    expect(rules(open)).toContain(sandboxFact(flags(open)))
     expect(source('engine-claude.ts')).not.toMatch(/system\.replace\(/)
     expect(source('engine-claude-session.ts')).toContain("'sandbox' in job.native ? { sandbox: job.native.sandbox }")
   })
@@ -693,7 +694,7 @@ describe('stack-5: low effort stays on the turns it was given to', () => {
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
     expect(ipc).not.toContain('koreanLead(')
     expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
-    expect(FILE_JOB_RULE).toContain('ends with exactly one short offer line of something new that helps')
+    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false })).toContain(SPEAK_RULE)
   })
 })
 

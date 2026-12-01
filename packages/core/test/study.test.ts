@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -64,6 +66,6 @@ describe('studying a job', () => {
   it('the offer tool and the lead rule agree: a job still undone after its failing routes may be offered, only what the person alone can clear is not', () => {
     const description = offerStudyTool({ offer: async () => {} }).description
     expect(description).not.toMatch(/page failed|timed out/)
-    expect(description).toContain('Ask for sign-in or permission instead')
+    expect(openRuleLines({ tools: ['offer_study'] })).toContain(SPEAK_RULE)
   })
 })

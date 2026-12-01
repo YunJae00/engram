@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { createBot } from '../src/bots.js'
 import { assignTool, employeesAnswer, handBacks, partOutcome, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
@@ -25,7 +26,7 @@ test('C3 → k1: a teammate who found nothing new this week hands back their own
   expect(out.reports.every(r => r.state === 'done')).toBe(true)
   expect(count(JSON.stringify(out.reports), '](https://')).toBe(3)
   expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
-  expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished.')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('R2 → k1: assign starts each teammate in the background and never closes the turn; the result step gets each teammate\'s price and date lines exactly as written, with the pages read', async () => {

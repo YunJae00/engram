@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { runComet } from '../src/agent-session.js'
-import { COLLEAGUE_CORE_RULE, FILE_JOB_RULE } from '../src/prompt.js'
+import { withoutReplies } from '../src/agent-history.js'
+import { SPEAK_RULE } from '../src/prompt.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
@@ -50,8 +51,8 @@ test('item 1: a real code block between prose lines is delivered with the prose 
   const { answer, jobs } = await session('택배비만 더하는 수식 알려줘', draft)
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
-  expect(FILE_JOB_RULE).toContain('No offer after a correction, a simple fact, small talk or a short ask')
-  expect(jobs[0]!.system).toContain(FILE_JOB_RULE)
+  expect(jobs[0]!.system).not.toContain('No offer after a correction')
+  expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
 test('item 2 (register): a plain-form sentence is delivered as the model wrote it; the -요 form is asked for in the prompt, not made by the host', async () => {
@@ -59,7 +60,7 @@ test('item 2 (register): a plain-form sentence is delivered as the model wrote i
   const { answer, jobs } = await session('등산 동호회 회의 메모 정리해줘', draft)
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
-  expect(jobs[0]!.system).toContain('Register: in Korean keep the polite-casual -요 form through the whole reply ("확인했어요", "바꿔 둘게요"); never switch to -습니다 or to 반말')
+  expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
 test('item 2 (register): no repair runs, so no new sentence can be written into the draft and no line of it is taken out', async () => {
@@ -77,7 +78,7 @@ test('a one-line draft in plain form is delivered unchanged with no second readi
     const { answer, jobs } = await session('등산 동호회 알림 문장 하나만', draft)
     expect(answer, draft).toBe(draft)
     expect(jobs, draft).toHaveLength(1)
-    expect(jobs[0]!.system).toContain(COLLEAGUE_CORE_RULE)
+    expect(jobs[0]!.system).toContain(SPEAK_RULE)
   }
 })
 
@@ -89,5 +90,5 @@ test('a code block\'s blank lines, and the blank lines before it, reach the pers
   expect(one.jobs).toHaveLength(1)
   expect(one.answer).toContain(CODE)
   expect(one.answer.startsWith('합계를 내는 코드예요.\n\n\n\n```python')).toBe(true)
-  expect(COLLEAGUE_CORE_RULE).toContain('an empty line cuts the reply into a separate chat bubble')
+  expect(withoutReplies(one.answer)).toBe(draft)
 })

@@ -65,15 +65,15 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
   return {
     name: 'schedule',
     ...(deps.duty ? { closes: (args: Record<string, unknown>) => args['action'] === 'add' } : {}),
-    description: `Keep something the person wants done later, by itself, at a set local time: action "add" with what (their request, in their words, complete enough to run alone in a new conversation), time "HH:MM" (24-hour) and either days (0 Sunday to 6 Saturday; all seven for every day) or date (YYYY-MM-DD) for once. every (minutes, ${EVERY_MIN} to ${EVERY_MAX}) repeats it on those days from that time, answering in one conversation.${watchNote} At that time it runs in a new conversation and the result waits in their notifications (the bell by the search box). "list" shows everything kept; "remove" with id stops one. Only when they ask for something later or repeated; never set it up in another app or service unless the person names one. ${deps.duty ? 'Recurring work for the team ("매주 월요일 9시에 AI 뉴스 정리해줘") is kept the same way, an ordinary schedule; it runs in this conversation, and the reply to "add" is shown to the person as your answer and ends the turn. When the same sentence also asks for something now ("지금 슬랙에 올리고 매주 월요일 9시에도 올려"), do that first, then add. "내 일정 뭐 있어?" asks for "list".' : 'Kept on this bot; when they ask for a new bot to do it, use new_bot instead.'}`,
+    description: `Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Each run's result reaches them as a notification.${watchNote}${deps.duty ? ' Recurring work for the team ("매주 월요일 9시에 AI 뉴스 정리해줘") is kept the same way, an ordinary schedule; it runs in this conversation, and the reply to "add" is shown to the person as your answer and ends the turn. When the same sentence also asks for something now ("지금 슬랙에 올리고 매주 월요일 9시에도 올려"), do that first, then add. "내 일정 뭐 있어?" asks for "list".' : ''}`,
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {
         action: { type: 'string', enum: ['add', 'list', 'remove'] },
-        what: { type: 'string' }, time: { type: 'string' },
-        days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 } },
-        date: { type: 'string' }, id: { type: 'string' },
-        every: { type: 'integer', minimum: EVERY_MIN, maximum: EVERY_MAX },
+        what: { type: 'string', description: 'Their request in their words, complete enough to run alone.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
+        days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
+        date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
+        every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
         ...(watchable.length ? { onlyWhenNew: { type: 'object', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
       },
     },

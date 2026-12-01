@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const engineOf = (lead: (job: ToolSessionJob, call: number) => Promise<string>): { engine: Engine; jobs: ToolSessionJob[] } => {
   const jobs: ToolSessionJob[] = []
@@ -105,9 +106,9 @@ test('after a change the lead is told to name the new subject first, and its dra
       const { engine, jobs } = engineOf(async (_job, call) => call === 1 ? '유로는 지금 1,520원이에요.' : draft)
       const { result } = await answer(await openWorld(dir, engine), '유로 환율 얼마야', { tools: [], takeSteer: () => waiting.splice(0) })
       expect(jobs).toHaveLength(2)
-      expect(jobs[1]!.system).toContain('A changed ask names the new subject first')
+      expect(jobs[1]!.system).toContain(SPEAK_RULE)
       expect(result?.answer).toBe(draft)
     })
   }
-  expect(COLLEAGUE_CORE_RULE).toContain('A changed ask names the new subject first')
+  expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
 })

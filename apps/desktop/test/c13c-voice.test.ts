@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { runToolSession, WORK_REPLY_RULE, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
+import { runToolSession, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 const scratch: string[] = []
@@ -26,7 +27,7 @@ describe('c13c: a short ask has one owner for its reply shape', () => {
     const short = await lead('‘다음 주 월요일 휴무입니다’를 일본어 한 줄로 써줘', menu)
     const work = await lead('분리수거 요일 안내문 워드로 만들어줘', menu)
     expect(short.job.system).toBe(work.job.system)
-    expect(short.job.system).toContain(WORK_REPLY_RULE)
+    expect(short.job.system).toContain(SPEAK_RULE)
     expect(short.job.tools.map(one => one.name)).toEqual(work.job.tools.map(one => one.name))
     for (const job of [short.job, work.job]) { expect(job.modelHint).toBeUndefined(); expect(job.effort).toBeUndefined() }
     expect(`${short.job.system}\n${short.job.prompt}\n${short.job.opening ?? ''}`).not.toContain('This is a short ask')
@@ -55,7 +56,7 @@ describe('c13c: a reshape is the model\'s reply in the asked form, posted as wri
     const last = `이렇게 쓰면 돼요. ${LAST}\n출시를 도와준 데 감사하는 뜻을 담은 문장이에요.`
     const draft = `감사 인사예요.\n${LAST}`
     const { posted, told } = await reshape('더 간단하게', last, draft)
-    expect(told).toContain('no value guessed, nothing about the change')
+    expect(told).toContain(SPEAK_RULE)
     expect(posted).toBe(draft)
     expect((await reshape('더 간단하게', last, 'Thanks!')).posted).toBe('Thanks!')
   })
@@ -84,7 +85,7 @@ describe('c13c: a reshape is the model\'s reply in the asked form, posted as wri
   })
   it('the turn asks for the asked thing only, with no commentary, and for no wrapper around it', async () => {
     const { told } = await reshape('더 간단하게', LAST, 'Thanks!')
-    expect(told).toContain('A reply asked for in another form is written again in it')
+    expect(told).toContain(SPEAK_RULE)
     expect(told).toContain(LAST)
     expect(told).not.toContain('"form"')
   })

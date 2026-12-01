@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, employeeNote, employeesAnswer, followsLate, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, WRITER_RULE, type AssignHost } from '../src/company-tools.js'
@@ -163,8 +164,8 @@ test('r2: inner words a page used are not rewritten by the host: the teammate\'s
   const m = settled(member({ id: 'm1', role: '소희', brief: '이번 주 고객센터 툴 신기능 조사', topic: '고객센터 툴' }), answer, ['https://helpdesk.example.kr/blog/new'])
   expect(m.result).toBe(answer)
   expect(back(handBacks([m])).reports[0]!.result).toBe(answer)
-  expect(COLLEAGUE_CORE_RULE).toContain('never speak of 세션, 턴, 토큰, 프롬프트, 런타임 or 컨텍스트')
-  expect(COLLEAGUE_CORE_RULE).toContain('use everyday words a non-developer uses')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).not.toContain('a non-developer uses')
 })
 
 test('r2: a hand-off whose receiver ended with nothing still hands the lead the giver\'s sourced find, and the receiver as failed', () => {
@@ -197,8 +198,8 @@ test('r3: tool names, ids and paths in a teammate\'s words are not cut by the ho
   const handed = back(handBacks([m])).reports[0]!
   expect(handed.result).toBe(answer)
   expect(handed.sources).toEqual(['https://wiki.example.kr/news/re_design'])
-  expect(COLLEAGUE_CORE_RULE).toContain('Nothing technical is ever shown: no tool or function names, ids, raw states or codes')
-  expect(COLLEAGUE_CORE_RULE).toContain('a file is called by its name, never by its folder path')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).not.toContain('never by its folder path')
 })
 
 test('r3 → stack-11: no item is dropped by wording: a right item worded unlike the job stays, with or without list marks', () => {

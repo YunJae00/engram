@@ -1,8 +1,9 @@
 import { marked, type Tokens } from 'marked'
 import { t } from './i18n.js'
+import { displayTaskAnswer, type ThreadLang } from './lib/threadLang.js'
 import type { FileCard } from 'core'
 import { replacedLinks, withCards } from '../../shared/file-cards.js'
-import { normalizeProse, suggestedReplyDefaults } from '../../../../../packages/core/src/prose.js'
+import { normalizeProse } from '../../../../../packages/core/src/prose.js'
 
 function dedent(text: string): string {
   const lines = text.split('\n')
@@ -49,17 +50,6 @@ export function memorySources(text: string): { url: string; label: string }[] {
 }
 
 const REPLIES_OPEN = /^[ \t]*```[ \t]*replies[ \t]*$/im
-const REPLIES_AT_MOST = 3
-
-export function answerReplies(text: string): string[] {
-  const visible = text.split('<engram:capture')[0] ?? ''
-  const open = visible.search(REPLIES_OPEN)
-  if (open < 0) return []
-  const body = visible.slice(open).split('\n').slice(1)
-  const close = body.findIndex((line) => /^\s*```\s*$/.test(line))
-  if (close < 0) return []
-  return body.slice(0, close).map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim()).filter((line) => line.length > 0 && line.length <= 80).slice(0, REPLIES_AT_MOST)
-}
 
 function withoutReplies(text: string): string {
   const open = text.search(REPLIES_OPEN)
@@ -69,32 +59,30 @@ function withoutReplies(text: string): string {
   return (text.slice(0, open) + (close < 0 ? '' : rest.slice(close + 1).join('\n'))).trimEnd()
 }
 
-export function suggestedReplies(text: string, lang?: 'ko' | 'en'): string[] {
-  const supplied = [...new Set(answerReplies(text))]
-  const defaults = suggestedReplyDefaults(answerText(text), lang)
-  return supplied.length >= 2 ? supplied : [...new Set([...supplied, ...defaults])].slice(0, 2)
-}
+export const BUBBLES_AT_MOST = 2
 
 export function answerBubbles(text: string): string[] {
-  const blocks: string[][] = [[]]
-  let fence: string | undefined
-  for (const line of answerText(text).split('\n')) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (marker && !fence) fence = marker
-    else if (marker && fence && marker[0] === fence[0] && marker.length >= fence.length && /^\s*(?:`+|~+)\s*$/.test(line)) fence = undefined
-    if (!fence && !line.trim()) blocks.push([])
-    else blocks[blocks.length - 1]!.push(line)
+  const visible = answerText(text).trim()
+  const starts: number[] = []
+  let at = 0, last = '', gap = false
+  for (const token of marked.lexer(visible)) {
+    if (token.type === 'space') gap = true
+    else {
+      if (!starts.length || gap && last === 'paragraph' && token.type === 'paragraph' && answerFiles(token.raw).text.trim()) starts.push(at)
+      last = token.type
+      gap = false
+    }
+    at += token.raw.length
   }
-  return blocks.map(block => block.join('\n')).filter(block => block.trim()).reduce<string[]>((out, block) => {
-    if (out.length && !answerFiles(block).text.trim()) out[out.length - 1] += `\n\n${block}`
-    else out.push(block)
-    return out
-  }, [])
+  const cuts = [...starts.slice(0, BUBBLES_AT_MOST), visible.length]
+  return cuts.slice(0, -1).map((start, index) => visible.slice(start, cuts[index + 1]).replace(/(?:\n[ \t]*)+$/, ''))
 }
 
 type Filed = { text: string; files?: readonly FileCard[] }
 export const withFiles = (message: Filed): string => withCards(message.text, message.files)
 export const staleLinks = (message: Filed): string => replacedLinks(message.files).join('\n')
+
+export const drawnBubbles = (message: Filed, lang: ThreadLang): string[] => answerBubbles(displayTaskAnswer(withFiles(message), lang))
 
 export function answerText(text: string): string {
   return normalizeProse(withoutReplies(unfence(text.split('<engram:capture')[0] ?? '')))

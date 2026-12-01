@@ -14,6 +14,7 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { quickPrompt } from './ack-prompt.js'
 import { buildDeck } from '../src/main/deck-render.js'
 import { learningTools } from '../src/main/learning-wiring.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const require = createRequire(resolve('packages/core/package.json'))
 const JSZip = require('jszip') as typeof import('../../../packages/core/node_modules/jszip')
@@ -112,7 +113,7 @@ describe('an offer is the next step, never the same content in another shape (H4
     const offer = '원하시면 담당자별로 보낼 알림 문구도 써 드릴게요.'
     const { posted, told } = await turn(draft)
     expect(posted).toBe(draft)
-    expect(told).toContain('ends with exactly one short offer line')
+    expect(told).toContain(SPEAK_RULE)
     expect([...offer].length).toBeLessThanOrEqual(60)
     const own = `${draft}\n\n${offer}`
     expect((await turn(own)).posted).toBe(own)
@@ -124,7 +125,7 @@ describe('an offer is the next step, never the same content in another shape (H4
     const earlier = '정리했어요.\n\n원하시면 워드 파일로도 만들어 드릴게요.'
     const { posted, told } = await turn(draft, [{ role: 'user', text: '바자회 회의록 정리해줘' }, { role: 'assistant', text: earlier }])
     expect(posted).toBe(draft)
-    expect(told).toContain('a summary or document turn may end with one only when no earlier reply ended with an offer')
+    expect(told).not.toContain('no earlier reply ended with an offer')
     expect(told).toContain('원하시면 워드 파일로도 만들어 드릴게요.')
   })
 })
@@ -140,8 +141,8 @@ describe('first lines across a document thread (D5, F1)', () => {
   it('the voice sees the last two lines with other ways to end, the same prompt whatever they end in', () => {
     const said = ['회의록 내용 정리할게요.', '장표 흐름 구성할게요.']
     const prompt = quickPrompt('3번 슬라이드 본문 고쳐줘', true, said)
-    expect(prompt).toContain('Your first sentences earlier in this conversation: "회의록 내용 정리할게요.", "장표 흐름 구성할게요."')
-    expect(prompt).toContain('"금방 돼요."')
+    expect(prompt).toContain('"회의록 내용 정리할게요.", "장표 흐름 구성할게요."')
+    expect(prompt.replace(/"회의록 내용 정리할게요\.", "장표 흐름 구성할게요\."|Request: .*/g, '')).not.toMatch(/"[^"\n]*[가-힣][^"\n]*"/)
     expect(quickPrompt('3번 슬라이드 본문 고쳐줘', true, ['회의록 내용 정리할게요.', '장표 흐름 짜볼게요.'])).toBe(prompt.replace('장표 흐름 구성할게요.', '장표 흐름 짜볼게요.'))
   })
 })

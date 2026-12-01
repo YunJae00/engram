@@ -6,7 +6,8 @@ import * as core from 'core'
 import { createBot, createTask, employeeNote, employeesAnswer, handBacks, listTasks, memberPersona, partOutcome, settleMember, TAKEN_OFF, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, sessionRules } from '../../../packages/core/test/rules.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Hired = { members: { id: string; role: string; state: string; accepted?: boolean; result?: string; sources?: string[] }[]; note: string }
@@ -162,7 +163,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
     const said = '판교 리액트 밋업이 12월 9일에 열려요. [밋업](https://meetup.example.kr/react)\n판교 개발자 모임은 12월 16일 저녁이에요. [밋업](https://meetup.example.kr/notice)'
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '판교 코딩 모임 알아보기', botId: 'bot-m1', lookup: true, state: 'done', sessionKey: 's1', hiredAt: new Date().toISOString(), result: said }
     expect((JSON.parse(handBacks([m])) as Back).reports[0]!.result).toBe(said)
-    expect(COLLEAGUE_CORE_RULE).toContain('dates in plain words')
+    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['hire_members', 'assign'] })).toContain(SPEAK_RULE)
   })
 
   it('c15b r3 #1: three parts with nothing new each hand back their own sentence; saying it plainly once is the lead\'s rule', () => {
@@ -175,7 +176,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
     const back = JSON.parse(handBacks(quiet)) as Back
     expect(back.reports.map(one => [one.who, one.part, one.sources])).toEqual([['하은', '피그마', ['https://example.com/0']], ['준', '미로', ['https://example.com/1']], ['소윤', '캔바', ['https://example.com/2']]])
     for (const [i, topic] of ['피그마', '미로', '캔바'].entries()) expect(back.reports[i]!.result).toContain(`${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`)
-    expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished.')
+    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['hire_members', 'assign'] })).toContain(SPEAK_RULE)
   })
 })
 
@@ -252,6 +253,6 @@ describe('c16a r2: review findings', () => {
     expect(note).toContain('one of the agents on the person\'s team')
     expect(note).not.toMatch(/report block|"facts"/)
     const persona = memberPersona({ id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 장날 찾기', lookup: true, state: 'hired', sessionKey: 's', hiredAt: new Date().toISOString() })
-    expect(persona).toContain('A date is written as the results give it (11월 10일).')
+    expect(judged(core.LOOKUP_RULE, persona)).toEqual(JUDGED)
   })
 })

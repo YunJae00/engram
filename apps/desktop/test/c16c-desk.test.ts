@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runToolSession, type AgentLoopOptions, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 async function turn(draft: string, said: string, options: AgentLoopOptions = {}) {
   const jobs: ToolSessionJob[] = [], voiced: string[] = []
@@ -63,7 +64,7 @@ describe('a reshape keeps the facts of the earlier ask (Q4 class)', () => {
   const thread = [{ role: 'user' as const, text: EARLIER }, { role: 'assistant' as const, text: LAST }]
   it('the model is told that another form keeps every fact of the original ask, with that ask in view', async () => {
     const { told } = await turn(say(kept), '더 간단히', { history: thread })
-    expect(told).toContain('every fact and constraint kept, no value guessed, nothing about the change')
+    expect(told).toContain(SPEAK_RULE)
     expect(told).toContain(EARLIER)
     expect(told).toContain(was)
   })

@@ -5,6 +5,7 @@ import { expect, it } from 'vitest'
 (globalThis as { window?: unknown }).window ??= { engram: {} }
 const { CometMessages } = await import('../src/renderer/src/components/CometMessages.js')
 import type { CometMessage } from '../src/renderer/src/lib/cometThreads.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 
 const shown = (messages: CometMessage[]) => renderToStaticMarkup(createElement(CometMessages, { messages, busy: false, status: '', workLines: [], keptWork: [] }))
 
@@ -17,8 +18,6 @@ it('an answer offers no reply chips, in a Korean thread or an English one', () =
     { role: 'user', text: 'Which one should I pick?' },
     { role: 'assistant', text: 'Would you like A or B?' },
   ] as CometMessage[])
-  for (const html of [korean, english]) {
-    expect(html).toContain('bubble-msg assistant')
-    expect(html).not.toContain('reply-chip')
-  }
+  for (const html of [korean, english]) expect(html).toContain('bubble-msg assistant')
+  for (const [text, lang] of [['Please sign in or complete the check in the open page, then tell me when it is done.', 'ko'], ['Would you like A or B?', 'en']] as const) expect(drawnBubbles({ text }, lang)).toEqual([text])
 })

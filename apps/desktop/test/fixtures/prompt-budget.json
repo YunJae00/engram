@@ -1,12 +1,50 @@
 {
-  "quick-ko": 1708,
-  "quick-en": 1667,
-  "quick-ko-said": 1845,
-  "lead-runner": 16144,
-  "lead-runner-tools": 23871,
-  "lead-full": 17830,
-  "lead-bare": 10303,
-  "lead-lookup": 8140,
-  "teammate": 11887,
-  "helper": 13872
+  "quick-ko": {
+    "size": 1399,
+    "ceiling": 1400
+  },
+  "quick-en": {
+    "size": 1366,
+    "ceiling": 1400
+  },
+  "quick-ko-said": {
+    "size": 1496,
+    "ceiling": 1550
+  },
+  "lead-runner": {
+    "size": 2607,
+    "ceiling": 3000
+  },
+  "lead-runner-tools": {
+    "size": 13231,
+    "ceiling": 13500
+  },
+  "lead-full": {
+    "size": 3078,
+    "ceiling": 3800
+  },
+  "lead-bare": {
+    "size": 1972,
+    "ceiling": 2200
+  },
+  "lead-lookup": {
+    "size": 2174,
+    "ceiling": 2600
+  },
+  "teammate": {
+    "size": 2947,
+    "ceiling": 3300
+  },
+  "teammate-live-lookup": {
+    "size": 4982,
+    "ceiling": 5234
+  },
+  "teammate-live-writer": {
+    "size": 3208,
+    "ceiling": 3307
+  },
+  "helper": {
+    "size": 2297,
+    "ceiling": 2300
+  }
 }

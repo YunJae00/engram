@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runComet } from '../src/agent-session.js'
 import { handBacks } from '../src/company-tools.js'
@@ -78,8 +79,8 @@ describe('c13b: a counted lookup reaches the model as the search returned it, an
     const late = await run(LOOKUP_CALL_MS - 1)
     expect(late.queries).toEqual([])
     expect(late.got.join('\n')).not.toContain('https://i.example/9')
-    expect(LOOKUP_RULE).toContain('search once more in other words before you report')
-    expect(LOOKUP_RULE).toContain('and never a third time')
+    expect((await run(LOOKUP_ROUND_MS + LOOKUP_CALL_MS)).queries).toEqual([FIRST, '바이오 벤처 시리즈 투자'])
+    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   })
 
   it('L1-L4-shaped single lookups: no judge call, every row in the search\'s order, and each row\'s page kept for the hand-back', async () => {
@@ -205,8 +206,8 @@ describe('stack-13: what makes a row the asked thing is told to the one who read
     const member: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '맛집', brief: '부산 해산물 식당 개업 소식 4개', lookup: true, state: 'hired', sessionKey: 's', hiredAt: 'now' }
     expect(memberPersona(member)).toContain(LOOKUP_RULE)
     expect(memberPersona({ ...member, lookup: false })).not.toContain(LOOKUP_RULE)
-    expect(LOOKUP_RULE).toContain('When they hold what the brief asks, report at once from them, each fact with the address of the result it came from')
-    expect(LOOKUP_RULE).toContain('a value of anything other than exactly the name in your part (another model or edition of it, the one before it) names what it belongs to')
-    expect(LOOKUP_RULE).toContain('When the first results do not hold what the brief asks (no figure, no date, nothing about that product or company), search once more in other words before you report')
+    expect(judged(LOOKUP_RULE, memberPersona(member))).toEqual(JUDGED)
+    expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
+    expect(memberPersona(member).split(LOOKUP_RULE)).toHaveLength(2)
   })
 })

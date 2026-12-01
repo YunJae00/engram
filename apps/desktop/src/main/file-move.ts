@@ -17,7 +17,7 @@ async function actual(path: string): Promise<string> {
 export function fileMoveTool(paths: VaultPaths, assertActive: () => void): AgentTool {
   return {
     name: 'file_move',
-    description: `Move or rename the person's files and folders inside their workspace folder ${paths.workspace}, when they asked for it: sort a folder into subfolders, rename, or put an earlier move back. moves: [{from, to}], each a path inside the workspace (absolute, or relative to it) with to the full new path including the name; up to 500 in one call. Missing folders are created. Nothing is overwritten and nothing is deleted: if any target already exists nothing is moved at all. It needs no approval and no command, so never ask to run mv outside the sandbox for this. Engram's own folders (notes, inbox, sources, _views, .engram) are not touched. Afterwards answer with one bullet line per folder: its name, how many files it holds and their names.`,
+    description: `Move or rename the person's files and folders inside their workspace folder ${paths.workspace}, up to 500 at once. Missing folders are made; nothing is overwritten or deleted, and it needs no approval.`,
     argsSchema: { type: 'object', additionalProperties: false, required: ['moves'], properties: {
       moves: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } },
     } },

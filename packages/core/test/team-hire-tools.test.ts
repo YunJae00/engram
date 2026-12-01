@@ -8,7 +8,10 @@ import { TEAM_LEAD_RULE } from '../src/prompt.js'
 import { foundNothing, handBackTool, siteName, LINK_CHECK_MS, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MERGED_SHAPE, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, memberLifecycle, memberPersona, memberTask, settleMember, withoutExtras, teamHireTools, teamNote, teamReviewIssue, teamTree, teamUnverified, TEAM_TOKEN_RESERVE, type MemberRedo, type TeamHost } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { deadOf, NO_LIVE_SOURCE, withLiveSources } from '../src/team-hire-tools.js'
-import { handBacks } from '../src/company-tools.js'
+import { handBacks, makerFirst } from '../src/company-tools.js'
+import { judged, JUDGED } from './rules.js'
+
+const reader = memberPersona({ role: 'r', lookup: true } as TeamMember)
 
 const three = [{ role: '서울 조사', brief: 'Seoul weather', deliverable: 'summary' }, { role: '제주 조사', brief: 'Jeju weather', deliverable: 'summary' }, { role: '부산 조사', brief: 'Busan weather', deliverable: 'summary' }]
 
@@ -117,8 +120,8 @@ describe('team hire tools', () => {
     await call(null, 'hire_members', { members: [{ role: '부산 조사', brief: '부산 오늘 날씨 조사. 가능하면 미세먼지도 조사.', deliverable: '기온과 하늘 상태 (가능하면 미세먼지)', lookup: true }, { role: '정리', brief: '표로 정리' }] })
     expect(state.task.team!.members[0]).toMatchObject({ brief: '부산 오늘 날씨 조사.', deliverable: '기온과 하늘 상태', lookup: true })
     expect(state.task.team!.members[1]!.lookup).toBeUndefined()
-    expect(memberPersona(state.task.team!.members[0]!)).toContain('You only look things up')
-    expect(memberPersona(state.task.team!.members[1]!)).not.toContain('You only look things up')
+    expect(memberPersona(state.task.team!.members[0]!)).toContain(LOOKUP_RULE)
+    expect(memberPersona(state.task.team!.members[1]!)).not.toContain(LOOKUP_RULE)
     expect(TEAM_LEAD_RULE).toContain('asks for bots, members or a team, hire them')
     expect(TEAM_LEAD_RULE).toContain('at most 3 short lines')
   })
@@ -148,7 +151,7 @@ describe('team hire tools', () => {
     }
     for (const answer of ['엔비디아(NVDA) 종가 162.85달러 (-2.01%). 출처: https://finance.example/quote/NVDA', '갤럭시 S27은 내년 2월 공개가 유력하고 가격은 아직 발표되지 않았습니다.\nhttps://news.example/s27', '서울 12도 맑음. 검색: https://search.naver.com/search.naver?query=서울 출처: https://weather.example/seoul', 'Seoul is 12°C and clear today. https://weather.example/today/seoul'])
       expect(settled({ answer }).review, answer).toEqual({ ok: true, note: AUTO_REVIEW })
-    expect(LOOKUP_RULE).toContain('never a search-results address')
+    expect(answeredLookup('부산 15도 흐림 https://search.daum.net/search?w=tot&q=부산+날씨')).toBe(false)
     const naver = ['https://search.naver.com/search.naver?query=서울+날씨']
     expect(settled({ answer: '서울 12.4도 흐림, 16시부터 비. https://search.naver.com/search.naver?query=서울+날씨', sources: naver }).review).toEqual({ ok: true, note: AUTO_REVIEW })
     expect(settled({ answer: '서울 12.4도 흐림, 16시부터 비.', sources: naver }).review).toEqual({ ok: true, note: AUTO_REVIEW })
@@ -335,33 +338,36 @@ describe('team hire tools', () => {
     expect(state.task.team).toBeUndefined()
   })
 
-  it('bounds a lookup member so plan, team, review and merge fit 35 s', () => {
+  it('bounds a lookup member so plan, team, review and merge fit 35 s', async () => {
     const PLAN_MS = 8_500, REVIEW_MS = 4_000, MERGE_MS = 4_500
     expect(TEAM_ANSWER_MS + MERGE_MS + 2_000).toBeLessThanOrEqual(35_000)
     expect((TEAM_ANSWER_MS - 6_000 - PLAN_MS) / 2).toBeGreaterThanOrEqual(5_000)
     expect(REVIEW_MS).toBeLessThan(MERGE_MS)
     expect(LOOKUP_MAX_CALLS).toBeLessThanOrEqual(4)
-    expect(LOOKUP_RULE).toContain('about ten seconds')
-    expect(LOOKUP_RULE).not.toContain('Search once')
-    expect(LOOKUP_RULE).toContain('search once more in other words before you report')
-    expect(LOOKUP_RULE).toContain('"Linear changelog"')
-    expect(LOOKUP_RULE).toContain('or a news search (kind "news")')
-    expect(LOOKUP_RULE).toContain('never a third time')
-    expect(LOOKUP_RULE).toContain('a value not out yet is the reported expectation, labeled 예상 ("예상 130만 원대", "2027년 2월 예상")')
-    expect(LOOKUP_RULE).not.toMatch(/"미발표[,(]|"미발표 \(/)
-    expect(LOOKUP_RULE).toContain("comes from a result or is a previous model's known launch price")
-    expect(LOOKUP_RULE).toContain('never a number of your own, and never a line with no number in it')
-    expect(LOOKUP_RULE).not.toContain('when the results hold one')
-    expect(LOOKUP_RULE).toContain('a post on a platform is named by the platform (네이버 블로그, 네이버 카페, 유튜브, 티스토리)')
-    expect(LOOKUP_RULE).toContain('report at once from them, each fact with the address of the result it came from')
-    expect(LOOKUP_RULE).toContain('open a page only for a number none of them shows')
-    expect(LOOKUP_RULE).toContain("Report in the person's language")
-    expect(LOOKUP_RULE).toContain('"예상 130만 원대"')
-    expect(LOOKUP_RULE).toContain('report each on a line of its own, "가격: …", "출시일: …"')
-    expect(LOOKUP_RULE).toContain("the maker's own page or a news article when the list has one, before a café or blog post")
-    expect(LOOKUP_RULE).toContain('[네이버 날씨](that address)')
-    expect(LOOKUP_RULE).toContain('never to a blog or any other result you did not take it from')
-    expect(LOOKUP_RULE).toContain('never write about time, limits, attempts, tools, pages that did not open or what you failed to do')
+    const echo = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_ROUND_MS + LOOKUP_CALL_MS)
+    const late = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_CALL_MS - 1)
+    const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => 0, () => undefined)
+    expect(LOOKUP_MAX_CALLS * LOOKUP_CALL_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
+    expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
+    expect(await echo.run({}, { task: '' })).toBe('read')
+    expect(LOOKUP_RULE).not.toMatch(/"[^"]*"/)
+    expect(LOOKUP_RULE).not.toMatch(/\bkind\b/)
+    expect(await late.run({}, { task: '' })).toBe(ANSWER_FROM_THIS)
+    expect(LOOKUP_RULE.length).toBeLessThanOrEqual(600)
+    expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
+    expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: [] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
+    expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
+    expect(reader.split(LOOKUP_RULE)).toHaveLength(2)
+    expect(sourceName('https://blog.naver.com/someone/42', true)).toBe('네이버 블로그')
+    expect(answeredLookup('부산 15도 흐림 https://weather.example/busan')).toBe(true)
+    expect(judged(LOOKUP_RULE, reader).tool).toBeUndefined()
+    expect(memberPersona({ role: 'r' } as TeamMember)).not.toContain(LOOKUP_RULE)
+    expect(judged(LOOKUP_RULE, reader).quoted).toBeUndefined()
+    expect(priorPriceQuery({ brief: '갤럭시 S27의 가격 조사', query: '갤럭시 S27 가격' }, '가격: 미발표')).toBe('갤럭시 S26 출고가')
+    expect(makerFirst('- 후기 — https://blog.example/x\n- Linear changelog — https://linear.app/changelog', 'Linear').found.startsWith('- Linear changelog')).toBe(true)
+    expect(siteName('https://search.naver.com/search.naver?query=부산 날씨', true)).toBe('네이버 날씨')
+    expect(sourceName('https://search.naver.com/search.naver?query=오늘 날씨', true)).toBe('네이버 날씨')
+    expect(judged(LOOKUP_RULE, reader).repeated).toEqual([])
   })
 
   it('keeps the pages a lookup member read: a search that ran, a page that opened, the ready pages of a batch', async () => {
@@ -692,7 +698,7 @@ describe('team hire tools', () => {
     const blog = 'https://blog.naver.com/example/1'
     expect(siteName(blog, true)).toBe('블로그 글')
     expect(siteName('https://cafe.naver.com/x/1')).toBe('forum post')
-    expect(LOOKUP_RULE).toContain('a post on a platform is named by the platform')
+    expect(sourceName('https://cafe.naver.com/x/1', true)).toBe('네이버 카페')
   })
 })
 
@@ -857,14 +863,14 @@ it('c6: a lone lookup keeps the address it wrote and the results page it read; n
 })
 
 it('c6: the member rule and the merged shape keep a row to the thing the person named (c12b: every value says whose it is, none is banned)', () => {
-  expect(LOOKUP_RULE).toContain('a value of anything other than exactly the name in your part (another model or edition of it, the one before it) names what it belongs to')
-  expect(LOOKUP_RULE).not.toContain('another tier\'s figure (프로, 울트라, 플러스) is never the value, not even in a bracket')
-  expect(LOOKUP_RULE).not.toContain('("미발표 (전작 아이폰 17 129만 원)")')
-  expect(LOOKUP_RULE).toContain('a thing already out has its 출시가 and its date, never "미발표"')
+  expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
+  expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
+  expect(LOOKUP_RULE).not.toMatch(/"[^"]*"/)
+  expect(priorPriceQuery({ brief: '아이폰 18의 가격 조사' }, '가격: 아이폰 17 출시가 129만 원')).toBe('')
   expect(MERGED_SHAPE).not.toContain('every row is the same tier - the base model unless the person named a tier')
   expect(MERGED_SHAPE).toContain('Every concrete value a member reported stays in its row, labeled as the member labeled it')
-  expect(LOOKUP_RULE).toContain('When the named thing has no figure yet, give the closest real one, labeled that way')
-  expect(LOOKUP_RULE).toContain('when the results of a first search come with your part, that search is done: start from them')
+  expect(priorPriceQuery({ brief: '아이폰 18의 가격 조사' }, '가격: 미발표')).toBe('아이폰 17 출고가')
+  expect(reader.split(LOOKUP_RULE)).toHaveLength(2)
   expect(MERGED_SHAPE).toContain('A row\'s first cell is the name the person used ("아이폰 18"), never a variant\'s ("아이폰 18 프로")')
   expect(MERGED_SHAPE).not.toContain('a cell never holds another product\'s figure')
   expect(MERGED_SHAPE).toContain('one friendly lead sentence that already gives the gist and says only what the cells below show')
@@ -917,7 +923,7 @@ it('c7: one rule for a link\'s name: the site\'s or publication\'s own name when
   return search.run({ query: '갤럭시 S27 가격 출시일' }, { task: '' } as never).then(() => {
     expect(sourceName('https://phones.example/s27', true)).toBe('phones.example')
     expect(sourceName('https://www.etnews.com/s27', true)).toBe('전자신문')
-    expect(LOOKUP_RULE).toContain('A source is named by its site or publication')
+    expect(sourceName('https://www.etnews.com/other', true)).toBe('전자신문')
   })
 })
 
@@ -947,8 +953,8 @@ it('c7 R2: a price point with no figure asks for one more search, for the previo
   expect(priorPriceQuery({ brief: '갤럭시 S27의 출시일 조사', query: '갤럭시 S27 출시일' }, '출시일: 미발표')).toBe('')
   expect(priorPriceQuery(galaxy, '아직 아무 정보가 없어요.')).toBe('')
   expect(priorPriceQuery({ brief: '맥북 에어의 가격 조사', query: '맥북 에어 가격' }, '가격: 미발표')).toBe('')
-  expect(LOOKUP_RULE).toContain('a price with its currency: an answer whose price has no digit is not finished.')
-  expect(LOOKUP_RULE).toContain('your one more search is for the previous model\'s launch price (its name and "출고가")')
-  expect(LOOKUP_RULE).not.toContain('A date is one thing: the named model\'s own, never a variant\'s')
-  expect(LOOKUP_RULE).toContain('a site whose name you do not know is named by its host as written in the address (store.google.com)')
+  expect(priorPriceQuery(galaxy, '가격: 출시 예정, 가격은 미정')).toBe('갤럭시 S26 출고가')
+  expect(priorPriceQuery({ brief: 'Pixel 11 price', query: 'Pixel 11 price' }, 'price: not announced')).toBe('Pixel 10 launch price')
+  expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
+  expect(sourceName('https://gadgets.example/pixel-11', true)).toBe('gadgets.example')
 })

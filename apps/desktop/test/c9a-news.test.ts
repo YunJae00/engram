@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { cometTools, type AgentTool, type Engine, type ToolSessionJob } from 'core'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 async function turn(page: string, ask: string, draft: string) {
@@ -74,7 +75,7 @@ test('c9a R3: five rows for five asked reach the model whole, the trend row amon
   expect(all.judged).toBe(0)
   expect(all.answer).toBe(answer)
   expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
-  expect(COLLEAGUE_CORE_RULE).toContain('with the address copied exactly from what a tool returned')
+  expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
 })
 
 test('c9a r2: search_web still hands every row over unmarked; with no round among them both rows still reach the model, which is told the asked count by the search', async () => {
@@ -149,5 +150,5 @@ test('c9a r3: an article on the funded company reaches the model like any other 
   expect(handed.out).not.toContain('of these rows are from the period asked')
   expect(handed.answer).toBe(answer)
   expect(ipc).not.toMatch(/const alive =|linkVerdicts/)
-  expect(COLLEAGUE_CORE_RULE).toContain('never an address from memory or one you put together')
+  expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
 })

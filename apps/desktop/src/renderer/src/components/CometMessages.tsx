@@ -1,14 +1,14 @@
 import { Clock } from 'lucide-react'
 import { memo, useId, type CSSProperties, type ReactNode } from 'react'
 import type { CometMessage } from '../lib/cometThreads.js'
-import { answerBubbles, laterFiles, linkedFiles, restatedAnswers, staleLinks, withFiles } from '../markdown.js'
+import { drawnBubbles, laterFiles, linkedFiles, restatedAnswers, staleLinks } from '../markdown.js'
 import { ChatFiles } from './AnswerFiles.js'
 import { CometWork } from './CometWork.js'
 import { StreamingAnswer } from './StreamingAnswer.js'
 import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import { Thinking } from './Thinking.js'
-import { displayTaskAnswer, threadLang, threadWords, type ThreadLang } from '../lib/threadLang.js'
+import { threadLang, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
 import { dividerBefore, dividerLabel } from '../lib/timeDivider.js'
 
@@ -27,7 +27,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, live, divider: label
     <CometWork busy={live} lines={[...work]} lang={lang} />
     {failed(m)
       ? <div className="bubble-msg assistant error"><ErrorAnswer text={m.text} kind={m.errorKind} provider={m.provider} lang={lang} /></div>
-      : !restated ? answerBubbles(displayTaskAnswer(withFiles(m), lang)).map((bubble, index, all) => <div key={index} className={`bubble-msg assistant${m.checking ? ' checking' : ''}`} style={{ '--copy-anchor': `${anchor}-${index}` } as CSSProperties}>
+      : !restated ? drawnBubbles(m, lang).map((bubble, index, all) => <div key={index} className={`bubble-msg assistant${m.checking ? ' checking' : ''}`} style={{ '--copy-anchor': `${anchor}-${index}` } as CSSProperties}>
           <StreamingAnswer text={bubble} done={!m.streaming || index < all.length - 1} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
         </div>) : null}
   </div>

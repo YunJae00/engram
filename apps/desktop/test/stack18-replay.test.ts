@@ -8,7 +8,8 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const looking = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set<string>()), []), () => 28_000)
@@ -119,8 +120,8 @@ describe('D1 (stack17: desk-check rewritten kinds=["asks"]; no 할 일 part, the
     expect(out).toBe(DRAFT)
     expect(out.split('\n')).toContain(HANDA)
     for (const task of TASKS) expect(SOURCE).toContain(task)
-    expect(COLLEAGUE_CORE_RULE).toContain('in Korean keep the polite-casual -요 form through the whole reply')
-    expect(COLLEAGUE_CORE_RULE).toContain('Your reply reaches the person exactly as you write it, so write it finished')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 })
@@ -139,7 +140,7 @@ describe('C6 (stack17: writer=fallback:items-first>items-first; "서연이 지�
     expect(out.reports[1]).toMatchObject({ who: '서연', result: COPY.join('\n') })
     expect(JSON.stringify(out.reports)).not.toMatch(/만든 거예요/)
     for (const url of [COEX, ZDNET, NCLOUD]) expect(out.reports[0]!.result).toContain(url)
-    expect(COLLEAGUE_CORE_RULE).toContain('told as a team would, who did what in a natural sentence')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(Object.keys(out)).toEqual(['reports', 'note'])
   })
 })

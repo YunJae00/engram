@@ -6,6 +6,7 @@ import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { runToolSession, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { fileMoveTool } from '../src/main/file-move.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const INBOX = ['채용공고_초안.docx', '영수증_사진.png', '출장보고.pdf', '로고_시안.png', '제품소개서.pdf', '할일.txt', '주간보고_44주차.docx', '출장비정산.xlsx', '재고현황.xlsx', '계약서_초안.pdf',
   '좌석배치도.png', '견적서_A사.pdf', '회의자료_1103.pdf', '세금계산서_10월.pdf', '메모.txt', '연락처목록.xlsx', 'wifi_안내.txt', '인사말.docx', '전화메모_1112.txt', '화면캡처_01.png']
@@ -87,7 +88,7 @@ describe('c10c Q4: reshaping the last reply is quick', () => {
       expect(posted, ask).toBe(reply)
       expect(told).toContain(LAST)
       expect(told).toContain(`Task: ${ask}`)
-      expect(told).toContain('A reply asked for in another form is written again in it')
+      expect(told).toContain(SPEAK_RULE)
       expect(calls).toBe(1)
     }
     const table = '| 종목 | 종가 | 등락 |\n|---|---|---|\n| 엔비디아 | 135.2달러 | +2.1% |'

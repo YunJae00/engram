@@ -3,19 +3,25 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, HAND_OFF_TOOL, memberPersona, promptFor, runComet, type AgentTool, type Engine, type NativeTools, type ToolSessionJob } from 'core'
+import { calendarLine, createBot, createTask, employeeNote, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
-import { CHOICE_RULE, COLLEAGUE_CORE_RULE, COLLEAGUE_RULE, FILE_JOB_RULE, ONE_BUBBLE_RULE, PERSIST_RULE, PERSIST_WEB_RULE, PLAIN_WORK_RULE, PRIOR_CLAIM_RULE, REFERENCE_ID_RULE, REPLIES_RULE, TO_PERSON_RULE, VOICE_RULE, WORK_REPLY_RULE } from '../../../packages/core/src/prompt.js'
-import { stepPrompt, wrapUpPrompt } from '../../../packages/core/src/agent-prompt.js'
+import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sandboxFact, SPEAK_RULE, TASK_PLAN_LINE, TEAM_LEAD_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
+import { isDesktopTool } from '../../../packages/core/src/desktop-tools.js'
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const parent = fixture('prompts-parent.json') as Record<string, string>
-const ceilings = fixture('prompt-budget.json') as Record<string, number>
+const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
+const ORDER = [['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'], ['helper', 'teammate'], ['teammate', 'teammate-live-lookup'], ['quick-ko', 'lead-bare'], ['quick-en', 'lead-bare'], ['quick-ko-said', 'lead-bare']]
+const ENGINES = ['claude', 'codex'] as const
+type EngineId = typeof ENGINES[number]
 
-const recorder = (jobs: ToolSessionJob[]): Engine => ({
-  id: 'claude', desktopToolIsolation: true,
+const recorder = (id: EngineId, jobs: ToolSessionJob[]): Engine => ({
+  id, desktopToolIsolation: true,
   detect: async () => ({ installed: true, loggedIn: true }),
   run: async function* () { yield { type: 'result', text: '' } },
   runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '됐어요.' } },
@@ -26,260 +32,294 @@ const native: NativeTools = { cwd: '/vault/workspace/tasks/bot-1', readRoots: []
 const toolText = (tools: readonly { name: string; description: string; argsSchema: object }[]) => tools.map(one => `${one.name}${one.description}${JSON.stringify(one.argsSchema)}`).join('')
 const ruleText = (job: ToolSessionJob, task: string) => `${job.system}${job.prompt.replace(calendarLine(), '').replace(`Task: ${task}`, '')}`
 const askOf = (key: string) => JSON.parse(parent[key]!.split('\n').pop()!.slice('Request: '.length)) as string
+const flagsOf = (engineId: string, names: readonly string[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => {
+  const desktop = names.some(isDesktopTool), workflow = desktop || names.some(name => name.startsWith('file_')), browser = !options.lookup && names.includes('open_page')
+  return { engineId, desktop, workflow, browser, planned: workflow || browser, pageSteps: names.includes('page_steps'), pageDo: names.includes('page_do'), ...(options.native ? { native: options.native } : {}), kind: options.lookup ? 'lookup' : 'work', tools: names }
+}
 
-async function lead(task: string, tools: AgentTool[], options: Parameters<typeof runComet>[2]): Promise<ToolSessionJob> {
+async function lead(engine: EngineId, task: string, tools: AgentTool[], options: Parameters<typeof runComet>[2]): Promise<ToolSessionJob> {
   const jobs: ToolSessionJob[] = []
-  await runComet({ engine: recorder(jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
+  await runComet({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
   return jobs[0]!
 }
 
 const persona = memberPersona({ id: 'member-1', parentId: null, depth: 1, role: 'Haneul', brief: '서울 날씨 찾아줘', lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: '2026-11-26T00:00:00.000Z' })
 const scratch: string[] = []
-const texts: Record<string, string> = {}
+const texts: Record<EngineId, Record<string, string>> = { claude: {}, codex: {} }
+const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: string }>> = { claude: {}, codex: {} }
 const held: Record<string, string> = {}
-const runnerTurn: { system: string; prompt: string } = { system: '', prompt: '' }
+const runner: { names: string[]; descriptions: { name: string; description: string }[] } = { names: [], descriptions: [] }
+const dataOf: string[] = []
+const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
+const APPENDED = { 'teammate-live-lookup': 2035, 'teammate-live-writer': 910 }
+const live: Record<EngineId, Record<string, { persona: string; member: TeamMember; prompt: string; report: string }>> = { claude: {}, codex: {} }
 
-beforeAll(async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(new Date('2026-11-26T09:00:00+09:00'))
+async function measureLive(engine: EngineId): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), 'prompt-budget-team-'))
+  scratch.push(root)
+  const paths = { cache: join(root, '.engram') } as unknown as VaultPaths
+  const ask = '피그마 새 기능으로 광고 문구 3개'
+  const created = await createTask(paths, ask, 'b1')
+  await updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
+  await createBot(paths, { name: 'Engram' })
+  const haneul = await updateBot(paths, (await createBot(paths, { name: 'Haneul', purpose: 'finds material and gives its sources' })).id, { label: 'research' })
+  const bora = await updateBot(paths, (await createBot(paths, { name: 'Bora', purpose: 'writes short copy' })).id, { label: 'copy' })
+  await recordFacts(paths, haneul.id, ['looked up meeting-tool prices last week'])
+  await recordFacts(paths, bora.id, ['wrote a price notice last week'])
+  const seen: { persona: string; task: string; job: ToolSessionJob; menu: string[] }[] = []
+  const run = async (deps: { tools: AgentTool[] }, prompt: string, options: Record<string, unknown> = {}) => {
+    const jobs: ToolSessionJob[] = []
+    await runComet({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools: deps.tools }, prompt, options as never)
+    seen.push({ persona: String(options['persona']), task: prompt, job: jobs[0]!, menu: deps.tools.map(one => one.name) })
+    return { answer: seen.length === 1 ? 'Figma ships auto layout for slides https://figma.example/releases' : 'x', steps: [], fellBack: false }
+  }
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), ...web.slice(0, 3)] }
+  await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
+  await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 20_000 })
+  const now = new Date()
+  const [withReport, plainNote] = [await employeeNote(paths, haneul.id, now, 'lookup'), await employeeNote(paths, haneul.id, now)]
+  const from = [...plainNote].findIndex((char, at) => char !== withReport[at])
+  const report = withReport.slice(from, from + withReport.length - plainNote.length).trim()
+  for (const [at, name] of LIVE.entries()) {
+    const one = seen[at]!
+    const member = { role: at ? 'Bora' : 'Haneul', ...(at ? {} : { lookup: true }) } as TeamMember
+    texts[engine][name] = ruleText(one.job, one.task)
+    shapes[engine][name] = { system: one.job.system, flags: flagsOf(engine, one.menu, { lookup: !at }), menu: one.menu, persona: one.persona }
+    live[engine][name] = { persona: one.persona, member, prompt: one.job.prompt, report: at ? WRITER_RULE : report }
+    dataOf.push(...(/Your temperament: ("[^"]+")/.exec(one.persona)?.slice(1) ?? []))
+  }
+}
+
+async function measure(engine: EngineId): Promise<void> {
+  const out = texts[engine], shape = shapes[engine]
   for (const [name, key, korean, said] of [['quick-ko', 'ack-ko', true, []], ['quick-en', 'ack-en', false, []], ['quick-ko-said', 'ack-ko-said', true, ['지금 시세 확인할게요.']]] as [string, string, boolean, string[]][]) {
-    texts[name] = promptFor('quick', { message: askOf(key), korean, said }) + toolText([HAND_OFF_TOOL])
+    out[name] = promptFor('quick', { message: askOf(key), korean, said }) + toolText([HAND_OFF_TOOL])
+    dataOf.push(JSON.stringify(askOf(key)), ...said.map(line => JSON.stringify(line)))
   }
   const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
   scratch.push(dir)
   const jobs: ToolSessionJob[] = []
   const task = '안녕하세요'
-  await answer(await openWorld(dir, recorder(jobs)), task)
-  texts['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w')
-  Object.assign(runnerTurn, { system: jobs[0]!.system, prompt: jobs[0]!.prompt })
-  texts['lead-runner-tools'] = toolText(jobs[0]!.tools).replaceAll(dir, '/w')
-  texts['lead-full'] = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, native } }).system
-  texts['lead-bare'] = ruleText(await lead('안녕하세요', [], {}), '안녕하세요')
-  texts['lead-lookup'] = ruleText(await lead('도쿄 날씨', web.slice(0, 3), { lookup: true }), '도쿄 날씨')
-  texts['teammate'] = ruleText(await lead('서울 날씨 찾아줘', web.slice(0, 3), { role: 'deep', lookup: true, persona }), '서울 날씨 찾아줘')
+  await answer(await openWorld(dir, recorder(engine, jobs)), task)
+  const names = jobs[0]!.tools.map(one => one.name).filter(name => name !== 'collect_results')
+  out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w')
+  out['lead-runner-tools'] = toolText(jobs[0]!.tools).replaceAll(dir, '/w')
+  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(engine, names), menu: jobs[0]!.tools.map(one => one.name) }
+  if (engine === 'claude') Object.assign(runner, { names, descriptions: jobs[0]!.tools.map(one => ({ name: one.name, description: one.description.replaceAll(dir, '/w') })) })
+  const full = await lead(engine, task, names.map(tool), { native })
+  out['lead-full'] = ruleText(full, task)
+  shape['lead-full'] = { system: full.system, flags: flagsOf(engine, names, { native }), menu: full.tools.map(one => one.name) }
+  const bare = await lead(engine, task, [], {})
+  out['lead-bare'] = ruleText(bare, task)
+  shape['lead-bare'] = { system: bare.system, flags: flagsOf(engine, []), menu: [] }
+  const lookup = await lead(engine, '도쿄 날씨', web.slice(0, 3), { lookup: true })
+  out['lead-lookup'] = ruleText(lookup, '도쿄 날씨')
+  shape['lead-lookup'] = { system: lookup.system, flags: flagsOf(engine, web.slice(0, 3).map(one => one.name), { lookup: true }), menu: lookup.tools.map(one => one.name) }
+  const teammate = await lead(engine, '서울 날씨 찾아줘', web.slice(0, 3), { role: 'deep', lookup: true, persona })
+  out['teammate'] = ruleText(teammate, '서울 날씨 찾아줘')
+  shape['teammate'] = { system: teammate.system, flags: flagsOf(engine, web.slice(0, 3).map(one => one.name), { lookup: true }), menu: teammate.tools.map(one => one.name), persona }
   const helper: ToolSessionJob[] = []
-  await lookAsHelper({ channel: 'bot-1', engine: recorder(helper), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '부산 날씨', 0)
-  texts['helper'] = ruleText(helper[0]!, '부산 날씨')
-  held['lead-turn'] = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
-  held['lead-lookup-desktop'] = (await lead('도쿄 날씨', [tool('search_web'), tool('open_app')], { lookup: true })).system
+  await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helper), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '부산 날씨', 0)
+  out['helper'] = ruleText(helper[0]!, '부산 날씨')
+  shape['helper'] = { system: helper[0]!.system, flags: flagsOf(engine, helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
+  if (engine === 'claude') {
+    held['lead-turn'] = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
+    held['lead-lookup-desktop'] = (await lead(engine, '도쿄 날씨', [tool('search_web'), tool('open_app')], { lookup: true })).system
+  }
+}
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-26T09:00:00+09:00'))
+  for (const engine of ENGINES) { await measure(engine); await measureLive(engine) }
 })
 afterAll(async () => { vi.useRealTimers(); await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
 
-const over = (sizes: Record<string, number>) => Object.keys(ceilings).filter(name => !(sizes[name]! <= ceilings[name]!))
+const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(texts[engine]).map(([name, text]) => [name, text.length]))
+const over = (measured: Record<string, number>) => Object.keys(budget).filter(name => !(measured[name]! <= budget[name]!.ceiling))
+const sentences = (text: string) => text.split(/\n|(?<=[.!?:;])\s+/).map(one => one.trim()).filter(one => one.length >= 25)
+const QUOTED_HANGUL = /["“‘'][^"”’'\n]*\p{Script=Hangul}[^"”’'\n]*["”’']/u
+const quotedHangul = (text: string) => dataOf.reduce((left, data) => left.split(data).join(''), text).match(QUOTED_HANGUL)?.[0]
+const caseFiles = ['step2-cases.mts', 'step3-cases.mts', 'eval-quick-cases.mts'].map(file => readFileSync(new URL(`../scripts/${file}`, import.meta.url), 'utf8'))
+const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '([^']+)'/g)].map(match => match[1]!)))]
+const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
+const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
+const PINNED_EXEMPT = [TEAM_LEAD_RULE, DESKTOP_TASK_RULE]
 
-describe('prompt sizes cannot grow back', () => {
-  it('every scenario is at or under its ceiling, and every scenario is measured', () => {
-    expect(Object.keys(texts).sort()).toEqual(Object.keys(ceilings).sort())
-    expect(over(Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, text.length])))).toEqual([])
+describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
+  it('every scenario is measured and equals its fixture number', () => {
+    expect(Object.keys(texts.claude).sort()).toEqual(Object.keys(budget).sort())
+    expect(sizes('claude')).toEqual(Object.fromEntries(Object.entries(budget).map(([name, { size }]) => [name, size])))
   })
 
-  it('the runner system and tools together are smaller than the parent', () => {
-    expect(ceilings['lead-runner']).toBe(16144)
-    expect(ceilings['lead-runner-tools']).toBe(23871)
-    expect(texts['lead-runner']!.length + texts['lead-runner-tools']!.length).toBeLessThan(19900 + 23000)
+  it('every scenario is at or under its ceiling', () => {
+    expect(over(sizes('claude'))).toEqual([])
+    expect(over(sizes('codex'))).toEqual([])
+  })
+
+  it('the ceilings are the pinned ones and scenarios keep their order', () => {
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 3000, 'lead-runner-tools': 13500, 'lead-bare': 2200, 'lead-lookup': 2600, 'lead-full': 3800, teammate: 3300, 'teammate-live-lookup': 5234, 'teammate-live-writer': 3307, helper: 2300, 'quick-ko': 1400, 'quick-en': 1400, 'quick-ko-said': 1550 })
+    for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
+  })
+
+  it('both engines build the same text, except the sandbox fact of the native place', () => {
+    for (const name of Object.keys(budget)) {
+      if (name === 'lead-full') continue
+      expect(texts.codex[name], name).toBe(texts.claude[name])
+    }
+    const claudeFlags = shapes.claude['lead-full']!.flags, codexFlags = shapes.codex['lead-full']!.flags
+    expect(sandboxFact(codexFlags)).not.toBe(sandboxFact(claudeFlags))
+    expect(texts.codex['lead-full']).toBe(texts.claude['lead-full']!.replace(sandboxFact(claudeFlags), sandboxFact(codexFlags)))
   })
 
   it('the teammate is measured with its member persona, so a longer persona is over the ceiling', () => {
-    expect(texts['teammate']).toContain(persona)
-    expect(texts['lead-lookup']).not.toContain(persona)
-    expect(texts['teammate']!.length).toBeGreaterThan(texts['lead-lookup']!.length)
+    expect(texts.claude['teammate']).toContain(persona)
+    expect(texts.claude['lead-lookup']).not.toContain(persona)
+    expect(texts.claude['teammate']!.length).toBeGreaterThan(texts.claude['lead-lookup']!.length)
+    const plain = memberPersona({ role: 'Haneul' } as TeamMember)
+    expect(persona.length).toBeLessThanOrEqual(1150)
+    expect(plain.length).toBeLessThanOrEqual(550)
+    expect(persona.length).toBeGreaterThan(plain.length)
   })
 
-  it('one extra character in any scenario is over its ceiling', () => {
-    for (const name of Object.keys(ceilings)) {
-      const sizes = Object.fromEntries(Object.entries(texts).map(([one, text]) => [one, (one === name ? `${text}x` : text).length]))
-      expect(over(sizes), name).toEqual(ceilings[name] === texts[name]!.length ? [name] : [])
+  it('a live teammate is measured with the whole persona the team runner gave it, and the text the runner appends keeps its pinned length', () => {
+    for (const engine of ENGINES) for (const name of LIVE) {
+      const { persona: given, member, report } = live[engine][name]!
+      const own = memberPersona(member)
+      expect(texts[engine][name], `${engine} ${name}`).toContain(given)
+      expect(given.startsWith(own), `${engine} ${name}`).toBe(true)
+      expect(own.length, `${engine} ${name}`).toBeLessThanOrEqual(member.lookup ? 1150 : 550)
+      expect(given.slice(own.length).length, `${engine} ${name}`).toBe(APPENDED[name])
+      expect(given.includes(report), `${engine} ${name}`).toBe(true)
+    }
+    expect(live.claude['teammate-live-writer']!.persona.endsWith(WRITER_RULE)).toBe(true)
+  })
+
+  it('one extra character in any scenario is over its ceiling only when it sits on it, and always off its fixture size', () => {
+    for (const name of Object.keys(budget)) {
+      const grown = Object.fromEntries(Object.entries(texts.claude).map(([one, text]) => [one, (one === name ? `${text}x` : text).length]))
+      expect(over(grown), name).toEqual(budget[name]!.ceiling === texts.claude[name]!.length ? [name] : [])
+      expect(grown[name], name).not.toBe(budget[name]!.size)
     }
   })
 })
 
-describe('the sentences that must survive word for word', () => {
+describe('G2: no example and no single case in any prompt or runner-menu description', () => {
+  it('no quoted Hangul, runner case id or six-syllable run of a case file in any scenario', () => {
+    for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
+      if (name === 'lead-runner-tools') continue
+      const owned = live[engine][name]?.report
+      expect(singleCase(owned ? text.split(owned).join('') : text), `${engine} ${name}`).toBeUndefined()
+    }
+  })
+
+  it('no runner-menu description holds one either', () => {
+    for (const { name, description } of runner.descriptions) {
+      if (name === 'new_bot') continue
+      expect(singleCase(description), name).toBeUndefined()
+    }
+  })
+
+  it('the check catches one planted line of each kind, and exempts only the owned later-block texts', () => {
+    const text = texts.claude['lead-runner']!
+    expect(singleCase(`${text}\nSay it like "알겠어요".`)).toBeDefined()
+    expect(singleCase(`${text}\nAs in ${caseIds[0]}.`)).toBe(caseIds[0])
+    expect(singleCase(`${text}\n${caseRuns[0]}`)).toBe(caseRuns[0])
+    expect(caseIds.length).toBeGreaterThan(20)
+    for (const exempt of PINNED_EXEMPT) {
+      expect(quotedHangul(exempt)).toBeDefined()
+      for (const scenario of Object.values(texts.claude)) expect(scenario).not.toContain(exempt)
+    }
+    for (const name of LIVE) {
+      const { report } = live.claude[name]!
+      expect(quotedHangul(report), name).toBeDefined()
+      for (const [other, scenario] of Object.entries(texts.claude)) expect(scenario.includes(report), `${name} in ${other}`).toBe(other === name)
+    }
+  })
+})
+
+describe('G3: each sentence is said once', () => {
+  it('no sentence of 25 characters or more appears twice in a scenario', () => {
+    for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
+      if (name === 'lead-runner-tools') continue
+      const seen = sentences(text)
+      expect(seen.filter((one, at) => seen.indexOf(one) !== at), `${engine} ${name}`).toEqual([])
+    }
+  })
+
+  it('the check catches a doubled sentence', () => {
+    const text = texts.claude['lead-runner']!
+    const [first] = sentences(SPEAK_RULE)
+    const seen = sentences(`${text}\n${first}`)
+    expect(seen.filter((one, at) => seen.indexOf(one) !== at)).toEqual([first])
+  })
+})
+
+describe('G4: runner-menu descriptions are short capability statements', () => {
+  it('each is at most 220 characters, new_bot aside, and all together at most 5,000', () => {
+    expect(runner.descriptions.length).toBeGreaterThanOrEqual(29)
+    for (const { name, description } of runner.descriptions) if (name !== 'new_bot') expect(description.length, name).toBeLessThanOrEqual(220)
+    expect(runner.descriptions.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(5000)
+  })
+})
+
+describe('G5: the system text is the four parts of the menu it is offered', () => {
+  it('on every budget menu and both engines, system is who, can-do, speak and gates, with no later block and no tool name; a teammate or helper is who by its own persona', () => {
+    for (const engine of ENGINES) for (const [name, { system, flags, menu, persona: own }] of Object.entries(shapes[engine])) {
+      const parts = promptParts(flags, own)
+      expect(parts.later, `${engine} ${name}`).toEqual([])
+      expect(system, `${engine} ${name}`).toBe([parts.who, parts.canDo, parts.speak, parts.gates].filter(Boolean).join('\n'))
+      for (const tool of menu) expect(system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
+      expect(system.startsWith(WHO), `${engine} ${name}`).toBe(!own)
+    }
+  })
+
+  it('a teammate persona, as built and as the team runner gives it, names no tool', () => {
+    const member = (lookup: boolean) => ({ role: 'Haneul', ...(lookup ? { lookup } : {}) }) as TeamMember
+    const banned = ['hand_back', 'ask_person', 'hire_members', 'review_member']
+    for (const text of [memberPersona(member(true)), memberPersona(member(false))]) for (const name of [...banned, ...web.map(one => one.name)]) expect(text).not.toMatch(new RegExp(`(?<![\\w-])${name}(?![\\w-])`))
+    for (const engine of ENGINES) for (const name of LIVE) {
+      const { menu, persona: given } = shapes[engine][name]!, { prompt } = live[engine][name]!
+      const parts = promptParts(shapes[engine][name]!.flags, given)
+      expect(parts.who, `${engine} ${name}`).toBe('')
+      expect(prompt.startsWith(given!), `${engine} ${name}`).toBe(true)
+      expect(menu, `${engine} ${name}`).toEqual(name === 'teammate-live-lookup' ? ['search_web', 'open_page', 'read_pages', 'hand_back'] : [])
+      for (const tool of [...menu, ...banned]) expect(`${shapes[engine][name]!.system}\n${given}`, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
+    }
+  })
+
+  it('the later block holds only the owned texts, in their order, and only on the menus that carry their tools', async () => {
+    const all: SessionFlags = { engineId: 'claude', desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, native }
+    const parts = promptParts(all)
+    expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_DO_LINE, PAGE_STEPS_LINE, TEAM_LEAD_RULE])
+    expect(promptFor('work', { task: '', flags: all }).system).toBe([parts.who, parts.canDo, parts.speak, parts.gates, ...parts.later].join('\n'))
+    expect(promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: true, planned: true, pageSteps: false, tools: ['open_page'] }).later).toEqual([PLANNED_BROWSER_LINE])
+    const desk = await lead('claude', '유튜브 앱으로 노래 틀어줘', [tool('search_web'), tool('open_app')], {})
+    for (const text of [WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE]) expect(desk.system.split(text).length - 1).toBe(1)
+    expect(desk.system).not.toContain(TEAM_LEAD_RULE)
+    const files = await lead('claude', '안녕하세요', [...runner.names, 'file_create_copy'].map(tool), {})
+    expect(files.system).not.toContain(WORK_METHOD_RULE)
+  })
+
+  it('engineId is read only inside sandboxFact', () => {
+    const source = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
+    const start = source.indexOf('export function sandboxFact'), end = source.indexOf('\n}\n', start)
+    expect(start).toBeGreaterThan(0)
+    expect((source.slice(0, start) + source.slice(end)).match(/\.engineId\b/g)).toBeNull()
+    expect(source.slice(start, end)).toMatch(/\.engineId\b/)
+  })
+})
+
+describe('the gate sentences and turn notes survive word for word', () => {
   const count = (text: string, sentence: string) => text.split(sentence).length - 1
-  it('gives a new fact outside the runner cases a direct keep route', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
-    scratch.push(dir)
-    const jobs: ToolSessionJob[] = []
-    const task = '새 학기부터 목요일은 연구실에서 일해요'
-    await answer(await openWorld(dir, recorder(jobs)), task)
-    expect(jobs[0]!.prompt).toContain(`Task: ${task}`)
-    expect(jobs[0]!.system).toContain('New facts: keep silently, no lookup.')
-    expect(jobs[0]!.system.split('\n').find(line => line.startsWith('Open a named file or page first;'))?.length).toBeLessThanOrEqual(373)
-    expect(jobs[0]!.tools.find(tool => tool.name === 'propose_note')?.description).toContain('For a told fact, use keep_in_mind silently without search.')
-  })
   it.each(Object.keys(keep))('each sentence held for %s appears as often as the keep list says', name => {
-    for (const [sentence, times] of Object.entries(keep[name]!)) expect(count({ ...texts, ...held }[name]!, sentence), sentence.slice(0, 80)).toBe(times)
-  })
-
-  it('the lead reads the reply-chips rule and the one-bubble rule once across its system and turn prompt', () => {
-    for (const rule of [REPLIES_RULE, ONE_BUBBLE_RULE]) expect(count(texts['lead-runner']!, rule), rule.slice(0, 40)).toBe(1)
-  })
-
-  it('the reply-chips rule is one short rule in the system only, opening with the parent\'s first sentence word for word', async () => {
-    const opening = 'Then always close with a fenced block whose language is replies'
-    const was = parent['lead-web'] as unknown as { system: string }
-    const firstOf = (text: string) => text.slice(text.indexOf(opening), text.indexOf('the app shows them as buttons.', text.indexOf(opening)) + 'the app shows them as buttons.'.length)
-    expect(firstOf(REPLIES_RULE)).toBe(firstOf(was.system))
-    expect(REPLIES_RULE.startsWith(firstOf(was.system))).toBe(true)
-    expect(REPLIES_RULE.length).toBeLessThanOrEqual(1300)
-    expect(count(runnerTurn.system, REPLIES_RULE)).toBe(1)
-    expect(count(runnerTurn.prompt, opening)).toBe(0)
-    const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
-    scratch.push(dir)
-    const jobs: ToolSessionJob[] = []
-    await answer(await openWorld(dir, recorder(jobs)), '동창회 공지 초안 하나 써줘. 단톡방에 올리는 건 내가 말할 때')
-    expect(count(jobs[0]!.system, REPLIES_RULE)).toBe(1)
-    expect(count(jobs[0]!.prompt, opening)).toBe(0)
-    for (const rule of [
-      'A reply states nothing that is not already in the conversation or a tool result',
-      'What your answer asks for, and what they left open, put off, gave in part or do not know, is never filled in',
-      'An action they put on hold, typed or picked, is not offered now in any form',
-      'Your earlier replies they did not pick are your words, never their decision or their answer',
-    ]) {
-      expect(count(runnerTurn.system, rule), rule).toBe(1)
-      expect(count(runnerTurn.prompt, rule), rule).toBe(0)
-    }
-  })
-
-  it('the first-line, reply-shape and to-the-person rules are each said once in their short form, and the reply rule leaves bubbles, links and register to the kept sentences', async () => {
-    expect(VOICE_RULE.length).toBeLessThanOrEqual(650)
-    expect(WORK_REPLY_RULE.length).toBeLessThanOrEqual(450)
-    expect(TO_PERSON_RULE.length).toBeLessThanOrEqual(600)
-    expect(TO_PERSON_RULE.endsWith(PLAIN_WORK_RULE)).toBe(true)
-    const was = parent['lead-web'] as unknown as { system: string }
-    const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
-    scratch.push(dir)
-    const jobs: ToolSessionJob[] = []
-    await answer(await openWorld(dir, recorder(jobs)), '가족 모임 장소 후보 세 군데 비교해서 정리해줘')
-    for (const text of [`${runnerTurn.system}\n${runnerTurn.prompt}`, `${jobs[0]!.system}\n${jobs[0]!.prompt}`]) {
-      for (const rule of [VOICE_RULE, WORK_REPLY_RULE, TO_PERSON_RULE, ONE_BUBBLE_RULE]) expect(count(text, rule), rule.slice(0, 40)).toBe(1)
-      for (const part of ['restates the job', 'one friendly line with the result', 'third person', 'plain everyday words', 'units and date formats']) expect(count(text, part), part).toBe(1)
-      for (const old of ['Write to the person in the language of their message', 'addressing them in the second person', 'a blank line starts a new message bubble']) {
-        expect(count(was.system, old), old).toBe(1)
-        expect(count(text, old), old).toBe(0)
-      }
-    }
-    expect(WORK_REPLY_RULE).not.toMatch(/bubble|empty line|link|-요|language/)
-  })
-
-  it('the colleague, file-job and prior-claim rules are each said once in their short form, every behaviour of the old text kept, and the choice rule untouched', async () => {
-    expect(COLLEAGUE_CORE_RULE.length).toBeLessThanOrEqual(3300)
-    expect(FILE_JOB_RULE.length).toBeLessThanOrEqual(1020)
-    expect(PRIOR_CLAIM_RULE.length).toBeLessThanOrEqual(250)
-    expect(COLLEAGUE_CORE_RULE.length + FILE_JOB_RULE.length + PRIOR_CLAIM_RULE.length).toBeLessThanOrEqual(4570)
-    expect(COLLEAGUE_RULE).toBe([COLLEAGUE_CORE_RULE, CHOICE_RULE, FILE_JOB_RULE].join(' '))
-    const was = parent['lead-web'] as unknown as { system: string }
-    expect(count(was.system, CHOICE_RULE)).toBe(1)
-    for (const prompt of [stepPrompt('반상회 공지 메모 짧게 다듬어줘', [], []), wrapUpPrompt('tidy the block meeting note', [])]) {
-      expect(count(prompt, COLLEAGUE_RULE)).toBe(1)
-      expect(count(prompt, PRIOR_CLAIM_RULE)).toBe(1)
-    }
-    const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
-    scratch.push(dir)
-    const jobs: ToolSessionJob[] = []
-    await answer(await openWorld(dir, recorder(jobs)), '반상회 공지 메모 짧게 다듬어줘')
-    for (const text of [`${runnerTurn.system}\n${runnerTurn.prompt}`, `${jobs[0]!.system}\n${jobs[0]!.prompt}`]) {
-      for (const rule of [COLLEAGUE_CORE_RULE, CHOICE_RULE, FILE_JOB_RULE, PRIOR_CLAIM_RULE]) expect(count(text, rule), rule.slice(0, 40)).toBe(1)
-      for (const part of [
-        'at most one apology',
-        'A one-fact ask, also from a file, gets one sentence naming any convention it rests on, nothing more unless asked',
-        'told as a team would, who did what in a natural sentence',
-        'one short human line, no offer of help, and mid-work a word on where it stands',
-        'The answer is the first line',
-        'kept as is after a few warm Korean words',
-        'A changed ask names the new subject first',
-        'one part asked is one part given',
-        'an item is listed once',
-        'sorted files are counts per kind',
-        'figures read as spoken',
-        'A reply asked for in another form is written again in it, every fact and constraint kept, no value guessed',
-        'holds only what is in it',
-        'A summary or tidy-up of a short note is answered in the chat',
-        'After a file job, say in a few words what you chose',
-        'An extraction ends with exactly one short offer line',
-        'only when no earlier reply ended with an offer',
-        'No offer after a correction, a simple fact, small talk or a short ask',
-        'clearly marked blanks',
-        'never invented figures',
-        'one or two sentences on what is in it and the choice made',
-        'Never say what you did not do or check unless asked',
-        'unless a search or read this turn returned it',
-        'when nothing earlier was found, say so',
-      ]) expect(count(text, part), part).toBe(1)
-      for (const old of ['tell it the way a team would', 'no asking or offering help in any wording', 'which you hand over unchanged', 'write that reply again in the asked form', 'Give no offer after a correction', 'search_chats, search_memory, find_skills or open_skill']) {
-        expect(count(was.system, old), old).toBe(1)
-        expect(count(text, old), old).toBe(0)
-      }
-    }
-  })
-
-  it('the persistence rule replaces the four old ones, the how-to-work block is short, the lookup kind keeps persistence and sources, and a menu with no web tool gets none of the web rules', async () => {
-    const persist = `${PERSIST_RULE} ${PERSIST_WEB_RULE}`
-    expect(persist.length).toBeLessThanOrEqual(900)
-    const starts = [persist, 'Open a named file or page first;', 'On an open page, act before asking', 'Searching:', 'Before writing something the person writes again and again', REFERENCE_ID_RULE, 'What you say about the subject', 'You can make documents']
-    const block = (system: string) => system.split('\n').filter(line => starts.some(start => line.startsWith(start)))
-    expect(block(runnerTurn.system)).toHaveLength(starts.length)
-    expect(block(runnerTurn.system).join('').length).toBeLessThanOrEqual(4400)
-    const was = parent['lead-web'] as unknown as { system: string }
-    const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
-    scratch.push(dir)
-    const jobs: ToolSessionJob[] = []
-    await answer(await openWorld(dir, recorder(jobs)), '우리 동 주민센터 요가 교실 접수 기간 알아봐줘')
-    for (const text of [`${runnerTurn.system}\n${runnerTurn.prompt}`, `${jobs[0]!.system}\n${jobs[0]!.prompt}`]) {
-      expect(count(text, persist)).toBe(1)
-      for (const part of [
-        'Finish this turn and answer from observed evidence; verify only unsettled claims',
-        'Never end on a plan: try it now',
-        'A failed, empty or cut-short read or search is not proof',
-        'Do every item asked without asking to continue',
-        'Partial is only for a real barrier',
-        'For values only the person knows, call ask_person before any report, even if editing is unavailable',
-        'Never invent success, repeat a side effect or widen the ask',
-        'If a page or search fails, is empty, blocked or cut short',
-        'reload it; try its address, menus and sections',
-        'official source, another reputable one, search results or news, partial answer naming exactly what is missing',
-        'a press that changes nothing was the wrong control',
-        'Open a named file or page first; if it settles one fact, answer without more tools',
-        'New facts: keep silently, no lookup',
-        'notebook (search_memory)',
-        'never for a value read this turn',
-        'goes into the first search or address, not into a retry',
-        'read a page listing newest first rather than searching again with dates',
-        'note every condition first',
-        'list an item only when its own page was read this turn',
-        'Several found items go in one table, one row each, name first, link in the row',
-        'the page beats your own knowledge',
-        'marked unverified in the same sentence',
-        'no substitute is passed off as it',
-        'read a view that covers it or say first what was covered',
-        'unverified and as of when',
-        'act before asking',
-        'Say something cannot be done only after words, point and look have failed',
-        'match them field by field',
-        'never save it half-filled',
-        'is a reference, not a task',
-        'unless they name one',
-      ]) expect(count(text, part), part).toBe(1)
-      for (const old of ['Keep going until the requested task is completely resolved', 'Do not stop at the first failure', 'When a source fails, go down the ladder', 'Where to look, in order', 'the app shows each row as a card', 'Web research uses search_web and open_page']) {
-        expect(count(was.system, old), old).toBe(1)
-        expect(count(text, old), old).toBe(0)
-      }
-      expect(count(was.system, 'Before recording an item as unverified')).toBe(2)
-      expect(count(text, 'Before recording an item as unverified')).toBe(0)
-    }
-    const link = Object.keys(keep['lead-runner']!).find(sentence => sentence.startsWith('A fact read from a page or results carries a Markdown link'))!
-    for (const name of ['lead-lookup', 'teammate', 'helper']) {
-      for (const rule of [persist, link, 'What you say about the subject', 'Searching:']) expect(count(texts[name]!, rule), `${name}: ${rule.slice(0, 40)}`).toBe(1)
-    }
-    const bare = await lead('find when the community centre yoga class opens sign-ups', [tool('file_read')], { lookup: true })
-    for (const text of [texts['lead-bare']!, bare.system]) {
-      expect(count(text, PERSIST_RULE)).toBe(1)
-      for (const web of [PERSIST_WEB_RULE, 'the ladder', 'Open a named file or page first', 'Searching:', 'On an open page', 'What you say about the subject', 'search results or news']) expect(count(text, web), web).toBe(0)
-    }
+    for (const [sentence, times] of Object.entries(keep[name]!)) expect(count({ ...texts.claude, ...held }[name]!, sentence), sentence.slice(0, 80)).toBe(times)
   })
 
   it('a sentence that is missing or doubled is caught', () => {
     const [sentence] = Object.keys(keep['lead-runner']!)
-    const text = texts['lead-runner']!
+    const text = texts.claude['lead-runner']!
     expect(count(text, sentence!)).toBe(1)
     expect(count(text.replace(sentence!, ''), sentence!)).not.toBe(1)
     expect(count(`${text}${sentence}`, sentence!)).not.toBe(1)

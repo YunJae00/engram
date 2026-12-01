@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cometChannel, cometOfChannel, createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
-import { answerText, suggestedReplies } from '../src/renderer/src/markdown.js'
+import { answerText, drawnBubbles } from '../src/renderer/src/markdown.js'
 
 const BOT = 'bot-abc-1'
 const channel = cometChannel(BOT)
@@ -387,7 +387,7 @@ it('keeps the full answer suggestions as chips under a mid-stream tail', () => {
   expect(answerText(store.thread(BOT).messages[1]!.text)).toBe('A B')
   store.handleEvent({ type: 'chat:done', channel, text: 'A B\n\n```replies\nX\nY\n```' })
   const last = store.thread(BOT).messages[1]!.text
-  expect([answerText(last), suggestedReplies(last)]).toEqual(['A B', ['X', 'Y']])
+  expect([answerText(last), drawnBubbles({ text: last }, 'en')]).toEqual(['A B', ['A B']])
 })
 
 it('keeps each reply under its own question when three messages are sent back to back', () => {

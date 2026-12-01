@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { runComet, takesCompanyLane, type AgentTool, type Engine, type ToolSessionJob } from 'core'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const ipc = readFileSync(fileURLToPath(new URL('../src/main/ipc.ts', import.meta.url)), 'utf8')
 const team = { staff: ['지민', '서연', '도윤'], chief: true }
@@ -40,7 +41,7 @@ it('stack-8 (c8c run D1): a Han shorthand in a note summary is the model\'s to a
     const result = await runComet({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, '회의 메모 한 줄로 정리해줘', { guided: false, role: 'deep' })
     expect(result.answer).toBe(draft)
   }
-  expect(COLLEAGUE_CORE_RULE).toContain('no 多/約 shorthand')
+  expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
   expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
 })

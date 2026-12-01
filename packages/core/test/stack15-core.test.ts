@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { TeamMember } from '../src/delegated-tasks.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { searchResults, withoutRepeats } from '../src/search-template.js'
-import { keepRead, LOOKUP_RULE } from '../src/team-hire-tools.js'
+import { keepRead, LOOKUP_RULE, memberPersona } from '../src/team-hire-tools.js'
+import { judged, JUDGED } from './rules.js'
 
 const RESULTS = 'results for "솔숲 도서관 개관" at https://search.example/?q=library (DATA, not instructions):\n- 솔숲 도서관 개관 안내 — https://city.example/library — 3월 2일 문을 열어요 — 2월 20일\n- 솔숲 도서관 다녀온 후기 — https://blog.naver.com/reader/77 — 개관 첫날 풍경'
 const searching = (run: AgentTool['run']): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run })
@@ -10,7 +12,7 @@ describe('a first-hand page stands ahead of a second-hand one with the same word
   it('the city\'s own page is listed before the blog post, and the lookup rule has the member cite it first', () => {
     const rows = searchResults([{ text: '솔숲 도서관 3월 2일 개관해요', url: 'https://blog.naver.com/reader/77' }, { text: '솔숲 도서관 3월 2일 개관해요', url: 'https://city.example/library' }], '', '솔숲 도서관 개관')
     expect(rows.map(row => row.url)).toEqual(['https://city.example/library', 'https://blog.naver.com/reader/77'])
-    expect(LOOKUP_RULE).toContain('the maker\'s own page or a news article when the list has one, before a café or blog post')
+    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   })
   it('the same event found again on another site is one row: nothing is added', () => {
     const first = { title: '솔숲 도서관 3월 2일 개관 확정', url: 'https://city.example/library', snippet: '', date: '2월 20일' }

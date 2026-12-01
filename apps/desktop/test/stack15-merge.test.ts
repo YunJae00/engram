@@ -7,8 +7,9 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
@@ -69,7 +70,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
     const out = await posted(draft, ask)
     expect(out).toBe(draft)
     expect(out).not.toContain('거제')
-    expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished.')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(Object.keys(JSON.parse(handBacks(members())) as object)).toEqual(['reports', 'note'])
   })
 })

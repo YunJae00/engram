@@ -3,7 +3,8 @@ import { navigationTools } from '../src/comet-navigation-tools.js'
 import type { CometToolDeps } from '../src/comet-tools.js'
 import { handBacks } from '../src/company-tools.js'
 import type { MemberData, TeamMember } from '../src/delegated-tasks.js'
-import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, LOOKUP_RULE, settleMember, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, settleMember, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
+import { judged, JUDGED } from './rules.js'
 
 const ASK = '국내 로봇 스타트업 인수 뉴스 4개'
 const row = (n: number, title: string) => ({ title, url: `https://press-${n}.example/${n}`, says: `로봇 업계 소식 ${n}`, when: `${n}일 전` })
@@ -53,8 +54,8 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
   })
 
   it('other words are the teammate\'s to pick, never a third search; a short count reaches the result step as the finds themselves, and saying what is missing is the note\'s rule', () => {
-    expect(LOOKUP_RULE).toContain('search once more in other words before you report')
-    expect(LOOKUP_RULE).toContain('never a third time')
+    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
+    expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
     const facts = [1, 2].map(n => ({ text: `로봇 회사 ${n}곳이 인수됐어요.`, url: `https://press-${n}.example/${n}`, site: '로봇신문' }))
     const { reports, note } = JSON.parse(handBacks([member('m1', '한결', ASK, { facts })])) as { reports: { who: string; result: string; sources: string[] }[]; note: string }
     expect(reports[0]!.who).toBe('한결')
@@ -96,7 +97,7 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     const out = await finder(four).tool.run({ query: ASK }, { task: ASK })
     expect(out).toContain('When a title does not say enough, open the article (read_pages).')
     expect(out).toContain('open one (read_pages for several) only for a number none of them shows')
-    expect(LOOKUP_RULE).toContain('open a page only for a number none of them shows')
+    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember)).tool).toBeUndefined()
   })
 })
 

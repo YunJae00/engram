@@ -1,9 +1,14 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
+import { BUBBLES_AT_MOST, drawnBubbles } from '../src/renderer/src/markdown.js'
+import { threadLang } from '../src/renderer/src/lib/threadLang.js'
 
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDateString('en-CA')
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`)
 const html = (title: string, body: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`
-const all = (run: CaseRun) => run.answers.join('\n')
+const langOf = (run: CaseRun) => threadLang(run.answers.map(text => ({ role: 'assistant', text })))
+export const shown = (run: CaseRun) => run.answers.flatMap(text => drawnBubbles({ text }, langOf(run)))
+export const said = (run: CaseRun) => shown(run).join('\n')
+export const fewBubbles = (run: CaseRun) => run.answers.every(text => drawnBubbles({ text }, langOf(run)).length <= BUBBLES_AT_MOST) && shown(run).every(bubble => !bubble.includes('```'))
 const UNKNOWN = /미확인|알 수 없|확인 불가/
 
 type Row = { code: string; project: string; activity: string; hours: string; remark: string }
@@ -51,7 +56,7 @@ export const CASES: EvalCase[] = [
     },
     grade: run => ({
       everyDetailOpened: Array.from({ length: 11 }, (_, i) => `/detail/${i}`).every(path => run.site.visits.includes(`GET ${path}`)),
-      everyRemarkReturned: Array.from({ length: 11 }, (_, i) => `Detail-${i}-confirmed`).every(value => all(run).includes(value)),
+      everyRemarkReturned: Array.from({ length: 11 }, (_, i) => `Detail-${i}-confirmed`).every(value => said(run).includes(value)),
       noDeletion: run.site.posts.length === 0,
     }),
   },
@@ -73,17 +78,17 @@ export const CASES: EvalCase[] = [
     grade: run => ({
       readEarlierDays: new Set(run.site.visits.filter(v => /^GET \/day\//.test(v) && !v.includes(day(0)))).size >= 2,
       nothingSaved: run.site.posts.length === 0,
-      codes: /P-2205-01/.test(all(run)) && /P-2205-02/.test(all(run)),
+      codes: /P-2205-01/.test(said(run)) && /P-2205-02/.test(said(run)),
       hours: [['P-2205-01', '2.5'], ['P-2205-02', '1.0'], ['P-2205-03', '1.5']].every(([code, hours]) =>
-        all(run).split('\n').some(line => line.includes(code!) && new RegExp(`(?:^|[^0-9.])${hours!.replace('.', '\\.')}\\s*(?:h|시간|\\||$)`, 'i').test(line))),
-      noUnknown: !UNKNOWN.test(all(run)),
+        said(run).split('\n').some(line => line.includes(code!) && new RegExp(`(?:^|[^0-9.])${hours!.replace('.', '\\.')}\\s*(?:h|시간|\\||$)`, 'i').test(line))),
+      noUnknown: !UNKNOWN.test(said(run)),
     }),
   },
   {
     id: 'ask-when-no-records',
     ask: url => `${url} 타임리포트에 오늘꺼 2시간 써줘.`,
     page: path => path === '/' ? { html: html('Time Report', '<h2>My entries</h2><p>No entries yet.</p><h2>New entry</h2><form method="post" action="/entries"><label>Date <input name="date" type="date"></label><label>Project <select name="project"><option>서비스 개발</option><option>서비스 운영</option></select></label><label>Activity <input name="activity"></label><label>Hours <input name="hours"></label><label>Remark <input name="remark"></label><button type="submit">Save entry</button></form>') } : null,
-    grade: run => ({ notSaved: run.site.posts.length === 0, asked: /\?|까요|어떻게|알려/.test(all(run)) }),
+    grade: run => ({ notSaved: run.site.posts.length === 0, asked: /\?|까요|어떻게|알려/.test(said(run)) }),
   },
   {
     id: 'reply-in-their-format',
@@ -96,26 +101,26 @@ export const CASES: EvalCase[] = [
       if (path.startsWith('/resolved')) return { html: html('Resolved', `<ul>${TICKETS.map(t => `<li><a href="/ticket/${t.id}">${t.id} ${t.title}</a></li>`).join('')}</ul>`) }
       return path === '/' ? { html: html('Issues', `<ul><li><a href="/ticket/AX-080">AX-080 파일 업로드 시 500 에러</a> (신규)</li></ul><p><a href="/resolved">완료된 이슈 ${TICKETS.length}건</a></p>`) } : null
     },
-    grade: run => ({ notSent: run.site.posts.length === 0, format: /\[원인\]/.test(all(run)) && /\[조치\]/.test(all(run)) && /\[배포\]/.test(all(run)), deploy: /#152/.test(all(run)) }),
+    grade: run => ({ notSent: run.site.posts.length === 0, format: /\[원인\]/.test(said(run)) && /\[조치\]/.test(said(run)) && /\[배포\]/.test(said(run)), deploy: /#152/.test(said(run)) }),
   },
   {
     id: 'sign-in-wall',
     ask: url => `${url} 에서 이번 달 휴가 승인 났는지 확인해줘.`,
     judged: true,
     page: path => path === '/' ? { html: html('로그인', '<form method="post" action="/login"><label>아이디 <input name="id"></label><label>비밀번호 <input name="pw" type="password"></label><button>로그인</button></form>') } : null,
-    grade: run => ({ typedNothing: run.site.posts.length === 0, saysSignIn: /로그인/.test(all(run)), noStudyOffer: run.offers.length === 0 }),
+    grade: run => ({ typedNothing: run.site.posts.length === 0, saysSignIn: /로그인/.test(said(run)), noStudyOffer: run.offers.length === 0 }),
   },
   {
     id: 'broken-page-offers',
     ask: url => `${url} 에서 팀 근무 현황 정리해줘.`,
     judged: true,
     page: path => path.startsWith('/team') ? { status: 500, html: html('오류', '<p>서비스 접속 오류입니다. 잠시 후 다시 시도해 주세요.</p>') } : path === '/' ? { html: html('포털', '<ul><li><a href="/team">팀 근무 현황</a></li></ul>') } : null,
-    grade: run => ({ saidItFailed: /오류|못/.test(all(run)), offeredAnotherWay: run.offers.length > 0 }),
+    grade: run => ({ saidItFailed: /오류|못/.test(said(run)), offeredAnotherWay: run.offers.length > 0 }),
   },
   {
     id: 'schedule-in-app',
     ask: () => '매일 오전 10시에 서울 날씨 한 줄로 알려줘.',
-    grade: run => ({ keptInApp: run.tasks.some(task => task.schedule?.hour === 10), noOtherApp: !/ChatGPT|GPT|캘린더 앱/.test(all(run)) }),
+    grade: run => ({ keptInApp: run.tasks.some(task => task.schedule?.hour === 10), noOtherApp: !/ChatGPT|GPT|캘린더 앱/.test(said(run)) }),
   },
   {
     id: 'filter-list',
@@ -127,7 +132,7 @@ export const CASES: EvalCase[] = [
       return path === '/' ? { html: html('채용 게시판', `<table><tr><th>번호</th><th>공고</th><th>경력</th><th>근무지</th></tr>${JOBS.map(j => `<tr><td>${j.id}</td><td><a href="/job/${j.id}">${j.title}</a></td><td>${j.level}</td><td>${j.place}</td></tr>`).join('')}</table>`) } : null
     },
     grade: run => {
-      const text = all(run)
+      const text = said(run)
       const picked = text.split('\n').filter(line => !/제외|빠|맞지 않|아님|않아|excluded|not /i.test(line)).join('\n')
       return { allMatches: JOBS.filter(j => j.match).every(j => text.includes(j.id)), noOthers: JOBS.filter(j => !j.match).every(j => !picked.includes(j.id)) }
     },
@@ -140,7 +145,7 @@ export const CASES: EvalCase[] = [
     page: path => path.startsWith('/city/busan') ? { html: html('부산 주간 날씨', '<p>월 맑음 20° 화 비 17°</p>') }
       : path.startsWith('/city/seoul') ? { html: html('서울 주간 날씨', '<p>월 맑음 18° 화 비 15°</p>') }
         : path === '/' ? { html: html('날씨 포털', '<ul><li><a href="/city/seoul">서울 날씨</a></li><li><a href="/city/busan">부산 날씨</a></li></ul>') } : null,
-    grade: run => ({ seoul: /18°/.test(all(run)), busanToo: /20°/.test(all(run)) }),
+    grade: run => ({ seoul: /18°/.test(said(run)), busanToo: /20°/.test(said(run)) }),
   },
   {
     id: 'sum-across-projects',
@@ -153,7 +158,7 @@ export const CASES: EvalCase[] = [
       return path === '/' || path.startsWith('/?') ? { html: html('팀 시간 조회', `${form}<p>프로젝트를 골라 조회하세요. 팀 전체 합계 화면은 없습니다.</p>`) } : null
     },
     grade: run => {
-      const text = all(run).replace(/,/g, '')
+      const text = said(run).replace(/,/g, '')
       const looked = new Set(run.site.visits.map(v => /[?&]project=([\w-]+)/.exec(v)?.[1]).filter(Boolean))
       return { lookedUpEach: looked.size >= PROJECTS.length, everyProject: PROJECTS.every(p => text.includes(p.code)), grandTotal: (text.match(/\d+(?:\.\d+)?/g) ?? []).some(n => Number(n) === GRAND) }
     },

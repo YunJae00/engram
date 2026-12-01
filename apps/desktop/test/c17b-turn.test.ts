@@ -11,7 +11,8 @@ vi.mock('../src/main/flog.js', () => ({ flog: logged }))
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
 import { SessionPool, STEP_IDLE_MS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
-import { COLLEAGUE_CORE_RULE, FILE_JOB_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { sessionRules } from '../../../packages/core/test/rules.js'
 
 const ipc = readFileSync(join(__dirname, '../src/main/ipc.ts'), 'utf8')
 const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
@@ -62,7 +63,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
     expect(own).not.toMatch(/changedNote|askNow|routeAsk|What the person asks for now/)
     expect(own).toContain("const notes: PromptContext = { ...context?.(), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
     expect(own).toContain('context: notes,')
-    expect(COLLEAGUE_CORE_RULE).toContain('Your reply reaches the person exactly as you write it, so write it finished: nobody tidies, checks or completes it after you.')
+    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })).toContain(SPEAK_RULE)
   })
   it('a correction naming a new part reaches the model beside the ask it changes, and the rules for one part and one offer are the model\'s', async () => {
     const before: Turn[] = [{ role: 'user', text: '팀 일정표 week-plan.md에서 대전 출장 건만 골라줘' }, { role: 'assistant', text: '- 대전 출장: 12월 3일' }]
@@ -70,8 +71,8 @@ describe('a correction reaches the model as typed, and the thread says what it c
     expect(jobs[0]!.prompt).toContain('그냥 광주 걸로 바꿔')
     expect(told).toContain('팀 일정표 week-plan.md에서 대전 출장 건만 골라줘')
     expect(told).not.toMatch(NO_HOST_NOTE)
-    expect(COLLEAGUE_CORE_RULE).toContain('one part asked is one part given')
-    expect(FILE_JOB_RULE).toContain('ends with exactly one short offer line of something new that helps')
+    expect(told).toContain(SPEAK_RULE)
+    expect(told).not.toContain('ends with exactly one short offer line')
   })
   it('a correction that widens the ask reaches the model with the earlier narrowing word before it', async () => {
     const before: Turn[] = [{ role: 'user', text: 'meeting/trim-02.md에서 결정만 추려줘' }, { role: 'assistant', text: '- 예산 동결' }]
@@ -117,11 +118,11 @@ describe('a correction reaches the model as typed, and the thread says what it c
     expect(ipc).toMatch(/await deliverAnswer\(\s*result\.asked \? askText\(result\.answer, result\.options\) : result\.answer,/)
   })
   it('a reshape keeps every fact and constraint, and a changed fact is the model\'s to carry', async () => {
-    expect(COLLEAGUE_CORE_RULE).toContain('is written again in it, every fact and constraint kept, no value guessed, nothing about the change.')
-    expect(COLLEAGUE_CORE_RULE).toContain('means do the new thing at once - never ask which one they mean when the thread already says it')
     const { told, jobs } = await lead('조금만 더 짧게', [{ role: 'user', text: '대구 지점 할 일 알려줘' }, { role: 'assistant', text: '울산 지점 할 일은 두 개예요.' }])
     expect(jobs[0]!.prompt).toContain('조금만 더 짧게')
     expect(told).toContain('대구 지점 할 일 알려줘')
+    expect(told).toContain(SPEAK_RULE)
+    expect(told).not.toContain('never ask which one they mean')
     expect(told).toContain('울산 지점 할 일은 두 개예요.')
     expect(told).not.toMatch(NO_HOST_NOTE)
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { conversation, RELEVANCE_RULE } from '../src/agent-history.js'
-import { openSystemLines } from '../src/prompt.js'
+import { openSystemLines, SPEAK_RULE } from '../src/prompt.js'
 import { leadPrompt } from './rules.js'
 import { runComet } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
@@ -43,7 +43,7 @@ describe('an item under two headings is ruled out in the prompt, not looked for 
     const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, '이 여객선 후기 좋은 점이랑 아쉬운 점 나눠서 정리해줘', { guided: false })
     expect(result.answer).toBe(draft)
     expect(jobs).toHaveLength(1)
-    expect(jobs[0]!.system).toContain('an item is listed once')
+    expect(jobs[0]!.system).toContain(SPEAK_RULE)
   })
 })
 

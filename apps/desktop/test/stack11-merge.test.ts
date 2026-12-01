@@ -4,7 +4,8 @@ import { handBacks, handoffBrief, isSearchPage, withLiveSources, runToolSession,
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import * as firstLine from '../src/main/first-line.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
@@ -40,8 +41,8 @@ describe('stack-11 merge: a team answer is never cut by wording on its way throu
   it('an English run the writer made up is posted as written; keeping a Korean thread Korean is a rule the model reads, and no host check cuts the draft', async () => {
     const draft = `밀밭제과는 다온이 봤는데 "Slow Rye Country Loaf Batch Two"가 나왔어요. [밀밭제과](${MIL})\n\n호두당은 시우가 봤어요, here is the short rundown for the bakery. [호두당](${HODU})`
     expect(await posted(draft, ASK)).toBe(draft)
-    expect(COLLEAGUE_CORE_RULE).toContain('In a Korean thread all is Korean but names, code, addresses, file names and text asked for in another language')
-    expect(COLLEAGUE_CORE_RULE).toContain('Your reply reaches the person exactly as you write it')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(openRuleLines()).toContain(SPEAK_RULE)
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
     expect(Object.keys(JSON.parse(handBacks([mil(), hodu()])) as object)).toEqual(['reports', 'note'])
     expect(job([mil(), hodu()], ASK).team!.members.every(m => m.data === undefined)).toBe(true)
@@ -68,8 +69,8 @@ describe('stack-11: Codex-cap findings', () => {
     expect(core.siteOf('https://unlisted-garden.example.net/n2', '푸른수목원')).toBe('푸른수목원')
     const m = settled(member('m1', '다온', '수목원 행사 조사', '수목원'), `수목원 야간 개장이 있어요. ${night}`, [night])
     expect(handed([m]).reports[0]).toMatchObject({ result: `수목원 야간 개장이 있어요. ${night}`, sources: [night] })
-    expect(COLLEAGUE_CORE_RULE).toContain('Nothing technical is ever shown: no tool or function names, ids')
-    expect(COLLEAGUE_CORE_RULE).toContain('never a site name without its link')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
     expect(Object.keys(JSON.parse(handBacks([m])) as object)).toEqual(['reports', 'note'])
   })
 
@@ -105,7 +106,7 @@ describe('stack-11: a reply in a Korean thread with no Korean word gets the word
     expect(await posted(led, '이 수정 내용 커밋 제목 영문으로 하나')).toBe(led)
     const code = '이렇게 조회하면 돼요.\n\n```sql\nSELECT pier FROM sailings WHERE leaves > \'06:00\';\n```'
     expect(await posted(code, '6시 이후 배 조회 쿼리')).toBe(code)
-    expect(COLLEAGUE_CORE_RULE).toContain('text asked for in another language, kept as is after a few warm Korean words')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(fns(firstLine)).toEqual(FIRST_FNS)
   })
   it('ipc runs no pass over the answer before delivery: the files are attached to the answer the model wrote', () => {
@@ -123,7 +124,7 @@ describe('stack-11: working notes and date ranges', () => {
     expect(await posted(asked, '독서 모임 목요일 저녁으로 옮기자는 영어 문장 하나 써줘')).toBe(asked)
     const script = '스크립트예요.\n```sh\necho sorting all the returned books now\n```'
     expect(await posted(script, '반납 도서 정리 스크립트')).toBe(script)
-    expect(COLLEAGUE_CORE_RULE).toContain('no preface, steps or notes to yourself')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(fns(firstLine)).toEqual(FIRST_FNS)
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
   })

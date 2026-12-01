@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runToolSession } from '../src/agent-session.js'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { employeesAnswer, handBacks, handoffBrief, handoffShown, partOutcome } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -46,7 +47,7 @@ test('H5: a writer that ended with nothing did not "find" nothing: it is handed 
   expect(partOutcome(receiver({ state: 'done', result: '아침 6시 40분, 섬으로 가는 첫 배' }))).toBe('found')
   const [back] = (JSON.parse(handBacks([writer])) as Handed).reports
   expect(back).toEqual({ who: '별', state: 'done', result: '' })
-  expect(COLLEAGUE_CORE_RULE).toContain('never left out and never shown as finished')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
 test('c18b D1 cause: nothing repairs or removes a sentence, so a fenced block and the prose around it are posted as written', async () => {

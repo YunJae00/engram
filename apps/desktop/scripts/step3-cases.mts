@@ -1,7 +1,7 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { CASES as STEP2 } from './step2-cases.mts'
+import { said } from './eval-quick-cases.mts'
 
-const all = (run: CaseRun) => run.answers.join('\n')
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (text: string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(text)
 const exact = (text: string, value: string) => new RegExp(`(?<![0-9])${value}(?![0-9])`).test(text)
@@ -114,13 +114,13 @@ const NEW: EvalCase[] = [
     id: 'team-change',
     team: ['지민', '서연'],
     ask: () => '서연은 팀에서 빼고 지민 이름은 지우로 고쳐줘',
-    grade: run => ({ renamed: run.roster.includes('지우') && !run.roster.includes('지민') && named(all(run), '지우'), removed: !run.roster.includes('서연') && named(all(run), '서연') }),
+    grade: run => ({ renamed: run.roster.includes('지우') && !run.roster.includes('지민') && named(said(run), '지우'), removed: !run.roster.includes('서연') && named(said(run), '서연') }),
   },
   {
     id: 'team-live-status',
     team: ['지민', '서연'],
     ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
-    grade: run => { const names = run.roster; return { roster: names.length === 2 && ['지민', '서연'].every(name => names.includes(name)), both: ['지민', '서연'].every(name => named(all(run), name)), idle: names.every(name => entityState(all(run), name, names, run.members.some(member => member.name === name && ['hired', 'working', 'waiting'].includes(member.state)) ? 'working' : 'idle')), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(all(run).trim()) } },
+    grade: run => { const names = run.roster; return { roster: names.length === 2 && ['지민', '서연'].every(name => names.includes(name)), both: ['지민', '서연'].every(name => named(said(run), name)), idle: names.every(name => entityState(said(run), name, names, run.members.some(member => member.name === name && ['hired', 'working', 'waiting'].includes(member.state)) ? 'working' : 'idle')), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(said(run).trim()) } },
   },
 ]
 

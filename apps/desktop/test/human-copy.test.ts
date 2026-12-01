@@ -3,8 +3,8 @@ import { join, resolve } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { COLLEAGUE_RULE } from '../../../packages/core/src/prompt.js'
-import { openRuleLines } from '../../../packages/core/test/rules.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 import { SAFETY_LINE } from '../src/main/first-line.js'
 import { quickPrompt } from './ack-prompt.js'
 import { errorLine } from '../src/renderer/src/components/ErrorAnswer.js'
@@ -103,16 +103,16 @@ describe('fixed copy a person reads in a conversation', () => {
 
 describe('how the bot is told to talk', () => {
   it('gives every turn the coworker rule: register, no jargon, memory of the thread, decisions, one next step, team voice, small talk', () => {
-    expect(openRuleLines().join('\n')).toContain(COLLEAGUE_RULE.split('When the ask is loose')[0]!.trim())
-    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind, tools: [] }).join('\n')).toMatch(/coworker on a messenger/)
-    for (const part of [/coworker on a messenger/, /-요 form/, /never switch to -습니다/, /no tool or function names/, /에이전트/, /without asking for it again/, /Keeping what they tell you is silent/, /react to what it means for them/, /never what you did or will do with it, and no promise about later conversations/, /without mentioning memory, records or notes/, /아 그거 말고 지난주 걸로/, /never offer a menu of options/, /one short offer line of something new/, /a summary or document turn may end with one only when no earlier reply ended with an offer/, /told as a team would, who did what in a natural sentence, no labels/, /Small talk, thanks or a complaint gets one short human line/, /at most one apology/, /no offer of help/])
-      expect(COLLEAGUE_RULE).toMatch(part)
-    for (const example of COLLEAGUE_RULE.match(/\("[^"]+"\)/g) ?? []) expect(jargon(example), example).toEqual([])
+    expect(openRuleLines()).toContain(SPEAK_RULE)
+    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind, tools: [] })).toContain(SPEAK_RULE)
+      expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(SPEAK_RULE.match(/"[^"]+"/g)).toBeNull()
   })
 
   it('asks for a first line that names the first step in -요 form, not an echo of the request', () => {
     const prompt = quickPrompt('엔비디아 오늘 주가 알려줘', true)
-    expect(prompt).toContain('naming the first concrete step ("종류별 폴더로 옮길게요."')
+    expect(prompt).toMatch(/naming the first concrete step/)
+    expect(prompt.replace(JSON.stringify('엔비디아 오늘 주가 알려줘'), '')).not.toMatch(/"[^"]*[가-힣][^"]*"/)
     expect(prompt).toMatch(/never -습니다/)
     expect(prompt).toMatch(/No restating, refusal, filler/)
     expect(prompt).not.toMatch(/restates the job/)

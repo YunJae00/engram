@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { keepHowToTool, keepInMindTool, searchChatsTool } from '../src/learning-tools.js'
 
 it('keeps up to three clean facts and refuses ones carrying a key', async () => {
@@ -14,7 +16,7 @@ it('keeps up to three clean facts and refuses ones carrying a key', async () => 
 
 it('tells the model, where it keeps a fact, that the reply says nothing about keeping it', () => {
   const tool = keepInMindTool({ keep: async () => undefined })
-  expect(tool.description).toContain('or a date - not this request alone, never a password or key. Keeping is silent: the reply never says it was kept or how it will be used later.')
+  expect(openRuleLines({ tools: [tool.name] })).toContain(SPEAK_RULE)
 })
 
 it('keeps a way as a how-to, and says when the person owns it or the library is full', async () => {

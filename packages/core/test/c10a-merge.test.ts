@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { judged, JUDGED, openRuleLines } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
-import { employeesAnswer, handBacks, LOOKUP_RULE, MERGED_SHAPE, settleMember, sourceName, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
+import { employeesAnswer, handBacks, LOOKUP_RULE, memberPersona, MERGED_SHAPE, settleMember, sourceName, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
 
 interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
 type Helper = Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>
@@ -60,16 +61,16 @@ test('c10a r2 (c12b: values of another model stay, labeled, and so does the page
   expect(out.members.map(m => m.result)).toEqual(helpers.map(h => h.result))
   for (const address of ['https://news.example.kr/air9-carbon', 'https://shop.example.kr/item/41', 'https://blog.example.kr/tent/4']) expect(JSON.stringify(out.members)).toContain(address)
   expect(out.members[0]!.sources).toEqual(['https://shop.example.kr/item/41', search])
-  expect(LOOKUP_RULE).toContain('names what it belongs to')
+  expect(judged(LOOKUP_RULE, memberPersona({ role: '자전거', lookup: true } as TeamMember))).toEqual(JUDGED)
 })
 
 test('c10a r2 → k1: no page is fetched to rename a link after the answer: an unknown site is named by its host, and naming a source with its link is the writer\'s rule', () => {
   expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['figurePages', 'isSearchPage', 'withLiveSources'])
   expect(sourceName('https://breadmap.example/a/2', true)).toBe('breadmap.example')
   expect(sourceName('https://m.trailnote.example/p', true)).toBe('m.trailnote.example')
-  expect(LOOKUP_RULE).toContain('a site whose name you do not know is named by its host as written in the address')
-  expect(COLLEAGUE_CORE_RULE).toContain('with the address copied exactly from what a tool returned')
-  expect(COLLEAGUE_CORE_RULE).toContain('never a site name without its link')
+  expect(sourceName('https://ferrylog.example/notice/3', true)).toBe('ferrylog.example')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).not.toContain('never a site name without its link')
 })
 
 test('c10a r3 (c12b: no page is dropped for being another model\'s) → k1: a teammate who cited several pages hands back each of them, and the lead is told to link what each backs', () => {

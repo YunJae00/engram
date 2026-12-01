@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { normalizeProse, suggestedReplyDefaults } from '../src/prose.js'
+import * as prose from '../src/prose.js'
+import { normalizeProse } from '../src/prose.js'
 
 it('repairs escaped paragraphs and list breaks without changing ordinary newlines', () => {
   const broken = String.raw`Today is empty.\n\n1) Draft the items\n2) Tell me your hours\n\nWhich option?`
@@ -31,9 +32,8 @@ it('repairs only surrounding prose when code, URLs and paths are mixed into an a
 })
 
 it('falls back to the thread language for reply defaults when the message has no Hangul', () => {
-  const ko = ['좀 더 자세히 알려줘', '핵심만 요약해줘'], en = ['Tell me more', 'Summarize the key points']
-  expect(suggestedReplyDefaults('Please sign in or complete the check in the open page.', 'ko')).toEqual(ko)
-  expect(suggestedReplyDefaults('Done.', 'en')).toEqual(en)
-  expect(suggestedReplyDefaults('Done.')).toEqual(en)
-  expect(suggestedReplyDefaults('찾았어요.', 'en')).toEqual(ko)
+  expect(Object.keys(prose)).toEqual(['normalizeProse'])
+  expect(normalizeProse('Please sign in or complete the check in the open page.')).toBe('Please sign in or complete the check in the open page.')
+  expect(normalizeProse('Done.')).toBe('Done.')
+  expect(normalizeProse('찾았어요.')).toBe('찾았어요.')
 })

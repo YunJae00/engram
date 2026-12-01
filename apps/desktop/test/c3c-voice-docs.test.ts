@@ -11,10 +11,12 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import * as firstLine from '../src/main/first-line.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
+import { SPEAK_RULE, contextText, promptParts } from '../../../packages/core/src/prompt.js'
+import { answerBubbles } from '../src/renderer/src/markdown.js'
 const FIRST_LINE_FUNCTIONS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineCarried', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
 const functionsOf = (module: object): string[] => Object.entries(module).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
-import { beginFirstLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineCarried, firstLineReady, firstLineSaw, firstLineSpoke, SAFETY_LINE, wantsFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
+import { beginFirstLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineCarried, firstLineReady, firstLineSaw, firstLineSpoke, firstLineState, SAFETY_LINE, wantsFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { conversationProgress } from '../src/main/conversation-progress.js'
@@ -144,13 +146,13 @@ describe('the first line is a waiting line, not part of the answer', () => {
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
     expect(source('ipc.ts')).toContain('result.asked ? askText(result.answer, result.options) : result.answer,')
     const rules = sessionRules({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, tools: [] })
-    expect(rules).toContain('The answer is the first line: no preface, steps or notes to yourself.')
-    expect(rules).toContain('not between paragraphs and not before a list or a table')
-    expect(rules).toContain('text asked for in another language, kept as is after a few warm Korean words')
+    expect(rules).toContain(SPEAK_RULE)
+    expect(answerBubbles(`${answer}\n\n- ${answer}`)).toHaveLength(1)
+    expect(rules).not.toContain('kept as is after a few warm Korean words')
     expect(source('engine-claude-session.ts')).toContain('if (text && this.turn) this.turn.answer = text')
     expect(source('codex-native.ts')).toContain("if (type === 'agentMessage') turn.answer = text(item['text']) || turn.answer")
     expect(source('ipc.ts')).not.toContain('withoutWorkNote')
-    expect(rules).toContain('is written again in it, every fact and constraint kept')
+    expect(rules).not.toContain('is written again in it')
   })
 
   it('the renderer replaces the waiting line with the answer and keeps no trace of it', () => {
@@ -167,10 +169,10 @@ describe('the first line is a waiting line, not part of the answer', () => {
 
   it('tells the model that its next words are the answer, whichever line is up', async () => {
     start('', {}, 3000)
-    expect(firstLineNote('bot-1')).toContain('Write nothing before your first tool call and nothing between tool calls')
+    expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { pending: true } }))
     await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-    expect(firstLineNote('bot-1')).not.toContain(SAFETY_LINE.ko)
-    expect(firstLineNote('bot-1')).toContain('Your next words to the person are the answer itself.')
+    expect(firstLineState('bot-1')).toEqual({ shown: SAFETY_LINE.ko })
+    expect(firstLineNote('bot-1')).toContain(JSON.stringify(SAFETY_LINE.ko))
   })
 
   it('the host has one safety line for every ask, and leaves naming the step to the voice', async () => {
@@ -256,7 +258,7 @@ describe('nothing is said before or between tool calls once the host has spoken'
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '결정사항이랑 할 일 위주로 정리했어요.' })
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: '결정사항이랑 할 일 위주로 정리했어요.' })
     expect(store.thread('1').messages.map(message => message.text)).toEqual(['fixtures/meeting-notes.md 팀에 공유하기 좋게 정리해줘', 'I\'ll read the file first.', '결정사항이랑 할 일 위주로 정리했어요.'])
-    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, tools: [] })).toContain('In a Korean thread all is Korean')
+    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, tools: [] })).toContain(SPEAK_RULE)
     store.begin('2', '도시 네 곳 날씨 정리해줘')
     store.handleEvent({ type: 'chat:token', channel: 'bot-2', text: '셋 중 둘은 끝났어요.' })
     store.handleEvent({ type: 'chat:token', channel: 'bot-2', text: '', reset: true })
@@ -322,10 +324,10 @@ describe('desk tool menus', () => {
   })
 
   it('ends a tidy-up with counts per kind and answers a note in the chat', () => {
-    expect(COLLEAGUE_RULE).toContain('sorted files are counts per kind')
-    expect(COLLEAGUE_RULE.match(/exactly one short offer line/g)).toHaveLength(1)
-    expect(COLLEAGUE_RULE).toContain('The answer is the first line: no preface')
-    expect(COLLEAGUE_RULE).toContain('A summary or tidy-up of a short note is answered in the chat')
+    expect(COLLEAGUE_RULE).not.toContain('sorted files are counts per kind')
+    expect(SPEAK_RULE.match(/offer/g)).toHaveLength(1)
+    expect(promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: MENU.map(one => one.name) }).speak).toBe(SPEAK_RULE)
+    expect(COLLEAGUE_RULE).not.toContain('of a short note is answered in the chat')
     expect(COLLEAGUE_RULE).toContain('holds only what is in it')
   })
 })

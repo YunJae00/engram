@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { keepRead, keepSources, LOOKUP_RULE, skipWalls, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
+import type { TeamMember } from '../src/delegated-tasks.js'
+import { keepRead, keepSources, LOOKUP_RULE, memberPersona, skipWalls, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
+import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
 
 const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...rows].join('\n')
@@ -32,7 +34,7 @@ describe('c15a r2: search rows reach the teammate as the search gave them', () =
     const second = await tool.run({ query: '허브 화분 분양 행사' }, { task: '허브 화분 분양 행사 2건' })
     expect(s.queries).toEqual(['허브 화분', '허브 화분 분양 행사'])
     expect(second).toContain('https://garden.example/3')
-    expect(LOOKUP_RULE).toContain('search once more in other words')
+    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   })
 
   it('a first search with no rows comes back empty as it is; looking again is the teammate\'s own next search', async () => {

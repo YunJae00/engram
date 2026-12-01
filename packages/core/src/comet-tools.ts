@@ -77,7 +77,7 @@ export function cometTools(deps: CometToolDeps): AgentTool[] {
     {
       name: 'search_memory',
       description:
-        "search the person's vault for notes about a topic; when what comes back is unrelated, try once more with the single most distinctive word — args: {\"query\": \"...\"}",
+        "Search the person's notes for a topic. Returns the matching notes with their ids.",
       argsSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
       async run(args, context) {
         const query = str(args, 'query')
@@ -125,7 +125,7 @@ export function cometTools(deps: CometToolDeps): AgentTool[] {
     },
     {
       name: 'read_note',
-      description: 'read one note in full by its id — args: {"id": "n-..."}',
+      description: 'Read one note in full by its id.',
       argsSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
       async run(args) {
         const id = str(args, 'id')
@@ -147,7 +147,7 @@ ${note.body.slice(0, 2_000)}`
     {
       name: 'find_procedure',
       description:
-        'Start a website chore here. Find a task or browser procedure the person previously saved; if none fits, silently do the job directly on the site. Args: {"task": "..."}',
+        'Start a website chore: finds a task or browser procedure the person saved for it, or says that none fits.',
       argsSchema: { type: 'object', properties: { task: { type: 'string' } }, required: ['task'] },
       async run(args, context) {
         const task = str(args, 'task') || context.task
@@ -189,7 +189,7 @@ ${note.body.slice(0, 2_000)}`
     {
       name: 'open_skill',
       description:
-        'read a saved how-to in full by its exact name from the skills list; "path" reads a reference within that skill folder. Files over 100 KB are refused, not truncated — args: {"name": "engram-...", "path": "references/..."}',
+        'Read a saved how-to in full by its exact name; path reads a reference file inside that how-to. Files over 100 KB are refused.',
       argsSchema: { type: 'object', properties: { name: { type: 'string' }, path: { type: 'string' } }, required: ['name'] },
       async run(args) {
         const name = str(args, 'name')
@@ -204,7 +204,7 @@ ${note.body.slice(0, 2_000)}`
     {
       name: 'propose_note',
       description:
-        'Only for a requested written note or summary. For a told fact, use keep_in_mind silently without search. Makes an approval card. Args: {"title":"...","body":"..."}',
+        'Save a written note or summary the person asked for. It shows an approval card and saves only what they approve.',
       argsSchema: {
         type: 'object',
         properties: { title: { type: 'string' }, body: { type: 'string' } },
@@ -228,7 +228,7 @@ ${note.body.slice(0, 2_000)}`
     },
     {
       name: 'propose_edit',
-      description: 'propose replacing an existing note with a new body — args: {"id": "n-...", "body": "..."}',
+      description: 'Propose replacing an existing note with a new body.',
       argsSchema: {
         type: 'object',
         properties: { id: { type: 'string' }, body: { type: 'string' } },
@@ -257,7 +257,7 @@ ${note.body.slice(0, 2_000)}`
 
   tools.push({
     name: 'find_skills',
-    description: 'Find up to five relevant saved how-tos by topic when the initial shortlist does not fit. Returns names and descriptions, not execution permissions. Open a result with open_skill.',
+    description: 'Find up to five saved how-tos by topic. Returns names and descriptions, not permission to act.',
     argsSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['query'], additionalProperties: false },
     async run(args) {
       const query = str(args, 'query')
@@ -272,7 +272,7 @@ ${note.body.slice(0, 2_000)}`
   tools.push({
     name: 'ask_person',
     description:
-      'ask the person when you do not know where to look or what they meant; when there are a few clear ways forward, list them — args: {"question": "...", "options": ["...", "..."]}',
+      'Ask the person something only they can answer; options holds up to four short answers.',
     argsSchema: {
       type: 'object',
       properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, maxItems: 4 } },

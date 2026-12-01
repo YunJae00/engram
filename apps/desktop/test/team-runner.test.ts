@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createTask, listTasks, hireCap, parseAsk, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, listTasks, hireCap, LOOKUP_RULE, memberPersona, parseAsk, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
@@ -412,11 +412,11 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const team = teamRunner({ paths: p.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
     await use(team.tools('bot-b1', p.kit, () => undefined), 'assign', { ask: '피그마 새 기능 알려줘', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }] })
     await vi.waitFor(() => expect(personas).toHaveLength(1))
-    expect(personas[0]).toContain('You are "지민", a member of a hidden team')
+    expect(personas[0]!.startsWith(memberPersona({ role: '지민', lookup: true } as TeamMember))).toBe(true)
     expect(personas[0]).toContain('You are 지민, 리서치 담당')
     expect(personas[0]).toContain('자료를 찾아 출처와 함께 정리한다')
     expect(personas[0]).toContain('지난주에 줌 요금제를 조사했다')
-    expect(personas[0]).toContain('each fact with the address of the result it came from')
+    expect(personas[0]).toContain(LOOKUP_RULE)
     expect(personas[0]).toContain('Your temperament: "차분하고 또박또박"')
     expect(personas[0]).toContain('```report')
     expect(personas[0]).not.toContain('in every sentence you write')

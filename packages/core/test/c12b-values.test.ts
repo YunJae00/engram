@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { judged, JUDGED } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
 import { LOOKUP_RULE, memberPersona, MERGED_SHAPE, NO_LIVE_SOURCE, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
 
@@ -11,10 +12,10 @@ it('c12b: a helper\'s rule has no tier ban and no fixed "미발표" frame; value
     expect(rule).toContain(LOOKUP_RULE)
     expect(rule).not.toMatch(/프로, 울트라, 플러스|another tier|base model unless|not even in a bracket/)
     expect(rule).not.toMatch(/"미발표[,( ]/)
-    expect(rule).toContain('a thing already out has its 출시가 and its date, never "미발표"')
-    expect(rule).toContain('names what it belongs to')
-    expect(rule).toContain('a price with its currency')
-    expect(rule).toContain('A source is named by its site or publication')
+    expect(judged(LOOKUP_RULE, rule)).toEqual(JUDGED)
+    expect(rule).not.toMatch(/\p{Script=Hangul}/u)
+    expect(hire.priorPriceQuery({ brief }, '가격: 미발표')).not.toBe('')
+    expect(hire.sourceName('https://www.etnews.com/phone', true)).toBe('전자신문')
   }
   expect(MERGED_SHAPE).toContain('Every concrete value a member reported stays in its row')
   expect(MERGED_SHAPE).toContain('says only what the cells below show')

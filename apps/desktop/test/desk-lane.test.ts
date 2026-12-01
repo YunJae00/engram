@@ -8,6 +8,8 @@ import type { Engine, ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home', isPackaged: false }, ipcMain: { handle: () => {} } }))
 
 import { answer, openWorld } from '../src/main/answer.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const scratch: string[] = []
 const temp = async () => { const dir = await mkdtemp(join(tmpdir(), 'desk-lane-')); scratch.push(dir); return dir }
@@ -85,14 +87,14 @@ describe('a question about a named file', () => {
 describe('document and tidy answers', () => {
   const core = (name: string) => readFileSync(new URL(`../../../packages/core/src/${name}`, import.meta.url), 'utf8')
   it('closes a document turn with one or two sentences and no list of contents', () => {
-    expect(core('prompt.ts').match(/a list of its parts/g)).toHaveLength(1)
-    expect(core('prompt.ts').match(/After a document, one or two sentences on what it is and the one choice you made, never a list of its contents/g)).toHaveLength(1)
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(core('prompt.ts')).not.toContain('never a list of its contents')
   })
   it('asks for the offer in one place only, at most once across document turns, and exactly once after an extraction', () => {
     const voice = core('prompt.ts')
-    expect(voice.match(/one short offer line/g)).toHaveLength(1)
-    expect(voice).toContain('An extraction ends with exactly one short offer line')
-    expect(voice).toContain('never a note, aside or menu')
-    expect(voice).toContain('a summary or document turn may end with one only when no earlier reply ended with an offer')
+    expect(voice.match(/offer at most one next step/g)).toHaveLength(1)
+    expect(voice).not.toContain('exactly one short offer line')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(voice).not.toContain('no earlier reply ended with an offer')
   })
 })

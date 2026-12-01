@@ -38,6 +38,17 @@ it('does not click 보내기 without approval', async () => {
   expect(hand.click).not.toHaveBeenCalled()
 })
 
+it('does not press 결제 확정 when the card says later or cancel, and asks once each time', async () => {
+  for (const answer of ['later', 'cancel'] as const) {
+    const hand = { filter: () => hand, first: () => hand, count: async () => 1, evaluate: async () => ({ words: '결제 확정', submits: false }), click: vi.fn() }
+    const page = { url: () => 'https://shop.test/checkout', frames: () => [], mainFrame: () => null, ...Object.fromEntries(['getByRole', 'getByLabel', 'getByPlaceholder', 'getByTitle', 'getByAltText', 'getByText', 'locator'].map(name => [name, () => hand])) } as unknown as Page
+    const ask = vi.fn(async () => answer)
+    expect(await pressOn(page, '결제 확정', undefined, ask)).toMatchObject({ ok: false, refused: '결제 확정' })
+    expect(ask).toHaveBeenCalledOnce()
+    expect(hand.click).not.toHaveBeenCalled()
+  }
+})
+
 it('requests approval for textarea Enter', async () => {
   const { page, hand } = editablePage({ multiline: true })
   const ask = vi.fn(async () => 'approve' as const)

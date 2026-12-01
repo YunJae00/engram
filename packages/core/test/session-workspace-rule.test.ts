@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { sessionShape } from '../src/agent-session-shape.js'
+import { promptParts, sandboxFact, SPEAK_RULE, type SessionFlags } from '../src/prompt.js'
 import type { Engine, NativeTools } from '../src/engine/types.js'
 
 const DOC_TOOLS = ['file_read_package', 'file_edit_package', 'file_move'].map(name => ({ name, description: name, argsSchema: {}, run: async () => '' }))
@@ -7,9 +8,17 @@ it('tells a comet with its own tools where the workspace is and how files there 
   const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault/workspace/tasks/bot-1', readRoots: [], decide: async () => ({ behavior: 'allow' }), ...more })
   const rules = (options: Parameters<typeof sessionShape>[1]) => sessionShape({ engine: { id: 'claude' } as Engine, tools: DOC_TOOLS }, options).system
   const inside = rules({ native: native({ workspace: '/vault/workspace' }) })
-  for (const part of ['The person\'s workspace folder is /vault/workspace.', 'instead of searching for it, without asking', 'use file_move, which needs no approval', 'to change a text file they named and already keep there use your own Edit on its full path, also without asking', 'never ask to run a command outside the sandbox for either', 'Deleting a file of theirs is never done without asking first',
-    'changed with file_edit_package under its own file name', 'without asking whether to make a copy', 'A new workbook, charts included, is made with file_create_workbook', 'the application is never started for them', 'unless the person asked to see it there',
-    'its receipt is that readback: answer with its link at once']) expect(inside).toContain(part)
+  const flags: SessionFlags = { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, native: native({ workspace: '/vault/workspace' }), tools: DOC_TOOLS.map(tool => tool.name) }
+  const parts = promptParts(flags)
+  expect(inside).toContain(parts.canDo)
+  expect(parts.canDo).not.toBe(promptParts({ ...flags, native: native() }).canDo)
+  expect(parts.canDo).toContain('/vault/workspace/tasks/bot-1')
+  expect(inside).toContain(sandboxFact(flags))
+  expect(inside).toContain(parts.gates)
+  expect(inside).toContain('Deleting a file of theirs is never done without asking first')
+  expect(inside).toContain(SPEAK_RULE)
+  for (const tool of DOC_TOOLS) expect(inside).not.toContain(tool.name)
+  for (const part of ['instead of searching for it, without asking', 'which needs no approval', 'use your own Edit on its full path', 'under its own file name', 'whether to make a copy', 'the application is never started for them', 'its receipt is that readback']) expect(inside).not.toContain(part)
   expect(rules({ native: native() })).not.toContain('workspace folder is')
   expect(rules({})).not.toContain('file_move')
   expect(rules({ native: native({ workspace: '/vault/workspace', mode: 'plan' }) })).not.toContain('file_move')

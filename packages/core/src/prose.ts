@@ -1,7 +1,3 @@
-export function suggestedReplyDefaults(text: string, lang?: 'ko' | 'en'): string[] {
-  return /[가-힣]/.test(text) || lang === 'ko' ? ['좀 더 자세히 알려줘', '핵심만 요약해줘'] : ['Tell me more', 'Summarize the key points']
-}
-
 export function normalizeProse(text: string): string {
   const protectedText = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|(`+)[\s\S]*?(?:\2|$)|(?<!\w)(?:[a-z]:\\|\\\\)[^\r\n<>"`]+|https?:\/\/[^\s<>"`\\]+|"(?:\\.|[^"\\])*"/gi
   const paragraphs = (value: string) => value

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, type Engine, type ToolSessionJob } from 'core'
+import { handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { teamRunner } from '../src/main/team-runner.js'
@@ -574,7 +574,7 @@ describe('cases run as a teammate or a helper', () => {
     expect(rows.map(row => [row.id, row.pass, row.end, row.firstMs === row.finalMs])).toEqual([['mate', true, 'done', true], ['look', true, 'done', true]])
     const mate = jobs.find(job => job.prompt.includes('Task: mate'))!, look = jobs.find(job => job.prompt.includes('Task: look'))!
     expect(mate.modelHint).toBe('smart')
-    expect(`${mate.system}\n${mate.prompt}`).toContain('You are "Doyun", a member of a hidden team')
+    expect(`${mate.system}\n${mate.prompt}`).toContain(memberPersona({ role: 'Doyun', lookup: true } as TeamMember))
     expect(mate.tools.map(tool => tool.name).every(name => LOOKUP_TOOLS.has(name))).toBe(true)
     expect(`${look.system}\n${look.prompt}`).toContain(HELPER_PERSONA)
     expect(graded).toEqual({ mate: '찻잎은 4월에 따요. http://tea.example/', look: '찻잎은 3월에 따요. http://tea.example/' })

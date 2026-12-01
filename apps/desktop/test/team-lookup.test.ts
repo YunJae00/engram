@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { createTask, handBacks, listTasks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { createTask, handBacks, listTasks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, LOOKUP_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
@@ -37,7 +37,7 @@ it('runs a lookup member on the faster tier with reading tools only, no shell an
   expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 4])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
-  expect(lookup!.options.persona).toContain('You only look things up')
+  expect(lookup!.options.persona).toContain(LOOKUP_RULE)
   expect(work!.tools).toEqual(expect.arrayContaining(['excel_write', 'file_read', 'page_steps', 'hire_members']))
   expect(work!.options.role).toBeUndefined()
   expect(work!.options.deadlineMs).toBeUndefined()

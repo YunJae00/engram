@@ -8,7 +8,8 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
@@ -65,7 +66,7 @@ describe('stack-18: "못 찾았어요" agrees (c18a missing × c18b writer and f
   it('there is no fallback text: the hand-back is given only to the lead\'s step in the turn context, and saying a missing point is the model\'s rule', () => {
     expect(ipc).toContain('context: () => ({ company, handedBack, attachments: attachments.context')
     expect(ipc.split('\n').filter(line => line.includes('handedBack')).every(line => !/broadcast\(|appendBotTurn\(/.test(line))).toBe(true)
-    expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(handed(members()).note).toContain('Say plainly which part failed or is missing.')
   })
 })
@@ -78,7 +79,7 @@ describe('stack-18: repair vs evidence on a team report (c18b scoped repair × c
     expect(shown).toEqual({ answer: draft, quick: 0 })
     expect(shown.answer.split('\n')).toContain(OTHER)
     expect(shown.answer).toContain(EVIDENCED)
-    expect(COLLEAGUE_CORE_RULE).toContain('Your reply reaches the person exactly as you write it, so write it finished: nobody tidies, checks or completes it after you.')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     const from = ipc.indexOf('await begun!.run({')
     expect(ipc.slice(from, ipc.indexOf('afterAnswer = async () => {', from)).match(/result\.answer = /g)).toBeNull()
   })

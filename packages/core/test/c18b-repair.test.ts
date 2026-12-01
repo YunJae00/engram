@@ -2,7 +2,8 @@ import { expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runAgentLoop } from '../src/agent-loop.js'
 import { runComet } from '../src/agent-session.js'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import { handBacks, handedFrom, handoffBrief, partOutcome } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import { deckChecked, officeTools } from '../src/office-tools.js'
@@ -57,8 +58,8 @@ test('register: a copied 한다체 line stays as the model wrote it, and the tur
   expect(answer.split('\n').at(-1)).toBe('- 판촉물 업체는 다음 주에 확정한다.')
   expect(answer).toBe(MEETING)
   expect(jobs).toHaveLength(1)
-  expect(jobs[0]!.system).toContain('Register: in Korean keep the polite-casual -요 form through the whole reply')
-  expect(jobs[0]!.system).toContain('never switch to -습니다 or to 반말')
+  expect(jobs[0]!.system).toContain(SPEAK_RULE)
+  expect(jobs[0]!.system).not.toContain('Register: in Korean keep')
 })
 
 test('a sentence that claims more than was found is not taken out: the whole draft goes, and the rule against showing a part as finished is in the prompt', async () => {
@@ -66,7 +67,7 @@ test('a sentence that claims more than was found is not taken out: the whole dra
   const { answer, jobs } = await lead('케이블카 세 곳 삯 견줘줘', draft)
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
-  expect(jobs[0]!.system).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place, never left out and never shown as finished.')
+  expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
 test('nothing withholds the draft: with or without tools on the turn, and on either path, it is delivered as written', async () => {
@@ -108,7 +109,7 @@ test('a sentence the teammate never reported is not cut from the draft; the lead
   expect(answer).toBe(draft)
   expect(back(got[0]!).reports[0]!.result).toBe(FOUND)
   expect(got[0]).not.toContain('입장료')
-  expect(jobs[0]!.system).toContain('no source line added for a fact you did not read this turn')
+  expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
 test('who it was made from travels in the second teammate\'s brief and in the hand-back note, so the lead can say it once', () => {
@@ -127,7 +128,7 @@ test('a draft of the items alone gets no made-from sentence added by a repair; t
   const { answer, jobs } = await lead(HANDOFF_ASK, items, handBacks([minji, haneul]))
   expect(answer).toBe(items)
   expect(jobs).toHaveLength(1)
-  expect(jobs[0]!.system).toContain('Teammates\' work is told as a team would, who did what in a natural sentence')
+  expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
 const cable = (id: string, topic: string, text: string, url: string): TeamMember => part(id, `${topic}요금`, `${topic} 케이블카 요금`, { topic, result: `${text} ${url}`, sources: [url] })
@@ -171,7 +172,7 @@ test('a table draft with dates in digits is delivered cell for cell; no host pas
 test('how a date and a figure are said is a rule for the writer; a draft with a dotted date reaches the person unchanged on the step path', async () => {
   const draft = '출시일은 2026.08.12.'
   expect((await stepped('출시일 알려줘', draft)).answer).toBe(draft)
-  expect(COLLEAGUE_CORE_RULE).toContain('figures read as spoken (no ".0", dates in plain words).')
+  expect(openRuleLines().join('\n')).not.toContain('dates in plain words')
 })
 
 test('a deck build result lists what was checked: the slide count, every title and the audit result', () => {
@@ -198,7 +199,7 @@ test('r2: a draft with a plain-form line, a line more or an English sentence is 
     const { answer, jobs } = await lead(asked, draft)
     expect(answer, draft).toBe(draft)
     expect(jobs, draft).toHaveLength(1)
-    expect(jobs[0]!.system).toContain('In a Korean thread all is Korean but names, code, addresses, file names and text asked for in another language')
+    expect(jobs[0]!.system).toContain(SPEAK_RULE)
   }
 })
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { COLLEAGUE_CORE_RULE } from '../src/prompt.js'
+import { SPEAK_RULE } from '../src/prompt.js'
+import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'
 import { handBacks, partOutcome } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
@@ -58,8 +59,8 @@ test('c10b fix 2 and 3 → k1: the three stored parts reach the lead in order, e
     expect(out.reports[i]!.sources).toEqual(c3()[i]!.sources)
   }
   expect(out.note).toContain('A headline or title a source wrote in another language is given in the person\'s language, not quoted in the original')
-  expect(COLLEAGUE_CORE_RULE).toContain('In a Korean thread all is Korean but names, code, addresses, file names')
-  expect(COLLEAGUE_CORE_RULE).toContain('A part still being worked on, or one that found nothing, is said in one plain sentence in its place')
+  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
 
 test('c10b r1 (Codex) → k1: a lone teammate\'s list reaches the lead with both links and every word, and the lead is told to put each source right after what it backs', () => {

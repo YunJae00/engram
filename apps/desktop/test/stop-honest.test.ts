@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { cometChannel, createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
-import { withRetry } from '../src/renderer/src/lib/stopMark.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { sidebarPreview } from '../src/renderer/src/lib/sidebarPreview.js'
-import { VOICE_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const BOT = 'bot-stop-1'
 const channel = cometChannel(BOT)
@@ -41,12 +42,12 @@ describe('stopping an answer', () => {
     expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['Tidy', 'Stopped.'])
   })
 
-  it('offers carrying on first under a stopped or unfinished answer', () => {
-    expect(withRetry('멈췄어요.', 'ko', ['a', 'b'])).toEqual(['이어서 해줘', 'a', 'b'])
-    expect(withRetry('한 일: 없음\n답을 마치지 못하고 끝났어요.\n다음: …', 'ko', ['a'])[0]).toBe('이어서 해줘')
-    expect(withRetry('Stopped.', 'en', ['Continue', 'b', 'c', 'd'])).toEqual(['Continue', 'b', 'c'])
-    expect(withRetry('Stopped here. Done so far: read', 'en', [])).toEqual(['Continue'])
-    expect(withRetry('회의 안건을 정리했어요', 'ko', ['a'])).toEqual(['a'])
+  it('draws a stopped or unfinished answer as its own words, with no carry-on reply under it', () => {
+    expect(drawnBubbles({ text: '멈췄어요.' }, 'ko')).toEqual(['멈췄어요.'])
+    expect(drawnBubbles({ text: '한 일: 없음\n답을 마치지 못하고 끝났어요.\n다음: …' }, 'ko').join('\n')).not.toContain('이어서 해줘')
+    expect(drawnBubbles({ text: 'Stopped.' }, 'en')).toEqual(['Stopped.'])
+    expect(drawnBubbles({ text: 'Stopped here. Done so far: read' }, 'en')).toEqual(['Stopped here. Done so far: read'])
+    expect(drawnBubbles({ text: '회의 안건을 정리했어요' }, 'ko')).toEqual(['회의 안건을 정리했어요'])
   })
 })
 
@@ -65,8 +66,8 @@ describe('sidebar preview', () => {
 
 describe('voice', () => {
   it('drafts self-contained asks without a notes lookup', () => {
-    expect(VOICE_RULE).toMatch(/self-contained/)
-    expect(VOICE_RULE).toMatch(/is done from it with no search/)
-    expect(VOICE_RULE).toContain('지난번')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
+    expect(SPEAK_RULE).not.toContain('지난번')
   })
 })

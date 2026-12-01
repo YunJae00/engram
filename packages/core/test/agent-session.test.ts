@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runComet, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
-import { REPLIES_RULE } from '../src/prompt.js'
+import { SPEAK_RULE, WHO } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
 import { pageTools } from '../src/comet-page-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -298,7 +298,7 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
       history: [{ role: 'user', text: 'earlier' }],
       onStep: (line) => lines.push(line),
     })
-    expect(seen[0]!.system).toContain('language of their message')
+    expect(seen[0]!.system).toContain(SPEAK_RULE)
     expect(seen[0]!.system).not.toContain('Scout')
     expect(seen[0]!.prompt).toContain('You are "Scout".')
     expect(seen[0]!.prompt).toContain('Task: what did we decide about deploys?')
@@ -320,10 +320,10 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
     await runToolSession({ engine, workdir: WORKDIR, tools }, '좀 더 자세히 알려줘', { guided: false, session: 'comet-1' })
     expect(seen[1]!.opening).toBeUndefined()
     for (const turn of seen) {
-      expect(turn.system.split(REPLIES_RULE)).toHaveLength(2)
+      expect(turn.system.split(SPEAK_RULE)).toHaveLength(2)
       expect(turn.prompt).not.toContain('replies they did not pick')
     }
-    for (const word of ['Your earlier replies they did not pick are your words', '미정', 'recap']) expect(seen[1]!.system).toContain(word)
+    for (const part of [WHO, SPEAK_RULE]) expect(seen[1]!.system).toContain(part)
   })
 
   it('a question to the person ends the turn as an ask, whatever the brain says afterwards', async () => {

@@ -3,13 +3,13 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, handBacks, keepRead, keepSources, LOOKUP_ROUND_MS, LOOKUP_RULE, runToolSession, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { ANSWER_FROM_THIS, handBacks, keepRead, keepSources, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, runToolSession, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { answer, openWorld } from '../src/main/answer.js'
-import { COLLEAGUE_CORE_RULE } from '../../../packages/core/src/prompt.js'
-import { openRuleLines } from '../../../packages/core/test/rules.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const looking = (search: AgentTool, left = 28_000): { tool: AgentTool; seen: Set<string>; kept: string[] } => { const seen = new Set<string>(), kept: string[] = []; return { tool: timeBoxed(keepRead(keepSources(skipWalls(search), seen), kept), () => left), seen, kept } }
@@ -62,7 +62,7 @@ describe('stack-16 replays', () => {
     console.log(`L2 with time left: queries ${JSON.stringify(queries)}\n${more}`)
     expect(queries).toEqual(['q'])
     expect(more).toBe(news)
-    expect(LOOKUP_RULE).toContain('When the first results do not hold what the brief asks (no figure, no date, nothing about that product or company), search once more in other words before you report')
+    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const late = await looking(make([news]), LOOKUP_ROUND_MS - 1).tool.run({ query: 'q' }, { task: ask })
     console.log(`L2 with no round left:\n${late}`)
     expect(late).toBe(`${news}\n\n${ANSWER_FROM_THIS}`)
@@ -92,17 +92,15 @@ describe('stack-16 replays', () => {
     const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: { system: string; opening?: string; prompt: string }) => { told = [job.system, job.opening, job.prompt].join('\n'); return { answer: draft } } } as never
     const { result } = await answer(await openWorld(await mkdtemp(join(tmpdir(), 'stack16-d1-')), engine), '회의 메모에서 정해진 것과 맡은 일만 추려줘')
     expect(result?.answer).toBe(draft)
-    expect(told).toContain('A summary or tidy-up of a short note is answered in the chat')
+    expect(told).toContain(SPEAK_RULE)
     expect(told).not.toContain('A summary, tidy-up or extraction of a note or text file is answered in the chat itself, with only what is in that file')
-    expect(COLLEAGUE_CORE_RULE).toContain('an item is listed once')
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 
   it('Q4: the Q3/Q4 pair → the keep-facts line for a reshaped reply is in the rules every turn\'s prompt carries', () => {
-    const line = 'A reply asked for in another form is written again in it, every fact and constraint kept, no value guessed, nothing about the change.'
-    console.log(`Q4 reshape line: ${line}`)
-    expect(COLLEAGUE_CORE_RULE).toContain(line)
-    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind }).join('\n'), kind).toContain(line)
+    expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
+    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind }), kind).toContain(SPEAK_RULE)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 })
