@@ -16,7 +16,7 @@ vi.mock('../src/main/engine-cloud.js', async (original) => ({ ...await original<
 vi.mock('../src/main/run-text.js', async (original) => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: async () => ({ code: 0, out: '[]' }) }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: fixture.settings }))
 import { CODEX_TIER, CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
-import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
+import { FIRST_LINE_FALLBACK_MS, SAFETY_LINE, beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
 import { answer, openWorld } from '../src/main/answer.js'
 
 const WORKDIR = '/ferry' as EngineCwd
@@ -87,7 +87,7 @@ describe('on Claude a turn is simple chat exactly when the quick step answers wi
     expect([leads[1]!.modelHint, leads[1]!.effort, leads[1]!.model]).toEqual([leads[0]!.modelHint, leads[0]!.effort, leads[0]!.model])
   })
 
-  it('on ChatGPT a quick reply with text and no hand-off is only the first line, and the lead writes the answer', async () => {
+  it('on ChatGPT a quick reply with text and no hand-off is never shown, and only the lead answers', async () => {
     const shown: string[] = []
     const runTools = vi.fn(async () => ({ answer: '세탁소는 저녁 여덟 시까지 열어요.' }))
     const engine = { id: 'codex', desktopToolIsolation: true, quick: async (): Promise<QuickReply> => ({ text: '세탁소는 여덟 시에 닫아요.' }), detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
@@ -95,7 +95,32 @@ describe('on Claude a turn is simple chat exactly when the quick step answers wi
     const { result } = await answer(await openWorld(dir, engine), '동네 세탁소 몇 시까지 해?', { ack: { show: line => shown.push(line) } })
     expect(runTools).toHaveBeenCalledOnce()
     expect(result?.answer).toBe('세탁소는 저녁 여덟 시까지 열어요.')
-    expect(shown).toEqual(['세탁소는 여덟 시에 닫아요.'])
+    expect(shown).not.toContain('세탁소는 여덟 시에 닫아요.')
+  })
+
+  it('on ChatGPT a whole quick answer waits silently and the safety line stands, while a hand-off line is still shown', async () => {
+    vi.useFakeTimers()
+    try {
+      const replies: QuickReply[] = [{ text: '우체국은 다섯 시 반에 문 닫아요.' }, { text: '접수 시간 찾아볼게요.', handOff: '우체국 마감 시간 확인' }]
+      for (const [n, reply] of replies.entries()) {
+        const shown: string[] = []
+        const channel = `bot-post-${n}`
+        const turn = beginFirstLine({ channel, message: '우체국 몇 시에 닫아?', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id: 'codex', quick: async () => reply }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: line => shown.push(line) })
+        firstLineReady(channel)
+        const routed = await turn
+        await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
+        if (reply.handOff === undefined) {
+          expect(routed).toBeUndefined()
+          expect(shown).toEqual([SAFETY_LINE.ko])
+        } else {
+          expect(routed).toEqual({ brief: '우체국 마감 시간 확인' })
+          expect(shown).toEqual(['접수 시간 찾아볼게요.'])
+        }
+        endFirstLine(channel)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('on Claude an answered quick step is the answer and no lead runs', async () => {

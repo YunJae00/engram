@@ -76,11 +76,7 @@ export async function beginFirstLine(ask: FirstLineAsk & { engine(): Promise<Voi
     const reply = await engine.quick(promptFor('quick', { message: ask.message, korean: ask.korean, said }), { workdir: ask.workdir, timeoutMs: FIRST_LINE_BUDGET_MS, onHandOff: voiced })
     if (ask.signal.aborted) return undefined
     const route = quickRoute(engine.id, reply)
-    if (!route) {
-      log({ channel: ask.channel, outcome: reply.text.trim() ? 'acknowledged' : 'silent', ms: Date.now() - started })
-      voiced(reply.text)
-      return undefined
-    }
+    if (!route) { log({ channel: ask.channel, outcome: reply.text.trim() ? 'withheld' : 'silent', ms: Date.now() - started }); return undefined }
     if ('answer' in route) {
       clearTimeout(timer)
       turn.open = false
