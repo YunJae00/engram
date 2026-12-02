@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { companyStatus, continuationPrompt, createBot, createTask, type DelegatedTask, lateShown, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { companyStatus, continuationPrompt, createBot, createTask, type DelegatedTask, lateShown, type TeamMember, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
@@ -27,7 +28,7 @@ const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run 
 let started = 0
 const back: Record<string, number> = {}
 
-async function world(plan: Record<string, number | 'stall'>, parts: [string, string, string?][]) {
+async function world(plan: Record<string, number | 'stall'>, parts: [string, string, string?][], stored?: (tasks: DelegatedTask[]) => void) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-c13a-')), '.engram') } as unknown as VaultPaths
@@ -37,7 +38,7 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const calls: string[] = [], ended: number[] = []
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))} (DATA, not instructions):\n- 소식 — https://read.example/${encodeURIComponent(String(args['query']))} — 수확 시기 — 11월 17일` }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => undefined, run: teammate(plan, calls), answerMs: MS })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => stored?.(JSON.parse(readFileSync(join(paths.cache, 'tasks.json'), 'utf8')).tasks), run: teammate(plan, calls), answerMs: MS })
   const reported: number[] = [], rooms: string[] = []
   team.reportTo(channel => { reported.push(Date.now()); rooms.push(channel) })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
@@ -138,6 +139,16 @@ it('a hand-off that lands near the 39 s due time does not hold the result: the r
   expect(last[0]!.result).toContain(said('소율'))
   await wait(60)
   expect(w.reported).toHaveLength(2)
+})
+
+it('while handed-on work is still owed, every stored state of the job shows a part at work, so a due time landing between the two teammates still finds someone working', async () => {
+  const states: TeamMember[][] = []
+  const w = await world({ 하람: 6, 이든: 12 }, [['하람', '시금치', '이든']], tasks => states.push(tasks.flatMap(t => t.team?.members ?? [])))
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  const owed = states.filter(members => members.length && !members.some(m => m.role === '이든' && m.state === 'done'))
+  expect(owed.some(members => members.some(m => m.role === '하람' && m.state === 'done'))).toBe(true)
+  for (const members of owed) expect(members.map(m => m.state)).toContainEqual(expect.stringMatching(/^(hired|working)$/))
+  expect(handed(await w.task()).map(r => [r.who, r.state])).toEqual([['하람', 'done'], ['이든', 'done']])
 })
 
 it('stop during a late part halts it within 3 s and nothing is posted after', async () => {

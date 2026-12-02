@@ -114,16 +114,16 @@ export function teamRunner(deps: {
     return { ...tool, run: async (args, context) => { take(); return tool.run(args, context) }, ...(tool.runRich ? { runRich: async (args, context) => { take(); return tool.runRich!(args, context) } } : {}) }
   }
 
-  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo): Promise<boolean> {
+  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo): Promise<{ retry: boolean; next?: string }> {
     const key = `${taskId}/${id}`, lane = memberLane(leadChannel, id)
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     live.set(key, { control, channel: leadChannel })
-    let retry = false, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, done: { botId: string; brief: string; result: string; title?: string } | undefined
+    let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, done: { botId: string; brief: string; result: string; title?: string } | undefined
     let charged = leads.has(leadChannel)
     try {
       const member = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { const me = memberLifecycle.start(m)!; return { me, helpers: redo ? structuredClone(unreviewed(task.team, id)) : [] } } return undefined })
-      if (!member) return false
+      if (!member) return { retry }
       deps.memberStarted?.(taskId, id)
       const { me, helpers } = member
       role = me.role; roles.set(key, role)
@@ -266,6 +266,7 @@ export function teamRunner(deps: {
           }
         }
         ended = m?.state
+        if (!retry && m?.state === 'done' && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) next = chainPart(task, { ...m, then: m.then }, now())
         if (m?.botId && (ended === 'done' || (ended === 'failed' && (timedOut || !control.signal.aborted)))) done = { botId: m.botId, brief: m.brief, result: ended === 'done' && !m.empty && partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
       if (done) {
@@ -281,20 +282,17 @@ export function teamRunner(deps: {
       deps.endLane(lane)
       if (!retry) deps.step(leadChannel, isKorean(goal) ? `${role} 끝` : `${role} finished`)
     }
-    return retry
+    return { retry, ...(next ? { next } : {}) }
   }
 
   async function chain(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo): Promise<void> {
-    if (await runOne(taskId, leadChannel, id, signal, kit, budget, redo) && !signal?.aborted && !halting.has(leadChannel)) {
+    const first = await runOne(taskId, leadChannel, id, signal, kit, budget, redo)
+    let next = first.next
+    if (first.retry && !signal?.aborted && !halting.has(leadChannel)) {
       const task = await find(taskId), others = (task?.team?.members ?? []).filter(m => m.id !== id && m.lookup).map(m => m.role)
       const words = [...new Set([turnGoals.get(leadChannel) || task?.goal || '', ...(asides.get(leadChannel) ?? []).filter(one => one.role === 'user').map(one => one.text)].map(line => line.trim()).filter(Boolean))]
-      await runOne(taskId, leadChannel, id, signal, kit, budget, { note: emptyRetryNote(words, others) })
-    } else if (redo) return
-    const next = await change(taskId, task => {
-      const team = task.team, m = team?.members.find(one => one.id === id)
-      if (!team || !m?.then?.botId || m.state !== 'done') return undefined
-      return chainPart(task, { ...m, then: m.then }, now())
-    })
+      next = (await runOne(taskId, leadChannel, id, signal, kit, budget, { note: emptyRetryNote(words, others) })).next
+    }
     if (next) await runOne(taskId, leadChannel, next, signal, kit, budget)
   }
 
