@@ -68,7 +68,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
     expect(source('answer.ts')).toContain('[...everyTool, escalate]')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
-    expect(core('prompt.ts')).toContain('press that control like any other: the app itself asks them first')
+    expect(core('prompt.ts')).toContain('press that control like any other: the app asks them first')
     expect(core('comet-page-tools.ts')).toContain('The page needs the person to sign in or pass a check.')
   })
   it('tells the turn to make the file with marked blanks, say the choice, and never ask or invent', () => {

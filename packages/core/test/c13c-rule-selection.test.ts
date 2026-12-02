@@ -152,7 +152,7 @@ describe('stack-13: a gate follows the tools a session holds, never the turn kin
     for (const kind of ['lookup'] as const) {
       const holds = sessionRules({ ...base, workflow: false, planned: false, kind, tools: every })
       expect(count(holds, DESKTOP_GATE_RULE), kind).toBe(1)
-      expect(holds).toContain('the app itself asks them first')
+      expect(holds).toContain('the app asks them first')
       expect(holds).toContain(`Your files live in ${native.cwd}`)
       expect(count(holds, DESKTOP_TASK_RULE)).toBe(0)
       expect(holds).not.toContain('file_create_copy (name plus fromPath)')

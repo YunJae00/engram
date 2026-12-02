@@ -18,7 +18,7 @@ it('tells a comet with its own tools where the workspace is and how files there 
   expect(promptParts({ ...flags, native: native({ mode: 'each' }) }).canDo).toContain('The person approves each command; a declined one is not retried.')
   expect(promptParts({ ...flags, native: native({ mode: 'auto' }) }).canDo).not.toContain('approves')
   expect(inside).toContain(parts.gates)
-  expect(inside).toContain('the app itself asks them first, so never ask in words instead')
+  expect(inside).toContain('the app asks them first, so never ask in words')
   expect(inside).toContain(SPEAK_RULE)
   for (const tool of DOC_TOOLS) expect(inside).not.toContain(tool.name)
   for (const part of ['instead of searching for it, without asking', 'which needs no approval', 'use your own Edit on its full path', 'under its own file name', 'whether to make a copy', 'the application is never started for them', 'its receipt is that readback']) expect(inside).not.toContain(part)

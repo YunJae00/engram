@@ -6,6 +6,7 @@ import { vaultPaths } from 'core'
 vi.mock('electron', () => ({ app: { getPath: (name: string) => join('C:/home', name) } }))
 import { cometNativeTools, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 import { existsSync, readFileSync } from 'node:fs'
+import { COMMAND_DELETE_RULE, sessionFlags, sessionRules } from 'core/src/prompt'
 
 let root: string, cwd: string, documents: string, cache: string, privateDir: string
 const policy = (ask?: NativePolicy['ask']): NativePolicy => ({ cwd, roots: [cwd, join(cache, 'artifacts'), documents], cacheDir: cache, privateDir, commands: { allowed: false }, ...(ask ? { ask } : {}) })
@@ -181,6 +182,21 @@ describe('native tool policy', () => {
     expect((await nativeDecision(p, 'Read', { file_path: join(cache, 'work', 'other', 'secret.txt') })).behavior).toBe('deny')
     expect((await nativeDecision(p, 'Grep', { path: documents, pattern: 'secret' })).behavior).toBe('deny')
     expect((await nativeDecision(p, 'Grep', { path: cwd, pattern: 'total' })).behavior).toBe('allow')
+  })
+
+  it('lets a command clear out an earlier deliverable with no card, so every command mode tells the bot to ask before it removes their file', async () => {
+    const ask = vi.fn<NonNullable<NativePolicy['ask']>>(async () => 'approve')
+    await writeFile(join(cwd, '주간 정리.docx'), 'x')
+    expect((await nativeDecision({ ...policy(ask), sandboxed: true, mode: 'auto' }, 'Bash', { command: `rm "${join(cwd, '주간 정리.docx')}"` })).behavior).toBe('allow')
+    const once = { ...policy(ask), commands: { allowed: true } }
+    expect((await nativeDecision(once, 'Bash', { command: 'find . -name "*.xlsx" -delete' })).behavior).toBe('allow')
+    expect(ask).not.toHaveBeenCalled()
+    const tools = [{ name: 'file_read' }, { name: 'file_create_copy' }]
+    for (const commands of ['sandboxed', 'sandboxed-ask', 'open'] as const) for (const mode of ['auto', 'once', 'each'] as const) {
+      const rules = sessionRules(sessionFlags(tools, { native: { cwd, readRoots: [], commands, mode, decide: async () => ({ behavior: 'allow' }) } }))
+      expect(rules).toContain(COMMAND_DELETE_RULE)
+    }
+    expect(sessionRules(sessionFlags(tools))).not.toContain(COMMAND_DELETE_RULE)
   })
 
   it('does not store a command approval after the call was canceled', async () => {
