@@ -120,8 +120,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       if (closed !== undefined) return 'The turn already ended with your last reply to the person. Call nothing more.'
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
       if (!closing) { composing = true; release() }
-      const late = options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs
-      if (options.lookup && !renewed && (late || startedCalls + 1 > allowance())) {
+      const late = !tool.finishes && options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs
+      if (options.lookup && !renewed && !tool.finishes && (late || startedCalls + 1 > allowance())) {
         const waiting = takeSteer()
         if (waiting.length) { renew(); return withSteer('That call was not run.', waiting) }
       }
@@ -130,7 +130,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         return ANSWER_NOW
       }
       const budget = allowance()
-      const cost = tool.name === 'read_pages' && Array.isArray(args['pages']) ? Math.min(4, Math.max(1, args['pages'].length)) : 1
+      const cost = tool.finishes ? 0 : tool.name === 'read_pages' && Array.isArray(args['pages']) ? Math.min(4, Math.max(1, args['pages'].length)) : 1
       const checkpoint = !exhausted && tool.name === 'task_plan' && startedCalls === budget && budget < Math.min(options.maxCalls ?? 120, 120)
         && Object.keys(args).length === 2 && typeof args['finding'] === 'string' && args['evidenceStep'] === steps.length
       const finding = browser && budget >= baseCalls && startedCalls + cost <= (options.maxCalls ?? CALL_CEILING)

@@ -5,6 +5,8 @@ import { SPEAK_RULE, WHO } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
 import { pageTools } from '../src/comet-page-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
+import { handBackTool } from '../src/team-hire-tools.js'
+import type { TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
@@ -154,6 +156,27 @@ it('gives a lookup its time and calls again, once, when it takes words with a to
   expect(seen[4]).toContain('"아니 다시 테슬라로"')
   expect(seen[5]).toBe(ANSWER_NOW)
   expect(result.answer).toContain('애플은 230달러예요.')
+})
+
+it('a reading part that used every read and its time still gets to hand back what it found', async () => {
+  for (const limit of [{ maxCalls: 2 }, { maxCalls: 4, deadlineMs: 10 }]) {
+    const seen: string[] = [], handed: unknown[] = []
+    const read: AgentTool = { name: 'open_page', description: 'Open', argsSchema: {}, run: async args => `${String(args['url'])} 휴관일 안내` }
+    const back = handBackTool({ id: 'm1', role: '하늘', brief: '도서관 휴관일', state: 'working' } as TeamMember, () => 0, given => handed.push(given))
+    const engine = sessionBrain(async job => {
+      const call = (name: string, args: Record<string, unknown>) => job.tools.find(t => t.name === name)!.run(args) as Promise<string>
+      seen.push(await call('open_page', { url: 'https://lib.example/a' }))
+      await new Promise(done => setTimeout(done, 15))
+      seen.push(await call('open_page', { url: 'https://lib.example/b' }))
+      seen.push(await call('open_page', { url: 'https://lib.example/c' }))
+      seen.push(await call('hand_back', { items: [{ text: '시립도서관은 월요일에 쉬어요.', sources: ['https://lib.example/a'] }], status: 'done' }))
+      return { answer: '' }
+    })
+    await runToolSession({ engine, workdir: WORKDIR, tools: [read, back] }, '동네 도서관 휴관일 찾아줘', { lookup: true, ...limit })
+    expect(seen).toContain(ANSWER_NOW)
+    expect(JSON.parse(seen.at(-1)!)).toMatchObject({ accepted: true })
+    expect(handed).toHaveLength(1)
+  }
 })
 
 it('reads words waiting when a lookup is at its limit, before the old ask is answered', async () => {

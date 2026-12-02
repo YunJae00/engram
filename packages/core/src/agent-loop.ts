@@ -35,6 +35,7 @@ export interface AgentTool {
   run(args: Record<string, unknown>, context: AgentToolContext): Promise<string>
   runRich?(args: Record<string, unknown>, context: AgentToolContext): Promise<ToolOutcome>
   closes?: true | ((args: Record<string, unknown>) => boolean)
+  finishes?: true
 }
 
 export interface AgentLoopDeps {
