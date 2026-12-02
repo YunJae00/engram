@@ -33,7 +33,6 @@ import {
   daysOpen,
   daysUntilDue,
   EngineCallError,
-  helpersTool,
   QuotaError,
   AuthError,
   engineCwd,
@@ -174,7 +173,7 @@ import { registerWorkMapIpc, startWorkMap, workMapShortcuts } from './work-map-j
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
 import { startFirstFiling } from './first-filing.js'
 import { registerFirstSetupIpc } from './first-setup.js'
-import { isHelperLane, lookAsHelper } from './helper-lanes.js'
+import { isHelperLane } from './helper-lanes.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
@@ -1998,13 +1997,6 @@ export function registerIpc(ctx: VaultContext): void {
     ...(channel.startsWith('bot-') && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), () => broadcast({ type: 'bots:changed' }))] : []),
     ...(channel.startsWith('bot-') && !channel.includes('~') ? [settingsChat.tool(async words => !studying.has(channel) && await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve')] : []),
     ...kit.learning,
-    ...(channel.startsWith('bot-') && !isHelperLane(channel) && agentBrowserAvailable() ? [helpersTool({
-      look: (question, index, lookSignal) => lookAsHelper({
-        channel, engine, workdir: engineCwd(paths), guided,
-        toolsFor: (lane) => cometToolSet({ ...input, channel: lane, native: undefined, permission: 'plan' }),
-        onStep: (line) => broadcast({ type: 'comet:step', channel, line }),
-      }, question, index, lookSignal),
-    })] : []),
     ...(channel.startsWith('bot-') ? [offerStudyTool({ offer: (input) => offerStudy(channel.slice('bot-'.length), input, turnGoals.get(channel) ?? '') }), studyFindingsTool({ found: (draft) => studyFound(channel.slice('bot-'.length), draft) })] : []),
     ...(!turn?.verification && !asksForCheck(turnGoals.get(channel) ?? '') ? [] : [resultCheckTool(turn?.verification ? {
       outputs: await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: turn.verification.result }]),

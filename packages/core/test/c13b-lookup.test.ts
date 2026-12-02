@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runComet } from '../src/agent-session.js'
-import { handBacks } from '../src/company-tools.js'
+import { assignTool, handBacks, type AssignHost } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { createBot } from '../src/bots.js'
+import { initVault } from '../src/vault.js'
+import { tmpVaultRoot } from './helpers.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, handBackTool, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, LOOKUP_RULE, memberLifecycle, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 
@@ -183,5 +186,39 @@ describe('stack-13: what makes a row the asked thing is told to the one who read
     expect(judged(LOOKUP_RULE, memberPersona(member))).toEqual(JUDGED)
     expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
     expect(memberPersona(member).split(LOOKUP_RULE)).toHaveLength(2)
+  })
+})
+
+describe('separate lookups are unnamed parts of one job', () => {
+  it('three questions that do not depend on each other start together as unnamed parts; each hand-back keeps its addresses and one that could not finish is said to be missing', async () => {
+    const paths = await initVault(await tmpVaultRoot('unnamed-parts'), { git: false })
+    await createBot(paths, { name: '엔그램' })
+    const ask = '마포, 은평, 서대문 구립 도서관 이번 주 휴관일'
+    const task: DelegatedTask = { id: 't1', goal: ask, botId: 'b1', state: 'running', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [] }
+    const later: string[][] = []
+    const host: AssignHost = {
+      change: async work => work(task, [task]),
+      release: async () => {},
+      later: async ids => { later.push(ids) },
+      running: async () => [],
+      held: () => undefined,
+      job: () => ({ change: host.change, later: host.later }),
+    }
+    const out = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask, parts: [{ brief: '마포 구립 도서관 이번 주 휴관일' }, { brief: '은평 구립 도서관 이번 주 휴관일' }, { brief: '서대문 구립 도서관 이번 주 휴관일' }] }, { task: '' })) as { started: { who: string }[] }
+    const members = task.team!.members
+    expect(out.started).toHaveLength(3)
+    expect(members.map(m => [m.role, m.botId, m.lookup, m.state])).toEqual([['helper', undefined, true, 'hired'], ['helper', undefined, true, 'hired'], ['helper', undefined, true, 'hired']])
+    expect(later).toEqual([members.map(m => m.id)])
+    for (const [i, m] of members.slice(0, 2).entries()) {
+      let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+      await handBackTool(m, () => 0, got => { kept = got }).run({ items: [{ text: `${i + 1}번 도서관은 목요일에 쉬어요.`, sources: [`https://lib-${i + 1}.example/notice`] }], status: 'done' }, { task: '' })
+      memberLifecycle.finish(m, { answer: '', handBack: kept }, 'now')
+    }
+    memberLifecycle.finish(members[2]!, { answer: '', error: 'the page did not open' }, 'now')
+    const handed = JSON.parse(handBacks(members)) as { reports: { state: string; result: string; sources?: string[] }[]; note: string }
+    expect(handed.reports.map(one => one.state)).toEqual(['done', 'done', 'failed'])
+    expect(handed.reports.map(one => one.sources ?? [])).toEqual([['https://lib-1.example/notice'], ['https://lib-2.example/notice'], []])
+    expect(handed.note).toContain('say which part is missing.')
+    expect(handed.note).toContain('with its source link')
   })
 })

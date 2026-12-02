@@ -2332,10 +2332,6 @@
       "prose": 1559,
       "owner": "step3-pgen-d"
     },
-    "packages/core/src/helper-tool.ts": {
-      "prose": 548,
-      "owner": "step3-pgen-f"
-    },
     "packages/core/src/jobs/librarian.ts": {
       "prose": 5543,
       "owner": "step3-pgen-g"

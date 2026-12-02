@@ -77,7 +77,7 @@ describe('the tool kit built from plain inputs', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     const set = ipc.slice(ipc.indexOf('const cometToolSet = async'), ipc.indexOf('async function handleChatSend'))
     const at = (piece: string) => { const found = set.indexOf(piece); expect(found, piece).toBeGreaterThan(0); return found }
-    const order = ['const kit = toolKit({', 'return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,', '...kit.team, ...team.tools(', 'deskActivityTool,', '...kit.learning,', 'helpersTool({', 'resultCheckTool(', '...kit.files, ...appTools]'].map(at)
+    const order = ['const kit = toolKit({', 'return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,', '...kit.team, ...team.tools(', 'deskActivityTool,', '...kit.learning,', 'resultCheckTool(', '...kit.files, ...appTools]'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     for (const gone of ['cometTools(', 'cometFileTools(', 'learningTools(', 'scheduleTool(', 'teamTool(', 'staffTool(']) expect(set).not.toContain(gone)
     expect(at('office: { outputs:')).toBeLessThan(at('officeAgentTools(channel, kit.office)'))
