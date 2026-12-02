@@ -214,7 +214,7 @@ describe('team runner', () => {
     await vi.waitFor(() => expect(w.pool.running).toBe(0))
   })
 
-  it('gives the last app-wide slot to the first of two threads assigning a gallery part, and refuses the second', async () => {
+  it('two threads assigning a gallery part at the same moment: exactly one gets the last app-wide slot and the other is refused', async () => {
     const started: string[] = []
     const w = await world(8, turn => new Promise((_resolve, reject) => {
       started.push(turn.role)
@@ -227,7 +227,7 @@ describe('team runner', () => {
     await w.job(rooms(1, 'Bukchon'))
     await w.job(rooms(3, 'Hannam'), 'bot-b2')
     await vi.waitFor(() => expect(started).toHaveLength(7))
-    const race = [await w.job(rooms(1, 'Seongsu')), await w.job(rooms(1, 'Euljiro'), 'bot-b2')]
+    const race = await Promise.all([w.job(rooms(1, 'Seongsu')), w.job(rooms(1, 'Euljiro'), 'bot-b2')])
     expect(race.filter(out => out.refused).map(out => out.refused![0]!.reason)).toEqual(['Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.'])
     await vi.waitFor(() => expect(started).toHaveLength(8))
     await w.team.stop('bot-b1')
