@@ -19,6 +19,14 @@
     "size": 13237,
     "ceiling": 13500
   },
+  "teammate-reads-tools": {
+    "size": 2122,
+    "ceiling": 2150
+  },
+  "helper-tools": {
+    "size": 2355,
+    "ceiling": 2400
+  },
   "lead-full": {
     "size": 2297,
     "ceiling": 2300

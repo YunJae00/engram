@@ -3,9 +3,11 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, QUICK_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
-import { answer, openWorld } from '../src/main/answer.js'
+import { answer, openWorld, worldTools } from '../src/main/answer.js'
+import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
@@ -51,10 +53,11 @@ const scratch: string[] = []
 const texts: Record<EngineId, Record<string, string>> = { claude: {}, codex: {} }
 const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: string }>> = { claude: {}, codex: {} }
 const held: Record<string, string> = {}
-const runner: { names: string[]; descriptions: { name: string; description: string }[] } = { names: [], descriptions: [] }
+type MenuTool = { name: string; description: string; argsSchema: object }
+const runner: { names: string[]; lead?: ToolSessionJob; menus: Record<string, MenuTool[]> } = { names: [], menus: {} }
 const dataOf: string[] = []
 const extraNames: (string | undefined)[] = []
-const NOT_TEXT = ['lead-runner-tools', 'fallback-extra-tools']
+const NOT_TEXT = ['lead-runner-tools', 'teammate-reads-tools', 'helper-tools', 'fallback-extra-tools']
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
 const APPENDED = { 'teammate-live-lookup': 404, 'teammate-live-writer': 573 }
 const live: Record<EngineId, Record<string, { persona: string; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
@@ -102,12 +105,19 @@ async function measure(engine: EngineId): Promise<void> {
   scratch.push(dir)
   const jobs: ToolSessionJob[] = []
   const task = '안녕하세요'
-  await answer(await openWorld(dir, recorder(engine, jobs)), task)
+  const world = await openWorld(dir, recorder(engine, jobs))
+  await answer(world, task)
   const names = jobs[0]!.tools.map(one => one.name).filter(name => name !== 'collect_results')
   out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w')
   out['lead-runner-tools'] = toolText(jobs[0]!.tools).replaceAll(dir, '/w')
   shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names), menu: jobs[0]!.tools.map(one => one.name) }
-  if (engine === 'claude') Object.assign(runner, { names, descriptions: jobs[0]!.tools.map(one => ({ name: one.name, description: one.description.replaceAll(dir, '/w') })) })
+  const tools = worldTools(world, task)
+  const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
+  await runComet({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'deep', lookup: true, persona })
+  await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helps), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => tools, onStep: () => {} }, task, 0)
+  out['teammate-reads-tools'] = toolText(reads[0]!.tools)
+  out['helper-tools'] = toolText(helps[0]!.tools)
+  if (engine === 'claude') Object.assign(runner, { names, lead: jobs[0]!, menus: { lead: jobs[0]!.tools.map(one => ({ ...one, description: one.description.replaceAll(dir, '/w') })), reads: reads[0]!.tools, helper: helps[0]!.tools } })
   const full = await lead(engine, task, jobs[0]!.tools.filter(one => one.name !== 'collect_results') as AgentTool[], { native })
   out['lead-full'] = ruleText(full, task)
   shape['lead-full'] = { system: full.system, flags: flagsOf(names, { native }), menu: full.tools.map(one => one.name) }
@@ -154,6 +164,13 @@ const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT = [DESKTOP_TASK_RULE]
+const MENUS = {
+  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'new_bot', 'keep_in_mind', 'keep_how_to', 'search_chats', 'offer_study', 'escalate', 'collect_results'],
+  reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
+  helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
+}
+const menuTools = () => [...new Map(Object.values(runner.menus).flat().map(one => [one.name, one])).values()].filter(one => one.name !== 'new_bot')
+const argTexts = (schema: unknown): string[] => !schema || typeof schema !== 'object' ? [] : Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [value] : argTexts(value))
 
 describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
   it('every scenario is measured and equals its fixture number', () => {
@@ -167,7 +184,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13500, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13500, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
@@ -218,11 +235,8 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
     }
   })
 
-  it('no runner-menu description holds one either', () => {
-    for (const { name, description } of runner.descriptions) {
-      if (name === 'new_bot') continue
-      expect(singleCase(description), name).toBeUndefined()
-    }
+  it('no description or argument schema on the three runner menus holds one either', () => {
+    for (const { name, description, argsSchema } of menuTools()) expect(singleCase(`${description}\n${JSON.stringify(argsSchema)}`), name).toBeUndefined()
   })
 
   it('the check catches one planted line of each kind, and exempts only the owned later-block text; a teammate\'s whole text has no exemption', () => {
@@ -249,6 +263,13 @@ describe('G3: each sentence is said once', () => {
     }
   })
 
+  it('no sentence of 25 characters or more appears twice in the descriptions of one runner menu', () => {
+    for (const [menu, tools] of Object.entries(runner.menus)) {
+      const seen = sentences(tools.filter(one => one.name !== 'new_bot').map(one => one.description).join('\n'))
+      expect(seen.filter((one, at) => seen.indexOf(one) !== at), menu).toEqual([])
+    }
+  })
+
   it('the check catches a doubled sentence', () => {
     const text = texts.claude['lead-runner']!
     const [first] = sentences(SPEAK_RULE)
@@ -258,10 +279,49 @@ describe('G3: each sentence is said once', () => {
 })
 
 describe('G4: runner-menu descriptions are short capability statements', () => {
-  it('each is at most 220 characters, new_bot aside, and all together at most 5,000', () => {
-    expect(runner.descriptions.length).toBeGreaterThanOrEqual(29)
-    for (const { name, description } of runner.descriptions) if (name !== 'new_bot') expect(description.length, name).toBeLessThanOrEqual(220)
-    expect(runner.descriptions.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(5000)
+  it('the lead, teammate lookup and helper menus are the jobs the real routes hand the engine, by these names in this order', () => {
+    expect(Object.fromEntries(Object.entries(runner.menus).map(([menu, tools]) => [menu, tools.map(one => one.name)]))).toEqual(MENUS)
+  })
+
+  it('each description is at most 220 characters and each argument description at most 120, new_bot aside, and the lead menu\'s together at most 5,000', () => {
+    for (const { name, description, argsSchema } of menuTools()) {
+      expect(description.length, name).toBeLessThanOrEqual(220)
+      for (const text of argTexts(argsSchema)) expect(text.length, name).toBeLessThanOrEqual(120)
+    }
+    expect(argTexts({ properties: { q: { type: 'string', description: 'x'.repeat(121) } } })[0]!.length).toBe(121)
+    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(5000)
+  })
+
+  it('both engine adapters hand the vendor the lead job\'s names and descriptions, with the job\'s argument keys', async () => {
+    const job = runner.lead!
+    const keys = (schema: object) => Object.keys((schema as { properties?: object }).properties ?? {})
+    let served: { name: string; description: string; shape: object }[] = []
+    const sdk: SessionSdk = {
+      createSdkMcpServer: options => options,
+      tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+      query: ({ prompt, options }) => {
+        served = (options?.['mcpServers'] as Record<string, { tools: typeof served }>)['engram']!.tools
+        async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+          for await (const message of prompt) { void message; yield { type: 'result', subtype: 'success', result: '됐어요.' } }
+        }
+        return Object.assign(run(), { interrupt: async () => undefined }) as never
+      },
+    }
+    const pool = new SessionPool()
+    try { await pool.run({ ...job, signal: undefined, sessionKey: 'budget:adapter' } as ToolSessionJob, { sdk, binary: 'claude', workdir: '/tmp/w', model: 'fixture' }) } finally { pool.closeAll() }
+    const server = await startToolServer(job.tools)
+    let listed: { name: string; description: string; inputSchema: object }[]
+    try {
+      listed = (await (await fetch(server.url, { method: 'POST', headers: { Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json()).result.tools
+    } finally { await server.close() }
+    for (const given of [served, listed]) {
+      expect(given.map(one => one.name)).toEqual(job.tools.map(one => one.name))
+      expect(given.map(one => one.description)).toEqual(job.tools.map(one => one.description))
+    }
+    job.tools.forEach((one, at) => {
+      expect(Object.keys(served[at]!.shape), one.name).toEqual(keys(one.argsSchema))
+      expect(keys(listed[at]!.inputSchema), one.name).toEqual(keys(one.argsSchema))
+    })
   })
 })
 
