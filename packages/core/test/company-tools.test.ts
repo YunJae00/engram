@@ -1503,16 +1503,16 @@ test('s1a: one path: the lane model\'s first step calls agents, assign, schedule
 test('the job menu with steer and stop sends the model no more text than assign alone did before they existed', () => {
   const host = {} as AssignHost
   const menu = [assignTool({} as never, host, () => {}), steerTool({} as never, host, () => {}), stopTool(async () => [])]
-  const size = menu.reduce((sum, tool) => sum + tool.description.length + JSON.stringify(tool.argsSchema).length, 0)
-  expect(size).toBeLessThanOrEqual(2102)
+  const size = menu.reduce((sum, tool) => sum + JSON.stringify({ name: tool.name, description: tool.description, argsSchema: tool.argsSchema }).length, 0)
+  expect(size).toBeLessThanOrEqual(2152)
   expect(menu.map(tool => tool.name)).toEqual(['assign', 'steer', 'stop'])
 })
 
 test('assign says who it is for, that it never waits and where a handed-on result goes, so a named-teammate or two-step ask is not done by the lead or the waiting hire menu', () => {
   const said = assignTool({} as never, {} as AssignHost, () => {}).description
-  expect(said).toMatch(/^Start a job: hand work to teammates by name, or to an unnamed helper when nobody is named/)
-  expect(said).toContain('ONE call for the whole ask, no question and no confirmation')
-  expect(said).toContain('its result goes to who, who does brief with it')
+  expect(said).toMatch(/^Start a job: hand work to teammates by name, or to a helper when nobody is named/)
+  expect(said).toContain('One call for the whole ask, never a question')
+  expect(said).toContain('who does brief with its result')
   expect(said).toContain('the job never waits')
 })
 

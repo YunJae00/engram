@@ -556,7 +556,7 @@ const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'objec
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'assign',
-    description: `Start a job: hand work to teammates by name, or to an unnamed helper when nobody is named, all side by side. ONE call for the whole ask, no question and no confirmation. ask: the card: what was asked, count, period and every constraint in the person's words. parts, 1 to ${ASSIGN_MAX}: who (a team name, also when 이 or 이는 follows it; left out for a helper; a new name adds that teammate), brief (the whole part, only what was asked, at most 3 lines), want (item count when the ask counts), period ({from, to} as YYYY-MM-DD the items must fall in), make true only if it makes or changes a file or acts on a page. then {who, brief, after}: when after's part (the first when left out) hands back, its result goes to who, who does brief with it; if after has no part here, their current or last work goes over. Say in one line who has what before this call and nothing after it unless a part is refused; the job never waits and the one result comes back by itself.`,
+    description: `Start a job: hand work to teammates by name, or to a helper when nobody is named, all side by side. One call for the whole ask, never a question. ask: the card: what was asked, count, period and every constraint in the person's words. parts, 1 to ${ASSIGN_MAX}: who (a team name, also when 이 or 이는 follows it; left out for a helper; a new name adds that teammate), brief (the part, only what was asked, at most 3 lines), want (count when the ask counts), period ({from, to} as YYYY-MM-DD the items must fall in), make true only to make or change a file or act on a page. then {who, brief, after}: when after's part (default the first) hands back, who does brief with its result; if after has no part here, their current or last work goes over. Say in one line who has what before this call and nothing after it unless a part is refused; the job never waits; its one result comes back by itself.`,
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
       properties: { ask: who, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: who } } },
@@ -697,7 +697,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'steer',
-    description: `Change a running job, still one result. job: a part's topic or teammate (left out when one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all if left out), done or not; [] takes off. Parts as in assign.`,
+    description: `Change a running job, still one result. job: a part's topic or teammate (omit if one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all if left out), done or not; [] takes off. Parts as in assign.`,
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
     async run(args, context) {
       const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)
