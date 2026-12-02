@@ -1515,3 +1515,12 @@ test('assign says who it is for, that it never waits and where a handed-on resul
   expect(said).toContain('its result goes to who, who does brief with it')
   expect(said).toContain('the job never waits')
 })
+
+test('a teammate written with 이 or 이는 after the name is the same teammate: assign says so, and a chained ask in that form goes to the team as it is with nobody added', async () => {
+  expect(assignTool({} as never, {} as AssignHost, () => {}).description).toContain('a team name, also when 이 or 이는 follows it')
+  const o = await office()
+  const out = facts(await o.assign({ ask: '서연이 전시 일정을 찾고 끝나면 지민이는 그 날짜로 초대 문구를 써줘', parts: [{ who: '서연이', brief: '전시 일정 찾기' }], then: { who: '지민이는', brief: '받은 날짜로 초대 문구 쓰기' } }))
+  expect(out.addedToTeam).toBeUndefined()
+  expect(out.started).toEqual([{ who: '서연', part: expect.any(String) as string, thenTo: '지민' }])
+  expect(o.task.team!.members.map(m => m.role)).toEqual(['서연'])
+})
