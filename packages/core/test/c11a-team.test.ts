@@ -421,3 +421,12 @@ test('a part that started on one page and followed its link to the answer lists 
   settleMember(blank, { answer: 'D관 안내가 없어요.', sources: [start], report: null }, at, true)
   expect(blank.sources).toEqual([start])
 })
+
+test('a part whose facts cite more pages than the opened-page limit keeps every cited page, once each, in the order its facts give them', () => {
+  const pages = ['https://trail.example.org/north', 'https://trail.example.org/east', 'https://parks.example.net/south', 'https://weather.example.com/ridge', 'https://trail.example.org/east']
+  const m = member({ id: 'h', role: '별', brief: '둘레길 구간별 통제 현황', state: 'working' })
+  settleMember(m, { answer: '', sources: [pages[0]!], report: { facts: pages.map((url, i) => ({ text: `${i + 1}구간은 열려 있어요.`, url, site: '둘레길 안내' })) } }, at, true)
+  expect(m.sources).toEqual(pages.slice(0, 4))
+  const card = sentReport('둘레길 구간별 통제 현황 알려줘', [m])
+  for (const url of pages) expect(card).toContain(url)
+})
