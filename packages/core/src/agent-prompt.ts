@@ -2,7 +2,7 @@ import type { AgentLoopOptions, AgentLoopStep, AgentTool } from './agent-loop.js
 import { conversation } from './agent-history.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { officeReadEvidence } from './office-verification.js'
-import { DESKTOP_TASK_RULE, personaLines, promptParts, resumeLines, sessionFlags, skillIndexLines } from './prompt.js'
+import { DESKTOP_OUTCOME_RULE, DESKTOP_TASK_RULE, personaLines, promptParts, resumeLines, sessionFlags, skillIndexLines } from './prompt.js'
 
 export const OBSERVATION_CAP = 600
 const CARRIED_OBSERVATIONS = 8
@@ -146,6 +146,7 @@ export function wrapUpPrompt(
     '',
     'JOB: COMET-ANSWER',
     'The work is over. Answer from what is under "Done so far"; say plainly what is missing.',
+    ...(tools.some((tool) => isDesktopTool(tool.name)) ? [DESKTOP_OUTCOME_RULE] : []),
   ].join('\n')
 }
 
