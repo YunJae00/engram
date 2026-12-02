@@ -833,6 +833,24 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(Date.parse(taker!.hiredAt)).toBeGreaterThanOrEqual(Date.parse(giver!.finishedAt!))
   })
 
+  it('taking off a part also takes off the part already working from its handed-over result, so the one result holds only the new scope', async () => {
+    const place = (prompt: string) => prompt.includes('자라섬') ? '자라섬' : '남이섬'
+    const w = await staffed(turn => turn.role === '지민'
+      ? Promise.resolve(found(`${place(turn.prompt)} 캠핑장은 주말 예약이 열려 있어요.`, `https://camp.example/${place(turn.prompt) === '자라섬' ? 'jara' : 'nami'}`))
+      : new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))) }))
+    await w.assign({ ask: '남이섬 캠핑장 알아보고 공지 한 줄', parts: [{ who: '지민', brief: '남이섬 캠핑장 주말 예약 찾아줘' }], then: { who: '서연', brief: '그걸로 동호회 공지 한 줄 써줘' } })
+    await vi.waitFor(async () => expect((await w.members()).map(m => [m.role, m.state])).toEqual([['지민', 'done'], ['서연', 'working']]))
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await w.team.turnEnded('bot-b1')
+    expect(facts(await w.steer({ ask: '남이섬 말고 자라섬 캠핑장', job: '지민', replace: [{ who: '지민', brief: '자라섬 캠핑장 주말 예약 찾아줘' }] })).takenOff).toEqual(['남이섬 캠핑장 예약', '서연'])
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    expect((await w.members()).map(m => [m.role, m.state])).toEqual([['지민', 'released'], ['서연', 'released'], ['지민', 'done']])
+    const back = handed(await w.task())
+    expect(back.map(one => one.who)).toEqual(['지민'])
+    expect(JSON.stringify(back)).toContain('https://camp.example/jara')
+    expect(JSON.stringify(back)).not.toMatch(/남이섬|nami/)
+  })
+
   it('at the cap the result step gets what is back and the slow part as still working, and that part\'s hand-back alone when it lands', async () => {
     const { lateShown } = await import('core')
     let go!: () => void

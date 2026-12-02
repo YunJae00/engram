@@ -664,6 +664,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
     const team = task.team ??= newTeam()
     if (ENDED.includes(task.state)) { team.hires -= count; return undefined }
     const taken = off ? team.members.filter(m => m.parentId === null && m.state !== 'released' && off(m)) : []
+    for (const m of team.members) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
     if (card) team.ask = card
     const at = new Date().toISOString()
     const ids = wanted.map(one => {
