@@ -364,6 +364,7 @@ export class SessionPool {
   private readonly sessions = new Map<string, WarmSession>()
   private spare: { session: WarmSession; cwd: string; owner?: string } | null = null
   private readonly claimed = new Map<string, string>()
+  private readonly loose = new Set<WarmSession>()
 
   claimWorkFolder(channel: string, fallback: string): string {
     const key = `${dirname(fallback)}:${channel}`
@@ -391,11 +392,16 @@ export class SessionPool {
     if (job.signal?.aborted) return Promise.resolve({ answer: '', error: 'canceled' })
     const key = job.sessionKey ?? 'default'
     let session = this.sessions.get(key)
+    if (session?.busy) {
+      const once = new WarmSession(spec, job, () => this.loose.delete(once))
+      this.loose.add(once)
+      return once.run(job).finally(() => once.close())
+    }
     if (session && !session.matches(spec)) {
       session.close()
       session = undefined
     }
-    if (session && (session.stale || session.busy || session.signature !== signatureOf(job))) {
+    if (session && (session.stale || session.signature !== signatureOf(job))) {
       session.close()
       session = undefined
     }
@@ -430,6 +436,7 @@ export class SessionPool {
   closeAll(): void {
     for (const session of this.sessions.values()) session.close()
     this.sessions.clear()
+    for (const session of this.loose) session.close()
     this.spare?.session.close()
     this.spare = null
     this.claimed.clear()

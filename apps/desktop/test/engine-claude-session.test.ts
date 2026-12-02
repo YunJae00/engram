@@ -256,6 +256,28 @@ describe('a warm session: one process, many turns', () => {
     } finally { pool.closeAll() }
   })
 
+  it('a second job under a key whose turn is still running gets its own process and leaves that turn alone', async () => {
+    const log: string[] = []
+    const { sdk, processes, interruptions } = fakeSdk(log)
+    const pool = new SessionPool()
+    const spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }
+    let release!: () => void
+    const held = new Promise<string>(resolve => { release = () => resolve('ferry times') })
+    try {
+      const long = pool.run(job('timetable', { tools: [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: () => held }] }), spec)
+      await new Promise(resolve => setTimeout(resolve, 10))
+      const quick = await pool.run(job('tide chart'), spec)
+      release()
+      expect(quick).toEqual({ answer: 'the tool said notes on tide chart' })
+      expect(await long).toEqual({ answer: 'the tool said ferry times' })
+      expect(processes()).toBe(2)
+      expect(interruptions()).toBe(0)
+      const after = await pool.run(job('harbour map'), spec)
+      expect(after.answer).toBe('the tool said notes on harbour map')
+      expect(processes()).toBe(2)
+    } finally { pool.closeAll() }
+  })
+
   it('does not let an already-aborted job replace the current active session', async () => {
     const log: string[] = []
     const { sdk, processes, interruptions } = fakeSdk(log)
