@@ -9,7 +9,7 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
-import { ALWAYS_ON_MENU } from '../../../packages/core/src/agent-prompt.js'
+import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { routineDraftTool } from '../../../packages/core/src/task-proposal.js'
 import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
@@ -126,7 +126,10 @@ async function measure(engine: EngineId): Promise<void> {
   shape['helper'] = { system: helper[0]!.system, flags: flagsOf(helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
   const extra = [routineDraftTool(() => undefined), teamTool({} as VaultPaths, () => undefined), ...cometTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
   const always = ALWAYS_ON_MENU.map(name => extra.find(one => one.name === name)!)
-  out['fallback-extra-tools'] = toolText(always)
+  const routed = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page'].map(tool)
+  const menu = pickTools([...routed, ...always], [])
+  const five = stepPrompt('x', menu.slice(0, 5), []).split('\n')
+  out['fallback-extra-tools'] = stepPrompt('x', menu, []).split('\n').filter(line => !five.includes(line)).join('\n')
   extraNames.push(...always.map(one => one?.name))
   if (engine === 'claude') {
     held['lead-turn'] = promptFor('work', { task: '', flags: { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
@@ -164,7 +167,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13500, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 11600 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13500, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 

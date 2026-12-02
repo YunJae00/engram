@@ -44,7 +44,7 @@ export const ANSWER_NOW = 'Call no more tools. Answer now from what you have: wh
 const CLOSE_GRACE_MS = 150
 const CLOSE_TAIL_MS = 15_000
 const LATE_STEER_ROUNDS = 3
-const UNSAID_NOTE = 'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.'
+const unsaid = (note: string): string => `The person has not seen what you wrote before your last step: ${JSON.stringify(note)}. Call no more tools; write your answer now.`
 const STILL_RUNNING = 'That call is still running; its result will be given to you when it is ready, so do not call it again.'
 const landedResult = (name: string, text: string): string => `The ${name} call that was still running has finished:\n${text}`
 function lateSteer(draft: string, said: string[], back: string[]): string {
@@ -365,10 +365,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
     await takeLate()
     if (closed === undefined && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
-      const note = session.note
       working = Date.now()
-      session = await Promise.race([runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\n\n${UNSAID_NOTE}` }), ended])
-      if (!session.answer.trim() && !session.error && !options.lookup) session = { answer: note }
+      session = await Promise.race([runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\n\n${unsaid(session.note)}` }), ended])
       await takeLate()
     }
   } finally {

@@ -72,7 +72,7 @@ describe('stack-11: Codex-cap findings', () => {
     expect(Object.keys(JSON.parse(handBacks([m])) as object)).toEqual(['reports', 'note'])
   })
 
-  it('c11b r3 #1: on a lookup loop, words said before a call never stand in as the answer', async () => {
+  it('c11b r3 #1: on a lookup or any other turn, words said before a call never stand in as the answer', async () => {
     const { runToolSession } = await import('core')
     let runs = 0
     const engine = { id: 'mock', runTools: async () => (++runs === 1 ? { answer: '', note: '우선 관련 기사부터 훑어볼게요.' } : { answer: '' }) }
@@ -80,7 +80,7 @@ describe('stack-11: Codex-cap findings', () => {
     expect([runs, r.answer]).toEqual([2, ''])
     runs = 0
     const save = await runToolSession({ engine: engine as never, workdir: '/x', tools: [] }, '금요일 치과 예약 기억해', {})
-    expect(save.answer).toBe('우선 관련 기사부터 훑어볼게요.')
+    expect([runs, save.answer]).toEqual([2, ''])
   })
 
   it('c13b (c11b r3 #2): a dead page stays in a teammate\'s hand-back as it wrote it, and no list loses a line or gains a host label on the way out', async () => {

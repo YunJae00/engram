@@ -286,8 +286,24 @@ describe('the fallback menu does not depend on how the request is worded', () =>
     const { deps: d } = await deps('loop-always-on', supplied, engine)
     for (const ask of ['turn it down a little', '금요일 점검은 한 장으로 해 줘', 'what can you reach on this computer?']) await runAgentLoop(d, ask)
     expect(menus).toHaveLength(3)
-    for (const name of ALWAYS_ON_MENU) expect(menus[0]).toContain(`- ${name}:`)
+    const rows = menus[0]!.split('\n').filter(line => line.startsWith('- ') && !line.startsWith('- answer'))
+    for (const name of ALWAYS_ON_MENU) expect(rows.some(row => row === `- ${name}` || row.startsWith(`- ${name}: `))).toBe(true)
+    expect(rows.slice(0, 5).every(row => row.includes(': '))).toBe(true)
+    expect(rows.slice(5).every(row => /^- [a-z_]+$/.test(row))).toBe(true)
     expect(new Set(menus).size).toBe(1)
+  })
+
+  it('runs an always-on tool the model picks by its listed name', async () => {
+    const shelf = tool('render_file')
+    let step = 0
+    const engine = new MockEngine({
+      'COMET-STEP': () => JSON.stringify(step++ === 0 ? { tool: 'render_file', args: { name: 'plants.pdf' } } : { tool: 'answer', args: { text: 'made it' } }),
+    })
+    const supplied = [...['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page', 'read_open_page'].map(name => tool(name)), shelf]
+    const { deps: d } = await deps('loop-always-on-run', supplied, engine)
+    const result = await runAgentLoop(d, 'a one-page sheet of the balcony plants and when each needs water')
+    expect(shelf.calls).toEqual([{ name: 'plants.pdf' }])
+    expect(result.answer).toBe('made it')
   })
 })
 

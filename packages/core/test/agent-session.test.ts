@@ -460,15 +460,18 @@ it('adds bounded execution room after an observed phase, retaining one session',
 })
 
 it.each([
-  ['an English ask', 'book a table for two near the museum on Friday', 'Booked a table for two at 7 pm near the museum.'],
-  ['a Japanese ask', '金曜日に美術館の近くで二人分の席を予約して', '金曜日の19時に美術館の近くで二人分の席を予約しました。'],
-])('delivers the unsaid note as the answer for %s when the extra round still says nothing, with no script check', async (_label, ask, note) => {
+  ['a Korean ask with an English note', '베란다 화분 물 주는 요일 표로 정리해 줘', 'Checking the watering notes first.', ''],
+  ['an English ask with an English note', 'sort the balcony plants by how often they need water', 'Checking the watering notes first.', ''],
+  ['a Korean ask whose extra round answers', '베란다 화분 물 주는 요일 표로 정리해 줘', 'Checking the watering notes first.', '| 화분 | 요일 |\n| --- | --- |\n| 몬스테라 | 토 |'],
+])('never hands the hidden note to the person for %s; only the extra round\'s own answer is delivered', async (_label, ask, note, retried) => {
   let runs = 0
   const prompts: string[] = []
-  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: '' } } } as unknown as Engine
+  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: retried } } } as unknown as Engine
   const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, {})
   expect(runs).toBe(2)
   expect(prompts[1]).toContain('The person has not seen what you wrote before your last step')
-  expect(result.answer).toBe(note)
+  expect(prompts[1]).toContain(JSON.stringify(note))
+  expect(result.answer).toBe(retried)
+  expect(result.answer).not.toContain(note)
 })

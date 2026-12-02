@@ -46,9 +46,9 @@ function opening(steps: AgentLoopStep[]): boolean {
   return steps.every((step) => step.seeded)
 }
 
-function menuLines(tools: AgentTool[], answerFirst = false): string {
+function menuLines(tools: AgentTool[], answerFirst: boolean, described: number): string {
   const answer = '- answer: you have what you need — args: {"text": "<the final answer>"}'
-  const rows = tools.map((t) => `- ${t.name}: ${t.description}\n  Arguments JSON schema: ${JSON.stringify(t.argsSchema)}`)
+  const rows = tools.map((t, at) => (at < described ? `- ${t.name}: ${t.description}\n  Arguments JSON schema: ${JSON.stringify(t.argsSchema)}` : `- ${t.name}`))
   return (answerFirst ? [answer, ...rows] : [...rows, answer]).join('\n')
 }
 
@@ -125,7 +125,7 @@ export function stepPrompt(
     'JOB: COMET-STEP',
     'Pick one tool for the next move, or answer when the work is done or only the person can supply what is missing.',
     'Tools:',
-    menuLines(tools, opening(steps) && (history?.length ?? 0) > 0),
+    menuLines(tools, opening(steps) && (history?.length ?? 0) > 0, guided ? MENU_CAP : tools.length),
     guided ? 'Output only JSON: {"tool": "...", "args": {...}}' : 'Output only JSON: {"step": {"tool": "...", "args": {...}}}. Use the argument schema of the selected tool.',
     ...(suggested ? [`Suggested next move: ${suggested}`] : []),
   ].join('\n')

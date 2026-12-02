@@ -22,11 +22,13 @@ it('c11b r2: words written only before a tool call are a note; the turn gets one
   const plain = await runToolSession({ engine: brain(async () => { runs++; return { answer: '맑아요.', note: 'Checking.' } }), workdir: WORKDIR, tools: [search] }, '부산 날씨', { lookup: true })
   expect([runs, plain.answer]).toEqual([1, '맑아요.'])
   runs = 0
-  const kept = await runToolSession({ engine: brain(async () => (++runs === 1 ? { answer: '', note: '수요일 회의 기억해 둘게요.' } : { answer: '' })), workdir: WORKDIR, tools: [search] }, '수요일 회의 기억해', {})
+  const shown: string[] = []
+  const kept = await runToolSession({ engine: brain(async job => { shown.push(job.prompt); return ++runs === 1 ? { answer: '', note: '수요일 회의 기억해 둘게요.' } : { answer: '수요일 회의 기억해 둘게요.' } }), workdir: WORKDIR, tools: [search] }, '수요일 회의 기억해', {})
   expect([runs, kept.answer]).toEqual([2, '수요일 회의 기억해 둘게요.'])
+  expect(shown[1]).toContain('"수요일 회의 기억해 둘게요."')
 })
 
-it('c11b r3: a note in a language the person did not write in is never the answer, even when both rounds say nothing', async () => {
+it('c11b r3: a note is never the answer in any language, even when both rounds say nothing; only the extra round\'s own words are', async () => {
   for (const note of ['Searching the web for results', '먼저 Bloomberg terminal feed 확인할게요.']) {
     let runs = 0
     const r = await runToolSession({ engine: brain(async () => (++runs === 1 ? { answer: '', note } : { answer: '' })), workdir: WORKDIR, tools: [search] }, '이번 주 해운 운임 기사 알려줘', { lookup: true })
@@ -34,10 +36,10 @@ it('c11b r3: a note in a language the person did not write in is never the answe
   }
   let runs = 0
   const ok = await runToolSession({ engine: brain(async () => (++runs === 1 ? { answer: '', note: 'Figma 링크 기억해 둘게요.' } : { answer: '' })), workdir: WORKDIR, tools: [search] }, 'Figma 링크 기억해', {})
-  expect(ok.answer).toBe('Figma 링크 기억해 둘게요.')
+  expect(ok.answer).toBe('')
   runs = 0
   const en = await runToolSession({ engine: brain(async () => (++runs === 1 ? { answer: '', note: 'Noted the dentist on Friday.' } : { answer: '' })), workdir: WORKDIR, tools: [search] }, 'remember the dentist on Friday', {})
-  expect(en.answer).toBe('Noted the dentist on Friday.')
+  expect(en.answer).toBe('')
 })
 
 it('c12b r3 → k1: words said while the answer is being written rewrite it, and the rewrite is delivered exactly as the model wrote it, with nothing put after it', async () => {
