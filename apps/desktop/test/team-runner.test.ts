@@ -754,7 +754,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const ask = '오동도, 영도 등대 개방 시간'
     const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found('등대는 9시에 열어요.', 'https://lighthouse.example/open'))) }), { stop: channel => room(channel) })
     const t = await setup(async () => undefined, true, undefined, undefined, { root: join(w.paths.cache, '..') } as VaultPaths)
-    const room = stopper(t.paths, { ends: () => [leadTurn], goal: () => ask, halt: async channel => { endTurn(); if (channel) { await t.runner.stopChannel(channel); await w.team.stop(channel) } } })
+    const room = stopper(t.paths, { ends: () => [leadTurn], goal: () => ask, abort: endTurn, halt: async channel => { if (channel) { await t.runner.stopChannel(channel); await w.team.stop(channel) } } })
     await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })
     await w.assign({ ask, parts: [{ who: '지민', brief: '오동도 등대 개방 시간 알아봐줘' }, { who: '서연', brief: '영도 등대 개방 시간 알아봐줘' }] })
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'working']))
@@ -777,6 +777,20 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect((await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)).toEqual([ask, '아 그거 이제 됐어, 신경 꺼', '멈췄어요.'])
     expect(t.delivered).toEqual([])
     await expect(w.steer({ ask: '영도 말고 태종대', add: [{ who: '서연', brief: '태종대 등대 개방 시간 알아봐줘' }] })).rejects.toThrow(/No work handed off earlier is still running/)
+  })
+
+  it('the lead turn that asked to stop is already cut off when the stop tool hands back, so it has no step left to write in', async () => {
+    const lead = new AbortController()
+    let ended!: () => void
+    const leadTurn = new Promise<void>(resolve => { ended = resolve })
+    const ask = '한강 공원 자전거 대여소 운영 시간'
+    const w = await staffed(turn => new Promise((_, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))) }), { stop: channel => room(channel) })
+    const room = stopper(w.paths, { ends: () => [leadTurn], goal: () => ask, abort: () => { lead.abort(); ended() }, halt: async channel => { if (channel) await w.team.stop(channel) } })
+    await w.assign({ ask, parts: [{ who: '지민', brief: '뚝섬 대여소 운영 시간 알아봐줘' }, { who: '서연', brief: '여의도 대여소 운영 시간 알아봐줘' }] })
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'working']))
+    const out = JSON.parse(await w.stop()) as { stopped: string[] }
+    expect(lead.signal.aborted).toBe(true)
+    expect(out.stopped).toHaveLength(2)
   })
 
   it('a message the lead only answers leaves the running job alone, and its one result still comes back', async () => {

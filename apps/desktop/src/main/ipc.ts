@@ -896,8 +896,8 @@ export function registerIpc(ctx: VaultContext): void {
   const stopChat = stopper(paths, {
     ends: channel => [...chatAborts].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
     goal: channel => turnGoals.get(channel),
+    abort: abortAllChat,
     halt: async channel => {
-      abortAllChat(channel)
       if (channel) { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await changeCheckpoint(paths, channel.slice(4), () => ({ pending: [] })) }
       else for (const task of await listTasks(paths)) await tasks.stopChannel(`bot-${task.botId}`)
     },

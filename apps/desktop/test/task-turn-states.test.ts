@@ -25,7 +25,8 @@ async function room(ask: string, step: Step) {
   const stop = stopper(t.paths, {
     ends: () => running ? [running] : [],
     goal: () => ask,
-    halt: async channel => { wake?.(); if (channel) await t.runner.stopChannel(channel) },
+    abort: () => wake?.(),
+    halt: async channel => { if (channel) await t.runner.stopChannel(channel) },
   })
   await appendBotTurn(t.paths, BOT, { role: 'user', text: ask, at: new Date().toISOString() })
   heard.events.length = 0

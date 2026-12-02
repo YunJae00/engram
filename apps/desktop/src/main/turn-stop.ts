@@ -6,6 +6,7 @@ import { closingLang } from './task-closing.js'
 export interface StopWork {
   ends(channel?: string): Promise<void>[]
   goal(channel: string): string | undefined
+  abort(channel?: string): void
   halt(channel?: string): Promise<void>
 }
 
@@ -15,8 +16,9 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string, s
   const stopping = new Map<string, Promise<void>>()
   const stop = async (channel?: string, said?: unknown): Promise<void> => {
     const ends = work.ends(channel)
-    const live = !!channel && (ends.length > 0 || (await listTasks(paths).catch(() => [])).some(task => `bot-${task.botId}` === channel && LIVE.includes(task.state)))
     const goal = channel ? work.goal(channel) : undefined
+    work.abort(channel)
+    const live = !!channel && (ends.length > 0 || (await listTasks(paths).catch(() => [])).some(task => `bot-${task.botId}` === channel && LIVE.includes(task.state)))
     await work.halt(channel)
     await Promise.all(ends)
     if (!channel || !live) return
