@@ -12,7 +12,7 @@ test('a teammate outcome that carries a structured report settles as that report
   expect(pool.state).toBe('done')
   expect(pool.data).toEqual(outcome.report)
   expect(pool.result).toBe('자유 수영은 저녁 7시부터예요. — https://pool.example/hours\n월요일은 쉬어요 (11월 23일). — https://pool.example/closed')
-  expect(pool.sources).toEqual(['https://pool.example/hours'])
+  expect(pool.sources).toEqual(['https://pool.example/hours', 'https://pool.example/closed'])
   expect(pool.review).toEqual({ ok: true, note: AUTO_REVIEW })
   expect(pool.finishedAt).toBe(AT)
 })

@@ -333,7 +333,8 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
   const answer = outcome.timedOut && (PROGRESS_ONLY.test(said) || !!read && WALLED.test(said)) ? '' : said
   member.finishedAt = at
   if (outcome.report !== undefined && !outcome.error && !outcome.asked) {
-    const sources = sourcesOf(outcome.sources ?? []), data = outcome.report
+    const data = outcome.report, cited = data ? [...data.facts, ...(data.nothing?.latest ? [data.nothing.latest] : [])].map(fact => fact.url) : []
+    const sources = sourcesOf(cited.length ? cited : outcome.sources ?? [])
     member.state = 'done'
     if (sources.length) member.sources = sources
     if (!data) { member.result = cut(said.replace(/```[a-z]*\s*\{[\s\S]*$/, '').trim(), MEMBER_RESULT_CHARS); return }

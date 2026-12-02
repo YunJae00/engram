@@ -405,3 +405,19 @@ test.each(HAND_OVERS)('the card shows every part as it stands, and at the due ti
 test('which parts are late at the due time is decided from their state only, never from a name, a bot, the brief or a hand-over link', () => {
   expect(String(lateParts)).not.toMatch(/handedFrom|\.role\b|\.brief\b|\.who\b|\.topic\b|givenBy|\.then\b/)
 })
+
+test('a part that started on one page and followed its link to the answer lists only the page its facts cite, so the result card never offers the starting page as a source', () => {
+  const start = 'https://museum.example.kr/hall-a', followed = 'https://museum.example.kr/hall-b'
+  const m = member({ id: 'm', role: '하늘', brief: '박물관 B관 휴관일', state: 'working' })
+  settleMember(m, { answer: '', sources: [start, followed], report: { facts: [{ text: 'B관은 화요일에 쉬어요.', url: followed, site: '시립 박물관' }] } }, at, true)
+  expect(m.sources).toEqual([followed])
+  const card = sentReport('박물관 B관 휴관일 알려줘', [m])
+  expect(card).toContain(followed)
+  expect(card).not.toContain(start)
+  const none = member({ id: 'n', role: '바다', brief: '박물관 C관 야간 개장', state: 'working' })
+  settleMember(none, { answer: '', sources: [start, followed], report: { facts: [], nothing: { latest: { text: '지난달 야간 개장', url: followed, site: '시립 박물관' } } } }, at, true)
+  expect(none.sources).toEqual([followed])
+  const blank = member({ id: 'b', role: '구름', brief: '박물관 D관', state: 'working' })
+  settleMember(blank, { answer: 'D관 안내가 없어요.', sources: [start], report: null }, at, true)
+  expect(blank.sources).toEqual([start])
+})
