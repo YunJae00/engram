@@ -71,9 +71,21 @@ test('a split research ask: assign starts each part in the background and the re
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
   expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
-  expect(prompt).toContain('Write the one result from what is below')
-  expect(prompt).toContain('each part under its teammate\'s name')
+  expect(prompt).toContain('Write the one result:')
+  expect(prompt).toContain('each part\'s result as handed back, not how it was made, under its teammate\'s name')
   expect(prompt).not.toMatch(/더라고요|네요|in every sentence/)
+})
+
+test('a two-step chain: the result step gets the second teammate\'s finished text as it was handed back and is asked for each part\'s result, not an account of how it was made', () => {
+  const page = 'https://bakery.example.kr/recipe/7', store = 'https://bakery.example.kr/keep'
+  const first = settled(member({ id: 'm1', role: '하린', brief: '반죽 발효 시간', then: { botId: 'bot-m2', who: '도경', brief: '보관 온도' } }), '반죽은 40분 발효해요.', [page])
+  first.state = 'done'
+  const second = settled(member({ id: 'm2', role: '도경', brief: '보관 온도' }), '40분 발효한 반죽은 실온 25도에 두세요.', [store, page])
+  second.state = 'done'
+  const prompt = continuationPrompt(job([first, second]), 'report'), { parts } = readCard(prompt)
+  expect(parts.map(part => [part.who, part.result])).toEqual([['하린', '반죽은 40분 발효해요.'], ['도경', '40분 발효한 반죽은 실온 25도에 두세요.']])
+  expect(prompt.split('\n')[0]).toMatch(/each part's result as handed back, not how it was made/)
+  expect(prompt.split('\n')[0]).not.toMatch(/what is below|a table when comparing/)
 })
 
 test('what the structure check refused is now asked of the lead in the hand-back note: no name-and-colon line, every teammate named, each source linked from what was handed back; no check is left to refuse an answer', () => {

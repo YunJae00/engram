@@ -67,7 +67,7 @@ it('every agent stopped at the time limit hands the lead its own words and every
     expect(back.reports[i]!.sources).toEqual([address(`${topic} 새 기능 업데이트`), address(makers[topic]!), address(`${topic} 신기능`)])
   }
   expect(answer).not.toContain('[네이버 검색](')
-  expect(answer).toContain('with links to its sources')
+  expect(answer).toContain('linked to its sources')
   expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
   expect(teamCheckDue(await w.task(), answer)).toBe(false)
   expect(TEAM_ANSWER_MS).toBe(28_000)
@@ -81,7 +81,7 @@ it('agents that reached no page reach the result step as still working at the du
   expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'failed', undefined]))
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('each part under its teammate\'s name with links to its sources. Call no tools.')
+  expect(answer).toContain('under its teammate\'s name, linked to its sources. Call no tools.')
   expect(teamCheckDue(await w.task(), answer)).toBe(false)
 })
 

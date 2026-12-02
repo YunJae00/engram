@@ -2297,7 +2297,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/delegated-tasks.ts": {
-      "prose": 3829,
+      "prose": 3801,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
