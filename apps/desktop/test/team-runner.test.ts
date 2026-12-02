@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
@@ -314,6 +314,30 @@ describe('team runner', () => {
     expect((await w.members())[0]!.result).toBeUndefined()
     expect(handed(await w.task()).map(part => part.result)).toEqual(['Baguettes come out at 07:00', 'Sourdough is ready at 08:00'])
     expect((await w.task()).team!.hires).toBe(hires)
+  })
+
+  it('when a newly named teammate cannot be written, a swap changes nothing: the ferry part keeps working and its answer still lands', async () => {
+    let late!: () => void
+    const gate = new Promise<void>(resolve => { late = resolve }), signals: AbortSignal[] = []
+    const w = await world(3, async turn => {
+      if (!turn.prompt.includes('night ferry')) return 'The morning ferry leaves at 09:10'
+      signals.push(turn.signal)
+      await gate
+      return 'The night ferry leaves at 22:40'
+    })
+    await w.job([{ who: 'nightdesk', brief: 'When the night ferry leaves the island pier', make: true }, { who: 'daydesk', brief: 'When the morning ferry leaves the island pier', make: true }])
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'done']))
+    const before = await w.task(), blocked = join(w.paths.cache, `bots.json.${process.pid}.tmp`)
+    await mkdir(blocked)
+    try {
+      await expect(w.lead('steer', { ask: 'pier ferry times, the bus link instead of the night ferry', job: 'nightdesk', replace: [{ who: 'buslink', brief: 'When the airport bus meets the island pier', make: true }] })).rejects.toThrow()
+    } finally { await rm(blocked, { recursive: true }) }
+    expect((await w.members()).map(m => [m.state, m.review])).toEqual([['working', undefined], ['done', undefined]])
+    expect(signals[0]!.aborted).toBe(false)
+    expect((await w.task()).team!.hires).toBe(before.team!.hires)
+    late()
+    await w.settled()
+    expect(handed(await w.task()).map(part => part.result)).toEqual(['The night ferry leaves at 22:40', 'The morning ferry leaves at 09:10'])
   })
 
   it('a teammate leading in their own room can hand work on to the team', async () => {
