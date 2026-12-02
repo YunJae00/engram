@@ -1,6 +1,6 @@
 import { type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
-import { allowedToolNames, PRELOADED_TOOLS_MAX, shapeOf, toolLookup, TOOL_SERVER } from './engine-claude-tools.js'
+import { allowedToolNames, shapeOf, TOOL_SERVER } from './engine-claude-tools.js'
 import { dirname } from 'node:path'
 import { flog } from './flog.js'
 import { spawnRuntime } from './process-client.js'
@@ -121,7 +121,7 @@ class WarmSession {
     this.runtime = JSON.stringify([spec.binary, spec.model, spec.env])
     const server = spec.sdk.createSdkMcpServer({
       name: TOOL_SERVER,
-      ...(job.tools.length <= PRELOADED_TOOLS_MAX ? { alwaysLoad: true } : {}),
+      alwaysLoad: true,
       tools: job.tools.map((one) =>
         spec.sdk.tool(one.name, one.description, shapeOf(one.argsSchema), async (args) => {
           const tool = this.tools.get(one.name)
@@ -164,7 +164,7 @@ class WarmSession {
         spawnClaudeCodeProcess: spawnRuntime,
         abortController: this.abort,
         systemPrompt: job.system,
-        ...(job.native ? { additionalDirectories: job.native.readRoots, ...native, ...('sandbox' in job.native ? { sandbox: job.native.sandbox } : {}) } : { tools: toolLookup(job.tools), permissionMode: 'dontAsk' }),
+        ...(job.native ? { additionalDirectories: job.native.readRoots, ...native, ...('sandbox' in job.native ? { sandbox: job.native.sandbox } : {}) } : { tools: [], permissionMode: 'dontAsk' }),
         mcpServers: { [TOOL_SERVER]: server },
         strictMcpConfig: true,
         allowedTools: allowedToolNames(job.tools),

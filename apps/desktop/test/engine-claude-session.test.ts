@@ -5,7 +5,6 @@ import { join } from 'node:path'
 const timingLog = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/flog.js', () => ({ flog: timingLog }))
 import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
-import { PRELOADED_TOOLS_MAX } from '../src/main/engine-claude-tools.js'
 
 function fakeSdk(log: string[], compact = false) {
   let processes = 0
@@ -54,17 +53,18 @@ function job(prompt: string, extra: Partial<ToolSessionJob> = {}): ToolSessionJo
 }
 
 describe('a warm session: one process, many turns', () => {
-  it('puts a small tool menu in the prompt whole with no lookup step, and leaves a large one to be searched', async () => {
+  it('puts a lead-sized tool menu in the prompt whole, so the first model round can call any tool without a lookup round', async () => {
     const { sdk, optionsSeen } = fakeSdk([])
     const pool = new SessionPool(), base = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }
-    const many = Array.from({ length: PRELOADED_TOOLS_MAX + 1 }, (_, i) => ({ ...job('x').tools[0]!, name: `tool_${i}` }))
+    const menu = Array.from({ length: 40 }, (_, i) => ({ ...job('x').tools[0]!, name: `ledger_${i}` }))
     try {
-      await pool.run(job('Small', { sessionKey: 'a:small' }), base)
-      await pool.run(job('Large', { sessionKey: 'a:large', tools: many }), base)
+      await pool.run(job('Which ledger lists the ferry tickets?', { sessionKey: 'a:one' }), base)
+      await pool.run(job('Which ledger lists the museum passes?', { sessionKey: 'a:many', tools: menu }), base)
       const servers = optionsSeen.map(options => (options['mcpServers'] as Record<string, { alwaysLoad?: boolean }>)['engram']!)
-      expect(servers.map(server => server.alwaysLoad)).toEqual([true, undefined])
-      expect(optionsSeen.map(options => options['tools'])).toEqual([[], ['ToolSearch']])
-      expect(optionsSeen.map(options => (options['allowedTools'] as string[]).includes('ToolSearch'))).toEqual([false, true])
+      expect(servers.map(server => server.alwaysLoad)).toEqual([true, true])
+      expect(optionsSeen.map(options => options['tools'])).toEqual([[], []])
+      expect(optionsSeen.every(options => (options['allowedTools'] as string[]).every(name => name.startsWith('mcp__engram__')))).toBe(true)
+      expect((optionsSeen[1]!['allowedTools'] as string[])).toHaveLength(40)
     } finally { pool.closeAll() }
   })
   it('keeps account sessions separate and closes every account copy of a conversation', async () => {
