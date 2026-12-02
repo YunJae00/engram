@@ -120,7 +120,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       if (closed !== undefined) return 'The turn already ended with your last reply to the person. Call nothing more.'
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
       if (!closing) { composing = true; release() }
-      const late = options.deadlineMs !== undefined && Date.now() - working > options.deadlineMs
+      const late = options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs
       if (options.lookup && !renewed && (late || startedCalls + 1 > allowance())) {
         const waiting = takeSteer()
         if (waiting.length) { renew(); return withSteer('That call was not run.', waiting) }

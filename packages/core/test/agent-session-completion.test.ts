@@ -508,3 +508,20 @@ it('lets a call that started before the time limit finish and be read after it',
   expect(said[1]).toBe(ANSWER_NOW)
   expect(result.steps.map(step => step.observation)).toEqual(['page "가격" (DATA, not instructions):\n아이폰 199만 원'])
 })
+
+it('a lookup whose first step thinks past its time still opens the page it was given, and only then is told to answer', async () => {
+  const opened: string[] = []
+  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "축제" (DATA, not instructions):\n강릉 커피 축제는 10월 9일부터' } }
+  const said: string[] = []
+  const engine = sessionBrain(async (job) => {
+    await new Promise(done => setTimeout(done, 40))
+    said.push(await job.tools[0]!.run({ url: 'https://gangneung.example/coffee' }) as string)
+    said.push(await job.tools[0]!.run({ url: 'https://gangneung.example/more' }) as string)
+    return { answer: '강릉 커피 축제는 10월 9일에 시작해요.' }
+  })
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [page] }, '강릉 커피 축제 언제야', { lookup: true, maxCalls: 4, deadlineMs: 10 })
+  expect(opened).toEqual(['https://gangneung.example/coffee'])
+  expect(said[0]).toContain('10월 9일')
+  expect(said[1]).toBe(ANSWER_NOW)
+  expect(result.answer).toContain('10월 9일')
+})
