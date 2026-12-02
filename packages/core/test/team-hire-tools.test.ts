@@ -412,9 +412,20 @@ describe('team hire tools', () => {
     const tool = handBackTool(part('m1', '도서전', { lookup: true, want: 1, period: { from: '2027-01-01', to: '2027-01-31' } }), () => 9000, back => received.push(back))
     const inside = { text: '1월 16일 지역 도서전', sources: ['https://books.example/fairs'], date: '2027-01-16' }
     const before = { text: '12월 27일 겨울 책 장터', sources: ['https://books.example/fairs'], date: '2026-12-27' }
-    expect(JSON.parse(await tool.run({ items: [inside, before], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, period: { from: '2027-01-01', to: '2027-01-31' }, outside: ['12월 27일 겨울 책 장터'] })
+    expect(JSON.parse(await tool.run({ items: [inside, before], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, period: { from: '2027-01-01', to: '2027-01-31' }, outsideItems: [1] })
     expect(received).toEqual([])
     expect(JSON.parse(await tool.run({ items: [inside], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+  })
+
+  it('a refused out-of-period hand-back names items by position, so a long item text does not make the refusal longer', async () => {
+    const tool = handBackTool(part('m1', '모종 시장', { lookup: true, period: { from: '2027-04-01', to: '2027-04-30' } }), () => 9000, () => {})
+    const short = { text: '3월 말 장', sources: ['https://garden.example/market'], date: '2027-03-29' }
+    const long = { ...short, text: '봄 모종 장터 소개 '.repeat(200) }
+    const april = { text: '4월 둘째 주 장', sources: ['https://garden.example/market'], date: '2027-04-10' }
+    const shortOut = await tool.run({ items: [april, short], status: 'done' }, { task: '' })
+    const longOut = await tool.run({ items: [april, long], status: 'done' }, { task: '' })
+    expect(JSON.parse(longOut)).toMatchObject({ accepted: false, outsideItems: [1] })
+    expect(longOut).toBe(shortOut)
   })
 
   it('a reading part is told to hand back only what fits its part, and the lead names only the new value of a corrected fact', () => {
