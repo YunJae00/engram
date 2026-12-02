@@ -24,7 +24,7 @@ export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
   const closing = (out: string): string => left() < LOOKUP_ROUND_MS ? `${out}\n\n${ANSWER_FROM_THIS}` : out
   return { ...tool, run: async (args, context) => left() < LOOKUP_CALL_MS ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (left() < LOOKUP_CALL_MS) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
 }
-export const LOOKUP_RULE = 'Your part is reading only and time is short: when the first results hold the answer, hand back at once only what fits your part; otherwise look once more in other words. A number is one you read; a value that is only expected, or belongs to something else, is labeled so.'
+export const LOOKUP_RULE = 'Your part is reading only and time is short: when the first results hold it, hand back at once only what fits your part; else look once more in other words. A number is one you read; a value only expected, or belonging to something else, is labeled so.'
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool

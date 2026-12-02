@@ -471,7 +471,22 @@ it.each([
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, {})
   expect(runs).toBe(2)
   expect(prompts[1]).toContain('The person has not seen what you wrote before your last step')
-  expect(prompts[1]).toContain(JSON.stringify(note))
+  expect(prompts[1]).not.toContain(note)
   expect(result.answer).toBe(retried)
   expect(result.answer).not.toContain(note)
+})
+
+it('the extra round after a hidden note costs the same few words whatever the note says or how long it is', async () => {
+  const added: string[] = []
+  for (const note of ['Looking.', 'Comparing the three rental listings by deposit, monthly rent and distance to the station. '.repeat(40)]) {
+    let runs = 0
+    const prompts: string[] = []
+    const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: '보증금이 가장 낮은 곳은 2번이에요.' } } } as unknown as Engine
+    const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
+    await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '원룸 세 곳 비교해 줘', {})
+    expect(prompts[1]!.startsWith(prompts[0]!)).toBe(true)
+    added.push(prompts[1]!.slice(prompts[0]!.length))
+  }
+  expect(added[0]).toBe(added[1])
+  expect(added[0]!.length).toBeLessThan(150)
 })

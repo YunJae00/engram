@@ -25,7 +25,7 @@ it('c11b r2: words written only before a tool call are a note; the turn gets one
   const shown: string[] = []
   const kept = await runToolSession({ engine: brain(async job => { shown.push(job.prompt); return ++runs === 1 ? { answer: '', note: '수요일 회의 기억해 둘게요.' } : { answer: '수요일 회의 기억해 둘게요.' } }), workdir: WORKDIR, tools: [search] }, '수요일 회의 기억해', {})
   expect([runs, kept.answer]).toEqual([2, '수요일 회의 기억해 둘게요.'])
-  expect(shown[1]).toContain('"수요일 회의 기억해 둘게요."')
+  expect(shown[1]).not.toContain('수요일 회의 기억해 둘게요.')
 })
 
 it('c11b r3: a note is never the answer in any language, even when both rounds say nothing; only the extra round\'s own words are', async () => {
