@@ -407,25 +407,28 @@ describe('team hire tools', () => {
     expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
   })
 
-  it('a book fair part that hands back a fair from the wrong month is told which one and its period, and the rest is accepted when resent', async () => {
+  it('a book fair part that hands back a fair from the wrong month is told to resend without it against its own dates, and the rest is accepted when resent', async () => {
+    const one = part('m1', '도서전', { lookup: true, want: 1, period: { from: '2027-01-01', to: '2027-01-31' } })
     const received: unknown[] = []
-    const tool = handBackTool(part('m1', '도서전', { lookup: true, want: 1, period: { from: '2027-01-01', to: '2027-01-31' } }), () => 9000, back => received.push(back))
+    const tool = handBackTool(one, () => 9000, back => received.push(back))
     const inside = { text: '1월 16일 지역 도서전', sources: ['https://books.example/fairs'], date: '2027-01-16' }
     const before = { text: '12월 27일 겨울 책 장터', sources: ['https://books.example/fairs'], date: '2026-12-27' }
-    expect(JSON.parse(await tool.run({ items: [inside, before], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, period: { from: '2027-01-01', to: '2027-01-31' }, outsideItems: [1] })
+    const refused = JSON.parse(await tool.run({ items: [inside, before], status: 'done' }, { task: '' })) as { accepted: boolean; reason: string }
+    expect(refused.accepted).toBe(false)
+    expect(refused.reason).toContain('Dates period')
+    expect(memberTask(one, '1월 도서전')).toContain('Dates: 2027-01-01–2027-01-31.')
     expect(received).toEqual([])
     expect(JSON.parse(await tool.run({ items: [inside], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 
-  it('a refused out-of-period hand-back names items by position, so a long item text does not make the refusal longer', async () => {
+  it('a refused off-period hand-back says the same few words whatever was handed, no longer than the old refusal', async () => {
     const tool = handBackTool(part('m1', '모종 시장', { lookup: true, period: { from: '2027-04-01', to: '2027-04-30' } }), () => 9000, () => {})
-    const short = { text: '3월 말 장', sources: ['https://garden.example/market'], date: '2027-03-29' }
-    const long = { ...short, text: '봄 모종 장터 소개 '.repeat(200) }
     const april = { text: '4월 둘째 주 장', sources: ['https://garden.example/market'], date: '2027-04-10' }
-    const shortOut = await tool.run({ items: [april, short], status: 'done' }, { task: '' })
-    const longOut = await tool.run({ items: [april, long], status: 'done' }, { task: '' })
-    expect(JSON.parse(longOut)).toMatchObject({ accepted: false, outsideItems: [1] })
-    expect(longOut).toBe(shortOut)
+    const march = { text: '3월 말 장', sources: ['https://garden.example/market'], date: '2027-03-29' }
+    const undated = { text: '봄 모종 장터 소개 '.repeat(200), sources: ['https://garden.example/archive'] }
+    const outs = await Promise.all([[april, march], [march, april, march], [undated], [april, undated, march, march]].map(items => tool.run({ items, status: 'done' }, { task: '' })))
+    expect(new Set(outs).size).toBe(1)
+    expect(outs[0]!.length).toBeLessThanOrEqual(JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' }).length)
   })
 
   it('a reading part is told to hand back only what fits its part, and the lead names only the new value of a corrected fact', () => {
