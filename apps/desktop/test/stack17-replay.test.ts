@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { companyNote, createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, loadBots, LOOKUP_RULE, memberPersona, pointQueries, recordFacts, runToolSession, settleMember, skipWalls, staffTool, TEAM_MEMORY, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, loadBots, LOOKUP_RULE, memberPersona, pointQueries, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamContext, teamTool, timeBoxed, type AgentTool, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -104,10 +104,10 @@ describe('H2 (stack16: the November turn was rewritten back to December)', () =>
 })
 
 describe('C10 (stack16: "신기능 세 곳", no 노션·슬랙·리니어)', () => {
-  it('the stack16 record: the team lane\'s note gives each job by its own subject, never folded into a count, and the lane model\'s text is the answer as written', async () => {
+  it('the stack16 record: the live team context gives each job by its own subject, never folded into a count, and the lead model\'s text is the answer as written', async () => {
     const paths = await initVault(await tmpVaultRoot('s17-c10'), { git: false })
     await createBot(paths, { name: '엔그램' })
-    await staffTool(paths, () => undefined).run({ add: [{ name: '지민', role: '리서치 담당' }, { name: '서연', role: '카피 담당' }, { name: '도윤', role: '리서치 담당' }] }, { task: '' })
+    await teamTool(paths, () => undefined).run({ add: [{ name: '지민', role: '리서치 담당' }, { name: '서연', role: '카피 담당' }, { name: '도윤', role: '리서치 담당' }] }, { task: '' })
     await recordFacts(paths, TEAM_MEMORY, [
       '노션 신기능 조사 → 이번 주엔 새로 나온 게 없어요 (지민, 2026-11-18)',
       '슬랙 신기능 조사 → 이번 주엔 새로 나온 게 없어요 (서연, 2026-11-18)',
@@ -117,7 +117,7 @@ describe('C10 (stack16: "신기능 세 곳", no 노션·슬랙·리니어)', () 
     ], new Date('2026-11-18T02:00:00.000Z'))
     const bots = await loadBots(paths), now = new Date(2026, 10, 18, 15)
     const ask = '요번 주 팀원들이 한 일 들려줘'
-    const record = (await companyNote(paths, { bots, message: ask, chief: true, now })).split('The team\'s record')[1]!
+    const record = (await teamContext(paths, bots.find(bot => bot.name === '엔그램')!.id, [], now)).split('What the team finished lately')[1]!
     for (const name of ['노션 신기능 조사', '슬랙 신기능 조사', '리니어 신기능 조사']) expect(record).toContain(name)
     expect(record).not.toContain('세 곳')
     const named = '이번 주엔 지민·서연·도윤이 노션·슬랙·리니어 신기능을 봤는데 새로 나온 게 없었어요.\n\n지민이 기술 모임 날짜를 모았고, 서연이 그걸로 알림 글을 썼어요.'

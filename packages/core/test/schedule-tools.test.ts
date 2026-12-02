@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { scheduleTool, scheduleWordsKo, type ScheduleDeps } from '../src/schedule-tools.js'
-import { takesCompanyLane } from '../src/company-tools.js'
 import * as scheduleTools from '../src/schedule-tools.js'
 import type { BotTask } from '../src/bots.js'
 
@@ -56,13 +55,13 @@ it('on the person\'s own thread a kept schedule is confirmed by the tool in one 
   expect(kept().tool.closes).toBeUndefined()
 })
 
-it('a weekly or daily ask with a time takes the team lane however it is worded, and nothing in the host turns it into the schedule call', () => {
-  const lead = { staff: ['하늘'], chief: true }
-  for (const ask of ['매주 화요일 아침 7시에 도서관 신착 도서 알려줘', '매일 저녁 8시 반에 걸음 수 챙겨 줘', '평일마다 오전 10시에 셔틀 시간 알려주세요', '주말마다 낮 1시에 캠핑장 빈자리 봐 줘', '매주 목요일 22시에 가계부 정리해줘', '수요일마다 15시 정각에 하늘 작업 묶어 줘'])
-    expect(takesCompanyLane(ask, lead), ask).toBe(true)
-  for (const ask of ['매주 화요일 7시에 신착 도서 정리해서 슬랙에 올려줘', '모레 9시에 알려줘', '매주 하는 운동이 너무 힘들어'])
-    expect(takesCompanyLane(ask, lead), ask).toBe(false)
-  expect(takesCompanyLane('매일 저녁 8시 반에 걸음 수 챙겨 줘', { ...lead, scheduled: true })).toBe(false)
+it('a weekly or daily ask with a time reaches the schedule tool in the model\'s own call however it is worded: no host matcher reads the words and each goal is kept as the call gave it', async () => {
+  const company = await import('../src/company-tools.js')
+  for (const gone of ['takesCompanyLane', 'isDutyAsk', 'isDutyCancel']) expect(Object.keys(company)).not.toContain(gone)
+  const { tasks, tool } = kept(new Date(2026, 10, 18, 9, 0))
+  const asks = ['매주 화요일 아침 7시에 등대 개방 시간 알려줘', '매일 저녁 8시 반에 항구 물때 챙겨 줘', '평일마다 오전 10시에 배편 시간 알려주세요']
+  for (const what of asks) await tool.run({ action: 'add', what, time: '07:00', days: [2] }, { task: '' })
+  expect(tasks.map(task => task.goal)).toEqual(asks)
   expect(Object.keys(scheduleTools)).not.toContain('plainSchedule')
 })
 

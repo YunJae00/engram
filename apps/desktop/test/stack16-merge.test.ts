@@ -3,7 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AUTO_REVIEW, companyNote, createBot, createTask, employeeWriteBack, handBacks, listTasks, loadBots, MockEngine, runToolSession, settleMember, updateTask, type AgentTool, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { AUTO_REVIEW, createBot, createTask, employeeWriteBack, handBacks, listTasks, loadBots, MockEngine, runToolSession, settleMember, teamContext, updateTask, type AgentTool, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -121,13 +121,13 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect(quick).toEqual([])
   }, 15_000)
 
-  it('the team\'s week answer is the lane model\'s one step: a stop ends it at once, and what it had not finished is never posted', async () => {
+  it('the team\'s week answer is the lead model\'s one step: a stop ends it at once, and what it had not finished is never posted', async () => {
     const paths = await vault('summary')
     for (const name of ['엔그램', '하람']) await createBot(paths, { name })
     const bots = await loadBots(paths), haram = bots.find(bot => bot.name === '하람')!
     await employeeWriteBack(paths, { botId: haram.id, brief: '양양 서핑 강습 요금 조사', result: '양양 서핑 강습은 5만 원부터예요.' })
     const ask = '요번 주 팀원들이 한 일 들려줘'
-    expect(await companyNote(paths, { bots, message: ask, chief: true })).toContain('양양 서핑 강습 요금 조사 → 양양 서핑 강습은 5만 원부터예요.')
+    expect(await teamContext(paths, bots[0]!.id, [])).toContain('양양 서핑 강습 요금 조사 → 양양 서핑 강습은 5만 원부터예요.')
     let asked = 0
     class Hung extends MockEngine { runTools(job: ToolSessionJob): Promise<ToolSessionResult> { asked++; return new Promise((_resolve, reject) => job.signal?.addEventListener('abort', () => reject(new Error('stopped')))) } }
     class Typed extends MockEngine { constructor(private draft: string) { super() } runTools(): Promise<ToolSessionResult> { return Promise.resolve({ answer: this.draft }) } }

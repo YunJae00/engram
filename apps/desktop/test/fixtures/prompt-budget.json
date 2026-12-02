@@ -16,8 +16,8 @@
     "ceiling": 2050
   },
   "lead-runner-tools": {
-    "size": 13216,
-    "ceiling": 13237
+    "size": 13132,
+    "ceiling": 13132
   },
   "teammate-reads-tools": {
     "size": 2122,
@@ -56,7 +56,7 @@
     "ceiling": 1950
   },
   "fallback-extra-tools": {
-    "size": 345,
-    "ceiling": 350
+    "size": 311,
+    "ceiling": 311
   }
 }

@@ -6,7 +6,7 @@ import stack5 from './fixtures/stack5-team.json' with { type: 'json' }
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { hireRefusal } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
-import { foundNothing, handBackTool, siteName, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamStatusTool, teamTree, teamUnverified } from '../src/team-hire-tools.js'
+import { foundNothing, handBackTool, siteName, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree, teamUnverified } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { assignTool, handBacks, makerFirst, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
@@ -523,14 +523,12 @@ describe('team hire tools', () => {
     expect(w.later).toEqual([['m1', 'm2', 'm3', 'm4']])
   })
 
-  it('team_status lists the tree', async () => {
+  it('the job tree lists each part', async () => {
     const w = await job('목포 첫 배')
-    const status = teamStatusTool(async () => w.task)
-    expect(await status.run({}, { task: '' })).toBe('No team on this task.')
+    expect(teamTree(w.task.team)).toBe('No team on this task.')
     await w.assign({ ask: '목포 첫 배', parts: [{ who: '하늘', brief: '목포 첫 배' }] })
     w.members()[0]!.result = '7시'
-    expect(await status.run({}, { task: '' })).toBe('- 하늘 (m1) [hired] — 7시\nhires 1/6')
-    expect(teamTree(w.task.team)).toContain('hires 1/6')
+    expect(teamTree(w.task.team)).toBe('- 하늘 (m1) [hired] — 7시\nhires 1/6')
   })
 
   it('marks members that were working as failed after a restart', () => {

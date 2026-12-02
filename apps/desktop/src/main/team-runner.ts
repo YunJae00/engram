@@ -1,4 +1,4 @@
-import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, teamStatusTool, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -373,7 +373,7 @@ export function teamRunner(deps: {
         },
         job: taskId => ({ change: work => change(taskId, work), later: ids => later(taskId, leadChannel, ids, laterKits.get(taskId) ?? kit) }),
       }
-      return [teamStatusTool(load), assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
+      return [assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
     },
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
       const lane = laneMember(channel)

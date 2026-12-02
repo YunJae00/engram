@@ -52,10 +52,10 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     const menu: string[] = []
     const root = await mkdtemp(join(tmpdir(), 'one-writer-'))
     const engine = brain(async job => { menu.push(...job.tools.map(one => one.name)); await job.tools.find(one => one.name === 'search_web')!.run({ query: '등대 개방 시간' }); return DRAFT })
-    const { result } = await answer(await openWorld(root, engine), '섬 등대 이번 토요일에 몇 시에 문 여는지 좀 찾아봐', { tools: [search, tool('new_bot', async () => 'offered')] }).finally(() => rm(root, { recursive: true, force: true }))
+    const { result } = await answer(await openWorld(root, engine), '섬 등대 이번 토요일에 몇 시에 문 여는지 좀 찾아봐', { tools: [search, tool('team', async () => 'offered')] }).finally(() => rm(root, { recursive: true, force: true }))
     if (!result) throw new Error('no result')
     expect(asked).toEqual(['등대 개방 시간'])
-    expect(menu).toEqual(expect.arrayContaining(['search_web', 'new_bot']))
+    expect(menu).toEqual(expect.arrayContaining(['search_web', 'team']))
     expect(result.answer).toBe(DRAFT)
     expect(stored(result.answer)).toBe(DRAFT)
     expect(result.answer).not.toContain('blog.example')
@@ -138,7 +138,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(ipc).not.toContain('answerDelivered')
     expect(ipc).toContain('const { text: cleaned, captures } = extractChatCaptures(finishProgress(channel, rawText))')
     expect(ipc).toContain("await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned,")
-    expect(ipc).toContain('context: () => ({ company, handedBack, attachments: attachments.context')
+    expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context')
     expect(ipc).not.toMatch(/\.replace\([^\n]*result\.answer|result\.answer\.replace\(/)
   })
 

@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { companyNote, continuationPrompt, createBot, createTask, handBacks, keepRead, keepSources, listTasks, loadBots, RELEVANCE_RULE, runToolSession, skipWalls, staffTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, handBacks, keepRead, keepSources, listTasks, RELEVANCE_RULE, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { leadPrompt } from '../../../packages/core/test/rules.js'
@@ -37,17 +37,17 @@ describe('C3 replay', () => {
 })
 
 describe('C10 replay', () => {
-  it('stack14\'s record with 서연 left: the lane note keeps 서연 in the record and off the team, and the lane model\'s answer is posted as written', async () => {
+  it('stack14\'s record with 서연 left: the live team context keeps 서연 in the record and off the team, and the lane model\'s answer is posted as written', async () => {
     const root = await scratch('c10')
     await cp(STACK14, join(root, 'workspace/.engram'), { recursive: true })
     const paths = vaultPaths(root)
-    await staffTool(paths, () => undefined).run({ remove: ['서연'] }, { task: '' })
+    await teamTool(paths, () => undefined).run({ remove: ['서연'] }, { task: '' })
     const tasks = JSON.parse(await readFile(join(root, 'workspace/.engram/tasks.json'), 'utf8')).tasks
     const now = new Date('2026-11-18T05:00:00+09:00'), message = '이번 주 팀이 한 일 요약해'
-    const [team, record] = (await companyNote(paths, { bots: await loadBots(paths), tasks, message, chief: true, now })).split('The team\'s record') as [string, string]
+    const [team, record] = (await teamContext(paths, '', tasks, now)).split('What the team finished lately') as [string, string]
     console.log(`[replay C10] record: ${record.slice(0, 600)}`)
     expect(record).toMatch(/\(서연, /)
-    expect(team).not.toMatch(/- 서연 —/)
+    expect(team).not.toMatch(/^- 서연\b/m)
     const written = '이번 주엔 지민이랑 도윤이 경쟁사 소식을 봤어요.\n\n서연은 슬랙 쪽을 보고 나서 팀을 떠났어요.'
     expect((await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: written }) } as never, workdir: '/x', tools: [] }, message, {})).answer).toBe(written)
   })

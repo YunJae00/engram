@@ -4,7 +4,7 @@ import { communityPost } from './search-template.js'
 import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 const MEMBER_RULE = 'Do your part only. You never write to the person; your colleague does. Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. When something cannot be done, try another way, then say plainly what is missing.'
-export const MEMBER_BLOCKED = /^(new_bot|agents|assign|agents_now|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
+export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
@@ -399,11 +399,3 @@ export function teamNote(team: TaskTeam | undefined): string {
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'
 
-export function teamStatusTool(load: () => Promise<DelegatedTask | undefined>): AgentTool {
-  return {
-    name: 'team_status',
-    description: 'The hidden team on this task as a tree: each member, its state and the start of its result. Use it to answer "how is it going".',
-    argsSchema: { type: 'object', additionalProperties: false, properties: {} },
-    run: async () => teamTree((await load())?.team),
-  }
-}

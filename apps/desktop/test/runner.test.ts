@@ -808,7 +808,7 @@ describe('the job case grades', () => {
   })
 
   it('rejects missing reports, near-miss times, and stray answers across the remaining grades', async () => {
-    const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['background-aside', 'background-stop', 'team-change', 'team-live-status', 'split-three'])
+    const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['background-aside', 'background-stop', 'team-add', 'team-change', 'team-live-status', 'split-three'])
     const base = { answers: [], reports: [], members: [], turns: [], thread: [{ role: 'user', text: '셋이 나눠서 찾아줘' }], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     const grade = (id: string, run: Partial<CaseRun>) => cases.find(one => one.id === id)!.grade({ ...base, ...run, thread: [...base.thread, ...resultRows(run.reports ?? [])] })
     const aside = { text: '주말에는 10시에 열어요. [안내](http://127.0.0.1:1234/orchard)', members: [], ms: 200 }
@@ -827,6 +827,9 @@ describe('the job case grades', () => {
     expect(grade('background-stop', { ...stopped, reports: [aside] })).toMatchObject({ allStopped: false })
     expect(grade('background-stop', { ...stopped, turns: [] })).toMatchObject({ stopLine: false })
     expect(grade('background-stop', { ...stopped, turns: [{ ...turn, final: { text: '멈췄어요. 다시 해볼게요.', ms: 100 } }] })).toMatchObject({ stopLine: false })
+    expect(Object.values(grade('team-add', { answers: ['서연도 카피 담당으로 넣었어요.'], roster: ['지민', '서연'] })).every(Boolean)).toBe(true)
+    expect(grade('team-add', { answers: ['서연도 넣었어요.'], roster: ['지민'] })).toMatchObject({ added: false })
+    expect(grade('team-add', { answers: ['어떤 일을 맡길까요?'], roster: ['지민', '서연'] })).toMatchObject({ said: false, noQuestion: false })
     expect(Object.values(grade('team-change', { answers: ['서연은 뺐고 지민은 지우예요.'], roster: ['지우'] })).every(Boolean)).toBe(true)
     expect(grade('team-change', { answers: [], roster: ['지우'] })).toMatchObject({ renamed: false, removed: false })
     expect(grade('team-change', { answers: ['서연이는 뺐고 지우개로 고쳤어요.'], roster: ['지우'] })).toMatchObject({ renamed: false })

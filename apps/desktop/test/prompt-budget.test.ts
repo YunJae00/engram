@@ -165,11 +165,11 @@ const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Scr
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT = [DESKTOP_TASK_RULE]
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'new_bot', 'keep_in_mind', 'keep_how_to', 'search_chats', 'offer_study', 'escalate', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'offer_study', 'escalate', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }
-const menuTools = () => [...new Map(Object.values(runner.menus).flat().map(one => [one.name, one])).values()].filter(one => one.name !== 'new_bot')
+const menuTools = () => [...new Map(Object.values(runner.menus).flat().map(one => [one.name, one])).values()]
 const argTexts = (schema: unknown): string[] => !schema || typeof schema !== 'object' ? [] : Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [value] : argTexts(value))
 
 describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
@@ -184,7 +184,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13237, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13132, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
@@ -265,7 +265,7 @@ describe('G3: each sentence is said once', () => {
 
   it('no sentence of 25 characters or more appears twice in the descriptions of one runner menu', () => {
     for (const [menu, tools] of Object.entries(runner.menus)) {
-      const seen = sentences(tools.filter(one => one.name !== 'new_bot').map(one => one.description).join('\n'))
+      const seen = sentences(tools.map(one => one.description).join('\n'))
       expect(seen.filter((one, at) => seen.indexOf(one) !== at), menu).toEqual([])
     }
   })
@@ -283,7 +283,7 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
     expect(Object.fromEntries(Object.entries(runner.menus).map(([menu, tools]) => [menu, tools.map(one => one.name)]))).toEqual(MENUS)
   })
 
-  it('each description is at most 220 characters and each argument description at most 120, new_bot aside, and the lead menu\'s together at most 4,618', () => {
+  it('each description is at most 220 characters and each argument description at most 120, with no tool aside, and the lead menu\'s together at most 4,618', () => {
     for (const { name, description, argsSchema } of menuTools()) {
       expect(description.length, name).toBeLessThanOrEqual(220)
       for (const text of argTexts(argsSchema)) expect(text.length, name).toBeLessThanOrEqual(120)
@@ -333,12 +333,12 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
 })
 
 describe('G5: the system text is the four parts of the menu it is offered', () => {
-  it('on every budget menu and both engines, system is who, can-do, speak and gates, with no later block and no tool name; a teammate or helper is who by its own persona', () => {
+  it('on every budget menu and both engines, system is who, can-do, speak and gates, with no later block and no tool name (the identity line\'s own word "team" aside); a teammate or helper is who by its own persona', () => {
     for (const engine of ENGINES) for (const [name, { system, flags, menu, persona: own }] of Object.entries(shapes[engine])) {
       const parts = promptParts(flags, own)
       expect(parts.later, `${engine} ${name}`).toEqual([])
       expect(system, `${engine} ${name}`).toBe([parts.who, parts.canDo, parts.speak, parts.gates].filter(Boolean).join('\n'))
-      for (const tool of menu) expect(system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
+      for (const tool of menu) expect(tool === 'team' ? system.replace(WHO, '') : system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
       expect(system.startsWith(WHO), `${engine} ${name}`).toBe(!own)
     }
   })

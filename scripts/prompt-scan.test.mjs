@@ -155,3 +155,9 @@ test('model call sites need a calls entry; a tool run is not one', () => {
   assert.deepEqual(errorsOf(CALLS, callLedger(CALL_KEYS)), [])
   for (const key of CALL_KEYS) assert.deepEqual(errorsOf(CALLS, callLedger(CALL_KEYS.filter(other => other !== key))), [`calls ${key}: 1 model calls and no ledger entry`])
 })
+
+test('the company lane is gone: the ledger has no entry owned by step3-9', () => {
+  const ledger = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
+  const owned = Object.values(ledger).flatMap(section => Object.entries(section)).filter(([, entry]) => entry.owner === 'step3-9').map(([key]) => key)
+  assert.deepEqual(owned, [])
+})

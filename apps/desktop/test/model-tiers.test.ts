@@ -203,7 +203,7 @@ describe('instant first line', () => {
     expect(ipc).not.toMatch(/beginFirstLine|firstLineNote|await firstLine/)
     expect(turn).toContain('const up = firstLineState(channel)')
     expect(turn).not.toMatch(/await firstLine/)
-    expect(turn).toContain("const notes: PromptContext = { ...context?.(), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
+    expect(turn).toContain("const notes: PromptContext = { ...context?.(), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
     expect(turn).toContain("const now = firstLineState(channel), hold = !!now && 'pending' in now")
     expect(turn.indexOf('const decided = await quick')).toBeLessThan(turn.indexOf("lead('work'"))
     expect(turn.indexOf('beginFirstLine({')).toBeLessThan(turn.indexOf('runComet('))
@@ -340,8 +340,8 @@ describe('instant first line', () => {
     expect(source('ipc.ts')).not.toMatch(/\bnow: !!company/)
     expect(source('ipc.ts')).not.toMatch(/\b(handoff|hire|split|change|direct|handed|summing) = /)
     expect(source('answer.ts')).not.toMatch(/const host\b/)
-    expect(source('ipc.ts')).toMatch(/const reporting = company && turn\?\.report \? \(await listTasks\(paths\)\)\.find\(task => task\.state === 'running' && task\.botId === bot\.id\) : undefined\n[^\n]*const handedBack = employeesAnswer\(reporting\)/)
-    expect(source('ipc.ts')).toContain('context: () => ({ company, handedBack, attachments: attachments.context')
+    expect(source('ipc.ts')).toMatch(/const reporting = reportTurn \? \(await listTasks\(paths\)\)\.find\(task => task\.state === 'running' && task\.botId === bot\.id\) : undefined\n[^\n]*const handedBack = employeesAnswer\(reporting\)/)
+    expect(source('ipc.ts')).toContain('context: () => ({ handedBack, attachments: attachments.context')
     expect(source('ipc.ts')).not.toMatch(/lastTeamResult|REPORT_WRITER_MS/)
     expect(source('ipc.ts').slice(source('ipc.ts').indexOf('await begun!.run({'), source('ipc.ts').indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
   })
@@ -684,9 +684,10 @@ describe('Claude command sandbox', () => {
 })
 
 describe('stack-5: low effort stays on the turns it was given to', () => {
-  it('a team turn is low unless it writes a result from hand-backs, and no desk turn sets its own model or effort', () => {
+  it('no chat turn is low effort, the result step from hand-backs is the one deep turn, and no desk turn sets its own model or effort', () => {
     const ipc = source('ipc.ts')
-    expect(ipc).toContain("...(company ? { role: 'deep' as const, ...(turn?.report ? {} : { light: true }) } : {}),")
+    expect(ipc).toContain("...(reportTurn ? { role: 'deep' as const } : {}),")
+    expect(ipc).not.toMatch(/light: true/)
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
     expect(ipc).not.toContain('koreanLead(')
     expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
@@ -705,15 +706,18 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
     expect(ipc.match(/removeScheduled\(/g)).toEqual(['removeScheduled('])
     expect(ipc).toContain('remove: (id) => removeScheduled(paths, id),')
   })
-  it('a team turn reaches the lane with the kept schedules and the last reply, and its tools are the lane menu', () => {
-    expect(chat).toContain("takesCompanyLane(request.message, { staff: staff.map(one => one.name), gone: employees(await loadArchivedBots(paths)).map(one => one.name), chief, scheduled: request.scheduled === true, kept: everyone.flatMap(one => one.tasks ?? []), lastReply: lastReplyOf(savedHistory) })")
-    expect(chat).toContain('.filter(tool => !company || COMPANY_LANE_TOOLS.has(tool.name))')
+  it('no wording picks a lane: every chat turn of a bot gets the whole menu, team tools included, and the live team comes in the turn context', () => {
+    expect(chat).not.toMatch(/takesCompanyLane|COMPANY_LANE_TOOLS|companyNote|lastReplyOf/)
+    expect(chat).toContain('audit, primary: bot.primary === true, named }))\n')
+    expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, await listTasks(paths))')
+    expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],')
   })
-  it('effort is set by lane: a team turn that is not a report turn is low effort on the smart tier, whatever it says; the report turn keeps its options and every other turn gets no model hint or effort of its own', () => {
-    const team = "...(company ? { role: 'deep' as const, ...(turn?.report ? {} : { light: true }) } : {}),"
+  it('effort is set by the turn, never its words: the report turn is the smart tier with its own options for every bot alike, and every other turn gets no model hint or effort of its own', () => {
+    const team = "...(reportTurn ? { role: 'deep' as const } : {}),"
     expect(chat).toContain(team)
     expect(team).not.toMatch(/request|message|routed|ask/)
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
-    expect(chat).toContain("const company = !guided && !recovery && !savedRoutine && !turn?.verification && !attachments.paths.length && !studying.has(channel) && (chief || !bot.label)\n        && (turn?.report === true || takesCompanyLane(")
+    expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !turn.verification && !attachments.paths.length && !studying.has(channel)\n")
+    expect(chat).not.toMatch(/bot\.label\)|chief/)
   })
 })

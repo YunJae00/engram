@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
-import { createBot } from '../src/bots.js'
+import { archiveBot, createBot, updateBot } from '../src/bots.js'
 import { HOST_TODAY } from '../src/comet-navigation-tools.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'
-import { companyNote, companyStatus, employeeWriteBack, handBacks, partOutcome, teamRecord } from '../src/company-tools.js'
+import { employeeWriteBack, handBacks, partOutcome, teamRecord } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { newsPeriod, periodSince } from '../src/search-template.js'
 import { dateLine, periodSpans } from '../src/team-hire-tools.js'
@@ -64,35 +64,39 @@ test('each part has one outcome, from its state and words', () => {
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', state: 'released', result: 'Failed: it was stopped.' }))).toBe('unfinished')
 })
 
-test('live status names a part still at work as working, and one the runner marked not finished as not finished, never "끝냈어요"', () => {
-  const bots = [{ id: 'chief', name: '엔그램', purpose: '', primary: true }, { id: 'bot-m1', name: '하람', purpose: '조사', label: '조사 담당' }, { id: 'bot-m2', name: '이든', purpose: '조사', label: '조사 담당' }] as never
+test('the live team lines name a part still at work as working, and one the runner marked not finished as left unfinished, never as finished', async () => {
+  const paths = await initVault(await tmpVaultRoot('c13a-live'))
+  await createBot(paths, { name: '엔그램' })
+  const haram = await createBot(paths, { name: '하람', purpose: '조사' }), eden = await createBot(paths, { name: '이든', purpose: '조사' })
   const task = (members: TeamMember[], state: DelegatedTask['state']): DelegatedTask => ({ id: 't', goal: 'g', botId: 'chief', state, turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
-  const working = companyStatus(bots, [task([member({ id: 'm1', role: '하람', brief: '대전 공연 일정 찾기', title: '대전 공연 일정 찾기', data: { facts: [fact('a', 'https://a.example')] } }), member({ id: 'm2', role: '이든', brief: '부산 전시 일정 찾기', title: '부산 전시 일정 찾기', state: 'working' })], 'waiting')], WED.getTime())
-  expect(working).toMatch(/이든은 부산 전시 일정 찾고 있/)
-  const cut = companyStatus(bots, [task([member({ id: 'm1', role: '하람', brief: '대전 공연 일정 찾기', title: '대전 공연 일정 찾기', state: 'released', data: { facts: [fact('a', 'https://a.example')] } }), member({ id: 'm2', role: '이든', brief: '부산 전시 일정 찾기', title: '부산 전시 일정 찾기', state: 'released', unfinished: true })], 'done')], WED.getTime())
-  expect(cut).toContain('이든은 부산 전시 일정 찾기를 다 못 끝냈어요.')
-  expect(cut).not.toMatch(/이든[^.]*방금 끝냈|이든[^.]*끝낸 게 마지막/)
+  const working = await company.teamContext(paths, 'chief', [task([member({ id: 'm1', botId: haram.id, role: '하람', brief: '대전 공연 일정 찾기', title: '대전 공연 일정 찾기', data: { facts: [fact('a', 'https://a.example')] } }), member({ id: 'm2', botId: eden.id, role: '이든', brief: '부산 전시 일정 찾기', title: '부산 전시 일정 찾기', state: 'working' })], 'waiting')], WED)
+  expect(working).toContain('- 이든, works this way: 조사. Now: working on 부산 전시 일정 찾기.')
+  const cut = await company.teamContext(paths, 'chief', [task([member({ id: 'm1', botId: haram.id, role: '하람', brief: '대전 공연 일정 찾기', title: '대전 공연 일정 찾기', state: 'released', data: { facts: [fact('a', 'https://a.example')] } }), member({ id: 'm2', botId: eden.id, role: '이든', brief: '부산 전시 일정 찾기', title: '부산 전시 일정 찾기', state: 'released', unfinished: true })], 'done')], WED)
+  expect(cut).toContain('- 이든, works this way: 조사. Now: no work in hand. Last left unfinished: 부산 전시 일정 찾기 (')
+  expect(cut).toContain('- 하람, works this way: 조사. Now: no work in hand. Last finished: 대전 공연 일정 찾기 (')
+  expect(cut).not.toMatch(/이든[^\n]*Last finished/)
 })
 
-test('the record says a part that ended with nothing was not finished, and the note and live status the team lane answers from never turn it, or a part at work, into "nothing new"; who left is off the team', async () => {
+test('the record says a part that ended with nothing was not finished, and the live team lines every turn gets never turn it, or a part at work, into "nothing new"; who left is off the team', async () => {
   const paths = await initVault(await tmpVaultRoot('c13a-record'))
+  await createBot(paths, { name: '엔그램' })
   const haram = await createBot(paths, { name: '하람' }), eden = await createBot(paths, { name: '이든' })
   await employeeWriteBack(paths, { botId: haram.id, brief: '이번 주 피그마 업데이트 조사', result: '', title: '이번 주 피그마 업데이트 조사' }, WED)
   await employeeWriteBack(paths, { botId: eden.id, brief: '이번 주 캔바 업데이트 조사', result: '', title: '이번 주 캔바 업데이트 조사', data: { facts: [], nothing: {} } }, WED)
   expect((await teamRecord(paths)).facts.map(f => f.text)).toEqual(['이번 주 피그마 업데이트 조사 → 다 못 끝냈어요 (하람, 2026-11-18)', '이번 주 캔바 업데이트 조사 → 새로 나온 게 없었어요 (이든, 2026-11-18)'])
-  const soyul = { id: 'bot-s', name: '소율', purpose: '조사', label: '조사 담당' }
-  const live: DelegatedTask = { id: 't', goal: 'g', botId: 'chief', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: [member({ id: 's', role: '소율', brief: '이번 주 미로 업데이트 조사', title: '이번 주 미로 업데이트 조사', botId: 'bot-s', state: 'working' })], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
-  const bots = [{ id: 'chief', name: '엔그램', purpose: '', primary: true }, { ...haram, label: '조사 담당' }, soyul] as never
-  const note = await companyNote(paths, { bots, tasks: [live], message: '요번 주 팀원들 뭐 했는지 말해 줘', chief: true, now: WED })
-  const [team, record] = note.split('The team\'s record') as [string, string]
-  expect(record).toContain('이번 주 피그마 업데이트 조사 → 다 못 끝냈어요 (하람, 11월 18일)')
-  expect(record).toContain('이번 주 캔바 업데이트 조사 → 새로 나온 게 없었어요 (이든, 11월 18일)')
+  await updateBot(paths, haram.id, { label: '조사 담당' })
+  await archiveBot(paths, eden.id)
+  const soyul = await updateBot(paths, (await createBot(paths, { name: '소율', purpose: '조사' })).id, { label: '조사 담당' })
+  const live: DelegatedTask = { id: 't', goal: 'g', botId: 'chief', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: [member({ id: 's', role: '소율', brief: '이번 주 미로 업데이트 조사', title: '이번 주 미로 업데이트 조사', botId: soyul.id, state: 'working' })], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
+  const note = await company.teamContext(paths, 'chief', [live], WED)
+  const [team, record] = note.split('What the team finished lately') as [string, string]
+  expect(record).toContain('이번 주 피그마 업데이트 조사 → 다 못 끝냈어요 (하람, 2026-11-18)')
+  expect(record).toContain('이번 주 캔바 업데이트 조사 → 새로 나온 게 없었어요 (이든, 2026-11-18)')
   expect(record).not.toMatch(/하람[^\n]*없었/)
-  expect(team).toContain('- 소율 — 조사 담당')
+  expect(team).toContain('- 소율 (조사 담당), works this way: 조사. Now: working on 이번 주 미로 업데이트 조사.')
+  expect(team).toContain('- 하람 (조사 담당). Now: no work in hand.')
   expect(team).not.toContain('이든')
-  const live_ = companyStatus(bots, [live], WED.getTime())
-  expect(live_).toMatch(/소율은 [^.]*미로 업데이트 조사/)
-  expect(live_).not.toMatch(/소율[^.]*없었/)
+  expect(team).not.toMatch(/소율[^\n]*없었/)
 })
 
 test('a listing page ("부산 전시 일정 모음") is never counted as an item in the team record', async () => {

@@ -39,7 +39,7 @@ const ABILITIES: [RegExp, string][] = [
   [/^(file_read|file_read_workbook|file_move|find_files)$/, 'read, find and sort their files'],
   [/^(file_create_|file_edit_package|word_|ppt_|excel_)/, 'make and change Word, Excel, PowerPoint and other files'],
   [/^(work_calculate)$/, 'calculate exactly'],
-  [/^(new_bot|collect_results|assign)$/, 'hand work to teammates'],
+  [/^(team|collect_results|assign)$/, 'hand work to teammates'],
   [/^(schedule)$/, 'set up recurring work'],
   [/^(keep_in_mind|propose_note)$/, 'remember what they tell you'],
   [/^(search_memory|search_chats|read_note)$/, 'look through earlier notes and chats'],
@@ -115,7 +115,7 @@ export const MODEL_TIER: Record<PromptRole, 'fast' | 'smart' | undefined> = { qu
 export type FirstLine = { shown: string } | { pending: true }
 export interface QuickInput { message: string; said?: readonly string[] }
 export const QUICK_BASE = 'Answer from the words you are given.'
-export interface PromptContext { company?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; firstLine?: FirstLine; escalated?: { why: string; heard: readonly string[] } }
+export interface PromptContext { roster?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; firstLine?: FirstLine; escalated?: { why: string; heard: readonly string[] } }
 export interface PromptInput {
   task: string
   flags: SessionFlags
@@ -150,7 +150,7 @@ function firstLineNote(line?: FirstLine): string {
 }
 
 export function contextText(context: PromptContext = {}): string {
-  return [context.company, context.handedBack ? `${HANDED_BACK}\n${context.handedBack}` : '', context.attachments, context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, firstLineNote(context.firstLine), escalateLine(context.escalated)].filter(Boolean).join('\n\n')
+  return [context.roster, context.handedBack ? `${HANDED_BACK}\n${context.handedBack}` : '', context.attachments, context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, firstLineNote(context.firstLine), escalateLine(context.escalated)].filter(Boolean).join('\n\n')
 }
 
 export function promptFor(role: 'quick', input: QuickInput): string

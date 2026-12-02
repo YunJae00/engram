@@ -3,7 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { companyStatus, continuationPrompt, createBot, createTask, type DelegatedTask, lateShown, type TeamMember, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { continuationPrompt, teamContext, createBot, createTask, type DelegatedTask, lateShown, type TeamMember, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
@@ -73,7 +73,7 @@ it('a slow part (40 s) reaches the result step as working at the deadline, keeps
   expect(at.team!.members.map(m => [m.role, m.state, m.late])).toEqual([['하람', 'done', undefined], ['소율', 'working', true]])
   expect(of(at, '하람')!.result).toContain(said('하람'))
   expect(of(at, '소율')).toEqual({ who: '소율', part: '고추 텃밭 소식', state: 'working' })
-  expect(companyStatus((await loadBots(w.paths)).map(bot => ({ ...bot, label: '조사 담당' })), await listTasks(w.paths), Date.now())).toMatch(/소율은 [^.]*하고 있|소율은 [^.]*찾고 있|소율은 [^.]*조사/)
+  expect(await teamContext(w.paths, '', await listTasks(w.paths))).toMatch(/^- 소율[^\n]*Now: working on /m)
   await updateTask(w.paths, w.id, lateShown)
   await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 2_000 })
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(39 * S)

@@ -65,7 +65,7 @@ describe('stack-18: "못 찾았어요" agrees (c18a missing × c18b writer and f
     expect(count(shown.answer, '운영시간')).toBe(1)
   })
   it('there is no fallback text: the hand-back is given only to the lead\'s step in the turn context, and saying a missing point is the model\'s rule', () => {
-    expect(ipc).toContain('context: () => ({ company, handedBack, attachments: attachments.context')
+    expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context')
     expect(ipc.split('\n').filter(line => line.includes('handedBack')).every(line => !/broadcast\(|appendBotTurn\(/.test(line))).toBe(true)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(handed(members()).note).toContain('say which part is missing.')

@@ -28,7 +28,7 @@ const BRANCHES: Record<string, { topic: string; answer: string; page: string }> 
   하율: { topic: '숲속도서관', answer: '숲속도서관은 11월 3일에 어린이실을 새로 열었어요. [숲속도서관](https://forest-lib.example.kr/open/2026)', page: 'https://forest-lib.example.kr/open/2026' },
 }
 
-test('the lead says who has what before it hands work out and adds no round after it, and neither the assign text nor the team line is longer than before the one-result change', async () => {
+test('the lead says who has what before it hands work out and adds no round after it, the assign text is no longer than before the one-result change, and an empty team adds no team line', async () => {
   const paths = await initVault(await tmpVaultRoot('c11a-say-first'), { git: false })
   const task = { id: 't0', goal: '동네 수영장 두 곳 자유수영 시간', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
   const host: AssignHost = {
@@ -42,9 +42,8 @@ test('the lead says who has what before it hands work out and adds no round afte
   expect(tool.description.slice(before)).toMatch(/^before this call and nothing after it unless a part is refused/)
   expect(tool.closes).toBeUndefined()
   expect(tool.description.length).toBeLessThanOrEqual(1376)
-  const rule = (await company.companyNote(paths, { bots: [], message: '수영장 두 곳 자유수영 시간 나눠서 알아봐줘', chief: true, now: NOW })).split('\n')[0]!
-  expect(rule).toContain('say in one line who has what before it;')
-  expect(rule.length).toBeLessThanOrEqual(994)
+  expect(await company.teamContext(paths, 'lead', [task], NOW)).toBe('')
+  expect(Object.keys(company)).not.toContain('companyNote')
 })
 
 test('a split research ask: assign starts each part in the background and the result step gets each part as the teammate wrote it, links and all, and the merged answer is the lead\'s own to write', async () => {

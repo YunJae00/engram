@@ -40,7 +40,7 @@ it('runs a lookup member on the faster tier with reading tools only, no shell an
   expect(lookup!.options.native).toBeUndefined()
   expect(lookup!.options.persona).toContain(LOOKUP_RULE)
   expect(work!.tools).toEqual(expect.arrayContaining(['excel_write', 'file_read', 'page_steps', 'hand_back']))
-  expect(work!.tools.filter(name => ['assign', 'steer', 'stop', 'team_status'].includes(name))).toEqual([])
+  expect(work!.tools.filter(name => ['assign', 'steer', 'stop', 'team'].includes(name))).toEqual([])
   expect(work!.options.role).toBeUndefined()
   expect(work!.options.deadlineMs).toBeUndefined()
   expect(work!.options.native).toBeTruthy()

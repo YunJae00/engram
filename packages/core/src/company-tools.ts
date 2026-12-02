@@ -1,21 +1,19 @@
 import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { loadBotMemory, memoryIds, mergeMemory, renderMemory, type BotMemoryFile } from './bot-memory.js'
-import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot, type BotTask } from './bots.js'
-import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
+import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
+import { SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
 import { createMember, delivered, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
-import { scheduleWordsKo } from './schedule-tools.js'
 export { handedFrom }
 
 export const employees = (bots: readonly Bot[]): Bot[] => bots.filter(bot => bot.primary !== true && !!bot.label?.trim())
 
 const tail = (word: string): number => { const code = word.trim().charCodeAt(word.trim().length - 1) - 0xac00; return code >= 0 && code <= 11171 ? code % 28 : 0 }
 const josa = (word: string, closed: string, open: string): string => `${word}${tail(word) ? closed : open}`
-const ro = (word: string): string => `${word}${tail(word) && tail(word) !== 8 ? '으로' : '로'}`
 
 const NAME_TAIL = /^이?\s*(님|씨)?(이?(한테|에게|랑|는|가|도|의)|은|는|이|가|과|와|을|를|야|아|하고)?$/u
 export function teamName(word: string, known: readonly string[]): string | undefined {
@@ -26,104 +24,15 @@ const bareName = (word: string): string => { const name = word.trim().replace(/\
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
-const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
 
 const who = { type: 'string' } as const
 
 const VOICES = ['차분하고 또박또박', '밝고 시원시원하게', '담백하고 짧게']
 const VOICE_LINE = /\n?^말투: (.+)$/mu
 export const voiceOf = (bot: Pick<Bot, 'purpose'>): string | undefined => VOICE_LINE.exec(bot.purpose)?.[1]?.trim() || undefined
-const workOf = (purpose: string): string => purpose.replace(VOICE_LINE, '').trim()
-const withVoice = (work: string, voice: string): string => `${work.trim().slice(0, 1900)}\n말투: ${voice.replace(/\s+/g, ' ').trim().slice(0, 80)}`.trim()
-const nextVoice = (team: readonly Pick<Bot, 'purpose'>[], taken: readonly string[] = []): string => { const used = [...team.map(voiceOf), ...taken]; return VOICES.find(voice => !used.includes(voice)) ?? VOICES[used.length % VOICES.length]! }
-const SPEAKS = /말투|말해|말하|말을|어투|톤으로|목소리/u
-
-export function staffTool(paths: VaultPaths, changed: () => void): AgentTool {
-  return {
-    name: 'agents',
-    closes: true,
-    description: 'Manage the person\'s team of agents: one flat team, every agent a bot of its own, all equal. ONE call does the whole sentence, with no confirmation and no question: add (name in their words; role = what the agent is for in a few of their words, such as "리서치 담당"; how = how it should work, only when they said more, or how they should speak ("지민은 좀 더 차분하게 말해": rename with who 지민 and how "좀 더 차분하게 말하기"); also true when they said "…도", as in "서연도 추가해줘"), rename (who = current name; name for a new name, role or how only if they change; identity, memory and history are kept), remove (taken off the team: hidden but kept, never deleted), restore (bring back someone removed). The reply is shown to the person as your answer and ends the turn; add nothing.',
-    argsSchema: {
-      type: 'object', additionalProperties: false,
-      properties: {
-        add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'role'], properties: { name: who, role: who, how: who, also: { type: 'boolean' } } } },
-        rename: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who, name: who, role: who, how: who } } },
-        remove: { type: 'array', items: who },
-        restore: { type: 'array', items: who },
-      },
-    },
-    async run(args) {
-      const active = await loadBots(paths), gone = await loadArchivedBots(paths)
-      const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
-      const refused: string[] = [], nobody = (name: string) => `${josa(name, '이라는', '라는')} 팀원은 없어요.`
-      const taken = (name: string) => `${josa(name, '이라는', '라는')} 이름은 이미 쓰고 있어요. 다른 이름을 알려 주세요.`
-
-      const removing: Bot[] = []
-      for (const name of names(args['remove'])) {
-        const bot = held.get(name)
-        if (!bot) refused.push(nobody(name))
-        else if (bot.primary) refused.push(`${josa(name, '은', '는')} 뺄 수 없어요.`)
-        else { removing.push(bot); held.delete(name) }
-      }
-      const returning: Bot[] = []
-      for (const name of names(args['restore'])) {
-        const bot = gone.filter(one => one.name.trim() === name).at(-1)
-        if (!bot) refused.push(`뺀 팀원 중에 ${josa(name, '은', '는')} 없어요.`)
-        else if (held.has(name)) refused.push(taken(name))
-        else { returning.push(bot); held.set(name, bot) }
-      }
-      const renaming: { bot: Bot; name?: string; role?: string; how?: string }[] = []
-      for (const row of rows(args['rename'])) {
-        const from = said(row['who'], 60), bot = held.get(from)
-        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 2000)
-        if (!bot) { refused.push(nobody(from)); continue }
-        if (name && name !== from) {
-          if (held.has(name)) { refused.push(taken(name)); continue }
-          held.delete(from); held.set(name, bot)
-        }
-        renaming.push({ bot, ...(name && name !== from ? { name } : {}), ...(role && role !== bot.label ? { role } : {}), ...(how ? { how } : {}) })
-      }
-      const adding: { name: string; role: string; how: string; back?: Bot; also?: boolean }[] = []
-      for (const row of rows(args['add'])) {
-        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS)
-        if (!name || !role) throw new Error('add needs a name and a role for each agent.')
-        if (held.has(name)) refused.push(taken(name))
-        else { const back = gone.filter(one => one.name.trim() === name).at(-1); adding.push({ name, role, how: String(row['how'] ?? '').trim().slice(0, 2000) || role, ...(back ? { back } : {}), ...(row['also'] === true ? { also: true } : {}) }); held.set(name, back ?? null) }
-      }
-      if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) throw new Error('nothing to do: give add, rename, remove or restore.')
-      if (refused.length) return [...new Set(refused)].join('\n')
-
-      const lines: string[] = [], given: string[] = []
-      for (const bot of removing) await archiveBot(paths, bot.id)
-      for (const bot of returning) { await restoreBot(paths, bot.id); lines.push(`${josa(bot.name, '이', '가')} 돌아왔어요.`) }
-      for (const { bot, name, role, how } of renaming) {
-        if (!name && !role && !how) continue
-        const speaks = !!how && SPEAKS.test(how), purpose = !how ? undefined : speaks ? withVoice(workOf(bot.purpose), how) : withVoice(how, voiceOf(bot) ?? nextVoice(employees(active).filter(one => one.id !== bot.id), given))
-        if (purpose && !speaks) given.push(voiceOf({ purpose })!)
-        await updateBot(paths, bot.id, { ...(name ? { name } : {}), ...(role ? { label: role } : {}), ...(purpose ? { purpose } : {}) })
-        const now = [name, role].filter(Boolean).join(', ')
-        lines.push(now ? `${josa(bot.name, '은', '는')} 이제 ${josa(now, '이에요', '예요')}.` : speaks ? `${bot.name}한테 그렇게 전했어요.` : `${bot.name}의 일하는 방식을 바꿨어요.`)
-      }
-      for (const { name, role, how, back } of adding) {
-        if (back) await restoreBot(paths, back.id)
-        const voice = (back && voiceOf(back)) ?? nextVoice(employees(active).filter(one => !removing.includes(one)), given), purpose = withVoice(how, voice)
-        given.push(voice)
-        await updateBot(paths, (back ?? await createBot(paths, { name, purpose })).id, { label: role, ...(back ? { purpose } : {}) })
-      }
-      if (adding.length) lines.push(addedLine(adding))
-      changed()
-      const out = josa(removing.map(bot => bot.name).join(', '), '은', '는')
-      return !removing.length ? lines.join(' ') : lines.length ? `${out} 뺐고, ${lines.join(' ')}` : `${out} 뺐어요. 다시 부르면 돌아와요.`
-    },
-  }
-}
-
-function addedLine(added: readonly { name: string; role: string; back?: unknown; also?: boolean }[]): string {
-  const fresh = added.filter(one => !one.back), back = added.filter(one => one.back)
-  if (added.length === 1) return fresh.length ? added[0]!.also ? `${added[0]!.name}도 ${ro(added[0]!.role)} 넣었어요.` : `${josa(added[0]!.name, '을', '를')} ${ro(added[0]!.role)} 추가했어요.` : `${josa(added[0]!.name, '은', '는')} ${ro(added[0]!.role)} 다시 불렀어요.`
-  const list = (some: typeof added): string => some.map((one, i) => `${josa(one.name, '은', '는')} ${i === some.length - 1 ? ro(one.role) : one.role}`).join(', ')
-  return !back.length ? `${list(fresh)} 넣었어요.` : !fresh.length ? `${list(back)} 다시 불렀어요.` : `${list(fresh)} 넣고, ${list(back)} 다시 불렀어요.`
-}
+export const workOf = (purpose: string): string => purpose.replace(VOICE_LINE, '').trim()
+export const withVoice = (work: string, voice: string): string => `${work.trim().slice(0, 1900)}\n말투: ${voice.replace(/\s+/g, ' ').trim().slice(0, 80)}`.trim()
+export const nextVoice = (team: readonly Pick<Bot, 'purpose'>[], taken: readonly string[] = []): string => { const used = [...team.map(voiceOf), ...taken]; return VOICES.find(voice => !used.includes(voice)) ?? VOICES[used.length % VOICES.length]! }
 
 const clip = (text: string, max: number): string => { const line = text.replace(/\s+/g, ' ').trim(); return Array.from(line).length > max ? `${Array.from(line).slice(0, max).join('')}…` : line }
 const BUSY = ['hired', 'working', 'reviewing']
@@ -209,28 +118,7 @@ export function askedCount(brief: string): number {
   const n = said ? COUNT_WORDS[said] ?? Number(said) : 0
   return n >= 2 && n <= 10 ? n : 0
 }
-const listed = (items: readonly string[]): string => items.length < 2 ? items.join('') : `${items.slice(0, -2).map(one => `${one}, `).join('')}${josa(items.at(-2)!, '이랑', '랑')} ${items.at(-1)!}`
 
-const NOW_DOING: [RegExp, string][] = [[/찾기$/u, '찾고'], [/알아보기$/u, '알아보고'], [/쓰기$/u, '쓰고'], [/뽑기$/u, '뽑고'], [/만들기$/u, '만들고'], [/고르기$/u, '고르고']]
-const doing = (job: string): string => { const verb = NOW_DOING.find(([ending]) => ending.test(job)); return verb ? `${job.replace(verb[0], '').trim()} ${verb[1]} 있`.trim() : DOING_NOUN.test(job) ? `${job}하고 있` : `${job} 하고 있` }
-const byJob = (people: readonly { name: string; job: string }[]): { names: string[]; job: string }[] => {
-  const groups = new Map<string, string[]>()
-  for (const one of people) groups.set(one.job, [...(groups.get(one.job) ?? []), one.name])
-  return [...groups].map(([job, names]) => ({ names, job }))
-}
-function finished(groups: readonly { names: string[]; job: string }[], recent: boolean): string {
-  const who = (names: readonly string[]): string => josa(listed(names), '은', '는'), words = groups.map(group => group.job.split(' ')), short = Math.min(...words.map(one => one.length))
-  const done = recent ? '방금 끝냈어요.' : '끝낸 게 마지막이에요.'
-  let tail = 0, head = 0
-  while (tail < short - 1 && words.every(one => one.at(-1 - tail) === words[0]!.at(-1 - tail))) tail++
-  while (head < short - 1 - tail && words.every(one => one[head] === words[0]![head])) head++
-  if (groups.length > 1 && tail) return `${groups.map((group, i) => `${who(group.names)} ${words[i]!.slice(head, words[i]!.length - tail).join(' ')}`).join(', ')} ${josa(words[0]!.slice(-tail).join(' '), '을', '를')} ${done}`
-  return `${groups.map((group, i) => `${who(group.names)} ${i === groups.length - 1 ? josa(group.job, '을', '를') : group.job}`).join(', ')} ${done}`
-}
-export function companyStatus(bots: readonly Bot[], tasks: readonly DelegatedTask[], now = Date.now(), previous = ''): string {
-  const first = statusSaid(bots, tasks, now, false)
-  return first === previous.trim() ? statusSaid(bots, tasks, now, true) : first
-}
 function liveWork(bot: Bot, tasks: readonly DelegatedTask[]): { name: string; working?: string | undefined; waiting?: string | undefined; last?: { at: string; what: string; unfinished: boolean } | undefined } {
   const own = tasks.filter(task => task.botId === bot.id)
   const parts = tasks.flatMap(task => (task.team?.members ?? []).filter(member => member.botId === bot.id).map(member => ({ member, open: task.state === 'running' || task.state === 'waiting', at: member.finishedAt ?? task.updatedAt })))
@@ -241,153 +129,6 @@ function liveWork(bot: Bot, tasks: readonly DelegatedTask[]): { name: string; wo
   const last = [...own.filter(task => task.state === 'done').map(task => ({ at: task.updatedAt, what: jobTitle(task.goal), unfinished: false })), ...parts.filter(one => one.member.state === 'done' || one.member.state === 'released').map(one => ({ at: one.at, what: jobOf(one.member), unfinished: !!one.member.unfinished }))].sort((a, b) => b.at.localeCompare(a.at))[0]
   return { name: bot.name.trim(), working, waiting, last }
 }
-function statusSaid(bots: readonly Bot[], tasks: readonly DelegatedTask[], now: number, again: boolean): string {
-  const staff = employees(bots)
-  if (!staff.length) return '아직 팀원이 없어요. "지민 추가해줘. 리서치 담당이야"처럼 말하면 바로 추가할게요.'
-  const team = staff.map(bot => liveWork(bot, tasks))
-  const who = (names: readonly string[]): string => josa(listed(names), '은', '는')
-  const idle = team.filter(one => !one.working && !one.waiting), names = idle.map(one => one.name)
-  if (idle.length < team.length) {
-    const clauses = [
-      ...byJob(team.flatMap(one => one.working ? [{ name: one.name, job: one.working }] : [])).map(group => `${who(group.names)} ${doing(group.job)}`),
-      ...byJob(team.flatMap(one => one.waiting ? [{ name: one.name, job: one.waiting }] : [])).map(group => `${who(group.names)} ${group.job} 건으로 답을 기다리고 있`),
-      ...(idle.length ? [`${who(names)} ${again ? '맡은 일이 없' : '지금 하는 일 없'}`] : []),
-    ]
-    return clauses.map((clause, i) => `${clause}${i === clauses.length - 1 ? again && !idle.length ? '는 중이에요.' : '어요.' : '고'}`).join(', ')
-  }
-  const did = idle.filter(one => one.last && !one.last.unfinished), jobs = byJob(did.map(one => ({ name: one.name, job: one.last!.what })))
-  const cut = byJob(idle.filter(one => one.last?.unfinished).map(one => ({ name: one.name, job: one.last!.what }))).map(group => `${who(group.names)} ${josa(group.job, '을', '를')} 다 못 끝냈어요.`).join(' ')
-  if (!did.length) return cut ? `${cut} 지금은 ${names.length > 1 ? '다들 ' : ''}하는 일 없어요.` : again ? `${listed(names)}한테 맡긴 일이 아직 없어요.` : `아직 ${listed(names)}한테 맡긴 일이 없어요.`
-  const everyone = did.length < idle.length ? `${listed(names)} 모두 ` : names.length > 2 ? '다들 ' : names.length === 2 ? '둘 다 ' : ''
-  const recent = did.some(one => now - Date.parse(one.last!.at) < 3_600_000)
-  const words = jobs.map(group => group.job.split(' ')), at = words[0]!.findIndex((word, i) => words.some(one => one[i] !== word))
-  const same = jobs.length > 1 && at >= 0 && words.every(one => one.length === words[0]!.length && one.every((word, i) => i === at || word === words[0]![i]))
-  const tail = same ? words[0]!.slice(at + 1).join(' ') : ''
-  if (!again && recent && tail && did.length === idle.length && jobs.every(group => group.names.length === 1)) return `${jobs.map(group => group.names[0]!).join(', ')} 다 방금 ${words.map(one => one[at]!).join('·')} ${tail} 끝내서 지금은 한가해요.`
-  return `${cut ? `${cut} ` : ''}${finished(jobs, recent)} ${again ? `아직 ${everyone}새로 맡은 일은 없어요.` : `지금은 ${everyone}${did.length === idle.length && everyone ? '한가해요.' : '하는 일 없어요.'}`}`
-}
-
-export function companyStatusTool(paths: VaultPaths): AgentTool {
-  return {
-    name: 'agents_now',
-    closes: true,
-    description: 'What everyone on the team is doing right now, in a sentence or two (who is working on what, who is waiting, who is idle and what they last did). Use when the person asks what the team is doing. The reply is shown to the person as your answer and ends the turn.',
-    argsSchema: { type: 'object', additionalProperties: false, properties: {} },
-    run: async () => companyStatus(await loadBots(paths), await listTasks(paths)),
-  }
-}
-
-const STATUS_ASKS = [
-  /^(다들|모두|전부|에이전트들?|직원들?|팀원들?|애들|지금 누가)\s*(지금\s*)?(뭐|뭘|무슨\s*일)\s*(하고\s*있(어|어요|나|나요|니|습니까)|해|해요|하니|하나요|하는\s*중(이야|이에요|인가요)?)$/u,
-  /^(에이전트|직원|팀)?\s*현황(\s*(알려|보여)\s*(줘|주세요))?$/u,
-  /^status$/i,
-  /^what(['’]s| is) every(one|body) doing$/i,
-]
-export function isStatusAsk(message: string): boolean {
-  const line = message.replace(/\s+/g, ' ').trim().replace(/[\s?？!.~]+$/u, '')
-  return line.length <= 40 && STATUS_ASKS.some(ask => ask.test(line))
-}
-
-export const COMPANY_LANE_TOOLS: ReadonlySet<string> = new Set(['agents', 'assign', 'steer', 'stop', 'agents_now', 'schedule', 'team_status', 'search_web', 'read_pages', 'search_chats', 'search_memory', 'read_note', 'ask_person', 'keep_in_mind'])
-
-export const COMPANY_ASK_CHARS = 200
-const WORK = /엑셀|excel|ppt|파워포인트|pdf|워드|파일|문서|자료|보고|메일|요약|정리|조사|검색|번역|작성|문구|고쳐|수정|맡겨|맡기|넘겨|한테|에게|매주|매일|마다/iu
-const HIRE = /뽑아|뽑고|채용|고용|추가/u
-const PERSON = /에이전트|직원|팀원|인턴|담당|[한두세네\d]\s*명|(사원|주임|대리|과장|차장|부장|팀장)(?=$|[\s,.!?]|[을를이가은는도랑과와]|하고|으로)/u
-const ARTIFACT = /(\d|[한두세네몇]\s|여러\s*)\s*(장|개|줄|건|편|쪽|컷|가지|페이지)|사진|이미지|그림|일러스트|로고|아이콘|영상|동영상|썸네일|배너|포스터|문구|카피|슬로건|제목|시안|초안|(?<![가-힣])표|차트|그래프|목록|리스트|명단|자료|데이터|통계|숫자|번호|이름|키워드|아이디어|후보|예시|샘플|문장|단어|내용|핵심|코드|링크|주소/u
-const CHANGE = /내보내|해고|빼\s*(줘|주세요|고)|제외|다시\s*(불러|데려)|복직|이름.{0,12}바꿔/u
-const ABOUT = [
-  /^(지금|요즘|최근에?|이번주에?|오늘)?(뭐|뭘|무슨일|어떤일|무슨업무|어떤업무)(을|를)?(해|하니|하나|하고있어|하고있나|하는중이야|하는중이에|하는(사람|직원|에이전트|팀원|분)(이야|이에|인가|이니|입니까)?|했어|했나|맡고있어|맡았어|담당해|담당하고있어)요?$/u,
-  /^(누구|어떤(사람|직원|에이전트|팀원|분)|무슨사람)(야|이야|예요|이에요|인가요|니|입니까)?$/u,
-  /^(담당|역할|업무|하는일|맡은일)(이|은|는|가)?(뭐|뭔데|무엇)(야|예요|지|죠|인가요|니)?$/u,
-  /^(현황|상태|근황)(은|이)?(알려줘|보여줘|어때|뭐야)?요?$/u,
-]
-const ROSTER = /^(우리|지금|현재)*(에이전트|직원|팀원|팀)(들|이|은|는|에|엔)*(누구누구|누가|누구|몇명|뭐|목록|명단|리스트)(있어|있나|있니|이야|야|보여줘|알려줘)?요?$/u
-const AFTER_NAME = '(이(?=[는가랑도의]))?\\s?(님|씨)?(에서|으로|이랑|하고|랑|과|와|은|는|이|가|도|을|를|의|로|에)?'
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-export function isCompanyAsk(message: string, known: readonly string[], chief: boolean): boolean {
-  if (message.length > COMPANY_ASK_CHARS) return false
-  const names = [...new Set(known.map(name => name.trim()).filter(name => name.length >= 2))].sort((a, b) => b.length - a.length)
-  let rest = message, named = 0
-  for (const name of names) { const cut = rest.replace(new RegExp(escaped(name) + AFTER_NAME, 'gu'), ' '); if (cut !== rest) { named++; rest = cut } }
-  const left = rest.replace(/[\s,]+/g, '').replace(/[?？!.~]+$/u, '')
-  if (named && ABOUT.some(ask => ask.test(left))) return true
-  if (!chief) return false
-  if (ROSTER.test(left)) return true
-  if (WORK.test(message)) return false
-  return (HIRE.test(message) && PERSON.test(rest) && !ARTIFACT.test(rest)) || (CHANGE.test(message) && (named > 0 || PERSON.test(rest)))
-}
-
-const TO_STAFF = /(사원|주임|대리|과장|차장|부장|팀장|인턴|팀|님|씨)\s*(한테|에게)/u
-const DELEGATE = /맡겨|맡기|시켜|시키|넘겨|넘기|(?:라고|달라고)\s*(?:해|전해)/u
-export function isAssignAsk(message: string, known: readonly string[]): boolean {
-  if (message.length > COMPANY_ASK_CHARS || !DELEGATE.test(message)) return false
-  return TO_STAFF.test(message) || (/한테|에게/u.test(message) && known.some(name => name.trim().length >= 2 && message.includes(name.trim())))
-}
-
-const NEW_NAME = '([가-힣A-Za-z]{2,10}?)(?:도|을|를)?'
-const DUTY = '([가-힣A-Za-z0-9 ]{1,20}?\\s*담당)'
-const PLEASE_ADD = '\\s*(?:(?:하나|한\\s*명)\\s*)?(?:새로\\s*)?(?:팀에\\s*)?(?:추가해|뽑아|채용해|고용해)\\s*(?:줘|줘요|주세요)?'
-const ADD_THEN_DUTY = new RegExp(`^${NEW_NAME}${PLEASE_ADD}[.!,\\s]+${DUTY}(?:이야|야|이에요|예요|입니다)?[.!]?$`, 'u')
-const DUTY_THEN_ADD = new RegExp(`^${DUTY}(?:으로|로)?\\s+${NEW_NAME}${PLEASE_ADD}[.!]?$`, 'u')
-const NOT_A_NAME = /^(에이전트|팀원|직원|사람|인턴|멤버|봇|하나|새로)$/u
-const ADD_SOME = new RegExp(`^(.+?)(?:을|를)?${PLEASE_ADD}[.!,\\s]+(.+?)[.!]?$`, 'u')
-const HAS_DUTY = new RegExp(`^(\\S+?)[은는]\\s+${DUTY}(?:이야|야|이에요|예요|이고|고)?$`, 'u')
-function namesDuties(line: string): boolean {
-  const said = ADD_SOME.exec(line)
-  const people = said?.[1]!.split(/\s*,\s*|(?:이랑|랑|하고|과|와)\s+|\s+/u).filter(Boolean).map(bareName) ?? []
-  if (!said || people.length < 2 || people.length > 3 || new Set(people).size !== people.length || people.some(name => !/^[가-힣A-Za-z]{2,10}$/u.test(name) || NOT_A_NAME.test(name) || ARTIFACT.test(name))) return false
-  const dutied = new Set<string>()
-  for (const clause of said[2]!.split(/\s*[,.]\s*|\s+(?=\S+[은는]\s)/u).filter(Boolean)) {
-    const duty = HAS_DUTY.exec(clause.trim()), name = duty && teamName(duty[1]!, people)
-    if (!duty || !name || dutied.has(name)) return false
-    dutied.add(name)
-  }
-  return dutied.size === people.length
-}
-export function isHireAsk(message: string): boolean {
-  const line = message.trim()
-  if (line.length > COMPANY_ASK_CHARS || line.includes('\n')) return false
-  const first = ADD_THEN_DUTY.exec(line), second = first ? null : DUTY_THEN_ADD.exec(line)
-  const name = first?.[1] ?? second?.[2], role = first?.[2] ?? second?.[1]
-  return (!!name && !!role && !NOT_A_NAME.test(name) && !ARTIFACT.test(name)) || namesDuties(line)
-}
-
-const REPEATS = /매주|매일|매달|매월|평일마다|주말마다|[월화수목금토일]요일\s*마다/u
-const AT_TIME = /\d{1,2}\s*시|\d{1,2}:\d{2}|아침|오전|오후|점심|저녁|밤|정오|자정/u
-const DUTIES = /^(내|제|우리|지금|현재|정기|예약된|잡힌|\s)*(일정|스케줄|정기\s*(업무|보고)|예약)(은|이|들)?\s*(뭐|뭐가|뭐뭐|어떤\s*게|어떤\s*거|목록)?\s*(있어|있나|있니|있지|알려\s*줘|보여\s*줘)요?[?？!.~\s]*$/u
-export function isDutyAsk(message: string): boolean {
-  if (message.length > COMPANY_ASK_CHARS) return false
-  return (REPEATS.test(message) && AT_TIME.test(message)) || DUTIES.test(message.trim())
-}
-const CANCELS = /^(?:그거|그건|그\s*일정|방금\s*(?:그거|거|일정)|일정)\s*(?:은|는|을|를)?\s*(?:취소|없애|지워|삭제|빼)\s*(?:해|해\s*줘요?|줘요?|해\s*주세요|주세요)?[.!~\s]*$/u
-export function isDutyCancel(message: string, tasks: readonly BotTask[], lastReply: string | undefined): boolean {
-  const kept = tasks.filter(task => task.schedule && !task.routineId)
-  return CANCELS.test(message.trim()) && kept.length === 1 && !!lastReply?.includes(scheduleWordsKo(kept[0]!.schedule!))
-}
-const FILE_WORK = /엑셀|excel|ppt|파워포인트|pdf|워드|파일|문서|메일|보고서|자료|고쳐|수정/iu
-const THE_TEAM = /팀|다들|모두|에이전트/u
-const TEAM_WORK = /(?<![가-힣])한\s*(일|거|것)|했던\s*일|뭐\s*했|뭘\s*했|주간\s*보고|월간\s*보고|일일\s*보고/u
-export function isTeamWorkAsk(message: string): boolean {
-  return message.length <= COMPANY_ASK_CHARS && !FILE_WORK.test(message) && THE_TEAM.test(message) && TEAM_WORK.test(message)
-}
-
-const OUTSIDE = /(슬랙|slack|노션|notion|메일|gmail|카톡|카카오톡|문자|디스코드|discord|텔레그램|telegram|팀즈|teams|트위터|인스타|인스타그램|페이스북|링크드인|블로그|유튜브|게시판|채널|단톡방?|드라이브|drive|깃허브|github|지라|jira|컨플루언스|confluence|캘린더|calendar)\s*(에|으로|로)(?!서)|(?<!내)보내|전송|발송|게시|포스팅|트윗|공유|(에|으로|로)\s*(올려|올리|업로드|등록)/iu
-export const isOutsideAsk = (message: string): boolean => OUTSIDE.test(message)
-
-const DOES = /(줘요?|주세요|해|해요|해라|시켜|써|봐|하자)[\s.!~]*$/u
-export function isPartsAsk(message: string, known: readonly string[]): boolean {
-  if (message.length > COMPANY_ASK_CHARS || !DOES.test(message.trim())) return false
-  const marked = (mark: string): number => known.filter(name => name.trim().length >= 2 && new RegExp(`(^|[\\s,，])${escaped(name.trim())}${mark}\\s+\\S`, 'u').test(message)).length
-  return marked('(이는|은|는)') >= 1 || marked('(이는|이가|은|는|이|가)') >= 2
-}
-
-export function takesCompanyLane(message: string, who: { staff: readonly string[]; gone?: readonly string[]; chief: boolean; scheduled?: boolean; kept?: readonly BotTask[]; lastReply?: string }): boolean {
-  if (isOutsideAsk(message)) return false
-  if (who.chief && isStatusAsk(message)) return true
-  if (who.chief && !who.scheduled && (isDutyAsk(message) || isDutyCancel(message, who.kept ?? [], who.lastReply))) return true
-  return (who.chief && (isAssignAsk(message, who.staff) || isPartsAsk(message, who.staff) || isTeamWorkAsk(message) || isHireAsk(message))) || isCompanyAsk(message, [...who.staff, ...(who.gone ?? [])], who.chief)
-}
 
 export const TEAM_MEMORY = '_team'
 export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
@@ -396,32 +137,20 @@ export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
   return { facts: all.facts, turns: all.turns }
 }
 
-export async function companyNote(paths: VaultPaths, input: { bots: readonly Bot[]; message: string; tasks?: readonly DelegatedTask[]; chief: boolean; now?: Date }): Promise<string> {
-  const staff = employees(input.bots)
-  if (!staff.length && !input.chief) return ''
-  const lines = [input.chief
-    ? 'The person works with one flat team of agents by chat: each agent below is a bot of its own, all equal, and the person is directly over all of them. You are the one they talk to. Do a change to the team (add, rename, remove, bring back) with ONE agents call for the whole sentence: no question, no confirmation, and never mention bots, tools or the sidebar. Hand work to agents with ONE assign call for the whole sentence: say in one line who has what before it; it runs in the background and the result comes back here; someone named who is not on the team yet is added by that same call, and you never do an assigned part yourself. Something to be done regularly or later ("매주 월요일 9시에 AI 뉴스 정리해줘") is kept with ONE schedule add call; "내 일정 뭐 있어?" asks what is kept (schedule list): one line each, when and what. Answer questions about who someone is or what they do from the lines below with no tool call. Short and natural, in the person\'s language, with no titles, ranks or office talk.'
-    : 'The person works with a team of agents by chat; each agent below is a bot of its own. Answer questions about who someone is or what they do from these lines with no tool call, short and natural, in the person\'s language.']
-  lines.push(staff.length ? 'Team now:' : 'Team now: nobody yet.')
-  for (const bot of staff) {
-    const live = liveWork(bot, input.tasks ?? [])
-    lines.push(`- ${bot.name} — ${bot.label!.trim()}. How they work: ${clip(workOf(bot.purpose) || bot.label!, 300)}. Right now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}.`)
-    if (!input.message.includes(bot.name.trim())) continue
-    const memory = renderMemory(await loadBotMemory(paths, bot.id), input.now)
-    const recent = (input.tasks ?? []).filter(task => task.botId === bot.id && task.state === 'done').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5)
-    if (memory) lines.push(`  What ${bot.name} remembers (their own memory, most recent work included):`, ...memory.split('\n').map(line => `  ${line}`))
-    if (recent.length) lines.push(`  ${bot.name}'s recent finished work:`, ...recent.map(task => `  - ${task.updatedAt.slice(0, 10)}: ${clip(task.goal, 120)}`))
-    if (!memory && !recent.length) lines.push(`  ${bot.name} has no finished work on record yet; say so rather than inventing any.`)
-  }
-  if (isTeamWorkAsk(input.message)) {
-    const renamed = new Map((input.tasks ?? []).flatMap(task => task.team?.members ?? []).flatMap(m => { const bot = staff.find(one => one.id === m.botId)?.name.trim(); return bot && bot !== m.role && !staff.some(one => one.name.trim() === m.role) ? [[m.role, bot] as const] : [] }))
-    const memory = [...renamed].reduce((text, [was, is]) => text.replace(new RegExp(`${escaped(was)}(?=, \\d{4}-\\d\\d-\\d\\d\\)|한테 받아서\\))`, 'g'), is), renderMemory(await teamRecord(paths), input.now))
-      .replace(/, \d{4}-(\d\d)-(\d\d)\)/g, (_, month: string, day: string) => `, ${Number(month)}월 ${Number(day)}일)`).replace(/^- \(\d{4}-\d\d-\d\d\) /gm, '- ')
-    lines.push(memory
-      ? `The team's record (one line per finished job: what the job was → what came back, with who did it and the day). Answer from these lines with no tool call unless the person wants more than is here: two to four sentences in polite -요 Korean (해요체), no list and no table, each point with who and the day in parentheses, like "(name, M월 D일)"; a day is always written as 월 and 일 or as its weekday, never as digits with a dash, and when everything was on one day that day is said once. A job done from a teammate's work is said that way ("B가 A 조사로 문구 3개를 썼어요", with their real names). Jobs that found nothing take one clause together, never a sentence per person ("A, B 쪽은 아직 못 찾았고", with the real topics); never write 실패, 확인 실패 or 오류. Call everyone by the name in "Team now" only.\n${memory.split('\n').map(line => `  ${line}`).join('\n')}`
-      : 'The team has no finished work on record yet; say so rather than inventing any.')
-  }
-  return lines.join('\n')
+export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[], now?: Date): Promise<string> {
+  const team = (await loadBots(paths)).filter(bot => !bot.primary && bot.id !== self)
+  const record = renderMemory(await teamRecord(paths), now).split('\n').filter(Boolean).slice(-12)
+  if (!team.length && !record.length) return ''
+  const renamed = new Map(tasks.flatMap(task => task.team?.members ?? []).flatMap(m => { const is = team.find(bot => bot.id === m.botId)?.name.trim(); return is && is !== m.role && !team.some(bot => bot.name.trim() === m.role) ? [[m.role, is] as const] : [] }))
+  return [
+    team.length ? 'Your team now, from live state:' : 'Your team now: nobody yet.',
+    ...team.map(bot => {
+      const live = liveWork(bot, tasks), role = bot.label?.trim(), work = clip(workOf(bot.purpose), 200)
+      return `- ${live.name}${role ? ` (${role})` : ''}${work && work !== role ? `, works this way: ${work}` : ''}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
+    }),
+    ...(record.length ? ['What the team finished lately, newest last:', ...record] : []),
+    ...(record.length && renamed.size ? [`Earlier names in that record: ${[...renamed].map(([was, is]) => `${was} is now ${is}`).join('; ')}.`] : []),
+  ].join('\n')
 }
 
 const ymd = (day: Date): string => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`

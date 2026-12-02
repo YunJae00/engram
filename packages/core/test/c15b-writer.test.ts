@@ -5,11 +5,12 @@ import { openRuleLines } from './rules.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
-import { assignTool, companyNote, handBacks, staffTool, takesCompanyLane, TEAM_MEMORY, type AssignHost } from '../src/company-tools.js'
+import { assignTool, handBacks, teamContext, TEAM_MEMORY, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
 import { settleMember } from '../src/team-hire-tools.js'
+import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard, type CardPart } from './result-card.js'
@@ -31,7 +32,7 @@ const WEEK_ASK = '요번 주 팀원들이 한 일 들려줘'
 async function week() {
   const paths = await initVault(await tmpVaultRoot('c15b-writer'), { git: false })
   await createBot(paths, { name: '엔그램' })
-  await staffTool(paths, () => undefined).run({ add: [{ name: '솔', role: '조사 담당' }, { name: '별', role: '장소 담당' }] }, { task: '' })
+  await teamTool(paths, () => undefined).run({ add: [{ name: '솔', role: '조사 담당' }, { name: '별', role: '장소 담당' }] }, { task: '' })
   const now = new Date(2026, 10, 18, 10)
   await recordFacts(paths, TEAM_MEMORY, ['이번 주 동네 빵집 새 메뉴 조사 → 밤식빵이 새로 나왔어요 (솔, 2026-11-16)', '산악회 모임 장소 고르기 → 약수터 앞으로 정했어요 (별, 2026-11-17)'], now)
   return { paths, bots: await loadBots(paths), now }
@@ -65,19 +66,19 @@ test('one part that found nothing new beside one that found something: both are 
   expect(openRuleLines()).toContain(SPEAK_RULE)
 })
 
-test('a week answer that leaves one teammate unnamed is the lane model\'s text as written: it takes the team lane, one call, no check and no repair', async () => {
-  const { paths, bots, now } = await week()
+test('a week answer that leaves one teammate unnamed is the lead\'s text as written: no wording picks a lane, one call, no check and no repair', async () => {
+  const { paths, now } = await week()
   const draft = '이번 주엔 솔이 동네 빵집 새 메뉴를 찾았어요. 모임 장소도 약수터 앞으로 정해졌어요.'
-  expect(takesCompanyLane(WEEK_ASK, { staff: ['솔', '별'], chief: true })).toBe(true)
+  expect(Object.keys(company)).not.toContain('takesCompanyLane')
   expect(await posted(draft, WEEK_ASK)).toBe(draft)
-  expect(await companyNote(paths, { bots, message: WEEK_ASK, chief: true, now })).toContain('the name in "Team now" only')
+  expect(await teamContext(paths, 'lead', [], now)).toContain('- 솔 (조사 담당). Now: no work in hand.')
 })
 
-test('no host writes the week in the lane model\'s place: the lane note holds every teammate\'s record line for it to write from', async () => {
-  const { paths, bots, now } = await week()
-  const note = await companyNote(paths, { bots, message: WEEK_ASK, chief: true, now })
-  expect(note).toContain('이번 주 동네 빵집 새 메뉴 조사 → 밤식빵이 새로 나왔어요 (솔, 11월 16일)')
-  expect(note).toContain('산악회 모임 장소 고르기 → 약수터 앞으로 정했어요 (별, 11월 17일)')
+test('no host writes the week in the lead\'s place: the live team lines hold every teammate\'s record line for it to write from', async () => {
+  const { paths, now } = await week()
+  const note = await teamContext(paths, 'lead', [], now)
+  expect(note).toContain('이번 주 동네 빵집 새 메뉴 조사 → 밤식빵이 새로 나왔어요 (솔, 2026-11-16)')
+  expect(note).toContain('산악회 모임 장소 고르기 → 약수터 앞으로 정했어요 (별, 2026-11-17)')
   expect(Object.keys(company).filter(key => /summary|reportlog/i.test(key))).toEqual([])
 })
 
@@ -118,11 +119,11 @@ test('the result step of an assign hands back the parts it started on this turn 
   expect(task.team!.members.map(m => m.id)).toEqual(['m1', 'm2'])
 })
 
-test('a week answer the lane model shaped as a list is still its own: it is returned as written', async () => {
-  const { paths, bots, now } = await week()
+test('a week answer the lead shaped as a list is still its own: it is returned as written', async () => {
+  const { paths, now } = await week()
   const listed = '- 솔: 동네 빵집 새 메뉴 조사\n- 별: 산악회 모임 장소 고르기'
   expect(await posted(listed, WEEK_ASK)).toBe(listed)
-  expect(await companyNote(paths, { bots, message: WEEK_ASK, chief: true, now })).not.toContain('Judge meaning only')
+  expect(await teamContext(paths, 'lead', [], now)).not.toContain('Judge meaning only')
 })
 
 test('round 2 (finding 1): no repair is ever asked for, so none can be shown without a verdict: the lane model\'s week answer is delivered whatever it wrote', async () => {

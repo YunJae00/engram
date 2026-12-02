@@ -4,7 +4,8 @@ import { runComet } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
-import { companyNote, employeesAnswer, handBacks, partOutcome, staffTool, TEAM_MEMORY } from '../src/company-tools.js'
+import { employeesAnswer, handBacks, partOutcome, teamContext, TEAM_MEMORY } from '../src/company-tools.js'
+import { teamTool } from '../src/team-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { settleMember } from '../src/team-hire-tools.js'
@@ -95,10 +96,10 @@ test('what the four problem kinds looked for is asked of the writer in its own p
   expect(system).not.toContain('every fact and constraint kept')
 })
 
-test('what the team did this week: the lane note keeps a teammate who has left in the record only and a renamed one under the new name, and the lane model\'s text is returned as written', async () => {
+test('what the team did this week: the live team lines keep a teammate who has left in the record only and say a renamed one\'s new name, and the lane model\'s text is returned as written', async () => {
   const paths = await initVault(await tmpVaultRoot('c14b-summary'), { git: false })
   await createBot(paths, { name: '엔그램' })
-  const run = (args: Record<string, unknown>) => staffTool(paths, () => undefined).run(args, { task: '' })
+  const run = (args: Record<string, unknown>) => teamTool(paths, () => undefined).run(args, { task: '' })
   await run({ add: [{ name: '하은', role: '리서치 담당' }, { name: '준호', role: '정리 담당' }] })
   const now = new Date(2026, 10, 18, 10)
   await recordFacts(paths, TEAM_MEMORY, [
@@ -107,17 +108,17 @@ test('what the team did this week: the lane note keeps a teammate who has left i
   ], new Date('2026-11-17T03:00:00.000Z'))
   const junho = (await loadBots(paths)).find(bot => bot.name === '준호')!
   await run({ remove: ['하은'], rename: [{ who: '준호', name: '준' }] })
-  const bots = await loadBots(paths)
   const at = now.toISOString()
   const task: DelegatedTask = { id: 't', goal: 'g', botId: 'chief', state: 'done', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: [{ id: 'm', parentId: null, depth: 1, role: '준호', brief: '이번 주 회의실 예약 정리', botId: junho.id, state: 'done', sessionKey: 's', hiredAt: at }], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
   const ask = '이번 주 다들 뭐 했는지 정리해줘'
   const draft = '이번 주엔 하은이 성수동 카페 두 곳을 찾았어요. 준은 회의실을 목요일 오후로 잡았어요.'
-  const note = await companyNote(paths, { bots, tasks: [task], message: ask, chief: true, now })
-  const [team, record] = note.split('The team\'s record') as [string, string]
-  expect(record).toContain('이번 주 카페 후보 조사 → 성수동 카페 두 곳을 찾았어요 (하은, 11월 16일)')
-  expect(record).toContain('이번 주 회의실 예약 정리 → 목요일 오후로 잡았어요 (준, 11월 17일)')
-  expect(record).not.toContain('준호')
-  expect(team).toContain('- 준 — 정리 담당')
+  const note = await teamContext(paths, 'chief', [task], now)
+  const [team, record] = note.split('What the team finished lately') as [string, string]
+  expect(record).toContain('이번 주 카페 후보 조사 → 성수동 카페 두 곳을 찾았어요 (하은, 2026-11-16)')
+  expect(record).toContain('이번 주 회의실 예약 정리 → 목요일 오후로 잡았어요 (준호, 2026-11-17)')
+  expect(record).toContain('Earlier names in that record: 준호 is now 준.')
+  expect(team).toContain('- 준 (정리 담당)')
+  expect(team).not.toContain('준호')
   expect(team).not.toContain('하은')
   const { answer, jobs } = await lead(ask, draft)
   expect(answer).toBe(draft)

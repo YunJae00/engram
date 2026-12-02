@@ -48,7 +48,7 @@ describe('desk lane', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     expect(answerSource()).toContain("await lead('work', notes, [...everyTool, escalate], handed.signal)")
     for (const gone of ['deskLane', 'deskKind', 'DESK_TOOLS', 'closingBuilds', 'modelHint', 'light: true']) expect(answerSource(), gone).not.toContain(gone)
-    expect(ipc).toContain('...(native && !company ? { native } : {}),')
+    expect(ipc).toContain('...(native && !reportTurn ? { native } : {}),')
     expect(answerSource()).toContain('...(native ? { native } : {}),')
   })
 })

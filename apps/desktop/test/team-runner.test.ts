@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, LOOKUP_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, LOOKUP_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -48,7 +48,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     } finally { lease.end() }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, busy: channel => busy.has(channel), run, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'new_bot', description: '', argsSchema: {}, run: async () => '' }] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
     try { return await withLease(lease, () => use(team.tools('bot-b1', kit, () => undefined), name, args)) } finally { expect(lease.held).toBe(true); lease.end() }
@@ -184,7 +184,7 @@ describe('team runner', () => {
     expect(w.peak.running).toBeLessThanOrEqual(2)
     expect(w.seen.map(turn => turn.session)).toEqual([`team-${w.id}-m1`, `team-${w.id}-m2`, `team-${w.id}-m3`])
     expect(w.seen[0]!.prompt).toContain('Seoul weather')
-    expect(w.seen[0]!.tools.map(tool => tool.name)).not.toContain('new_bot')
+    expect(w.seen[0]!.tools.map(tool => tool.name)).not.toContain('team')
     expect(w.ended).toContain(memberLane('bot-b1', 'm1'))
     expect(w.pool.running).toBe(0)
   })
@@ -260,9 +260,9 @@ describe('team runner', () => {
     await w.job([three[0]!])
     expect((await w.settled()).map(m => [m.id, m.parentId, m.depth, m.state])).toEqual([['m1', null, 1, 'done']])
     expect(menus[0]).not.toEqual(expect.arrayContaining(['assign']))
-    expect(menus[0]!.filter(name => ['assign', 'steer', 'stop', 'team_status'].includes(name))).toEqual([])
+    expect(menus[0]!.filter(name => ['assign', 'steer', 'stop', 'team'].includes(name))).toEqual([])
     expect(w.peak.running).toBe(1)
-    expect(await w.lead('team_status')).toContain('- seoul (m1) [done]')
+    expect(teamTree((await w.task()).team)).toContain('- seoul (m1) [done]')
   })
 
   it('a part that answers without a hand-back is kept as its answer, with no reminder round', async () => {
@@ -359,10 +359,11 @@ describe('team runner', () => {
     expect(handed(await w.task()).map(part => part.result)).toEqual(['The night ferry leaves at 22:40', 'The morning ferry leaves at 09:10'])
   })
 
-  it('a teammate leading in their own room can hand work on to the team', async () => {
+  it('a teammate leading in their own room can hand work on to the team with the same menu as the person\'s own bot', async () => {
     const w = await world(1, async () => 'done')
     const menu = w.team.tools('bot-b2', w.kit, () => undefined).map(tool => tool.name)
-    expect(menu).toEqual(expect.arrayContaining(['assign', 'steer', 'team_status']))
+    expect(menu).toEqual(expect.arrayContaining(['assign', 'steer']))
+    expect(menu).toEqual(w.team.tools('bot-b1', w.kit, () => undefined).map(tool => tool.name))
   })
 
   it('a background part\'s tokens are saved on the job once, not charged to the lead\'s turn', async () => {

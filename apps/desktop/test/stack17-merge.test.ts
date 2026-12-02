@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { companyNote, createBot, employeesAnswer, handBacks, initVault, loadBots, partOutcome, recordFacts, runToolSession, settleMember, staffTool, TEAM_ANSWER_MS, TEAM_MEMORY, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob } from 'core'
+import { createBot, employeesAnswer, handBacks, initVault, loadBots, partOutcome, recordFacts, runToolSession, settleMember, TEAM_ANSWER_MS, teamContext, teamTool, TEAM_MEMORY, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -167,10 +167,10 @@ describe('stack-17: "멈춰" during the team lane\'s week answer ends it at once
   it('the lane model is writing what the team did; the stop ends its step within 3 s and no call follows', async () => {
     const paths = await initVault(await tmpVaultRoot('s17-summary-stop'), { git: false })
     await createBot(paths, { name: '엔그램' })
-    await staffTool(paths, () => undefined).run({ add: [{ name: '하윤', role: '리서치 담당' }, { name: '다인', role: '리서치 담당' }] }, { task: '' })
+    await teamTool(paths, () => undefined).run({ add: [{ name: '하윤', role: '리서치 담당' }, { name: '다인', role: '리서치 담당' }] }, { task: '' })
     await recordFacts(paths, TEAM_MEMORY, ['스타벅스 신메뉴 조사 → 겨울 딸기 라떼 (하윤, 2026-11-18)', '투썸 신메뉴 조사 → 밤 케이크 (다인, 2026-11-18)'], new Date('2026-11-18T01:00:00.000Z'))
     const ask = '오늘 팀원들이 한 거 말해 줘'
-    expect(await companyNote(paths, { bots: await loadBots(paths), message: ask, chief: true, now: new Date(2026, 10, 18, 10) })).toContain('투썸 신메뉴 조사 → 밤 케이크 (다인, 11월 18일)')
+    expect(await teamContext(paths, (await loadBots(paths)).find(bot => bot.name === '엔그램')!.id, [], new Date(2026, 10, 18, 10))).toContain('투썸 신메뉴 조사 → 밤 케이크 (다인, 2026-11-18)')
     const stop = new AbortController()
     let calls = 0
     const engine = { id: 'mock', runTools: (job: ToolSessionJob) => { calls++; setTimeout(() => stop.abort(), 50); return new Promise((_resolve, reject) => job.signal?.addEventListener('abort', () => reject(new Error('stopped')))) } } as never
@@ -197,13 +197,13 @@ describe('stack-17: a turn that starts in the same tick as a memory call holds i
 })
 
 describe('stack-17: a job said only in filler words is still in what the team lane writes from', () => {
-  it('the 주말 소식 job is in the lane note\'s record by its own subject; a draft that leaves it out is the answer as written, with one call', async () => {
+  it('the 주말 소식 job is in the live team context\'s record by its own subject; a draft that leaves it out is the answer as written, with one call', async () => {
     const paths = await initVault(await tmpVaultRoot('s17-filler'), { git: false })
     await createBot(paths, { name: '엔그램' })
-    await staffTool(paths, () => undefined).run({ add: [{ name: '하윤', role: '리서치 담당' }, { name: '다인', role: '리서치 담당' }] }, { task: '' })
+    await teamTool(paths, () => undefined).run({ add: [{ name: '하윤', role: '리서치 담당' }, { name: '다인', role: '리서치 담당' }] }, { task: '' })
     await recordFacts(paths, TEAM_MEMORY, ['주말 소식 조사 → 성수 팝업 두 곳 (하윤, 2026-11-18)', '스타벅스 신메뉴 조사 → 겨울 딸기 라떼 (다인, 2026-11-18)'], new Date('2026-11-18T01:00:00.000Z'))
     const ask = '오늘 팀원들이 한 거 말해 줘', left = '오늘은 하윤이랑 다인이 일했어요. 다인은 스타벅스 신메뉴를 봤어요.'
-    expect(await companyNote(paths, { bots: await loadBots(paths), message: ask, chief: true, now: new Date(2026, 10, 18, 10) })).toContain('주말 소식 조사 → 성수 팝업 두 곳 (하윤, 11월 18일)')
+    expect(await teamContext(paths, (await loadBots(paths)).find(bot => bot.name === '엔그램')!.id, [], new Date(2026, 10, 18, 10))).toContain('주말 소식 조사 → 성수 팝업 두 곳 (하윤, 2026-11-18)')
     let calls = 0
     const engine = { id: 'mock', runTools: async () => { calls++; return { answer: left } } } as never
     expect((await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask)).answer).toBe(left)

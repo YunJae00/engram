@@ -26,17 +26,17 @@ async function setPaused(paths: VaultPaths, taskId: string, paused: boolean): Pr
 describe('standingTick', () => {
   it('a schedule kept on its own conversation runs there, and is tried again when that conversation was busy', async () => {
     const paths = await tempPaths()
-    const chief = await createBot(paths, { name: '엔그램' })
-    const duty = await addBotTask(paths, chief.id, { name: '주간 요약', goal: '지난주 팀이 한 일 요약하기', schedule: { days: [1], hour: 9, minute: 0 }, chat: chief.id })
-    const fresh = await addBotTask(paths, chief.id, { name: '메일', goal: '메일 요약', schedule: { days: [1], hour: 9, minute: 0 } })
+    const own = await createBot(paths, { name: '엔그램' })
+    const duty = await addBotTask(paths, own.id, { name: '주간 요약', goal: '지난주 팀이 한 일 요약하기', schedule: { days: [1], hour: 9, minute: 0 }, chat: own.id })
+    const fresh = await addBotTask(paths, own.id, { name: '메일', goal: '메일 요약', schedule: { days: [1], hour: 9, minute: 0 } })
     const calls: (string | undefined)[] = []
     let busy = true
     const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt: async (_name: string, _goal: string, into?: string) => { calls.push(into); return into && busy ? { ok: false } : { ok: true, botId: into ?? 'new' } }, now: () => new Date(2026, 10, 16, 9, 1) }
     expect(await standingTick(deps)).toEqual([fresh.id])
-    expect(calls).toEqual([chief.id, undefined])
+    expect(calls).toEqual([own.id, undefined])
     busy = false
     expect(await standingTick(deps)).toEqual([duty.id])
-    expect(calls.at(-1)).toBe(chief.id)
+    expect(calls.at(-1)).toBe(own.id)
     expect(await standingTick(deps)).toEqual([])
   })
 

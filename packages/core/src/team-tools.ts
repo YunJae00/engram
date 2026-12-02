@@ -1,46 +1,94 @@
 import type { AgentTool } from './agent-loop.js'
-import { addBotTask, createBot, deleteBot, loadBots, type BotTask } from './bots.js'
-import { EVERY_MAX, EVERY_MIN } from './schedule.js'
-import { scheduleFrom, scheduleWords } from './schedule-tools.js'
+import { BOT_LABEL_CHARS } from './bot-fields.js'
+import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
+import { employees, nextVoice, voiceOf, withVoice, workOf } from './company-tools.js'
 import type { VaultPaths } from './vault.js'
 
-export function teamTool(paths: VaultPaths, changed: () => void, now: () => Date = () => new Date()): AgentTool {
+const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
+const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
+const text = { type: 'string' } as const
+const voice = { type: 'string', description: 'How they speak, if said.' } as const
+
+export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
   return {
-    name: 'new_bot',
-    description: `Make a new bot in the person's team. It shows in the sidebar and is a different bot from this one. Use only when they ask for a new bot or comet. name is its short name, in their words; instructions are its role and how it works, complete enough to run alone. To keep a scheduled request on the new bot, add what (the request; defaults to instructions), time "HH:MM" (24-hour) and either days (0 Sunday to 6 Saturday; all seven for every day) or date (YYYY-MM-DD) for once; every (minutes, ${EVERY_MIN} to ${EVERY_MAX}) repeats it from that time. Something later that is not for a new bot goes to schedule. After the call, tell them the new bot's name.`,
+    name: 'team',
+    description: 'Change the person\'s team in one call for the whole ask: add teammates, rename one or change their role or how they work, remove (kept, can come back) or restore. Returns what changed or what was refused.',
     argsSchema: {
-      type: 'object', additionalProperties: false, required: ['name', 'instructions'],
+      type: 'object', additionalProperties: false,
       properties: {
-        name: { type: 'string' }, instructions: { type: 'string' },
-        what: { type: 'string' }, time: { type: 'string' }, date: { type: 'string' },
-        days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 } },
-        every: { type: 'integer', minimum: EVERY_MIN, maximum: EVERY_MAX },
+        add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'role'], properties: { name: text, role: text, how: text, voice } } },
+        rename: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who: text, name: text, role: text, how: text, voice } } },
+        remove: { type: 'array', items: text },
+        restore: { type: 'array', items: text },
       },
     },
     async run(args) {
-      const name = String(args['name'] ?? '').trim()
-      if (!name || name.length > 60) throw new Error("name is the new bot's name, 1 to 60 characters.")
-      const instructions = String(args['instructions'] ?? '').trim()
-      if (!instructions || instructions.length > 2000) throw new Error('instructions are its role and how it works, 1 to 2000 characters.')
-      const schedule = ['time', 'days', 'date', 'every'].some(k => args[k] !== undefined) ? scheduleFrom(args, now()) : undefined
-      const what = String(args['what'] ?? instructions).trim().slice(0, 500) || instructions.slice(0, 500)
-      const taken = (await loadBots(paths)).find(b => b.name.trim() === name)
-      if (taken) throw new Error(`A bot named "${name}" already exists (id ${taken.id}); pick another name.`)
-      const bot = await createBot(paths, { name, purpose: instructions })
-      let task: BotTask | undefined
-      if (schedule) {
-        try {
-          task = await addBotTask(paths, bot.id, { name: what.slice(0, 60), goal: what, schedule })
-        } catch (e) {
-          await deleteBot(paths, bot.id, { undoCreate: bot })
-          throw e
+      const active = await loadBots(paths), gone = await loadArchivedBots(paths)
+      const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
+      const refused: { who: string; reason: string }[] = []
+      const nobody = (who: string) => refused.push({ who, reason: 'No teammate by that name.' })
+      const taken = (who: string) => refused.push({ who, reason: 'That name is already on the team.' })
+
+      const removing: Bot[] = []
+      for (const name of names(args['remove'])) {
+        const bot = held.get(name)
+        if (!bot) nobody(name)
+        else if (bot.primary) refused.push({ who: name, reason: 'The person\'s own bot is not a teammate.' })
+        else { removing.push(bot); held.delete(name) }
+      }
+      const returning: Bot[] = []
+      for (const name of names(args['restore'])) {
+        const bot = gone.filter(one => one.name.trim() === name).at(-1)
+        if (!bot) refused.push({ who: name, reason: 'Nobody by that name was removed.' })
+        else if (held.has(name)) taken(name)
+        else { returning.push(bot); held.set(name, bot) }
+      }
+      const renaming: { bot: Bot; name?: string; role?: string; how?: string; voice?: string }[] = []
+      for (const row of rows(args['rename'])) {
+        const from = said(row['who'], 60), bot = held.get(from)
+        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
+        if (!bot) { nobody(from); continue }
+        if (bot.primary) { refused.push({ who: from, reason: 'The person\'s own bot is not a teammate.' }); continue }
+        if (name && name !== from) {
+          if (held.has(name)) { taken(name); continue }
+          held.delete(from); held.set(name, bot)
         }
+        renaming.push({ bot, ...(name && name !== from ? { name } : {}), ...(role && role !== bot.label ? { role } : {}), ...(how ? { how } : {}), ...(spoken ? { voice: spoken } : {}) })
+      }
+      const adding: { name: string; role: string; how: string; voice?: string; back?: Bot }[] = []
+      for (const row of rows(args['add'])) {
+        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS)
+        if (!name || !role) throw new Error('add needs a name and a role for each teammate.')
+        if (held.has(name)) { taken(name); continue }
+        const back = gone.filter(one => one.name.trim() === name).at(-1)
+        const spoken = said(row['voice'], 80)
+        adding.push({ name, role, how: String(row['how'] ?? '').trim().slice(0, 1900) || role, ...(spoken ? { voice: spoken } : {}), ...(back ? { back } : {}) })
+        held.set(name, back ?? null)
+      }
+      if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) throw new Error('nothing to do: give add, rename, remove or restore.')
+      if (refused.length) return JSON.stringify({ changed: false, refused })
+
+      for (const bot of removing) await archiveBot(paths, bot.id)
+      for (const bot of returning) await restoreBot(paths, bot.id)
+      for (const { bot, name, role, how, voice: spoken } of renaming) {
+        const work = how ?? workOf(bot.purpose), kept = spoken ?? voiceOf(bot)
+        await updateBot(paths, bot.id, { ...(name ? { name } : {}), ...(role ? { label: role } : {}), ...(how || spoken ? { purpose: kept ? withVoice(work, kept) : work } : {}) })
+      }
+      const given: string[] = []
+      for (const { name, role, how, voice: spoken, back } of adding) {
+        if (back) await restoreBot(paths, back.id)
+        const kept = spoken ?? (back && voiceOf(back)) ?? nextVoice(employees(active).filter(bot => !removing.includes(bot)), given)
+        given.push(kept)
+        await updateBot(paths, (back ?? await createBot(paths, { name, purpose: how })).id, { label: role, purpose: withVoice(how, kept) })
       }
       changed()
       return JSON.stringify({
-        created: { id: bot.id, name: bot.name },
-        ...(task && schedule ? { scheduled: { id: task.id, what: task.goal, when: scheduleWords(schedule) } } : {}),
-        note: `Tell them the new bot "${bot.name}" is in the sidebar${task ? ' and its scheduled request runs there, not here.' : '.'}`,
+        changed: true,
+        ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}) })) } : {}),
+        ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ was: bot.name.trim(), ...(name ? { name } : {}), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
+        ...(removing.length ? { removed: removing.map(bot => bot.name.trim()) } : {}),
+        ...(returning.length ? { restored: returning.map(bot => bot.name.trim()) } : {}),
       })
     },
   }

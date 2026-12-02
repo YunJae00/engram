@@ -111,6 +111,12 @@ const NEW: EvalCase[] = [
     },
   },
   {
+    id: 'team-add',
+    team: ['지민'],
+    ask: () => '서연도 팀에 넣어줘. 카피 쓰는 담당이야',
+    grade: run => ({ added: run.roster.length === 2 && ['지민', '서연'].every(name => run.roster.includes(name)), said: named(said(run), '서연'), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(said(run).trim()) }),
+  },
+  {
     id: 'team-change',
     team: ['지민', '서연'],
     ask: () => '서연은 팀에서 빼고 지민 이름은 지우로 고쳐줘',
@@ -133,6 +139,7 @@ const LIMITS: Record<string, number> = {
   'background-stop': 35_000,
   'handoff-two': 45_000,
   'late-part': 35_000,
+  'team-add': 8_000,
   'team-change': 5_000,
   'team-live-status': 3_000,
 }

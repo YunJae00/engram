@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, loadBots, offerStudyTool, removeBotTask, runComet, type AgentLoopResult, type AgentTool, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, listTasks, loadBots, offerStudyTool, removeBotTask, runComet, teamContext, type AgentLoopResult, type AgentTool, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -77,7 +77,6 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
         add: input => addBotTask(paths, botId, input),
         remove: async id => { const had = (await loadBots(paths)).some(bot => bot.tasks?.some(task => task.id === id)); await removeBotTask(paths, botId, id); return had },
       },
-      chief: false,
       changed: () => {},
       said: () => message,
     },
@@ -170,7 +169,8 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       if (decided) trace.brief = decided.brief
       shortlist = skills ? await skills() : undefined
       const up = firstLineState(channel)
-      const notes: PromptContext = { ...context?.(), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
+      const roster = await teamContext(paths, botId, await listTasks(paths))
+      const notes: PromptContext = { ...context?.(), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
       const escalate: AgentTool = { ...ESCALATE_TOOL, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
       try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }

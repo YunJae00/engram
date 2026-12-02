@@ -41,12 +41,12 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 const schedule = { list: async () => [], add: async () => { throw new Error('not in this test') }, remove: async () => false, watchable: ['notifications'] }
 
-function kitFor(how: 'app' | 'plain', ask: Ask = async () => 'approve', chief = false, korean = false) {
+function kitFor(how: 'app' | 'plain', ask: Ask = async () => 'approve', korean = false) {
   const made = new Set<string>()
   return toolKit({
     paths, channel: 'bot-orchard', log: () => undefined, retrieve: async () => [],
     courier: how === 'app' ? appCourier({ lane: 'bot-orchard' }) : agentCourier({ network: offline, touchedAt: () => 0, lane: 'bot-orchard' }),
-    bot: { schedule, chief, changed: () => undefined, said: () => '' },
+    bot: { schedule, changed: () => undefined, said: () => '' },
     files: { readable: [], workFolder: work, consent: { ask, korean: () => korean, made, turn: 't-1' }, host: how === 'app' ? appFileHost : plainHost(state.home) },
     office: { outputs: taskOutputs(paths, async () => work, made, 't-1'), personal: '', assertActive: () => undefined },
   })
@@ -58,17 +58,14 @@ const facts = (text: string) => JSON.parse(text.split(root).join('<root>').repla
 
 describe('the tool kit built from plain inputs', () => {
   it('offers, per group, the same names, descriptions and schemas as the app wiring', () => {
-    for (const chief of [false, true]) {
-      const app = kitFor('app', undefined, chief), plain = kitFor('plain', undefined, chief)
-      expect(shape(plain.web)).toEqual(shape(app.web))
-      expect(shape(plain.team)).toEqual(shape(app.team))
-      expect(shape(plain.learning)).toEqual(shape(app.learning))
-      expect(shape(plain.office)).toEqual(shape(app.office))
-      expect(shape(plain.files)).toEqual(shape(app.files.filter(tool => tool.name !== 'render_file')))
-      expect(app.files.map(tool => tool.name).filter(name => !plain.files.some(tool => tool.name === name))).toEqual(['render_file'])
-    }
-    expect(kitFor('plain').team.map(tool => tool.name)).toEqual(['schedule', 'new_bot'])
-    expect(kitFor('plain', undefined, true).team.map(tool => tool.name)).toEqual(['schedule', 'agents', 'agents_now'])
+    const app = kitFor('app'), plain = kitFor('plain')
+    expect(shape(plain.web)).toEqual(shape(app.web))
+    expect(shape(plain.team)).toEqual(shape(app.team))
+    expect(shape(plain.learning)).toEqual(shape(app.learning))
+    expect(shape(plain.office)).toEqual(shape(app.office))
+    expect(shape(plain.files)).toEqual(shape(app.files.filter(tool => tool.name !== 'render_file')))
+    expect(app.files.map(tool => tool.name).filter(name => !plain.files.some(tool => tool.name === name))).toEqual(['render_file'])
+    expect(plain.team.map(tool => tool.name)).toEqual(['schedule', 'team'])
     expect(shape(kitFor('plain').office)).toEqual(shape(appOffice(kitFor('app'))))
     expect(kitFor('plain').web.map(tool => tool.name)).toEqual(expect.arrayContaining(['search_web', 'open_page', 'search_memory']))
   })
@@ -79,7 +76,7 @@ describe('the tool kit built from plain inputs', () => {
     const at = (piece: string) => { const found = set.indexOf(piece); expect(found, piece).toBeGreaterThan(0); return found }
     const order = ['const kit = toolKit({', 'return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,', '...kit.team, ...team.tools(', 'deskActivityTool,', '...kit.learning,', 'resultCheckTool(', '...kit.files, ...appTools]'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
-    for (const gone of ['cometTools(', 'cometFileTools(', 'learningTools(', 'scheduleTool(', 'teamTool(', 'staffTool(']) expect(set).not.toContain(gone)
+    for (const gone of ['cometTools(', 'cometFileTools(', 'learningTools(', 'scheduleTool(', 'teamTool(']) expect(set).not.toContain(gone)
     expect(at('office: { outputs:')).toBeLessThan(at('officeAgentTools(channel, kit.office)'))
     expect(ipc).not.toMatch(/officeBuildTools\(|officeComposer\(/)
   })
