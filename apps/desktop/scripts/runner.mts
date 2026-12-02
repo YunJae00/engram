@@ -22,7 +22,7 @@ await mkdir(join(repo, 'tmp', 'runner'), { recursive: true })
 const out = await mkdtemp(join(repo, 'tmp', 'runner', `${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}-`))
 initLog(out)
 const inputs = selected === 'claude' ? runtimeInputs(home!) : undefined
-if (selected === 'codex') registerHooks({ resolve(specifier, context, nextResolve) { return specifier === 'electron' ? { url: new URL('./runner-electron.mts', import.meta.url).href, shortCircuit: true } : nextResolve(specifier, context) } })
+registerHooks({ resolve(specifier, context, nextResolve) { return specifier === 'electron' ? { url: new URL('./runner-electron.mts', import.meta.url).href, shortCircuit: true } : nextResolve(specifier, context) } })
 const { teamRunner } = await import('../src/main/team-runner.js')
 const codex = selected === 'codex' ? await import('../src/main/engine-codex.js') : undefined
 if (codex) { const { initializeAccountProfiles } = await import('../src/main/account-profiles.js'); await initializeAccountProfiles(runnerUserData) }

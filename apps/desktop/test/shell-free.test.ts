@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
@@ -107,14 +109,20 @@ describe('the headless runner and its one answer entry', () => {
   it.each(['src/main/answer.ts', 'src/main/first-line.ts', 'src/main/runner.ts'])('%s never reaches the shell through its imports', file => {
     expect(shellPath(file)).toBeNull()
   })
-  it('registers the shell substitute before conditionally loading the Codex engine', () => {
-    const source = readFileSync(resolve(DESKTOP, 'scripts/runner.mts'), 'utf8')
-    expect(shellPath('scripts/runner.mts', false)).toBeNull()
-    const hook = source.indexOf("if (selected === 'codex') registerHooks(")
-    const engine = source.indexOf("await import('../src/main/engine-codex.js')")
-    expect(hook).toBeGreaterThan(-1)
-    expect(engine).toBeGreaterThan(hook)
-  })
+  it.each(['claude', 'codex'])('scripts/runner.mts loads its whole module graph in plain node on the %s engine', engine => {
+    const dir = mkdtempSync(join(tmpdir(), 'runner-load-'))
+    writeFileSync(join(dir, 'none.mts'), 'export const CASES = []\n')
+    const run = spawnSync(process.execPath, [resolve(PACKAGES, 'core/node_modules/tsx/dist/cli.mjs'), 'scripts/runner.mts', '--cases', join(dir, 'none.mts')], {
+      cwd: DESKTOP,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: { ...process.env, ENGRAM_RUNNER_ENGINE: engine, ENGRAM_RUNNER_RUNTIME: dir, ENGRAM_USERDATA: join(dir, 'userdata') },
+    })
+    rmSync(dir, { recursive: true, force: true })
+    expect(run.stderr).not.toContain('SyntaxError')
+    expect(run.stdout).toContain('0/0 passed')
+    expect(run.status).toBe(0)
+  }, 60_000)
   it('src/main/fast-lane.ts is gone, so no lane file sits between the runner and its answer entry', () => {
     expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
     expect(readFileSync(new URL('../src/main/runner.ts', import.meta.url), 'utf8')).not.toContain('fast-lane')
