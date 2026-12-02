@@ -1052,7 +1052,7 @@ test('nothing is asked of a second model for a part that read English pages: the
   expect((JSON.parse(out!) as Handed).reports[0]!.result).toBe(m.result)
 })
 
-import { followsLate, lateParts, lateShown, markLate } from '../src/company-tools.js'
+import { lateParts, lateShown, markLate } from '../src/company-tools.js'
 const teamTask = (members: TeamMember[], over: Partial<DelegatedTask> = {}): DelegatedTask => ({ ...task({ id: 'job', botId: 'lead', state: 'running', goal: '맡긴 일', ...over }), team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 
 test('an address ending in .html is not a file, so the part is handed back to the lead step; a part that made a file is left for the lead to deliver', () => {
@@ -1152,11 +1152,10 @@ test('c16a: in the record the lane model writes the week from, a teammate\'s sec
 test('a part still at work when the others are handed back is in the hand-back as working, and is handed back alone afterwards', () => {
   const done = part('m1', '하늘', '빵집 개점일', { background: true, result: `3월 4일에 열어요. ${BAKERY}` }), slow = part('m2', '보람', '둘레길 통제 구간', { background: true, state: 'working' })
   const t = teamTask([done, slow])
-  expect(followsLate(slow)).toBe(true)
   expect(lateParts(t)).toEqual(['m2'])
   expect(markLate(t)).toEqual(['m2'])
   expect(lateParts(t)).toEqual([])
-  expect(lateParts(teamTask([{ ...done, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 써' } }, part('m2', '보람', handoffBrief('안내 문구 써', '하늘', done.result!), { background: true, state: 'working', givenBy: { task: 'job', part: 'm1' } })]))).toEqual([])
+  expect(lateParts(teamTask([{ ...done, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 써' } }, part('m2', '보람', handoffBrief('안내 문구 써', '하늘', done.result!), { background: true, state: 'working', givenBy: { task: 'job', part: 'm1' } })]))).toEqual(['m2'])
   expect((JSON.parse(employeesAnswer(t)!) as Handed).reports.map(r => [r.who, r.state, r.result])).toEqual([['하늘', 'done', done.result], ['보람', 'working', '']])
   lateShown(t)
   Object.assign(slow, { state: 'done', result: `2구간이 막혔어요. ${TRAIL}` })

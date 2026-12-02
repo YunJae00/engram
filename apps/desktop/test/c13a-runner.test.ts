@@ -121,6 +121,25 @@ it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plai
   expect(w.reported).toHaveLength(2)
 })
 
+it('a hand-off that lands near the 39 s due time does not hold the result: the receiver still at work reaches the result step as working at the due time, and its own answer follows once', async () => {
+  const w = await world({ 이든: 31, 소율: 58 }, [['이든', '상추', '소율']])
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(38 * S)
+  expect(w.reported[0]! - started).toBeLessThan(42 * S)
+  const at = await w.task()
+  expect(at.team!.members.map(m => [m.role, m.state, !!m.late])).toEqual([['이든', 'done', false], ['소율', 'working', true]])
+  expect(of(at, '이든')!.result).toContain(said('이든'))
+  expect(of(at, '소율')?.state).toBe('working')
+  await updateTask(w.paths, w.id, lateShown)
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 3_000 })
+  expect(w.reported[1]! - started).toBeGreaterThanOrEqual(57 * S)
+  const last = handed(await w.task())
+  expect(last.map(r => [r.who, r.state])).toEqual([['소율', 'done']])
+  expect(last[0]!.result).toContain(said('소율'))
+  await wait(60)
+  expect(w.reported).toHaveLength(2)
+})
+
 it('stop during a late part halts it within 3 s and nothing is posted after', async () => {
   const w = await world({ 하람: 10, 이든: 'stall' }, [['하람', '피그마'], ['이든', '캔바']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })

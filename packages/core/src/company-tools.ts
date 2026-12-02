@@ -505,11 +505,10 @@ const reportable = (task: DelegatedTask | undefined): TeamMember[] | undefined =
   const members = partsOf(task, true)
   return !members.length || handsIn(members) ? undefined : members
 }
-export const followsLate = (m: TeamMember): boolean => !m.then && !m.givenBy
 export function lateParts(task: DelegatedTask): string[] {
   const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && m.parentId === null)
   const open = parts.filter(atWork)
-  return task.team?.lateTold || parts.some(m => m.late) || !open.some(followsLate) ? [] : open.map(m => m.id)
+  return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
 export function markLate(task: DelegatedTask): string[] { const ids = lateParts(task); for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.late = true; return ids }
 export function lateShown(task: DelegatedTask): void {

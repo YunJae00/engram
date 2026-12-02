@@ -3,7 +3,7 @@ import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
-import { assignTool, employeeNote, employeesAnswer, followsLate, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, WRITER_RULE, type AssignHost } from '../src/company-tools.js'
+import { assignTool, employeeNote, employeesAnswer, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, WRITER_RULE, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { keptItems, settleMember, sourceName } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -364,7 +364,7 @@ const HAND_OVERS: { shape: string; parts: () => TeamMember[]; card: string[][]; 
       const b = gave(settled(member({ id: 'b', role: '하람', brief: '야시장 찾기' }), '달빛야시장은 금요일 밤에 열려요'), '지아', '홍보 문구 써')
       return [a, b, settled(took('ra', '소윤', a, '체험 안내 써'), '토요일에 흙손공방에서 만들어 봐요'), took('rb', '지아', b, '홍보 문구 써')]
     },
-    card: [['하람', 'done', '흙손공방은 토요일에 열어요'], ['하람', 'done', '달빛야시장은 금요일 밤에 열려요'], ['소윤', 'done', '토요일에 흙손공방에서 만들어 봐요'], ['지아', 'working', '']], late: [],
+    card: [['하람', 'done', '흙손공방은 토요일에 열어요'], ['하람', 'done', '달빛야시장은 금요일 밤에 열려요'], ['소윤', 'done', '토요일에 흙손공방에서 만들어 봐요'], ['지아', 'working', '']], late: ['rb'],
   },
   {
     shape: 'two givers with the same name',
@@ -373,7 +373,7 @@ const HAND_OVERS: { shape: string; parts: () => TeamMember[]; card: string[][]; 
       const two = gave(settled(member({ id: 'y', role: '하람', botId: 'bot-y', brief: '동물원 휴관일' }), '동물원은 월요일에 쉬어요'), '소윤', '공지 써')
       return [one, two, settled(took('rx', '소윤', one, '안내 써'), '새벽 양재꽃시장 가요'), took('ry', '소윤', two, '공지 써')]
     },
-    card: [['하람', 'done', '양재꽃시장은 새벽에 열어요'], ['하람', 'done', '동물원은 월요일에 쉬어요'], ['소윤', 'done', '새벽 양재꽃시장 가요'], ['소윤', 'working', '']], late: [],
+    card: [['하람', 'done', '양재꽃시장은 새벽에 열어요'], ['하람', 'done', '동물원은 월요일에 쉬어요'], ['소윤', 'done', '새벽 양재꽃시장 가요'], ['소윤', 'working', '']], late: ['ry'],
   },
   {
     shape: 'a chain of three where the middle one has handed on',
@@ -382,7 +382,7 @@ const HAND_OVERS: { shape: string; parts: () => TeamMember[]; card: string[][]; 
       const b = gave(settled(took('b', '서연', a, '소개 써'), '판화전 소개예요'), '지아', '한 줄로 줄여')
       return [a, b, took('c', '지아', b, '한 줄로 줄여')]
     },
-    card: [['도윤', 'done', '12월 5일에 판화전이 열려요'], ['서연', 'done', '판화전 소개예요'], ['지아', 'working', '']], late: [],
+    card: [['도윤', 'done', '12월 5일에 판화전이 열려요'], ['서연', 'done', '판화전 소개예요'], ['지아', 'working', '']], late: ['c'],
   },
   {
     shape: 'a hand-over stored before the link existed is a plain part',
@@ -392,18 +392,16 @@ const HAND_OVERS: { shape: string; parts: () => TeamMember[]; card: string[][]; 
   {
     shape: 'a link to a part of another job never matches a part of this one',
     parts: () => { const g = gave(settled(member({ id: 'g', role: '하람', brief: '수영장 찾기' }), '시민수영장이 가까워요'), '소윤', '안내 써'); return [g, took('w', '소윤', g, '안내 써', { givenBy: { task: 'other', part: 'g' } })] },
-    card: [['하람', 'done', '시민수영장이 가까워요'], ['소윤', 'working', '']], late: [],
+    card: [['하람', 'done', '시민수영장이 가까워요'], ['소윤', 'working', '']], late: ['w'],
   },
 ]
 
-test.each(HAND_OVERS)('a hand-over is told by the link stored on the part it made, and the card shows every part as it stands: $shape', ({ parts, card, late }) => {
+test.each(HAND_OVERS)('the card shows every part as it stands, and at the due time every part still at work is late, a taken-over part like any other: $shape', ({ parts, card, late }) => {
   const members = parts(), task = job(members)
   expect(readCard(continuationPrompt(task, 'report')).parts.map(p => [p.who, p.state, p.result ?? ''])).toEqual(card)
-  expect(members.filter(followsLate).map(m => m.id)).toEqual(late)
   expect(lateParts(task)).toEqual(late)
 })
 
-test('what is a hand-over is decided from the stored link only, never from a name, a bot or the brief', () => {
-  expect(String(followsLate)).not.toMatch(/handedFrom|\.role\b|\.botId\b|\.brief\b|\.who\b|\.topic\b/)
-  expect(String(followsLate)).toMatch(/givenBy/)
+test('which parts are late at the due time is decided from their state only, never from a name, a bot, the brief or a hand-over link', () => {
+  expect(String(lateParts)).not.toMatch(/handedFrom|\.role\b|\.brief\b|\.who\b|\.topic\b|givenBy|\.then\b/)
 })
