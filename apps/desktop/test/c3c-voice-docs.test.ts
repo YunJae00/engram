@@ -325,9 +325,9 @@ describe('desk tool menus', () => {
   it('ends a tidy-up with counts per kind and answers a note in the chat', () => {
     expect(COLLEAGUE_RULE).not.toContain('sorted files are counts per kind')
     expect(SPEAK_RULE.match(/offer/g)).toHaveLength(1)
-    expect(promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: MENU.map(one => one.name) }).speak).toBe(SPEAK_RULE)
+    expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: MENU.map(one => one.name) }).speak).toBe(SPEAK_RULE)
     expect(COLLEAGUE_RULE).not.toContain('of a short note is answered in the chat')
-    expect(COLLEAGUE_RULE).toContain('holds only what is in it')
+    expect(COLLEAGUE_RULE).toContain('never invent a success, a figure')
   })
 })
 

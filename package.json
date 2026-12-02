@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan",
     "check:quick": "node scripts/check-quick.mjs",
     "verify": "node scripts/check-quick.mjs && pnpm --filter desktop build && node scripts/e2e-affected.mjs",
     "runner": "cd apps/desktop && node ../../packages/core/node_modules/tsx/dist/cli.mjs scripts/runner.mts",
@@ -47,6 +47,7 @@
     "test": "vitest run --project unit && vitest run --project timing --no-file-parallelism",
     "todo-scan": "node scripts/todo-scan.mjs",
     "comment-scan": "node scripts/comment-scan.mjs",
+    "prompt-scan": "node --test scripts/prompt-scan.test.mjs && node scripts/prompt-scan.mjs",
     "dead-scan": "knip --include files,exports,types,dependencies",
     "css-scan": "node scripts/css-orphan-scan.mjs"
   },

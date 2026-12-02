@@ -188,7 +188,7 @@ it('puts a message said mid-work into the running model call at once when the en
     const result = await run
     expect(heard).toHaveLength(1)
     expect(heard[0]!.join(' ')).toContain('"아 순천도 끼워 줘"')
-    expect(heard[0]!.join(' ')).toContain('First answer them in one short line')
+    expect(heard[0]!.join(' ')).toContain('Answer them in one short line')
     expect(result.answer).toContain('순천')
     expect(takeFollowUps(channel)).toEqual([])
     expect((await readBotTranscript(paths, 'live')).map(turn => turn.role)).toEqual(['user'])
@@ -410,7 +410,7 @@ it('answers words said mid-work in one short line written by the running model, 
     open()
     const words = (await said).join('\n')
     job.onSteerable?.(null)
-    const line = words.includes('First answer them in one short line') ? '네 명 기준으로 다시 볼게요.' : ''
+    const line = words.includes('Answer them in one short line') ? '네 명 기준으로 다시 볼게요.' : ''
     job.onToken?.(line)
     return { answer: line }
   }
@@ -501,6 +501,6 @@ it('c11b r3: words said mid-work go to the running model with one wording whatev
     expect(held).toEqual([...words, ...words])
     const frames = words.map(one => withSteer('result', [one]).replace(JSON.stringify(one), '<said>'))
     expect(new Set(frames).size).toBe(1)
-    expect(frames[0]).toContain('First answer them in one short line')
+    expect(frames[0]).toContain('Answer them in one short line')
   } finally { await done() }
 })

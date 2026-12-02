@@ -65,7 +65,7 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
     expect(members[2]!.state).toBe('failed')
   })
   it('the writer path: saying each such part in its place is the lead model\'s to write, told by the hand-back note and the voice rule; no host line is added', () => {
-    expect(handed(parts()).note).toContain('Say plainly which part failed or is missing.')
+    expect(handed(parts()).note).toContain('say which part is missing.')
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports', 'note'])
   })

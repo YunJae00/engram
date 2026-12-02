@@ -176,7 +176,7 @@ it('requires another reading approach and complete scope before a partial finish
   await unblocked.tool.run({ status: 'blocked', summary: 'stuck' }, ctx)
   expect(unblocked.finish()?.status).toBe('partial')
   const { sessionRules } = await import('./rules.js')
-  const rules = sessionRules({ engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
+  const rules = sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
   expect(rules).toContain(SPEAK_RULE)
   await expect(listed.tool.run({ status: 'complete', summary: 'done', evidenceStep: 1 }, ctx)).rejects.toThrow(/Collection incomplete/)
   const barred = collectionProgress([{ tool: 'open_page', args: {}, observation: '{"error":"policy_denied"}' }])

@@ -95,6 +95,7 @@ export interface NativeTools {
   readRoots: string[]
   workspace?: string
   mode?: PermissionMode
+  commands?: 'sandboxed' | 'sandboxed-ask' | 'open'
   ready?(): boolean
   decide(name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<NativeDecision>
   onCall?(name: string, input: Record<string, unknown>): void

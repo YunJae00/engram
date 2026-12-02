@@ -68,7 +68,7 @@ describe('stack-18: "못 찾았어요" agrees (c18a missing × c18b writer and f
     expect(ipc).toContain('context: () => ({ company, handedBack, attachments: attachments.context')
     expect(ipc.split('\n').filter(line => line.includes('handedBack')).every(line => !/broadcast\(|appendBotTurn\(/.test(line))).toBe(true)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(handed(members()).note).toContain('Say plainly which part failed or is missing.')
+    expect(handed(members()).note).toContain('say which part is missing.')
   })
 })
 

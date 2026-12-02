@@ -87,22 +87,22 @@ describe('decisions and tasks are said once (D1)', () => {
 
 describe('first lines in a thread do not share a frame (D4, D3, D5)', () => {
   it('tells the voice which frame is used up and shows other builds', () => {
-    const fresh = quickPrompt('위 회의록으로 워드 보고서 만들어줘', true)
+    const fresh = quickPrompt('위 회의록으로 워드 보고서 만들어줘')
     expect(fresh).not.toContain('Your first sentences earlier')
-    const later = quickPrompt('fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', true, ['보고서 구성부터 잡을게요.'])
+    const later = quickPrompt('fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', ['보고서 구성부터 잡을게요.'])
     expect(later).toContain('"보고서 구성부터 잡을게요."')
     expect(later).not.toContain('"엑셀로 바로 묶어 볼게요."')
     expect(later.replace(/"보고서 구성부터 잡을게요\."|Request: .*/g, '')).not.toMatch(/"[^"\n]*[가-힣][^"\n]*"/)
     expect(later.split('"보고서 구성부터 잡을게요."')).toHaveLength(2)
-    expect(quickPrompt('회의록 요약해줘', true, ['지금 시세 확인할게요.'])).toBe(quickPrompt('회의록 요약해줘', true, ['보고서 구성부터 잡을게요.']).replace('"보고서 구성부터 잡을게요."', '"지금 시세 확인할게요."'))
+    expect(quickPrompt('회의록 요약해줘', ['지금 시세 확인할게요.'])).toBe(quickPrompt('회의록 요약해줘', ['보고서 구성부터 잡을게요.']).replace('"보고서 구성부터 잡을게요."', '"지금 시세 확인할게요."'))
   })
 
   it('asks the voice to build a line another way after an earlier "…부터" line, and only then', () => {
     const ask = '분기별 지출 내역 표로 정리해줘'
-    const after = quickPrompt(ask, true, ['영수증부터 모아 볼게요.'])
-    expect(after).toContain('earlier in this conversation: "영수증부터 모아 볼게요."')
+    const after = quickPrompt(ask, ['영수증부터 모아 볼게요.'])
+    expect(after).toContain('Your earlier first sentences: "영수증부터 모아 볼게요."')
     expect(after.split('"영수증부터 모아 볼게요."')).toHaveLength(2)
-    expect(quickPrompt(ask, true)).not.toContain('reuse their ending')
+    expect(quickPrompt(ask)).not.toContain('reuse their ending')
   })
   it('has no host line to build after a voice line: the one safety line is all the host writes, whatever came before', () => {
     const first = source('first-line.ts')

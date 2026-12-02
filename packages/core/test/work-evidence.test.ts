@@ -18,7 +18,7 @@ it('retains fresh check criteria and web scope without saving reusable upload ar
   expect(task.checks?.[0]).toContain('Ready'); expect(JSON.stringify(task)).not.toContain('old-private-id')
   const host = { read: vi.fn(), capture: vi.fn(), upload: vi.fn() }
   const tools = [...['open_page', 'read_open_page', 'press'].map(name => ({ name, description: name, argsSchema: {}, run: vi.fn() })), ...evidenceTools(host)]
-  const menu = pickTools(tools, 'Capture reproduction evidence', [step('open_page', { url: page.url })]).map(tool => tool.name)
+  const menu = pickTools(tools, [step('open_page', { url: page.url })]).map(tool => tool.name)
   expect(menu).toContain('open_page'); expect(menu).toContain('press'); expect(menu).toContain('capture_evidence')
   expect(menu).not.toContain('record_start'); expect(menu).not.toContain('record_stop')
   expect(openRuleLines().join('\n')).not.toMatch(/record_start|record_stop|Start recording/)

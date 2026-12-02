@@ -142,7 +142,7 @@ describe('words said mid-work reach the running model as typed, and the model ju
     const tails = prompts.map((prompt, at) => prompt.replace(JSON.stringify(said[at]), 'X'))
     expect(new Set(tails).size).toBe(1)
     for (const [at, prompt] of prompts.entries()) expect(prompt).toContain(JSON.stringify(said[at]))
-    expect(tails[0]).toContain('First answer them in one short line')
+    expect(tails[0]).toContain('Answer them in one short line')
   })
   it('takes a new subject or a new scope said mid-work through the running model, whose own answer is the result', async () => {
     const said = ['그냥 배터리 쪽으로 바꿔', '일본 건도 하나 넣어']

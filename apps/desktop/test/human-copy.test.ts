@@ -110,19 +110,19 @@ describe('how the bot is told to talk', () => {
   })
 
   it('asks for a first line that names the first step in -요 form, not an echo of the request', () => {
-    const prompt = quickPrompt('엔비디아 오늘 주가 알려줘', true)
+    const prompt = quickPrompt('엔비디아 오늘 주가 알려줘')
     expect(prompt).toMatch(/naming the first concrete step/)
     expect(prompt.replace(JSON.stringify('엔비디아 오늘 주가 알려줘'), '')).not.toMatch(/"[^"]*[가-힣][^"]*"/)
-    expect(prompt).toMatch(/never -습니다/)
-    expect(prompt).toMatch(/No restating, refusal, filler/)
+    expect(prompt).toMatch(/in their language, in a friendly polite-casual register/)
+    expect(prompt).toMatch(/no greeting, restating, question, promise or claim of done/)
     expect(prompt).not.toMatch(/restates the job/)
   })
 
   it('asks the same one prompt to answer a greeting, a thanks or a one-step question in full itself and to hand off anything to look up or do, whatever the wording', () => {
     for (const said of ['오후도 힘내요', '덕분에 살았어요', '광년은 몇 킬로미터야?']) {
-      const prompt = quickPrompt(said, true)
-      expect(prompt).toMatch(/a greeting, thanks, small talk, a complaint, something they only tell you, a definition, a calculation, a well-known fact/)
-      expect(prompt).toMatch(/Hand off everything else: anything to look up or check as it is now/)
+      const prompt = quickPrompt(said)
+      expect(prompt).toMatch(/When it starts no work \(a greeting, thanks, small talk, something they only tell you, or something common knowledge answers\), write nothing and call nothing\./)
+      expect(prompt).toMatch(/When this message starts work \(anything to look up, check, read, make, change, hand out or schedule/)
       expect(prompt).toContain(JSON.stringify(said))
     }
   })

@@ -149,7 +149,7 @@ describe('stack-11: one deliverable line from a writer teammate', () => {
       const got = handed([giver, copy])
       expect(got.reports.map(one => one.result)).toEqual([fact, written])
       expect(got.reports[0]!.sources).toEqual([tide])
-      expect(got.note).toContain('Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one.')
+      expect(got.note).toContain('One merged answer:')
     }
   })
 })

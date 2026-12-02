@@ -20,7 +20,7 @@ describe('reference identifiers are not action items', () => {
 
   it('reaches guided step and wrap-up prompts once', () => {
     expect(count(stepPrompt(task, [], []))).toBe(1)
-    expect(count(wrapUpPrompt(task, []))).toBe(1)
+    expect(count(wrapUpPrompt(task, [], []))).toBe(1)
   })
 
   it('reaches the unguided step prompt once', () => {
@@ -28,7 +28,7 @@ describe('reference identifiers are not action items', () => {
   })
 
   it('reaches native session rules', () => {
-    const rules = sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
+    const rules = sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
     expect(rules).toContain(SPEAK_RULE)
   })
 })

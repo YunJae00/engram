@@ -7,9 +7,8 @@ import { runComet, sessionShape, type AgentTool, type Engine, type NativeTools, 
 import { answer, openWorld } from '../src/main/answer.js'
 import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
-import { HELPER_PERSONA, PLAN_RULE, promptParts, sandboxFact, SPEAK_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
-import { isDesktopTool } from '../../../packages/core/src/desktop-tools.js'
 
 const parent = JSON.parse(readFileSync(new URL('fixtures/prompts-parent.json', import.meta.url), 'utf8')) as Record<string, unknown>
 const scratch: string[] = []
@@ -25,10 +24,6 @@ const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault
 const history = [{ role: 'user' as const, text: '다음 주 목요일에 부모님이랑 제주도 가' }, { role: 'assistant' as const, text: '좋겠어요. 날씨 한번 볼게요.' }]
 const web0 = parent['lead-web'] as { system: string; prompt: string }
 const lineOf = (text: string, from: string): string => text.slice(text.indexOf(from), text.indexOf('\n', text.indexOf(from)))
-const flagsOf = (engineId: string, tools: AgentTool[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => {
-  const names = tools.map(one => one.name), desktop = names.some(isDesktopTool), workflow = desktop || names.some(name => name.startsWith('file_')), browser = !options.lookup && names.includes('open_page')
-  return { engineId, desktop, workflow, browser, planned: workflow || browser, pageSteps: names.includes('page_steps'), pageDo: names.includes('page_do'), native: options.native, kind: options.lookup ? 'lookup' : 'work', tools: names }
-}
 const built = (flags: SessionFlags, persona?: string): string => { const { who, canDo, speak, gates, later } = promptParts(flags, persona); return [who, canDo, speak, gates, ...later].filter(Boolean).join('\n') }
 
 describe('one prompt builder: every role builds its system text from the four parts of the menu it is offered', () => {
@@ -38,7 +33,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     const jobs: ToolSessionJob[] = []
     await runComet({ engine: recorder(engineId, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
     out[name] = { system: jobs[0]!.system, prompt: jobs[0]!.prompt, persona: options?.persona }
-    expect(jobs[0]!.system, name).toBe(built(flagsOf(engineId, tools, { ...(options?.lookup ? { lookup: true } : {}), ...(options?.native ? { native: options.native } : {}) }), options?.persona))
+    expect(jobs[0]!.system, name).toBe(built(sessionFlags(tools, { ...(options?.lookup ? { lookup: true } : {}), ...(options?.native ? { native: options.native } : {}) }), options?.persona))
   }
   const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_chats', 'keep_in_mind', 'schedule', 'offer_study'].map(tool)
   await lead('lead-web', 'claude', web, '엔비디아 오늘 주가 알려줘', { persona: 'You are 지민, a colleague who gets the task done.', memory: 'The person is 민호.', history, onScreen: 'screen text', context: { attachments: 'note one', turn: 'note two' }, resume: 'step 1 done', skills: [{ name: 'stock', description: 'reads a quote' }] })
@@ -49,12 +44,12 @@ describe('one prompt builder: every role builds its system text from the four pa
   await lead('lead-codex', 'codex', desk.slice(0, 5), '보고서 고쳐줘', { native: native({ mode: 'each' }) })
   await lead('teammate', 'claude', web.slice(0, 3), '서울 날씨 찾아줘', { role: 'deep', persona: 'You are 도윤, on the team. Bring back what you found.', lookup: true, session: 'member-1' })
   expect(sessionShape({ engine: { id: 'claude' } as Engine, tools: desk }, { native: native({ workspace: '/vault/workspace', mode: 'once' }) }).system).toBe(out['lead-desk']!.system)
-  expect(sessionShape({ engine: { id: 'codex' } as Engine, tools: web }).system).toBe(built(flagsOf('codex', web)))
+  expect(sessionShape({ engine: { id: 'codex' } as Engine, tools: web }).system).toBe(built(sessionFlags(web)))
 
   const helperJobs: ToolSessionJob[] = []
   await lookAsHelper({ channel: 'bot-1', engine: recorder('claude', helperJobs), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '동네 도서관 휴관일', 0)
   const helperTools = web.filter(one => helperJobs[0]!.tools.some(offered => offered.name === one.name))
-  expect(helperJobs[0]!.system).toBe(built(flagsOf('claude', helperTools, { lookup: true }), HELPER_PERSONA))
+  expect(helperJobs[0]!.system).toBe(built(sessionFlags(helperTools, { lookup: true }), HELPER_PERSONA))
   expect(helperJobs[0]!.prompt).toContain(HELPER_PERSONA)
   expect(helperJobs[0]!.tools.some(tool => tool.name === 'collect_results')).toBe(false)
 
@@ -66,8 +61,9 @@ describe('one prompt builder: every role builds its system text from the four pa
   expect(out['lead-web']!.system).not.toMatch(/지민|민호|screen text|note one|step 1 done/)
   expect(out['lead-desk']!.system).toContain('hand work to teammates')
   expect(out['lead-desk']!.system).not.toMatch(/hire_members|review_member/)
-  expect(out['lead-codex']!.system).toContain(sandboxFact(flagsOf('codex', desk.slice(0, 5), { native: native({ mode: 'each' }) })))
-  expect(out['lead-desk']!.system).not.toContain(sandboxFact(flagsOf('codex', desk, { native: native() })))
+  expect(out['lead-codex']!.system).toContain('Commands are not sandboxed: touch only what this request needs. The person approves each command; a declined one is not retried.')
+  expect(out['lead-desk']!.system).toContain('The person approves command use once.')
+  expect(out['lead-codex']!.system).toBe(sessionShape({ engine: { id: 'claude' } as Engine, tools: desk.slice(0, 5) }, { native: native({ mode: 'each' }) }).system)
 
   const quiet = new AbortController()
   let resolve: (line: string) => void = () => {}
@@ -96,7 +92,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     const world = await openWorld(dir, recorder('mock', jobs))
     await answer(world, '날씨 정리해줘', { tools: web.slice(0, 2), context: () => context })
     const job = jobs[0]!
-    expect(job.system, name).toBe(built(flagsOf('mock', job.tools.filter(one => one.name !== 'collect_results') as AgentTool[])))
+    expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[])))
     for (const value of Object.values(context).filter((value): value is string => typeof value === 'string')) {
       expect(job.prompt, name).toContain(value)
       expect(job.system, name).not.toContain(value)
@@ -131,7 +127,7 @@ describe('one prompt builder: every role builds its system text from the four pa
       for (const file of files) expect(source(file), `${file}: ${sentence}`).not.toContain(sentence)
     }
     for (const sentence of ['Keep what will matter later as you go', 'A chore on a website starts', 'offer_study is for', 'For browser evidence:', 'Page deltas replace', 'For a request to collect details', 'Before a final answer after browser work']) expect(prompt).not.toContain(sentence)
-    expect(prompt).toContain('A control that would submit, save, send or buy is pressed like any other')
+    expect(prompt).toContain('press that control like any other: the app itself asks them first')
   })
 
   it('shared prompt sentences live only in core/prompt.ts; tool-owned rules live with their tools', () => {

@@ -1,0 +1,2570 @@
+{
+  "matching": {
+    "apps/desktop/src/main/activity-watch.ts#DENY_RE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/activity-watch.ts#sanitizeTitle": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/activity-watch.ts#activitySummary(open.title)",
+        "apps/desktop/src/main/activity-watch.ts#flush(span.title)",
+        "apps/desktop/src/main/activity-watch.ts#readDaySpans(span.title)",
+        "apps/desktop/src/main/activity-watch.ts#registerActivityIpc(open.title)",
+        "title"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/aside-ipc.ts#registerAsideIpc": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "said",
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/comet-title.ts#tidyTitle": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "line"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "name"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-outcome.ts#SEARCH": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-outcome.ts#focusedField": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "field.name ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-outcome.ts#outcomeChain": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "nextTask ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-outcome.ts#stepFailure": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "error"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-outcome.ts#textCheck": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "setField.name ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-permission-state.ts#describePermissionState": {
+      "hits": 4,
+      "class": "debt",
+      "against": [
+        "lang",
+        "name"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-permission-state.ts#korean": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "text ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-permission-state.ts#permissionCard": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/desktop-permission-state.ts#waitForPermission(name)",
+        "ko ? 'ko' : 'en'",
+        "name"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-permission-state.ts#permissionGuidance": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "name"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-permission-state.ts#stillOffHint": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/desktop-permission-retry.ts#retryOnPermission(failure.permission!)",
+        "ko ? 'ko' : 'en'",
+        "name"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/desktop-quiet-do.ts#IRREVERSIBLE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-quiet-do.ts#SEND": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-quiet-do.ts#irreversibleName": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(action.target.name)",
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(focused.name ?? '')",
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(name)",
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(node.name ?? '')",
+        "apps/desktop/src/main/desktop-agent.ts#mayRetryClick(node.name)",
+        "apps/desktop/src/main/desktop-quiet-do.ts#quietDo(control.name)",
+        "name"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-quiet-do.ts#quietDo": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "control.name"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-quiet.ts#STOP_CONTROL": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-quiet.ts#answeringControl": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "control.name"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-quiet.ts#quietScan": {
+      "hits": 2,
+      "class": "gate",
+      "against": [
+        "control.name ?? ''"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-sparse.ts#CHROME": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-sparse.ts#sparseDesktopTree": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "control.name.trim()"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/ipc.ts#TEMPORAL_HINT": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/ipc.ts#recentActivityBand": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
+        "query"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/ipc.ts#registerIpc": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/ipc.ts#registerIpc(request)",
+        "request.message"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/locale/stop-words.ts#STOP_WORDS": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/notification-watch.ts#PRIVATE_RE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/notification-watch.ts#onToastLine": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "text"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/office-agent.ts#composeOffice": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "text"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/office-agent.ts#mistypedWords": {
+      "hits": 3,
+      "class": "parse",
+      "against": [
+        "one",
+        "word"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/office-agent.ts#proofFixes": {
+      "hits": 2,
+      "class": "parse",
+      "against": [
+        "right",
+        "wrong"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/office-mac.ts#ASKED": {
+      "hits": 3,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/office-mac.ts#OPENS": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/office-mac.ts#officeStartRefused": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(task)",
+        "name",
+        "task"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/page-target.ts#inspectControl": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "words"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/page-wall.ts#classifyWall": {
+      "hits": 2,
+      "class": "gate",
+      "against": [
+        "head"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/result-check.ts#CHECK_ASK": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/result-check.ts#asksForCheck": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/ipc.ts#registerIpc(turnGoals.get(channel) ?? '')",
+        "apps/desktop/src/main/task-runner.ts#taskRunner(started.goal)",
+        "message"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/runner.ts#runCase": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "next.text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/task-closing.ts#isKorean": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/ipc.ts#registerIpc(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel)))",
+        "apps/desktop/src/main/task-closing.ts#closingLang(asked ?? goal)",
+        "apps/desktop/src/main/team-runner.ts#teamRunner(goal)",
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/task-notify.ts#noticeText": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "closingLang(transcript, task.goal)",
+        "paused ? 'paused' : task.state === 'done' ? 'done' : task.state === 'failed' ? 'failed' : task.question ? 'question' : 'approval'"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/task-notify.ts#teamReported": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "ko ? 'ko' : 'en'"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/task-runner.ts#BARRIER": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/task-runner.ts#taskRunner": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "outcome.unfinishedReason || outcome.answer",
+        "reason"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/task-runner.ts#teamCheckDue": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "answer",
+        "apps/desktop/src/main/task-runner.ts#taskRunner(outcome.answer)"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/usage-limit.ts#threadKorean": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/answer.ts#beginAnswer(message)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
+        "apps/desktop/src/main/runner.ts#runCase(next.text)",
+        "message",
+        "turn.text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/web-trail.ts#DENY_TITLE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/web-trail.ts#readOne": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "title"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/work-guide-learn.ts#ASK_LATER": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/work-guide-learn.ts#ASK_ME": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/work-guide-learn.ts#requestedAsk": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "sentence"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/aliases.ts#CJK_RE": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/aliases.ts#queryMentions": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "t"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/ask.ts#ALTERNATIVES": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/ask.ts#NOT_FORWARD": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/ask.ts#choiceQuestion": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "':'"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/ask.ts#cleanOptions": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "label"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/audit-log.ts#SECRET": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/audit-log.ts#redactSecrets": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "packages/core/src/audit-log.ts#appendAudit(entry.detail)",
+        "text"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/bot-memory.ts#ASKED_TO_KEEP": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#ECHO_PROBE": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#NOT_BUT": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#ORDER": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#OWN_REPORT": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#PROMISE": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#RESIDUE": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#SINGLE_VALUED": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#STANDING": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#TOOLING": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#TRIVIAL": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#bareValue": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "word"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#datesIn": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "packages/core/src/bot-memory.ts#replacedLines(line)",
+        "packages/core/src/bot-memory.ts#replacedLines(named)",
+        "packages/core/src/bot-memory.ts#settleInto(named)",
+        "packages/core/src/bot-memory.ts#settleInto(old)",
+        "packages/core/src/bot-memory.ts#settleInto(text)",
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#isIdentityFact": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "lower"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#loose": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "normalizeFact(text)"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#memorableTurn": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "said"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#notAFact": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "line"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#ownerName": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "word"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#ownerWords": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "word",
+        "word.replace(/의$/, '')"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#personSaid": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "line",
+        "packages/core/src/bot-memory.ts#scopeFacts(line.text)",
+        "stem"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#personSetRule": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "sentence"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#replacedLines": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "date",
+        "loose(line)"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#scopeFacts": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "named"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#settleInto": {
+      "hits": 6,
+      "class": "debt",
+      "against": [
+        "'*/'",
+        "date",
+        "date.slice(1)",
+        "loose(text)"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#stems": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "word"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#subject": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "stem"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#topicOf": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "plain",
+        "words[i] ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#valueKey": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "property",
+        "word"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/bot-memory.ts#withoutResidue": {
+      "hits": 4,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/bot-previews.ts#botSearch(before + turn.plain.slice(at, end) + after)",
+        "clause.trim()",
+        "kept.join(', ')",
+        "packages/core/src/bot-memory.ts#parseFactLines(fact)",
+        "packages/core/src/bot-memory.ts#replacedLines(normalizeFact(fact))",
+        "packages/core/src/bot-memory.ts#scopeFacts(fresh)",
+        "packages/core/src/bot-memory.ts#settleInto(raw)",
+        "part.trim()",
+        "raw"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/collection-progress.ts#collectionProgress": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "context.task + args.summary"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/comet-navigation-tools.ts#navigationTools": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "query"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/comet-navigation-tools.ts#signInAsk": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "task ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/comet-page-tools.ts#pageTools": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "context.task ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/company-tools.ts#ABOUT": {
+      "hits": 4,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#ADD_SOME": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#ADD_THEN_DUTY": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#ARTIFACT": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#AT_TIME": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#CANCELS": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#CHANGE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#CUT_SHORT": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#DELEGATE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#DOES": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#DOING_NOUN": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#DUTIES": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#DUTY_THEN_ADD": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#FILE_WORK": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#HAS_DUTY": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#HIRE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#KIND": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#LIST_JOB": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#MAKERS": {
+      "hits": 16,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#NAME_TAIL": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#NOT_A_NAME": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#NOW_DOING": {
+      "hits": 6,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#OTHER_WORDS": {
+      "hits": 6,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#OUTSIDE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#OWN_BOX": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#PERIOD_JOB": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#PERSON": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#READS_WEB": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#REPEATS": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#ROSTER": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#SPEAKS": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#STATUS_ASKS": {
+      "hits": 2,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#TEAM_WORK": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#THE_TEAM": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#TO_STAFF": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#UPDATES": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#VERB_NOUNS": {
+      "hits": 6,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#VOICE_LINE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#WORK": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#askedCount": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#bareName": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "'이'",
+        "packages/core/src/company-tools.ts#assignPlan(name)",
+        "word.trim()"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#companyNote": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "text"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#companyStatus": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "packages/core/src/company-tools.ts#companyStatusTool()",
+        "previous.trim()"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#doing": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "job",
+        "packages/core/src/company-tools.ts#statusSaid(group.job)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#employeeWriteBack": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "result"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#firstSearches": {
+      "hits": 9,
+      "class": "owned",
+      "against": [
+        "line",
+        "maker.query",
+        "plain",
+        "query",
+        "query.toLowerCase()",
+        "title"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#handoffBrief": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "packages/core/src/company-tools.ts#assignPlan(last.m.result!)",
+        "packages/core/src/company-tools.ts#chainPart(m.handBack ? JSON.stringify(m.handBack) : m.result ?? '')",
+        "result"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#isAssignAsk": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "message",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isCompanyAsk": {
+      "hits": 10,
+      "class": "owned",
+      "against": [
+        "left",
+        "message",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)",
+        "rest"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isDutyAsk": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "message",
+        "message.trim()",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isDutyCancel": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "lastReply",
+        "message.trim()",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)",
+        "packages/core/src/company-tools.ts#takesCompanyLane(who.lastReply)"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isHireAsk": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "name"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isOutsideAsk": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "message",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isPartsAsk": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "message.trim()",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isStatusAsk": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "line"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#isTeamWorkAsk": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "message",
+        "packages/core/src/company-tools.ts#companyNote(input.message)",
+        "packages/core/src/company-tools.ts#takesCompanyLane(message)"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#jobTitle": {
+      "hits": 8,
+      "class": "owned",
+      "against": [
+        "asked",
+        "line",
+        "line.replace(/\\s*(?:줘요?|주세요|줄래요?|주라)$/u, '')"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#makerOf": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "packages/core/src/company-tools.ts#firstSearches(withoutRelativeTime(updates ? title.replace(new RegExp(UPDATES.source, 'gu'), ' ') : title))",
+        "words"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#makersOwn": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "maker.toLowerCase()",
+        "packages/core/src/company-tools.ts#makerFirst(maker)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#namesDuties": {
+      "hits": 6,
+      "class": "owned",
+      "against": [
+        "dutied",
+        "name",
+        "said?.[1]!",
+        "said[2]!"
+      ],
+      "owner": "step3-9"
+    },
+    "packages/core/src/company-tools.ts#nextVoice": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "used"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#searchWords": {
+      "hits": 7,
+      "class": "owned",
+      "against": [
+        "about",
+        "packages/core/src/company-tools.ts#assignPlan(about)",
+        "title",
+        "what",
+        "words",
+        "words.replace(new RegExp(UPDATES.source, 'gu'), ' ')"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#staffTool": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "how"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#teamName": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "said.slice(name.length)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#topicOf": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "jobTitle(brief)",
+        "jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '')",
+        "withoutRelativeTime(jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '').replace(DOING_NOUN, ''))"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#workOf": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "packages/core/src/company-tools.ts#companyNote(bot.purpose)",
+        "packages/core/src/company-tools.ts#employeeNote(bot.purpose)",
+        "packages/core/src/company-tools.ts#staffTool(bot.purpose)",
+        "purpose"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/company-tools.ts#writesFromHandover": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "brief",
+        "packages/core/src/company-tools.ts#assignPlan(then.brief)",
+        "packages/core/src/company-tools.ts#chainPart(m.then.brief)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/deck-audit.ts#PLACEHOLDER": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/deck-audit.ts#PROCESS": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/deck-audit.ts#auditDeck": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/delegated-tasks.ts#DATE_PARTS": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/delegated-tasks.ts#dateParts": {
+      "hits": 4,
+      "class": "parse",
+      "against": [
+        "'.'",
+        "/^[.(]/",
+        "MONTHS",
+        "packages/core/src/delegated-tasks.ts#datedText(date ?? '')",
+        "packages/core/src/delegated-tasks.ts#datedText(f.text)",
+        "text"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/delegated-tasks.ts#datedText": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "p"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/import.ts#FOLDER_TYPES": {
+      "hits": 8,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/import.ts#inferTypeFromFolder": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "segment"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/jobs/librarian.ts#looksLikeBriefRefusal": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/ipc.ts#registerIpc(body)",
+        "packages/core/src/jobs/digest.ts#buildJ10(body)",
+        "packages/core/src/jobs/librarian.ts#buildJ8(body)",
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/office-theme.ts#CARRIES_KOREAN": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/office-theme.ts#faceFor": {
+      "hits": 2,
+      "class": "parse",
+      "against": [
+        "apps/desktop/src/main/deck-render.ts#addBullets(bullets.join(''))",
+        "apps/desktop/src/main/deck-render.ts#addBullets(t.fonts.body)",
+        "apps/desktop/src/main/deck-render.ts#addChart([...chart.categories, ...chart.series.map(series => series.name)].join(''))",
+        "apps/desktop/src/main/deck-render.ts#addChart(t.fonts.body)",
+        "apps/desktop/src/main/deck-render.ts#addTable(String(cell))",
+        "apps/desktop/src/main/deck-render.ts#addTable(t.fonts.body)",
+        "apps/desktop/src/main/deck-render.ts#contentFrame(slide.subtitle)",
+        "apps/desktop/src/main/deck-render.ts#contentFrame(slide.title)",
+        "apps/desktop/src/main/deck-render.ts#contentFrame(t.fonts.body)",
+        "apps/desktop/src/main/deck-render.ts#contentFrame(t.fonts.title)",
+        "apps/desktop/src/main/deck-render.ts#titleSlide(first.subtitle)",
+        "apps/desktop/src/main/deck-render.ts#titleSlide(first.title)",
+        "apps/desktop/src/main/deck-render.ts#titleSlide(t.fonts.body)",
+        "apps/desktop/src/main/deck-render.ts#titleSlide(t.fonts.title)",
+        "face",
+        "text"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/parsers.ts#KAKAO_MOBILE": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/parsers.ts#KAKAO_PC": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/preferences-tools.ts#activityLine": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "packages/core/src/preferences-tools.ts#apply(yesterday ? '어제' : '오늘')",
+        "when"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/preferences-tools.ts#apply": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "ask.do",
+        "packages/core/src/preferences-tools.ts#preferences(ask)",
+        "theme"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/preferences-tools.ts#question": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "ask.do",
+        "packages/core/src/preferences-tools.ts#preferences(ask)"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/press-guard.ts#KEEP_WORDS": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/press-guard.ts#KOREAN_ACTION": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/press-guard.ts#KOREAN_COMMIT": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/press-guard.ts#LINK_DESTINATIONS": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/press-guard.ts#PASSAGE_WORDS": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/press-guard.ts#pressCommits": {
+      "hits": 4,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/page-actions.ts#commitsFor(control)",
+        "label",
+        "packages/core/src/page-do.ts#pageDoTool({ submits: false, words: again.name })",
+        "packages/core/src/page-do.ts#pageDoTool({ submits: false, words: control.name })",
+        "target.words",
+        "target.words.trim()"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/press-guard.ts#pressKeeps": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/page-actions.ts#commitsFor(control.words)",
+        "words"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/repeat.ts#ASKING_TAIL": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/repeat.ts#GENERIC": {
+      "hits": 1,
+      "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/repeat.ts#askWords": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "w"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/routine-task.ts#routineTask": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/external-connection.ts#changeEnabled(goal)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(input.goal)",
+        "goal.trim()",
+        "packages/core/src/routine-store.ts#readRoutines(task.goal)",
+        "packages/core/src/task-playbooks.ts#recordPlaybook(goal)"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/routine-task.ts#routineTaskPrompt": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/external-connection.ts#changeEnabled(routine)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(instruction)",
+        "apps/desktop/src/main/routine-chat.ts#startRoutineChat(saved)",
+        "routine.task.goal.trim()"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/schedule-tools.ts#keptLine": {
+      "hits": 2,
+      "class": "debt",
+      "against": [
+        "'\\n'"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/search-template.ts#AGO": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#ASK_TAIL": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#NEWS_ASK": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#NEWS_WORD": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#NEW_WINDOW": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#PARTICLE": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#PERIODS": {
+      "hits": 3,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#SHOWN_DATE": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#WRITE_WORDS": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#amounts": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "packages/core/src/search-template.ts#sameEvent(a.title)",
+        "packages/core/src/search-template.ts#sameEvent(b.title)",
+        "title"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#askedCount": {
+      "hits": 4,
+      "class": "parse",
+      "against": [
+        "/^\\d/",
+        "EN_COUNT",
+        "word"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#asksForNote": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "packages/core/src/agent-loop.ts#agentLoop(task)",
+        "text"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#calendarDates": {
+      "hits": 5,
+      "class": "parse",
+      "against": [
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(page.text.slice(0, RESULTS_PROSE_CAP))",
+        "packages/core/src/search-template.ts#searchResults(date)",
+        "packages/core/src/search-template.ts#searchResults(snippet)",
+        "per",
+        "text",
+        "whole",
+        "word"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#datedWithYear": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "date",
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(one.date)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#defaultSearchTemplate": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(query)",
+        "query"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#nameWords": {
+      "hits": 2,
+      "class": "parse",
+      "against": [
+        "word"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#newsPeriod": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "ask",
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(asked)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#noteTitleFor": {
+      "hits": 2,
+      "class": "parse",
+      "against": [
+        "packages/core/src/agent-loop.ts#writeDown(task)",
+        "task",
+        "task.replace(ASK_TAIL, ' ').replace(/\\s+/g, ' ').trim()"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#resultDay": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#sameEvent": {
+      "hits": 2,
+      "class": "parse",
+      "against": [
+        "one",
+        "word"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#saysSubject": {
+      "hits": 5,
+      "class": "parse",
+      "against": [
+        "stem",
+        "word"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search-template.ts#searchResults": {
+      "hits": 5,
+      "class": "parse",
+      "against": [
+        "after",
+        "link.text",
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(from.text)",
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(query)",
+        "packages/core/src/search-template.ts#searchResults(label)",
+        "packages/core/src/search-template.ts#searchResults(labels.find(isDate) ?? '')",
+        "packages/core/src/search-template.ts#searchResults(text.slice(Math.max(0, at - 120), at))",
+        "query",
+        "text.slice(at + title.length, at + title.length + RESULT_SNIPPET)",
+        "value"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/search.ts#CJK_RE": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/search.ts#cjkTokenize": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "token"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/secrets.ts#LABELLED": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/secrets.ts#secretsIn": {
+      "hits": 2,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/bot-templates-ipc.ts#templateSecrets(text)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
+        "packages/core/src/bot-memory.ts#parseFactLines(fact)",
+        "packages/core/src/live-document-compose.ts#liveDocumentCompose(contents)",
+        "packages/core/src/live-document-tools.ts#liveDocumentTools(value)",
+        "packages/core/src/office-edit-tools.ts#officeEditTools(edit[key])",
+        "packages/core/src/secrets.ts#carriesSecret(source)",
+        "packages/core/src/secrets.ts#withoutSecrets(source)",
+        "packages/core/src/secrets.ts#withoutSecretsIn(source)",
+        "packages/core/src/tool-args.ts#requirePublicText(text)",
+        "text",
+        "value"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#PROCEDURE_RE": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#SKILL_NAME": {
+      "hits": 1,
+      "class": "parse",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#installOne": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "candidate.slug",
+        "packages/core/src/skills.ts#installSkill(candidate)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#listSkills": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "entry.name"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#markSkillUsed": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "name",
+        "packages/core/src/skills.ts#recordSkillUse(name)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#migrateSkillsHome": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "entry.name"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#proceduresByFolder": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "noteTitle(note)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#skillContent": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "name",
+        "packages/core/src/skills.ts#listSkills(entry.name)",
+        "packages/core/src/skills.ts#markSkillUsed(name)",
+        "packages/core/src/skills.ts#readSkillFile(name)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/skills.ts#skillSlug": {
+      "hits": 1,
+      "class": "parse",
+      "against": [
+        "apps/desktop/src/main/learning-wiring.ts#learningTools(name)",
+        "folder .toLowerCase()",
+        "packages/core/src/skills.ts#skillCandidates(folder)"
+      ],
+      "owner": "none"
+    },
+    "packages/core/src/task-proposal.ts#scriptLanguage": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/habits-ipc.ts#personLanguage(sample)",
+        "packages/core/src/study.ts#studyMessage(study.ask)",
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/team-hire-tools.ts#BOXES": {
+      "hits": 3,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#DATED_LINE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#LIST_ASK": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#MONEY": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#NOTHING_SAID": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#PLACE": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#PRICE_ASK": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#PROGRESS_ONLY": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#RELATIVE_TIME": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#WALLED": {
+      "hits": 1,
+      "class": "owned",
+      "against": [],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#answeredLookup": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "answer",
+        "packages/core/src/team-hire-tools.ts#settleMember(answer)",
+        "part.trim()"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#datedLines": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "line"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#datedQuery": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "out"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#datesIn": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "line",
+        "packages/core/src/team-hire-tools.ts#detail(line)",
+        "packages/core/src/team-hire-tools.ts#itemsOf(line)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#detail": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "line",
+        "packages/core/src/team-hire-tools.ts#itemsOf(line)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#figurePages": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "line"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#figureSources": {
+      "hits": 4,
+      "class": "owned",
+      "against": [
+        "/^20\\d\\d$/",
+        "figure",
+        "said",
+        "squeeze(cells.join(' ').replace(ADDRESS, ''))"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#foundNothing": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "answer",
+        "packages/core/src/team-hire-tools.ts#settleMember(answer)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#itemsOf": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "known"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#keptItems": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "ask",
+        "item.join(' ').replace(/https?:\\/\\/\\S+/g, '')"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#nameLike": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "name"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#periodSpans": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "packages/core/src/comet-navigation-tools.ts#navigationTools(asked)",
+        "text"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#periods": {
+      "hits": 10,
+      "class": "owned",
+      "against": [
+        "full(to)"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#periodsIn": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "packages/core/src/team-hire-tools.ts#dateLine(text)",
+        "packages/core/src/team-hire-tools.ts#datedQuery(`${about} ${query}`)",
+        "text"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#pointQueries": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "packages/core/src/company-tools.ts#firstSearches(query)",
+        "query"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#priorPriceQuery": {
+      "hits": 5,
+      "class": "owned",
+      "against": [
+        "`${part} ${member.brief}`",
+        "part",
+        "price.replace(/https?:\\/\\/\\S+/g, ' ')",
+        "thing"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#saidOnce": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "word"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#settleMember": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "member.brief.split('\\n')[0]!",
+        "said"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#siteName": {
+      "hits": 3,
+      "class": "owned",
+      "against": [
+        "'Naver'",
+        "asked",
+        "host"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#siteOf": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "given.trim()",
+        "host",
+        "packages/core/src/team-hire-tools.ts#handedData(f['site'])"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#sourceName": {
+      "hits": 2,
+      "class": "owned",
+      "against": [
+        "host"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/team-hire-tools.ts#withoutRelativeTime": {
+      "hits": 1,
+      "class": "owned",
+      "against": [
+        "packages/core/src/company-tools.ts#firstSearches(updates ? title.replace(new RegExp(UPDATES.source, 'gu'), ' ') : title)",
+        "packages/core/src/company-tools.ts#searchWords(words)",
+        "packages/core/src/company-tools.ts#topicOf(jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '').replace(DOING_NOUN, ''))",
+        "words"
+      ],
+      "owner": "step3-10"
+    },
+    "packages/core/src/untitled-bot.ts#isUntitledBotName": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "apps/desktop/src/main/cometIdentity.ts#cometIdentity(name)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(bot?.name)",
+        "name"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/work-map.ts#PASSAGE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/work-map.ts#PASSAGE_TITLE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
+    "packages/core/src/work-map.ts#buildWorkMap": {
+      "hits": 4,
+      "class": "gate",
+      "against": [
+        "title",
+        "visit.from",
+        "visit.url"
+      ],
+      "owner": "none"
+    }
+  },
+  "prose": {
+    "apps/desktop/src/main/activity-script.ts": {
+      "prose": 4247,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/agent-browser.ts": {
+      "prose": 224,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/agent-courier.ts": {
+      "prose": 201,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/app-reset.ts": {
+      "prose": 269,
+      "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/approval-tools.ts": {
+      "prose": 316,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/chat-attachments.ts": {
+      "prose": 541,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/comet-memory.ts": {
+      "prose": 361,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/comet-title.ts": {
+      "prose": 163,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/desktop-agent.ts": {
+      "prose": 4158,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-failure.ts": {
+      "prose": 520,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-host.ts": {
+      "prose": 172,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-launch-signin.ts": {
+      "prose": 546,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-opt-in.ts": {
+      "prose": 1076,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-quiet-do.ts": {
+      "prose": 1023,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-quiet-format.ts": {
+      "prose": 168,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/desktop-volume.ts": {
+      "prose": 263,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/dev-baseline.ts": {
+      "prose": 183,
+      "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/dev-service.ts": {
+      "prose": 300,
+      "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/engine-claude-session.ts": {
+      "prose": 170,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/engine-codex.ts": {
+      "prose": 424,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/external-connection.ts": {
+      "prose": 548,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/file-move.ts": {
+      "prose": 183,
+      "owner": "step3-pgen-c"
+    },
+    "apps/desktop/src/main/habits-ipc.ts": {
+      "prose": 217,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/ipc.ts": {
+      "prose": 3591,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/native-tools.ts": {
+      "prose": 689,
+      "owner": "step3-pgen-b"
+    },
+    "apps/desktop/src/main/notification-watch.ts": {
+      "prose": 303,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/office-agent.ts": {
+      "prose": 416,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/office-document-script.ts": {
+      "prose": 10228,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/office-live.ts": {
+      "prose": 1521,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/office-mac.ts": {
+      "prose": 516,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/office-script.ts": {
+      "prose": 14443,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/page-actions.ts": {
+      "prose": 194,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/page-ready.ts": {
+      "prose": 218,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/render-file.ts": {
+      "prose": 508,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/result-check.ts": {
+      "prose": 2991,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/routine-chat.ts": {
+      "prose": 423,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/task-runner.ts": {
+      "prose": 857,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/team-runner.ts": {
+      "prose": 201,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/teammate-tools.ts": {
+      "prose": 474,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/agent-history.ts": {
+      "prose": 279,
+      "owner": "step3-pgen-b"
+    },
+    "packages/core/src/agent-plan.ts": {
+      "prose": 991,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/agent-screen.ts": {
+      "prose": 266,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/agent-session.ts": {
+      "prose": 659,
+      "owner": "step3-pgen-b"
+    },
+    "packages/core/src/agents-template.ts": {
+      "prose": 8081,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/bot-memory.ts": {
+      "prose": 1318,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/collection-progress.ts": {
+      "prose": 676,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/comet-navigation-tools.ts": {
+      "prose": 2514,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/comet-page-tools.ts": {
+      "prose": 3536,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/comet-tools.ts": {
+      "prose": 1419,
+      "owner": "step3-pgen-c"
+    },
+    "packages/core/src/company-tools.ts": {
+      "prose": 5147,
+      "owner": "step3-9"
+    },
+    "packages/core/src/conflict.ts": {
+      "prose": 212,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/delegated-tasks.ts": {
+      "prose": 3829,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/desktop-quiet-tools.ts": {
+      "prose": 4246,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/desktop-read-options.ts": {
+      "prose": 169,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/desktop-tools.ts": {
+      "prose": 5290,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/document-tools.ts": {
+      "prose": 725,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/errand.ts": {
+      "prose": 1060,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/file-work.ts": {
+      "prose": 198,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/file-workbook.ts": {
+      "prose": 191,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/habit-chains.ts": {
+      "prose": 1559,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/helper-tool.ts": {
+      "prose": 548,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/jobs/librarian.ts": {
+      "prose": 5543,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/jobs/prompts.ts": {
+      "prose": 758,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/jobs/resolve.ts": {
+      "prose": 795,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/jobs/session-harvest.ts": {
+      "prose": 757,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/learning-tools.ts": {
+      "prose": 382,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/live-document-compose.ts": {
+      "prose": 1151,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/live-document-tools.ts": {
+      "prose": 1793,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/mcp.ts": {
+      "prose": 2184,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/office-edit-tools.ts": {
+      "prose": 1325,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/office-theme.ts": {
+      "prose": 196,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/office-tools.ts": {
+      "prose": 3619,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/office-verification.ts": {
+      "prose": 561,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/page-do.ts": {
+      "prose": 1372,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/page-each.ts": {
+      "prose": 569,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/page-report.ts": {
+      "prose": 500,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/preferences-tools.ts": {
+      "prose": 1168,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/retrieval.ts": {
+      "prose": 238,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/routine-task.ts": {
+      "prose": 2148,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/schedule-tools.ts": {
+      "prose": 722,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/skills.ts": {
+      "prose": 1187,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/study.ts": {
+      "prose": 2049,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/task-playbooks.ts": {
+      "prose": 191,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/task-proposal.ts": {
+      "prose": 1571,
+      "owner": "step3-pgen-b"
+    },
+    "packages/core/src/team-hire-tools.ts": {
+      "prose": 1353,
+      "owner": "step3-pgen-b"
+    },
+    "packages/core/src/team-tools.ts": {
+      "prose": 628,
+      "owner": "step3-pgen-c"
+    },
+    "packages/core/src/teammate-search.ts": {
+      "prose": 2394,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/tool-args.ts": {
+      "prose": 287,
+      "owner": "step3-pgen-c"
+    },
+    "packages/core/src/tool-budget.ts": {
+      "prose": 201,
+      "owner": "step3-pgen-c"
+    },
+    "packages/core/src/work-capabilities.ts": {
+      "prose": 1482,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/work-evidence.ts": {
+      "prose": 1419,
+      "owner": "step3-pgen-f"
+    },
+    "packages/core/src/work-guide.ts": {
+      "prose": 1139,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/work-map.ts": {
+      "prose": 540,
+      "owner": "step3-pgen-g"
+    }
+  },
+  "calls": {
+    "apps/desktop/src/main/ai-selection.ts#withModel": {
+      "calls": 2,
+      "owner": "carrier"
+    },
+    "apps/desktop/src/main/answer.ts#beginAnswer": {
+      "calls": 1,
+      "owner": "step3-pgen-b"
+    },
+    "apps/desktop/src/main/comet-memory.ts#rememberTurn": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/comet-title.ts#titleFor": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/first-line.ts#beginFirstLine": {
+      "calls": 1,
+      "owner": "step3-pgen-b"
+    },
+    "apps/desktop/src/main/habit-drafts.ts#habitResult": {
+      "calls": 2,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/helper-lanes.ts#lookAsHelper": {
+      "calls": 1,
+      "owner": "step3-pgen-b"
+    },
+    "apps/desktop/src/main/ipc.ts#registerIpc": {
+      "calls": 4,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/keeper.ts#collectResult": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/research-hook.ts#exposeResearch": {
+      "calls": 1,
+      "owner": "step3-pgen-f"
+    },
+    "apps/desktop/src/main/runner.ts#handBack": {
+      "calls": 1,
+      "owner": "step3-pgen-b"
+    },
+    "apps/desktop/src/main/setup-connection.ts#verifySetupConnection": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/team-runner.ts#teamRunner": {
+      "calls": 4,
+      "owner": "step3-pgen-b"
+    },
+    "apps/desktop/src/main/team.ts#registerTeamIpc": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/work-guide-learn.ts#ask": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/work-map-job.ts#refreshWorkMap": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/agent-loop.ts#agentLoop": {
+      "calls": 1,
+      "owner": "step3-pgen-b"
+    },
+    "packages/core/src/agent-loop.ts#answerText": {
+      "calls": 1,
+      "owner": "step3-pgen-b"
+    },
+    "packages/core/src/agent-session.ts#runComet": {
+      "calls": 2,
+      "owner": "carrier"
+    },
+    "packages/core/src/conflict.ts#resolveConflicts": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/engine/types.ts#collectResult": {
+      "calls": 1,
+      "owner": "carrier"
+    },
+    "packages/core/src/errand.ts#call": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/ingest.ts#visionExtractor": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/jobs/runner.ts#JobRunner": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/retrieval.ts#expandQueries": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    }
+  }
+}

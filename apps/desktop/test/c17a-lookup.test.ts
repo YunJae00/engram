@@ -61,7 +61,7 @@ describe('c17a (B): one due for helpers on the merge path', () => {
     const back = JSON.parse(handBacks(members)) as Back
     expect(back.reports.map(one => one.result)).toEqual(TOWNS.map(SAID))
     for (const [i, town] of TOWNS.entries()) expect(back.reports[i]!.sources).toContain(`https://search.example/?q=${encodeURIComponent(own(town))}`)
-    expect(back.note).toContain('markdown link copied from sources')
+    expect(back.note).toContain('with its source link')
     expect(assign.closes).toBeUndefined()
     for (const m of (await listTasks(paths))[0]!.team!.members.filter(one => one.lookup)) { expect('proof' in m).toBe(false); expect(m.data).toBeUndefined() }
   }, 45_000)

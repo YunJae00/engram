@@ -64,7 +64,7 @@ describe('stack-16: judge fields reach the writer (c16b → c16a)', () => {
     expect(out.reports.map(m => m.sources)).toEqual(members.map(m => m.sources))
     expect(out.reports.map(m => m.sources?.length)).toEqual([2, 2])
     expect(members.map(m => m.review)).toEqual([{ ok: true, note: AUTO_REVIEW }, { ok: true, note: AUTO_REVIEW }])
-    expect(out.note).toContain('ONE merged answer')
+    expect(out.note).toContain('One merged answer')
     expect(quick).toEqual([])
     expect(Object.keys(out)).toEqual(['reports', 'note'])
   })

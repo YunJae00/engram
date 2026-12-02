@@ -52,22 +52,9 @@ test('a new bot without a schedule has no tasks', async () => {
   expect(result.scheduled).toBeUndefined()
 })
 
-test('a guided bot is offered new_bot when asked for a new bot', () => {
+test('a guided bot is offered new_bot whenever it is supplied, whatever the request says', () => {
   const tools = ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'search_web', 'schedule', 'new_bot']
     .map(name => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
-  const menu = (task: string) => pickTools(tools, task, [], true).map(t => t.name)
-  for (const task of ['새로운 봇 만들어줄 수 있어? 매일 오전 9시에 서울 날씨 알려줘', '날씨 알려주는 봇을 만들어줘', 'Can you make a new bot for the weather?'])
-    expect(menu(task)).toContain('new_bot')
-  for (const task of ['매일 오전 9시에 서울 날씨 알려줘', 'remind me tomorrow at 9'])
-    expect(menu(task)).not.toContain('new_bot')
-})
-
-test('a guided bot keeps new_bot on the turn that agrees the details', () => {
-  const tools = ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'search_web', 'schedule', 'new_bot']
-    .map(name => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
-  const task = '네, 매일 오전 9시에 서울 날씨 알려줘'
-  const menu = (earlier: string) => pickTools(tools, task, [], true, earlier).map(t => t.name)
-  expect(menu('새로운 봇 만들어줄 수 있어?')).toContain('new_bot')
-  for (const earlier of ['', '오늘 날씨 어때?', '뭐 할 수 있어?'])
-    expect(menu(earlier)).not.toContain('new_bot')
+  expect(pickTools(tools, []).map(t => t.name)).toContain('new_bot')
+  expect(pickTools(tools.filter(t => t.name !== 'new_bot'), []).map(t => t.name)).not.toContain('new_bot')
 })

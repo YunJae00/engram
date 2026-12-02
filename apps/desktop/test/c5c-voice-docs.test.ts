@@ -24,7 +24,7 @@ const core = (name: string) => readFileSync(new URL(`../../../packages/core/src/
 const COLLEAGUE_RULE = core('prompt.ts')
 const BUILT = openRuleLines().join('\n')
 const MAKES_NOT_ASKS = ['Decide as a sensible colleague would', 'say in a few words what you chose', 'never a menu', 'ask only what only they can supply']
-const OWN_MATERIAL = 'What you make from their material holds only what is in it, with marked blanks, never invented figures.'
+const OWN_MATERIAL = 'never invent a success, a figure or something they said.'
 async function turn(draft: string, said: string, options: AgentLoopOptions = {}) {
   const jobs: ToolSessionJob[] = [], voiced: string[] = []
   const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: draft } }, quick: async (prompt: string) => { voiced.push(prompt); return '안녕하세요!' } } as unknown as Engine
@@ -68,7 +68,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
     expect(source('answer.ts')).toContain('[...everyTool, escalate]')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
-    expect(core('prompt.ts')).toContain('A control that would submit, save, send or buy is pressed like any other - the app stops there itself')
+    expect(core('prompt.ts')).toContain('press that control like any other: the app itself asks them first')
     expect(core('comet-page-tools.ts')).toContain('The page needs the person to sign in or pass a check.')
   })
   it('tells the turn to make the file with marked blanks, say the choice, and never ask or invent', () => {
@@ -81,10 +81,10 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(ipc).toContain('context: () => ({ company, handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs)')
   })
   it('opens a document turn with its first step and closes with what is in the file (D2, D4 judge)', () => {
-    const line = quickPrompt('위 회의록으로 워드 보고서 만들어줘', true)
+    const line = quickPrompt('위 회의록으로 워드 보고서 만들어줘')
     expect(line.split('\nRequest:')[0]).not.toMatch(/"[^"]*[가-힣][^"]*"/)
-    expect(quickPrompt('Make a report from the notes', false).split('\nRequest:')[0]).not.toMatch(/"[A-Z][^"]*"/)
-    expect(BUILT).toContain('with no preface, narration of steps or recap')
+    expect(quickPrompt('Make a report from the notes').split('\nRequest:')[0]).not.toMatch(/"[A-Z][^"]*"/)
+    expect(BUILT).toContain('with no preface, narration or recap')
   })
 })
 
@@ -145,8 +145,8 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
 describe('small talk never sounds like a help desk (Q1)', () => {
   it('a greeting is answered whole by the quick tier, whose prompt says never to ask or offer help, like the lead\'s rule; a line is shown as written', () => {
     expect(BUILT).toContain('no stock assistant phrases')
-    const prompt = quickPrompt('주말 잘 보내셨어요?', true)
-    expect(prompt).toContain('Answer in full yourself only when the reply needs nothing but this message and common knowledge (a greeting')
+    const prompt = quickPrompt('주말 잘 보내셨어요?')
+    expect(prompt).toContain('When it starts no work (a greeting, thanks, small talk')
     expect(prompt.split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     for (const said of ['안녕하세요! 뭘 도와드릴까요.', '안녕하세요! 오늘은 무엇을 도와드릴까요?', '좋은 아침이에요. 뭐 도와드릴까요?', '안녕하세요! 도와드릴 일 있으면 말씀하세요.', '반가워요. 필요하신 게 있으면 말씀해 주세요.', 'Hi there! How can I help you today?', '무엇을 도와드릴까요?']) expect(cleanLine(said), said).toBe(said)
     for (const none of ['  ', '안녕하세요!\n좋은 아침이에요.']) expect(cleanLine(none), none).toBeUndefined()
@@ -156,7 +156,7 @@ describe('small talk never sounds like a help desk (Q1)', () => {
     expect((await turn('안녕하세요!\n\n좋은 하루 보내세요.', '안녕')).posted).toBe('안녕하세요!\n\n좋은 하루 보내세요.')
   })
   it('describes the pattern in the prompts, not one string, and the main model\'s small talk is posted as it wrote it', async () => {
-    expect(COLLEAGUE_RULE).toMatch(/offer of help/)
+    expect(COLLEAGUE_RULE).toMatch(/no stock assistant phrases/)
     expect(BUILT).toContain('no stock assistant phrases')
     expect(source('first-line.ts')).not.toMatch(/smallTalkPrompt|SMALL_TALK/)
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
@@ -200,7 +200,7 @@ describe('a marked blank is one the deck check lets through (D3)', () => {
 
 describe('a follow-up names what it points at (H1)', () => {
   it('asks for the thing to be resolved from the thread, never asked about, and for no promise to keep track', () => {
-    expect(BUILT).toContain('without asking again')
+    expect(BUILT).toContain('take a follow-up or correction at once')
     expect(COLLEAGUE_RULE).not.toContain('no promise about later conversations')
     expect(COLLEAGUE_RULE).not.toMatch(/쪽으로 챙겨 둘게요|will keep it in mind/)
   })

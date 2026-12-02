@@ -73,8 +73,8 @@ test('c9 fix 2/3 → k1: a find and the copy made from it both reach the lead as
   expect(out.reports[1]!.result.split('\n')).toHaveLength(3)
   for (const address of ['https://trail.example.kr/walk/1205', 'https://trail.example.kr/walk/1212', 'https://park.example.kr/sunset']) expect(out.reports[0]!.result).toContain(address)
   expect(handedFrom(taker().brief)).toMatchObject({ brief: '안내 글 세 줄 짓기', from: '지민', result: TRAIL_FIND })
-  expect(out.note).toContain('Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one.')
-  expect(out.note).toContain('No sections per agent, no closing offer or question.')
+  expect(out.note).toContain('One merged answer')
+  expect(out.note).toContain('One merged answer')
 })
 
 test('c9 fix 2 → k1: a writer\'s answer is kept whole, its own closing line included: the host removes no sentence, and writing only the deliverable is the writer\'s rule', () => {

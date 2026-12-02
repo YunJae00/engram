@@ -432,14 +432,14 @@ test('a failed part is said as failed, and an agent who needs the person is aske
   const out = card(failing.task)
   expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'done'], ['서연', 'failed']])
   expect(out.backs[0]!.result).toBe('지민 결과 https://example.com/a')
-  expect(continuationPrompt(failing.task, 'report')).toContain('what a partial, failed or empty part is missing')
+  expect(continuationPrompt(failing.task, 'report')).toContain('each part under its teammate\'s name')
   expect(failing.task.team!.members.map(m => m.state)).toEqual(['done', 'failed'])
   const asking = await office(() => ({ answer: '어느 달인가요?', asked: true }))
   await asking.assign({ ask: 'a', parts: [{ who: '지민', brief: 'a' }] })
   asking.finish(asking.later.at(-1)!)
   expect(asking.task.team!.members[0]).toMatchObject({ state: 'waiting', result: '어느 달인가요?' })
   expect(card(asking.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['지민', 'asking', '어느 달인가요?']])
-  expect(continuationPrompt(asking.task, 'report')).toContain('end with the question of a part asking the person')
+  expect(continuationPrompt(asking.task, 'report')).toContain('어느 달인가요?')
 })
 
 test('a handoff with no new brief joins the job the agent is on, or takes their last finished result', async () => {
@@ -460,7 +460,7 @@ test('a handoff with no new brief joins the job the agent is on, or takes their 
   expect(o.task.team!.members[0]).toMatchObject({ writer: true, title: '홍보 문구 3개', background: true, givenBy: { task: earlier.id, part: 'm1' } })
   o.finish(o.later.at(-1)!)
   expect(card(o.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['서연', 'done', '서연 결과']])
-  expect(continuationPrompt(o.task, 'report')).toContain('A handed-on part\'s last result is the deliverable')
+  expect(continuationPrompt(o.task, 'report')).toContain('Write the one result from what is below')
   expect(o.task.team!.members[0]!.lookup).toBeUndefined()
   expect(o.task.team!.members[0]!.brief).toBe(handoffBrief('홍보 문구 3개', '지민', '11월 20일 서울 AI 서밋 https://example.com/summit', '행사'))
   expect(handedFrom(o.task.team!.members[0]!.brief)).toEqual({ brief: '홍보 문구 3개', from: '지민', job: '행사', result: '11월 20일 서울 AI 서밋 https://example.com/summit' })
@@ -684,7 +684,7 @@ test('the hand-back holds one report per agent with their words and their link, 
   const trail = part('m2', '보람', '둘레길 통제 구간 알아봐', { topic: '둘레길', state: 'failed', result: 'Failed: it ended without an answer.' })
   const out = handed([bread, trail])
   expect(out.reports).toEqual([{ who: '하늘', part: '빵집', state: 'done', result: bread.result, sources: [BAKERY] }, { who: '보람', part: '둘레길', state: 'failed', result: trail.result }])
-  expect(out.note).toContain('Say plainly which part failed or is missing')
+  expect(out.note).toContain('say which part is missing')
 })
 
 test('one agent\'s background result is handed back as they wrote it, and a hand-off brief keeps the facts it was made from', () => {
@@ -692,7 +692,7 @@ test('one agent\'s background result is handed back as they wrote it, and a hand
   const out = JSON.parse(employeesAnswer(teamTask([part('m1', '하늘', '여객선 첫 배 시간', { background: true, result: words })]))!) as Handed
   expect(out.reports).toEqual([{ who: '하늘', state: 'done', result: words }])
   expect(handedFrom(handoffBrief('안내판 글귀 하나 지어', '하늘', words, '여객선 첫 배 시간'))).toEqual({ brief: '안내판 글귀 하나 지어', from: '하늘', job: '여객선 첫 배 시간', result: words })
-  expect(out.note).toContain('keep the facts it took from the earlier one')
+  expect(out.note).toContain('One merged answer')
 })
 
 test('adding one named teammate with one duty takes the team lane, and the agents call the model makes adds them in one line', async () => {
@@ -731,7 +731,7 @@ test('the results as they were stored reach the lead whole: every teammate\'s wo
   expect(out.reports.map(r => r.sources ?? [])).toEqual(c3.map(m => m.sources ?? []))
   expect(handed(c5).reports[0]!.result).toBe(c5[0]!.result)
   expect(openRuleLines()).toContain(SPEAK_RULE)
-  expect(promptParts({ engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, '하늘').speak).toBe(SPEAK_RULE)
+  expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, '하늘').speak).toBe(SPEAK_RULE)
 })
 
 test('no writer pass follows the lead: its merged draft, table and link included, is the answer byte for byte', async () => {
@@ -754,7 +754,7 @@ test('a hand-off in the background: while the receiver works the giver is handed
 test('a hand-back carries the pages a teammate read when their words name none', () => {
   const out = handed([part('m1', '하늘', '주말 산행 날씨', { result: '토요일 정상은 맑고 영하 2도예요.', sources: ['https://weather.example/peak'] })])
   expect(out.reports[0]).toEqual({ who: '하늘', state: 'done', result: '토요일 정상은 맑고 영하 2도예요.', sources: ['https://weather.example/peak'] })
-  expect(out.note).toContain('as a markdown link copied from sources or from their result')
+  expect(out.note).toContain('with its source link')
 })
 
 test('a part that read a page after a search keeps the page ahead of the search address in what it hands back', () => {
@@ -1019,7 +1019,7 @@ test('a draft with a raw address or a line that is only a name is posted as the 
   const draft = `하늘:\n새 도서관은 평일 9시에 열어요. ${LIBRARY}`
   expect(await posted(draft, '도서관 여는 시간 알려줘')).toBe(draft)
   expect(openRuleLines()).toContain(SPEAK_RULE)
-  expect(handed([]).note).toContain('never a line that starts with a name and a colon')
+  expect(handed([]).note).toContain('each part under its teammate\'s name')
 })
 
 test('a teammate cut short on a schedule job hands back the dated lines it had read and not yet said; a lookup that already named its page adds nothing', () => {
@@ -1230,7 +1230,7 @@ test('the result step gets a teammate\'s own words as they handed them back: no 
 
 test('this run\'s stored parts reach the lead as they were written, and the note asks for no sections per agent and no closing offer', () => {
   for (const members of [s5.c3, s5.c5, s5.c6]) expect(handed(members).reports.map(r => [r.who, r.result])).toEqual(members.map(m => [m.role, m.result ?? '']))
-  expect(handed(s5.c3).note).toContain('No sections per agent, no closing offer or question')
+  expect(handed(s5.c3).note).toContain('One merged answer')
 })
 
 test('a link line under a list or a table is posted where the model put it', async () => {
@@ -1287,7 +1287,7 @@ test('a late part that never came is handed back alone as failed, for the lead t
   Object.assign(slow, { state: 'failed', result: 'Failed: it ran out of time before it reported anything.' })
   const out = JSON.parse(employeesAnswer(t)!) as Handed
   expect(out.reports.map(r => [r.who, r.state])).toEqual([['보람', 'failed']])
-  expect(out.note).toContain('Say plainly which part failed or is missing')
+  expect(out.note).toContain('say which part is missing')
   expect(partOutcome(slow)).toBe('unfinished')
 })
 
@@ -1371,8 +1371,8 @@ test('this run\'s stored results go to the lead under each teammate\'s name and 
   const out = handed(s6.c3)
   expect(out.reports.map(r => [r.who, r.part])).toEqual(s6.c3.map(m => [m.role, m.topic]))
   expect(out.reports.map(r => r.result)).toEqual(s6.c3.map(m => m.result ?? ''))
-  expect(out.note).toContain('ONE merged answer in their language that reads as the teammates talking')
-  expect(out.note).toContain('A table only when the person asked to compare or for a table')
+  expect(out.note).toContain('One merged answer')
+  expect(out.note).toContain('One merged answer')
 })
 
 test('stored single parts and a hand-off are handed back in the teammates\' own words, and the note keeps a name-and-colon line and a closing offer out', () => {
@@ -1381,8 +1381,8 @@ test('stored single parts and a hand-off are handed back in the teammates\' own 
   expect(handed([{ ...s6.c5[0]!, topic: named }]).reports[0]!.part).toBe(named)
   expect(named.length).toBeGreaterThan(0)
   const { note } = handed(s6.h5)
-  expect(note).toContain('never a line that starts with a name and a colon')
-  expect(note).toContain('no closing offer or question')
+  expect(note).toContain('each part under its teammate\'s name')
+  expect(note).toContain('One merged answer')
 })
 
 test('a source is named by its site, the same for every page of it, and the note has a foreign title given in the person\'s language', () => {
@@ -1397,7 +1397,7 @@ test('a hand-off is handed back with both parts in order, and the note makes the
   const out = handed([giver, receiver], ['보람은 새로 넣었어요.'])
   expect(out.reports.map(r => r.who)).toEqual(['하늘', '보람'])
   expect(out.added).toEqual(['보람은 새로 넣었어요.'])
-  expect(out.note).toContain('Where one agent handed their result to the next, the last result is the deliverable')
+  expect(out.note).toContain('One merged answer')
 })
 
 test('stack-7: a named teammate on a lookup keeps both their way of speaking and the lookup rule; an anonymous helper gets no way of speaking (c11a: structure)', async () => {

@@ -30,7 +30,7 @@ test('2. a part added mid-work is in the hand-back with the others and is named 
   const back = handed([first, added], ['둘레길도 넣을게요.'])
   expect(back.added).toEqual(['둘레길도 넣을게요.'])
   expect(back.reports.map(r => r.part)).toEqual(['약수터', '둘레길'])
-  expect(back.note).toContain('Mention anyone in "added" in one short line')
+  expect(back.note).toContain('One merged answer')
 })
 
 test('3. one helper that handed back nothing is in the hand-back once, as failed, beside the others; the lead\'s "모두" is the lead\'s to write', () => {
@@ -39,7 +39,7 @@ test('3. one helper that handed back nothing is in the hand-back once, as failed
   const back = handed([settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')]), none])
   expect(back.reports.map(r => [r.part, r.state])).toEqual([['약수터', 'done'], ['케이블카', 'failed']])
   expect(back.reports.filter(r => r.part === '케이블카')).toHaveLength(1)
-  expect(back.note).toContain('Say plainly which part failed or is missing')
+  expect(back.note).toContain('say which part is missing')
 })
 
 test('4. a link the helper was never shown stays in its sentence as the helper wrote it: the host takes no link out, and the rule to copy an address is the model\'s', () => {
@@ -100,7 +100,7 @@ test('r2 #3: in a merged hand-back every find sits under its own teammate\'s nam
   const sol = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [], { role: '솔' }), byeol = settled('m2', '여객선', `첫 배는 6시 40분이에요. ${page('harbor')}`, [], { role: '별' })
   const back = handed([sol, byeol])
   expect(back.reports.map(r => [r.who, r.result.includes(page('spring')), r.result.includes(page('harbor'))])).toEqual([['솔', true, false], ['별', false, true]])
-  expect(back.note).toContain('natural sentences that name each agent')
+  expect(back.note).toContain('each part under its teammate\'s name')
 })
 
 test('r2 #4: a later search\'s rows are kept in the order the search gave them: nothing reads them by position or leaves one out', async () => {

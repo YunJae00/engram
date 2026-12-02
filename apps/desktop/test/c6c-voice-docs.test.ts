@@ -40,7 +40,7 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
     expect(got.prompt).toContain('"메모 내용부터 훑어볼게요.", "일정표부터 훑어볼게요."')
     expect(got.line).toBe('시간 순서부터 훑어볼게요.')
     expect(got.shown).toBe(1)
-    expect(quickPrompt('다음 주 워크숍 진행표 만들어줘', true, earlier)).toBe(quickPrompt('다음 주 워크숍 진행표 만들어줘', true, ['메모 내용 볼게요.', '일정표 열게요.']).replace('"메모 내용 볼게요.", "일정표 열게요."', '"메모 내용부터 훑어볼게요.", "일정표부터 훑어볼게요."'))
+    expect(quickPrompt('다음 주 워크숍 진행표 만들어줘', earlier)).toBe(quickPrompt('다음 주 워크숍 진행표 만들어줘', ['메모 내용 볼게요.', '일정표 열게요.']).replace('"메모 내용 볼게요.", "일정표 열게요."', '"메모 내용부터 훑어볼게요.", "일정표부터 훑어볼게요."'))
   })
 
   it('three document asks the voice hands off with no line show nothing of their own, and only the one safety line stands in at 1.5 s', async () => {
@@ -58,7 +58,7 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
 
   it('a split asked as a question is the voice\'s to name: its prompt carries the split rule and its line is posted as written', async () => {
     const ask = '하은이랑 수진한테 나눠서 숙소 알아봐 줄래?'
-    expect(quickPrompt(ask, true).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
+    expect(quickPrompt(ask).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     expect((await run(ask, '하은이랑 수진한테 나눠 맡길게요.', [])).line).toBe('하은이랑 수진한테 나눠 맡길게요.')
     expect((await run('둘이 뭐 하고 있어?', '지금 확인해 볼게요.', [])).line).toBe('지금 확인해 볼게요.')
   })
@@ -66,14 +66,14 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
   it('shows the voice the last two lines, and posts its line as written even when it repeats the ending', async () => {
     const first = await run(DOCS[0]!, '회의록 내용부터 정리할게요.', [])
     expect(first.line).toBe('회의록 내용부터 정리할게요.')
-    expect(first.prompt).not.toContain('earlier in this conversation')
+    expect(first.prompt).not.toContain('Your earlier first sentences')
     const second = await run(DOCS[1]!, '3분기 실적 내용부터 정리할게요.', [first.line!])
-    expect(second.prompt).toContain('earlier in this conversation: "회의록 내용부터 정리할게요."')
+    expect(second.prompt).toContain('Your earlier first sentences: "회의록 내용부터 정리할게요."')
     expect(second.prompt.split('"회의록 내용부터 정리할게요."')).toHaveLength(2)
     expect(second.shown).toBe(1)
     expect(second.line).toBe('3분기 실적 내용부터 정리할게요.')
     expect((await run(DOCS[2]!, '월별로 먼저 더해 볼게요.', [first.line!, second.line!])).line).toBe('월별로 먼저 더해 볼게요.')
-    expect(quickPrompt('x 정리해줘', true, ['하나 볼게요.', '둘 볼게요.', '셋 볼게요.'])).not.toContain('하나 볼게요.')
+    expect(quickPrompt('x 정리해줘', ['하나 볼게요.', '둘 볼게요.', '셋 볼게요.'])).not.toContain('하나 볼게요.')
   })
 
   it('never shows a voice line over 60 characters as the acknowledgement (rule 1)', async () => {
@@ -86,7 +86,7 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
     expect([...edge].length).toBe(60)
     expect((await run(DOCS[0]!, edge, [])).line).toBe(edge)
     expect(cleanLine(long)).toBe(long)
-    expect(quickPrompt('x 정리해줘', true)).toContain('at most 40 characters')
+    expect(quickPrompt('x 정리해줘')).toContain('at most 40 characters')
   })
 
   it('keeps the budget and asks the voice once on a turn that only needs a first line', async () => {
@@ -101,7 +101,7 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
 
   it('a split ask is told to the voice as a split, and the voice line is posted as written (T3)', async () => {
     const T3 = '아이폰 18, 갤럭시 S27, 픽셀 11 가격이랑 출시일 비교해줘. 각각 따로 조사시켜'
-    expect(quickPrompt(T3, true).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
+    expect(quickPrompt(T3).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     for (const ask of [T3, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합해줘', '이번 주 경쟁사 3곳 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜']) {
       expect((await run(ask, '가격표부터 훑어볼게요.', [])).line, ask).toBe('가격표부터 훑어볼게요.')
       expect((await run(ask, '셋이 나눠서 알아볼게요.', [])).line).toBe('셋이 나눠서 알아볼게요.')

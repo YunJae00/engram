@@ -29,7 +29,7 @@ it('retains every dispatched commit outside the recent observation window', () =
   expect(JSON.parse(checkpoint).committedActions).toEqual(commits.map(({ tool, args }) => ({ tool, args })))
   expect(JSON.parse(checkpoint).recentResults).toHaveLength(8)
   const prompt = resumeLines(checkpoint).join('\n')
-  expect(prompt).toContain('never repeat it')
+  expect(prompt).toContain('was already sent and is never repeated')
   expect(prompt).toContain('send-0')
 })
 

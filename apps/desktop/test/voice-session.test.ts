@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { z, type ZodTypeAny } from 'zod'
-import { promptFor } from 'core'
+import { promptFor, QUICK_BASE } from 'core'
 import type { SdkUserMessage } from '../src/main/engine-claude-session.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
 vi.mock('../src/main/process-client.js', () => ({ spawnRuntime: () => undefined }))
 
 import { VoiceSession } from '../src/main/engine-claude-voice.js'
+import { CodexVoice } from '../src/main/engine-codex-voice.js'
+import type { CodexRpcFactory } from '../src/main/codex-native.js'
 
 type Handler = (args: Record<string, unknown>) => Promise<unknown>
 const conversation = (): { seen: string[][]; options: Record<string, unknown>[]; sdk: never } => {
@@ -103,7 +105,7 @@ describe('a quick voice answers one prompt and nothing that came before it', () 
 
   it('a quick turn sends the model no more text than the first-line turn it replaced: its prompt plus every tool name, description and schema', async () => {
     const parent = JSON.parse(readFileSync(new URL('fixtures/prompts-parent.json', import.meta.url), 'utf8')) as Record<string, string>
-    for (const [key, korean, said] of [['ack-ko', true, []], ['ack-en', false, []], ['ack-ko-said', true, ['지금 시세 확인할게요.']]] as [string, boolean, string[]][]) {
+    for (const [key, said] of [['ack-ko', []], ['ack-en', []], ['ack-ko-said', ['지금 시세 확인할게요.']]] as [string, string[]][]) {
       const was = parent[key]!
       const message = JSON.parse(was.split('\n').pop()!.slice('Request: '.length)) as string
       const tools: string[] = []
@@ -119,10 +121,42 @@ describe('a quick voice answers one prompt and nothing that came before it', () 
         })(),
       }
       const voice = new VoiceSession({ sdk: sdk as never, binary: 'fixture', workdir: 'fixture', model: 'haiku' })
-      await voice.ask(promptFor('quick', { message, korean, said }), 1000)
+      await voice.ask(promptFor('quick', { message, said }), 1000)
       voice.close()
       expect(tools.length, key).toBeGreaterThan(0)
       expect([...heard, ...tools].join('').length, key).toBeLessThanOrEqual(was.length)
     }
+  })
+
+  it('both engines get the same system slot and the same user turn for one quick ask', async () => {
+    const turn = promptFor('quick', { message: '토요일 첫 배 시간표 알려줘', said: ['시간표부터 볼게요.'] })
+    const { seen, options, sdk } = conversation()
+    const claude = new VoiceSession({ sdk, binary: 'fixture', workdir: 'fixture', model: 'haiku' })
+    await claude.ask(turn, 1000)
+    claude.close()
+    const claudePair = { system: options[0]!['systemPrompt'], user: seen[0]![0] }
+    const sent: { method: string; params: Record<string, unknown> }[] = []
+    const rpc: CodexRpcFactory = (_options, notify) => ({
+      initialize: async () => {},
+      shutdown: async () => {},
+      send: async (method, params) => {
+        sent.push({ method, params })
+        if (method === 'thread/start') return { thread: { id: `thread-${sent.length}` } }
+        if (method === 'turn/start') {
+          const ids = { threadId: String(params['threadId']), turnId: 'turn-1' }
+          setTimeout(() => { notify('item/completed', { ...ids, item: { type: 'agentMessage', text: '{"text":"","hand_off":null}' } }); notify('turn/completed', { ...ids, turn: { status: 'completed' } }) }, 0)
+          return { turn: { id: 'turn-1' } }
+        }
+        return {}
+      },
+    })
+    const codex = new CodexVoice({ rpc, env: {}, config: [], cwd: '/work' })
+    await codex.ask(turn)
+    codex.close()
+    const start = sent.find(one => one.method === 'thread/start')!.params, input = sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[]
+    const codexPair = { system: start['baseInstructions'], user: input[0]!.text }
+    expect(claudePair).toEqual({ system: QUICK_BASE, user: turn })
+    expect(codexPair).toEqual({ system: QUICK_BASE, user: turn })
+    expect(codexPair).toEqual(claudePair)
   })
 })

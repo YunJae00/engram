@@ -104,7 +104,7 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
     expect(handed.reports.map(one => one.result)).toEqual([fold.result, mini.result])
     expect(handed.reports.map(one => one.sources)).toEqual([fold.sources, mini.sources])
     expect(JSON.stringify(handed.reports)).toMatch(/news-a\.example[^]*news-c\.example/)
-    expect(handed.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
+    expect(handed.note).toContain('each part under its teammate\'s name with its source link')
   })
 
   it('through hand_back: the record and what the lead reads are the items as handed back, every address kept; the name of the asked thing is no figure', async () => {

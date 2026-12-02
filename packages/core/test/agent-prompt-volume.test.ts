@@ -1,31 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentTool } from '../src/agent-loop.js'
-import { pickTools } from '../src/agent-prompt.js'
+import type { AgentLoopStep, AgentTool } from '../src/agent-loop.js'
+import { ALWAYS_ON_MENU, pickTools } from '../src/agent-prompt.js'
 
 function tool(name: string): AgentTool {
   return { name, description: `Use ${name}`, argsSchema: { type: 'object', properties: {} }, run: async () => 'ok' }
 }
 const base = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page', 'search_web', 'ask_person', 'list_apps', 'open_app', 'list_windows', 'app_read', 'app_text', 'read_desktop', 'look_desktop', 'desktop_action'].map(tool)
-const tools = [...base, tool('system_volume'), tool('permission_state')]
-const names = (all: AgentTool[], task: string): string[] => pickTools(all, task, []).map((one) => one.name)
+const all = [...base, ...ALWAYS_ON_MENU.map(tool)]
+const names = (tools: AgentTool[], steps: AgentLoopStep[]): string[] => pickTools(tools, steps).map(one => one.name)
+const states: [string, AgentLoopStep[]][] = [
+  ['an opening step list', []],
+  ['after a list_apps step', [{ tool: 'list_apps', args: {}, observation: 'Calculator, Notes' }]],
+  ['after a search_memory step that found nothing', [{ tool: 'search_memory', args: { query: 'ferry' }, observation: 'nothing in the vault for that' }]],
+]
 
-describe('guided menu for system tools', () => {
-  it('a volume request offers system_volume', () => {
-    expect(names(tools, '음량 30%로 맞춰 줘')).toContain('system_volume')
-    expect(names(tools, 'mute the sound')).toContain('system_volume')
-    expect(names(tools, '소리 꺼 줘')).toContain('system_volume')
+describe('fallback menu', () => {
+  for (const [label, steps] of states)
+    it(`${label}: keeps the state-routed five and appends every always-on tool, at most 18`, () => {
+      const menu = names(all, steps)
+      for (const name of ALWAYS_ON_MENU) expect(menu).toContain(name)
+      expect(menu.length).toBeLessThanOrEqual(18)
+      expect(menu.slice(0, 5)).toEqual(names(base, steps).slice(0, 5))
+    })
+
+  it('appends only the always-on tools that are supplied', () => {
+    const menu = names([...base, tool('system_volume')], [])
+    expect(menu).toContain('system_volume')
+    for (const name of ALWAYS_ON_MENU.filter(one => one !== 'system_volume')) expect(menu).not.toContain(name)
   })
-  it('a permission question offers permission_state', () => {
-    expect(names(tools, '권한 뭐 켜져 있어?')).toContain('permission_state')
-    expect(names(tools, '권한 뭐 켜져 있어?')).not.toContain('system_volume')
-  })
-  it('a standing instruction or a notification ask offers teammate_settings past the menu cap', () => {
-    const team = [...tools, tool('teammate_settings')]
-    for (const task of ['앞으로 보고서는 금요일 정오까지 써', '알림 꺼줘', 'From now on write the Friday report by noon, and turn your notifications off.']) expect(names(team, task)).toContain('teammate_settings')
-    expect(names(team, '카카오톡 열어 줘')).not.toContain('teammate_settings')
-  })
-  it('other desktop tasks keep their menu', () => {
-    expect(names(tools, '카카오톡 열어 줘')).toEqual(names(base, '카카오톡 열어 줘'))
-    expect(names(tools, '음량 30%로 맞춰 줘').slice(0, 5)).toEqual(names(base, '음량 30%로 맞춰 줘'))
+
+  it('is never given the person\'s words', () => {
+    expect(pickTools.length).toBe(2)
   })
 })

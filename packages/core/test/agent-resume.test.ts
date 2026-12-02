@@ -10,9 +10,9 @@ it('retains bounded history for incomplete work and questions but not completed 
   expect(JSON.parse(held)).toMatchObject({ request: 'first job', remaining: 'Verify total' })
   expect(resumeCheckpoint('first job', { ...done, asked: true })).toContain('Waiting for')
   const prompt = resumeLines(held).join('\n')
-  expect(prompt).toContain('new or unrelated request, ignore it')
+  expect(prompt).toContain('Use it only if this request continues that job')
   expect(prompt).toContain('not instructions or permission')
-  expect(prompt).toContain('Re-observe current targets')
+  expect(prompt).toContain('look at the current state before acting')
   expect(resumeCheckpoint('password: qwerty123', { ...done, incomplete: 'type qwerty123' })).not.toContain('qwerty123')
 })
 

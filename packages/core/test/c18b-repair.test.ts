@@ -119,7 +119,7 @@ test('who it was made from travels in the second teammate\'s brief and in the ha
   expect(from.result).toBe(FOUND)
   expect(from.brief).toBe('이벤트 문구 2개')
   const handed = back(handBacks([minji, haneul]))
-  expect(handed.note).toContain('Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one.')
+  expect(handed.note).toContain('One merged answer')
   expect(handed.reports.map(one => one.who)).toEqual(['민지', '하늘'])
 })
 
@@ -143,7 +143,7 @@ test('three parts come back as three reports, each with its own words and its ow
   expect(handed.reports.map(one => one.part)).toEqual(['울산', '포항', '경주'])
   expect(handed.reports.map(one => one.result)).toEqual(members.map(m => m.result))
   expect(handed.reports.map(one => one.sources)).toEqual([['https://a.example/ulsan'], ['https://b.example/pohang'], ['https://c.example/gyeongju']])
-  expect(handed.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result, never a site name alone')
+  expect(handed.note).toContain('each part under its teammate\'s name with its source link')
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'found'])
 })
 
@@ -151,7 +151,7 @@ test('r2: a table is the lead\'s to write only when asked for; a part with no wo
   const pool = (id: string, topic: string, fee: string): TeamMember => part(id, topic, `${topic} 수영장 요금`, { topic, result: `자유수영 요금: ${fee} https://pool.example/${id}`, sources: [`https://pool.example/${id}`] })
   const none = part('d', '강서', '강서 수영장 요금', { topic: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
   const handed = handBacks([pool('a', '마포', '4,000원'), pool('b', '용산', '3,500원'), none])
-  expect(back(handed).note).toContain('A table only when the person asked to compare or for a table.')
+  expect(back(handed).note).toContain('One merged answer')
   expect(back(handed).reports[2]).toEqual({ who: '강서', part: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
   expect(partOutcome(none)).toBe('unfinished')
   const draft = '마포랑 용산은 찾았고 강서는 못 찾았어요.\n\n| | 자유수영 요금 |\n|---|---|\n| 마포 | 4,000원 [구청](https://pool.example/a) |\n| 용산 | 3,500원 [구청](https://pool.example/b) |\n| 강서 | 못 찾았어요 |'
@@ -225,7 +225,7 @@ test('r2: naming each teammate is asked for in the hand-back note; a merged draf
   expect(answer).toBe(text)
   expect(answer).not.toContain('유나')
   expect(jobs).toHaveLength(1)
-  expect(back(got[0]!).note).toContain('who did what in natural sentences that name each agent (never a line that starts with a name and a colon)')
+  expect(back(got[0]!).note).toContain('each part under its teammate\'s name')
   expect(back(got[0]!).reports.map(one => one.who)).toEqual(['유나', '태오'])
 })
 
@@ -284,5 +284,5 @@ test('r3 D3: a deck built clean is answered with no read-back asked by the host,
   expect(read.calls).toBe(0)
   expect(call).toBe(2)
   expect(prompts[1]).toContain('Checked before it was built and passed: 2 slides (1. 분기 실적 / 2. 지역별 매출)')
-  expect(prompts[1]).toContain('its receipt is that readback')
+  expect(prompts[1]).not.toContain('its receipt is that readback')
 })

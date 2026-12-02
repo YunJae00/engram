@@ -304,7 +304,7 @@ describe('stack-19: Codex-cap decisions', () => {
     const member: TeamMember = { id: 'm', parentId: null, depth: 1, role: '하람', brief: '강원 축제 두 개', botId: 'bot-m', lookup: true, state: 'done', sessionKey: 's', hiredAt: at, result, sources: [page] }
     const got = JSON.parse(handBacks([member])) as { reports: { result: string }[]; note: string }
     expect(got.reports[0]!.result.split('\n')).toEqual(result.split('\n'))
-    expect(got.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
+    expect(got.note).toContain('each part under its teammate\'s name with its source link')
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(Object.keys(got)).toEqual(['reports', 'note'])
   })

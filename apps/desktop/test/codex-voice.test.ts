@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { HAND_OFF_TOOL } from 'core'
-import { CodexVoice, VOICE_RULES, VoiceLost } from '../src/main/engine-codex-voice.js'
+import { HAND_OFF_TOOL, QUICK_BASE } from 'core'
+import { CodexVoice, VoiceLost } from '../src/main/engine-codex-voice.js'
 import type { CodexRpcFactory } from '../src/main/codex-native.js'
 
 type Data = Record<string, unknown>
@@ -61,7 +61,7 @@ it('replaces the coding base prompt with the voice rules and keeps the runtime r
   voice = new CodexVoice(spec(server.rpc))
   await voice.ask('lighthouse hours', { effort: 'low', model: 'picked', images: ['/work/chart.png'], outputSchema: { type: 'object' } })
   const thread = server.sent.find(one => one.method === 'thread/start')!.params, turn = server.sent.find(one => one.method === 'turn/start')!.params
-  expect(thread).toEqual({ cwd: '/work', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: VOICE_RULES })
+  expect(thread).toEqual({ cwd: '/work', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: QUICK_BASE })
   expect(thread).not.toHaveProperty('developerInstructions')
   expect(turn).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, effort: 'low', model: 'picked', outputSchema: { type: 'object' } })
   expect(turn['input']).toEqual([{ type: 'text', text: 'lighthouse hours', text_elements: [] }, { type: 'localImage', path: '/work/chart.png' }])

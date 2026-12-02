@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { promptFor, vaultPaths, type EngineCwd, type QuickReply, type ToolSessionJob } from 'core'
-import { contextText, HAND_OFF_TOOL, sandboxFact, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { contextText, HAND_OFF_TOOL, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const fixture = vi.hoisted(() => ({
   query: vi.fn(), binary: vi.fn(), flog: vi.fn(), created: [] as string[],
@@ -38,7 +38,7 @@ import { refreshEngines, resolveEngines } from '../src/main/vault.js'
 import { checkAISelection } from '../src/main/check-ai.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
-const quickPrompt = (message: string, korean: boolean, said: readonly string[] = []): string => promptFor('quick', { message, korean, said })
+const quickPrompt = (message: string, said: readonly string[] = []): string => promptFor('quick', { message, said })
 const source = (name: string): string => readFileSync(resolve(__dirname, '../src/main', name), 'utf8')
 const tiers = (): { purpose: string; hint: string; model: string }[] => fixture.flog.mock.calls.filter(call => call[0] === 'model-tier').map(call => JSON.parse(call[1] as string))
 const drain = async (events: AsyncIterable<unknown>): Promise<void> => { for await (const event of events) void event }
@@ -142,7 +142,7 @@ describe('instant first line', () => {
       firstLineReady('bot-1')
       await vi.advanceTimersByTimeAsync(300)
       expect(live.quick, message).toHaveBeenCalledOnce()
-      expect(live.quick.mock.calls[0]![0], message).toBe(quickPrompt(message, true))
+      expect(live.quick.mock.calls[0]![0], message).toBe(quickPrompt(message))
     }
   })
 
@@ -154,7 +154,7 @@ describe('instant first line', () => {
     firstLineReady('bot-1')
     await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
     expect(show).toHaveBeenCalledExactlyOnceWith('통장 내역부터 모아 볼게요.')
-    expect(quick.mock.calls[0]![0]).toBe(quickPrompt('이번 달 카드값 얼마 나왔는지 정리해줘', true, await said()))
+    expect(quick.mock.calls[0]![0]).toBe(quickPrompt('이번 달 카드값 얼마 나왔는지 정리해줘', await said()))
     endFirstLine('bot-1')
     show = vi.fn()
     quick = vi.fn(handing('후보지 목록부터 뽑을게요.', 200))
@@ -165,39 +165,35 @@ describe('instant first line', () => {
   })
 
   it('shows the voice its earlier lines, has it answer a greeting, a thanks, a telling or a one-step question in full, and hand everything else off', () => {
-    const prompt = quickPrompt('이 사진 배경 지워줄 수 있어?', true, ['파일부터 열어 볼게요.'])
-    expect(prompt).toContain('Your first sentences earlier in this conversation: "파일부터 열어 볼게요."')
-    expect(prompt).toContain('Answer in full yourself only when the reply needs nothing but this message and common knowledge (a greeting, thanks, small talk, a complaint, something they only tell you, a definition, a calculation, a well-known fact')
-    expect(prompt).toContain('and the message names no address, page, file or folder, even a local or broken one')
-    expect(prompt.indexOf('names no address')).toBeLessThan(prompt.indexOf(HAND_OFF_TOOL.name))
-    expect(prompt).toContain('Hand off everything else')
-    expect(prompt).toContain('and anything to do or you doubt you can do')
+    const prompt = quickPrompt('이 사진 배경 지워줄 수 있어?', ['파일부터 열어 볼게요.'])
+    expect(prompt).toContain('Your earlier first sentences: "파일부터 열어 볼게요."')
+    expect(prompt).toContain('When it starts no work (a greeting, thanks, small talk, something they only tell you, or something common knowledge answers), write nothing and call nothing.')
+    expect(prompt).toContain('anything to look up, check, read, make, change, hand out or schedule')
     expect(prompt.split(HAND_OFF_TOOL.name)).toHaveLength(2)
     expect(prompt).toContain('When unsure, hand it off.')
-    expect(quickPrompt('x', true).split('\nRequest:')[0]!.length).toBeLessThanOrEqual(1400)
+    expect(quickPrompt('x').split('\nRequest:')[0]!.length).toBeLessThanOrEqual(800)
     expect(prompt).not.toMatch(/\bNONE\b/)
-    expect(quickPrompt('x', true)).not.toContain('Your first sentences earlier')
+    expect(quickPrompt('x')).not.toContain('Your earlier first sentences')
     expect(prompt).toContain('anything that needs earlier messages')
     expect(prompt).not.toContain('calendar, today first')
   })
 
   it('has the quick tier sort a message by what it asks, so a telling about plans or work days is answered whole, not handed off as a job its line invents', () => {
     for (const korean of [true, false]) {
-      const prompt = quickPrompt(korean ? '저 다음 주부터 매일 아침 수영 다녀요' : 'Starting next week I swim every morning', korean)
-      const hand = prompt.slice(prompt.indexOf('Hand off everything else'), prompt.indexOf('When unsure'))
-      expect(prompt).toContain('Judge by the ask, not its subject. Hand off everything else')
-      expect(prompt.indexOf('something they only tell you')).toBeLessThan(prompt.indexOf('Judge by the ask'))
-      expect(hand).not.toMatch(/schedules|the team|documents/)
-      expect(hand).toContain('anything to do')
+      const prompt = quickPrompt(korean ? '저 다음 주부터 매일 아침 수영 다녀요' : 'Starting next week I swim every morning')
+      const none = prompt.slice(prompt.indexOf('When it starts no work'), prompt.indexOf('When unsure'))
+      expect(none).toContain('something they only tell you')
+      expect(none).toContain('write nothing and call nothing')
+      expect(prompt.indexOf('When this message starts work')).toBeLessThan(prompt.indexOf('When it starts no work'))
     }
   })
 
   it('tells the quick tier what its hand-off can do, so its one sentence never refuses work the tools behind it can do', () => {
-    for (const korean of [true, false]) {
-      const prompt = quickPrompt('격주 금요일마다 화분 물 주라고 챙겨줘', korean)
-      expect(prompt.split('\nRequest:')[0]!.length).toBeLessThanOrEqual(1400)
-      expect(prompt).toContain('No restating, refusal, filler')
-      expect(prompt.indexOf('schedule work')).toBeLessThan(prompt.indexOf('Hand off everything else'))
+    for (const ask of ['격주 금요일마다 화분 물 주라고 챙겨줘', 'Remind me to water the plants every other Friday']) {
+      const prompt = quickPrompt(ask)
+      expect(prompt.split('\nRequest:')[0]!.length).toBeLessThanOrEqual(800)
+      expect(prompt).toContain('The sentence is only that step: no greeting, restating, question, promise or claim of done.')
+      expect(prompt.indexOf('schedule work')).toBeLessThan(prompt.indexOf('When this message starts work'))
     }
     expect(HAND_OFF_TOOL.description).not.toMatch(/has the tools/)
   })
@@ -235,7 +231,7 @@ describe('instant first line', () => {
     const note = firstLineNote('bot-1')
     expect(note).toBe(contextText({ firstLine: { pending: true } }))
     expect(note).not.toMatch(/greeting/)
-    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })).toContain(SPEAK_RULE)
+    expect(sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })).toContain(SPEAK_RULE)
     await vi.advanceTimersByTimeAsync(300)
     expect(show).toHaveBeenCalledExactlyOnceWith('보고서를 표로 정리해드릴게요.')
     expect(firstLineCarried('bot-1')).toBe('보고서를 표로 정리해드릴게요.')
@@ -419,7 +415,7 @@ describe('instant first line', () => {
   })
 
   it('a short general-knowledge question the quick voice answers in full still goes to the lead, and a step line it hands off with is only the first line, with the lead told it is up', async () => {
-    expect(quickPrompt('마라톤 거리는 몇 km야?', true)).toContain('a definition, a calculation, a well-known fact')
+    expect(quickPrompt('마라톤 거리는 몇 km야?')).toContain('or something common knowledge answers), write nothing and call nothing')
     let { show, turn } = begin(voice(saying('42.195km예요.', 200)), { message: '마라톤 거리는 몇 km야?' })
     firstLineReady('bot-1')
     await vi.advanceTimersByTimeAsync(200)
@@ -458,7 +454,7 @@ describe('instant first line', () => {
     const { show, turn } = begin(live, { message: '나 이번 달부터 재택근무해' })
     firstLineReady('bot-1')
     await vi.advanceTimersByTimeAsync(250)
-    expect(live.quick).toHaveBeenCalledExactlyOnceWith(quickPrompt('나 이번 달부터 재택근무해', true), expect.anything())
+    expect(live.quick).toHaveBeenCalledExactlyOnceWith(quickPrompt('나 이번 달부터 재택근무해'), expect.anything())
     expect(await turn).toBeUndefined()
     await vi.advanceTimersByTimeAsync(3000)
     expect(show).not.toHaveBeenCalledWith('알겠어요, 이번 달부터 재택이시군요.')
@@ -644,12 +640,12 @@ describe('Claude command sandbox', () => {
   it('is on for Claude on macOS without any switch, and off elsewhere', () => {
     const platform = (value: string) => vi.stubGlobal('process', Object.create(process, { platform: { value } }))
     platform('darwin')
-    expect([commandSandbox('claude'), commandSandbox('codex'), commandSandbox('mock')]).toEqual([true, true, false])
+    expect([commandSandbox('claude'), commandSandbox('codex'), commandSandbox('mock')]).toEqual(['sandboxed-ask', 'sandboxed', 'open'])
     vi.stubEnv('ENGRAM_CLAUDE_SANDBOX', '0')
-    expect(commandSandbox('claude')).toBe(false)
+    expect(commandSandbox('claude')).toBe('open')
     vi.stubEnv('ENGRAM_CLAUDE_SANDBOX', '')
     platform('win32')
-    expect([commandSandbox('claude'), commandSandbox('codex')]).toEqual([false, true])
+    expect([commandSandbox('claude'), commandSandbox('codex')]).toEqual(['open', 'sandboxed'])
     expect(source('ipc.ts')).not.toMatch(/sandboxed: \w+\.id === 'codex'/)
   })
 
@@ -670,17 +666,18 @@ describe('Claude command sandbox', () => {
     const paths = vaultPaths(root)
     const options = { paths, channel: 'bot-1', cwd: join(paths.cache, 'work', 'bot-1'), mode: 'auto' as const, onStep: () => undefined, audit: () => undefined }
     await mkdir(options.cwd, { recursive: true })
-    const boxed = await cometNativeTools({ ...options, sandboxed: true }), open = await cometNativeTools({ ...options, sandboxed: false })
+    const boxed = await cometNativeTools({ ...options, commands: 'sandboxed-ask' }), open = await cometNativeTools({ ...options, commands: 'open' })
+    expect([boxed.commands, open.commands, (await cometNativeTools({ ...options, commands: 'sandboxed' })).commands]).toEqual(['sandboxed-ask', 'open', 'sandboxed'])
     expect(boxed.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, network: { allowedDomains: [], strictAllowlist: true }, filesystem: { denyRead: [paths.privateDir] } })
     expect((boxed.sandbox!['filesystem'] as { denyWrite: string[] }).denyWrite).not.toContain(boxed.cwd)
     expect('sandbox' in open).toBe(false)
     const job = (native: typeof boxed): ToolSessionJob => ({ system: 'Rules. Commands are not sandboxed: use only the files and network access needed for this request.', prompt: 'go', tools: [], workdir: WORKDIR, native })
     expect(signatureOf(job(boxed))).not.toBe(signatureOf(job(open)))
-    const flags = (native: typeof boxed) => ({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, native })
+    const flags = (native: typeof boxed) => ({ desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, native })
     const rules = (native: typeof boxed): string => sessionRules(flags(native))
-    expect(rules(boxed)).toContain(sandboxFact(flags(boxed)))
-    expect(rules(boxed)).not.toContain(sandboxFact(flags(open)))
-    expect(rules(open)).toContain(sandboxFact(flags(open)))
+    expect(rules(boxed)).toContain('Commands run sandboxed to that folder with no network; one that needs more asks the person.')
+    expect(rules(boxed)).not.toContain('Commands are not sandboxed')
+    expect(rules(open)).toContain('Commands are not sandboxed: touch only what this request needs.')
     expect(source('engine-claude.ts')).not.toMatch(/system\.replace\(/)
     expect(source('engine-claude-session.ts')).toContain("'sandbox' in job.native ? { sandbox: job.native.sandbox }")
   })
@@ -693,7 +690,7 @@ describe('stack-5: low effort stays on the turns it was given to', () => {
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
     expect(ipc).not.toContain('koreanLead(')
     expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
-    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false })).toContain(SPEAK_RULE)
+    expect(sessionRules({ desktop: false, workflow: true, browser: false, planned: true, pageSteps: false })).toContain(SPEAK_RULE)
   })
 })
 

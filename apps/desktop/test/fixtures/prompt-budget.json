@@ -1,50 +1,54 @@
 {
   "quick-ko": {
-    "size": 1399,
-    "ceiling": 1400
+    "size": 980,
+    "ceiling": 1000
   },
   "quick-en": {
-    "size": 1366,
-    "ceiling": 1400
+    "size": 992,
+    "ceiling": 1000
   },
   "quick-ko-said": {
-    "size": 1496,
-    "ceiling": 1550
+    "size": 1047,
+    "ceiling": 1050
   },
   "lead-runner": {
-    "size": 2599,
-    "ceiling": 3000
+    "size": 2010,
+    "ceiling": 2050
   },
   "lead-runner-tools": {
     "size": 13237,
     "ceiling": 13500
   },
   "lead-full": {
-    "size": 3070,
-    "ceiling": 3800
+    "size": 2290,
+    "ceiling": 2300
   },
   "lead-bare": {
-    "size": 1964,
-    "ceiling": 2200
+    "size": 1514,
+    "ceiling": 1550
   },
   "lead-lookup": {
-    "size": 2166,
-    "ceiling": 2600
+    "size": 1786,
+    "ceiling": 1800
   },
   "teammate": {
-    "size": 2936,
-    "ceiling": 3300
+    "size": 2292,
+    "ceiling": 2300
   },
   "teammate-live-lookup": {
-    "size": 3340,
-    "ceiling": 3650
+    "size": 2696,
+    "ceiling": 2700
   },
   "teammate-live-writer": {
-    "size": 2863,
-    "ceiling": 3000
+    "size": 2334,
+    "ceiling": 2350
   },
   "helper": {
-    "size": 2289,
-    "ceiling": 2300
+    "size": 1909,
+    "ceiling": 1950
+  },
+  "fallback-extra-tools": {
+    "size": 11551,
+    "ceiling": 11600
   }
 }

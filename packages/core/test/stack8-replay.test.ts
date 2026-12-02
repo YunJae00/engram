@@ -67,7 +67,7 @@ test('C3 (c8b run) → k1: when every teammate says nothing new was found, the l
   const out = back(employeesAnswer(task))
   expect(out.reports.map(r => r.result)).toEqual(words)
   expect(out.reports.map(r => r.who)).toEqual(['가람', '나은', '다솔'])
-  expect(out.note).toContain('Say plainly which part failed or is missing.')
+  expect(out.note).toContain('say which part is missing.')
   expect(employeesAnswer(undefined)).toBeUndefined()
   expect(employeesAnswer({ ...task, team: { ...task.team!, members: [] } })).toBeUndefined()
 })

@@ -29,7 +29,7 @@ test('c9a R2 → k1: the stored three helpers reach the lead as three results wi
   expect(written.some(isSearchPage)).toBe(false)
   expect(new Set(written.map(host)).size).toBeGreaterThanOrEqual(3)
   for (const m of out.members) expect(m.result, m.role).toMatch(/\d.*(원|달러)/)
-  expect(out.note).toContain('never a site name alone')
+  expect(out.note).toContain('with its source link')
   expect(sourceName('https://cafe.naver.com/appletouch/2303631', true)).toBe('네이버 카페')
 })
 

@@ -50,7 +50,7 @@ it('a teammate that read a page and stalls past its soft limit is told to answer
     options.onStep?.('search_web')
     return stall(options)
   }, undefined, '장미 겨울나기 방법 조사', roseRows)
-  expect(prompts.at(-1)).toMatch(/^Call no more tools\. Answer now from what you already have/)
+  expect(prompts.at(-1)).toMatch(/^Call no more tools\. Answer now from what you have/)
   expect(prompts.at(-1)).toContain(ROSE)
   expect(w.m.data).toBeUndefined()
   expect(w.m.result).toContain(said)

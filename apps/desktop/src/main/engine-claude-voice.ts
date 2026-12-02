@@ -1,4 +1,4 @@
-import { HAND_OFF_TOOL, type QuickReply } from 'core'
+import { HAND_OFF_TOOL, QUICK_BASE, type QuickReply } from 'core'
 import { textOf, type SdkUserMessage, type SessionSdk } from './engine-claude-session.js'
 import { shapeOf } from './engine-claude-tools.js'
 import { flog } from './flog.js'
@@ -40,7 +40,7 @@ export class VoiceSession {
       prompt: this.questions(),
       options: {
         cwd: spec.workdir, env: spec.env, pathToClaudeCodeExecutable: spec.binary, spawnClaudeCodeProcess: spawnRuntime,
-        abortController: this.abort, includePartialMessages: true, tools: [], permissionMode: 'dontAsk', mcpServers: { [SERVER]: server }, allowedTools: [`mcp__${SERVER}__${HAND_OFF_TOOL.name}`], strictMcpConfig: true, persistSession: false, settingSources: [], model: spec.model, effort: 'low',
+        abortController: this.abort, includePartialMessages: true, tools: [], permissionMode: 'dontAsk', mcpServers: { [SERVER]: server }, allowedTools: [`mcp__${SERVER}__${HAND_OFF_TOOL.name}`], strictMcpConfig: true, persistSession: false, settingSources: [], model: spec.model, effort: 'low', systemPrompt: QUICK_BASE,
         thinking: { type: 'disabled' },
       },
     })

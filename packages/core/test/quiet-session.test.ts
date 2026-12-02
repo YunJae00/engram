@@ -23,8 +23,8 @@ it.each([
 
 it('offers quiet reads first and mutations only after observing the app', () => {
   const all: AgentTool[] = ['app_read', 'app_text', 'app_set', 'app_press', 'read_desktop', 'look_desktop'].map(name => ({ name, description: name, argsSchema: {}, run: async () => '' }))
-  const opening = pickTools(all, 'Read the app', []).map(tool => tool.name)
+  const opening = pickTools(all, []).map(tool => tool.name)
   expect(opening.indexOf('app_read')).toBeLessThan(opening.indexOf('read_desktop'))
-  const observed = pickTools(all, 'Edit the app', [{ tool: 'app_read', args: {}, observation: '{"snapshot":"fresh"}' }]).map(tool => tool.name)
+  const observed = pickTools(all, [{ tool: 'app_read', args: {}, observation: '{"snapshot":"fresh"}' }]).map(tool => tool.name)
   expect(observed).toEqual(expect.arrayContaining(['app_set', 'app_press']))
 })

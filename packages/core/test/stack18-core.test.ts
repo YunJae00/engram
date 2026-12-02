@@ -28,7 +28,7 @@ test('H5 cause: while the receiver still writes, the giver\'s find and the recei
   expect(first.reports[0]!.result).toBe(`${FACT} ${PAGE}`)
   const next = JSON.parse(employeesAnswer(job([giver, receiver({ state: 'done', result: '첫 배는 6시 40분, 여유 있게 나오세요.' })]))!) as Handed
   expect(next.reports.map(r => [r.who, r.state])).toEqual([['솔', 'done'], ['별', 'done']])
-  expect(next.note).toContain('Where one agent handed their result to the next, the last result is the deliverable')
+  expect(next.note).toContain('One merged answer')
 })
 
 test('C5 cause: one teammate\'s hand-back needs no name check and no repair: the lead\'s draft goes out as written', async () => {

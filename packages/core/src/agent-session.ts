@@ -7,7 +7,7 @@ import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import { DESKTOP_TOOL_ISOLATION_MESSAGE, type ToolSessionCall } from './engine/types.js'
-import { MODEL_TIER, promptFor } from './prompt.js'
+import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
 import { taskPlan } from './agent-plan.js'
@@ -36,16 +36,15 @@ function summarizeArgs(args: Record<string, unknown>): string {
 
 export function withSteer(text: string, said: string[]): string {
   if (!said.length) return text
-  return `${text ? `${text}\n\n` : ''}The person just wrote, while you work: ${said.map(line => JSON.stringify(line)).join(', then ')}. First answer them in one short line in their language - that you got it, or the answer if they asked something - then go on, taking it into account; if it changes or stops the job, do that.`
+  return `${text ? `${text}\n\n` : ''}The person just wrote, while you work: ${said.map(line => JSON.stringify(line)).join(', then ')}. Answer them in one short line, then go on with it taken into account; if it changes or stops the job, do that.`
 }
 
-export const ANSWER_NOW = 'Call no more tools. Answer now from what you already have, in the person\'s language: what you found, each fact with the address it came from, and in one plain clause what is not out yet or could not be found. Do not mention time, limits, turns, attempts or tools, do not apologize, and do not ask whether to try again or look further.'
+export const ANSWER_NOW = 'Call no more tools. Answer now from what you have: what you found with its addresses, and in one plain clause what is not out yet.'
 
 const CLOSE_GRACE_MS = 150
 const CLOSE_TAIL_MS = 15_000
 const LATE_STEER_ROUNDS = 3
-const UNSAID_NOTE = 'You did your last step but wrote no answer after it; the words before it were notes and the person has not seen them. Call no more tools. Write your answer to the person now from what you already have, in their language.'
-const theirLanguage = (text: string, task: string): boolean => !/[가-힣]/.test(task) || /[가-힣]/.test(text) && !(text.match(/[A-Za-z]+/g) ?? []).some(word => !task.toLowerCase().includes(word.toLowerCase()))
+const UNSAID_NOTE = 'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.'
 const STILL_RUNNING = 'That call is still running; its result will be given to you when it is ready, so do not call it again.'
 const landedResult = (name: string, text: string): string => `The ${name} call that was still running has finished:\n${text}`
 function lateSteer(draft: string, said: string[], back: string[]): string {
@@ -249,7 +248,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     return withSteer(STILL_RUNNING, said)
   } }))
   const tier = MODEL_TIER[options.role ?? 'work']
-  const built = promptFor(options.role ?? 'work', { task, flags: { engineId: deps.engine.id, desktop, workflow, browser, planned, pageSteps: deps.tools.some(tool => tool.name === 'page_steps'), pageDo: deps.tools.some(tool => tool.name === 'page_do'), native: options.native, kind, tools: deps.tools.map(tool => tool.name) }, persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills })
+  const built = promptFor(options.role ?? 'work', { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills })
   let checkedAt = Date.now()
   const watchdog = setInterval(() => {
     const elapsed = Date.now() - checkedAt
@@ -369,7 +368,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       const note = session.note
       working = Date.now()
       session = await Promise.race([runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\n\n${UNSAID_NOTE}` }), ended])
-      if (!session.answer.trim() && !session.error && !options.lookup && theirLanguage(note, task)) session = { answer: note }
+      if (!session.answer.trim() && !session.error && !options.lookup) session = { answer: note }
       await takeLate()
     }
   } finally {

@@ -1511,7 +1511,7 @@ export function registerIpc(ctx: VaultContext): void {
       const channel = `spare-${live.id}`
       const cwd = join(taskRoot(paths), `spare-${randomUUID()}`)
       try {
-        const native = await cometNativeTools({ paths, channel, cwd, sandboxed: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
+        const native = await cometNativeTools({ paths, channel, cwd, commands: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
         const tools = await cometToolSet({ channel, engine, settings, permission: 'auto', native, attachments: await readChatAttachments(paths, undefined, warmAbort.signal), earlierOutputs: [], turn: undefined, recovery: null, remembered: [], guided: false, webOnly: false, audit: () => undefined })
         const shape = sessionShape({ engine, tools }, { native })
         if (!warmAbort.signal.aborted) await live.warm({ workdir: engineCwd(paths), system: shape.system, prompt: '', tools: shape.tools.map(tool => ({ ...tool, run: async () => 'not this turn' })), maxCalls: 1, native, model, signal: warmAbort.signal, ...(effort ? { effort } : {}) })
@@ -1991,7 +1991,7 @@ export function registerIpc(ctx: VaultContext): void {
       ask: what => studying.has(channel) ? Promise.resolve('cancel') : team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
     }) : []
     return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,
-    ...kit.team, ...team.tools(channel, { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', nativeFor: async lane => native && cometNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, sandboxed: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), ask: team.askFor(lane, async () => 'approve'), onStep: line => broadcast({ type: 'comet:step', channel: leadOf(lane), line }), audit: (tool, detail) => audit('step', { tool, detail }) }), toolsFor: (lane, own) => cometToolSet({ ...input, channel: lane, turn: undefined, native: own }) }, () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) }),
+    ...kit.team, ...team.tools(channel, { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', nativeFor: async lane => native && cometNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), ask: team.askFor(lane, async () => 'approve'), onStep: line => broadcast({ type: 'comet:step', channel: leadOf(lane), line }), audit: (tool, detail) => audit('step', { tool, detail }) }), toolsFor: (lane, own) => cometToolSet({ ...input, channel: lane, turn: undefined, native: own }) }, () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) }),
     deskActivityTool,
     notificationsTool(ctx),
     standingApprovalsTool(approvals),
@@ -2194,7 +2194,7 @@ export function registerIpc(ctx: VaultContext): void {
         takeTurnScripts(channel)
         const named = [request.message, ...savedHistory.filter(one => one.role === 'user').map(one => one.text)].join('\n')
         const native = !studying.has(channel) && (engine.id === 'claude' || engine.id === 'codex') && settings.nativeTools !== false
-          ? await cometNativeTools({ paths, channel, cwd: workFolder, sandboxed: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: (() => { const ask = team.askFor(channel, async () => 'approve'); return ask && unlessStudying(channel, ask) })(), onStep: (line) => { toolStarted = true; broadcast({ type: 'comet:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
+          ? await cometNativeTools({ paths, channel, cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: (() => { const ask = team.askFor(channel, async () => 'approve'); return ask && unlessStudying(channel, ask) })(), onStep: (line) => { toolStarted = true; broadcast({ type: 'comet:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
           : undefined
         const nativeSince = Date.now()
         const observedProgress: { tool: string; args: Record<string, unknown>; observation: string }[] = []

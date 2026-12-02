@@ -15,7 +15,7 @@ it('c11b r2: words written only before a tool call are a note; the turn gets one
   })
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '이번 달 조선 수주 알려줘', { lookup: true, deadlineMs: 5_000 })
   expect(prompts).toHaveLength(2)
-  expect(prompts[1]).toContain('wrote no answer after it')
+  expect(prompts[1]).toContain('The person has not seen what you wrote before your last step')
   expect(result.answer).toBe('이번 달 조선 수주는 3건이에요.')
   expect(result.answer).not.toContain('Let me')
   let runs = 0

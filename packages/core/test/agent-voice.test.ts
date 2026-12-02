@@ -29,8 +29,8 @@ describe('a comet speaks to the person, not about them', () => {
 })
 
 describe('a comet describes its work in plain words of the thread language', () => {
-  const guided = [stepPrompt('문서 고쳐줘', [], []), wrapUpPrompt('문서 고쳐줘', [])]
-  const open = [openRuleLines().join('\n'), stepPrompt('fix the doc', [], [], undefined, undefined, undefined, false), wrapUpPrompt('fix the doc', [], undefined, undefined, undefined, false)]
+  const guided = [stepPrompt('문서 고쳐줘', [], []), wrapUpPrompt('문서 고쳐줘', [], [])]
+  const open = [openRuleLines().join('\n'), stepPrompt('fix the doc', [], [], undefined, undefined, undefined, false), wrapUpPrompt('fix the doc', [], [])]
 
   it('asks non-English threads for plain words without English jargon or file internals', () => {
     for (const prompt of [...guided, ...open]) expect(prompt).not.toMatch(/In a language other than English/)
@@ -51,8 +51,8 @@ describe('a comet describes its work in plain words of the thread language', () 
 })
 
 describe('a comet sounds like a coworker who commits to the job', () => {
-  const system = sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
-  const prompts = [system, openRuleLines().join('\n'), stepPrompt('t', [], [], undefined, undefined, undefined, false), wrapUpPrompt('t', [], undefined, undefined, undefined, false)]
+  const system = sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
+  const prompts = [system, openRuleLines().join('\n'), stepPrompt('t', [], [], undefined, undefined, undefined, false), wrapUpPrompt('t', [], [])]
 
   it('carries every voice rule into the session system prompt and open prompts', () => {
     for (const prompt of prompts) for (const rule of [SPEAK_RULE]) expect(prompt).toContain(rule)
@@ -88,7 +88,7 @@ describe('a comet sounds like a coworker who commits to the job', () => {
   })
 
   it('uses a record selector as navigation when an inventory has no detail links', () => {
-    const job = promptFor('work', { task: '창고 페이지에서 품목별 재고 수량을 모아줘', flags: { engineId: 'claude', desktop: false, workflow: false, browser: true, planned: false, pageSteps: true, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] } })
+    const job = promptFor('work', { task: '창고 페이지에서 품목별 재고 수량을 모아줘', flags: { desktop: false, workflow: false, browser: true, planned: false, pageSteps: true, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] } })
     expect(job.prompt).toContain('창고 페이지에서 품목별 재고 수량을 모아줘')
     expect(job.system).toContain(PAGE_STEPS_LINE)
     expect(job.system).toContain(promptParts({ ...BASE, browser: true, pageSteps: true, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] }).canDo)
@@ -97,7 +97,7 @@ describe('a comet sounds like a coworker who commits to the job', () => {
   it('leads the final answer with the result, guided path included', () => {
     for (const prompt of prompts.slice(0, 2)) expect(prompt).toContain(SPEAK_RULE)
     for (const prompt of prompts.slice(0, 2)) expect(prompt).not.toMatch(/reply as one short message in markdown with no blank line/)
-    expect(wrapUpPrompt('t', [])).toContain('Lead with the result, not with what was checked.')
+    expect(wrapUpPrompt('t', [], [])).toContain('Answer from what is under "Done so far"; say plainly what is missing.')
   })
 
   it('drops the tool-preface line and keeps only the negated check example', () => {

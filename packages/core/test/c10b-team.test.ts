@@ -70,8 +70,8 @@ test('c10b r1 (Codex) → k1: a lone teammate\'s list reaches the lead with both
   expect(out.reports).toHaveLength(1)
   expect(out.reports[0]!.result).toBe(result)
   expect(out.reports[0]!.result.match(/\]\(https:\/\//g)).toHaveLength(2)
-  expect(out.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
-  expect(out.note).toContain('A table only when the person asked to compare or for a table.')
+  expect(out.note).toContain('each part under its teammate\'s name with its source link')
+  expect(out.note).toContain('One merged answer')
 })
 
 test('c10b r2 (Codex): an item that runs over several lines goes or stays whole (c11a: dropped for a search-page-only link, not by kind)', () => {

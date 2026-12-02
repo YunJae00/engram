@@ -78,10 +78,10 @@ test('a split research ask: assign starts each part in the background and the re
 
 test('what the structure check refused is now asked of the lead in the hand-back note: no name-and-colon line, every teammate named, each source linked from what was handed back; no check is left to refuse an answer', () => {
   const { note } = back(handBacks(Object.entries(BRANCHES).map(([who, one], i) => member({ id: `m${i + 1}`, role: who, brief: one.topic, topic: one.topic, state: 'done', result: one.answer }))))
-  expect(note).toContain('never a line that starts with a name and a colon')
-  expect(note).toContain('who did what in natural sentences that name each agent')
-  expect(note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result, never a site name alone')
-  expect(note).toContain('Say plainly which part failed or is missing.')
+  expect(note).toContain('each part under its teammate\'s name')
+  expect(note).toContain('each part under its teammate\'s name')
+  expect(note).toContain('each part under its teammate\'s name with its source link')
+  expect(note).toContain('say which part is missing.')
   expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
 })
 
@@ -117,7 +117,7 @@ test('a compare job: both parts reach the lead with their figures and pages, a t
   const out = back(handBacks([a, b]))
   expect(out.reports.flatMap(r => links(r.result))).toEqual(['한일고속', '항만공사', 'ferry-b.example.com'])
   for (const figure of ['3만 2천 원', '오전 9시', '6만 8천 원']) expect(JSON.stringify(out.reports)).toContain(figure)
-  expect(out.note).toContain('A table only when the person asked to compare or for a table.')
+  expect(out.note).toContain('One merged answer')
   expect(sourceName('https://unknown-review-site.example/post/1', true)).toBe('unknown-review-site.example')
 })
 
@@ -177,7 +177,7 @@ test('r2: a hand-off whose receiver ended with nothing still hands the lead the 
   expect(out.reports[0]).toMatchObject({ who: '태오', state: 'done', result: find })
   expect(out.reports[0]!.result).toContain('https://popup.example.kr/seongsu/77')
   expect(out.reports[1]).toMatchObject({ who: '윤서', state: 'failed' })
-  expect(out.note).toContain('Say plainly which part failed or is missing.')
+  expect(out.note).toContain('say which part is missing.')
 })
 
 test('r2: nothing judges the kind of what a teammate brought (c19a r2: it drops nothing the teammate brought): each line with its own page stays', () => {

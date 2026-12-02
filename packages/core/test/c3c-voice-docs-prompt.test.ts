@@ -18,7 +18,7 @@ it('asks for nothing before the first tool call once the host has shown a first 
 
 it('says the first line once in the work rules, and never on a turn that does no work', () => {
   const count = (text: string, part: string) => text.split(part).length - 1
-  for (const text of [rules, openRuleLines().join('\n'), sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })]) {
+  for (const text of [rules, openRuleLines().join('\n'), sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })]) {
     expect(text).toContain(SPEAK_RULE)
     expect(count(text, 'first line')).toBe(0)
     expect(count(text, 'restates the job')).toBe(0)

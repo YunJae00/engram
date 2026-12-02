@@ -149,7 +149,7 @@ it('gives a lookup its time and calls again, once, when it takes words with a to
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { lookup: true, maxCalls: 3, deadlineMs: 200, takeSteer: () => waiting.splice(0, 1) })
   expect(seen[1]).toContain('엔비디아 시간외 결과')
   expect(seen[1]).toContain('"그냥 애플로 바꿔"')
-  expect(seen[1]).toContain('First answer them in one short line')
+  expect(seen[1]).toContain('Answer them in one short line')
   expect(seen[1]).not.toContain('already told')
   expect(seen[2]).toBe('애플 주가 결과')
   expect(seen[3]).toBe('애플 시간외 결과')
@@ -457,4 +457,18 @@ it('adds bounded execution room after an observed phase, retaining one session',
   expect(result.steps).toHaveLength(44)
   expect(result.stopped).toBeUndefined()
   expect(result.incomplete).toBeUndefined()
+})
+
+it.each([
+  ['an English ask', 'book a table for two near the museum on Friday', 'Booked a table for two at 7 pm near the museum.'],
+  ['a Japanese ask', '金曜日に美術館の近くで二人分の席を予約して', '金曜日の19時に美術館の近くで二人分の席を予約しました。'],
+])('delivers the unsaid note as the answer for %s when the extra round still says nothing, with no script check', async (_label, ask, note) => {
+  let runs = 0
+  const prompts: string[] = []
+  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: '' } } } as unknown as Engine
+  const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, {})
+  expect(runs).toBe(2)
+  expect(prompts[1]).toContain('The person has not seen what you wrote before your last step')
+  expect(result.answer).toBe(note)
 })

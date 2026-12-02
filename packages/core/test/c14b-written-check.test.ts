@@ -64,8 +64,8 @@ test('a question back to the person stays in the draft as written; the hand-back
   expect(answer).toBe(asking)
   expect(jobs).toHaveLength(1)
   const note = (JSON.parse(got[0]!) as HandBack).note
-  expect(note).toContain('No sections per agent, no closing offer or question.')
-  expect(note).toContain('Give the person ONE merged answer in their language that reads as the teammates talking')
+  expect(note).toContain('One merged answer')
+  expect(note).toContain('One merged answer: each part under its teammate\'s name')
 })
 
 test('no checker is waited for: the turn is over when the one model call is, and the text is unchanged', async () => {
@@ -148,7 +148,7 @@ test('a part that brought nothing is handed back with empty words and its own st
   const back = JSON.parse(got[0]!) as HandBack
   expect(back.reports[2]).toEqual({ who: '소윤', part: '별빛도서관', state: 'failed', result: 'Failed: it ended without an answer.' })
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
-  expect(back.note).toContain('Say plainly which part failed or is missing.')
+  expect(back.note).toContain('say which part is missing.')
 })
 
 test('work that comes back later reaches the lead step as the same hand-back and nothing else; with nobody to report there is none', () => {

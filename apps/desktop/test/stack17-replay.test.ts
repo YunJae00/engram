@@ -142,6 +142,6 @@ describe('C6 (stack16: "(서연, 지민이 찾은 서울 IT 행사 일정) 코�
     expect(out.reports[0]!.sources).toEqual([COEX, ZDNET])
     expect(brief).toContain(`Handed over by 지민 (their job: 12월 기술 모임 날짜 조사)`)
     expect(brief).toContain(COEX)
-    expect(out.note).toContain('Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one.')
+    expect(out.note).toContain('One merged answer:')
   })
 })

@@ -1,4 +1,4 @@
-import { HAND_OFF_TOOL, type ReasoningEffort } from 'core'
+import { HAND_OFF_TOOL, QUICK_BASE, type ReasoningEffort } from 'core'
 import type { CodexRpc, CodexRpcFactory } from './codex-native.js'
 import { flog } from './flog.js'
 
@@ -6,7 +6,6 @@ type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const IDLE_MS = 60 * 60_000
-export const VOICE_RULES = 'Answer from the words you are given.'
 const decisionSchema = () => ({ type: 'object', properties: { text: { type: 'string' }, [HAND_OFF_TOOL.name]: { description: HAND_OFF_TOOL.description, anyOf: [{ ...HAND_OFF_TOOL.argsSchema, additionalProperties: false }, { type: 'null' }] } }, required: ['text', HAND_OFF_TOOL.name], additionalProperties: false })
 
 interface CodexVoiceSpec { rpc: CodexRpcFactory; env: NodeJS.ProcessEnv; config: string[]; cwd: string; handsOff?: boolean }
@@ -109,7 +108,7 @@ export class CodexVoice {
   private thread(): Promise<string> {
     const opening = (async () => {
       await this.opened
-      const started = await this.rpc.send('thread/start', { cwd: this.spec.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: VOICE_RULES })
+      const started = await this.rpc.send('thread/start', { cwd: this.spec.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: QUICK_BASE })
       const id = text(object(started['thread'])['id'])
       if (!id) throw new Error('The ChatGPT runtime did not open a session.')
       return id

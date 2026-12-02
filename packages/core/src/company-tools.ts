@@ -532,7 +532,7 @@ export function employeesAnswer(task: DelegatedTask | undefined): string | undef
 export const REPORT_WRITER_MS = 4000
 
 const ASSIGN_MAX = 4
-const ASSIGN_NOTE = 'Give the person ONE merged answer in their language that reads as the teammates talking: one short lead-in line, then who did what in natural sentences that name each agent (never a line that starts with a name and a colon), their part named, each agent\'s source right after what it backs as a markdown link copied from sources or from their result, never a site name alone; a file an agent made is named in their line. A table only when the person asked to compare or for a table. No sections per agent, no closing offer or question. Mention anyone in "added" in one short line. Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one. Say plainly which part failed or is missing. ' + SOURCE_TITLES_RULE + ' A report with state waiting needs the person: close with its question.'
+const ASSIGN_NOTE = 'One merged answer: each part under its teammate\'s name with its source link; say which part is missing. ' + SOURCE_TITLES_RULE
 
 const HELPER = 'helper'
 const NO_JOB = 'This thread has no running job to add parts to.'

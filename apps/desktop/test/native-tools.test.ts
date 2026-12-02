@@ -204,7 +204,7 @@ describe('native tool policy', () => {
   it('does not reuse sandboxed consent for unsandboxed commands in the same comet', async () => {
     const ask = vi.fn<NonNullable<NativePolicy['ask']>>(async () => 'approve')
     const options = { paths: vaultPaths(join(root, 'one')), channel: 'same-chat', ask, onStep: vi.fn(), audit: vi.fn() }
-    const bounded = await cometNativeTools({ ...options, sandboxed: true })
+    const bounded = await cometNativeTools({ ...options, commands: 'sandboxed-ask' })
     const full = await cometNativeTools(options)
     const signal = new AbortController().signal
     await bounded.decide('Bash', { command: 'python report.py' }, signal)
@@ -318,7 +318,7 @@ describe('permission modes', () => {
 
   it('reports commands ready only when chosen or already approved for this comet', async () => {
     const options = { channel: 'bot-2', onStep: vi.fn(), audit: vi.fn(), ask: async () => 'approve' as const }
-    expect((await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'a')), mode: 'auto', sandboxed: true })).ready!()).toBe(true)
+    expect((await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'a')), mode: 'auto', commands: 'sandboxed' })).ready!()).toBe(true)
     expect((await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'full')), mode: 'auto' })).ready!()).toBe(false)
     const once = await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'b')) })
     expect(once.ready!()).toBe(false)

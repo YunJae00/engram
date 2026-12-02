@@ -3,14 +3,20 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, QUICK_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sandboxFact, SPEAK_RULE, TASK_PLAN_LINE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { ALWAYS_ON_MENU } from '../../../packages/core/src/agent-prompt.js'
+import { routineDraftTool } from '../../../packages/core/src/task-proposal.js'
+import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
+import { systemVolumeTool } from '../src/main/desktop-volume.js'
+import { permissionStateTool } from '../src/main/desktop-permission-state.js'
+import { teammateSettingsTool } from '../src/main/teammate-tools.js'
+import { renderTool } from '../src/main/render-file.js'
 import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
-import { isDesktopTool } from '../../../packages/core/src/desktop-tools.js'
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const parent = fixture('prompts-parent.json') as Record<string, string>
@@ -32,10 +38,7 @@ const native: NativeTools = { cwd: '/vault/workspace/tasks/bot-1', readRoots: []
 const toolText = (tools: readonly { name: string; description: string; argsSchema: object }[]) => tools.map(one => `${one.name}${one.description}${JSON.stringify(one.argsSchema)}`).join('')
 const ruleText = (job: ToolSessionJob, task: string) => `${job.system}${job.prompt.replace(calendarLine(), '').replace(`Task: ${task}`, '')}`
 const askOf = (key: string) => JSON.parse(parent[key]!.split('\n').pop()!.slice('Request: '.length)) as string
-const flagsOf = (engineId: string, names: readonly string[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => {
-  const desktop = names.some(isDesktopTool), workflow = desktop || names.some(name => name.startsWith('file_')), browser = !options.lookup && names.includes('open_page')
-  return { engineId, desktop, workflow, browser, planned: workflow || browser, pageSteps: names.includes('page_steps'), pageDo: names.includes('page_do'), ...(options.native ? { native: options.native } : {}), kind: options.lookup ? 'lookup' : 'work', tools: names }
-}
+const flagsOf = (names: readonly string[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => sessionFlags(names.map(name => ({ name })), options)
 
 async function lead(engine: EngineId, task: string, tools: AgentTool[], options: Parameters<typeof runComet>[2]): Promise<ToolSessionJob> {
   const jobs: ToolSessionJob[] = []
@@ -50,6 +53,8 @@ const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFl
 const held: Record<string, string> = {}
 const runner: { names: string[]; descriptions: { name: string; description: string }[] } = { names: [], descriptions: [] }
 const dataOf: string[] = []
+const extraNames: (string | undefined)[] = []
+const NOT_TEXT = ['lead-runner-tools', 'fallback-extra-tools']
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
 const APPENDED = { 'teammate-live-lookup': 404, 'teammate-live-writer': 573 }
 const live: Record<EngineId, Record<string, { persona: string; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
@@ -81,7 +86,7 @@ async function measureLive(engine: EngineId): Promise<void> {
     const one = seen[at]!
     const member = { role: at ? 'Bora' : 'Haneul', ...(at ? {} : { lookup: true }) } as TeamMember
     texts[engine][name] = ruleText(one.job, one.task)
-    shapes[engine][name] = { system: one.job.system, flags: flagsOf(engine, one.menu, { lookup: !at }), menu: one.menu, persona: one.persona }
+    shapes[engine][name] = { system: one.job.system, flags: flagsOf(one.menu, { lookup: !at }), menu: one.menu, persona: one.persona }
     live[engine][name] = { persona: one.persona, member, prompt: one.job.prompt }
     dataOf.push(...(/Your temperament: ("[^"]+")/.exec(one.persona)?.slice(1) ?? []))
   }
@@ -89,8 +94,8 @@ async function measureLive(engine: EngineId): Promise<void> {
 
 async function measure(engine: EngineId): Promise<void> {
   const out = texts[engine], shape = shapes[engine]
-  for (const [name, key, korean, said] of [['quick-ko', 'ack-ko', true, []], ['quick-en', 'ack-en', false, []], ['quick-ko-said', 'ack-ko-said', true, ['지금 시세 확인할게요.']]] as [string, string, boolean, string[]][]) {
-    out[name] = promptFor('quick', { message: askOf(key), korean, said }) + toolText([HAND_OFF_TOOL])
+  for (const [name, key, said] of [['quick-ko', 'ack-ko', []], ['quick-en', 'ack-en', []], ['quick-ko-said', 'ack-ko-said', ['지금 시세 확인할게요.']]] as [string, string, string[]][]) {
+    out[name] = QUICK_BASE + promptFor('quick', { message: askOf(key), said }) + toolText([HAND_OFF_TOOL])
     dataOf.push(JSON.stringify(askOf(key)), ...said.map(line => JSON.stringify(line)))
   }
   const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
@@ -101,26 +106,30 @@ async function measure(engine: EngineId): Promise<void> {
   const names = jobs[0]!.tools.map(one => one.name).filter(name => name !== 'collect_results')
   out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w')
   out['lead-runner-tools'] = toolText(jobs[0]!.tools).replaceAll(dir, '/w')
-  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(engine, names), menu: jobs[0]!.tools.map(one => one.name) }
+  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names), menu: jobs[0]!.tools.map(one => one.name) }
   if (engine === 'claude') Object.assign(runner, { names, descriptions: jobs[0]!.tools.map(one => ({ name: one.name, description: one.description.replaceAll(dir, '/w') })) })
-  const full = await lead(engine, task, names.map(tool), { native })
+  const full = await lead(engine, task, jobs[0]!.tools.filter(one => one.name !== 'collect_results') as AgentTool[], { native })
   out['lead-full'] = ruleText(full, task)
-  shape['lead-full'] = { system: full.system, flags: flagsOf(engine, names, { native }), menu: full.tools.map(one => one.name) }
+  shape['lead-full'] = { system: full.system, flags: flagsOf(names, { native }), menu: full.tools.map(one => one.name) }
   const bare = await lead(engine, task, [], {})
   out['lead-bare'] = ruleText(bare, task)
-  shape['lead-bare'] = { system: bare.system, flags: flagsOf(engine, []), menu: [] }
+  shape['lead-bare'] = { system: bare.system, flags: flagsOf([]), menu: [] }
   const lookup = await lead(engine, '도쿄 날씨', web.slice(0, 3), { lookup: true })
   out['lead-lookup'] = ruleText(lookup, '도쿄 날씨')
-  shape['lead-lookup'] = { system: lookup.system, flags: flagsOf(engine, web.slice(0, 3).map(one => one.name), { lookup: true }), menu: lookup.tools.map(one => one.name) }
+  shape['lead-lookup'] = { system: lookup.system, flags: flagsOf(web.slice(0, 3).map(one => one.name), { lookup: true }), menu: lookup.tools.map(one => one.name) }
   const teammate = await lead(engine, '서울 날씨 찾아줘', web.slice(0, 3), { role: 'deep', lookup: true, persona })
   out['teammate'] = ruleText(teammate, '서울 날씨 찾아줘')
-  shape['teammate'] = { system: teammate.system, flags: flagsOf(engine, web.slice(0, 3).map(one => one.name), { lookup: true }), menu: teammate.tools.map(one => one.name), persona }
+  shape['teammate'] = { system: teammate.system, flags: flagsOf(web.slice(0, 3).map(one => one.name), { lookup: true }), menu: teammate.tools.map(one => one.name), persona }
   const helper: ToolSessionJob[] = []
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helper), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '부산 날씨', 0)
   out['helper'] = ruleText(helper[0]!, '부산 날씨')
-  shape['helper'] = { system: helper[0]!.system, flags: flagsOf(engine, helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
+  shape['helper'] = { system: helper[0]!.system, flags: flagsOf(helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
+  const extra = [routineDraftTool(() => undefined), teamTool({} as VaultPaths, () => undefined), ...cometTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
+  const always = ALWAYS_ON_MENU.map(name => extra.find(one => one.name === name)!)
+  out['fallback-extra-tools'] = toolText(always)
+  extraNames.push(...always.map(one => one?.name))
   if (engine === 'claude') {
-    held['lead-turn'] = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
+    held['lead-turn'] = promptFor('work', { task: '', flags: { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
     held['lead-lookup-desktop'] = (await lead(engine, '도쿄 날씨', [tool('search_web'), tool('open_app')], { lookup: true })).system
   }
 }
@@ -155,18 +164,16 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 3000, 'lead-runner-tools': 13500, 'lead-bare': 2200, 'lead-lookup': 2600, 'lead-full': 3800, teammate: 3300, 'teammate-live-lookup': 3650, 'teammate-live-writer': 3000, helper: 2300, 'quick-ko': 1400, 'quick-en': 1400, 'quick-ko-said': 1550 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13500, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 11600 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
-  it('both engines build the same text, except the sandbox fact of the native place', () => {
-    for (const name of Object.keys(budget)) {
-      if (name === 'lead-full') continue
-      expect(texts.codex[name], name).toBe(texts.claude[name])
-    }
-    const claudeFlags = shapes.claude['lead-full']!.flags, codexFlags = shapes.codex['lead-full']!.flags
-    expect(sandboxFact(codexFlags)).not.toBe(sandboxFact(claudeFlags))
-    expect(texts.codex['lead-full']).toBe(texts.claude['lead-full']!.replace(sandboxFact(claudeFlags), sandboxFact(codexFlags)))
+  it('both engines build the same text, byte for byte', () => {
+    for (const name of Object.keys(budget)) expect(texts.codex[name], name).toBe(texts.claude[name])
+  })
+
+  it('the always-on fallback tools are measured from their real builders, by the pinned list', () => {
+    expect(extraNames.slice(0, ALWAYS_ON_MENU.length)).toEqual([...ALWAYS_ON_MENU])
   })
 
   it('the teammate is measured with its member persona, so a longer persona is over the ceiling', () => {
@@ -203,7 +210,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
 describe('G2: no example and no single case in any prompt or runner-menu description', () => {
   it('no quoted Hangul, runner case id or six-syllable run of a case file in any scenario', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
-      if (name === 'lead-runner-tools') continue
+      if (NOT_TEXT.includes(name)) continue
       expect(singleCase(text), `${engine} ${name}`).toBeUndefined()
     }
   })
@@ -233,7 +240,7 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
 describe('G3: each sentence is said once', () => {
   it('no sentence of 25 characters or more appears twice in a scenario', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
-      if (name === 'lead-runner-tools') continue
+      if (NOT_TEXT.includes(name)) continue
       const seen = sentences(text)
       expect(seen.filter((one, at) => seen.indexOf(one) !== at), `${engine} ${name}`).toEqual([])
     }
@@ -281,11 +288,11 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
   })
 
   it('the later block holds only the owned texts, in their order, and only on the menus that carry their tools', async () => {
-    const all: SessionFlags = { engineId: 'claude', desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, native }
+    const all: SessionFlags = { desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, native }
     const parts = promptParts(all)
     expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_DO_LINE, PAGE_STEPS_LINE])
     expect(promptFor('work', { task: '', flags: all }).system).toBe([parts.who, parts.canDo, parts.speak, parts.gates, ...parts.later].join('\n'))
-    expect(promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: true, planned: true, pageSteps: false, tools: ['open_page'] }).later).toEqual([PLANNED_BROWSER_LINE])
+    expect(promptParts({ desktop: false, workflow: false, browser: true, planned: true, pageSteps: false, tools: ['open_page'] }).later).toEqual([PLANNED_BROWSER_LINE])
     const desk = await lead('claude', '유튜브 앱으로 노래 틀어줘', [tool('search_web'), tool('open_app')], {})
     for (const text of [WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE]) expect(desk.system.split(text).length - 1).toBe(1)
     expect(desk.system).not.toMatch(/hire_members|review_member/)
@@ -293,13 +300,12 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
     expect(files.system).not.toContain(WORK_METHOD_RULE)
   })
 
-  it('engineId is read only inside sandboxFact', () => {
+  it('no prompt code reads an engine id', () => {
     const source = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
-    const start = source.indexOf('export function sandboxFact'), end = source.indexOf('\n}\n', start)
-    expect(start).toBeGreaterThan(0)
-    expect((source.slice(0, start) + source.slice(end)).match(/\.engineId\b/g)).toBeNull()
-    expect(source.slice(start, end)).toMatch(/\.engineId\b/)
+    expect(source).not.toMatch(/engineId/)
+    expect(Object.keys(flagsOf([]))).not.toContain('engineId')
   })
+
 })
 
 describe('the gate sentences and turn notes survive word for word', () => {
@@ -314,5 +320,25 @@ describe('the gate sentences and turn notes survive word for word', () => {
     expect(count(text, sentence!)).toBe(1)
     expect(count(text.replace(sentence!, ''), sentence!)).not.toBe(1)
     expect(count(`${text}${sentence}`, sentence!)).not.toBe(1)
+  })
+})
+
+describe('G6: language is said once, in the speak block', () => {
+  const said = (text: string) => text.split(/\blanguage\b/).length - 1
+  it('each lead, teammate, helper and quick scenario says language once, cut 7\'s appended report text aside', () => {
+    for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
+      if (NOT_TEXT.includes(name)) continue
+      const appended = (LIVE as readonly string[]).includes(name) ? live[engine][name]!.persona.slice(memberPersona(live[engine][name]!.member).length) : ''
+      expect(said(text.replace(appended, '')), `${engine} ${name}`).toBe(1)
+    }
+  })
+
+  it('the fallback, session and proposal code carry no language rule of their own and no copy of the speak block', () => {
+    const core = (file: string) => readFileSync(new URL(`../../../packages/core/src/${file}`, import.meta.url), 'utf8')
+    for (const file of ['agent-prompt.ts', 'agent-session.ts', 'task-proposal.ts']) {
+      for (const phrase of ['their language', 'person\'s language', 'SAME LANGUAGE', 'language they wrote']) expect(core(file), `${file}: ${phrase}`).not.toContain(phrase)
+      expect(core(file), file).not.toContain(SPEAK_RULE.slice(0, 60))
+    }
+    expect(core('prompt.ts').split(SPEAK_RULE.slice(0, 60)).length - 1).toBe(1)
   })
 })

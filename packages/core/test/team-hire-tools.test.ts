@@ -95,7 +95,7 @@ describe('team hire tools', () => {
   })
 
   it('the lead is offered teammates through assign alone, with no separate hiring rule; a task without a team needs no team check', async () => {
-    const parts = promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })
+    const parts = promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })
     expect(parts.canDo).toContain('hand work to teammates')
     expect(parts.later).toEqual([])
     expect(JSON.stringify(parts)).not.toMatch(/hire_members|review_member|never hire/)
@@ -186,8 +186,8 @@ describe('team hire tools', () => {
     const handed = back([part('m1', '목포', { state: 'done', result: '7시 출항이에요.' }), part('m2', '완도', { state: 'failed', result: 'Failed: it was stopped.' }), part('m3', '여수')])
     expect(handed.split).toBeUndefined()
     expect(handed.note).not.toMatch(/"split"|took part \(|셋이 하나씩/)
-    expect(handed.note).toContain('ONE merged answer')
-    expect(handed.note).toContain('Say plainly which part failed or is missing.')
+    expect(handed.note).toContain('One merged answer')
+    expect(handed.note).toContain('say which part is missing.')
     expect(handed.reports.map(one => one.state)).toEqual(['done', 'failed', 'working'])
   })
 
@@ -387,7 +387,7 @@ describe('team hire tools', () => {
     const members = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 날씨`, { lookup: true }); settleMember(one, { answer: `${id}: 14도, 비`, ...(pages[id] ? { sources: pages[id] } : {}), ...(id === 'm2' ? { timedOut: true } : {}) }, 'now', true); return one })
     const handed = back(members)
     expect(handed.reports.map(one => one.sources)).toEqual([pages['m1'], pages['m2'], undefined])
-    expect(handed.note).toContain('markdown link copied from sources or from their result, never a site name alone')
+    expect(handed.note).toContain('with its source link')
     expect(handed.note).not.toContain('review_member')
   })
 
@@ -396,7 +396,7 @@ describe('team hire tools', () => {
     const members = [part('m1', '빵집', '3월 4일에 열어요.', ['https://bakery.example/open']), part('m2', '둘레길', '2구간이 막혔어요.', ['https://park.example/notice/7']), part('m3', '여객선', '시간표를 못 찾았어요.')]
     const back = JSON.parse(handBacks(members)) as { reports: { who: string; sources?: string[] }[]; note: string }
     expect(back.reports.map(r => [r.who, r.sources])).toEqual([['빵집', ['https://bakery.example/open']], ['둘레길', ['https://park.example/notice/7']], ['여객선', undefined]])
-    expect(back.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
+    expect(back.note).toContain('each part under its teammate\'s name with its source link')
   })
 
   it('an empty lookup part is sent back to keep looking while time is left, and its nothing is accepted once no round fits', async () => {
@@ -469,7 +469,7 @@ describe('team hire tools', () => {
     const asking = part('m1', '조사팀', { state: 'waiting', result: '이 메일 보내도 될까요?' })
     const handed = back([asking])
     expect(handed.reports[0]).toMatchObject({ who: '조사팀', state: 'waiting', id: 'm1', ask: '이 메일 보내도 될까요?' })
-    expect(handed.note).toContain('A report with state waiting needs the person: close with its question.')
+    expect(handed.note).toContain('say which part is missing.')
     expect(handed.note).not.toContain('review_member')
   })
 
@@ -732,7 +732,7 @@ it('c6: every settled lookup part is accepted by itself, cut short or not, and r
   const maker = part('m4', '표', { state: 'done', result: '표를 만들었어요' })
   expect(members.map(m => [m.state, m.review?.note])).toEqual([['done', undefined], ['done', AUTO_REVIEW], ['failed', undefined]])
   expect(back([...members, maker]).reports.map(one => [one.who, one.state])).toEqual([['아이폰 18', 'done'], ['갤럭시 S27', 'done'], ['픽셀 11', 'failed'], ['표', 'done']])
-  expect(back(members).note).toContain('Say plainly which part failed or is missing.')
+  expect(back(members).note).toContain('say which part is missing.')
 })
 
 it('c6: a source has one name wherever it is cited: the publication from its title, the platform for a post, the service for a results page', () => {

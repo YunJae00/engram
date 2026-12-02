@@ -3,7 +3,7 @@ import { parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
 import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
-const MEMBER_RULE = 'Do your part only, nothing beyond it. You never write to the person; your colleague does. Hand your part back as items, each with the addresses it was read on and its date; for other work, a short account and the files you made. When something cannot be done, try another way, then say plainly what is missing. Ask only for what only the person can supply.'
+const MEMBER_RULE = 'Do your part only. You never write to the person; your colleague does. Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. When something cannot be done, try another way, then say plainly what is missing.'
 export const MEMBER_BLOCKED = /^(new_bot|agents|assign|agents_now|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
@@ -24,7 +24,7 @@ export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
   const closing = (out: string): string => left() < LOOKUP_ROUND_MS ? `${out}\n\n${ANSWER_FROM_THIS}` : out
   return { ...tool, run: async (args, context) => left() < LOOKUP_CALL_MS ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (left() < LOOKUP_CALL_MS) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
 }
-export const LOOKUP_RULE = 'Your part is reading only, and time is short: when the first results hold the answer, hand back at once only what fits your part; otherwise look once more in other words. Every fact carries the address it was read on. Every value says what it is and whose it is; one only expected or belonging to another item is labeled so. A number is one you read, never your own. A page that wants a sign-in is left alone. Write in the person\'s language.'
+export const LOOKUP_RULE = 'Your part is reading only and time is short: when the first results hold the answer, hand back at once only what fits your part; otherwise look once more in other words. A number is one you read; a value that is only expected, or belongs to something else, is labeled so.'
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool

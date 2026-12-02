@@ -11,7 +11,7 @@ import { pageTools } from '../src/comet-page-tools.js'
 import type { WebPage } from '../src/errand.js'
 
 const native = { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as NativeTools
-const base = { engineId: 'claude', desktop: false, browser: false, pageSteps: false, native }
+const base = { desktop: false, browser: false, pageSteps: false, native }
 const NOTE_MENU = ['keep_in_mind', 'search_memory', 'read_note', 'search_chats', 'file_read', 'find_files', 'ask_person', 'report_result_check']
 const LANE_MENU = ['assign', 'steer', 'stop', 'team_status', 'search_web', 'read_pages', 'open_page', 'read_open_page', 'search_memory', 'read_note', 'search_chats', 'ask_person']
 const DECK_MENU = ['ppt_build', 'word_write', 'file_read', 'file_read_package', 'file_edit_package', 'file_read_workbook', 'file_create_workbook', 'file_create_copy', 'find_files', 'render_file', 'search_web', 'read_pages', 'search_memory', 'read_note', 'report_result_check']
@@ -152,11 +152,11 @@ describe('stack-13: a gate follows the tools a session holds, never the turn kin
     for (const kind of ['lookup'] as const) {
       const holds = sessionRules({ ...base, workflow: false, planned: false, kind, tools: every })
       expect(count(holds, DESKTOP_GATE_RULE), kind).toBe(1)
-      expect(holds).toContain('Deleting a file of theirs is never done without asking first.')
-      expect(holds).toContain(`make new files only inside ${native.cwd}`)
+      expect(holds).toContain('the app itself asks them first')
+      expect(holds).toContain(`Your files live in ${native.cwd}`)
       expect(count(holds, DESKTOP_TASK_RULE)).toBe(0)
       expect(holds).not.toContain('file_create_copy (name plus fromPath)')
-      const bare = sessionRules({ engineId: 'claude', desktop: false, browser: false, pageSteps: false, workflow: false, planned: false, kind, tools: ['search_web', 'read_pages'] })
+      const bare = sessionRules({ desktop: false, browser: false, pageSteps: false, workflow: false, planned: false, kind, tools: ['search_web', 'read_pages'] })
       expect(count(bare, DESKTOP_GATE_RULE)).toBe(0)
       expect(bare).not.toContain('Deleting a file of theirs')
     }
@@ -165,7 +165,7 @@ describe('stack-13: a gate follows the tools a session holds, never the turn kin
 })
 
 describe('pgen: abilities are named only for the tool groups on the menu', () => {
-  const flags = (tools: readonly string[]): SessionFlags => ({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools })
+  const flags = (tools: readonly string[]): SessionFlags => ({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools })
   it('a menu without web tools names no web ability, file_move names work on their files, an empty menu adds no clause', () => {
     const files = promptParts(flags(['file_read', 'find_files'])).canDo
     expect(files).not.toMatch(/web|page/i)

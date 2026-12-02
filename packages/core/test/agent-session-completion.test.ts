@@ -174,8 +174,8 @@ it('resumes an unfinished job instead of restarting it', async () => {
   })
   expect(seenPrompt).toContain('Historical checkpoint')
   expect(seenPrompt).toContain('post the reconciled totals')
-  expect(seenPrompt).toContain('do only the unfinished work')
-  expect(seenPrompt).toContain('new or unrelated request, ignore it')
+  expect(seenPrompt).toContain('Use it only if this request continues that job')
+  expect(seenPrompt).toContain('Use it only if this request continues that job')
 })
 
 it('applies arithmetic verification to the real tool-session path and accepts corrected readback', async () => {
@@ -481,9 +481,8 @@ it('a lookup whose page did not load still ends on its answer; the same turn out
 
 it('tells a lookup at its limit to answer from what it has, with no word about time, turns or trying again', async () => {
   expect(ANSWER_NOW).not.toMatch(/\bturn\b|this turn|time is up|no more calls|incomplete/i)
-  expect(ANSWER_NOW).toContain('Do not mention time, limits, turns, attempts or tools')
-  expect(ANSWER_NOW).toContain('do not ask whether to try again')
-  expect(ANSWER_NOW).toContain("in the person's language")
+  expect(ANSWER_NOW).toContain('what is not out yet')
+  expect(ANSWER_NOW).not.toMatch(/try again|language/)
   const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: {}, run: async () => 'results' }
   const said: string[] = []
   const engine = sessionBrain(async (job) => { for (let i = 0; i < 3; i++) said.push(await job.tools[0]!.run({ query: 'x' }) as string); return { answer: '찾은 건 여기까지예요.' } })

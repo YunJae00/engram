@@ -29,8 +29,8 @@ test('no process sentence → k1: the lead is handed each of two parts with who 
     expect(Object.keys(out).sort()).toEqual(['note', 'reports'])
   }
   const { note } = back(handBacks([ferry, pier]))
-  expect(note).toContain('one short lead-in line, then who did what in natural sentences that name each agent (never a line that starts with a name and a colon)')
-  expect(note).toContain('No sections per agent')
+  expect(note).toContain('each part under its teammate\'s name')
+  expect(note).toContain('One merged answer')
 })
 
 test('the lead is given who did each part and where it stands as data: a finished part with its words, a part at work as working with none', () => {
@@ -41,7 +41,7 @@ test('the lead is given who did each part and where it stands as data: a finishe
   expect(out.reports[0]).toEqual({ who: '하람', part: '여수', state: 'done', result: done.result })
   expect(out.reports[1]).toEqual({ who: '이든', part: '통영', state: 'working', result: '', sources: ['https://ferry.example.kr/tongyeong/'] })
   expect(out.reports[2]).toMatchObject({ who: '소율', state: 'failed' })
-  expect(out.note).toContain('Say plainly which part failed or is missing.')
+  expect(out.note).toContain('say which part is missing.')
 })
 
 test('rule 7\'s "still looking" and the rule-12 words are the writer\'s rules now: no check refuses a written answer, and the voice rule names every word', () => {

@@ -70,10 +70,3 @@ export function scriptLanguage(text: string): string {
   const latin = /[a-z]/i.test(text)
   return hangul ? 'Korean' : kana ? 'Japanese' : han && !latin ? 'Chinese' : latin && !han ? 'English' : ''
 }
-
-export function answerLanguageLine(task: string): string {
-  const named = scriptLanguage(task)
-  return named
-    ? `Write your answer in ${named}, whatever language the pages you read are in.`
-    : 'Write your answer in the language this task is written in, whatever language the pages you read are in.'
-}

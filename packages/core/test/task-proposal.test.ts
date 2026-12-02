@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answerLanguageLine, NAME_CHARS, parseProposal, proposalPrompt } from '../src/task-proposal.js'
+import { NAME_CHARS, parseProposal, proposalPrompt } from '../src/task-proposal.js'
+import { promptFor, SPEAK_RULE } from '../src/prompt.js'
 
 describe('the button a finished job proposes', () => {
   it('reads the three lines, quotes and all', () => {
@@ -39,16 +40,9 @@ describe('the button a finished job proposes', () => {
 })
 
 describe('which language the answer comes back in', () => {
-  it('names the language the ask was written in', () => {
-    expect(answerLanguageLine('오늘 뉴스 세 개만 읽어줘')).toContain('Korean')
-    expect(answerLanguageLine('read me the top three stories')).toContain('English')
-  })
-
-  it('says it plainly when the script names no language', () => {
-    expect(answerLanguageLine('123 456')).toContain('the language this task is written in')
-  })
-
-  it('is said against the pages, which are usually in another language', () => {
-    expect(answerLanguageLine('read me the top three stories')).toContain('whatever language the pages you read are in')
+  it('is set by the speak block, not by a line that names the ask\'s script', () => {
+    for (const task of ['오늘 뉴스 세 개만 읽어줘', 'read me the top three stories', '今日のニュースを三つ読んで'])
+      expect(promptFor('work', { task, flags: { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false } }).prompt).not.toMatch(/Write your answer in/)
+    expect(SPEAK_RULE.startsWith('Speak in their language')).toBe(true)
   })
 })

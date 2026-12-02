@@ -41,7 +41,7 @@ it('c12b → k1: the lead is handed every value its helpers reported, labeled, f
   expect(out.members.map(m => [m.role, m.result])).toEqual([['폴드', fold.result], ['레이저', razr.result]])
   const handed = JSON.stringify(out.members)
   for (const figure of ['289만 원', '2027년 7월', '129만 원', '2026년 6월 5일', 'https://news.example.kr/fold8-ultra', 'https://moto.example.com/razr70']) expect(handed).toContain(figure)
-  expect(out.note).toContain('ONE merged answer')
+  expect(out.note).toContain('One merged answer')
 })
 
 it('c12b → k1: no host step checks a page or marks a value: a page that no longer opens stays in the helper\'s result and sources exactly as it wrote them', async () => {

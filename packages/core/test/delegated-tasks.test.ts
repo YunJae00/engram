@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { cometRecord, continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, SOURCE_TITLES_RULE, startMember, tasksToResume, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { cometRecord, continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, startMember, tasksToResume, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import type { VaultPaths } from '../src/vault.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -34,7 +34,7 @@ it('continues with the goal verbatim and says why', async () => {
   expect(restart).toContain('The app restarted')
   expect(restart.endsWith('The delegated task, verbatim:\nFile the expense report\nKeep receipts attached.')).toBe(true)
   expect(continuationPrompt(task, 'answer', 'Their answer: use the team card')).toContain('Their answer: use the team card')
-  expect(continuationPrompt(task, 'report')).toContain(SOURCE_TITLES_RULE)
+  expect(continuationPrompt(task, 'report')).toContain('each part under its teammate\'s name with links to its sources. Call no tools.')
   task.verificationIssue = 'The output has an unsupported claim.'
   const verify = continuationPrompt(task, 'verify')
   expect(verify).toContain('report_result_check')

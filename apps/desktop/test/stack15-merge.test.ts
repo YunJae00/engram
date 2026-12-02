@@ -64,7 +64,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
     expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'done', result: '' })
     expect(got.reports.slice(0, 2).map(one => one.sources)).toEqual([[YEOSU], [TONGYEONG]])
     for (const url of [YEOSU, TONGYEONG]) expect(got.reports.map(one => one.result).join('\n')).toContain(url)
-    expect(got.note).toContain('Say plainly which part failed or is missing.')
+    expect(got.note).toContain('say which part is missing.')
   })
   it('a draft that leaves the missing part out is posted as written: no host line follows it, and saying the part is the model\'s rule', async () => {
     const draft = `여수는 잔잔하고 통영은 풍랑주의보가 있어요.\n\n여수는 하람이 봤어요. [바다 예보](${YEOSU})\n통영은 보라가 봤어요. [바다 예보](${TONGYEONG})`

@@ -184,7 +184,7 @@ async function plainAnswer(deps: AgentLoopDeps, task: string, steps: AgentLoopSt
 
 async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopStep[], options: AgentLoopOptions): Promise<string> {
   return collectResult(deps.engine, {
-    prompt: screenPrompt(wrapUpPrompt(task, steps, options.persona, options.history, options.memory, options.guided !== false, options.skills, options.resume), options.onScreen, deps.tools, contextText(options.context)),
+    prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, deps.tools, contextText(options.context)),
     workdir: deps.workdir,
     ...(deps.imagePaths?.length ? { imagePaths: deps.imagePaths } : {}),
     disallowTools: true,
@@ -254,10 +254,9 @@ async function agentLoop(
 ): Promise<AgentLoopResult> {
   if (deps.tools.some((tool) => isDesktopTool(tool.name)) && deps.engine.desktopToolIsolation !== true) throw new Error(DESKTOP_TOOL_ISOLATION_MESSAGE)
   deps = { ...deps, tools: desktopScopeTools(deps.tools) }
-  const conversed = (options.history?.length ?? 0) > 0
   const guided = options.guided !== false
   const available = textStepTools(deps.tools)
-  const menu = (steps: AgentLoopStep[]): AgentTool[] => (guided ? pickTools(available, task, steps, conversed, (options.history ?? []).slice(-3).filter((turn) => turn.role === 'user').map((turn) => turn.text).join('\n')) : available)
+  const menu = (steps: AgentLoopStep[]): AgentTool[] => (guided ? pickTools(available, steps) : available)
   let tools = menu([])
   const maxCalls = options.maxCalls ?? (guided ? MAX_CALLS : OPEN_MAX_CALLS)
   const steps: AgentLoopStep[] = []

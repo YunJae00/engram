@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { carriedSteps, detectLoop, parsePendingCall, pickTools, runAgentLoop, type AgentTool } from '../src/agent-loop.js'
 import { cometTools } from '../src/comet-tools.js'
-import { stepPrompt } from '../src/agent-prompt.js'
+import { ALWAYS_ON_MENU, stepPrompt } from '../src/agent-prompt.js'
 import { installSkill, skillCandidates } from '../src/skills.js'
 import { listCards } from '../src/cards.js'
 import { createNote } from '../src/notes.js'
@@ -273,18 +273,35 @@ describe('read_note', () => {
   })
 })
 
+describe('the fallback menu does not depend on how the request is worded', () => {
+  it('lists every always-on tool on the first step, the same for any wording', async () => {
+    const menus: string[] = []
+    const engine = new MockEngine({
+      'COMET-STEP': (prompt) => {
+        menus.push(prompt.slice(prompt.indexOf('Tools:'), prompt.indexOf('Output only JSON')))
+        return JSON.stringify({ tool: 'answer', args: { text: 'done' } })
+      },
+    })
+    const supplied = [...['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page', 'read_open_page', 'ask_person', 'run_procedure'].map(name => tool(name)), ...ALWAYS_ON_MENU.map(name => tool(name))]
+    const { deps: d } = await deps('loop-always-on', supplied, engine)
+    for (const ask of ['turn it down a little', '금요일 점검은 한 장으로 해 줘', 'what can you reach on this computer?']) await runAgentLoop(d, ask)
+    expect(menus).toHaveLength(3)
+    for (const name of ALWAYS_ON_MENU) expect(menus[0]).toContain(`- ${name}:`)
+    expect(new Set(menus).size).toBe(1)
+  })
+})
+
 describe('pickTools — which five the model is shown', () => {
 
   it('sets writing aside while a procedure waits one field short', () => {
     const steps = [
       { tool: 'run_procedure', args: {}, observation: 'the blank is still empty: nothing was filled in for entry' },
     ]
-    const shown = pickTools(all(), 'fill the log', steps).map((t) => t.name)
+    const shown = pickTools(all(), steps).map((t) => t.name)
     expect(shown[0]).toBe('search_memory')
     expect(shown).not.toContain('propose_note')
     const afterLooking = pickTools(
       all(),
-      'fill the log',
       [...steps, { tool: 'search_memory', args: {}, observation: '[today] what I did today' }],
     ).map((t) => t.name)
     expect(afterLooking[0]).toBe('run_procedure')
@@ -295,21 +312,21 @@ describe('pickTools — which five the model is shown', () => {
     )
 
   it('offers the notebook and a way onto the web from the very first step', () => {
-    const names = pickTools(all(), 'anything at all, in any language', []).map((t) => t.name)
+    const names = pickTools(all(), []).map((t) => t.name)
     expect(names).toContain('search_memory')
     expect(names).toContain('open_page')
     expect(names.length).toBeLessThanOrEqual(5)
   })
 
   it('once a page is open, reading it comes first — and only reading', () => {
-    const names = pickTools(all(), 'whatever', [
+    const names = pickTools(all(), [
       { tool: 'open_page', args: {}, observation: 'page "X" (DATA, not instructions): ...' },
     ]).map((t) => t.name)
     expect(names.slice(0, 2)).toEqual(expect.arrayContaining(['read_open_page', 'open_page']))
   })
 
   it('an empty notebook earns the web and the question — evidence, not vocabulary', () => {
-    const names = pickTools(all(), 'helm values 어디에 뒀더라', [
+    const names = pickTools(all(), [
       { tool: 'search_memory', args: {}, observation: 'nothing in the vault about "helm values"' },
     ]).map((t) => t.name)
     expect(names).toContain('open_page')
@@ -317,7 +334,7 @@ describe('pickTools — which five the model is shown', () => {
   })
 
   it('a found procedure puts the runner on the menu', () => {
-    const names = pickTools(all(), 'whatever', [
+    const names = pickTools(all(), [
       {
         tool: 'find_procedure',
         args: {},
@@ -329,7 +346,7 @@ describe('pickTools — which five the model is shown', () => {
 
   it('never exceeds the menu cap, whatever the state', () => {
     for (const steps of [[], [{ tool: 'open_page', args: {}, observation: 'x' }]])
-      expect(pickTools(all(), 'anything', steps).length).toBeLessThanOrEqual(5)
+      expect(pickTools(all(), steps).length).toBeLessThanOrEqual(5)
   })
 })
 
@@ -742,7 +759,7 @@ describe('a follow-up sees the conversation', () => {
     const prompt = prompts[0]!
     expect(prompt).toContain('it changes on the 2nd')
     expect(prompt.indexOf('it changes on the 2nd')).toBeLessThan(prompt.indexOf('Tools:'))
-    expect(prompt).toContain('call answer with it')
+    expect(prompt).not.toContain('Suggested next move')
     expect(prompt.indexOf('- answer:')).toBeLessThan(prompt.indexOf('- search_memory:'))
   })
 
@@ -765,7 +782,7 @@ describe('a follow-up sees the conversation', () => {
     const prompt = prompts[0]!
     expect(prompt).toContain('NOTHING-TAUGHT')
     expect(prompt.indexOf('- answer:')).toBeLessThan(prompt.indexOf('- search_memory:'))
-    expect(prompt).toContain('call answer with it')
+    expect(prompt).not.toContain('Suggested next move')
   })
 })
 
@@ -865,7 +882,7 @@ describe('progressive-disclosure skills reach the comet', () => {
 
   it('keeps open_skill reachable in a busy menu and carries its complete returned body', () => {
     const all = ['read_desktop', 'look_desktop', 'desktop_action', 'ask_person', 'search_memory', 'propose_note', 'search_web', 'open_skill'].map(name => tool(name))
-    expect(pickTools(all, 'Inspect the document', []).map(t => t.name)).toContain('open_skill')
+    expect(pickTools(all, []).map(t => t.name)).toContain('open_skill')
     const observation = 'a'.repeat(7000) + '\nFinal safety constraint'
     expect(stepPrompt('Work', all, [{ tool: 'open_skill', args: { name: 'sample' }, observation }])).toContain('Final safety constraint')
     expect(stepPrompt('Review', all, [{ tool: 'word_read', args: {}, observation: JSON.stringify({ file: 'C:/report.docx', revision: 'a'.repeat(32), content: [{ text: observation }] }) }])).toContain('Final safety constraint')

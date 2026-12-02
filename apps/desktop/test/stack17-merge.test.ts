@@ -72,7 +72,7 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
     const [one] = parts()
     const got = handed([one!])
     expect(got.reports).toEqual([{ who: '목동 조사', part: '목동', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
-    expect(got.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
+    expect(got.note).toContain('each part under its teammate\'s name with its source link')
   })
 })
 
@@ -156,7 +156,7 @@ describe('stack-17: one clock on a C3-shape split of three teammates (c17a due �
     const out = JSON.parse(employeesAnswer(task)!) as { reports: Report[]; note: string }
     expect(out.reports.map(one => [one.who, one.part])).toEqual([['하윤', '스타벅스'], ['다인', '투썸'], ['로운', '메가커피']])
     for (const link of ['sb', 'ts', 'mg']) expect(JSON.stringify(out.reports)).toContain(`menu.example/${link}`)
-    expect(out.note).toContain('who did what in natural sentences that name each agent')
+    expect(out.note).toContain('each part under its teammate\'s name')
     expect(vi.getTimerCount()).toBe(0)
     expect(Date.now() - T0).toBeLessThan(35_000)
     expect(Object.keys(out)).toEqual(['reports', 'note'])
