@@ -154,6 +154,25 @@ describe('team runner', () => {
     expect(w.pool.running).toBe(0)
   })
 
+  it('unnamed lookup parts for separate questions run at the same time, each hand-back keeps its address, and one that cannot finish is said as failed', async () => {
+    const towns = ['Mapo', 'Eunpyeong', 'Seodaemun']
+    const w = await world(1, async turn => {
+      const town = towns.find(one => turn.prompt.includes(`${one} library`))!
+      await new Promise(resolve => setTimeout(resolve, 30))
+      if (town === 'Seodaemun') throw new Error('the notice page did not open')
+      await use(turn.tools, 'hand_back', { items: [{ text: `${town} library is closed on Monday`, sources: [`https://${town.toLowerCase()}.example/notice`] }], status: 'done' })
+      return ''
+    })
+    const lease = (await w.pool.lease())!
+    const out = await withLease(lease, () => w.job(towns.map(town => ({ brief: `${town} library closing days this week` }))))
+    lease.end()
+    expect(out.started).toHaveLength(3)
+    const members = await w.settled()
+    expect(members.map(m => [m.role, m.botId, m.lookup])).toEqual(towns.map(() => ['helper', undefined, true]))
+    expect(w.peak.top).toBe(3)
+    expect(handed(await w.task()).map(one => [one.state, one.sources ?? []])).toEqual([['done', ['https://mapo.example/notice']], ['done', ['https://eunpyeong.example/notice']], ['failed', []]])
+  })
+
   it('runs three parts concurrently up to the pool target and the one result gets each one\'s words', async () => {
     const w = await world(2, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny, saved report.pdf` })
     await w.job(three)
