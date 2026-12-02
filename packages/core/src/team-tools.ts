@@ -14,7 +14,7 @@ const voice = { type: 'string', description: 'How they speak, if said.' } as con
 export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
   return {
     name: 'team',
-    description: 'The person\'s team in one call: add, rename, change role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists finished jobs.',
+    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs done.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -70,8 +70,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         held.set(name, back ?? null)
       }
       if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) {
-        if (record) return JSON.stringify(record)
-        throw new Error('nothing to do: give add, rename, remove, restore or done.')
+        return JSON.stringify({ team: active.filter(bot => !bot.primary).map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
       }
       if (refused.length) return JSON.stringify({ changed: false, refused, ...record })
 

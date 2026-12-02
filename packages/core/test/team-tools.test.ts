@@ -72,7 +72,9 @@ test('a taken name, an unknown name and the person\'s own bot are refused as fac
   expect(await named('구름')).toBeUndefined()
   expect(await loadBots(paths)).toEqual(before)
   expect(changed).not.toHaveBeenCalled()
-  await expect(run({})).rejects.toThrow('nothing to do')
+  expect(Object.keys(await run({}))).toEqual(['team'])
+  expect(await loadBots(paths)).toEqual(before)
+  expect(changed).not.toHaveBeenCalled()
 })
 
 test('the text-step fallback menu keeps no roster tool always on, so its extra tools shrink by the one new_bot took', () => {
@@ -109,8 +111,8 @@ test('a busy fortnight: done lists every finished job between the two days asked
   expect(said.done).toHaveLength(subjects.length)
   for (const subject of subjects) expect(said.done.some(line => line.startsWith(subject))).toBe(true)
   expect(said.done.join('\n')).not.toMatch(/캠핑장|벚꽃/)
-  expect(Object.keys(said)).toEqual(['done'])
-  expect((await run({ done: ['2027-04-01', '2027-04-30'] }))).toEqual({ done: [] })
+  expect(Object.keys(said)).toEqual(['team', 'done'])
+  expect((await run({ done: ['2027-04-01', '2027-04-30'] }))['done']).toEqual([])
 })
 
 test('an ordinary turn carries only who is on the team and what they are on now: a long record of finished jobs adds nothing to it', async () => {
@@ -121,4 +123,21 @@ test('an ordinary turn carries only who is on the team and what they are on now:
   expect(await teamContext(paths, own.id, [])).toBe(before)
   expect(before).toBe('Your team now, from live state:\n- 파도 (날씨 담당). Now: no work in hand.')
   expect((await run({ done: ['2027-05-01', '2027-05-31'] }) as { done: string[] }).done).toHaveLength(20)
+})
+
+test('what the person once told a teammate about their way of working stays readable later, though the turn itself carries only names and roles', async () => {
+  const { paths, run, own, changed } = await team()
+  await run({ add: [{ name: '윤슬', role: '항공권 담당', how: '출발 시각이 이른 편부터 세 개를 비교한다', voice: '느리고 꼼꼼하게' }, { name: '모래', role: '렌터카 담당' }] })
+  await run({ rename: [{ who: '모래', how: '보험 포함 가격만 본다' }] })
+  changed.mockClear()
+  const context = await teamContext(paths, own.id, [])
+  expect(context).not.toContain('출발 시각')
+  expect(context).not.toContain('보험 포함')
+  const read = await run({})
+  expect(read).toEqual({ team: [
+    { name: '윤슬', role: '항공권 담당', how: '출발 시각이 이른 편부터 세 개를 비교한다', voice: '느리고 꼼꼼하게' },
+    { name: '모래', role: '렌터카 담당', how: '보험 포함 가격만 본다', voice: voiceOf((await loadBots(paths)).find(bot => bot.name === '모래')!) },
+  ] })
+  expect(JSON.stringify(read)).not.toContain('항구')
+  expect(changed).not.toHaveBeenCalled()
 })

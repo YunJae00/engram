@@ -97,10 +97,10 @@ test('a taken name, an unknown name and removing the primary bot are refused as 
   expect(await run({ remove: ['서연'], rename: [{ who: '지민', name: '엔그램' }] })).toEqual({ changed: false, refused: [{ who: '서연', reason: 'No teammate by that name.' }, { who: '엔그램', reason: 'That name is already on the team.' }] })
   expect(await run({ restore: ['없는사람'] })).toEqual({ changed: false, refused: [{ who: '없는사람', reason: 'Nobody by that name was removed.' }] })
   expect(JSON.stringify(await loadBots(paths))).toBe(before)
-  await expect(run({ team: [{ name: '마케팅팀', members: ['지민'] }] })).rejects.toThrow('nothing to do')
+  expect(await run({ team: [{ name: '마케팅팀', members: ['지민'] }] })).toEqual({ team: [{ name: '지민', role: '리서치 담당', how: '리서치 담당', voice: '차분하고 또박또박' }] })
   expect((await readSidebarLayout(paths, { chat: (await loadBots(paths)).map(bot => bot.id) })).chat.folders).toEqual([])
   expect(changed).toHaveBeenCalledTimes(1)
-  await expect(run({})).rejects.toThrow('nothing to do')
+  expect(JSON.stringify(await loadBots(paths))).toBe(before)
   await expect(run({ add: [{ name: '하린' }] })).rejects.toThrow('a role')
 })
 
