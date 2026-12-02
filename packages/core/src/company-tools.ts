@@ -558,15 +558,15 @@ type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), make: row['make'] === true, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', additionalProperties: false, required: ['brief'], properties: { who, brief: who, want: { type: 'integer', minimum: 1 }, period: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: who, to: who } }, make: { type: 'boolean' } } } } as const
+const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief'], properties: { who, brief: who, want: { type: 'integer', minimum: 1 }, period: { type: 'object', required: ['from', 'to'], properties: { from: who, to: who } }, make: { type: 'boolean' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'assign',
-    description: `Start a job: hand the whole ask to teammates by name or a helper in ONE call, no question; parts run side by side. ask: the card: what was asked, count, period and every constraint in the person's words. parts, 1 to ${ASSIGN_MAX}: who (a teammate's name; a new name adds that teammate), brief (the whole part, only what was asked, at most 3 lines), want (item count when the ask counts), period ({from, to} as YYYY-MM-DD the items must fall in), make true only when the part makes or changes a file or acts on a page. then {who, brief, after}: when after's part (the first when left out) hands back, who does brief with it; if after has no part here, their current or last work goes over. Say in one line who has what before this call and nothing after it unless a part is refused; the one result comes back by itself.`,
+    description: `Start a job: hand work to teammates by name, or to an unnamed helper when nobody is named, all side by side. ONE call for the whole ask, no question and no confirmation. ask: the card: what was asked, count, period and every constraint in the person's words. parts, 1 to ${ASSIGN_MAX}: who (a teammate's name as it is on the team; left out for a helper; a new name adds that teammate), brief (the whole part, only what was asked, at most 3 lines), want (item count when the ask counts), period ({from, to} as YYYY-MM-DD the items must fall in), make true only when the part makes or changes a file or acts on a page. then {who, brief, after}: when after's part (the first when left out) hands back, its result goes to who, who does brief with it; if after has no part here, their current or last work goes over. Say in one line who has what before this call and nothing after it unless a part is refused; the job never waits and the one result comes back by itself.`,
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
-      properties: { ask: who, parts: partsSchema, then: { type: 'object', additionalProperties: false, required: ['who', 'brief'], properties: { who, brief: who, after: who } } },
+      properties: { ask: who, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: who } } },
     },
     async run(args, context) {
       const parts = rows(args['parts']).map(partOf)
@@ -704,8 +704,8 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'steer',
-    description: `Change a running job; it stays one result. job: a part's topic or a teammate in it (left out when one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all when left out), finished or not; [] only takes off. Parts as in assign.`,
-    argsSchema: { type: 'object', additionalProperties: false, required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
+    description: `Change a running job, still one result. job: a part's topic or teammate (left out when one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all if left out), done or not; [] takes off. Parts as in assign.`,
+    argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
     async run(args, context) {
       const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)
       if (!add.length && !replacing) throw new Error('steer needs add or replace.')
@@ -721,7 +721,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
 export function stopTool(stopAll: () => Promise<string[]>): AgentTool {
   return {
     name: 'stop',
-    description: 'Stop every job here now, teammates included. Nothing fails and no result follows.',
+    description: 'Stop every job here now, teammates included.',
     argsSchema: { type: 'object', properties: {} },
     run: async () => JSON.stringify({ stopped: await stopAll() }),
   }
