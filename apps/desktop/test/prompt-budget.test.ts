@@ -184,7 +184,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13250, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13237, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
@@ -283,13 +283,13 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
     expect(Object.fromEntries(Object.entries(runner.menus).map(([menu, tools]) => [menu, tools.map(one => one.name)]))).toEqual(MENUS)
   })
 
-  it('each description is at most 220 characters and each argument description at most 120, new_bot aside, and the lead menu\'s together at most 4,650', () => {
+  it('each description is at most 220 characters and each argument description at most 120, new_bot aside, and the lead menu\'s together at most 4,618', () => {
     for (const { name, description, argsSchema } of menuTools()) {
       expect(description.length, name).toBeLessThanOrEqual(220)
       for (const text of argTexts(argsSchema)) expect(text.length, name).toBeLessThanOrEqual(120)
     }
     expect(argTexts({ properties: { q: { type: 'string', description: 'x'.repeat(121) } } })[0]!.length).toBe(121)
-    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(4650)
+    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(4618)
   })
 
   it('no tool text on the three runner menus holds the world\'s folder, and a planted one is caught', () => {

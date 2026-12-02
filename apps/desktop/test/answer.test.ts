@@ -364,7 +364,7 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
     await mkdir(join(world.paths.workspace, 'receipts'), { recursive: true })
     for (const name of ['2026-10-taxi.pdf', '2026-11-lunch.pdf']) await writeFile(join(world.paths.workspace, 'receipts', name), name)
     await answer(world, '영수증을 달별 폴더로 나눠줘')
-    expect(described).toBe("Move or rename the person's files and folders inside their workspace folder, up to 500 at once, by paths relative to it. Missing folders are made; nothing is overwritten or deleted, and it needs no approval.")
+    expect(described).toBe("Move or rename the person's files and folders by paths relative to their workspace folder, up to 500 at once. Makes missing folders, never overwrites or deletes, needs no approval.")
     expect(described).not.toContain(world.paths.workspace)
     expect(moved).toContain('"moved":2,')
     expect((await readdir(join(world.paths.workspace, 'receipts'))).sort()).toEqual(['2026-10', '2026-11'])

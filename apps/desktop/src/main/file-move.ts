@@ -17,7 +17,7 @@ async function actual(path: string): Promise<string> {
 export function fileMoveTool(paths: VaultPaths, assertActive: () => void): AgentTool {
   return {
     name: 'file_move',
-    description: "Move or rename the person's files and folders inside their workspace folder, up to 500 at once, by paths relative to it. Missing folders are made; nothing is overwritten or deleted, and it needs no approval.",
+    description: "Move or rename the person's files and folders by paths relative to their workspace folder, up to 500 at once. Makes missing folders, never overwrites or deletes, needs no approval.",
     argsSchema: { type: 'object', additionalProperties: false, required: ['moves'], properties: {
       moves: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } },
     } },
