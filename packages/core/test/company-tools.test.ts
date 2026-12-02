@@ -1509,8 +1509,8 @@ test('the job menu with steer and stop sends the model no more text than assign 
 
 test('assign says who it is for, that it never waits and where a handed-on result goes, so a named-teammate or two-step ask is not done by the lead or the waiting hire menu', () => {
   const said = assignTool({} as never, {} as AssignHost, () => {}).description
-  expect(said).toMatch(/^Start a job: hand work to teammates by name, or to a helper when nobody is named/)
-  expect(said).toContain('One call for the whole ask, never a question')
+  expect(said).toMatch(/^Start a job: hand work to teammates by name, or to an unnamed helper when nobody is named/)
+  expect(said).toContain('ONE call for the whole ask, no question, no confirmation')
   expect(said).toContain('who does brief with its result')
   expect(said).toContain('the job never waits')
 })
