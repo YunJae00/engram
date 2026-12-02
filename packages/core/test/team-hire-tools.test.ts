@@ -11,7 +11,7 @@ import * as hireTools from '../src/team-hire-tools.js'
 import { assignTool, handBacks, makerFirst, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
-import { judged, JUDGED } from './rules.js'
+import { judged, JUDGED, openRuleLines } from './rules.js'
 
 const reader = memberPersona({ role: 'r', lookup: true } as TeamMember)
 
@@ -405,6 +405,22 @@ describe('team hire tools', () => {
     expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: false, keepLooking: true, timeLeftMs: 9000, missing: 0 })
     left = 1000
     expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
+  })
+
+  it('a book fair part that hands back a fair from the wrong month is told which one and its period, and the rest is accepted when resent', async () => {
+    const received: unknown[] = []
+    const tool = handBackTool(part('m1', '도서전', { lookup: true, want: 1, period: { from: '2027-01-01', to: '2027-01-31' } }), () => 9000, back => received.push(back))
+    const inside = { text: '1월 16일 지역 도서전', sources: ['https://books.example/fairs'], date: '2027-01-16' }
+    const before = { text: '12월 27일 겨울 책 장터', sources: ['https://books.example/fairs'], date: '2026-12-27' }
+    expect(JSON.parse(await tool.run({ items: [inside, before], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, period: { from: '2027-01-01', to: '2027-01-31' }, outside: ['12월 27일 겨울 책 장터'] })
+    expect(received).toEqual([])
+    expect(JSON.parse(await tool.run({ items: [inside], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+  })
+
+  it('a reading part is told to hand back only what fits its part, and the lead names only the new value of a corrected fact', () => {
+    expect(LOOKUP_RULE).toContain('hand back at once only what fits your part')
+    expect(LOOKUP_RULE).not.toMatch(/\breport\b/i)
+    expect(openRuleLines().join('\n')).toContain('give corrections as the new value only')
   })
 
   it('a part asked again gets its previous result and the reason, with no review wording', () => {

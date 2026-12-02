@@ -24,7 +24,7 @@ export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
   const closing = (out: string): string => left() < LOOKUP_ROUND_MS ? `${out}\n\n${ANSWER_FROM_THIS}` : out
   return { ...tool, run: async (args, context) => left() < LOOKUP_CALL_MS ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (left() < LOOKUP_CALL_MS) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
 }
-export const LOOKUP_RULE = 'Your part is reading only, and time is short: when the first results hold the answer, report from them at once; otherwise look once more in other words. Every fact carries the address of the page it was read on. Every value says what it is and whose it is; one that is only expected, or belongs to another item, is labeled so. A number is one you read, never your own. A page that wants a sign-in is left alone. Report in the person\'s language.'
+export const LOOKUP_RULE = 'Your part is reading only, and time is short: when the first results hold the answer, hand back at once only what fits your part; otherwise look once more in other words. Every fact carries the address it was read on. Every value says what it is and whose it is; one only expected or belonging to another item is labeled so. A number is one you read, never your own. A page that wants a sign-in is left alone. Write in the person\'s language.'
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool
@@ -44,7 +44,8 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
       const back = args as unknown as HandBack
       if (!Array.isArray(back.items) || !['done', 'partial', 'nothing'].includes(back.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
       if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(url => typeof url !== 'string' || !/^https?:\/\/\S+$/.test(url)))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and source addresses.' })
-      if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' })
+      const outside = member.period ? back.items.filter(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to).map(item => item.text) : []
+      if (outside.length) return JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.', period: member.period, outside })
       if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }

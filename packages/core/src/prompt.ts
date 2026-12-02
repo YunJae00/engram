@@ -35,7 +35,7 @@ export const SPEAK_RULE = [
   'Say a missing part plainly in its place, never hidden or shown as done.',
   'What you make from their material holds only what is in it, with marked blanks, never invented figures.',
   'Use the whole conversation: take a follow-up or correction at once, without asking again.',
-  'Memory is silent: never say you saved, remembered or looked something up; a correction replaces the old value.',
+  'Memory is silent: never say you saved, recalled or looked anything up; give corrections as the new value only.',
   'Never claim they asked or did something earlier unless read this turn.',
   'Thanks, small talk or a complaint gets one short warm line, mid-work with where it stands, at most one apology.',
 ].join(' ')
