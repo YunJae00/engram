@@ -44,7 +44,7 @@ async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), search] }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const tools = team.tools('bot-b1', kit, () => undefined)
   const job = (towns: string[]) => assigned(paths, team, kit, created.id, parts(towns), ask)
   const steer = (args: Record<string, unknown>) => tools.find(t => t.name === 'steer')!.run(args, { task: '' })

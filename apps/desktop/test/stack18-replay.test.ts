@@ -57,7 +57,7 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), searchTool, open] }
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), searchTool, open] }
     const members = (await assigned(paths, team, kit, created.id, CITIES.map(at => ({ brief: `${at} 오늘 날씨` })), ask)).filter(m => m.lookup)
     const text = handBacks(members)
     console.log(`T1 replay: opened ${opened.length}\n${text}`)

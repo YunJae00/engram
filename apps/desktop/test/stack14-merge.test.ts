@@ -24,7 +24,7 @@ const crew = async (tag: string, run: Run) => {
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ASK, nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
+  const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ASK, nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const assign = team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!
   let reported!: () => void
   const report = new Promise<void>(resolve => { reported = resolve })
@@ -124,7 +124,7 @@ describe('stack-14 merge: R1/T1 call count', () => {
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     await assigned(paths, team, kit, created.id, [{ brief: '강릉 바다 날씨' }, { brief: '속초 바다 날씨' }])
     console.log(`[stack14] R1/T1 unnamed helper parts: ${calls.length} model calls, ${quick.length} quick calls`)
     expect(calls).toHaveLength(2)

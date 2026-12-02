@@ -168,7 +168,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const world = await openWorld(dir, engine)
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
-    const team = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, steered: (_channel, signal) => steered(signal), memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, new Date().toISOString()); const arm = armSecond; armSecond = undefined; arm?.() } })
+    const team = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, new Date().toISOString()); const arm = armSecond; armSecond = undefined; arm?.() } })
     if (team) {
       world.team = team
       stop.signal.addEventListener('abort', () => { stopped = team.stop(`bot-${world.botId}`) }, { once: true })

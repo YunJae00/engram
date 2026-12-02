@@ -42,7 +42,7 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => stored?.(JSON.parse(readFileSync(join(paths.cache, 'tasks.json'), 'utf8')).tasks), run: teammate(plan, calls), answerMs: MS })
   const reported: number[] = [], rooms: string[] = []
   team.reportTo(channel => { reported.push(Date.now()); rooms.push(channel) })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const handoff = parts.find(([, , next]) => next)
   const assigned = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '이번 주 텃밭 소식', parts: parts.map(([who, topic]) => ({ who, brief: `${topic} 텃밭 소식` })), ...(handoff ? { then: { after: handoff[0], who: handoff[2], brief: `${handoff[1]} 기른 사람 후기 조사` } } : {}) }, { task: '' }))
   expect(assigned.started.map((one: { who: string }) => one.who)).toEqual(parts.map(([who]) => who))
@@ -194,7 +194,7 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const began = Date.now()
   const members = await assigned(paths, team, kit, created.id, [{ brief: '다음 달 대전 공연 일정' }, { brief: '다음 달 부산 전시 일정' }])
   const took = Date.now() - began
@@ -237,7 +237,7 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
   const rooms: string[] = []
   team.reportTo(channel => { rooms.push(channel) })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const assign = team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!
   expect(assign.closes).toBeUndefined()
   const card = '이번 토요일 스키장 리프트 여는 시간, 렌탈 요금 두 가지, 짧게'

@@ -45,7 +45,6 @@ export function teamRunner(deps: {
   step(channel: string, line: string): void
   changed(): void
   memberStarted?(taskId: string, id: string): void
-  steered?(channel: string, signal: AbortSignal): Promise<void>
   stop?(channel: string): Promise<void>
   busy?(channel: string): boolean
   run?: typeof runComet
@@ -353,12 +352,10 @@ export function teamRunner(deps: {
       }
       return new Proxy(engine, { get: (target, prop) => { if (prop === 'runTools') return runTools; const value = Reflect.get(target, prop, target) as unknown; return typeof value === 'function' ? value.bind(target) : value } })
     },
-    tools(channel: string, kit: TurnKit, staffChanged?: () => void): AgentTool[] {
+    tools(channel: string, kit: TurnKit, staffChanged: () => void): AgentTool[] {
       const leadChannel = leadOf(channel)
       if (!/^bot-[^~]+$/.test(leadChannel) || laneMember(channel)) return []
       const load = async () => (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
-      const status = teamStatusTool(load)
-      if (!staffChanged) return [status]
       const jobHost: AssignHost = {
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },
@@ -376,7 +373,7 @@ export function teamRunner(deps: {
         },
         job: taskId => ({ change: work => change(taskId, work), later: ids => later(taskId, leadChannel, ids, laterKits.get(taskId) ?? kit) }),
       }
-      return [status, assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
+      return [teamStatusTool(load), assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
     },
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
       const lane = laneMember(channel)

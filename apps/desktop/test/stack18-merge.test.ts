@@ -115,7 +115,7 @@ async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSea
   }
   const engine = { id: 'claude', quick: async () => { calls.push({ kind: 'quick', at: Date.now() }); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), search] }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const since = Date.now()
   const job = () => assigned(paths, team, kit, created.id, towns.map(place => ({ brief: `${place} 시립미술관 어른 관람료` })), ask)
   const stored = async () => (await listTasks(paths))[0]!.team!.members

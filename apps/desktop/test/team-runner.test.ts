@@ -48,10 +48,10 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     } finally { lease.end() }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, busy: channel => busy.has(channel), run, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'new_bot', description: '', argsSchema: {}, run: async () => '' }] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'new_bot', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
-    try { return await withLease(lease, () => use(team.tools('bot-b1', kit), name, args)) } finally { expect(lease.held).toBe(true); lease.end() }
+    try { return await withLease(lease, () => use(team.tools('bot-b1', kit, () => undefined), name, args)) } finally { expect(lease.held).toBe(true); lease.end() }
   }
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const members = async () => (await task()).team!.members
@@ -262,6 +262,26 @@ describe('team runner', () => {
     expect(w.team.note('bot-b1')).not.toMatch(/review_member|hire_members/)
   })
 
+  it('the person\'s reply to a part that asked them reaches that part through steer, and the job ends in one result', async () => {
+    const briefs: string[] = []
+    const w = await world(1, async turn => { briefs.push(turn.prompt); return turn.prompt.includes('east wing') ? 'The east wing reading room opens at 09:00' : { answer: 'Which wing of the library do you mean?', asked: true } })
+    await w.job([{ brief: 'Library reading room opening time', make: true }])
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    expect((await w.members())[0]).toMatchObject({ state: 'waiting', result: 'Which wing of the library do you mean?' })
+    const out = facts(await w.lead('steer', { ask: 'Library reading room opening time, east wing', replace: [{ brief: 'Library reading room opening time, the east wing', make: true }] }))
+    expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
+    await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 5000 })
+    expect((await w.members()).map(m => m.state)).toEqual(['released', 'done'])
+    expect(handed(await w.task()).map(part => part.result)).toEqual(['The east wing reading room opens at 09:00'])
+    expect(briefs).toHaveLength(2)
+  })
+
+  it('a teammate leading in their own room can hand work on to the team', async () => {
+    const w = await world(1, async () => 'done')
+    const menu = w.team.tools('bot-b2', w.kit, () => undefined).map(tool => tool.name)
+    expect(menu).toEqual(expect.arrayContaining(['assign', 'steer', 'team_status']))
+  })
+
   it('a background part\'s tokens are saved on the job once, not charged to the lead\'s turn', async () => {
     let leadSaw = 0
     const w = await world(1, async turn => { turn.usage(30_000); return 'ok' })
@@ -373,10 +393,10 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   const personas: string[] = []
   const persona: Run = async (_deps, _prompt, options = {}) => { personas.push(options.persona ?? ''); return reply('노션이 AI 회의록을 냈다 https://notion.so/releases') }
 
-  it('only the person\'s own thread has assign, and a member never does', async () => {
+  it('every bot leading its own room has assign, and a member never does', async () => {
     const w = await staffed(async () => 'ok')
-    expect(w.team.tools('bot-b1', w.kit).map(tool => tool.name)).not.toContain('assign')
     expect(w.team.tools('bot-b1', w.kit, () => undefined).map(tool => tool.name)).toContain('assign')
+    expect(w.team.tools('bot-b7', w.kit, () => undefined).map(tool => tool.name)).toContain('assign')
     expect(w.team.tools(memberLane('bot-b1', 'm1'), w.kit, () => undefined).map(tool => tool.name)).not.toContain('assign')
   })
 

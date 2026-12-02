@@ -22,7 +22,7 @@ async function world(script: (seen: Seen) => Promise<Awaited<ReturnType<Run>>>, 
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...(answerMs ? { answerMs } : {}) })
   const nativeFor = vi.fn(async () => ({ cwd: '/task' }) as never)
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor,
-    toolsFor: async lane => [...team.tools(lane, kit), ...['search_web', 'read_pages', 'open_page', 'look', 'ask_person', 'page_steps', 'app_click', 'excel_write', 'file_read'].map(tool)] }
+    toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...['search_web', 'read_pages', 'open_page', 'look', 'ask_person', 'page_steps', 'app_click', 'excel_write', 'file_read'].map(tool)] }
   const job = (parts: Record<string, unknown>[]) => assigned(paths, team, kit, created.id, parts)
   return { job, seen, nativeFor }
 }
@@ -137,7 +137,7 @@ it('hands the lead each member\'s pages and does not wait for a straggler past t
     return { answer: `${city} 흐림 13도`, steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 40 })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => ({ cwd: '/task' }) as never, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => ({ cwd: '/task' }) as never, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const began = Date.now()
   const stored = await assigned(paths, team, kit, created.id, ['서울', '부산', '제주'].map(city => ({ brief: `${city} 오늘 날씨` })))
   expect(Math.max(...started) - Math.min(...started)).toBeLessThan(500)
@@ -163,7 +163,7 @@ it('c6: every reading part starts with its own search already run: results in it
   const prompts: string[] = []
   const run: Run = async (_deps, prompt, options = {}) => { prompts.push(prompt); options.onStart?.(); return prompt.includes('갤럭시') ? { answer: '', steps: [], fellBack: false, stopped: 'calls' } : { answer: '가격: 프로 기준 179만 원부터 https://www.apple.com/kr/iphone-18-pro/', steps: [], fellBack: false } }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '아이폰 18, 갤럭시 S27 가격이랑 출시일 비교해줘. 각각 따로 조사시켜', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '아이폰 18, 갤럭시 S27 가격이랑 출시일 비교해줘. 각각 따로 조사시켜', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const out = await assigned(paths, team, kit, created.id, [{ brief: '아이폰 18의 가격과 출시일' }, { brief: '갤럭시 S27의 가격과 출시일' }])
   expect(searched.map(one => one.query)).toEqual(['아이폰 18 출고가', '아이폰 18 출시일', '갤럭시 S27 출고가', '갤럭시 S27 출시일'])
   expect(searched[0]!.task).toContain('Your part:\n아이폰 18의 가격과 출시일')
@@ -198,7 +198,7 @@ it('c6: results early leave room for a second search; results late say to answer
       return { answer: '가격: 미발표, 예상 999유로 https://ko.vidabytes.com/pixel-11/', steps: [], fellBack: false }
     }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 1_650 })
-    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     return assigned(paths, team, kit, created.id, [{ brief: '픽셀 11의 가격' }])
   }
   await make(200)
@@ -223,7 +223,7 @@ it('stack-6: a pre-run search feeds what was read and where: a found-nothing par
   const slack = '슬랙이 Huddles 요약을 냈어요. https://slack.com/blog/huddles'
   const run: Run = async (_deps, prompt, options = {}) => { options.onStart?.(); return prompt.includes('리니어 신기능') ? { answer: '이번 주 리니어 신기능 관련 정보를 찾지 못했어요.', steps: [], fellBack: false } : { answer: `${slack}\n\n---\n\n**슬랙 신기능 조사 결과**\n${slack}\n\n\`\`\`replies\n더 찾아줘\n\`\`\``, steps: [], fellBack: false, stopped: 'calls' } }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const out = await assigned(paths, team, kit, created.id, [{ who: '도윤', brief: '리니어 신기능 조사' }, { who: '서연', brief: '슬랙 신기능 조사' }])
   expect(out.map(m => m.state)).toEqual(['done', 'done'])
   const [doyun, seoyeon] = out
@@ -257,7 +257,7 @@ it('c7 R2: a price reported with no figure gets one host-run search for the prev
       : { answer: '가격: 미발표, 전작 S26 시리즈 기준 가격대에서 인상 예상 (https://blog.naver.com/b/2)\n출시일: 미발표, 2027년 2월 예상 (https://blog.naver.com/b/2)', steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   await assigned(paths, team, kit, created.id, [{ brief: '아이폰 18의 가격과 출시일 조사' }, { brief: '갤럭시 S27의 가격과 출시일 조사' }])
   expect(searched.sort()).toEqual(['갤럭시 S26 출고가', '갤럭시 S27 출고가', '갤럭시 S27 출시일', '아이폰 18 출고가', '아이폰 18 출시일'])
   const again = prompts.filter(prompt => prompt.startsWith('Your price has no figure.'))
@@ -280,7 +280,7 @@ it('every lookup teammate runs its own first search with its own words; nothing 
   const prompts: string[] = []
   const run: Run = async (_deps, prompt, options = {}) => { options.onStart?.(); prompts.push(prompt); return { answer: '입장료: 무료 https://tour.example/a', steps: [], fellBack: false } }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   await assigned(paths, team, kit, created.id, [{ brief: '전주 한옥마을 입장료 조사' }, { brief: '군산 근대거리 입장료 조사' }])
   expect(searched.sort()).toEqual(['군산 근대거리 입장료', '전주 한옥마을 입장료'])
   expect(prompts.filter(prompt => prompt.includes('https://tour.example/'))).toHaveLength(2)

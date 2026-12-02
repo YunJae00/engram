@@ -35,7 +35,7 @@ const crew = async (tag: string, names: string[], ask: string, run: Run) => {
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const reported: number[] = []
   team.reportTo(() => { reported.push(Date.now()) })
-  const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
+  const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const task = async (): Promise<DelegatedTask> => (await listTasks(paths)).find(t => t.id === created.id)!
   const waiting = () => updateTask(paths, created.id, t => { t.state = 'waiting' })
   return { team, quick, reported, task, waiting, assign: team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')! }
@@ -156,7 +156,7 @@ describe('stack-15 merge: call counts', () => {
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     await assigned(paths, team, kit, created.id, [{ brief: '여수 바다 날씨' }, { brief: '통영 바다 날씨' }])
     console.log(`[stack15] unnamed helper parts: ${calls.length} model calls, ${quick.length} quick calls`)
     expect(calls).toHaveLength(2)

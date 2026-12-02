@@ -19,7 +19,7 @@ async function world(run: Run, found = (query: string): string => `results for "
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => found(String(args['query'])) }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 280 })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const reported: number[] = []
   team.reportTo(() => { reported.push(Date.now()) })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!

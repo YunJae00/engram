@@ -698,7 +698,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'steer',
-    description: `Change a running job, still one result. job: a part's topic or teammate (omit if one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all if left out), done or not; [] takes off. Parts as in assign.`,
+    description: `Change an open job, still one result. job: a part's topic or teammate (omit if one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all if left out), done, asking or not; [] takes off. Parts as in assign.`,
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
     async run(args, context) {
       const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)
