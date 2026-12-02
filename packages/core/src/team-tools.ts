@@ -27,7 +27,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
     },
     async run(args) {
       const [from, to] = names(args['done']), record = from ? await teamDone(paths, await listTasks(paths), from, to ?? from) : undefined
-      const active = await loadBots(paths), gone = await loadArchivedBots(paths)
+      const active = await loadBots(paths), gone = employees(await loadArchivedBots(paths)), team = employees(active)
       const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
       const refused: { who: string; reason: string }[] = []
       const nobody = (who: string) => refused.push({ who, reason: 'No teammate by that name.' })
@@ -37,7 +37,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
       for (const name of names(args['remove'])) {
         const bot = held.get(name)
         if (!bot) nobody(name)
-        else if (bot.primary) refused.push({ who: name, reason: 'The person\'s own bot is not a teammate.' })
+        else if (!team.includes(bot)) refused.push({ who: name, reason: 'This is one of the person\'s own chats, not a teammate.' })
         else { removing.push(bot); held.delete(name) }
       }
       const returning: Bot[] = []
@@ -52,7 +52,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         const from = said(row['who'], 60), bot = held.get(from)
         const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
         if (!bot) { nobody(from); continue }
-        if (bot.primary) { refused.push({ who: from, reason: 'The person\'s own bot is not a teammate.' }); continue }
+        if (!team.includes(bot)) { refused.push({ who: from, reason: 'This is one of the person\'s own chats, not a teammate.' }); continue }
         if (name && name !== from) {
           if (held.has(name)) { taken(name); continue }
           held.delete(from); held.set(name, bot)
@@ -70,7 +70,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         held.set(name, back ?? null)
       }
       if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) {
-        return JSON.stringify({ team: active.filter(bot => !bot.primary).map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
+        return JSON.stringify({ team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
       }
       if (refused.length) return JSON.stringify({ changed: false, refused, ...record })
 
@@ -83,7 +83,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
       const given: string[] = []
       for (const { name, role, how, voice: spoken, back } of adding) {
         if (back) await restoreBot(paths, back.id)
-        const kept = spoken ?? (back && voiceOf(back)) ?? nextVoice(employees(active).filter(bot => !removing.includes(bot)), given)
+        const kept = spoken ?? (back && voiceOf(back)) ?? nextVoice(team.filter(bot => !removing.includes(bot)), given)
         given.push(kept)
         await updateBot(paths, (back ?? await createBot(paths, { name, purpose: how })).id, { label: role, purpose: withVoice(how, kept) })
       }

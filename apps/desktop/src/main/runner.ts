@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backgroundOpen, continuationPrompt, createBot, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runComet, updateTask, type Engine, type VaultPaths } from 'core'
+import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runComet, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -42,7 +42,7 @@ export interface EvalCase {
   page?(path: string): { html: string; status?: number } | null
   aside?: { afterMs: number; text: string }
   second?: { afterMs: number; text: string; from?: 'part' }
-  team?: string[]
+  team?: { name: string; role: string }[]
   before?: string[]
   files?: Record<string, string>
   judged?: boolean
@@ -179,7 +179,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     await engine.warmQuick?.(engineCwd(world.paths))
     await settle()
     const own = await seedFiles(world.paths, one.files ?? {})
-    for (const name of one.team ?? []) await createBot(world.paths, { name })
+    if (one.team) await teamTool(world.paths, () => {}).run({ add: one.team }, { task: '' })
     for (const ask of one.before ?? []) { before.push((await answer(world, ask, { signal: stop.signal })).trace); await settle() }
     const message = one.ask(served.url)
     const from = world.history.length

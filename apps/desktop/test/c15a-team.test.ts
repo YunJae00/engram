@@ -6,6 +6,7 @@ import { continuationPrompt, createBot, createTask, listTasks, updateTask, type 
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const block = (json: unknown): string => `\`\`\`report\n${JSON.stringify(json)}\n\`\`\``
@@ -20,7 +21,7 @@ const handed = (task: DelegatedTask): HandBack[] => readCard(continuationPrompt(
 
 it('C5 class: a quick model that would take 4.5 s is never asked about a teammate\'s answer: two entries without their days reach the hand-back as written, after one model run', async () => {
   const paths = await temporary('no-judge')
-  for (const name of ['엔그램', '보람']) await createBot(paths, { name })
+  for (const name of ['엔그램', '보람']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const brief = '다음 달 동네 벼룩시장 일정 정리'
   const created = await createTask(paths, `보람한테 맡겨: ${brief}`, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
@@ -56,7 +57,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
 
 it('what a teammate hands back in its report block reaches the lead as that teammate\'s data, a writer\'s pieces too; a teammate who answers in plain words is handed back in those words with no data', async () => {
   const paths = await temporary('handed')
-  for (const name of ['엔그램', '다온', '세린', '우진']) await createBot(paths, { name })
+  for (const name of ['엔그램', '다온', '세린', '우진']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const CLOSED = 'https://library.example.kr/notice/winter', NIGHT = 'https://library.example.kr/night'

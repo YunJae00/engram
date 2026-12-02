@@ -61,9 +61,9 @@ const kinds: [string, EvalCase[]][] = [
     { id: '', files: NOTES, ask: () => '세미나후기.md 친구한테 말해주듯 짧게 정리해줘', grade: none },
   ]],
   ['team-split', [
-    { id: '', team: ['하린', '도경'], ask: url => `하린은 ${url}branch-north, 도경은 ${url}branch-south 맡아서 두 지점 쉬는 날 알아봐줘`, page: pages(BRANCHES), grade: none },
-    { id: '', team: ['태오', '유진'], ask: url => `택배 마감 시간 태오랑 유진이 나눠서 봐줘. ${url}shop-old 랑 ${url}shop-new`, page: pages(BRANCHES), grade: none },
-    { id: '', team: ['라온', '새봄'], ask: url => `라온한테 ${url}market-east, 새봄한테 ${url}market-west 시장 쉬는 날 하나씩 맡겨서 알려줘`, page: pages(BRANCHES), grade: none },
+    { id: '', team: [{ name: '하린', role: '조사 담당' }, { name: '도경', role: '조사 담당' }], ask: url => `하린은 ${url}branch-north, 도경은 ${url}branch-south 맡아서 두 지점 쉬는 날 알아봐줘`, page: pages(BRANCHES), grade: none },
+    { id: '', team: [{ name: '태오', role: '조사 담당' }, { name: '유진', role: '조사 담당' }], ask: url => `택배 마감 시간 태오랑 유진이 나눠서 봐줘. ${url}shop-old 랑 ${url}shop-new`, page: pages(BRANCHES), grade: none },
+    { id: '', team: [{ name: '라온', role: '조사 담당' }, { name: '새봄', role: '조사 담당' }], ask: url => `라온한테 ${url}market-east, 새봄한테 ${url}market-west 시장 쉬는 날 하나씩 맡겨서 알려줘`, page: pages(BRANCHES), grade: none },
   ]],
   ['complaint', [
     { id: '', ask: url => `${url}cafes 카페들 주차 몇 대씩 되는지 다 정리해줘`, page: pages(LISTS), second: { afterMs: 2_500, text: '아직이에요? 좀 답답하네' }, grade: none },

@@ -8,6 +8,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result?: string }
@@ -19,7 +20,7 @@ const PARTS = [{ who: '하람', brief: '거제 오늘 여객선 운항 여부' }
 const GEOJE = '거제 여객선은 오늘 첫 배부터 정상 운항해요. https://ferry.example.kr/geoje'
 const crew = async (tag: string, run: Run) => {
   const paths = await vault(tag)
-  for (const name of ['엔그램', '하람', '이든']) await createBot(paths, { name })
+  for (const name of ['엔그램', '하람', '이든']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, ASK, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []

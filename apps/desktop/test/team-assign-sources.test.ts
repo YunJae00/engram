@@ -6,6 +6,7 @@ import { continuationPrompt, createBot, createTask, lateShown, listTasks, TEAM_A
 import { teamCheckDue } from '../src/main/task-runner.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard, type CardPart } from '../../../packages/core/test/result-card.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const address = (query: string) => `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`
@@ -14,7 +15,7 @@ async function world(run: Run, found = (query: string): string => `results for "
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-assign-sources-')), '.engram') } as unknown as VaultPaths
-  for (const name of ['엔그램', '지민', '서연', '도윤']) await createBot(paths, { name })
+  for (const name of ['엔그램', '지민', '서연', '도윤']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '경쟁사 3곳(노션, 슬랙, 리니어) 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => found(String(args['query'])) }

@@ -9,6 +9,7 @@ import { CHOICE_RULE } from '../../../packages/core/src/prompt.js'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
+import { updateBot } from 'core/src/bots'
 
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack13-${tag}-`)), '.engram') } as unknown as VaultPaths }
@@ -18,7 +19,7 @@ const stub = (name: string, run: AgentTool['run'] = async () => ''): AgentTool =
 describe('stack-13 merge: prompt selection reaches a lookup teammate', () => {
   it('a named lookup teammate run by c13a\'s runner is sent the lookup rule set (measured on the real session builder)', async () => {
     const paths = await vault('prompt')
-    for (const name of ['엔그램', '하람']) await createBot(paths, { name })
+    for (const name of ['엔그램', '하람']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
     const created = await createTask(paths, '이번 주 수원 마라톤 소식 알아봐줘', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const jobs: ToolSessionJob[] = []

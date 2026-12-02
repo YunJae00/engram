@@ -8,6 +8,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { updateBot } from 'core/src/bots'
 
 const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
@@ -76,7 +77,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
     await mkdir(temporary, { recursive: true })
     const paths = { cache: join(await mkdtemp(join(temporary, 'engram-stack12-')), '.engram') } as unknown as VaultPaths
-    for (const name of ['엔그램', '하늘']) await createBot(paths, { name })
+    for (const name of ['엔그램', '하늘']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
     const brief = '이번 달 지하철 앱 업데이트 조사'
     const created = await createTask(paths, `하늘한테 맡겨: ${brief}`, 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })

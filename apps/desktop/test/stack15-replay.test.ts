@@ -8,6 +8,7 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { leadPrompt } from '../../../packages/core/test/rules.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const STACK14 = fileURLToPath(new URL('./fixtures/stack14-team/', import.meta.url))
@@ -57,7 +58,7 @@ describe('C5 replay', () => {
   it('지민\'s items with two dateless entries: no judge and no by-name round runs after her answer; her three lines reach the lead\'s result step exactly as she wrote them', async () => {
     const root = await scratch('c5')
     const paths = { cache: join(root, '.engram') } as unknown as VaultPaths
-    for (const name of ['엔그램', '지민']) await createBot(paths, { name })
+    for (const name of ['엔그램', '지민']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
     const brief = '다음 달 서울 IT 행사 일정 정리'
     const created = await createTask(paths, `이거 지민한테 맡겨: ${brief}`, 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })

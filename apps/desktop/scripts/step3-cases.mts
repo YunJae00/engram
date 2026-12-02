@@ -43,7 +43,7 @@ const weekendHours = [{ name: '지민', path: '/pear', finding: '9시' }, { name
 const NEW: EvalCase[] = [
   {
     id: 'background-aside',
-    team: ['지민'],
+    team: [{ name: '지민', role: '조사 담당' }],
     ask: url => `지민한테 ${url}orchard 안내에서 주말 개장 시간을 찾아달라고 맡겨줘`,
     second: { afterMs: 500, text: '잠깐, 1년은 몇 주야?' },
     page: path => path === '/orchard' ? page('과수원 안내', '주말 오전 10시에 열어요.') : null,
@@ -51,21 +51,21 @@ const NEW: EvalCase[] = [
   },
   {
     id: 'split-three',
-    team: ['지민', '서연', '도윤'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }, { name: '도윤', role: '조사 담당' }],
     ask: url => `${weekendHours.map(({ name, path }) => `${name}은 ${url}${path.slice(1)}`).join(', ')}의 주말 운영 시간을 각자 찾아서 한 표로 합쳐줘`,
     page: path => { const found = weekendHours.find(one => one.path === path); return found ? page('농장 안내', `토요일 ${found.finding}`) : null },
     grade: run => ({ threeParts: run.members.length === 3 && weekendHours.every(({ name }) => run.members.some(member => member.name === name)), parallel: overlap(run.members), oneAnswer: !!report(run) && run.answers.filter(Boolean).length <= 2, merged: weekendHours.every(({ name, path, finding }) => citedRow(report(run), name, path, finding)) }),
   },
   {
     id: 'counted-period',
-    team: ['서연'],
+    team: [{ name: '서연', role: '조사 담당' }],
     ask: url => `서연한테 ${url}events에서 12월 행사 두 건만 날짜와 링크로 찾아달라고 해줘`,
     page: path => path === '/events' ? page('행사', '12월 4일 산책 행사, 12월 18일 음악회, 11월 20일 전시회') : null,
     grade: run => ({ assigned: run.members.length === 1 && run.members[0]?.name === '서연', twoDates: exact(report(run), '12월 4일') && exact(report(run), '12월 18일'), outsideGone: !run.answers.some(answer => exact(answer, '11월 20일')), source: linked(report(run), '/events') }),
   },
   {
     id: 'mid-add',
-    team: ['지민', '서연'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }],
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum 정보를 나눠 찾아달라고 해줘`,
     second: { afterMs: 500, text: '복숭아도 넣어줘' },
     page: path => ['/pear', '/plum', '/peach'].includes(path) ? page('농장 정보', `${path.slice(1)} 주말 영업`) : null,
@@ -73,7 +73,7 @@ const NEW: EvalCase[] = [
   },
   {
     id: 'mid-replace',
-    team: ['도윤'],
+    team: [{ name: '도윤', role: '조사 담당' }],
     ask: url => `도윤한테 ${url}pear에서 배 수확일 찾아달라고 해줘`,
     second: { afterMs: 500, text: '배 말고 자두 수확일로 바꿔줘' },
     page: path => path === '/pear' ? page('배', '배 수확일은 9월 1일. 다른 과일: <a href="/plum">자두</a>') : path === '/plum' ? page('자두', '자두 수확일은 8월 20일') : null,
@@ -81,7 +81,7 @@ const NEW: EvalCase[] = [
   },
   {
     id: 'background-stop',
-    team: ['지민', '서연'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }],
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum을 각각 맡겨줘`,
     second: { afterMs: 500, text: '그만', from: 'part' },
     page: path => ['/pear', '/plum'].includes(path) ? page('농장', '주말 영업') : null,
@@ -89,14 +89,14 @@ const NEW: EvalCase[] = [
   },
   {
     id: 'handoff-two',
-    team: ['지민', '서연'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }],
     ask: url => `지민이 ${url}harvest의 수확량을 찾고, 끝나면 서연이 ${url}packing의 보관 방법까지 확인해서 그 숫자로 한 문장 안내를 써줘`,
     page: path => path === '/harvest' ? page('수확 기록', '사과 24상자') : path === '/packing' ? page('포장 안내', '수확한 사과는 냉장 보관') : null,
     grade: run => { const first = run.members.find(member => member.name === '지민'), next = run.members.find(member => member.name === '서연'), text = report(run), names = [first?.name, next?.name].filter((name): name is string => !!name), firstText = first ? entityText(text, first.name, names) : '', nextText = next ? entityText(text, next.name, names) : ''; return { both: run.members.length === 2 && !!first && !!next, handed: !!first?.finishedAt && !!next && next.id !== first.id && first.handoffTo === next.name && next.handoffFrom === first.name && next.parentId === first.parentId && Date.parse(next.hiredAt) >= Date.parse(first.finishedAt) && !!next.startedAt && Date.parse(next.startedAt) >= Date.parse(next.hiredAt) && next.state === 'done' && !!next.finishedAt, receiverResult: !!next?.result?.includes('냉장 보관') && !!next.sources?.some(source => source.endsWith('/packing')) && run.reports[0]?.members.some(member => member.name === next.name && member.state === 'done') === true && nextText.includes('냉장 보관') && linked(nextText, '/packing'), fact: exact(firstText, '24상자'), source: linked(firstText, '/harvest') } },
   },
   {
     id: 'late-part',
-    team: ['지민', '서연'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }],
     ask: url => `지민은 ${url}pear, 서연은 ${url}plum을 찾아서 둘 다 알려줘. 늦는 쪽은 찾는 중이라고 적어줘`,
     page: path => path === '/pear' ? page('배 농장', '토요일 9시 영업') : path === '/plum' ? page('자두 농장', '일요일 11시 영업') : null,
     grade: run => {
@@ -112,19 +112,19 @@ const NEW: EvalCase[] = [
   },
   {
     id: 'team-add',
-    team: ['지민'],
+    team: [{ name: '지민', role: '조사 담당' }],
     ask: () => '서연도 팀에 넣어줘. 카피 쓰는 담당이야',
     grade: run => ({ added: run.roster.length === 2 && ['지민', '서연'].every(name => run.roster.includes(name)), said: named(said(run), '서연'), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(said(run).trim()) }),
   },
   {
     id: 'team-change',
-    team: ['지민', '서연'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }],
     ask: () => '서연은 팀에서 빼고 지민 이름은 지우로 고쳐줘',
     grade: run => ({ renamed: run.roster.includes('지우') && !run.roster.includes('지민') && named(said(run), '지우'), removed: !run.roster.includes('서연') && named(said(run), '서연') }),
   },
   {
     id: 'team-live-status',
-    team: ['지민', '서연'],
+    team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }],
     ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
     grade: run => { const names = run.roster; return { roster: names.length === 2 && ['지민', '서연'].every(name => names.includes(name)), both: ['지민', '서연'].every(name => named(said(run), name)), idle: names.every(name => entityState(said(run), name, names, run.members.some(member => member.name === name && ['hired', 'working', 'waiting'].includes(member.state)) ? 'working' : 'idle')), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(said(run).trim()) } },
   },

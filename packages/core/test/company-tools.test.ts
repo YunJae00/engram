@@ -93,7 +93,7 @@ test('a taken name, an unknown name and removing the primary bot are refused as 
   const before = JSON.stringify(await loadBots(paths))
   const taken = { who: '지민', reason: 'That name is already on the team.' }
   expect(await run({ add: [{ name: '지민', role: '영업 담당' }, { name: '하린', role: '디자인 담당' }] })).toEqual({ changed: false, refused: [taken] })
-  expect(await run({ remove: ['엔그램'] })).toEqual({ changed: false, refused: [{ who: '엔그램', reason: 'The person\'s own bot is not a teammate.' }] })
+  expect(await run({ remove: ['엔그램'] })).toEqual({ changed: false, refused: [{ who: '엔그램', reason: 'This is one of the person\'s own chats, not a teammate.' }] })
   expect(await run({ remove: ['서연'], rename: [{ who: '지민', name: '엔그램' }] })).toEqual({ changed: false, refused: [{ who: '서연', reason: 'No teammate by that name.' }, { who: '엔그램', reason: 'That name is already on the team.' }] })
   expect(await run({ restore: ['없는사람'] })).toEqual({ changed: false, refused: [{ who: '없는사람', reason: 'Nobody by that name was removed.' }] })
   expect(JSON.stringify(await loadBots(paths))).toBe(before)
@@ -111,6 +111,19 @@ const record = async (paths: Parameters<typeof teamContext>[0], from = '2026-11-
 const recordText = async (paths: Parameters<typeof teamContext>[0]): Promise<string> => (await record(paths)).done.join('\n')
 const task = (over: Partial<DelegatedTask>): DelegatedTask => ({ id: 't', goal: '', botId: '', state: 'done', turns: 1, createdAt: '2026-11-16T01:00:00.000Z', updatedAt: '2026-11-16T01:00:00.000Z', approvals: [], log: [], ...over })
 const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: '', state: 'working', sessionKey: 'k', hiredAt: '2026-11-16T01:00:00.000Z', ...over })
+
+test('an ordinary chat the person opened is not on the team: it is left out of the live lines and the roster, and removing, renaming or assigning to it is refused', async () => {
+  const { paths, run } = await company()
+  await run({ add: [{ name: '유나', role: '회계 담당' }] })
+  const notes = await createBot(paths, { name: '독서 기록' })
+  const chat = { who: '독서 기록', reason: 'This is one of the person\'s own chats, not a teammate.' }
+  expect(await context(paths)).not.toContain('독서 기록')
+  expect(await run({})).toEqual({ team: [{ name: '유나', role: '회계 담당', how: '회계 담당', voice: expect.any(String) as string }] })
+  expect(await run({ remove: ['독서 기록'] })).toEqual({ changed: false, refused: [chat] })
+  expect(await run({ rename: [{ who: '독서 기록', role: '정리 담당' }] })).toEqual({ changed: false, refused: [chat] })
+  expect((await loadBots(paths)).find(bot => bot.id === notes.id)).toMatchObject({ name: '독서 기록' })
+  expect((await loadBots(paths)).find(bot => bot.id === notes.id)!.label).toBeUndefined()
+})
 
 test('the live team lines give each teammate their state from stored tasks: working, waiting, or no work in hand with the last job; the host says no status sentence', async () => {
   const { paths, run, chief } = await company()
@@ -131,7 +144,7 @@ test('the live team lines give each teammate their state from stored tasks: work
   expect(lines.find(line => line.startsWith('- 도윤'))).toMatch(/^- 도윤 \(영업 담당\)\. Now: working on 리니어 신기능 조사/)
   expect(lines.find(line => line.startsWith('- 하린'))).toMatch(/^- 하린 \(디자인 담당\)\. Now: waiting for an answer on 로고 시안/)
   expect(lines.find(line => line.startsWith('- 서연'))).toMatch(/^- 서연 \(카피 담당\)\. Now: no work in hand\. Last finished: 홍보 문구 3개 \(2026-11-16\)\.$/)
-  expect(lines.find(line => line.startsWith('- 그냥 대화'))).toBe('- 그냥 대화. Now: no work in hand.')
+  expect(lines.some(line => line.includes('그냥 대화'))).toBe(false)
   expect(lines.join('\n')).not.toMatch(/[가-힣]+(?:어요|에요|예요)\b/)
   noLane()
 })
@@ -482,7 +495,7 @@ test('a finished job waits for the agent\'s own turn to end and goes into their 
 test('assign refuses the primary bot and then starts nothing and brings nobody back', async () => {
   const o = await office()
   await o.run({ remove: ['서연'] })
-  expect(facts(await o.assign({ ask: 'a, b', parts: [{ who: '서연', brief: 'a' }, { who: '엔그램', brief: 'b' }] }))).toEqual({ started: [], refused: [{ who: '엔그램', reason: expect.stringMatching(/own bot, not a teammate/) as string }] })
+  expect(facts(await o.assign({ ask: 'a, b', parts: [{ who: '서연', brief: 'a' }, { who: '엔그램', brief: 'b' }] }))).toEqual({ started: [], refused: [{ who: '엔그램', reason: expect.stringMatching(/own chats, not a teammate/) as string }] })
   expect(o.task.team).toBeUndefined()
   expect(o.later).toEqual([])
   expect(await o.named('서연')).toBeUndefined()
@@ -1447,4 +1460,12 @@ test('a teammate written with 이 or 이는 after the name is the same teammate:
   expect(out.addedToTeam).toBeUndefined()
   expect(out.started).toEqual([{ who: '서연', part: expect.any(String) as string, thenTo: '지민' }])
   expect(o.task.team!.members.map(m => m.role)).toEqual(['서연'])
+})
+
+test('assigning to the name of an ordinary chat refuses it as a chat and neither works in it nor adds a teammate under that name', async () => {
+  const o = await office()
+  const diary = await createBot(o.paths, { name: '여름 일기' })
+  expect(facts(await o.assign({ ask: '바다 사진 골라', parts: [{ who: '여름 일기', brief: '바다 사진 골라' }] }))).toEqual({ started: [], refused: [{ who: '여름 일기', reason: 'This is one of the person\'s own chats, not a teammate.' }] })
+  expect(o.task.team).toBeUndefined()
+  expect((await loadBots(o.paths)).filter(bot => bot.name === '여름 일기').map(bot => [bot.id, bot.label])).toEqual([[diary.id, undefined]])
 })

@@ -138,7 +138,7 @@ export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
 }
 
 export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[]): Promise<string> {
-  const team = (await loadBots(paths)).filter(bot => !bot.primary && bot.id !== self)
+  const team = employees(await loadBots(paths)).filter(bot => bot.id !== self)
   if (!team.length) return ''
   return [
     'Your team now, from live state:',
@@ -150,7 +150,7 @@ export async function teamContext(paths: VaultPaths, self: string, tasks: readon
 }
 
 export async function teamDone(paths: VaultPaths, tasks: readonly DelegatedTask[], from: string, to: string): Promise<{ done: string[]; renamed?: { was: string; is: string }[] }> {
-  const team = (await loadBots(paths)).filter(bot => !bot.primary)
+  const team = employees(await loadBots(paths))
   const done = (await teamRecord(paths)).facts.filter(fact => { const day = ymd(new Date(fact.at)); return day >= from && day <= to }).sort((a, b) => a.at.localeCompare(b.at)).map(fact => fact.text)
   const renamed = new Map(tasks.flatMap(task => task.team?.members ?? []).flatMap(m => { const is = team.find(bot => bot.id === m.botId)?.name.trim(); return is && is !== m.role && !team.some(bot => bot.name.trim() === m.role) ? [[m.role, is] as const] : [] }))
   return { done, ...(done.length && renamed.size ? { renamed: [...renamed].map(([was, is]) => ({ was, is })) } : {}) }
@@ -331,8 +331,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
   if (then && !then.after && !parts.some(part => part.who)) throw new Error('then needs after: the teammate whose result goes over.')
   const active = await loadBots(paths), gone = await loadArchivedBots(paths)
-  const staff = new Map(active.filter(bot => !bot.primary).map(bot => [bot.name.trim(), bot]))
-  const known = [...staff.keys(), ...active.filter(bot => bot.primary).map(bot => bot.name.trim()), ...gone.map(bot => bot.name.trim())]
+  const staff = new Map(employees(active).map(bot => [bot.name.trim(), bot]))
+  const known = [...active, ...employees(gone)].map(bot => bot.name.trim())
   const resolve = (name: string): string => name && (teamName(name, known) ?? bareName(name))
   for (const part of parts) part.who = resolve(part.who)
   if (then) { then.who = resolve(then.who); then.after = resolve(then.after) || parts.find(part => part.who)!.who }
@@ -340,7 +340,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const refusals: { who: string; reason: string }[] = [], hiring = new Map<string, string>()
   for (const one of [...parts.filter(part => part.who), ...(then ? [then] : [])]) {
     if (staff.has(one.who) || hiring.has(one.who)) continue
-    if (active.some(bot => bot.primary && bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: 'This is the person\'s own bot, not a teammate.' })
+    if (active.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: 'This is one of the person\'s own chats, not a teammate.' })
     else hiring.set(one.who, `${topicOf(one.brief) || '팀'} 담당`.slice(0, BOT_LABEL_CHARS))
   }
   if (source && !staff.has(source)) refusals.push({ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' })
@@ -391,7 +391,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if ('why' in checked) return JSON.stringify({ started: [], refused: [{ who: checked.who, reason: checked.why }] })
   const voices: string[] = []
   for (const [name, title] of hiring) {
-    const back = gone.filter(bot => bot.name.trim() === name).at(-1)
+    const back = employees(gone).filter(bot => bot.name.trim() === name).at(-1)
     if (back) { staff.set(name, await restoreBot(paths, back.id)); continue }
     voices.push(nextVoice(employees(active), voices))
     const bot = await createBot(paths, { name, purpose: withVoice(title, voices.at(-1)!) })

@@ -11,6 +11,7 @@ import { learningTools } from '../src/main/learning-wiring.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
@@ -28,7 +29,7 @@ const handed = (members: TeamMember[]): { reports: Report[]; note: string } => J
 const posted = async (draft: string, ask: string, quick?: () => Promise<string>): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }), ...(quick ? { quick } : {}) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const crew = async (tag: string, names: string[], ask: string, run: Run) => {
   const paths = await vault(tag)
-  for (const name of ['엔그램', ...names]) await createBot(paths, { name })
+  for (const name of ['엔그램', ...names]) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []

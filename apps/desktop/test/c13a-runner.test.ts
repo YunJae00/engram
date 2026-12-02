@@ -7,6 +7,7 @@ import { continuationPrompt, teamContext, createBot, createTask, type DelegatedT
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const MS = 280, S = MS / 28
@@ -33,7 +34,7 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-c13a-')), '.engram') } as unknown as VaultPaths
-  for (const name of ['엔그램', ...Object.keys(plan)]) await createBot(paths, { name })
+  for (const name of ['엔그램', ...Object.keys(plan)]) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   started = Date.now()
   const created = await createTask(paths, `${parts.map(([, topic]) => topic).join(', ')} 이번 주 텃밭 소식 알아봐줘`, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
@@ -217,7 +218,7 @@ it('three teammates handed farm-stand price checks start together, and their one
 it('a ski-resort ask split between a named teammate and an unnamed helper: assign answers with facts at once, and the one result step gets the ask card, each hand-back exactly and every address once', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-c13a-ski-')), '.engram') } as unknown as VaultPaths
-  for (const name of ['엔그램', '하람']) await createBot(paths, { name })
+  for (const name of ['엔그램', '하람']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '이번 토요일 스키장 리프트 시간이랑 렌탈 요금 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const items: Record<string, { text: string; sources: string[]; date?: string }[]> = {

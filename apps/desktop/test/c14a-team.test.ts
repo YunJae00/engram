@@ -7,6 +7,7 @@ import { emptyRetryNote, teamRunner, type TurnKit } from '../src/main/team-runne
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
+import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const temporary = async (tag: string): Promise<VaultPaths> => {
@@ -20,7 +21,7 @@ const handed = (task: DelegatedTask): HandBack[] => readCard(continuationPrompt(
 
 async function oneTeammate(tag: string, brief: string, answer: string, page: string) {
   const paths = await temporary(tag)
-  for (const name of ['엔그램', '다온']) await createBot(paths, { name })
+  for (const name of ['엔그램', '다온']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, `다온한테 맡겨: ${brief}`, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const prompts: string[] = [], judged: string[] = []

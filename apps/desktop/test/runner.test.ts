@@ -122,7 +122,7 @@ describe('one world per case', () => {
       }
       return '봤어요.'
     })
-    const caseOf = (id: string, name: string, ask: string): EvalCase => ({ id, team: [name], ask: () => ask, grade: run => ({ isolated: run.roster.length === 1 && run.roster[0] === name, jobIsolated: run.members.length === (id === 'orange' ? 1 : 0) }) })
+    const caseOf = (id: string, name: string, ask: string): EvalCase => ({ id, team: [{ name, role: '조사 담당' }], ask: () => ask, grade: run => ({ isolated: run.roster.length === 1 && run.roster[0] === name, jobIsolated: run.members.length === (id === 'orange' ? 1 : 0) }) })
     const rows = await runCases([caseOf('orange', '지민', '오렌지 봐줘'), caseOf('lime', '서연', '라임 봐줘')], engine, { out: await temp(), workers: 2, deadlineMs: 10_000, team: teamRunner })
     expect(rows.every(row => row.pass)).toBe(true)
     expect(seen['orange']).toContain('assign')
@@ -231,7 +231,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '달맞이꽃 개화 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '달맞이꽃 개화 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'flower-aside', team: ['지민'], ask: () => '달맞이꽃 개화 시간을 지민에게 맡겨줘', second: { afterMs: 120, text: '지금 몇 시야?' }, grade: run => ({ live: run.inputReady, result: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'flower-aside', team: [{ name: '지민', role: '조사 담당' }], ask: () => '달맞이꽃 개화 시간을 지민에게 맡겨줘', second: { afterMs: 120, text: '지금 몇 시야?' }, grade: run => ({ live: run.inputReady, result: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ live: true, result: true })
   })
 
@@ -250,7 +250,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id, team: ['지민'], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs, text: '한 해는 몇 달이야?' }, grade: run => ({ live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id, team: [{ name: '지민', role: '조사 담당' }], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs, text: '한 해는 몇 달이야?' }, grade: run => ({ live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ live, report: true })
   })
 
@@ -265,7 +265,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '온실 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '온실 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'greenhouse-report-time', team: ['지민'], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'greenhouse-report-time', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ report: true, visibleBeforeCompletion: true })
   })
 
@@ -285,7 +285,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '수국 개화 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '수국 개화 시간 확인', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'hydrangea-report-visibility', team: ['지민'], ask: () => '수국 개화 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 시간은 몇 분이야?' }, grade: run => ({ live: run.inputReady, reportAfterReply: run.reports[0]!.ms > 400 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'hydrangea-report-visibility', team: [{ name: '지민', role: '조사 담당' }], ask: () => '수국 개화 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 시간은 몇 분이야?' }, grade: run => ({ live: run.inputReady, reportAfterReply: run.reports[0]!.ms > 400 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ live: true, reportAfterReply: true })
   })
 
@@ -300,7 +300,7 @@ describe('jobs reached through the answer path', () => {
       return '맡겼어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'garden-aside-replied', team: ['지민'], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 해는 몇 달이야?' }, grade: run => ({ aside: run.turns.some(turn => turn.message === '한 해는 몇 달이야?' && /열두 달/.test(turn.final.text)), live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'garden-aside-replied', team: [{ name: '지민', role: '조사 담당' }], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 해는 몇 달이야?' }, grade: run => ({ aside: run.turns.some(turn => turn.message === '한 해는 몇 달이야?' && /열두 달/.test(turn.final.text)), live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     const saved = JSON.parse(await readFile(join(out, 'garden-aside-replied.json'), 'utf8'))
     expect(saved.turns[0].message).toBe('한 해는 몇 달이야?')
     expect(saved.turns[0].final.text).toBe('열두 달이에요.')
@@ -318,7 +318,7 @@ describe('jobs reached through the answer path', () => {
       return '맡겼어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'garden-aside-unanswered', team: ['지민'], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 해는 몇 달이야?' }, grade: run => ({ aside: run.turns.some(turn => turn.message === '한 해는 몇 달이야?' && /열두 달/.test(turn.final.text)), live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'garden-aside-unanswered', team: [{ name: '지민', role: '조사 담당' }], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs: 40, text: '한 해는 몇 달이야?' }, grade: run => ({ aside: run.turns.some(turn => turn.message === '한 해는 몇 달이야?' && /열두 달/.test(turn.final.text)), live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     const saved = JSON.parse(await readFile(join(out, 'garden-aside-unanswered.json'), 'utf8'))
     expect(row.checks).toEqual({ aside: false, live: false, report: true })
     expect(saved.turns.some((turn: { message: string }) => turn.message === '한 해는 몇 달이야?')).toBe(true)
@@ -335,7 +335,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '씨앗 봉투 조사', parts: [{ who: '지민', brief: '씨앗 봉투 조사' }] })
       return '지민한테 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'seed-steer', team: ['지민'], ask: () => '지민에게 씨앗 봉투 조사 맡겨줘', second: { afterMs: 100, text: '모종도 추가해줘' }, grade: () => ({ woke: (JSON.parse(returned || '{}') as { started?: unknown[] }).started?.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'seed-steer', team: [{ name: '지민', role: '조사 담당' }], ask: () => '지민에게 씨앗 봉투 조사 맡겨줘', second: { afterMs: 100, text: '모종도 추가해줘' }, grade: () => ({ woke: (JSON.parse(returned || '{}') as { started?: unknown[] }).started?.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(JSON.parse(returned)).toMatchObject({ started: [{ who: '지민' }] })
     expect(row.checks.woke).toBe(true)
   })
@@ -349,7 +349,7 @@ describe('jobs reached through the answer path', () => {
       }
       return '살펴볼게요.'
     })
-    const [row] = await runCases([{ id: 'garden-change', team: ['지민'], ask: () => '지민과 정원 꽃을 살펴봐줘', second: { afterMs: 40, text: '튤립도 넣어줘' }, grade: run => ({ noSecondCall: !calls.includes('튤립도 넣어줘'), recordedTurn: run.turns.some(turn => turn.message === '튤립도 넣어줘') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'garden-change', team: [{ name: '지민', role: '조사 담당' }], ask: () => '지민과 정원 꽃을 살펴봐줘', second: { afterMs: 40, text: '튤립도 넣어줘' }, grade: run => ({ noSecondCall: !calls.includes('튤립도 넣어줘'), recordedTurn: run.turns.some(turn => turn.message === '튤립도 넣어줘') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ noSecondCall: true, recordedTurn: true })
   })
 
@@ -363,7 +363,7 @@ describe('jobs reached through the answer path', () => {
       await new Promise(resolve => setTimeout(resolve, 120))
       return '맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'peach-steer-history', team: ['지민'], ask: () => '복숭아 수확일을 지민에게 맡겨줘', second: { afterMs: 40, text: '천도복숭아도 함께 살펴줘' }, grade: run => ({ delivered: run.reports.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'peach-steer-history', team: [{ name: '지민', role: '조사 담당' }], ask: () => '복숭아 수확일을 지민에게 맡겨줘', second: { afterMs: 40, text: '천도복숭아도 함께 살펴줘' }, grade: run => ({ delivered: run.reports.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks.delivered).toBe(true)
     expect(reportHistory).toContain('User: 천도복숭아도 함께 살펴줘')
     expect(reportHistory.match(/User: 천도복숭아도 함께 살펴줘/g)).toHaveLength(1)
@@ -436,7 +436,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '하람은 시립, 다온은 구립 도서관 주말 시간을 찾아줘', parts: [{ who: '하람', brief: '시립 도서관 주말 시간', make: true }, { who: '다온', brief: '구립 도서관 주말 시간', make: true }] })
       return '둘에게 나눠 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'library-parts', team: ['하람', '다온'], ask: () => '하람은 시립, 다온은 구립 도서관 주말 시간을 찾아줘', grade: run => ({
+    const [row] = await runCases([{ id: 'library-parts', team: [{ name: '하람', role: '조사 담당' }, { name: '다온', role: '조사 담당' }], ask: () => '하람은 시립, 다온은 구립 도서관 주말 시간을 찾아줘', grade: run => ({
       asks: run.thread.filter(turn => turn.role === 'user').map(turn => turn.text).join('|') === '하람은 시립, 다온은 구립 도서관 주말 시간을 찾아줘',
       marked: run.thread.filter(turn => turn.result).map(turn => turn.text).join('|') === '도서관 두 곳 다 주말에 열어요.',
       voice: voiceFaults(run).join('|') === 'merge: 0 tables|merge: no row for 하람|merge: no row for 다온',
@@ -458,7 +458,7 @@ describe('jobs reached through the answer path', () => {
       return '둘에게 맡겼어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.thread.some(turn => turn.role === 'assistant' && /함께 끝냈어요/.test(turn.text)) && run.thread.filter(turn => turn.role === 'user').map(turn => turn.text).join() === '지민은 귤, 서연은 레몬 출하일을 찾아줘', timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'fruit-parts', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.thread.some(turn => turn.role === 'assistant' && /함께 끝냈어요/.test(turn.text)) && run.thread.filter(turn => turn.role === 'user').map(turn => turn.text).join() === '지민은 귤, 서연은 레몬 출하일을 찾아줘', timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ assigned: true, reached: true, delivered: true, timed: true })
     expect(Math.max(...starts)).toBeLessThan(Math.min(...finishes))
   })
@@ -492,7 +492,7 @@ describe('jobs reached through the answer path', () => {
         },
       }
     }
-    const running = runCases([{ id: 'orchard-report', team: ['지민', '서연'], ask: () => '배와 사과 재배법을 나눠 찾아줘', grade: run => { graded = true; return { delivered: run.reports.length === 1 && run.reports[0]?.text === '두 사람이 함께 찾았어요.' } } }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: makeTeam })
+    const running = runCases([{ id: 'orchard-report', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '배와 사과 재배법을 나눠 찾아줘', grade: run => { graded = true; return { delivered: run.reports.length === 1 && run.reports[0]?.text === '두 사람이 함께 찾았어요.' } } }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: makeTeam })
     void running.then(() => { settled = true })
     expect(await Promise.race([checked.then(() => 'checked'), running.then(() => 'settled')])).toBe('checked')
     expect(finished).toBe(2)
@@ -512,7 +512,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '온실 개장 시간 지민에게 맡겨줘', parts: [{ who: '지민', brief: '온실 개장 시간 확인', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'greenhouse-order', team: ['지민'], ask: () => '온실 개장 시간 지민에게 맡겨줘', second: { afterMs: 500, text: '한 시간은 몇 분이야?' }, grade: run => ({ earlyReport: (run.reports[0]?.ms ?? Infinity) < 500, ordered: run.turns[0]?.final.text === '온실은 열 시에 열어요.' && run.turns[1]?.final.text === '60분이에요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'greenhouse-order', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간 지민에게 맡겨줘', second: { afterMs: 500, text: '한 시간은 몇 분이야?' }, grade: run => ({ earlyReport: (run.reports[0]?.ms ?? Infinity) < 500, ordered: run.turns[0]?.final.text === '온실은 열 시에 열어요.' && run.turns[1]?.final.text === '60분이에요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ earlyReport: true, ordered: true })
     expect(followupHistory).toContain('You: 온실은 열 시에 열어요.')
     expect(followupHistory).not.toContain('Your parts are back or out of time')
@@ -530,7 +530,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '두 사람에게 감귤과 한라봉을 나눠 맡겨줘', parts: [{ who: '지민', brief: '감귤 확인', make: true }, { who: '서연', brief: '한라봉 확인', make: true }] })
       return '맡겼어요.'
     })
-    await runCases([{ id: 'citrus-stop', team: ['지민', '서연'], ask: () => '두 사람에게 감귤과 한라봉을 나눠 맡겨줘', grade: () => ({}) }], engine, { out: await temp(), workers: 1, deadlineMs: 3_800, team: teamRunner })
+    await runCases([{ id: 'citrus-stop', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '두 사람에게 감귤과 한라봉을 나눠 맡겨줘', grade: () => ({}) }], engine, { out: await temp(), workers: 1, deadlineMs: 3_800, team: teamRunner })
     expect(started).toBe(2)
     expect(stopped).toBe(2)
   })
@@ -545,7 +545,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '지민과 서연에게 과일 두 가지를 맡겨줘', parts: [{ who: '지민', brief: '감귤 조사', make: true }, { who: '서연', brief: '한라봉 조사', make: true }] })
       return '둘에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'orchard-stop', team: ['지민', '서연'], ask: () => '지민과 서연에게 과일 두 가지를 맡겨줘', second: { afterMs: 200, text: '그만' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released'), quick: run.doneMs < 3_000 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'orchard-stop', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '지민과 서연에게 과일 두 가지를 맡겨줘', second: { afterMs: 200, text: '그만' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released'), quick: run.doneMs < 3_000 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row).toMatchObject({ pass: true, end: 'done' })
     expect(stopped).toBe(2)
   })
@@ -562,7 +562,7 @@ describe('jobs reached through the answer path', () => {
       return '둘에게 맡겼어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'nut-stop', team: ['지민', '서연'], ask: () => '지민과 서연에게 호두와 밤을 맡겨줘', second: { afterMs: 50, text: '그만', from: 'part' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released') }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'nut-stop', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '지민과 서연에게 호두와 밤을 맡겨줘', second: { afterMs: 50, text: '그만', from: 'part' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released') }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row).toMatchObject({ pass: true, end: 'done' })
     expect(stopped).toBe(2)
     const written = JSON.parse(await readFile(join(out, 'nut-stop.json'), 'utf8')) as { parts: { name: string; state: string }[] }
@@ -571,7 +571,7 @@ describe('jobs reached through the answer path', () => {
 
   it('ends a case whose stop waits for a part when no part ever starts', async () => {
     const engine = fakeEngine(async () => '바로 답했어요.')
-    const [row] = await runCases([{ id: 'no-part-stop', team: ['지민'], ask: () => '호두 한 줄로 알려줘', second: { afterMs: 50, text: '그만', from: 'part' }, grade: run => ({ noStop: run.turns.length === 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'no-part-stop', team: [{ name: '지민', role: '조사 담당' }], ask: () => '호두 한 줄로 알려줘', second: { afterMs: 50, text: '그만', from: 'part' }, grade: run => ({ noStop: run.turns.length === 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row).toMatchObject({ pass: true, end: 'done' })
   })
 

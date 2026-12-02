@@ -67,13 +67,14 @@ test('each part has one outcome, from its state and words', () => {
 test('the live team lines name a part still at work as working, and one the runner marked not finished as left unfinished, never as finished', async () => {
   const paths = await initVault(await tmpVaultRoot('c13a-live'))
   await createBot(paths, { name: '엔그램' })
-  const haram = await createBot(paths, { name: '하람', purpose: '조사' }), eden = await createBot(paths, { name: '이든', purpose: '조사' })
+  const hire = async (name: string) => updateBot(paths, (await createBot(paths, { name, purpose: '조사' })).id, { label: '조사 담당' })
+  const haram = await hire('하람'), eden = await hire('이든')
   const task = (members: TeamMember[], state: DelegatedTask['state']): DelegatedTask => ({ id: 't', goal: 'g', botId: 'chief', state, turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
   const working = await company.teamContext(paths, 'chief', [task([member({ id: 'm1', botId: haram.id, role: '하람', brief: '대전 공연 일정 찾기', title: '대전 공연 일정 찾기', data: { facts: [fact('a', 'https://a.example')] } }), member({ id: 'm2', botId: eden.id, role: '이든', brief: '부산 전시 일정 찾기', title: '부산 전시 일정 찾기', state: 'working' })], 'waiting')])
-  expect(working).toContain('- 이든. Now: working on 부산 전시 일정 찾기.')
+  expect(working).toContain('- 이든 (조사 담당). Now: working on 부산 전시 일정 찾기.')
   const cut = await company.teamContext(paths, 'chief', [task([member({ id: 'm1', botId: haram.id, role: '하람', brief: '대전 공연 일정 찾기', title: '대전 공연 일정 찾기', state: 'released', data: { facts: [fact('a', 'https://a.example')] } }), member({ id: 'm2', botId: eden.id, role: '이든', brief: '부산 전시 일정 찾기', title: '부산 전시 일정 찾기', state: 'released', unfinished: true })], 'done')])
-  expect(cut).toContain('- 이든. Now: no work in hand. Last left unfinished: 부산 전시 일정 찾기 (')
-  expect(cut).toContain('- 하람. Now: no work in hand. Last finished: 대전 공연 일정 찾기 (')
+  expect(cut).toContain('- 이든 (조사 담당). Now: no work in hand. Last left unfinished: 부산 전시 일정 찾기 (')
+  expect(cut).toContain('- 하람 (조사 담당). Now: no work in hand. Last finished: 대전 공연 일정 찾기 (')
   expect(cut).not.toMatch(/이든[^\n]*Last finished/)
 })
 
