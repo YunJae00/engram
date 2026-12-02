@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { figurePages, isSearchPage, pointQueries, settleMember, sourceName, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
+import { figurePages, handBacks, isSearchPage, pointQueries, settleMember, sourceName, type TeamMember } from '../src/index.js'
 
 const r2 = JSON.parse(readFileSync(new URL('./fixtures/c9a-r2-helpers.json', import.meta.url), 'utf8')) as { members: TeamMember[] }
 const links = (text: string): string[] => [...text.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)].map(found => found[1]!)
@@ -8,18 +8,18 @@ const host = (url: string): string => new URL(url).hostname
 const search = (words: string): string => `https://search.naver.com/search.naver?query=${encodeURIComponent(words)}`
 
 interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
-async function hired(helpers: readonly TeamMember[], alive?: (url: string) => Promise<boolean>): Promise<Handed> {
-  const task = { id: 't', goal: '가격 비교', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
-  const host: TeamHost = {
-    self: null, load: async () => task, change: async work => work(task),
-    run: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) { const from = helpers.find(one => one.role === m.role)!; Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) }) } },
-    release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 1_000_000, personSaid: () => '', ...(alive ? { alive } : {}),
-  }
-  return JSON.parse(await teamHireTools(host)[0]!.run({ members: helpers.map(h => ({ role: h.role, brief: h.brief, lookup: true })) }, { task: '' })) as Handed
+async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[], answered = false): Promise<Handed> {
+  const members = helpers.map((from, i): TeamMember => {
+    const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role: from.role, brief: from.brief, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: '2026-11-17T00:00:00Z' }
+    if (answered) settleMember(m, { answer: from.result!, sources: from.sources ?? [] }, '2026-11-17T00:00:00Z', true)
+    else Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
+    return m
+  })
+  const out = JSON.parse(handBacks(members)) as { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
+  return { members: out.reports.map(({ who, ...rest }) => ({ role: who, ...rest })), note: out.note }
 }
 
-test('c9a R2 → k1: the stored three helpers reach the lead as three results with the pages each wrote, and the lead is told to name a platform post by its platform', async () => {
+test('c9a R2 → k1: the stored three helpers reach the lead as three results with the pages each wrote, and a platform post is named by its platform', async () => {
   const out = await hired(r2.members)
   expect(out.members.map(m => m.result)).toEqual(r2.members.map(m => m.result))
   expect(out.members.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
@@ -29,7 +29,8 @@ test('c9a R2 → k1: the stored three helpers reach the lead as three results wi
   expect(written.some(isSearchPage)).toBe(false)
   expect(new Set(written.map(host)).size).toBeGreaterThanOrEqual(3)
   for (const m of out.members) expect(m.result, m.role).toMatch(/\d.*(원|달러)/)
-  expect(out.note).toContain('a post on a platform is named by the platform (네이버 블로그, 네이버 카페, 유튜브, 티스토리), never by the writer\'s id')
+  expect(out.note).toContain('never a site name alone')
+  expect(sourceName('https://cafe.naver.com/appletouch/2303631', true)).toBe('네이버 카페')
 })
 
 test('c9a R2 → k1: a search page never stands before a real page among the pages a helper read, and its own addresses stay in its words', () => {

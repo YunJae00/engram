@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { handBacks, handoffBrief, isSearchPage, withLiveSources, runToolSession, settleMember, sourceName, type DelegatedTask, type TeamMember } from 'core'
+import { handBacks, handoffBrief, isSearchPage, runToolSession, settleMember, sourceName, type DelegatedTask, type TeamMember } from 'core'
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import * as firstLine from '../src/main/first-line.js'
@@ -54,10 +54,8 @@ describe('stack-11 merge: one helper each', () => {
   it('"is a search page" is core\'s isSearchPage for the lone lookup and the team alike', async () => {
     for (const url of ['https://search.daum.net/search?q=x', 'https://m.search.naver.com/search.naver?query=x', 'https://www.google.com/search?q=x', 'https://shop.example.com/list?search=chair']) expect(isSearchPage(url), url).toBe(true)
     expect(isSearchPage('https://www.hankyung.com/article/2026111712345')).toBe(false)
-    const asked: string[] = []
     const m = { ...member('m1', '수주', '요즘 조선업 수주 기사 2개', '조선업'), state: 'done' as const, result: '1. 첫 소식 — https://news.example/a\n2. 둘째 — https://shop.example.com/list?search=ship', sources: ['https://shop.example.com/list?search=ship'] }
-    expect(await withLiveSources([m], async url => { asked.push(url); return true })).toBe(false)
-    expect(asked.sort()).toEqual(['https://news.example/a', 'https://shop.example.com/list?search=ship'])
+    expect(handed([m]).reports[0]).toMatchObject({ result: m.result, sources: m.sources })
   })
 })
 
@@ -85,12 +83,11 @@ describe('stack-11: Codex-cap findings', () => {
     expect(save.answer).toBe('우선 관련 기사부터 훑어볼게요.')
   })
 
-  it('c13b (c11b r3 #2): a dead page is taken off a teammate\'s hand-back before the lead writes, and no list loses a line or gains a host label on the way out', async () => {
+  it('c13b (c11b r3 #2): a dead page stays in a teammate\'s hand-back as it wrote it, and no list loses a line or gains a host label on the way out', async () => {
     const gone = 'https://closed.example/ferry-a', live = 'https://harbor.example/ferry-b'
     const m = settled(member('m1', '다온', '이번 달 여객선 시간표 소식 2개', '여객선'), `1. 통영 첫 배가 30분 당겨졌어요. ${gone}\n2. 욕지도 막배가 저녁 6시로 늦춰졌어요. ${live}`, [gone, live])
-    expect(await withLiveSources([m], async url => !url.includes('closed.example'))).toBe(true)
-    expect(m.result).not.toContain(gone)
-    expect(handed([m]).reports[0]!.result).toContain(live)
+    expect(handed([m]).reports[0]!.result).toBe(`1. 통영 첫 배가 30분 당겨졌어요. ${gone}\n2. 욕지도 막배가 저녁 6시로 늦춰졌어요. ${live}`)
+    expect(handed([m]).reports[0]!.sources).toEqual([gone, live])
     const answer = `이번 달엔 한 건만 확인됐어요.\n\n1. 욕지도 막배가 저녁 6시로 늦춰졌어요. [항만 공지](${live})`
     expect(await posted(answer, '이번 달 여객선 시간표 소식 2개만')).toBe(answer)
     expect(ipc()).not.toMatch(/listShortfall|shortfall: \(answer: string\) =>/)

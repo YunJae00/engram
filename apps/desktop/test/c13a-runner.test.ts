@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { companyStatus, continuationPrompt, createBot, createTask, type DelegatedTask, lateShown, type TeamMember, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { assigned } from './assigned.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const MS = 280, S = MS / 28
@@ -188,20 +189,20 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
   const calls: string[] = [], quick: string[] = []
   const run: Run = async (_deps, prompt, options = {}) => {
     calls.push(prompt.slice(0, 20)); options.onStart?.()
-    if ((options.persona ?? '').includes('"대전 공연"')) { await wait(8 * S); return { answer: '대전 공연은 12월 6일에 있어요 https://show.example/1', steps: [], fellBack: false } }
+    if (prompt.includes('Your part:\n다음 달 대전 공연')) { await wait(8 * S); return { answer: '대전 공연은 12월 6일에 있어요 https://show.example/1', steps: [], fellBack: false } }
     return new Promise((_, reject) => { options.onToken?.('부산 전시는 12월 12일에 열려요 https://art.example/1'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
   const began = Date.now()
-  const out = JSON.parse(await team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!.run({ members: [{ role: '대전 공연', brief: '다음 달 대전 공연 일정', lookup: true }, { role: '부산 전시', brief: '다음 달 부산 전시 일정', lookup: true }] }, { task: '' }))
+  const members = await assigned(paths, team, kit, created.id, [{ brief: '다음 달 대전 공연 일정' }, { brief: '다음 달 부산 전시 일정' }])
   const took = Date.now() - began
   expect(took).toBeGreaterThanOrEqual(21 * S)
   expect(took).toBeLessThan(27 * S)
   expect(calls).toHaveLength(2)
   expect(quick).toEqual([])
-  expect(out.members[0].state).toBe('released')
+  expect(members[0]!.state).toBe('done')
 })
 
 it('three teammates handed farm-stand price checks start together, and their one result comes back to the thread that asked', async () => {

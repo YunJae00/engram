@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, runToolSession, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { createTask, handBacks, listTasks, runToolSession, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -96,7 +97,7 @@ const REAL: Timing = { searchMs: 1500, modelMs: 3000 }
 async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSearch?: () => void; onModel?: () => void } = {}) {
   const paths = await vault(tag), ask = `${towns.join(' ')} 시립미술관 어른 관람료 알려줘`
   const created = await createTask(paths, ask, 'b1')
-  await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: true, approvedAt: new Date().toISOString() } })
+  await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
   const calls: { kind: string; at: number }[] = []
   const wait = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => { const timer = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true }) })
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async (args, context) => {
@@ -115,10 +116,10 @@ async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSea
   const engine = { id: 'claude', quick: async () => { calls.push({ kind: 'quick', at: Date.now() }); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), search] }
-  const since = Date.now(), stop = new AbortController()
-  const hire = team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!
-  const members = towns.map(place => ({ role: `${place} 조사`, topic: place, brief: `${place} 시립미술관 어른 관람료`, lookup: true }))
-  return { hire, calls, since, stop, members }
+  const since = Date.now()
+  const job = () => assigned(paths, team, kit, created.id, towns.map(place => ({ brief: `${place} 시립미술관 어른 관람료` })), ask)
+  const stored = async () => (await listTasks(paths))[0]!.team!.members
+  return { job, calls, since, stop: () => team.stop('bot-b1'), stored, assign: team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')! }
 }
 
 async function drive<T>(work: Promise<T>, step = 20): Promise<T> {
@@ -132,12 +133,12 @@ const fake = (): void => { vi.useFakeTimers({ now: Date.parse('2026-11-18T03:00:
 describe('stack-18: one clock on the anonymous split (c18a page opens × c18b scoped repair, fake time)', () => {
   it.each([[4, 40_000], [3, 35_000]] as const)('a %i-part split hands every helper\'s own words to the lead in time, with one model call a part and none by the host', async (n, bound) => {
     fake()
-    const { hire, calls, since, members } = await lane(`clock${n}`, TOWNS.slice(0, n), REAL)
-    const text = await drive(hire.run({ members: members }, { task: '' }))
+    const { job, assign, calls, since } = await lane(`clock${n}`, TOWNS.slice(0, n), REAL)
+    const members = await drive(job())
     const took = Date.now() - since
     expect(took).toBeLessThan(bound)
-    expect(hire.closes).toBeUndefined()
-    expect((JSON.parse(text) as { members: { result: string }[] }).members.map(m => m.result)).toEqual(TOWNS.slice(0, n).map(own))
+    expect(assign.closes).toBeUndefined()
+    expect((JSON.parse(handBacks(members)) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(TOWNS.slice(0, n).map(own))
     expect(calls.filter(c => c.kind === 'model')).toHaveLength(n)
     expect(calls.filter(c => c.kind === 'quick')).toHaveLength(0)
   }, 30_000)
@@ -145,18 +146,20 @@ describe('stack-18: one clock on the anonymous split (c18a page opens × c18b sc
 
 describe('stack-18: "멈춰" during a page open or a scoped repair ends at once and nothing follows', () => {
   it.each([['a helper\'s search', 'search'], ['a helper\'s writing', 'model']] as const)('"멈춰" during %s halts within 3 s and no model call follows', async (_what, where) => {
-    let stoppedAt = 0, atStop = 0, armed = false
-    const box: { stop?: AbortController; calls?: { kind: string }[] } = {}
-    const halt = (): void => { if (armed) return; armed = true; setTimeout(() => { stoppedAt = Date.now(); atStop = box.calls!.length; box.stop!.abort() }, 200) }
+    let stoppedAt = 0, atStop = 0, armed = false, reported = false
+    const box: { stop?: () => Promise<void>; calls?: { kind: string }[] } = {}
+    const halt = (): void => { if (armed) return; armed = true; setTimeout(() => { stoppedAt = Date.now(); atStop = box.calls!.length; void box.stop!() }, 200) }
     const slow = { searchMs: where === 'search' ? 6000 : 20, modelMs: 6000 }
-    const { hire, calls, stop, members } = await lane(`stop-${where}`, TOWNS.slice(0, 3), slow, where === 'search' ? { onSearch: halt } : { onModel: halt })
+    const { job, calls, stop, stored } = await lane(`stop-${where}`, TOWNS.slice(0, 3), slow, where === 'search' ? { onSearch: halt } : { onModel: halt })
     box.stop = stop; box.calls = calls
-    const out = await hire.run({ members }, { task: '', signal: stop.signal }).catch(() => '')
-    expect(stoppedAt).toBeGreaterThan(0)
+    void job().then(() => { reported = true }, () => undefined)
+    await vi.waitFor(() => expect(stoppedAt).toBeGreaterThan(0), { timeout: 10_000 })
+    await vi.waitFor(async () => expect((await stored()).every(m => m.state === 'released')).toBe(true))
     expect(Date.now() - stoppedAt).toBeLessThan(3000)
-    for (const place of TOWNS.slice(0, 3)) expect(out).not.toContain(own(place))
+    for (const m of await stored()) expect(m.result).toBeUndefined()
     expect(calls.length).toBe(atStop)
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(calls.length).toBe(atStop)
+    expect(reported).toBe(false)
   }, 30_000)
 })

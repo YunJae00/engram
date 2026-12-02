@@ -5,7 +5,7 @@ import { runComet } from '../src/agent-session.js'
 import { handBacks } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, NO_LIVE_SOURCE, skipWalls, teamHireTools, timeBoxed, withLiveSources, type TeamHost } from '../src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, handBackTool, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, LOOKUP_RULE, memberLifecycle, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 
 const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):`, 'Results, each as title — its own address — what it says — its date.', 'They asked for 4: list the 4 rows that are what they asked for.', ...rows, '', '이 페이지의 다른 글자들: 바이오 벤처투자 역대 최대, 정부 바이오 육성 계획'].join('\n')
 const BIO = '요즘 국내 바이오 스타트업 투자 소식 4개'
@@ -94,57 +94,41 @@ describe('c13b: a counted lookup reaches the model as the search returned it, an
   })
 })
 
-describe('c13b: a helper\'s cited page is checked as its result is handed over', () => {
+describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
   const ASK = '갤럭시 Z 폴드8, 아이패드 미니 8 가격 비교'
   const helper = (id: string, brief: string, result: string, sources: string[]): TeamMember => ({ id, parentId: null, depth: 1, role: id, brief, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: 'now', result, sources })
-  it('a dead article gives way to another live page of that helper holding the same figure; with none the value is marked, never left without a source', async () => {
+  it('a dead article stays in the helper\'s result where it wrote it: no host step swaps it for another page or marks the value', () => {
     const fold = helper('m1', '갤럭시 Z 폴드8의 가격', '가격: 239만 원 — https://news-a.example/fold8\n폴드8 가격 239만 원부터 사전예약 — https://shop-b.example/fold8', ['https://search.naver.com/search.naver?query=fold8', 'https://news-a.example/fold8'])
     const mini = helper('m2', '아이패드 미니 8의 가격', '가격: 89만 원 — https://news-c.example/mini8', ['https://search.naver.com/search.naver?query=mini8'])
-    const asked: string[] = []
-    const dead = ['https://news-a.example/fold8', 'https://news-c.example/mini8']
-    expect(await withLiveSources([fold, mini], async url => { asked.push(url); return !dead.includes(url) })).toBe(true)
-    expect(asked.sort()).toEqual(['https://news-a.example/fold8', 'https://news-c.example/mini8', 'https://search.naver.com/search.naver?query=fold8', 'https://search.naver.com/search.naver?query=mini8', 'https://shop-b.example/fold8'])
-    expect(fold.result).toContain('가격: 239만 원 — https://shop-b.example/fold8')
-    expect(fold.sources).toEqual(['https://search.naver.com/search.naver?query=fold8'])
-    expect(mini.result).toBe(`가격: 89만 원 — ${NO_LIVE_SOURCE}`)
     const handed = JSON.parse(handBacks([fold, mini])) as { reports: { who: string; result: string; sources?: string[] }[]; note: string }
     expect(handed.reports.map(one => one.result)).toEqual([fold.result, mini.result])
-    expect(handed.reports[0]!.sources).toEqual(['https://search.naver.com/search.naver?query=fold8'])
-    expect(JSON.stringify(handed.reports)).not.toMatch(/news-a\.example|news-c\.example/)
+    expect(handed.reports.map(one => one.sources)).toEqual([fold.sources, mini.sources])
+    expect(JSON.stringify(handed.reports)).toMatch(/news-a\.example[^]*news-c\.example/)
     expect(handed.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
   })
 
-  it('through hire_members: the record and what the lead reads are fixed before the lead writes; the name of the asked thing is no figure', async () => {
-    const task: DelegatedTask = { id: 't1', goal: ASK, botId: 'b1', state: 'running', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [] }
-    const results: Record<string, string> = { m1: '폴드8 512GB 가격: 239만 원 — https://gone.example/a\n폴드8 512GB 출시일 8월 — https://live.example/b', m2: '미니 8 가격: 89만 원 — https://live.example/c' }
-    const host: TeamHost = {
-      self: null, load: async () => structuredClone(task), change: async work => work(task),
-      run: async ids => { for (const id of ids) { const m = task.team!.members.find(one => one.id === id)!; m.state = 'done'; m.result = results[id]; m.sources = ['https://gone.example/a'] } },
-      release: async () => undefined, live: () => false, tokensLeft: async () => 100_000, personSaid: () => ASK,
-      alive: async url => !url.includes('gone.example'),
-    }
-    const hire = teamHireTools(host).find(tool => tool.name === 'hire_members')!
-    const out = JSON.parse(await hire.run({ members: [{ role: '폴드8', brief: '갤럭시 Z 폴드8 512GB의 가격', deliverable: '가격', lookup: true, query: '갤럭시 Z 폴드8 512GB 가격' }, { role: '미니8', brief: '아이패드 미니 8의 가격', deliverable: '가격', lookup: true, query: '아이패드 미니 8 가격' }] }, { task: '' })) as { members: { id: string; result: string; sources?: string[] }[]; split?: string }
-    const fold = out.members.find(m => m.id === 'm1')!
-    expect(fold.result).toBe(`폴드8 512GB 가격: 239만 원 — ${NO_LIVE_SOURCE}\n폴드8 512GB 출시일 8월 — https://live.example/b`)
-    expect(fold.sources).toBeUndefined()
-    expect(task.team!.members.find(m => m.id === 'm1')!.result).toBe(fold.result)
-    expect(out.members.find(m => m.id === 'm2')!.result).toBe(results['m2'])
+  it('through hand_back: the record and what the lead reads are the items as handed back, every address kept; the name of the asked thing is no figure', async () => {
+    const task: DelegatedTask = { id: 't1', goal: ASK, botId: 'b1', state: 'running', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [], team: { members: [], hires: 0, maxHires: 6, maxDepth: 2, big: false } }
+    const fold = memberLifecycle.create(task, null, { role: '폴드8', brief: '갤럭시 Z 폴드8 512GB의 가격', lookup: true }, 'now')
+    const items = [{ text: '폴드8 512GB 가격: 239만 원', sources: ['https://gone.example/a'] }, { text: '폴드8 512GB 출시일 8월', sources: ['https://live.example/b'] }]
+    let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    expect(JSON.parse(await handBackTool(fold, () => 0, back => { kept = back }).run({ items, status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    memberLifecycle.finish(fold, { answer: '', handBack: kept }, 'now')
+    expect(fold.result).toBe('폴드8 512GB 가격: 239만 원\n폴드8 512GB 출시일 8월')
+    expect(fold.sources).toEqual(['https://gone.example/a', 'https://live.example/b'])
+    const out = JSON.parse(handBacks([fold])) as { reports: { result: string; sources?: string[] }[]; split?: unknown }
+    expect(out.reports[0]).toMatchObject({ result: fold.result, sources: fold.sources })
     expect(out.split).toBeUndefined()
   })
 })
 
-describe('c13b r2: a results page a helper cites is checked too', () => {
+describe('c13b r2: a results page a helper cites is handed over as cited', () => {
   const helper = (id: string, brief: string, result: string, sources: string[]): TeamMember => ({ id, parentId: null, depth: 1, role: id, brief, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: 'now', result, sources })
-  it('a dead results page gives way to the helper\'s live article with the same figure, else is marked; a live article wins over a live results page', async () => {
+  it('a results page a helper cites stays beside its article in the result and the sources, as the helper gave them', () => {
     const dyson = helper('m1', '다이슨 에어랩 2 가격', '가격: 749,000원 — https://search.daum.net/search?q=airwrap2\n에어랩 2 가격 749,000원 판매 시작 — https://store-x.example/airwrap2 https://search.naver.com/search.naver?query=airwrap', ['https://search.daum.net/search?q=airwrap2'])
     const kettle = helper('m2', '발뮤다 전기주전자 가격', '가격: 21만 원 — https://search.daum.net/search?q=balmuda', ['https://search.daum.net/search?q=balmuda'])
-    const asked: string[] = []
-    expect(await withLiveSources([dyson, kettle], async url => { asked.push(url); return !url.includes('search.daum.net') })).toBe(true)
-    expect(asked).toContain('https://search.daum.net/search?q=airwrap2')
-    expect(dyson.result!.split('\n')[0]).toBe('가격: 749,000원 — https://store-x.example/airwrap2')
-    expect(dyson.sources).toBeUndefined()
-    expect(kettle.result).toBe(`가격: 21만 원 — ${NO_LIVE_SOURCE}`)
+    const handed = JSON.parse(handBacks([dyson, kettle])) as { reports: { result: string; sources?: string[] }[] }
+    expect(handed.reports.map(one => [one.result, one.sources])).toEqual([[dyson.result, dyson.sources], [kettle.result, kettle.sources]])
   })
 })
 
@@ -179,25 +163,15 @@ describe('c13b r3: a row out of the asked period is gone; a stand-in source must
     expect(out.kept[0]!.split('\n')).toHaveLength(3)
     expect(out.answer).toBe('두 개만 다음 주 공연이에요.')
   })
-  it('a dead source never gives way to a line of another thing with the same figure; a line saying the same thing still takes it', async () => {
+  it('a line of another thing with the same figure never takes over a source: each line keeps the address it was written with', () => {
     const helper = (result: string): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '이어폰', brief: '무선 이어폰 소니 가격', lookup: true, state: 'done', sessionKey: 's', hiredAt: 'now', result, sources: [] })
-    const alive = async (url: string): Promise<boolean> => !url.includes('gone')
     const other = helper('소니 WF-1000XM6 가격: 359,000원 — https://gone.example/sony\n보스 QC 울트라 가격: 359,000원 — https://live.example/bose')
-    await withLiveSources([other], alive)
-    expect(other.result).toBe(`소니 WF-1000XM6 가격: 359,000원 — ${NO_LIVE_SOURCE}\n보스 QC 울트라 가격: 359,000원 — https://live.example/bose`)
-    const same = helper('소니 WF-1000XM6 가격: 359,000원 — https://gone.example/sony\n소니 WF-1000XM6의 가격은 359,000원이에요 — https://live.example/sony')
-    await withLiveSources([same], alive)
-    expect(same.result!.split('\n')[0]).toBe('소니 WF-1000XM6 가격: 359,000원 — https://live.example/sony')
+    expect((JSON.parse(handBacks([other])) as { reports: { result: string }[] }).reports[0]!.result).toBe(other.result)
   })
-  it('stack-13 (c13b r3 #1): a line naming a longer model (one more word of its own before the figure) is another thing, not a stand-in', async () => {
-    const alive = async (url: string): Promise<boolean> => !url.includes('gone')
+  it('stack-13 (c13b r3 #1): a line naming a longer model keeps its own address, and so does the asked model\'s line', () => {
     const helper = (brief: string, result: string): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '청소기', brief, lookup: true, state: 'done', sessionKey: 's', hiredAt: 'now', result, sources: [] })
     const plus = helper('로보락 S9 가격', '로보락 S9 가격: 1,290,000원 — https://gone.example/s9\n로보락 S9 MaxV 가격: 1,290,000원 — https://live.example/maxv')
-    await withLiveSources([plus], alive)
-    expect(plus.result!.split('\n')[0]).toBe(`로보락 S9 가격: 1,290,000원 — ${NO_LIVE_SOURCE}`)
-    const own = helper('로보락 S9 가격', '가격: 1,290,000원 — https://gone.example/s9\n로보락 S9 가격 1,290,000원부터 예약 판매 — https://live.example/s9')
-    await withLiveSources([own], alive)
-    expect(own.result!.split('\n')[0]).toBe('가격: 1,290,000원 — https://live.example/s9')
+    expect((JSON.parse(handBacks([plus])) as { reports: { result: string }[] }).reports[0]!.result.split('\n')).toEqual(['로보락 S9 가격: 1,290,000원 — https://gone.example/s9', '로보락 S9 MaxV 가격: 1,290,000원 — https://live.example/maxv'])
   })
 })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
 import { sessionShape } from '../src/agent-session-shape.js'
 import { judged, JUDGED, sessionRules } from './rules.js'
-import { DESKTOP_TASK_RULE, promptParts, SPEAK_RULE, TEAM_LEAD_RULE, type SessionFlags } from '../src/prompt.js'
+import { DESKTOP_TASK_RULE, promptParts, SPEAK_RULE, type SessionFlags } from '../src/prompt.js'
 import { DOCUMENT_CHECK_RULE } from '../src/office-verification.js'
 import { WORK_METHOD_RULE } from '../src/work-capabilities.js'
 import { LOOKUP_TOOLS } from '../src/team-hire-tools.js'
@@ -13,11 +13,12 @@ import type { WebPage } from '../src/errand.js'
 const native = { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as NativeTools
 const base = { engineId: 'claude', desktop: false, browser: false, pageSteps: false, native }
 const NOTE_MENU = ['keep_in_mind', 'search_memory', 'read_note', 'search_chats', 'file_read', 'find_files', 'ask_person', 'report_result_check']
-const LANE_MENU = ['hire_members', 'review_member', 'team_status', 'search_web', 'read_pages', 'open_page', 'read_open_page', 'search_memory', 'read_note', 'search_chats', 'ask_person']
+const LANE_MENU = ['assign', 'steer', 'stop', 'team_status', 'search_web', 'read_pages', 'open_page', 'read_open_page', 'search_memory', 'read_note', 'search_chats', 'ask_person']
 const DECK_MENU = ['ppt_build', 'word_write', 'file_read', 'file_read_package', 'file_edit_package', 'file_read_workbook', 'file_create_workbook', 'file_create_copy', 'find_files', 'render_file', 'search_web', 'read_pages', 'search_memory', 'read_note', 'report_result_check']
 const count = (text: string, rule: string): number => text.split(rule).length - 1
 const WORK_ONLY = [WORK_METHOD_RULE, DESKTOP_TASK_RULE, 'short script', 'Commands are not sandboxed']
 const replies = /replies|button/i
+const TEAMMATES = 'hand work to teammates'
 
 describe('c13c: a session is sent the rules for its tools and its turn kind', () => {
   const teammate = sessionRules({ ...base, workflow: false, planned: true, kind: 'lookup', tools: [...LOOKUP_TOOLS] })
@@ -31,8 +32,9 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
       expect(rules).not.toMatch(replies)
       expect(count(rules, SPEAK_RULE)).toBe(1)
     }
-    expect(count(teammate, TEAM_LEAD_RULE)).toBe(0)
-    expect(count(lone, TEAM_LEAD_RULE)).toBe(1)
+    expect(count(teammate, TEAMMATES)).toBe(0)
+    expect(count(lone, TEAMMATES)).toBe(1)
+    for (const rules of [teammate, lone]) expect(rules).not.toMatch(/hire_members|review_member|never hire|review with/)
   })
 
   it('work keeps exactly one reply-shape rule and the choice rule, and Office rules only with Office tools', () => {
@@ -49,13 +51,13 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
 
   it('fits a char budget per kind (before c13c: lookup teammate 28.7k, lone lookup 25.9k, desk note 30.0k)', () => {
     expect(teammate.length).toBeLessThan(3_300)
-    expect(lone.length).toBeLessThan(3_300 + TEAM_LEAD_RULE.length)
+    expect(lone.length).toBeLessThan(3_300)
     expect(note.length).toBeLessThan(3_800)
   })
 
   it('with no tool list or kind it is the full work set, so a session warmed ahead matches a default comet', () => {
     const full = sessionRules({ ...base, workflow: true, planned: true })
-    for (const rule of [SPEAK_RULE, TEAM_LEAD_RULE, 'short script', 'Word, Excel, PowerPoint']) expect(count(full, rule)).toBe(1)
+    for (const rule of [SPEAK_RULE, TEAMMATES, 'short script', 'Word, Excel, PowerPoint']) expect(count(full, rule)).toBe(1)
     expect(full).toMatch(/search the web/)
   })
 })

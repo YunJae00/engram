@@ -3,26 +3,20 @@ import { expect, test } from 'vitest'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
-import { employeesAnswer, handBacks, LOOKUP_RULE, memberPersona, MERGED_SHAPE, settleMember, sourceName, teamHireTools, type DelegatedTask, type TeamHost, type TeamMember } from '../src/index.js'
+import { employeesAnswer, handBacks, LOOKUP_RULE, memberPersona, settleMember, sourceName, type DelegatedTask, type TeamMember } from '../src/index.js'
 
 interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
 type Helper = Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>
 const AT = '2026-11-17T00:00:00Z'
-async function hired(helpers: readonly Helper[], answered = false): Promise<Handed> {
-  const task = { id: 't', goal: '가격 비교', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
-  const host: TeamHost = {
-    self: null, load: async () => task, change: async work => work(task),
-    run: async ids => {
-      for (const m of task.team!.members.filter(one => ids.includes(one.id))) {
-        const from = helpers.find(one => one.role === m.role)!
-        if (answered) settleMember(m, { answer: from.result!, sources: from.sources ?? [] }, AT, true)
-        else Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
-      }
-    },
-    release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 1_000_000, personSaid: () => '',
-  }
-  return JSON.parse(await teamHireTools(host)[0]!.run({ members: helpers.map(h => ({ role: h.role, brief: h.brief, lookup: true })) }, { task: '' })) as Handed
+async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[], answered = false): Promise<Handed> {
+  const members = helpers.map((from, i): TeamMember => {
+    const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role: from.role, brief: from.brief, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: '2026-11-17T00:00:00Z' }
+    if (answered) settleMember(m, { answer: from.result!, sources: from.sources ?? [] }, '2026-11-17T00:00:00Z', true)
+    else Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
+    return m
+  })
+  const out = JSON.parse(handBacks(members)) as { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
+  return { members: out.reports.map(({ who, ...rest }) => ({ role: who, ...rest })), note: out.note }
 }
 
 const r2 = JSON.parse(readFileSync(new URL('./fixtures/c10a-r2-helpers.json', import.meta.url), 'utf8')) as { members: TeamMember[] }
@@ -32,10 +26,9 @@ test('c10a R2 (c12b: every value stays, labeled) → k1: the stored helpers reac
   expect(out.members.map(m => m.result)).toEqual(r2.members.map(m => m.result))
   expect(out.members.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
   for (const figure of ['999달러', '187만원', '999유로', '199만 원']) expect(JSON.stringify(out.members)).toContain(figure)
-  expect(out.note).toContain(MERGED_SHAPE)
-  expect(MERGED_SHAPE).toContain('Every concrete value a member reported stays in its row, labeled as the member labeled it')
-  expect(out.note).toContain('[site name](address), with the address copied exactly from sources')
+  expect(out.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
   expect(out.note).toContain('never a site name alone')
+  expect(out.note).not.toMatch(/drop|미발표/)
   expect(sourceName('https://www.mt.co.kr/tech/2026/10/20/2026101915464770051', true)).toBe('머니투데이')
   expect(sourceName('https://ko.vidabytes.com/a', true)).toBe('ko.vidabytes.com')
 })
@@ -45,7 +38,7 @@ test('c10a R2 (c12b) → k1: a line naming any tier reaches the lead as the help
   const helpers = lines.map((line, i) => ({ role: `노트북 ${i + 1}`, brief: `서피스 ${i + 12} 가격 조사`, result: `가격: ${line} — https://laptop.example.kr/p/${i}` }))
   const out = await hired(helpers)
   expect(out.members.map(m => m.result)).toEqual(helpers.map(h => h.result))
-  expect(MERGED_SHAPE).toContain('never dropped or turned into "미발표"')
+  expect(out.members.map(m => m.state)).toEqual(['done', 'done', 'done'])
   for (const [url, name] of [['https://news.mt.co.kr/mtview.php?no=1', '머니투데이'], ['https://www.asiae.co.kr/article/1', '아시아경제'], ['https://biz.chosun.com/it/1', '조선비즈'], ['https://www.chosun.com/economy/1', '조선일보'], ['https://www.yna.co.kr/view/1', '연합뉴스']] as const)
     expect(sourceName(url, true), url).toBe(name)
   expect(sourceName('https://unknown-site.example/a', true)).toBe('unknown-site.example')
@@ -65,7 +58,7 @@ test('c10a r2 (c12b: values of another model stay, labeled, and so does the page
 })
 
 test('c10a r2 → k1: no page is fetched to rename a link after the answer: an unknown site is named by its host, and naming a source with its link is the writer\'s rule', () => {
-  expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['figurePages', 'isSearchPage', 'withLiveSources'])
+  expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['figurePages', 'isSearchPage'])
   expect(sourceName('https://breadmap.example/a/2', true)).toBe('breadmap.example')
   expect(sourceName('https://m.trailnote.example/p', true)).toBe('m.trailnote.example')
   expect(sourceName('https://ferrylog.example/notice/3', true)).toBe('ferrylog.example')

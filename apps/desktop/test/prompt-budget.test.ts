@@ -3,12 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, createBot, createTask, employeeNote, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sandboxFact, SPEAK_RULE, TASK_PLAN_LINE, TEAM_LEAD_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sandboxFact, SPEAK_RULE, TASK_PLAN_LINE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
 import { isDesktopTool } from '../../../packages/core/src/desktop-tools.js'
 
@@ -51,8 +51,8 @@ const held: Record<string, string> = {}
 const runner: { names: string[]; descriptions: { name: string; description: string }[] } = { names: [], descriptions: [] }
 const dataOf: string[] = []
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
-const APPENDED = { 'teammate-live-lookup': 2035, 'teammate-live-writer': 910 }
-const live: Record<EngineId, Record<string, { persona: string; member: TeamMember; prompt: string; report: string }>> = { claude: {}, codex: {} }
+const APPENDED = { 'teammate-live-lookup': 404, 'teammate-live-writer': 573 }
+const live: Record<EngineId, Record<string, { persona: string; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
 
 async function measureLive(engine: EngineId): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'prompt-budget-team-'))
@@ -77,16 +77,12 @@ async function measureLive(engine: EngineId): Promise<void> {
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), ...web.slice(0, 3)] }
   await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
   await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 20_000 })
-  const now = new Date()
-  const [withReport, plainNote] = [await employeeNote(paths, haneul.id, now, 'lookup'), await employeeNote(paths, haneul.id, now)]
-  const from = [...plainNote].findIndex((char, at) => char !== withReport[at])
-  const report = withReport.slice(from, from + withReport.length - plainNote.length).trim()
   for (const [at, name] of LIVE.entries()) {
     const one = seen[at]!
     const member = { role: at ? 'Bora' : 'Haneul', ...(at ? {} : { lookup: true }) } as TeamMember
     texts[engine][name] = ruleText(one.job, one.task)
     shapes[engine][name] = { system: one.job.system, flags: flagsOf(engine, one.menu, { lookup: !at }), menu: one.menu, persona: one.persona }
-    live[engine][name] = { persona: one.persona, member, prompt: one.job.prompt, report: at ? WRITER_RULE : report }
+    live[engine][name] = { persona: one.persona, member, prompt: one.job.prompt }
     dataOf.push(...(/Your temperament: ("[^"]+")/.exec(one.persona)?.slice(1) ?? []))
   }
 }
@@ -145,7 +141,7 @@ const caseFiles = ['step2-cases.mts', 'step3-cases.mts', 'eval-quick-cases.mts']
 const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '([^']+)'/g)].map(match => match[1]!)))]
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
-const PINNED_EXEMPT = [TEAM_LEAD_RULE, DESKTOP_TASK_RULE]
+const PINNED_EXEMPT = [DESKTOP_TASK_RULE]
 
 describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
   it('every scenario is measured and equals its fixture number', () => {
@@ -159,7 +155,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 3000, 'lead-runner-tools': 13500, 'lead-bare': 2200, 'lead-lookup': 2600, 'lead-full': 3800, teammate: 3300, 'teammate-live-lookup': 5234, 'teammate-live-writer': 3307, helper: 2300, 'quick-ko': 1400, 'quick-en': 1400, 'quick-ko-said': 1550 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 3000, 'lead-runner-tools': 13500, 'lead-bare': 2200, 'lead-lookup': 2600, 'lead-full': 3800, teammate: 3300, 'teammate-live-lookup': 3650, 'teammate-live-writer': 3000, helper: 2300, 'quick-ko': 1400, 'quick-en': 1400, 'quick-ko-said': 1550 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
@@ -185,13 +181,12 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
 
   it('a live teammate is measured with the whole persona the team runner gave it, and the text the runner appends keeps its pinned length', () => {
     for (const engine of ENGINES) for (const name of LIVE) {
-      const { persona: given, member, report } = live[engine][name]!
+      const { persona: given, member } = live[engine][name]!
       const own = memberPersona(member)
       expect(texts[engine][name], `${engine} ${name}`).toContain(given)
       expect(given.startsWith(own), `${engine} ${name}`).toBe(true)
       expect(own.length, `${engine} ${name}`).toBeLessThanOrEqual(member.lookup ? 1150 : 550)
       expect(given.slice(own.length).length, `${engine} ${name}`).toBe(APPENDED[name])
-      expect(given.includes(report), `${engine} ${name}`).toBe(true)
     }
     expect(live.claude['teammate-live-writer']!.persona.endsWith(WRITER_RULE)).toBe(true)
   })
@@ -209,8 +204,7 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
   it('no quoted Hangul, runner case id or six-syllable run of a case file in any scenario', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
       if (name === 'lead-runner-tools') continue
-      const owned = live[engine][name]?.report
-      expect(singleCase(owned ? text.split(owned).join('') : text), `${engine} ${name}`).toBeUndefined()
+      expect(singleCase(text), `${engine} ${name}`).toBeUndefined()
     }
   })
 
@@ -221,7 +215,7 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
     }
   })
 
-  it('the check catches one planted line of each kind, and exempts only the owned later-block texts', () => {
+  it('the check catches one planted line of each kind, and exempts only the owned later-block text; a teammate\'s whole text has no exemption', () => {
     const text = texts.claude['lead-runner']!
     expect(singleCase(`${text}\nSay it like "알겠어요".`)).toBeDefined()
     expect(singleCase(`${text}\nAs in ${caseIds[0]}.`)).toBe(caseIds[0])
@@ -231,11 +225,8 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
       expect(quotedHangul(exempt)).toBeDefined()
       for (const scenario of Object.values(texts.claude)) expect(scenario).not.toContain(exempt)
     }
-    for (const name of LIVE) {
-      const { report } = live.claude[name]!
-      expect(quotedHangul(report), name).toBeDefined()
-      for (const [other, scenario] of Object.entries(texts.claude)) expect(scenario.includes(report), `${name} in ${other}`).toBe(other === name)
-    }
+    for (const name of LIVE) expect(singleCase(`${texts.claude[name]}\nSay it like "알겠어요".`), name).toBeDefined()
+    expect(quotedHangul(WRITER_RULE)).toBeUndefined()
   })
 })
 
@@ -277,7 +268,7 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
 
   it('a teammate persona, as built and as the team runner gives it, names no tool', () => {
     const member = (lookup: boolean) => ({ role: 'Haneul', ...(lookup ? { lookup } : {}) }) as TeamMember
-    const banned = ['hand_back', 'ask_person', 'hire_members', 'review_member']
+    const banned = ['hand_back', 'ask_person', 'assign', 'steer']
     for (const text of [memberPersona(member(true)), memberPersona(member(false))]) for (const name of [...banned, ...web.map(one => one.name)]) expect(text).not.toMatch(new RegExp(`(?<![\\w-])${name}(?![\\w-])`))
     for (const engine of ENGINES) for (const name of LIVE) {
       const { menu, persona: given } = shapes[engine][name]!, { prompt } = live[engine][name]!
@@ -292,12 +283,12 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
   it('the later block holds only the owned texts, in their order, and only on the menus that carry their tools', async () => {
     const all: SessionFlags = { engineId: 'claude', desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, native }
     const parts = promptParts(all)
-    expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_DO_LINE, PAGE_STEPS_LINE, TEAM_LEAD_RULE])
+    expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_DO_LINE, PAGE_STEPS_LINE])
     expect(promptFor('work', { task: '', flags: all }).system).toBe([parts.who, parts.canDo, parts.speak, parts.gates, ...parts.later].join('\n'))
     expect(promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: true, planned: true, pageSteps: false, tools: ['open_page'] }).later).toEqual([PLANNED_BROWSER_LINE])
     const desk = await lead('claude', '유튜브 앱으로 노래 틀어줘', [tool('search_web'), tool('open_app')], {})
     for (const text of [WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE]) expect(desk.system.split(text).length - 1).toBe(1)
-    expect(desk.system).not.toContain(TEAM_LEAD_RULE)
+    expect(desk.system).not.toMatch(/hire_members|review_member/)
     const files = await lead('claude', '안녕하세요', [...runner.names, 'file_create_copy'].map(tool), {})
     expect(files.system).not.toContain(WORK_METHOD_RULE)
   })

@@ -107,11 +107,9 @@ test('the result step of an assign hands back the parts it started on this turn 
   const earlier = part('m1', '별', '산악회 모임 장소 고르기', '모임', { state: 'released', result: '약수터 앞으로 정했어요.', botId: bots.find(bot => bot.name === '별')!.id })
   const task: DelegatedTask = { id: 't1', goal: ASK, botId: lead.id, state: 'running', turns: 2, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [earlier], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
   const host: AssignHost = {
-    self: null, load: async () => task, change: async change => change(task),
-    run: async () => { throw new Error('assign never waits') },
+    change: async change => change(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => ASK,
-    later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: `밤식빵이 새로 나왔어요. ${OVEN}` }, 'now', true) },
+        later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: `밤식빵이 새로 나왔어요. ${OVEN}` }, 'now', true) },
     running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const started = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask: ASK, parts: [{ who: '솔', brief: '오븐 새 메뉴 알아봐' }] }, { task: ASK })) as { started: { who: string; part: string }[] }

@@ -19,7 +19,7 @@ import {
   recordPlaybook,
   routineCardExpired,
   TASK_MAX_TURNS,
-  TASK_TOKEN_BUDGET, teamReviewIssue, teamUnverified,
+  TASK_TOKEN_BUDGET, teamUnverified,
   tasksToResume,
   updateTask,
   withoutReplies,
@@ -62,7 +62,7 @@ const AUTO_CONTINUE_MAX = 3
 const BARRIER = /_denied|requires manual control|Blocked by a permission or security screen|권한 또는 보안 화면|sign[ -]in|로그인/i
 const savedFile = (text = '') => /\]\(engram-artifact:/.test(text)
 export const teamCheckDue = (task: DelegatedTask, answer: string): boolean =>
-  !(!savedFile(answer) && (task.team?.members.every(m => m.lookup) || !teamReviewIssue(task) && /https?:\/\/[^\s)]+|(?:^|\n)[\s>*#-]*(?:출처|Sources?)\**\s*[:：]/i.test(answer)))
+  !(!savedFile(answer) && (task.team?.members.every(m => m.lookup) || /https?:\/\/[^\s)]+|(?:^|\n)[\s>*#-]*(?:출처|Sources?)\**\s*[:：]/i.test(answer)))
 const WORTH_KEEPING_STEPS = 3
 const exactKey = (url: string, words: string) => `${url}\n${words}`
 const kindOf = (url: string, words: string): string => {
@@ -153,7 +153,7 @@ export function taskRunner(deps: {
     if (extra?.quiet) deps.broadcast({ type: 'comet:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
-    const teamCheck = teamChecks.delete(id) && !!extra?.verification?.result.trim() && !extra.verification.readback && !savedFile(extra.verification.result) && !teamReviewIssue(started)
+    const teamCheck = teamChecks.delete(id) && !!extra?.verification?.result.trim() && !extra.verification.readback && !savedFile(extra.verification.result)
     let overran = false
     const deadline = teamCheck && deps.checkBudgetMs ? setTimeout(() => { overran = true; deps.abort(channelOf(started)) }, deps.checkBudgetMs) : undefined
     try {
@@ -179,12 +179,12 @@ export function taskRunner(deps: {
       const before = t.result
       if (outcome) t.result = outcome.answer
       if (outcome?.check) {
-        const accepted = outcome.check.accepted && outcome.check.verified !== false && outcome.check.issues.length === 0 && !teamReviewIssue(t)
+        const accepted = outcome.check.accepted && outcome.check.verified !== false && outcome.check.issues.length === 0
         const checked = accepted && !outcome.unfinished
         const rechecked = outcome.budgetExhausted && !outcome.errored ? extra?.verification?.result ?? '' : ''
         if (rechecked.trim() && accepted && (freshResultReadback(outcome.trail ?? []) || nothingToReadBack(rechecked, trail))) recheckOf = rechecked
         t.verified = !!recheckOf || checked && !outcome.budgetExhausted && (freshResultReadback(outcome.trail ?? []) || nothingToReadBack(outcome.answer, trail))
-        if (!t.verified) t.verificationIssue = [...outcome.check.issues, teamReviewIssue(t)].filter(Boolean).join('; ') || `The result has no fresh readback.${(outcome.trail ?? []).some(commandChanged) ? ' A command ran after the last read and may have changed a file: read the final result again after the last command.' : ''}`
+        if (!t.verified) t.verificationIssue = outcome.check.issues.join('; ') || `The result has no fresh readback.${(outcome.trail ?? []).some(commandChanged) ? ' A command ran after the last read and may have changed a file: read the final result again after the last command.' : ''}`
         else delete t.verificationIssue
         if (extra?.verification?.readback && changedResult(outcome.trail ?? [])) { recheckOf = ''; t.verified = false; t.verificationIssue = 'The readback-only turn changed the result instead of only reading it back, so its check was not accepted.' }
       }
@@ -207,7 +207,7 @@ export function taskRunner(deps: {
         if (!verifyAttempts.has(id) && !extra?.verification) {
           verifyAttempts.add(id); verifyNext.add(id)
           logTask(t, 'Retrying unresolved result checks once')
-        } else if (unread.length && unread.length === outcome.check.issues.length && !teamReviewIssue(t) && !readbackAttempts.has(id)) {
+        } else if (unread.length && unread.length === outcome.check.issues.length && !readbackAttempts.has(id)) {
           readbackAttempts.add(id); readbackNext.set(id, unread)
           logTask(t, 'Reading back the handed-in files once')
         } else { t.state = 'waiting'; logTask(t, 'The report is recorded, but unresolved checks remain. Waiting for your next instruction.') }

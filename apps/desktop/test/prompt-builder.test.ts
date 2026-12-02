@@ -7,7 +7,7 @@ import { runComet, sessionShape, type AgentTool, type Engine, type NativeTools, 
 import { answer, openWorld } from '../src/main/answer.js'
 import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
-import { HELPER_PERSONA, PLAN_RULE, promptParts, sandboxFact, SPEAK_RULE, TEAM_LEAD_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { HELPER_PERSONA, PLAN_RULE, promptParts, sandboxFact, SPEAK_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { isDesktopTool } from '../../../packages/core/src/desktop-tools.js'
 
@@ -44,7 +44,7 @@ describe('one prompt builder: every role builds its system text from the four pa
   await lead('lead-web', 'claude', web, '엔비디아 오늘 주가 알려줘', { persona: 'You are 지민, a colleague who gets the task done.', memory: 'The person is 민호.', history, onScreen: 'screen text', context: { attachments: 'note one', turn: 'note two' }, resume: 'step 1 done', skills: [{ name: 'stock', description: 'reads a quote' }] })
   await lead('lead-bare', 'claude', [], '안녕하세요', {})
   await lead('lead-lookup', 'claude', web.slice(0, 3), '도쿄 날씨', { lookup: true, persona: 'You are 서연.' })
-  const desk = ['file_read', 'file_read_package', 'file_edit_package', 'file_move', 'file_create_workbook', 'app_read', 'open_app', 'page_do', 'page_steps', 'hire_members', 'open_page'].map(tool)
+  const desk = ['file_read', 'file_read_package', 'file_edit_package', 'file_move', 'file_create_workbook', 'app_read', 'open_app', 'page_do', 'page_steps', 'assign', 'open_page'].map(tool)
   await lead('lead-desk', 'claude', desk, 'fixtures 정리해줘', { native: native({ workspace: '/vault/workspace', mode: 'once' }), history })
   await lead('lead-codex', 'codex', desk.slice(0, 5), '보고서 고쳐줘', { native: native({ mode: 'each' }) })
   await lead('teammate', 'claude', web.slice(0, 3), '서울 날씨 찾아줘', { role: 'deep', persona: 'You are 도윤, on the team. Bring back what you found.', lookup: true, session: 'member-1' })
@@ -64,7 +64,8 @@ describe('one prompt builder: every role builds its system text from the four pa
   }
   for (const part of ['You are 지민, a colleague who gets the task done.', 'The person is 민호.', 'screen text', 'note one', 'note two', 'step 1 done', '- stock: reads a quote', 'Task: 엔비디아 오늘 주가 알려줘']) expect(out['lead-web']!.prompt).toContain(part)
   expect(out['lead-web']!.system).not.toMatch(/지민|민호|screen text|note one|step 1 done/)
-  expect(out['lead-desk']!.system).toContain(TEAM_LEAD_RULE)
+  expect(out['lead-desk']!.system).toContain('hand work to teammates')
+  expect(out['lead-desk']!.system).not.toMatch(/hire_members|review_member/)
   expect(out['lead-codex']!.system).toContain(sandboxFact(flagsOf('codex', desk.slice(0, 5), { native: native({ mode: 'each' }) })))
   expect(out['lead-desk']!.system).not.toContain(sandboxFact(flagsOf('codex', desk, { native: native() })))
 
@@ -142,7 +143,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     expect(sentences.some(sentence => sentence.replaceAll("\\'", "'").includes(WHO))).toBe(true)
     for (const old of ['When the turn says a first line from you is already on screen', 'When the job is done, reply as one message', 'Write to the person in the language of their message', 'Speak to the person directly']) expect(sentences.some(sentence => sentence.includes(lineOf(web0.system, old)))).toBe(false)
     expect(sentences.length).toBeGreaterThan(20)
-    const names = /\b(?:const|function)\s+(WHO|SPEAK_RULE|promptParts|sandboxFact|TEAM_LEAD_RULE|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_DO_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
+    const names = /\b(?:const|function)\s+(WHO|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_DO_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
     for (const path of sources) {
       const text = readFileSync(path, 'utf8')
       expect(text, path).not.toMatch(names)

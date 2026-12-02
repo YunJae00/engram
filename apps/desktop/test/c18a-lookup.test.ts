@@ -2,11 +2,12 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { createTask, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { createTask, handBacks, updateTask, type AgentTool, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -20,7 +21,7 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
   it('each helper opens its own page: the lead gets every helper\'s sentence as written with the page it read; a page that did not open leaves that helper\'s own hedged words', async () => {
     const paths = await vault('split'), ask = '울산 포항 경주 안동 케이블카 요금 알려줘'
     const created = await createTask(paths, ask, 'b1')
-    await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: true, approvedAt: new Date().toISOString() } })
+    await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
     const opened: string[] = [], quick: string[] = []
     const town = (text: string): string => TOWNS.find(one => text.includes(one)) ?? '울산'
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
@@ -43,21 +44,19 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return '' } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), search, open] }
-    const hire = team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!
-    const text = await hire.run({ members: TOWNS.map(at => ({ role: `${at} 조사`, topic: at, brief: `${at} 케이블카 어른 왕복 요금`, lookup: true })) }, { task: '' })
-    const members = (await listTasks(paths))[0]!.team!.members.filter(m => m.lookup)
+    const members = await assigned(paths, team, kit, created.id, TOWNS.map(at => ({ brief: `${at} 케이블카 어른 왕복 요금` })))
     for (const at of TOWNS) expect(opened).toContain(FEE(at))
     for (const at of TOWNS.slice(0, 3)) {
-      const m = members.find(one => one.topic === at)!
+      const m = members.find(one => one.brief.startsWith(at))!
       expect(m.sources).toContain(FEE(at))
       expect('proof' in m).toBe(false)
       expect(m.data).toBeUndefined()
       expect(m.result).toBe(said(at, '어른 왕복 1만 8천 원'))
     }
     expect(quick).toHaveLength(0)
-    const back = JSON.parse(text) as { members: { role: string; result: string }[] }
-    expect(back.members.map(m => [m.role, m.result])).toEqual(TOWNS.map(at => [`${at} 조사`, said(at, at === '안동' ? '왕복 1만 8천 원쯤' : '어른 왕복 1만 8천 원')]))
-    expect('missing' in members.find(one => one.topic === '안동')!).toBe(false)
-    expect(JSON.stringify(back.members)).not.toContain('못 찾았어요')
+    const back = JSON.parse(handBacks(members)) as { reports: { result: string }[] }
+    expect(back.reports.map(one => one.result)).toEqual(TOWNS.map(at => said(at, at === '안동' ? '왕복 1만 8천 원쯤' : '어른 왕복 1만 8천 원')))
+    expect('missing' in members.find(one => one.brief.startsWith('안동'))!).toBe(false)
+    expect(JSON.stringify(back.reports)).not.toContain('못 찾았어요')
   }, 45_000)
 })

@@ -3,49 +3,51 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import stack5 from './fixtures/grokbar-stack5-team.json' with { type: 'json' }
-import { createTask, listTasks, parseAsk, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
-import { TEAM_LEAD_RULE } from '../src/prompt.js'
-import { foundNothing, handBackTool, siteName, LINK_CHECK_MS, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MERGED_SHAPE, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, memberLifecycle, memberPersona, memberTask, settleMember, withoutExtras, teamHireTools, teamNote, teamReviewIssue, teamTree, teamUnverified, TEAM_TOKEN_RESERVE, type MemberRedo, type TeamHost } from '../src/team-hire-tools.js'
+import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
+import { hireRefusal } from '../src/delegated-tasks.js'
+import { promptParts } from '../src/prompt.js'
+import { foundNothing, handBackTool, siteName, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamStatusTool, teamTree, teamUnverified } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
-import { deadOf, NO_LIVE_SOURCE, withLiveSources } from '../src/team-hire-tools.js'
-import { handBacks, makerFirst } from '../src/company-tools.js'
+import { assignTool, handBacks, makerFirst, steerTool, type AssignHost } from '../src/company-tools.js'
+import { initVault } from '../src/vault.js'
+import { tmpVaultRoot } from './helpers.js'
 import { judged, JUDGED } from './rules.js'
 
 const reader = memberPersona({ role: 'r', lookup: true } as TeamMember)
 
-const three = [{ role: '서울 조사', brief: 'Seoul weather', deliverable: 'summary' }, { role: '제주 조사', brief: 'Jeju weather', deliverable: 'summary' }, { role: '부산 조사', brief: 'Busan weather', deliverable: 'summary' }]
+interface Started { started: { who: string; part: string }[]; refused?: { who: string; reason: string }[]; runs?: string; takenOff?: string[] }
+interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[]; id?: string; ask?: string }[]; note: string; split?: unknown }
+const back = (members: readonly TeamMember[]): Back => JSON.parse(handBacks(members)) as Back
+const part = (id: string, role: string, patch: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief: role, state: 'working', sessionKey: `team-t1-${id}`, hiredAt: '', ...patch })
 
-function world(goal = '서울·제주·부산 날씨 조사해서 PDF로') {
+async function job(goal: string) {
+  const paths = await initVault(await tmpVaultRoot('team-hire'), { git: false })
+  await createBot(paths, { name: '엔그램' })
   const task: DelegatedTask = { id: 't1', goal, botId: 'b1', state: 'running', turns: 1, createdAt: '2026-11-14T00:00:00.000Z', updatedAt: '2026-11-14T00:00:00.000Z', approvals: [], log: [] }
-  const state = { task, tokens: 200_000, said: goal, runs: [] as { id: string; redo?: MemberRedo }[], released: [] as string[], answer: (id: string) => `result of ${id}`, asks: new Set<string>(), others: [] as DelegatedTask[], gate: undefined as Promise<void> | undefined, steer: undefined as Promise<void> | undefined, live: new Set<string>() }
-  const host = (self: string | null): TeamHost => ({
-    self,
-    load: async () => structuredClone(state.task),
-    change: async work => work(state.task, [state.task, ...state.others]),
-    run: async (ids, _signal, redo) => {
-      for (const id of ids) state.live.add(id)
-      await state.gate
-      for (const id of ids) { state.live.delete(id); state.runs.push({ id, ...(redo ? { redo } : {}) }); const m = state.task.team!.members.find(one => one.id === id)!; if (state.asks.delete(id)) { m.state = 'waiting'; m.result = state.answer(id) } else if (m.lookup) settleMember(m, { answer: state.answer(id) }, 'now'); else { m.state = 'done'; m.result = state.answer(id) } }
-    },
-    release: async ids => { for (const id of ids) { state.released.push(id); state.task.team!.members.find(one => one.id === id)!.state = 'released' } },
-    live: id => state.live.has(id),
-    tokensLeft: async () => state.tokens,
-    personSaid: () => state.said,
-    ...(state.steer ? { steered: () => state.steer! } : {}),
-  })
-  const call = (self: string | null, name: string, args: Record<string, unknown> = {}) => teamHireTools(host(self)).find(tool => tool.name === name)!.run(args, { task: '' })
-  return { state, call, tools: (self: string | null) => teamHireTools(host(self)) }
+  const others: DelegatedTask[] = [], later: string[][] = []
+  let open = false
+  const host: AssignHost = {
+    change: async work => work(task, [task, ...others]),
+    release: async ids => { for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.state = 'released' },
+    later: async ids => { later.push(ids) },
+    running: async () => open ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
+    held: () => undefined,
+    job: () => ({ change: host.change, later: host.later }),
+  }
+  const assign = async (args: Record<string, unknown>) => JSON.parse(await assignTool(paths, host, () => undefined).run(args, { task: '' })) as Started
+  const steer = async (args: Record<string, unknown>) => JSON.parse(await steerTool(paths, host, () => undefined).run(args, { task: '' })) as Started
+  return { paths, task, others, later, assign, steer, running: () => { open = true }, members: () => task.team?.members ?? [] }
 }
 
 describe('team hire tools', () => {
   it('keeps a counted dated library search within the base prompt length', () => {
     const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Library', brief: 'Find two library notices', want: 2, period: { from: '2026-11-01', to: '2026-11-30' }, state: 'hired', sessionKey: 's', hiredAt: '' }
-    const prompt = memberPersona(one) + memberTask(one, 'Compare notices', undefined, [], new Date('2026-11-30T00:00:00Z'))
+    const prompt = memberPersona(one) + memberTask(one, 'Compare notices', undefined, new Date('2026-11-30T00:00:00Z'))
     expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
     expect(prompt.length).toBeLessThanOrEqual(682)
   })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
-    const { state } = world('Compare ferry timetables')
+    const state = { task: { id: 't1', goal: 'Compare ferry timetables', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
     const one = memberLifecycle.create(state.task, null, { role: 'Ulleungdo', brief: 'Find November ferry departures', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }, '2026-11-30T00:00:00.000Z')
     const received: { back: Parameters<Parameters<typeof handBackTool>[2]>[0]; ready: boolean }[] = []
@@ -67,7 +69,7 @@ describe('team hire tools', () => {
     expect(one.review).toEqual({ ok: true, note: AUTO_REVIEW })
   })
   it('counts two citations of one museum opening slot as one item', async () => {
-    const { state } = world('Compare museum opening slots')
+    const state = { task: { id: 't1', goal: 'Compare museum opening slots', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
     const one = memberLifecycle.create(state.task, null, { role: 'Gallery', brief: 'Find two opening slots', want: 2 }, '2026-11-30T00:00:00.000Z')
     let left = 9000
@@ -82,7 +84,7 @@ describe('team hire tools', () => {
     expect(one.handBack?.status).toBe('partial')
   })
   it('stores a completed ferry part and releases its session through the shared contract', () => {
-    const { state } = world('Compare ferry sailings')
+    const state = { task: { id: 't1', goal: 'Compare ferry sailings', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
     const one = memberLifecycle.create(state.task, null, { role: 'Ulleungdo', brief: 'First ferry sailing' }, '2026-11-30T00:00:00.000Z')
     expect(memberLifecycle.start(one)?.state).toBe('working')
@@ -92,38 +94,35 @@ describe('team hire tools', () => {
     expect(memberLifecycle.release(one, '2026-11-30T00:02:00.000Z')).toBeUndefined()
   })
 
-  it('tells the lead not to hire for a simple ask; a task without a team needs no team check', () => {
-    expect(TEAM_LEAD_RULE).toContain('never hire')
-    expect(TEAM_LEAD_RULE).toContain('prefer 1 to 3 members')
-    const { state } = world()
-    expect(state.task.team).toBeUndefined()
-    expect(teamUnverified(state.task)).toBe(false)
+  it('the lead is offered teammates through assign alone, with no separate hiring rule; a task without a team needs no team check', async () => {
+    const parts = promptParts({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })
+    expect(parts.canDo).toContain('hand work to teammates')
+    expect(parts.later).toEqual([])
+    expect(JSON.stringify(parts)).not.toMatch(/hire_members|review_member|never hire/)
+    const w = await job('목포 첫 배 시간')
+    expect(w.task.team).toBeUndefined()
+    expect(teamUnverified(w.task)).toBe(false)
   })
 
-  it('hires three members, runs them and returns each result', async () => {
-    const { state, call } = world()
-    const out = JSON.parse(await call(null, 'hire_members', { members: three, notes: 'Use Celsius' }))
-    expect(out.members.map((m: { id: string; state: string; result: string }) => [m.id, m.state, m.result])).toEqual([['m1', 'done', 'result of m1'], ['m2', 'done', 'result of m2'], ['m3', 'done', 'result of m3']])
-    expect(out.hiresLeft).toBe(3)
-    expect(state.task.team!.members[0]).toMatchObject({ parentId: null, depth: 1, sessionKey: 'team-t1-m1' })
-    expect(state.task.team!.members[0]!.brief).toContain('Notes from the lead:\nUse Celsius')
-    expect(teamUnverified(state.task)).toBe(true)
-    expect(teamReviewIssue(state.task)).toContain('서울 조사 (m1)')
+  it('starts three ferry parts side by side in one job, each named, and returns facts without waiting for any of them', async () => {
+    const w = await job('목포, 완도, 여수 첫 배 시간 비교')
+    const out = await w.assign({ ask: '목포, 완도, 여수 첫 배 시간', parts: [{ who: '하늘', brief: '목포 첫 배 시간' }, { who: '바다', brief: '완도 첫 배 시간' }, { brief: '여수 첫 배 시간' }] })
+    expect(out.started.map(one => one.who)).toEqual(['하늘', '바다', 'helper'])
+    expect(out.runs).toContain('in the background')
+    expect(w.later).toEqual([['m1', 'm2', 'm3']])
+    expect(w.members().map(m => [m.id, m.parentId, m.depth, m.state, m.background, m.lookup])).toEqual([['m1', null, 1, 'hired', true, true], ['m2', null, 1, 'hired', true, true], ['m3', null, 1, 'hired', true, true]])
+    expect(w.members()[0]).toMatchObject({ role: '하늘', sessionKey: 'team-t1-m1' })
+    expect(w.task.team!.ask).toBe('목포, 완도, 여수 첫 배 시간')
+    expect(teamUnverified(w.task)).toBe(true)
   })
 
-  it('cuts optional extras the person did not ask for out of a brief, and keeps a lookup flag', async () => {
-    expect(withoutExtras('부산 오늘 날씨를 조사해 주세요. 가능하면 미세먼지도 알려 주세요.', '부산 날씨 조사해줘')).toBe('부산 오늘 날씨를 조사해 주세요.')
-    expect(withoutExtras('Busan weather today, and if possible the air quality', 'Busan weather')).toBe('Busan weather today')
-    expect(withoutExtras('부산 날씨. 가능하면 미세먼지도.', '부산 날씨랑 가능하면 미세먼지도')).toBe('부산 날씨. 가능하면 미세먼지도.')
-    expect(withoutExtras('가능하면 미세먼지', '부산 날씨')).toBe('가능하면 미세먼지')
-    const { state, call } = world('봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘')
-    await call(null, 'hire_members', { members: [{ role: '부산 조사', brief: '부산 오늘 날씨 조사. 가능하면 미세먼지도 조사.', deliverable: '기온과 하늘 상태 (가능하면 미세먼지)', lookup: true }, { role: '정리', brief: '표로 정리' }] })
-    expect(state.task.team!.members[0]).toMatchObject({ brief: '부산 오늘 날씨 조사.', deliverable: '기온과 하늘 상태', lookup: true })
-    expect(state.task.team!.members[1]!.lookup).toBeUndefined()
-    expect(memberPersona(state.task.team!.members[0]!)).toContain(LOOKUP_RULE)
-    expect(memberPersona(state.task.team!.members[1]!)).not.toContain(LOOKUP_RULE)
-    expect(TEAM_LEAD_RULE).toContain('asks for bots, members or a team, hire them')
-    expect(TEAM_LEAD_RULE).toContain('at most 3 short lines')
+  it('hands a part the lead\'s brief as written, an optional extra included, and marks only a reading part as a lookup', async () => {
+    const w = await job('강릉 바다 수온 표로')
+    await w.assign({ ask: '강릉 바다 수온을 표로', parts: [{ brief: '강릉 바다 수온 조사. 가능하면 파고도.' }, { brief: '수온 표 만들기', make: true }] })
+    expect(w.members()[0]).toMatchObject({ brief: '강릉 바다 수온 조사. 가능하면 파고도.', lookup: true })
+    expect(w.members()[1]!.lookup).toBeUndefined()
+    expect(memberPersona(w.members()[0]!)).toContain(LOOKUP_RULE)
+    expect(memberPersona(w.members()[1]!)).not.toContain(LOOKUP_RULE)
   })
 
   it('accepts a lookup member that finished on its own with a source; any other member keeps the review', async () => {
@@ -163,90 +162,41 @@ describe('team hire tools', () => {
     expect(rate.result).toBe('지금 1달러에 1,335.40원이에요.')
     expect(rate.sources).toEqual(['https://search.naver.com/search.naver?query=원달러 환율'])
 
-    const { state, call } = world('봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘')
-    state.answer = id => id === 'm3' ? '부산 15도' : `${id} 12도 (https://weather.example/${id})`
-    const out = JSON.parse(await call(null, 'hire_members', { members: three.map(one => ({ ...one, lookup: true })) }))
-    expect(out.members.map((one: { id: string; state: string; accepted?: boolean }) => [one.id, one.state, one.accepted])).toEqual([['m1', 'released', true], ['m2', 'released', true], ['m3', 'released', true]])
-    expect(out.note).toContain('do not call review_member for them')
-    expect(out.note).not.toContain('For the others: Review each member')
-    expect(state.released).toEqual(['m1', 'm2', 'm3'])
-    expect(teamReviewIssue(state.task)).toBe('')
-    expect(JSON.parse(await call(null, 'review_member', { id: 'm3', ok: true, note: 'fine' }))).toEqual({ id: 'm3', state: 'released' })
-
-    const all = world('봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘')
-    all.state.answer = id => `${id} 12도 (https://weather.example/${id})`
-    const sourced = JSON.parse(await all.call(null, 'hire_members', { members: three.map(one => ({ ...one, lookup: true })) }))
-    expect(sourced.note).not.toContain('Review each member')
-    expect(teamReviewIssue(all.state.task)).toBe('')
-    expect(JSON.parse(await all.call(null, 'review_member', { id: 'm1', ok: true, note: 'ok' }))).toEqual({ id: 'm1', state: 'released' })
-    expect(all.state.task.team!.members[0]!.review).toEqual({ ok: true, note: AUTO_REVIEW })
+    const parts = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 수온`, { lookup: true }); settleMember(one, { answer: id === 'm3' ? '속초 15도' : `${id} 12도 (https://sea.example/${id})` }, 'now', true); return one })
+    const handed = back(parts)
+    expect(handed.reports.map(one => [one.who, one.state])).toEqual([['m1 수온', 'done'], ['m2 수온', 'done'], ['m3 수온', 'done']])
+    expect(parts.map(one => one.review?.note)).toEqual([AUTO_REVIEW, AUTO_REVIEW, undefined])
+    expect(handed.note).not.toMatch(/review_member|Review each member/)
   })
 
-  it('returns early when the person speaks while the lead waits, and the next call hands back the members left working', async () => {
-    const { state, tools } = world('봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘')
-    state.answer = id => `${id} 12도 (https://weather.example/${id})`
-    let finish!: () => void, speak!: () => void
-    state.gate = new Promise(resolve => { finish = resolve })
-    state.steer = new Promise(resolve => { speak = resolve })
-    const lead = tools(null), hire = lead.find(tool => tool.name === 'hire_members')!
-    const first = hire.run({ members: three.map(one => ({ ...one, lookup: true })) }, { task: '' })
-    await new Promise(resolve => setTimeout(resolve, 5))
-    speak()
-    const early = JSON.parse(await first)
-    expect(early.members.map((one: { id: string; state: string }) => [one.id, one.state])).toEqual([['m1', 'working'], ['m2', 'working'], ['m3', 'working']])
-    expect(early.note).toContain('The person wrote to you while the team worked')
-    state.steer = Promise.resolve()
-    const second = hire.run({ members: [{ role: '대구 조사', brief: 'Daegu weather', lookup: true }] }, { task: '' })
-    await new Promise(resolve => setTimeout(resolve, 5))
-    finish()
-    const out = JSON.parse(await second)
-    expect(out.members.map((one: { id: string; state: string }) => [one.id, one.state])).toEqual([['m1', 'released'], ['m2', 'released'], ['m3', 'released'], ['m4', 'released']])
-    expect(teamReviewIssue(state.task)).toBe('')
-    const again = JSON.parse(await hire.run({ members: [] }, { task: '' }))
-    expect(again.members.map((one: { id: string }) => one.id)).toEqual(['m1', 'm2', 'm3', 'm4'])
-    expect(again.note).toContain('do not call review_member for them, and write the answer now')
-    expect(again.note).not.toContain('Review each member with review_member')
+  it('a message while the parts work adds a part to the same job; the parts already working keep going and the card is rewritten', async () => {
+    const w = await job('울릉도, 백령도 배편')
+    await w.assign({ ask: '울릉도, 백령도 배편', parts: [{ brief: '울릉도 배편' }, { brief: '백령도 배편' }] })
+    for (const m of w.members()) m.state = 'working'
+    w.running()
+    const out = await w.steer({ ask: '울릉도, 백령도, 흑산도 배편', add: [{ brief: '흑산도 배편' }] })
+    expect(out.started).toHaveLength(1)
+    expect(out.runs).toContain('in the background')
+    expect(w.members().map(m => [m.id, m.state])).toEqual([['m1', 'working'], ['m2', 'working'], ['m3', 'hired']])
+    expect(w.later.at(-1)).toEqual(['m3'])
+    expect(w.task.team!.ask).toBe('울릉도, 백령도, 흑산도 배편')
   })
 
-  it('c13b: hands the lead no head count and no split line: the first line of its answer is the answer, whoever joined mid-work', async () => {
-    const plain = world('서울 부산 제주 날씨')
-    const out = JSON.parse(await plain.call(null, 'hire_members', { members: three }))
-    expect(out.split).toBeUndefined()
-    expect(out.note).not.toMatch(/"split"|took part \(|셋이 하나씩/)
-    expect(out.note).toContain('No sentence about how the work was split, who took which part or how many took part: the first line is the answer.')
-    expect(out.note).toContain('a member id or a role label')
-    const { state, tools } = world('서울 부산 제주 날씨')
-    let finish!: () => void, speak!: () => void
-    state.gate = new Promise(resolve => { finish = resolve })
-    state.steer = new Promise(resolve => { speak = resolve })
-    const hire = tools(null).find(tool => tool.name === 'hire_members')!
-    const first = hire.run({ members: three }, { task: '' })
-    await new Promise(resolve => setTimeout(resolve, 5))
-    speak()
-    expect(JSON.parse(await first).split).toBeUndefined()
-    state.steer = new Promise(() => undefined)
-    const added = hire.run({ members: [{ role: '대구날씨', brief: '대구 날씨', deliverable: '한 줄' }] }, { task: '' })
-    finish()
-    expect(JSON.parse(await added).split).toBeUndefined()
-    const solo = world('서울 날씨')
-    expect(JSON.parse(await solo.call(null, 'hire_members', { members: three.slice(0, 1) })).split).toBeUndefined()
+  it('c13b: the one result gets no head count and no split line, and is told to say which part is missing', () => {
+    const handed = back([part('m1', '목포', { state: 'done', result: '7시 출항이에요.' }), part('m2', '완도', { state: 'failed', result: 'Failed: it was stopped.' }), part('m3', '여수')])
+    expect(handed.split).toBeUndefined()
+    expect(handed.note).not.toMatch(/"split"|took part \(|셋이 하나씩/)
+    expect(handed.note).toContain('ONE merged answer')
+    expect(handed.note).toContain('Say plainly which part failed or is missing.')
+    expect(handed.reports.map(one => one.state)).toEqual(['done', 'failed', 'working'])
   })
 
-  it('waits for the members left working when called with no new members; a member cannot be steered', async () => {
-    const { state, tools } = world('서울 부산 제주 날씨')
-    let finish!: () => void, speak!: () => void
-    state.gate = new Promise(resolve => { finish = resolve })
-    state.steer = new Promise(resolve => { speak = resolve })
-    const hire = tools(null).find(tool => tool.name === 'hire_members')!
-    const first = hire.run({ members: three }, { task: '' })
-    await new Promise(resolve => setTimeout(resolve, 5))
-    speak()
-    expect(JSON.parse(await first).members.every((one: { state: string }) => one.state === 'working')).toBe(true)
-    state.steer = new Promise(() => undefined)
-    const wait = hire.run({ members: [] }, { task: '' })
-    finish()
-    expect(JSON.parse(await wait).members.map((one: { id: string; state: string }) => [one.id, one.state])).toEqual([['m1', 'done'], ['m2', 'done'], ['m3', 'done']])
-    expect(state.task.team!.hires).toBe(3)
+  it('assign never waits: it returns while every part is still to start, and counts each part once', async () => {
+    const w = await job('세 도시 공항 버스 첫차')
+    const out = await w.assign({ ask: '세 도시 공항 버스 첫차', parts: [{ brief: '청주 공항 버스 첫차' }, { brief: '김해 공항 버스 첫차' }, { brief: '대구 공항 버스 첫차' }] })
+    expect(out.started).toHaveLength(3)
+    expect(w.members().every(m => m.state === 'hired' && !m.result)).toBe(true)
+    expect(w.task.team!.hires).toBe(3)
   })
 
   it('counts a time-boxed member\'s partial result as delivered, not failed', () => {
@@ -312,30 +262,31 @@ describe('team hire tools', () => {
     expect((full as TeamMember).result).toContain('서울 12도 (https://weather.example)')
   })
 
-  it('lets a member hire a helper at depth 2, and refuses a depth-2 member', async () => {
-    const { state, call } = world()
-    await call(null, 'hire_members', { members: [three[0]] })
-    await call('m1', 'hire_members', { members: [{ role: 'helper', brief: 'part' }] })
-    expect(state.task.team!.members.map(m => [m.id, m.parentId, m.depth])).toEqual([['m1', null, 1], ['m2', 'm1', 2]])
-    expect(await call('m2', 'hire_members', { members: [{ role: 'too deep', brief: 'part' }] })).toBe('Depth limit: a depth-2 member cannot hire. Do this part yourself.')
-    expect(state.task.team!.members).toHaveLength(2)
+  it('a teammate starts no parts of its own: assign is off its menu, and a part below a depth-2 part is refused', () => {
+    expect(MEMBER_BLOCKED.test('assign')).toBe(true)
+    const task = { id: 't1', goal: 'g', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [], hires: 0, maxHires: 6, maxDepth: 2, big: false } } as DelegatedTask
+    const top = memberLifecycle.create(task, null, { role: '하늘', brief: '목포 배편' }, 'now')
+    const under = memberLifecycle.create(task, top.id, { role: 'helper', brief: '목포 배편 요금' }, 'now')
+    expect([top.depth, under.depth]).toEqual([1, 2])
+    expect(hireRefusal(task, under.id, 1, 0, [])).toBe('Depth limit: a depth-2 member cannot hire. Do this part yourself.')
   })
 
-  it('enforces the hire budget, also for calls that arrive together', async () => {
-    const { state, call } = world()
-    const two = { members: [three[0], three[1]] }
-    const outs = await Promise.all([call(null, 'hire_members', two), call(null, 'hire_members', two), call(null, 'hire_members', two), call(null, 'hire_members', two), call(null, 'hire_members', two)])
-    expect(outs.filter(out => out.startsWith('Hire budget:'))).toHaveLength(2)
-    expect(state.task.team!.hires).toBe(6)
-    expect(await call(null, 'hire_members', { members: [three[2]] })).toBe('Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.')
-    expect(state.task.team!.members).toHaveLength(6)
+  it('enforces the hire budget, also for assign calls that arrive together', async () => {
+    const w = await job('케이블카 운행 시간')
+    const two = { ask: '케이블카 운행 시간', parts: [{ brief: '통영 케이블카 운행 시간' }, { brief: '여수 케이블카 운행 시간' }] }
+    const outs = await Promise.all(Array.from({ length: 5 }, () => w.assign(two)))
+    expect(outs.filter(out => out.refused?.[0]?.reason.startsWith('Hire budget:'))).toHaveLength(2)
+    expect(w.task.team!.hires).toBe(6)
+    expect((await w.assign({ ask: '케이블카 운행 시간', parts: [{ brief: '목포 케이블카 운행 시간' }] })).refused).toEqual([{ who: 'helper', reason: 'Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.' }])
+    expect(w.members()).toHaveLength(6)
   })
 
-  it('refuses to hire when the token budget is nearly used', async () => {
-    const { state, call } = world()
-    state.tokens = TEAM_TOKEN_RESERVE - 1
-    expect(await call(null, 'hire_members', { members: three })).toContain('token budget is nearly used')
-    expect(state.task.team).toBeUndefined()
+  it('refuses new parts once the job used its tokens, with the reason as a fact', async () => {
+    const w = await job('케이블카 운행 시간')
+    w.task.tokensUsed = TASK_TOKEN_BUDGET
+    const out = await w.assign({ ask: '케이블카 운행 시간', parts: [{ brief: '통영 케이블카 운행 시간' }] })
+    expect(out.refused?.[0]?.reason).toContain('Job limit')
+    expect(w.members()).toHaveLength(0)
   })
 
   it('bounds a lookup member so plan, team, review and merge fit 35 s', async () => {
@@ -431,28 +382,13 @@ describe('team hire tools', () => {
     expect(silent.result!.startsWith('SMTECHNO')).toBe(true)
   })
 
-  it('hands every member\'s pages to the lead with its result, a page of its own before the results page, also for a member cut short', async () => {
-    const { state, call } = world('봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘')
-    const pages: Record<string, string[]> = { m1: ['https://search.naver.com/search.naver?query=seoul', 'https://weather.naver.com/today/09'], m2: ['https://search.naver.com/search.naver?query=busan'], m3: [] }
-    const host = teamHireTools({
-      self: null, load: async () => structuredClone(state.task), change: async work => work(state.task),
-      run: async ids => { for (const id of ids) settleMember(state.task.team!.members.find(m => m.id === id)!, { answer: `${id}: 14도, 비`, sources: pages[id]!, ...(id === 'm2' ? { timedOut: true } : {}) }, 'now', true) },
-      release: async ids => { for (const id of ids) state.task.team!.members.find(m => m.id === id)!.state = 'released' },
-      live: () => false, tokensLeft: async () => 200_000, personSaid: () => state.said,
-    })
-    const out = JSON.parse(await host.find(tool => tool.name === 'hire_members')!.run({ members: three.map(m => ({ ...m, lookup: true })) }, { task: '' }))
-    expect(out.members.map((m: { sources?: string[] }) => m.sources)).toEqual([['https://weather.naver.com/today/09', 'https://search.naver.com/search.naver?query=seoul'], ['https://search.naver.com/search.naver?query=busan'], undefined])
-    expect(out.note).toContain('markdown link')
-    expect(out.note).toContain("the link text the site's or publication's own name")
-    expect(out.note).toContain('a post on a platform is named by the platform (네이버 블로그, 네이버 카페, 유튜브, 티스토리)')
-    expect(out.note).toContain("never a member's role or name")
-    expect(out.note).toContain('A row names a member only when the person named the members themselves')
-    expect(out.note).toContain('one friendly lead sentence that already gives the gist and says only what the cells below show, then one table')
-    expect(out.note).toContain('nothing after the table')
-    expect(out.note).toContain('No other sentence about bots, members or collecting results')
-    expect(out.note).toContain('"못 찾았어요"')
-    expect(out.note).toContain('do not call review_member for them')
-    void call
+  it('hands every part\'s pages to the lead with its result exactly as read, a part with none carries none, and the result names each source as a link', () => {
+    const pages = { m1: ['https://weather.naver.com/today/09', 'https://search.naver.com/search.naver?query=seoul'], m2: ['https://search.naver.com/search.naver?query=busan'] } as Record<string, string[]>
+    const members = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 날씨`, { lookup: true }); settleMember(one, { answer: `${id}: 14도, 비`, ...(pages[id] ? { sources: pages[id] } : {}), ...(id === 'm2' ? { timedOut: true } : {}) }, 'now', true); return one })
+    const handed = back(members)
+    expect(handed.reports.map(one => one.sources)).toEqual([pages['m1'], pages['m2'], undefined])
+    expect(handed.note).toContain('markdown link copied from sources or from their result, never a site name alone')
+    expect(handed.note).not.toContain('review_member')
   })
 
   it('carries every member\'s page in its own report of the one hand-back, and a member with none carries none', () => {
@@ -463,77 +399,55 @@ describe('team hire tools', () => {
     expect(back.note).toContain('each agent\'s source right after what it backs as a markdown link copied from sources or from their result')
   })
 
-  it('never re-runs a lookup member: ok=false releases it with what it had', async () => {
-    const { state, call } = world()
-    await call(null, 'hire_members', { members: [{ ...three[0]!, lookup: true }] })
-    state.task.team!.members[0]!.review = undefined
-    const out = await call(null, 'review_member', { id: 'm1', ok: false, note: '더 자세히' })
-    expect(out).toContain('lookup member (never re-run)')
-    expect(state.runs.map(run => run.id)).toEqual(['m1'])
-    expect(state.task.team!.members[0]).toMatchObject({ state: 'released', review: { ok: false, note: '더 자세히' } })
-    expect(state.task.team!.hires).toBe(1)
+  it('an empty lookup part is sent back to keep looking while time is left, and its nothing is accepted once no round fits', async () => {
+    let left = 9000
+    const tool = handBackTool(part('m1', '흑산도', { lookup: true }), () => left, () => undefined)
+    expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: false, keepLooking: true, timeLeftMs: 9000, missing: 0 })
+    left = 1000
+    expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
   })
 
-  it('review ok=false re-runs a member once with the note, then releases it; ok=true releases', async () => {
-    const { state, call } = world()
-    await call(null, 'hire_members', { members: [three[0], three[1]] })
-    const redo = JSON.parse(await call(null, 'review_member', { id: 'm1', ok: false, note: 'Add the humidity' }))
-    expect(state.runs.at(-1)).toEqual({ id: 'm1', redo: { note: 'Add the humidity', answered: false } })
-    expect(memberTask(state.task.team!.members[0]!, state.task.goal, state.runs.at(-1)!.redo)).toContain('Your lead reviewed this and asks for a redo:\nAdd the humidity')
-    expect(redo.state).toBe('released')
-    expect(state.task.team!.hires).toBe(3)
-    expect(JSON.parse(await call(null, 'review_member', { id: 'm2', ok: true, note: 'good' }))).toEqual({ id: 'm2', state: 'released' })
-    expect(state.task.team!.members[1]!.review).toEqual({ ok: true, note: 'good' })
-    expect(state.released).toEqual(['m1', 'm2'])
-    expect(teamReviewIssue(state.task)).toBe('')
+  it('a part asked again gets its previous result and the reason, with no review wording', () => {
+    const one = part('m1', '흑산도', { lookup: true, result: '못 찾았어요' })
+    const task = memberTask(one, '흑산도 배편', { note: 'Search again in the person\'s words.' })
+    expect(task).toContain('Your previous result:\n못 찾았어요\n\nSearch again in the person\'s words.')
+    expect(task).not.toMatch(/review|helpers/i)
   })
 
-  it('refuses to redo a pottery class lookup while eight parts work in other jobs, and redoes it once one ends', async () => {
-    const { state, call } = world('Find pottery class times')
-    await call(null, 'hire_members', { members: [{ role: 'Studio', brief: 'Pottery class times this Saturday' }] })
-    const busy = (botId: string, n: number): DelegatedTask => ({ ...structuredClone(state.task), id: `t-${botId}`, botId, team: { members: Array.from({ length: n }, (_, i) => ({ id: `m${i + 1}`, parentId: null, depth: 1, role: `kiln ${i + 1}`, brief: 'glaze firing slots', state: 'working' as const, sessionKey: `${botId}${i}`, hiredAt: '2026-11-30T00:00:00.000Z' })), hires: n, maxHires: 6, maxDepth: 2, big: false } })
-    state.others = [busy('b2', 5), busy('b3', 3)]
-    const runs = state.runs.length
-    expect(await call(null, 'review_member', { id: 'm1', ok: false, note: 'Add the evening class' })).toBe('Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.')
-    expect(state.runs).toHaveLength(runs)
-    expect(state.task.team!).toMatchObject({ hires: 1, members: [{ state: 'done' }] })
-    state.others[1]!.state = 'done'
-    expect(JSON.parse(await call(null, 'review_member', { id: 'm1', ok: false, note: 'Add the evening class' })).state).toBe('released')
-    expect(state.runs.at(-1)).toEqual({ id: 'm1', redo: { note: 'Add the evening class', answered: false } })
+  it('refuses a pottery class part while eight parts work in other jobs, and starts it once one ends', async () => {
+    const w = await job('Find pottery class times')
+    const busy = (botId: string, n: number): DelegatedTask => ({ ...structuredClone(w.task), id: `t-${botId}`, botId, team: { members: Array.from({ length: n }, (_, i) => ({ id: `m${i + 1}`, parentId: null, depth: 1, role: `kiln ${i + 1}`, brief: 'glaze firing slots', state: 'working' as const, sessionKey: `${botId}${i}`, hiredAt: '2026-11-30T00:00:00.000Z' })), hires: n, maxHires: 6, maxDepth: 2, big: false } })
+    w.others.push(busy('b2', 5), busy('b3', 3))
+    const ask = { ask: 'Pottery class times this Saturday', parts: [{ brief: 'Pottery class times this Saturday' }] }
+    expect((await w.assign(ask)).refused).toEqual([{ who: 'helper', reason: 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.' }])
+    expect(w.later).toEqual([])
+    w.others[1]!.state = 'done'
+    expect((await w.assign(ask)).started).toHaveLength(1)
+    expect(w.later).toEqual([['m1']])
   })
 
-  it('does not run a second redo: the member is released with its last result', async () => {
-    const { state, call } = world()
-    await call(null, 'hire_members', { members: [three[0]] })
-    state.task.team!.members[0]!.review = { ok: false, note: 'first' }
-    const runs = state.runs.length
-    expect(await call(null, 'review_member', { id: 'm1', ok: false, note: 'again' })).toContain('already redone once')
-    expect(state.runs).toHaveLength(runs)
-    expect(state.task.team!.members[0]!.state).toBe('released')
-    expect(await call(null, 'review_member', { id: 'm1', ok: true, note: '' })).toContain('released')
-    expect(await call('m1', 'review_member', { id: 'm1', ok: true, note: '' })).toBe('No member "m1" hired by you.')
+  it('a short pottery part is kept looking only while a round fits; at the due time its partial is kept with the missing count', async () => {
+    let left = 7000
+    const tool = handBackTool(part('m1', 'Studio', { lookup: true, want: 3 }), () => left, () => undefined)
+    const items = [{ text: 'Sat 10:00 wheel class', sources: ['https://studio.example/classes'] }]
+    expect(JSON.parse(await tool.run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, keepLooking: true, missing: 2 })
+    left = 5000
+    expect(JSON.parse(await tool.run({ items, status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'partial', missing: 2 })
   })
 
-  it('hands a member question up with the role named and passes the answer back', async () => {
-    const { state, call } = world()
-    state.asks.add('m1'); state.answer = () => '이 메일 보내도 될까?'
-    expect(parseAsk(await call(null, 'hire_members', { members: [{ role: '조사팀', brief: 'mail' }] }))?.question).toBe('조사팀: 이 메일 보내도 될까?')
-    expect(state.task.team!.members[0]!.state).toBe('waiting')
-    state.answer = () => 'sent'
-    expect(JSON.parse(await call(null, 'review_member', { id: 'm1', ok: false, note: '보내도 돼' })).state).toBe('done')
-    expect(state.runs.at(-1)!.redo).toEqual({ note: '보내도 돼', answered: true })
+  it('a part that needs the person reaches the one result with its question, and the lead is told to close with it', () => {
+    const asking = part('m1', '조사팀', { state: 'waiting', result: '이 메일 보내도 될까요?' })
+    const handed = back([asking])
+    expect(handed.reports[0]).toMatchObject({ who: '조사팀', state: 'waiting', id: 'm1', ask: '이 메일 보내도 될까요?' })
+    expect(handed.note).toContain('A report with state waiting needs the person: close with its question.')
+    expect(handed.note).not.toContain('review_member')
   })
 
-  it('returns what the others delivered when one member needs the person, instead of ending on the question alone', async () => {
-    const { state, call } = world()
-    state.asks.add('m1'); state.answer = id => id === 'm1' ? '어느 계정으로 볼까?' : `${id} 15도`
-    const raw = await call(null, 'hire_members', { members: [three[0], three[1], three[2]] })
-    expect(parseAsk(raw)).toBeNull()
-    const out = JSON.parse(raw)
-    expect(out.members.map((m: { state: string }) => m.state)).toEqual(['waiting', 'done', 'done'])
-    expect(out.members[0].ask).toBe('서울 조사: 어느 계정으로 볼까?')
-    expect(out.note).toContain('give the person the combined answer')
-    expect(out.note).toContain('close with the waiting member')
+  it('returns what the others delivered when one part needs the person, instead of ending on the question alone', () => {
+    const handed = back([part('m1', '목포', { state: 'waiting', result: '어느 계정으로 볼까요?' }), part('m2', '완도', { state: 'done', result: '7시 출항이에요.', sources: ['https://port.example/wando'] }), part('m3', '여수', { state: 'done', result: '6시 50분 출항이에요.', sources: ['https://port.example/yeosu'] })])
+    expect(parseAsk(JSON.stringify(handed))).toBeNull()
+    expect(handed.reports.map(one => one.state)).toEqual(['waiting', 'done', 'done'])
+    expect(handed.reports.slice(1).map(one => one.sources)).toEqual([['https://port.example/wando'], ['https://port.example/yeosu']])
   })
 
   it('a lookup member skips a source that needs the person instead of asking about it; its own ask_person still asks', async () => {
@@ -548,62 +462,54 @@ describe('team hire tools', () => {
     expect(parseAsk(await skipWalls(tool('ask_person')).run({}, { task: '' }))?.question).toContain('로그인')
   })
 
-  it('asks every waiting member in one question; a member that asks again after the answer is asked again', async () => {
-    const { state, call } = world()
-    state.asks.add('m1'); state.asks.add('m2'); state.answer = id => `${id} question?`
-    expect(parseAsk(await call(null, 'hire_members', { members: [three[0], three[1]] }))?.question).toBe('서울 조사: m1 question?\n제주 조사: m2 question?')
-    state.asks.add('m1'); state.answer = () => 'one more?'
-    expect(parseAsk(await call(null, 'review_member', { id: 'm1', ok: false, note: 'answer' }))?.question).toBe('서울 조사: one more?')
-    expect(teamNote(state.task.team)).toContain('제주 조사 (m2) asked the person: m2 question?')
-    expect(teamNote(state.task.team)).toContain('review_member({id:"m2", ok:false, note:<the answer>})')
+  it('the team note shows every waiting part\'s question and what the others handed back, with no tool to call', () => {
+    const team = { members: [part('m1', '목포', { state: 'waiting', result: 'm1 question?' }), part('m2', '완도', { state: 'waiting', result: 'm2 question?' }), part('m3', '여수', { state: 'done', result: '6시 50분' })], hires: 3, maxHires: 6, maxDepth: 2, big: false }
+    const note = teamNote(team)
+    expect(note).toContain('목포 asked the person: m1 question?')
+    expect(note).toContain('완도 asked the person: m2 question?')
+    expect(note).toContain('여수 handed back:\n6시 50분')
+    expect(note).not.toMatch(/review_member|hire_members|not reviewed/)
   })
 
-  it('a member released without any review still counts as unreviewed; a resumed member sees its open helpers', () => {
-    const { state } = world()
-    const base = { parentId: null, depth: 1, brief: 'b', hiredAt: state.task.createdAt }
-    state.task.team = { members: [{ ...base, id: 'm1', role: 'r1', state: 'released', sessionKey: 'k1' }, { ...base, id: 'm2', role: 'r2', state: 'released', sessionKey: 'k2', review: { ok: true, note: '' } }], hires: 2, maxHires: 8, maxDepth: 3, big: false }
-    expect(teamReviewIssue(state.task)).toBe('Team members not reviewed yet: r1 (m1). Call review_member for each before reporting done.')
-    const helper = { ...base, id: 'm3', parentId: 'm1', depth: 2, role: 'helper', state: 'done' as const, sessionKey: 'k3', result: 'helper found it' }
-    expect(memberTask(state.task.team.members[0]!, 'goal', { note: 'yes', answered: true }, [helper])).toContain('- helper (m3) [done]: helper found it')
+  it('a failed part is named in the team note with no re-hire instruction, and a part\'s task has no helpers section', () => {
+    const team = { members: [part('m1', '목포', { state: 'failed', result: 'Failed: the app restarted while this member was working.' })], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+    expect(teamNote(team)).toContain('Members marked failed were lost; finish with what exists.')
+    expect(teamNote(team)).not.toMatch(/re-hire|hire_members/)
+    expect(memberTask(team.members[0]!, 'goal')).not.toMatch(/helper/i)
   })
 
-  it('shows a big plan first: a coding job is gated without the big flag, and a yes from the same turn does not approve it', async () => {
-    const { state, call } = world('Yes')
-    state.task.goal = 'Build a small todo app project'
-    const coder = { members: [{ role: 'builder', brief: 'write the code' }] }
-    expect(await call(null, 'hire_members', coder)).toContain('Big team plan: nothing was hired')
-    expect(await call(null, 'hire_members', coder)).toContain('Big team plan: nothing was hired')
-    expect(state.task.team).toMatchObject({ members: [], hires: 0, big: true })
-    expect(state.task.team!.approvedAt).toBeUndefined()
-    state.task.turns = 2; state.said = '고칠 점 말할게'
-    expect(await call(null, 'hire_members', coder)).toContain('Big team plan')
-    state.task.turns = 3; state.said = '이대로 진행'
-    expect(JSON.parse(await call(null, 'hire_members', coder)).members).toHaveLength(1)
-    expect(state.task.team!.approvedAt).toBeTruthy()
+  it('starts a coding part at once, with no plan question first', async () => {
+    const w = await job('Build a small todo app project')
+    const out = await w.assign({ ask: 'Build a small todo app project', parts: [{ brief: 'write the code', make: true }] })
+    expect(out.started).toHaveLength(1)
+    expect(JSON.stringify(out)).not.toMatch(/plan/i)
+    expect(w.task.team).toMatchObject({ hires: 1, big: false })
   })
 
-  it('gates more than three members and the big flag the same way', async () => {
-    const many = world(), flagged = world()
-    expect(await many.call(null, 'hire_members', { members: [...three, { role: 'PDF', brief: 'make the pdf' }] })).toContain('Big team plan')
-    expect(await flagged.call(null, 'hire_members', { members: [three[0]], big: true })).toContain('Big team plan')
-    expect(many.state.runs).toHaveLength(0)
+  it('starts four parts the same way, with no plan gate', async () => {
+    const w = await job('네 섬 배편')
+    const out = await w.assign({ ask: '네 섬 배편', parts: ['울릉도', '백령도', '흑산도', '가거도'].map(island => ({ brief: `${island} 배편` })) })
+    expect(out.started).toHaveLength(4)
+    expect(w.later).toEqual([['m1', 'm2', 'm3', 'm4']])
   })
 
   it('team_status lists the tree', async () => {
-    const { state, call } = world()
-    expect(await call(null, 'team_status')).toBe('No team on this task.')
-    await call(null, 'hire_members', { members: [three[0]] })
-    await call('m1', 'hire_members', { members: [{ role: 'helper', brief: 'part' }] })
-    expect(await call(null, 'team_status')).toBe('- 서울 조사 (m1) [done] — result of m1\n  - helper (m2) [done] — result of m2\nhires 2/6')
-    expect(teamTree(state.task.team)).toContain('hires 2/6')
+    const w = await job('목포 첫 배')
+    const status = teamStatusTool(async () => w.task)
+    expect(await status.run({}, { task: '' })).toBe('No team on this task.')
+    await w.assign({ ask: '목포 첫 배', parts: [{ who: '하늘', brief: '목포 첫 배' }] })
+    w.members()[0]!.result = '7시'
+    expect(await status.run({}, { task: '' })).toBe('- 하늘 (m1) [hired] — 7시\nhires 1/6')
+    expect(teamTree(w.task.team)).toContain('hires 1/6')
   })
 
-  it('marks members that were working as failed after a restart', async () => {
-    const { state, call } = world()
-    await call(null, 'hire_members', { members: [three[0], three[1]] })
-    state.task.team!.members[0]!.state = 'working'
-    expect(failOnRestart(state.task.team!, '2026-11-14T01:00:00.000Z')).toEqual(['m1'])
-    expect(state.task.team!.members[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
+  it('marks members that were working as failed after a restart', () => {
+    const task = { id: 't1', goal: 'g', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [], hires: 0, maxHires: 6, maxDepth: 2, big: false } } as DelegatedTask
+    for (const role of ['목포', '완도']) memberLifecycle.create(task, null, { role, brief: role }, 'now')
+    task.team!.members[0]!.state = 'working'
+    task.team!.members[1]!.state = 'done'
+    expect(failOnRestart(task.team!, '2026-11-14T01:00:00.000Z')).toEqual(['m1'])
+    expect(task.team!.members[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
   })
 
   it('persists the team on the task, loads old tasks unchanged and rejects a bad team', async () => {
@@ -612,8 +518,9 @@ describe('team hire tools', () => {
     const root = await mkdtemp(join(temporary, 'engram-team-core-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
     const old = await createTask(paths, 'old task', 'b1')
     const task = await createTask(paths, 'team task', 'b1')
-    const { state, call } = world()
-    await call(null, 'hire_members', { members: three })
+    const w = await job('세 항구 첫 배')
+    await w.assign({ ask: '세 항구 첫 배', parts: [{ brief: '목포 첫 배' }, { brief: '완도 첫 배' }, { brief: '여수 첫 배' }] })
+    const state = { task: w.task }
     await updateTask(paths, task.id, t => { t.team = structuredClone(state.task.team!) })
     const loaded = await listTasks(paths)
     expect(loaded.find(t => t.id === task.id)!.team).toEqual(state.task.team)
@@ -624,33 +531,21 @@ describe('team hire tools', () => {
     await expect(listTasks(paths)).rejects.toThrow('Invalid saved tasks; the file was preserved.')
   })
 
-  it('checks each address once: a live link is kept, a dead one is named dead, a slow one is kept', async () => {
-    const asked: string[] = []
-    const alive = (dead: string[], slow: string[] = []) => async (url: string, signal: AbortSignal): Promise<boolean> => {
-      asked.push(url)
-      if (slow.some(host => url.includes(host))) return new Promise<boolean>((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
-      if (dead.some(host => url.includes(host))) throw new Error('net::ERR_NAME_NOT_RESOLVED')
-      return true
-    }
-    const started = Date.now()
-    expect(await deadOf(['https://park.example/notice', 'https://gone.example/3', 'https://slow.example/1'], alive(['gone.example'], ['slow.example']), 100)).toEqual(['https://gone.example/3'])
-    expect(Date.now() - started).toBeLessThan(600)
-    expect(asked).toEqual(['https://park.example/notice', 'https://gone.example/3', 'https://slow.example/1'])
-    expect(LINK_CHECK_MS).toBe(1_500)
-    const before = asked.length
-    expect(await deadOf([], alive([]), 100)).toEqual([])
-    expect(asked).toHaveLength(before)
+  it('no host step checks an address: a hand-back keeps every source it was given, also one that no longer answers', async () => {
+    const items = [{ text: '밀밭 빵집은 3월 4일에 열어요.', sources: ['https://gone.example/b'] }, { text: '호두 과자점은 3월 9일에 열어요.', sources: ['https://a.example/a', 'http://localhost:3000/x'] }]
+    let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    const one = part('m1', '빵집', { lookup: true })
+    await handBackTool(one, () => 0, got => { kept = got }).run({ items, status: 'done' }, { task: '' })
+    memberLifecycle.finish(one, { answer: '', handBack: kept }, 'now')
+    expect(one.handBack!.items).toEqual(items)
+    expect(back([one]).reports[0]!.sources).toEqual(['https://gone.example/b', 'https://a.example/a', 'http://localhost:3000/x'])
   })
 
-  it('gives a line whose page died no other teammate\'s page: it is marked as having no live source', async () => {
-    const asked: string[] = []
-    const alive = async (url: string): Promise<boolean> => { asked.push(url); return !url.includes('gone.example') }
-    const part = (id: string, result: string): TeamMember => ({ id, parentId: null, depth: 1, role: id, brief: '빵집 개점일', lookup: true, state: 'done', sessionKey: id, hiredAt: '', result })
-    const members = [part('m1', '밀밭 빵집은 3월 4일에 열어요. https://gone.example/b'), part('m2', '호두 과자점은 3월 9일에 열어요. https://a.example/a')]
-    expect(await withLiveSources(members, alive)).toBe(true)
-    expect(asked).toEqual(['https://gone.example/b', 'https://a.example/a'])
-    expect(members[0]!.result).toBe(`밀밭 빵집은 3월 4일에 열어요. ${NO_LIVE_SOURCE}`)
-    expect(members[1]!.result).toBe('호두 과자점은 3월 9일에 열어요. https://a.example/a')
+  it('a part\'s result keeps a cited line whose page is gone exactly as written: nothing marks or swaps its source', () => {
+    const one = part('m1', '빵집', { lookup: true, brief: '빵집 개점일' })
+    settleMember(one, { answer: '밀밭 빵집은 3월 4일에 열어요. https://gone.example/b', sources: ['https://gone.example/b'] }, 'now', true)
+    expect(one.result).toBe('밀밭 빵집은 3월 4일에 열어요. https://gone.example/b')
+    expect(one.sources).toEqual(['https://gone.example/b'])
   })
 
   it('keeps a closing link line where the teammate wrote it, also when its address has a space in it', () => {
@@ -660,28 +555,21 @@ describe('team hire tools', () => {
     expect(one.result).toBe(answer)
   })
 
-  it('asks no address by itself: only the check it is given runs, and the core has no fetch of its own for links', async () => {
-    const asked: string[] = []
-    const local = ['http://localhost:3000/x', 'http://192.168.0.1/reboot', 'http://[::1]/']
-    expect(await deadOf(local, async url => { asked.push(url); return false }, 100)).toEqual(local)
-    expect(asked).toEqual(local)
-    expect(Object.keys(hireTools).filter(name => /cite|link|live|dead|answer/i.test(name)).sort()).toEqual(['ANSWER_FROM_THIS', 'LINK_CHECK_MS', 'NO_LIVE_SOURCE', 'TEAM_ANSWER_MS', 'answeredLookup', 'deadOf', 'withLiveSources'])
+  it('the core has no link check of its own: no export checks, fetches or marks a link', () => {
+    expect(Object.keys(hireTools).filter(name => /cite|link|live|dead|answer/i.test(name)).sort()).toEqual(['ANSWER_FROM_THIS', 'TEAM_ANSWER_MS', 'answeredLookup'])
   })
 
-  it('counts a refusal and a thrown error alike as a dead link', async () => {
-    const check = async (url: string): Promise<boolean> => { if (url.includes('thrown')) throw new Error('HTTP 503'); return !url.includes('refused') }
-    expect(await deadOf(['https://ok.example/1', 'https://refused.example/404', 'https://thrown.example/503'], check, 100)).toEqual(['https://refused.example/404', 'https://thrown.example/503'])
+  it('a hand-back source that is not a web address is refused, so only pages reach the result', async () => {
+    const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined)
+    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Every item needs text and source addresses.' })
+    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 
-  it('asks the pages a member read as well as the ones it wrote, each once in the same one pass', async () => {
-    const asked: string[] = []
-    const alive = async (url: string): Promise<boolean> => { asked.push(url); return !/gone\.example|dead\.example/.test(url) }
-    const part = (id: string, result: string, sources: string[]): TeamMember => ({ id, parentId: null, depth: 1, role: id, brief: '도서관 여는 시간', lookup: true, state: 'done', sessionKey: id, hiredAt: '', result, sources })
-    const members = [part('m1', '평일 9시에 열어요. https://ok.example/hours', ['https://ok.example/hours', 'https://gone.example/old']), part('m2', '주말엔 10시예요. https://dead.example/blog', ['https://ok.example/hours'])]
-    expect(await withLiveSources(members, alive)).toBe(true)
-    expect([...asked].sort()).toEqual(['https://dead.example/blog', 'https://gone.example/old', 'https://ok.example/hours'])
-    expect(members[0]!.sources).toEqual(['https://ok.example/hours'])
-    expect(members[1]!.result).not.toContain('dead.example')
+  it('a part\'s pages read and pages written both reach the lead unchanged', () => {
+    const one = part('m1', '도서관', { lookup: true, brief: '도서관 여는 시간' })
+    settleMember(one, { answer: '주말엔 10시예요. https://dead.example/blog', sources: ['https://ok.example/hours', 'https://gone.example/old'] }, 'now', true)
+    expect(one.result).toBe('주말엔 10시예요. https://dead.example/blog')
+    expect(back([one]).reports[0]!.sources).toEqual(['https://ok.example/hours', 'https://gone.example/old'])
   })
 
   it('names the service a results-page box belongs to', () => {
@@ -749,20 +637,15 @@ it('c5: a lookup member that says it found nothing keeps what it read, marked em
   expect(foundNothing(`${'노션이 새 기능을 냈어요. '.repeat(30)}가격은 찾지 못했어요.`)).toBe(false)
 })
 
-it('c6: a lookup member takes the search words the lead gave, with a relative month written out; a member that makes something takes none', async () => {
-  const { state, call, tools } = world('다음 달 서울 IT 행사 일정 정리')
-  state.said = '다음 달 서울 IT 행사 일정 정리해줘'
-  await call(null, 'hire_members', { members: [{ role: '행사', brief: '다음 달 서울 IT 행사 일정', lookup: true, query: `${new Date().getMonth() === 11 ? 1 : new Date().getMonth() + 2}월 서울 IT 행사 일정` }, { role: '아이폰', brief: '아이폰 18 가격', lookup: true, query: '아이폰 18 가격 출시일' }, { role: '보고서', brief: '엑셀로 정리', query: '엑셀' }] })
-  await call(null, 'hire_members', { members: [{ role: '날씨', brief: '서울 날씨', lookup: true }] })
-  const [event, phone, maker, plain] = state.task.team!.members
+it('c6: a reading part gets search words with a relative month written out; a part that makes something gets none', async () => {
+  const w = await job('다음 달 부산 불꽃 축제 일정 정리')
+  await w.assign({ ask: '다음 달 부산 불꽃 축제 일정', parts: [{ brief: '다음 달 부산 불꽃 축제 일정' }, { brief: '축제 일정 엑셀로 정리', make: true }] })
+  const [event, maker] = w.members()
   const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1)
-  expect(event!.query).toBe(`${next.getFullYear()}년 ${next.getMonth() + 1}월 서울 IT 행사 일정`)
-  expect(phone!.query).toBe('아이폰 18 가격 출시일')
+  expect(event!.query).toContain(`${next.getFullYear()}년 ${next.getMonth() + 1}월`)
+  expect(event!.query).toContain('부산 불꽃 축제')
   expect(maker!.query).toBeUndefined()
-  expect(plain!.query).toBeUndefined()
-  const hire = tools(null).find(tool => tool.name === 'hire_members')!
-  expect(hire.description).toContain('A lookup member also takes query: the search words you would type for its part')
-  expect(JSON.stringify(hire.argsSchema)).toContain('"query":{"type":"string"}')
+  expect(maker!.lookup).toBeUndefined()
 })
 
 it('c6: a period said relative to today is resolved on a fixed clock: 다음 달, 이번 주, 이번 주말, and across a year end', () => {
@@ -777,7 +660,7 @@ it('c6: a period said relative to today is resolved on a fixed clock: 다음 달
   expect(periodsIn('이번 주말', new Date(2026, 10, 22, 9, 0))).toEqual([['이번 주말', '2026년 11월 21일(토), 11월 22일(일)']])
   expect(dateLine('다음 달 서울 IT 행사 일정', tuesday)).toBe('Today is 2026-11-17 (Tuesday). Here 다음 달 = 2026년 12월: search and answer for that period, and say a year that is not this one.')
   expect(dateLine('서울 날씨', tuesday)).toBe('Today is 2026-11-17 (Tuesday).')
-  const task = memberTask({ id: 'm1', parentId: null, depth: 1, role: '행사', brief: '다음 달 서울 IT 행사 일정', state: 'hired', sessionKey: 's', hiredAt: '' }, '지민한테 맡겨: 다음 달 서울 IT 행사 일정 정리', undefined, [], tuesday)
+  const task = memberTask({ id: 'm1', parentId: null, depth: 1, role: '행사', brief: '다음 달 서울 IT 행사 일정', state: 'hired', sessionKey: 's', hiredAt: '' }, '지민한테 맡겨: 다음 달 서울 IT 행사 일정 정리', undefined, tuesday)
   expect(task.split('\n')[0]).toBe('Today is 2026-11-17 (Tuesday). Here 다음 달 = 2026년 12월: search and answer for that period, and say a year that is not this one.')
   expect(task).toContain('Your part:\n다음 달 서울 IT 행사 일정')
   expect(datedQuery('다음 달 서울 IT 행사 일정', '', tuesday)).toBe('2026년 12월 서울 IT 행사 일정')
@@ -812,28 +695,14 @@ it('c6: a lookup tool runs only while its page and the answer still fit, and a r
   expect(await timeBoxed(ask, () => left).run({}, { task: '' })).toBe('ASK: 어느 지점인가요?')
 })
 
-it('c6: every settled lookup member is accepted and released by the host, cut short or not; a failed one, one that asked and one that makes something are not', async () => {
-  const { state } = world('아이폰 18, 갤럭시 S27, 픽셀 11 가격이랑 출시일 비교해줘. 각각 따로 조사시켜')
+it('c6: every settled lookup part is accepted by itself, cut short or not, and reaches the one result as done; a failed one is failed, one that makes something keeps its state', () => {
   const rows = '아이폰 18 일반 모델 출시 일정: 내년 봄 예상, 11월 11일 https://www.youtube.com/watch?v=s3wLAIMQpPs'
-  const outcomes: Record<string, Parameters<typeof settleMember>[1]> = { m1: { answer: '', timedOut: true, read: rows, sources: ['https://search.naver.com/search.naver?query=아이폰 18'] }, m2: { answer: '가격: 미발표, 전작 S26 115만 원 https://news.samsung.com/kr/1' }, m3: { answer: '', error: 'offline' } }
-  const base = { self: null, load: async () => structuredClone(state.task), change: async <T,>(work: (task: DelegatedTask) => T) => work(state.task), release: async (ids: string[]) => { for (const id of ids) { state.released.push(id); state.task.team!.members.find(one => one.id === id)!.state = 'released' } }, live: () => false, tokensLeft: async () => state.tokens, personSaid: () => '' }
-  const host: TeamHost = { ...base, run: async ids => { for (const id of ids) { const m = state.task.team!.members.find(one => one.id === id)!; if (m.lookup) settleMember(m, outcomes[id]!, 'now', true); else { m.state = 'done'; m.result = '표를 만들었어요' } } } }
-  const out = JSON.parse(await teamHireTools(host).find(tool => tool.name === 'hire_members')!.run({ members: [{ role: '아이폰 18', brief: '아이폰 18 가격', lookup: true }, { role: '갤럭시 S27', brief: '갤럭시 S27 가격', lookup: true }, { role: '픽셀 11', brief: '픽셀 11 가격', lookup: true }] }, { task: '' }))
-  expect(out.members.map((m: { id: string; state: string; accepted?: boolean }) => [m.id, m.state, m.accepted ?? false])).toEqual([['m1', 'released', true], ['m2', 'released', true], ['m3', 'failed', false]])
-  expect(state.released).toEqual(['m1', 'm2'])
-  expect(state.task.team!.members.slice(0, 2).map(m => m.review)).toEqual([{ ok: true, note: AUTO_REVIEW }, { ok: true, note: AUTO_REVIEW }])
-  expect(out.note).toContain('already accepted and released: do not call review_member for them, and write the answer now')
-  expect(out.note).toContain('One that stopped at its time limit handed back what it had read: answer its part from that')
-  const all = world('서울 부산 날씨')
-  const two: Record<string, Parameters<typeof settleMember>[1]> = { m1: { answer: '부산 비 14도', timedOut: true, sources: ['https://search.naver.com/search.naver?query=부산 날씨'] }, m2: { answer: '서울 12.4도 흐림', sources: ['https://search.naver.com/search.naver?query=서울 날씨'] } }
-  const allHost: TeamHost = { ...base, load: async () => structuredClone(all.state.task), change: async work => work(all.state.task), release: async ids => { for (const id of ids) all.state.task.team!.members.find(one => one.id === id)!.state = 'released' }, run: async ids => { for (const id of ids) settleMember(all.state.task.team!.members.find(one => one.id === id)!, two[id]!, 'now', true) } }
-  const done = JSON.parse(await teamHireTools(allHost).find(tool => tool.name === 'hire_members')!.run({ members: [{ role: '부산', brief: '부산 날씨', lookup: true }, { role: '서울', brief: '서울 날씨', lookup: true }] }, { task: '' }))
-  expect(done.note).not.toContain('Review each member with review_member')
-  expect(teamReviewIssue(all.state.task)).toBe('')
-  const made = world()
-  const report = JSON.parse(await made.call(null, 'hire_members', { members: [three[0]!] }))
-  expect(report.members[0]).toMatchObject({ state: 'done' })
-  expect(report.note).toContain('Review each member with review_member')
+  const outcomes: Parameters<typeof settleMember>[1][] = [{ answer: '', timedOut: true, read: rows, sources: ['https://search.naver.com/search.naver?query=아이폰 18'] }, { answer: '가격: 미발표, 전작 S26 115만 원 https://news.samsung.com/kr/1' }, { answer: '', error: 'offline' }]
+  const members = ['아이폰 18', '갤럭시 S27', '픽셀 11'].map((role, i) => { const one = part(`m${i + 1}`, role, { lookup: true, brief: `${role} 가격` }); settleMember(one, outcomes[i]!, 'now', true); return one })
+  const maker = part('m4', '표', { state: 'done', result: '표를 만들었어요' })
+  expect(members.map(m => [m.state, m.review?.note])).toEqual([['done', undefined], ['done', AUTO_REVIEW], ['failed', undefined]])
+  expect(back([...members, maker]).reports.map(one => [one.who, one.state])).toEqual([['아이폰 18', 'done'], ['갤럭시 S27', 'done'], ['픽셀 11', 'failed'], ['표', 'done']])
+  expect(back(members).note).toContain('Say plainly which part failed or is missing.')
 })
 
 it('c6: a source has one name wherever it is cited: the publication from its title, the platform for a post, the service for a results page', () => {
@@ -862,19 +731,15 @@ it('c6: a lone lookup keeps the address it wrote and the results page it read; n
   expect(one.sources).toEqual([...seen])
 })
 
-it('c6: the member rule and the merged shape keep a row to the thing the person named (c12b: every value says whose it is, none is banned)', () => {
+it('c6: the member rule keeps a row to the thing the person named, and the one result gets each part\'s own words unchanged (c12b: every value says whose it is, none is banned)', () => {
   expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
   expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
   expect(LOOKUP_RULE).not.toMatch(/"[^"]*"/)
   expect(priorPriceQuery({ brief: '아이폰 18의 가격 조사' }, '가격: 아이폰 17 출시가 129만 원')).toBe('')
-  expect(MERGED_SHAPE).not.toContain('every row is the same tier - the base model unless the person named a tier')
-  expect(MERGED_SHAPE).toContain('Every concrete value a member reported stays in its row, labeled as the member labeled it')
+  const said = '가격: 미발표, 상위 모델 출시가 199만 원부터 https://phones.example/s27'
+  expect(back([part('m1', '갤럭시 S27', { state: 'done', result: said, sources: ['https://phones.example/s27'] })]).reports[0]!.result).toBe(said)
   expect(priorPriceQuery({ brief: '아이폰 18의 가격 조사' }, '가격: 미발표')).toBe('아이폰 17 출고가')
   expect(reader.split(LOOKUP_RULE)).toHaveLength(2)
-  expect(MERGED_SHAPE).toContain('A row\'s first cell is the name the person used ("아이폰 18"), never a variant\'s ("아이폰 18 프로")')
-  expect(MERGED_SHAPE).not.toContain('a cell never holds another product\'s figure')
-  expect(MERGED_SHAPE).toContain('one friendly lead sentence that already gives the gist and says only what the cells below show')
-  expect(MERGED_SHAPE).toContain('nothing after the table')
 })
 
 it('stack-6: a different find under the job\'s own heading, same day and page, is kept; the same find reworded under it is still said once', () => {

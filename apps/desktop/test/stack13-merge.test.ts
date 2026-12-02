@@ -8,6 +8,7 @@ import type { ToolSessionJob } from '../../../packages/core/src/engine/types.js'
 import { CHOICE_RULE } from '../../../packages/core/src/prompt.js'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack13-${tag}-`)), '.engram') } as unknown as VaultPaths }
@@ -40,7 +41,7 @@ describe('stack-13 merge: prompt selection reaches a lookup teammate', () => {
 })
 
 describe('stack-13 merge: one clock for the anonymous helpers\' hand-over', () => {
-  const hire = async (createdAgoMs: number) => {
+  const handOver = async (createdAgoMs: number) => {
     const paths = await vault('clock')
     const created = await createTask(paths, '통영 음악제, 목포 요트 대회 일정 각각 알아봐', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.createdAt = new Date(Date.now() - createdAgoMs).toISOString() })
@@ -48,37 +49,37 @@ describe('stack-13 merge: one clock for the anonymous helpers\' hand-over', () =
     const fetched = vi.spyOn(globalThis, 'fetch')
     const run: NonNullable<Parameters<typeof teamRunner>[0]['run']> = async (_deps, prompt, options = {}) => {
       calls.push(prompt.slice(0, 20)); options.onStart?.()
-      const which = (options.persona ?? '').includes('"통영 음악제"') ? '통영 음악제는 4월 5일까지 열려요 https://gone.example/festival' : '목포 요트 대회는 5월 17일이에요 https://sail.example/1'
+      const which = prompt.includes('Your part:\n통영 음악제') ? '통영 음악제는 4월 5일까지 열려요 https://gone.example/festival' : '목포 요트 대회는 5월 17일이에요 https://sail.example/1'
       return { answer: which, steps: [], fellBack: false }
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
     const began = Date.now()
-    const raw = await team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!.run({ members: [{ role: '통영 음악제', brief: '통영 음악제 일정', lookup: true }, { role: '목포 요트 대회', brief: '목포 요트 대회 일정', lookup: true }] }, { task: '' })
-    const out = JSON.parse(raw), asked = fetched.mock.calls.length
+    const members = await assigned(paths, team, kit, created.id, [{ brief: '통영 음악제 일정' }, { brief: '목포 요트 대회 일정' }])
+    const asked = fetched.mock.calls.length
     fetched.mockRestore()
-    return { out, took: Date.now() - began, calls, quick, asked }
+    return { members, took: Date.now() - began, calls, quick, asked }
   }
 
   it('with time left, a helper\'s cited page is handed over as the helper wrote it: the host asks no address, adds no model round and no quick call', async () => {
-    const r = await hire(0)
+    const r = await handOver(0)
     expect(r.asked).toBe(0)
-    expect(r.out.members[0].result).toBe('통영 음악제는 4월 5일까지 열려요 https://gone.example/festival')
+    expect(r.members[0]!.result).toBe('통영 음악제는 4월 5일까지 열려요 https://gone.example/festival')
     expect(r.calls).toHaveLength(2)
     expect(r.quick).toEqual([])
   })
 
   it('past the task\'s deadline the hand-over is just as quick, with the same words and the same two model runs', async () => {
-    const r = await hire(TEAM_ANSWER_MS)
+    const r = await handOver(TEAM_ANSWER_MS)
     expect(r.took).toBeLessThan(500)
-    expect(r.out.members[0].result).toContain('https://gone.example/festival')
+    expect(r.members[0]!.result).toContain('https://gone.example/festival')
     expect(r.calls).toHaveLength(2)
   })
 })
 
 describe('stack-13 merge: no host process sentence on any path', () => {
-  it('the templates that wrote who did what, how many, or what fit are gone from team, lone lookup and hire_members', () => {
+  it('the templates that wrote who did what, how many, or what fit are gone from team, lone lookup and assign', () => {
     const code = ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/ipc.ts', '../src/main/team-runner.ts'].map(src).join('\n').split('\n').filter(line => !/^\s*(\/\/|\*|\/\*\*)/.test(line)).join('\n')
     for (const gone of ['JOB_VERBS', 'jobForms', 'listShortfall', 'KOREAN_COUNT', '딱 맞는 건', '하나씩 맡아서', 'NEVER_CAME', '못 뽑았어요']) expect(code).not.toContain(gone)
   })

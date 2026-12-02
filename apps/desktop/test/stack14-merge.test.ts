@@ -6,6 +6,7 @@ import { ANSWER_FROM_THIS, continuationPrompt, createBot, createTask, listTasks,
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
@@ -112,20 +113,20 @@ describe('stack-14 merge: stop', () => {
 })
 
 describe('stack-14 merge: R1/T1 call count', () => {
-  it('anonymous hire_members with two parts that bring data: 2 model calls, 0 quick calls (stack-13: 2 and 0)', async () => {
+  it('unnamed helper parts with two parts that bring data: 2 model calls, 0 quick calls (stack-13: 2 and 0)', async () => {
     const paths = await vault('count')
     const created = await createTask(paths, '강릉, 속초 오늘 바다 날씨 각각 알아봐', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const calls: string[] = [], quick: string[] = []
     const run: Run = async (_deps, prompt, options = {}) => {
       calls.push(prompt.slice(0, 20)); options.onStart?.()
-      return { answer: (options.persona ?? '').includes('"강릉"') ? '강릉 바다는 잔잔해요 https://sea.example.kr/gangneung' : '속초는 풍랑주의보가 있어요 https://sea.example.kr/sokcho', steps: [], fellBack: false }
+      return { answer: prompt.includes('Your part:\n강릉') ? '강릉 바다는 잔잔해요 https://sea.example.kr/gangneung' : '속초는 풍랑주의보가 있어요 https://sea.example.kr/sokcho', steps: [], fellBack: false }
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
-    await team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!.run({ members: [{ role: '강릉', brief: '강릉 바다 날씨', lookup: true }, { role: '속초', brief: '속초 바다 날씨', lookup: true }] }, { task: '' })
-    console.log(`[stack14] R1/T1 anonymous hire_members: ${calls.length} model calls, ${quick.length} quick calls`)
+    await assigned(paths, team, kit, created.id, [{ brief: '강릉 바다 날씨' }, { brief: '속초 바다 날씨' }])
+    console.log(`[stack14] R1/T1 unnamed helper parts: ${calls.length} model calls, ${quick.length} quick calls`)
     expect(calls).toHaveLength(2)
     expect(quick).toEqual([])
   })

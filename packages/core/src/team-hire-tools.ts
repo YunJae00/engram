@@ -1,26 +1,12 @@
 import type { AgentTool } from './agent-loop.js'
-import { formatAsk, parseAsk } from './ask.js'
+import { parseAsk } from './ask.js'
 import { communityPost } from './search-template.js'
-import { createMember, datedText, handedText, hireCap, hireRefusal, logTask, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
-export const TEAM_TOKEN_RESERVE = 45_000
-const HIRE_MAX_PER_CALL = 4
-const TEAM_PLAN_OK = ['이대로 진행', 'Go ahead as planned']
-const TEAM_PLAN_FIX = ['고칠 점 말할게', 'I want changes']
-const TEAM_PLAN_YES = /^\s*(이대로 진행(해|해줘|해주세요)?|go ahead as planned|go ahead|응|네|예|좋아|좋아요|진행해|진행해줘|yes|ok|okay)\s*[.!~]*\s*$/i
-const CODING = /코딩|코드|개발|프로그램|앱\s*(을|를)?\s*만들|웹\s*사이트|\b(cod(e|ing)|develop\w*|implement\w*|program\w*|app|website|software|repo(sitory)?)\b/i
 const MEMBER_RULE = 'Do your part only, nothing beyond it. You never write to the person; your colleague does. Hand your part back as items, each with the addresses it was read on and its date; for other work, a short account and the files you made. When something cannot be done, try another way, then say plainly what is missing. Ask only for what only the person can supply.'
 export const MEMBER_BLOCKED = /^(new_bot|agents|assign|agents_now|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
-const TOKEN_REFUSAL = 'The task token budget is nearly used. Do not hire. Finish with what exists and close with what is done, what is missing and what comes next.'
-const PLAN_FIRST = `Big team plan: nothing was hired. Show the plan to the person once before hiring: call ask_person with the members and what each delivers, options ["${TEAM_PLAN_OK[0]}", "${TEAM_PLAN_FIX[0]}"] in their language, and end this turn there. Hire after they agree in their next message. Their OK covers the plan only: sends, posts, purchases and deletions are still asked one by one.`
-const PARTIAL_NOTE = 'Some members reported and some need the person (their "ask"). Do not end on the question alone: review the members that reported, give the person the combined answer from them now, say which part is missing, and close with the waiting member\'s question in the person\'s language. Leave the waiting member unreviewed; when the person answers, pass it with review_member({id, ok:false, note:<answer>}).'
 export const AUTO_REVIEW = 'auto: sourced lookup'
-const ACCEPTED_NOTE = 'Members with accepted true are lookups, already accepted and released: do not call review_member for them, and write the answer now. One that stopped at its time limit handed back what it had read: answer its part from that. Report in one merged answer: several items go in one table, each row with the address it came from.'
-export const MERGED_SHAPE = 'The merged answer reads like a colleague\'s message: one friendly lead sentence that already gives the gist and says only what the cells below show, then one table (item | what was found | source; when the person compares named points such as price and release date, one column per point instead, every cell a short value with its figure), and nothing after the table. A row\'s first cell is the name the person used ("아이폰 18"), never a variant\'s ("아이폰 18 프로"). Every concrete value a member reported stays in its row, labeled as the member labeled it (출시가, 예상, 전작, or the model it belongs to: "상위 모델 출시가 199만 원부터"), never dropped or turned into "미발표"; a thing already out has its 출시가 and date. No sentence about how the work was split, who took which part or how many took part: the first line is the answer. Never who is still working ("작업 중"), a member id or a role label ("대구날씨"). No other sentence about bots, members or collecting results, no closing question or offer, and no word about time, limits, attempts or what failed. A value marked "(no live source)" lost the page it was read on: its cell keeps the value labeled unconfirmed ("199만 원(미확인)"), and its source cell links another page that member read, or, with none, says 미확인; never an empty cell. A member that found nothing keeps its row, with a plain "못 찾았어요" in the person\'s language; a value not out yet keeps the labeled figure its member reported ("예상 130만 원대").'
-const SOURCES_NOTE = 'sources lists the pages each member actually read. In the merged table the last cell of every row is that member\'s source as a markdown link, [site name](address), with the address copied exactly from sources and the link text the site\'s or publication\'s own name (네이버 날씨, Apple, 삼성전자 뉴스룸, 연합뉴스), a post on a platform is named by the platform (네이버 블로그, 네이버 카페, 유튜브, 티스토리), never by the writer\'s id, a site you cannot name by its host as written in the address (store.google.com), never a piece of a title, never a member\'s role or name; never a site name alone. A row names a member only when the person named the members themselves ("지민, 서연한테 나눠서"): then its first cell is the item with that name in parentheses.'
-const STEER_NOTE = 'The person wrote to you while the team worked; their words follow this result. Members with state working keep going. If their words add or change a part, call hire_members now for that part only; when they drop or replace a part, give that member id in stop (the new part, if any, in members): it ends and is no part of the answer. With nothing to add or drop, call hire_members with members [] to wait. Either call also returns the members still working. Then give one answer that covers everything.'
-const REVIEW_NOTE = 'Review each member with review_member before you report, all in one step. A member that stopped at its time limit handed back what it had: accept it and say what is missing; a lookup member is never re-run. A failed member delivered nothing: say that part is missing, or redo it once if the person asked for it. A member that needs the person is asked in your thread for you; when they answer, pass the answer with review_member({id, ok:false, note:<answer>}).'
 
 export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
 export const TEAM_ANSWER_MS = 28_000
@@ -67,37 +53,12 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
     },
   }
 }
-export interface MemberRedo { note: string; answered?: boolean }
+export interface MemberRedo { note: string }
 
-export interface TeamHost {
-  self: string | null
-  load(): Promise<DelegatedTask | undefined>
-  steered?(signal: AbortSignal): Promise<void>
-  change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
-  run(ids: string[], signal?: AbortSignal, redo?: MemberRedo): Promise<void>
-  release(ids: string[]): Promise<void>
-  live(id: string): boolean
-  tokensLeft(): Promise<number>
-  alive?(url: string, signal: AbortSignal): Promise<boolean>
-  due?(): Promise<number | undefined>
-  personSaid(): string
-}
-
-const newTeam = (): TaskTeam => ({ members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: TEAM_MAX_DEPTH, big: false })
 const cut = (text: string, max: number) => text.length > max ? text.slice(0, max) : text
 const DOC_FILE = /(?:^|[\s("'`])((?:[~.]?\/|[A-Za-z]:\\)?[^\s"'`()<>]+\.(?:pdf|docx?|xlsx?|pptx?|csv|md|txt|html?|json|png|jpe?g|zip))(?=$|[\s)"'`.,])/gi
 
-function bigPlan(goal: string, members: readonly { role: string; brief: string }[], flagged: boolean): boolean {
-  return flagged || members.length > 3 || CODING.test([goal, ...members.flatMap(m => [m.role, m.brief])].join('\n'))
-}
-
-export const unreviewed = (team: TaskTeam | undefined, parentId: string | null): TeamMember[] => (team?.members ?? []).filter(m => m.parentId === parentId && m.state !== 'released')
 export const teamUnverified = (task: DelegatedTask): boolean => (task.team?.members.length ?? 0) > 0 && task.verified !== true
-export function teamReviewIssue(task: DelegatedTask): string {
-  const open = (task.team?.members ?? []).filter(m => m.state !== 'released' || !m.review)
-  return open.length ? `Team members not reviewed yet: ${open.map(m => `${m.role} (${m.id})`).join(', ')}. Call review_member for each before reporting done.` : ''
-}
-
 export function failOnRestart(team: TaskTeam, at: string, why = 'the app restarted while this member was working.'): string[] {
   const lost = team.members.filter(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))
   for (const m of lost) { m.state = 'failed'; m.result = `Failed: ${why}`; m.finishedAt = at }
@@ -196,44 +157,8 @@ export function siteName(url: string, korean = false): string {
   return `${known[korean ? 1 : 2]} ${box ? box[korean ? 1 : 2] : korean ? '검색' : 'search'}`
 }
 const BOXES: [RegExp, string, string][] = [[/날씨|기온|강수|미세\s?먼지|weather|forecast/i, '날씨', 'Weather'], [/주가|주식|시세|증시|stock|share price/i, '증권', 'Finance'], [/환율|exchange rate/i, '금융', 'Finance']]
-export const LINK_CHECK_MS = 1_500
 const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 const plainAddress = (url: string): string => { try { return decodeURI(url) } catch { return url } }
-export async function deadOf(shown: readonly string[], alive: (url: string, signal: AbortSignal) => Promise<boolean>, ms: number): Promise<string[]> {
-  if (!shown.length) return []
-  const limit = new AbortController(), timer = setTimeout(() => limit.abort(), ms)
-  const late = new Promise<boolean>(resolve => limit.signal.addEventListener('abort', () => resolve(true), { once: true }))
-  const dead = (await Promise.all(shown.map(async url => (await Promise.race([Promise.resolve().then(() => alive(url, limit.signal)).catch(() => limit.signal.aborted), late])) ? '' : url))).filter(Boolean)
-  clearTimeout(timer)
-  limit.abort()
-  return dead
-}
-export const NO_LIVE_SOURCE = '(no live source)'
-export async function withLiveSources(members: TeamMember[], alive: (url: string, signal: AbortSignal) => Promise<boolean>, ms = LINK_CHECK_MS): Promise<boolean> {
-  const cited = (m: TeamMember): string[] => [...new Set([...addressesIn(m.result ?? ''), ...(m.sources ?? [])])]
-  const dead = new Set(await deadOf([...new Set(members.flatMap(cited))], alive, ms))
-  if (!dead.size) return false
-  const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), words = (line: string): string => line.replace(ADDRESS, ' ')
-  let changed = false
-  for (const m of members) {
-    const fix = (text: string): string => { const lines = text.split('\n'); return lines.map(line => {
-      const gone = addressesIn(line).filter(url => dead.has(url))
-      if (!gone.length) return line
-      const figures = (words(line).match(/\d[\d,.]{2,}/g) ?? []).filter(figure => !m.brief.includes(figure))
-      const live = (other: string): string | undefined => addressesIn(other).filter(url => !dead.has(url)).sort((a, b) => Number(isSearchPage(a)) - Number(isSearchPage(b)))[0]
-      const said = (text: string): string[] => figures.reduce((rest, figure) => rest.split(figure).join(' '), words(text)).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-      const claim = said(line), stem = (w: string) => (t: string): boolean => t.startsWith(w) && /^[가-힣]*$/.test(t.slice(w.length))
-      const subject = [...claim, ...said(m.brief)], head = (other: string): string => { const text = words(other), at = Math.min(...figures.map(figure => text.indexOf(figure)).filter(i => i >= 0)); return text.slice(0, at) }
-      const same = (other: string): boolean => { const has = said(other); return claim.every(w => has.some(stem(w))) && said(head(other)).every(t => subject.some(w => stem(w)(t) || stem(t)(w))) }
-      const to = figures.length ? lines.map(other => other !== line && figures.some(figure => words(other).includes(figure)) && same(other) ? live(other) : undefined).find(Boolean) : undefined
-      return gone.reduce((text, url) => text.replace(new RegExp(`\\[([^\\]\\n]*)\\]\\(${literal(url)}\\)`, 'g'), to ? `[${sourceName(to, /[가-힣]/.test(m.brief))}](${to})` : NO_LIVE_SOURCE).split(url).join(to ?? NO_LIVE_SOURCE), line)
-    }).join('\n') }
-    const fixed = fix(m.result ?? ''), said = m.said === undefined ? undefined : fix(m.said)
-    const sources = m.sources?.filter(url => !dead.has(url))
-    if (fixed !== m.result || said !== m.said || sources?.length !== m.sources?.length) { changed = true; m.result = fixed; if (said !== undefined) m.said = said; if (sources?.length) m.sources = sources; else delete m.sources }
-  }
-  return changed
-}
 export function keepRead(tool: AgentTool, into: string[]): AgentTool {
   const note = (args: Record<string, unknown>, out: string): void => {
     try {
@@ -398,13 +323,6 @@ export const PRIOR_PRICE_NOTE = 'Your price has no figure. Results of a search f
 
 export const memberPersona = (member: TeamMember): string => `You are "${member.role}", one teammate doing one part of a job for a colleague who writes to the person. ${MEMBER_RULE}${member.lookup ? ` ${LOOKUP_RULE}` : ''}`
 
-const OPTIONAL = /가능하면|가능하다면|가능한 경우|여유가? ?되면|시간이? ?되면|if possible|if time permits|if you have time|optionally|nice to have|as a bonus/i
-export function withoutExtras(brief: string, personSaid: string): string {
-  if (!OPTIONAL.test(brief) || OPTIONAL.test(personSaid)) return brief
-  const kept = brief.split(/(?<=[.!?。\n,;])|(?=\()|(?<=\))/).filter(part => !OPTIONAL.test(part)).join('').replace(/[ \t]+\n/g, '\n').replace(/[,;]\s*$/, '').trim()
-  return kept || brief
-}
-
 type Period = [words: RegExp, name: string, means: string, inQuery: boolean, from: Date, to: Date]
 function periods(now: Date): Period[] {
   const day = (offset: number): Date => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
@@ -446,15 +364,14 @@ export function datedQuery(query: string, about: string, now = new Date()): stri
   return out
 }
 
-export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, helpers: readonly TeamMember[] = [], now = new Date()): string {
+export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date()): string {
   return [
     dateLine(`${member.brief} ${goal}`, now), '',
     'Your part:', member.brief,
     ...(member.want ? ['', `Count: ${member.want}.`] : []),
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
-    ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.answered ? 'The person answered your question:' : 'Your lead reviewed this and asks for a redo:', redo.note] : []),
-    ...(helpers.length ? ['', 'Your helpers, not reviewed yet (a helper that asked gets the answer through review_member({id, ok:false, note:<the answer>}); review every helper before you report):', ...helpers.map(h => `- ${h.role} (${h.id}) [${h.state}]: ${(h.result ?? '').slice(0, 600)}`)] : []),
+    ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
     '', 'The overall job (context only; do only your part):', goal.slice(0, 400),
   ].join('\n')
 }
@@ -475,146 +392,17 @@ export function teamTree(team: TaskTeam | undefined): string {
 export function teamNote(team: TaskTeam | undefined): string {
   if (!team?.members.length) return ''
   const open = team.members.filter(m => m.parentId === null && ['done', 'failed', 'waiting'].includes(m.state))
-  return ['The hidden team on this task:', teamTree(team), ...(team.members.some(m => m.state === 'failed') ? ['Members marked failed were lost; re-hire them with hire_members or finish with what exists.'] : []),
-    ...open.map(m => m.state === 'waiting' ? `${m.role} (${m.id}) asked the person: ${m.result ?? ''}\nIf this message answers it, pass the answer with review_member({id:"${m.id}", ok:false, note:<the answer>}).` : `${m.role} (${m.id}) reported, not reviewed yet:\n${m.result ?? ''}`)].join('\n')
+  return ['The hidden team on this task:', teamTree(team), ...(team.members.some(m => m.state === 'failed') ? ['Members marked failed were lost; finish with what exists.'] : []),
+    ...open.map(m => m.state === 'waiting' ? `${m.role} asked the person: ${m.result ?? ''}` : `${m.role} handed back:\n${m.result ?? ''}`)].join('\n')
 }
-
-const askUp = (members: readonly TeamMember[]): string | undefined => { const asking = members.filter(m => m.state === 'waiting'); return asking.length ? formatAsk(asking.map(m => `${m.role}: ${m.result ?? ''}`).join('\n'), []) : undefined }
-const accepted = (m: TeamMember): boolean => m.state === 'done' && (!!m.lookup && !m.files?.length || m.review?.ok === true && m.review.note === AUTO_REVIEW)
-const measured = (brief: string, measure: string): string => measure ? `${brief}\n\nMeasure each compared point exactly this way, the same for every part: ${measure}. A value you can only find on another basis (another model or tier, unit or day) is given labeled with what it is.` : brief
-const view = (m: TeamMember) => ({ id: m.id, role: m.role, state: accepted(m) ? 'released' : m.state, result: m.result ?? '', files: m.files ?? [], ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.handBack ? { status: m.handBack.status, missing: Math.max(0, (m.want ?? 0) - new Set(m.handBack.items.map(item => item.text.trim())).size) } : {}), ...(accepted(m) ? { accepted: true } : {}), ...(m.state === 'waiting' ? { ask: `${m.role}: ${m.result ?? ''}` } : {}) })
-const text = (value: unknown, max: number): string => typeof value === 'string' ? value.trim().slice(0, max + 1) : ''
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'
 
-export function teamHireTools(host: TeamHost): AgentTool[] {
-  const open = new Map<string, Promise<void>>()
-  let steerable = host.self === null && !!host.steered
-  const took: string[] = []
-  const collect = async (): Promise<string> => {
-    const heard = new AbortController()
-    const all = Promise.all([...new Set(open.values())])
-    let steered = false
-    try { steered = await Promise.race([all.then(() => false), steerable ? host.steered!(heard.signal).then(() => true) : new Promise<never>(() => undefined)]) } catch (error) { open.clear(); throw error } finally { heard.abort() }
-    if (steered) steerable = false
-    const team = (await host.load())?.team
-    const mine = (team?.members ?? []).filter(m => open.size ? open.has(m.id) : took.includes(m.id))
-    const working = (m: TeamMember): boolean => steered && (host.live(m.id) || m.state === 'hired' || m.state === 'working')
-    const ended = mine.filter(m => !working(m))
-    for (const m of ended) open.delete(m.id)
-    const looked = host.alive ? ended.filter(m => m.lookup && m.state === 'done' && !m.handBack) : []
-    const due = looked.length ? await host.due?.() : undefined
-    if (looked.length && await withLiveSources(looked, host.alive!, due === undefined ? LINK_CHECK_MS : Math.max(0, Math.min(LINK_CHECK_MS, due - Date.now())))) await host.change(task => { for (const m of task.team?.members ?? []) { const fixed = looked.find(one => one.id === m.id); if (fixed) { m.result = fixed.result; if (fixed.sources?.length) m.sources = fixed.sources; else delete m.sources } } })
-    const auto = ended.filter(accepted).map(m => m.id)
-    if (auto.length) await host.change(task => { for (const m of task.team?.members ?? []) if (auto.includes(m.id) && !m.review) m.review = { ok: true, note: AUTO_REVIEW } })
-    await host.release(auto)
-    const hiresLeft = team ? hireCap(team) - team.hires : 0
-    if (steered) return JSON.stringify({ members: mine.map(m => working(m) ? { id: m.id, role: m.role, state: 'working' } : view(m)), hiresLeft, note: STEER_NOTE })
-    const partial = ended.some(m => m.state === 'waiting') && ended.some(m => m.state === 'done')
-    const settled = (m: TeamMember): boolean => accepted(m) || m.state === 'released'
-    const base = partial ? PARTIAL_NOTE : ended.every(settled) ? ACCEPTED_NOTE : ended.some(settled) ? `${ACCEPTED_NOTE} For the others: ${REVIEW_NOTE}` : REVIEW_NOTE
-    const note = `${ended.some(m => m.sources?.length) ? `${base} ${SOURCES_NOTE}` : base}${partial ? '' : ` ${MERGED_SHAPE}`}`
-    return (partial ? undefined : askUp(ended)) ?? JSON.stringify({ members: ended.map(view), hiresLeft, note })
-  }
-  const hire: AgentTool = {
-    name: 'hire_members',
-    description: `Hire 1 to ${HIRE_MAX_PER_CALL} hidden team members for separable parts of this job and wait for their results. Each gets role (short name), brief (its whole part, complete on its own, in at most 3 short lines: what to find or make, for where or when; only what the person asked for, no optional "if possible" extras) and deliverable (one line: what it hands back). lookup true for a part that only looks things up and reports (web research, a fact check, reading notes): it runs fast with reading tools in about ten seconds, and its result comes back already accepted, with the pages it read in sources; leave it out for a part that makes or changes something. A lookup member also takes query: the search words you would type for its part, in the person's language ("아이폰 18 가격 출시일"); that search is run for it as it starts, and topic: the thing its part is about in the person's own words ("서울", "아이폰 18"), the name of its row in the answer. When the parts compare the same points (a price, a date, a rate, a score), measure is the one definition of each point that every part uses: the same tier or model, unit and basis ("가격: 기본 모델의 국내 출고가, 원 단위; 출시일: 국내 출시일"), so the values can be compared; every part gets it. notes carries only what you already know that they need. When every member is a lookup, the call returns the one answer to the person, already written from their results: it ends your turn. Never hire for a one-step ask unless the person asked for bots or members. Returns each member's result, files and state; review with review_member each one that is not already accepted.`,
-    argsSchema: {
-      type: 'object', additionalProperties: false, required: ['members'],
-      properties: {
-        members: { type: 'array', maxItems: HIRE_MAX_PER_CALL, items: { type: 'object', additionalProperties: false, required: ['role', 'brief'], properties: { role: { type: 'string' }, brief: { type: 'string' }, deliverable: { type: 'string' }, lookup: { type: 'boolean' }, query: { type: 'string' }, topic: { type: 'string' }, want: { type: 'integer', minimum: 1 }, period: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } } } },
-        notes: { type: 'string' }, big: { type: 'boolean' }, measure: { type: 'string' }, stop: { type: 'array', items: { type: 'string' } },
-      },
-    },
-    async run(args, context) {
-      const asked = (Array.isArray(args['members']) ? args['members'] : []) as Record<string, unknown>[]
-      const stop = (Array.isArray(args['stop']) ? args['stop'] : []).filter((id): id is string => typeof id === 'string' && took.includes(id))
-      if (stop.length) {
-        await host.release(stop)
-        await host.change(task => { for (const m of task.team?.members ?? []) if (stop.includes(m.id)) { m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data } })
-        for (const id of stop) { open.delete(id); took.splice(took.indexOf(id), 1) }
-      }
-      if (!asked.length && (open.size || took.length)) return collect()
-      const said = host.personSaid()
-      const wanted = asked.map(m => ({ role: text(m?.['role'], 40), brief: withoutExtras(text(m?.['brief'], 1500), said), deliverable: withoutExtras(text(m?.['deliverable'], 300), said), lookup: m?.['lookup'] === true, query: text(m?.['query'], 120).slice(0, 120), topic: text(m?.['topic'], 40).replace(/[|()[\]]/g, ' ').trim().slice(0, 40), want: Number.isInteger(m?.['want']) && Number(m['want']) > 0 ? Number(m['want']) : undefined, period: typeof m?.['period'] === 'object' && m['period'] !== null ? m['period'] as { from: string; to: string } : undefined }))
-      if (!wanted.length || wanted.length > HIRE_MAX_PER_CALL) throw new Error(`members needs 1 to ${HIRE_MAX_PER_CALL} entries, each with role, brief and deliverable.`)
-      if (wanted.some(m => !m.role || m.role.length > 40 || !m.brief || m.brief.length > 1500 || m.deliverable.length > 300)) throw new Error('Each member needs role (1 to 40 characters), brief (1 to 1500) and deliverable (at most 300).')
-      if (wanted.some(m => m.period && (!/^\d{4}-\d{2}-\d{2}$/.test(m.period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(m.period.to) || m.period.from > m.period.to))) throw new Error('Period needs valid from and to dates.')
-      const notes = text(args['notes'], 1500).slice(0, 1500), measure = text(args['measure'], 300).slice(0, 300)
-      if ((await host.tokensLeft()) < TEAM_TOKEN_RESERVE) return TOKEN_REFUSAL
-      const out = await host.change((task, all): { refuse: string } | { ids: string[] } => {
-        if (task.state !== 'running') return { refuse: 'No running task: nothing was hired.' }
-        const team = task.team ?? newTeam()
-        const parent = host.self === null ? undefined : team.members.find(m => m.id === host.self)
-        if (host.self !== null && (!parent || parent.state === 'released')) return { refuse: 'You are no longer on this team: nothing was hired.' }
-        const refuse = hireRefusal({ ...task, team }, host.self, wanted.length, 0, all ?? [])
-        if (refuse) return { refuse }
-        if (host.self === null && !team.approvedAt && (team.big || bigPlan(task.goal, wanted, args['big'] === true))) {
-          task.team = team
-          if (team.planTurn !== undefined && task.turns > team.planTurn && TEAM_PLAN_YES.test(host.personSaid())) { team.approvedAt = new Date().toISOString(); logTask(task, 'Team plan approved') }
-          else { team.big = true; team.planTurn = task.turns; return { refuse: PLAN_FIRST } }
-        }
-        task.team = team
-        const at = new Date().toISOString()
-        const ids = wanted.map(m => memberLifecycle.create(task, host.self, { role: m.role, brief: measured(notes ? `${m.brief}\n\nNotes from ${parent?.role ?? 'the lead'}:\n${notes}` : m.brief, measure), ...(m.deliverable ? { deliverable: m.deliverable } : {}), ...(m.lookup ? { lookup: true } : {}), ...(m.topic ? { topic: m.topic } : {}), ...(m.want ? { want: m.want } : {}), ...(m.period ? { period: m.period } : {}), ...(measure ? { measure } : {}), ...(m.lookup && m.query ? { query: datedQuery(m.query, `${m.brief} ${said}`) } : {}) }, at).id)
-        logTask(task, `Hired ${wanted.map(m => m.role).join(', ')}`)
-        return { ids }
-      })
-      if (!out) return 'No running task: nothing was hired.'
-      if ('refuse' in out) return out.refuse
-      took.push(...out.ids)
-      const run = host.run(out.ids, context.signal)
-      run.catch(() => undefined)
-      for (const id of out.ids) open.set(id, run)
-      return collect()
-    },
-  }
-  const review: AgentTool = {
-    name: 'review_member',
-    description: 'Record your review of a member you hired, after reading its result. ok true accepts it and releases the member. ok false with a note re-runs it once with that note (counts as a hire), or passes the person\'s answer to a member that asked a question.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['id', 'ok', 'note'], properties: { id: { type: 'string' }, ok: { type: 'boolean' }, note: { type: 'string' } } },
-    async run(args, context) {
-      const id = String(args['id'] ?? ''), ok = args['ok'] === true, note = text(args['note'], 1500).slice(0, 1500)
-      if (!ok && !note) throw new Error('note says what to redo, or carries the person\'s answer.')
-      const busy = host.live(id)
-      const plan = await host.change((task, all): { refuse: string } | { act: 'accept' | 'spent' | 'redo' | 'answer'; role: string } => {
-        const team = task.team, member = team?.members.find(m => m.id === id && m.parentId === host.self)
-        if (!team || !member) return { refuse: `No member "${id}" hired by you.` }
-        if (ok && member.state === 'released' && member.review?.ok) return { act: 'accept', role: member.role }
-        if (!ok && member.state === 'released' && member.lookup) { member.review = { ok: false, note }; return { act: 'spent', role: member.role } }
-        if (busy || !['done', 'failed', 'waiting'].includes(member.state)) return { refuse: `${member.role} is ${busy ? 'working' : member.state}; it can be reviewed once it has reported.` }
-        if (ok) { member.review = { ok: true, note }; return { act: 'accept', role: member.role } }
-        const answer = member.state === 'waiting'
-        if ((!answer && (member.review?.ok === false || member.lookup)) || team.hires + 1 > hireCap(team)) { member.review = { ok: false, note }; return { act: 'spent', role: member.role } }
-        const refuse = answer ? undefined : hireRefusal(task, host.self, 1, 0, all ?? [])
-        if (refuse) return { refuse }
-        if (!answer) member.review = { ok: false, note }
-        team.hires++; member.state = 'hired'; delete member.finishedAt
-        return { act: answer ? 'answer' : 'redo', role: member.role }
-      })
-      if (!plan) return 'No running task.'
-      if ('refuse' in plan) return plan.refuse
-      const spent = `${plan.role} was already redone once, or is a lookup member (never re-run), or the hire/token budget is used. Released with its last result: use it and say in the answer what is missing.`
-      if (plan.act === 'accept') { await host.release([id]); return JSON.stringify({ id, state: 'released' }) }
-      if (plan.act === 'spent') { await host.release([id]); return spent }
-      if ((await host.tokensLeft()) < TEAM_TOKEN_RESERVE) {
-        await host.change(task => { const m = task.team?.members.find(one => one.id === id); if (m && task.team) { m.state = 'failed'; m.review ??= { ok: false, note }; task.team.hires-- } })
-        await host.release([id]); return spent
-      }
-      await host.run([id], context.signal, { note, answered: plan.act === 'answer' })
-      const after = (await host.load())?.team?.members.find(m => m.id === id)
-      if (!after) return 'No running task.'
-      if (after.state === 'waiting') return askUp([after])!
-      if (plan.act === 'answer') return JSON.stringify(view(after))
-      await host.release([id])
-      return JSON.stringify({ ...view(after), state: 'released' })
-    },
-  }
-  const status: AgentTool = {
+export function teamStatusTool(load: () => Promise<DelegatedTask | undefined>): AgentTool {
+  return {
     name: 'team_status',
     description: 'The hidden team on this task as a tree: each member, its state and the start of its result. Use it to answer "how is it going".',
     argsSchema: { type: 'object', additionalProperties: false, properties: {} },
-    run: async () => teamTree((await host.load())?.team),
+    run: async () => teamTree((await load())?.team),
   }
-  return [hire, review, status]
 }

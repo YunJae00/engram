@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask, employeesAnswer, handBacks, listTasks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
@@ -144,20 +145,20 @@ describe('stack-15 merge: stop', () => {
 })
 
 describe('stack-15 merge: call counts', () => {
-  it('anonymous hire_members with two parts that bring data, and a C3-shape answer of three teammates', async () => {
+  it('unnamed helper parts with two parts that bring data, and a C3-shape answer of three teammates', async () => {
     const paths = await vault('count')
     const created = await createTask(paths, '여수, 통영 오늘 바다 날씨 각각 알아봐', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const calls: string[] = [], quick: string[] = []
     const run: Run = async (_deps, prompt, options = {}) => {
       calls.push(prompt.slice(0, 20)); options.onStart?.()
-      return { answer: (options.persona ?? '').includes('"여수"') ? `여수 바다는 잔잔해요 ${YEOSU}` : `통영은 풍랑주의보가 있어요 ${TONGYEONG}`, steps: [], fellBack: false }
+      return { answer: prompt.includes('Your part:\n여수') ? `여수 바다는 잔잔해요 ${YEOSU}` : `통영은 풍랑주의보가 있어요 ${TONGYEONG}`, steps: [], fellBack: false }
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
-    await team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!.run({ members: [{ role: '여수', brief: '여수 바다 날씨', lookup: true }, { role: '통영', brief: '통영 바다 날씨', lookup: true }] }, { task: '' })
-    console.log(`[stack15] anonymous hire_members: ${calls.length} model calls, ${quick.length} quick calls`)
+    await assigned(paths, team, kit, created.id, [{ brief: '여수 바다 날씨' }, { brief: '통영 바다 날씨' }])
+    console.log(`[stack15] unnamed helper parts: ${calls.length} model calls, ${quick.length} quick calls`)
     expect(calls).toHaveLength(2)
     expect(quick).toEqual([])
 

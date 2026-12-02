@@ -41,7 +41,7 @@ describe('stack-12 merge: time and the anonymous helpers', () => {
     expect(src('../src/main/team-runner.ts')).toMatch(/answerMs = deps\.answerMs \?\? TEAM_ANSWER_MS/)
     expect(src('../src/main/team-runner.ts')).toMatch(/due = taskDue\(task\)/)
   })
-  it('an anonymous hire_members helper gets no reserve round, no stand-in, no kind check, and a team ask no lone-lookup verdict', () => {
+  it('an unnamed helper part gets no reserve round, no stand-in, no kind check, and a team ask no lone-lookup verdict', () => {
     const runner = src('../src/main/team-runner.ts')
     expect(runner).toMatch(/if \(me\.botId\) reserve = setTimeout\(answerNow/)
     expect(runner).not.toMatch(/const structured/)
@@ -113,7 +113,7 @@ describe('stack-12: a find is of the time asked, and a count is of single items'
   it('the period asked reaches the teammate as dates in its task, and what it then brings is handed back as written: no host pass drops a dated line', () => {
     const brief = '이번 주 도서관 앱 새 기능 조사'
     expect(dateLine(brief, NOW)).toContain('이번 주 = 2026년 11월 16일~11월 22일: search and answer for that period')
-    expect(memberTask(member('m1', '하람', brief, '도서관 앱'), '도서관 앱 소식 봐줘', undefined, [], NOW).split('\n')[0]).toBe(dateLine(`${brief} 도서관 앱 소식 봐줘`, NOW))
+    expect(memberTask(member('m1', '하람', brief, '도서관 앱'), '도서관 앱 소식 봐줘', undefined, NOW).split('\n')[0]).toBe(dateLine(`${brief} 도서관 앱 소식 봐줘`, NOW))
     expect(dateLine('도서관 앱 새 기능 조사', NOW)).not.toContain('search and answer for that period')
     expect(dateLine('다음 달 도서관 행사 일정', NOW)).toContain('다음 달 = 2026년 12월')
     const old = '11월 2일에 좌석 예약 화면이 바뀌었어요. https://lib.example/1', fresh = '11월 17일에 반납 알림이 추가됐어요. https://lib.example/3'

@@ -6,7 +6,7 @@ import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-t
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
 import { createMember, delivered, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
-import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type TeamHost } from './team-hire-tools.js'
+import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 import { scheduleWordsKo } from './schedule-tools.js'
 export { handedFrom }
@@ -288,7 +288,7 @@ export function isStatusAsk(message: string): boolean {
   return line.length <= 40 && STATUS_ASKS.some(ask => ask.test(line))
 }
 
-export const COMPANY_LANE_TOOLS: ReadonlySet<string> = new Set(['agents', 'assign', 'steer', 'stop', 'agents_now', 'schedule', 'hire_members', 'review_member', 'team_status', 'search_web', 'read_pages', 'search_chats', 'search_memory', 'read_note', 'ask_person', 'keep_in_mind'])
+export const COMPANY_LANE_TOOLS: ReadonlySet<string> = new Set(['agents', 'assign', 'steer', 'stop', 'agents_now', 'schedule', 'team_status', 'search_web', 'read_pages', 'search_chats', 'search_memory', 'read_note', 'ask_person', 'keep_in_mind'])
 
 export const COMPANY_ASK_CHARS = 200
 const WORK = /엑셀|excel|ppt|파워포인트|pdf|워드|파일|문서|자료|보고|메일|요약|정리|조사|검색|번역|작성|문구|고쳐|수정|맡겨|맡기|넘겨|한테|에게|매주|매일|마다/iu
@@ -426,7 +426,9 @@ export async function companyNote(paths: VaultPaths, input: { bots: readonly Bot
 
 const ymd = (day: Date): string => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
 
-export interface AssignHost extends TeamHost {
+export interface AssignHost {
+  change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
+  release(ids: string[]): Promise<void>
   later(ids: string[]): Promise<void>
   running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[] }>>
   held(botId: string, tasks: readonly DelegatedTask[]): { task: DelegatedTask; member: TeamMember } | undefined
@@ -446,7 +448,7 @@ export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullab
   return to
 }
 
-export async function employeeNote(paths: VaultPaths, botId: string, now?: Date, kind?: 'writer' | 'lookup'): Promise<string> {
+export async function employeeNote(paths: VaultPaths, botId: string, now?: Date, kind?: 'writer'): Promise<string> {
   const bots = await loadBots(paths), bot = bots.find(one => one.id === botId)
   if (!bot) return ''
   let voice = voiceOf(bot)
@@ -454,13 +456,12 @@ export async function employeeNote(paths: VaultPaths, botId: string, now?: Date,
     voice = VOICES[Math.max(0, employees(bots).indexOf(bot)) % VOICES.length]!
     await updateBot(paths, bot.id, { purpose: withVoice(bot.purpose, voice) }).catch(() => undefined)
   }
-  const temper = voice && kind !== 'writer' ? ` Your temperament: ${JSON.stringify(voice)}. Speak naturally in it in your own chat sentence ("note"); never a fixed catchphrase or ending, and never describe it.` : ''
+  const temper = voice && kind !== 'writer' ? ` Your temperament: ${JSON.stringify(voice)}. Let it show in how you put things; never a fixed catchphrase or ending, and never describe it.` : ''
   const memory = renderMemory(await loadBotMemory(paths, botId), now)
-  return ` You are ${bot.name}${bot.label?.trim() ? `, ${bot.label.trim()}` : ''}, one of the agents on the person's team; the lead is the one the person talks to and passes your result on. Your role: ${clip(workOf(bot.purpose) || bot.label || bot.name, 600)}${temper}${kind === 'lookup' ? ` ${REPORT_RULE}` : ''}${memory ? `\nWhat you remember from your earlier work:\n${memory}` : ''}`
+  return ` You are ${bot.name}${bot.label?.trim() ? `, ${bot.label.trim()}` : ''}, one of the agents on the person's team; the lead is the one the person talks to and passes your result on. Your role: ${clip(workOf(bot.purpose) || bot.label || bot.name, 600)}${temper}${memory ? `\nWhat you remember from your earlier work:\n${memory}` : ''}`
 }
 
-const REPORT_RULE = 'Your whole answer is one fenced block, ```report, holding JSON and nothing before or after it: {"facts":[{"text":"…","url":"…","site":"…","date":"…"}],"nothing_in_period":{"latest":{"text":"…","name":"…","url":"…","site":"…","date":"…"}},"note":"…"}. facts: what you found for your part, each one short plain sentence in the person\'s language (polite -요 form in Korean) that names what it is about and states its own day or period when it has one ("11월 8일 저녁에 열려요"), with no address in it; url: the page it came from, copied exactly (a result\'s own page, never a search-results page unless the figure is read from that page\'s own box); site: that page\'s site or publication name as its result shows it; date: that same day once more as a label, in words ("10월 19일", with the year when it is not this year), and only the day the fact itself happens or holds: never the day its page or result was posted or updated; a fact with no day of its own has no date. For a schedule or a list, one fact per item, only items that really are the kind of thing asked (judge by what each one is), each with its own page. Everything the rules above say to report goes into facts. nothing_in_period: only when nothing is there for the time your part asks; then facts is [] and latest is the newest such thing you did see, when you saw one; its text says only what that thing is, never that nothing is there, and name is that thing in a few words (what it is, at most 30 characters). note: optional, one short sentence to your colleagues in your own words, no address. Nothing about searching, tools, time or limits anywhere.'
-export const WRITER_RULE = 'Everything this part needs is in the brief: you have no tools and look nothing up. Your whole answer is one fenced block, ```report, holding JSON and nothing before or after it: {"items":["…"],"note":"…"}. items: the finished deliverable, one entry per piece, exactly as many as the job asks ("문구 3개" is 3), each final text only, written in the register the deliverable needs (ad copy reads as ad copy), in the person\'s language: no draft, no alternative, no remark about it, no number in front. Work made from a teammate\'s find uses at least one of its facts as it is (a figure, a date or a name). note: optional, one short sentence to your colleagues, no address.'
+export const WRITER_RULE = 'Everything this part needs is in the brief; you look nothing up. Write only the finished deliverable, in the person\'s language and the register it needs, exactly as many pieces as asked, a paragraph each, with no draft, alternative, remark or numbering. Work made from a teammate\'s find keeps at least one of its facts as it is.'
 
 export async function employeeWriteBack(paths: VaultPaths, job: { botId: string; brief: string; result: string; title?: string; data?: MemberData | undefined }, now = new Date(), busy: () => boolean = () => false): Promise<void> {
   const bots = await loadBots(paths), bot = bots.find(one => one.id === job.botId)
@@ -531,7 +532,7 @@ export function employeesAnswer(task: DelegatedTask | undefined): string | undef
 export const REPORT_WRITER_MS = 4000
 
 const ASSIGN_MAX = 4
-const ASSIGN_NOTE = 'Each report is accepted as it is: do not call review_member for it. Give the person ONE merged answer in their language that reads as the teammates talking: one short lead-in line, then who did what in natural sentences that name each agent (never a line that starts with a name and a colon), their part named, each agent\'s source right after what it backs as a markdown link copied from sources or from their result, never a site name alone; a file an agent made is named in their line. A table only when the person asked to compare or for a table. No sections per agent, no closing offer or question. Mention anyone in "added" in one short line. Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one. Say plainly which part failed or is missing. ' + SOURCE_TITLES_RULE + ' A report with state waiting needs the person: close with its question, and when they answer pass it with review_member({id, ok:false, note:<answer>}).'
+const ASSIGN_NOTE = 'Give the person ONE merged answer in their language that reads as the teammates talking: one short lead-in line, then who did what in natural sentences that name each agent (never a line that starts with a name and a colon), their part named, each agent\'s source right after what it backs as a markdown link copied from sources or from their result, never a site name alone; a file an agent made is named in their line. A table only when the person asked to compare or for a table. No sections per agent, no closing offer or question. Mention anyone in "added" in one short line. Where one agent handed their result to the next, the last result is the deliverable; keep the facts it took from the earlier one. Say plainly which part failed or is missing. ' + SOURCE_TITLES_RULE + ' A report with state waiting needs the person: close with its question.'
 
 const HELPER = 'helper'
 const NO_JOB = 'This thread has no running job to add parts to.'

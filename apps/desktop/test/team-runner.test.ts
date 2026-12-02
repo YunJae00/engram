@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, LOOKUP_RULE, memberPersona, parseAsk, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, LOOKUP_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -22,7 +22,7 @@ const member = (id: string, state: TeamMember['state'], more: Partial<TeamMember
 const teamOf = (...members: TeamMember[]): TaskTeam => ({ members, hires: members.length, maxHires: 8, maxDepth: 3, big: false })
 const found = (text: string, url: string, note?: string) => `${text} — ${url}${note ? `\n${note}` : ''}`
 const made = (...items: string[]) => items.join('\n')
-const three = { members: [{ role: 'seoul', brief: 'Seoul weather' }, { role: 'jeju', brief: 'Jeju weather' }, { role: 'busan', brief: 'Busan weather' }] }
+const three = [{ who: 'seoul', brief: 'Seoul weather', make: true }, { who: 'jeju', brief: 'Jeju weather', make: true }, { who: 'busan', brief: 'Busan weather', make: true }]
 
 async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked: true }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -55,7 +55,11 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   }
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const members = async () => (await task()).team!.members
-  return { paths, pool, team, kit, lead, task, members, closed, seen, ended, peak, busy, id: created.id }
+  const reported: string[] = []
+  team.reportTo((channel, taskId) => { reported.push(`${channel} ${taskId}`) })
+  const job = async (parts: Record<string, unknown>[], channel = 'bot-b1') => JSON.parse(await use(team.tools(channel, kit, () => undefined), 'assign', { ask: 'parts', parts })) as { started: { who: string }[]; refused?: { who: string; reason: string }[] }
+  const settled = async () => { await vi.waitFor(() => expect(reported).toEqual([`bot-b1 ${created.id}`]), { timeout: 5000 }); return members() }
+  return { paths, pool, team, kit, lead, task, members, closed, seen, ended, peak, busy, reported, job, settled, id: created.id }
 }
 
 describe('team runner', () => {
@@ -69,9 +73,11 @@ describe('team runner', () => {
       expect(JSON.parse(await use(turn.tools, 'hand_back', { items, status: 'done' })).accepted).toBe(rounds === 2)
       return ''
     })
-    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Gallery', brief: 'Find two museum opening slots', lookup: true, want: 2 }] }))
+    await w.job([{ brief: 'Find two museum opening slots', want: 2 }])
+    const [one] = await w.settled()
     expect(rounds).toBe(2)
-    expect(out.members[0]).toMatchObject({ state: 'released', status: 'done', missing: 0, result: 'Opens at 10:00\nOpens at 13:00' })
+    expect(one).toMatchObject({ state: 'done', result: 'Opens at 10:00\nOpens at 13:00', handBack: { status: 'done' } })
+    expect(handed(await w.task())[0]).toMatchObject({ state: 'done', result: 'Opens at 10:00\nOpens at 13:00' })
   })
   it('asks a ferry teammate to search again until the counted sourced hand-back is full', async () => {
     const item = (text: string) => ({ text, sources: ['https://ferry.example/timetable?route=U'], date: '2026-11-12' })
@@ -83,10 +89,12 @@ describe('team runner', () => {
       expect(out.accepted).toBe(rounds === 2)
       return ''
     })
-    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Ulleungdo', brief: 'Find two November ferry departures', lookup: true, want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }] }))
+    await w.job([{ brief: 'Find two November ferry departures', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }])
+    const [one] = await w.settled()
     expect(rounds).toBe(2)
-    expect(out.members[0]).toMatchObject({ state: 'released', result: '09:00 departure (2026-11-12)\n14:30 departure (2026-11-12)', sources: ['https://ferry.example/timetable?route=U', 'https://ferry.example/timetable?route=U'] })
-    expect((await w.members())[0]!.handBack?.items).toEqual([item('09:00 departure'), item('14:30 departure')])
+    expect(one).toMatchObject({ state: 'done', result: '09:00 departure (2026-11-12)\n14:30 departure (2026-11-12)', sources: ['https://ferry.example/timetable?route=U', 'https://ferry.example/timetable?route=U'] })
+    expect(one!.handBack?.items).toEqual([item('09:00 departure'), item('14:30 departure')])
+    expect(handed(await w.task())[0]!.sources).toEqual(one!.sources)
   })
 
   it('sends ferry count and dates once, then only the hand-back refusal on retry', async () => {
@@ -97,7 +105,8 @@ describe('team runner', () => {
       else await use(turn.tools, 'hand_back', { items: [{ text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }, { text: 'Evening crossing', sources: ['https://harbor.example/evening'], date: '2026-11-13' }], status: 'done' })
       return ''
     })
-    await w.lead('hire_members', { members: [{ role: 'Harbor', brief: 'Find two island crossings', lookup: true, want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }] })
+    await w.job([{ brief: 'Find two island crossings', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }])
+    await w.settled()
     expect(prompts).toHaveLength(2)
     expect(prompts[0]).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
     expect(prompts[1]).not.toContain('Count:')
@@ -109,19 +118,16 @@ describe('team runner', () => {
     expect(prompts[1]!.length).toBeLessThanOrEqual(prompts[0]!.length + 1)
   })
 
-  it('keeps the helper review gate on a sourced ferry hand-back', async () => {
+  it('accepts a sourced ferry hand-back at once: no review step stands before it and its part offers nothing to start or review', async () => {
+    const menus: string[][] = []
     const w = await world(2, async turn => {
-      if (turn.role === 'Ulleungdo') {
-        const hired = JSON.parse(await use(turn.tools, 'hire_members', { members: [{ role: 'Harbor', brief: 'Read the harbor notice' }] }))
-        expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '09:00 departure', sources: ['https://ferry.example/timetable'] }], status: 'done' })).accepted).toBe(false)
-        await use(turn.tools, 'review_member', { id: hired.members[0].id, ok: true, note: 'checked' })
-        expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '09:00 departure', sources: ['https://ferry.example/timetable'] }], status: 'done' })).accepted).toBe(true)
-        return ''
-      }
-      return 'Harbor notice checked'
+      menus.push(turn.tools.map(tool => tool.name))
+      expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '09:00 departure', sources: ['https://ferry.example/timetable'] }], status: 'done' })).accepted).toBe(true)
+      return ''
     })
-    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Ulleungdo', brief: 'Find the first ferry departure' }] }))
-    expect(out.members[0]).toMatchObject({ result: '09:00 departure', accepted: true })
+    await w.job([{ brief: 'Find the first ferry departure' }])
+    expect((await w.settled())[0]).toMatchObject({ state: 'done', result: '09:00 departure', sources: ['https://ferry.example/timetable'] })
+    expect(menus).toEqual([['hand_back']])
   })
 
   it('keeps a truthful partial ferry hand-back when its due time arrives', async () => {
@@ -132,25 +138,29 @@ describe('team runner', () => {
       else await new Promise(resolve => setTimeout(resolve, 90))
       return ''
     }, { answerMs: 100 })
-    const out = JSON.parse(await w.lead('hire_members', { members: [{ role: 'Wando', brief: 'Find three ferry departures', lookup: true, want: 3 }] }))
+    await w.job([{ brief: 'Find three ferry departures', want: 3 }])
+    const [one] = await w.settled()
     expect(rounds).toBe(2)
-    expect(out.members[0]).toMatchObject({ status: 'partial', missing: 2 })
-    expect((await w.members())[0]).toMatchObject({ state: 'released', result: '07:40 departure', handBack: { status: 'partial', items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
+    expect(one).toMatchObject({ state: 'done', result: '07:40 departure', handBack: { status: 'partial', items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
   })
-  it('runs the lookup members of one hire side by side in the lead\'s slot even when the pool target is 1', async () => {
-    const w = await world(1, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny` })
-    const out = JSON.parse(await w.lead('hire_members', { members: three.members.map(m => ({ ...m, lookup: true })) }))
-    expect(out.members.map((m: { state: string }) => m.state)).toEqual(['released', 'released', 'released'])
+  it('runs the reading parts of one job side by side in one slot even when the pool target is 1', async () => {
+    const w = await world(1, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny https://weather.example/${turn.role}` })
+    const lease = (await w.pool.lease())!
+    await withLease(lease, () => w.job(three.map(({ who, brief }) => ({ who, brief }))))
+    lease.end()
+    expect((await w.settled()).map(m => m.state)).toEqual(['done', 'done', 'done'])
     expect(w.peak.top).toBe(3)
-    expect(w.peak.running).toBe(1)
+    expect(w.peak.running).toBeLessThanOrEqual(1)
     expect(w.pool.running).toBe(0)
   })
 
-  it('runs three hired members concurrently up to the pool target and returns their results', async () => {
+  it('runs three parts concurrently up to the pool target and the one result gets each one\'s words', async () => {
     const w = await world(2, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny, saved report.pdf` })
-    const out = JSON.parse(await w.lead('hire_members', three))
-    expect(out.members.map((m: { state: string; result: string }) => [m.state, m.result])).toEqual([['done', 'seoul is sunny, saved report.pdf'], ['done', 'jeju is sunny, saved report.pdf'], ['done', 'busan is sunny, saved report.pdf']])
-    expect(out.members[0].files).toEqual(['report.pdf'])
+    await w.job(three)
+    const members = await w.settled()
+    expect(members.map(m => [m.state, m.result])).toEqual([['done', 'seoul is sunny, saved report.pdf'], ['done', 'jeju is sunny, saved report.pdf'], ['done', 'busan is sunny, saved report.pdf']])
+    expect(members[0]!.files).toEqual(['report.pdf'])
+    expect(handed(await w.task()).map(one => [one.who, one.result])).toEqual(members.map(m => [m.role, m.result]))
     expect(w.peak.top).toBe(2)
     expect(w.peak.running).toBeLessThanOrEqual(2)
     expect(w.seen.map(turn => turn.session)).toEqual([`team-${w.id}-m1`, `team-${w.id}-m2`, `team-${w.id}-m3`])
@@ -166,21 +176,22 @@ describe('team runner', () => {
       signals.push(turn.signal)
       turn.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
     }))
-    const hiring = w.lead('hire_members', { members: [
-      { role: 'Ulleungdo', brief: 'Find the first ferry departure from Ulleungdo' },
-      { role: 'Geojedo', brief: 'Find the first ferry departure from Geojedo' },
-      { role: 'Wando', brief: 'Find the first ferry departure from Wando' },
-    ] })
+    await w.job([
+      { who: 'Ulleungdo', brief: 'Find the first ferry departure from Ulleungdo', make: true },
+      { who: 'Geojedo', brief: 'Find the first ferry departure from Geojedo', make: true },
+      { who: 'Wando', brief: 'Find the first ferry departure from Wando', make: true },
+    ])
     await vi.waitFor(() => expect(signals).toHaveLength(3))
     expect(w.peak.top).toBe(3)
     await w.team.stop('bot-b1')
-    await hiring
+    await vi.waitFor(() => expect(w.pool.running).toBe(0))
+    expect(w.reported).toEqual([])
     expect(signals.every(signal => signal.aborted)).toBe(true)
     expect((await w.members()).map(m => [m.state, m.result])).toEqual([['released', undefined], ['released', undefined], ['released', undefined]])
     expect(w.closed).toHaveLength(3)
   })
 
-  it('refuses library opening-hour helpers beyond eight working parts across two threads, and starts them again once a thread stops', async () => {
+  it('refuses library opening-hour parts beyond eight working parts across two threads, and starts them again once a thread stops', async () => {
     const started: string[] = []
     const w = await world(8, turn => new Promise((_resolve, reject) => {
       started.push(turn.role)
@@ -188,23 +199,22 @@ describe('team runner', () => {
     }))
     const other = await createTask(w.paths, 'Check the opening hours of five libraries', 'b2')
     await updateTask(w.paths, other.id, t => { t.state = 'running'; t.turns = 1 })
-    const branches = (n: number, area: string, from = 1) => ({ members: Array.from({ length: n }, (_, i) => ({ role: `${area} ${from + i}`, brief: `Opening hours of the ${area} library branch ${from + i}` })) })
-    const first = [w.lead('hire_members', branches(3, 'Mapo')), w.lead('hire_members', branches(1, 'Mapo', 4))]
+    const branches = (n: number, area: string, from = 1) => Array.from({ length: n }, (_, i) => ({ who: `${area} ${from + i}`, brief: `Opening hours of the ${area} library branch ${from + i}`, make: true }))
+    await w.job(branches(3, 'Mapo'))
+    await w.job(branches(1, 'Mapo', 4))
     await vi.waitFor(() => expect(started).toHaveLength(4))
-    const hire = (args: Record<string, unknown>) => use(w.team.tools('bot-b2', w.kit), 'hire_members', args)
-    const second = [hire(branches(3, 'Jongno')), hire(branches(1, 'Jongno', 4))]
+    await w.job(branches(3, 'Jongno'), 'bot-b2')
+    await w.job(branches(1, 'Jongno', 4), 'bot-b2')
     await vi.waitFor(() => expect(started).toHaveLength(8))
-    expect(await hire(branches(1, 'Gangnam'))).toBe('Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.')
+    expect((await w.job(branches(1, 'Gangnam'), 'bot-b2')).refused).toEqual([{ who: 'Gangnam 1', reason: 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.' }])
     await w.team.stop('bot-b1')
-    await Promise.all(first)
-    const third = hire(branches(1, 'Gangnam'))
+    await w.job(branches(1, 'Gangnam'), 'bot-b2')
     await vi.waitFor(() => expect(started).toContain('Gangnam 1'))
     await w.team.stop('bot-b2')
-    await Promise.all([...second, third])
-    expect(w.pool.running).toBe(0)
+    await vi.waitFor(() => expect(w.pool.running).toBe(0))
   })
 
-  it('gives the last app-wide slot to only one of two threads hiring a gallery helper at the same moment', async () => {
+  it('gives the last app-wide slot to the first of two threads assigning a gallery part, and refuses the second', async () => {
     const started: string[] = []
     const w = await world(8, turn => new Promise((_resolve, reject) => {
       started.push(turn.role)
@@ -212,120 +222,92 @@ describe('team runner', () => {
     }))
     const other = await createTask(w.paths, 'List this weekend gallery openings', 'b2')
     await updateTask(w.paths, other.id, t => { t.state = 'running'; t.turns = 1 })
-    const rooms = (n: number, area: string) => ({ members: Array.from({ length: n }, (_, i) => ({ role: `${area} ${i + 1}`, brief: `Opening night of gallery ${i + 1} in ${area}` })) })
-    const hire = (args: Record<string, unknown>) => use(w.team.tools('bot-b2', w.kit), 'hire_members', args)
-    const busy = [w.lead('hire_members', rooms(3, 'Samcheong')), w.lead('hire_members', rooms(1, 'Bukchon')), hire(rooms(3, 'Hannam'))]
+    const rooms = (n: number, area: string) => Array.from({ length: n }, (_, i) => ({ who: `${area} ${i + 1}`, brief: `Opening night of gallery ${i + 1} in ${area}`, make: true }))
+    await w.job(rooms(3, 'Samcheong'))
+    await w.job(rooms(1, 'Bukchon'))
+    await w.job(rooms(3, 'Hannam'), 'bot-b2')
     await vi.waitFor(() => expect(started).toHaveLength(7))
-    const said: string[] = []
-    const race = [w.lead('hire_members', rooms(1, 'Seongsu')), hire(rooms(1, 'Euljiro'))].map(p => p.then(out => { said.push(out); return out }))
-    await vi.waitFor(() => expect(said).toEqual(['Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.']))
-    expect(started).toHaveLength(8)
+    const race = [await w.job(rooms(1, 'Seongsu')), await w.job(rooms(1, 'Euljiro'), 'bot-b2')]
+    expect(race.filter(out => out.refused).map(out => out.refused![0]!.reason)).toEqual(['Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.'])
+    await vi.waitFor(() => expect(started).toHaveLength(8))
     await w.team.stop('bot-b1')
     await w.team.stop('bot-b2')
-    await Promise.all([...busy, ...race])
-    expect(w.pool.running).toBe(0)
+    await vi.waitFor(() => expect(w.pool.running).toBe(0))
   })
 
-  it('does not deadlock with one slot: a waiting parent gives its slot back, two levels deep', async () => {
-    const w = await world(1, async turn => {
-      if (turn.role === 'seoul') {
-        const hired = JSON.parse(await use(turn.tools, 'hire_members', { members: [{ role: 'helper', brief: 'sub part' }] }))
-        await use(turn.tools, 'review_member', { id: hired.members[0].id, ok: true, note: 'fine' })
-        return `seoul with ${hired.members[0].result}`
-      }
-      if (turn.role === 'helper') return `helper refused: ${await use(turn.tools, 'hire_members', { members: [{ role: 'deep', brief: 'deep part' }] })}`
-      return 'unused'
-    })
-    const out = JSON.parse(await w.lead('hire_members', { members: [three.members[0]] }))
-    expect(out.members[0].result).toBe('seoul with helper refused: Depth limit: a depth-2 member cannot hire. Do this part yourself.')
+  it('does not deadlock with one slot: a part has no tool to start parts of its own, so nothing waits on a child', async () => {
+    const menus: string[][] = []
+    const w = await world(1, async turn => { menus.push(turn.tools.map(tool => tool.name)); return 'seoul done' })
+    await w.job([three[0]!])
+    expect((await w.settled()).map(m => [m.id, m.parentId, m.depth, m.state])).toEqual([['m1', null, 1, 'done']])
+    expect(menus[0]).not.toEqual(expect.arrayContaining(['assign']))
+    expect(menus[0]!.filter(name => ['assign', 'steer', 'stop', 'team_status'].includes(name))).toEqual([])
     expect(w.peak.running).toBe(1)
-    expect((await w.members()).map(m => [m.id, m.parentId, m.depth, m.state])).toEqual([['m1', null, 1, 'done'], ['m2', 'm1', 2, 'released']])
-    expect((await w.members())[1]!.review).toEqual({ ok: true, note: 'fine' })
-    expect(await w.lead('team_status')).toContain('  - helper (m2) [released]')
+    expect(await w.lead('team_status')).toContain('- seoul (m1) [done]')
   })
 
-  it('a member that reports without reviewing its helper is reminded once, then fails', async () => {
+  it('a part that answers without a hand-back is kept as its answer, with no reminder round', async () => {
     const prompts: string[] = []
-    const w = await world(1, async turn => {
-      if (turn.role !== 'seoul') return 'helper result'
-      prompts.push(turn.prompt)
-      if (prompts.length === 1) await use(turn.tools, 'hire_members', { members: [{ role: 'helper', brief: 'sub part' }] })
-      return 'seoul done without review'
-    })
-    const out = JSON.parse(await w.lead('hire_members', { members: [three.members[0]] }))
-    expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('You reported without reviewing the helpers you hired: helper (m2)')
-    expect(out.members[0]).toMatchObject({ state: 'failed', result: 'Failed: it reported without reviewing helper.\n\nNot reviewed by seoul (check before you accept): helper: helper result' })
-    expect((await w.members())[1]).toMatchObject({ state: 'released' })
-    expect((await w.members())[1]!.review).toEqual({ ok: false, note: 'Not reviewed: seoul ended before reviewing it (Failed: it reported without reviewing helper.).' })
+    const w = await world(1, async turn => { prompts.push(turn.prompt); return 'seoul done in plain words' })
+    await w.job([three[0]!])
+    expect((await w.settled())[0]).toMatchObject({ state: 'done', result: 'seoul done in plain words' })
+    expect(prompts).toHaveLength(1)
   })
 
-  it('a member that asks the person keeps its helper; after the answer it reviews that helper, and the lead got the question by itself', async () => {
-    const prompts: string[] = []
-    const w = await world(1, async turn => {
-      if (turn.role === 'helper') return 'helper result'
-      prompts.push(turn.prompt)
-      if (prompts.length === 1) { await use(turn.tools, 'hire_members', { members: [{ role: 'helper', brief: 'sub part' }] }); return { answer: 'Which city first?', asked: true } }
-      return `${await use(turn.tools, 'review_member', { id: 'm2', ok: true, note: 'fine' })} seoul done`
-    })
-    expect(parseAsk(await w.lead('hire_members', { members: [three.members[0]] }))?.question).toBe('seoul: Which city first?')
-    expect((await w.members()).map(m => [m.id, m.state])).toEqual([['m1', 'waiting'], ['m2', 'done']])
-    expect(w.closed).not.toContain(`team-${w.id}-m2`)
-    const resumed = JSON.parse(await w.lead('review_member', { id: 'm1', ok: false, note: 'Busan' }))
-    expect(prompts[1]).toContain('The person answered your question:\nBusan')
-    expect(prompts[1]).toContain('- helper (m2) [done]: helper result')
-    expect(resumed).toMatchObject({ id: 'm1', state: 'done', result: '{"id":"m2","state":"released"} seoul done' })
-    expect((await w.members())[1]).toMatchObject({ state: 'released', review: { ok: true, note: 'fine' } })
+  it('a part that asks the person waits with its question, and the lead\'s note carries that question with no tool to call', async () => {
+    const w = await world(1, async () => ({ answer: 'Which city first?', asked: true }))
+    await w.job([three[0]!])
+    await vi.waitFor(async () => expect((await w.members())[0]).toMatchObject({ state: 'waiting', result: 'Which city first?' }))
+    expect(w.team.note('bot-b1')).toContain('seoul asked the person: Which city first?')
+    expect(w.team.note('bot-b1')).not.toMatch(/review_member|hire_members/)
   })
 
-  it("members' tokens count against the lead's own turn budget and are saved once, with the lead's turn", async () => {
+  it('a background part\'s tokens are saved on the job once, not charged to the lead\'s turn', async () => {
     let leadSaw = 0
     const w = await world(1, async turn => { turn.usage(30_000); return 'ok' })
-    const engine = w.team.leadEngine('bot-b1', { id: 'claude', runTools: async () => { await w.lead('hire_members', { members: [three.members[0]] }); return { text: 'done' } } } as unknown as Engine)
+    const engine = w.team.leadEngine('bot-b1', { id: 'claude', runTools: async () => { await w.job([three[0]!]); return { text: 'done' } } } as unknown as Engine)
     await engine.runTools!({ onUsage: (tokens: number) => { leadSaw += tokens } } as unknown as ToolSessionJob)
-    expect(leadSaw).toBe(30_000)
-    expect((await w.task()).tokensUsed ?? 0).toBe(0)
-    expect(w.team.leadEngine('bot-b1~team-m1', engine)).toBe(engine)
-    await w.lead('hire_members', { members: [three.members[1]] })
+    await w.settled()
+    expect(leadSaw).toBe(0)
     expect((await w.task()).tokensUsed).toBe(30_000)
+    expect(w.team.leadEngine('bot-b1~team-m1', engine)).toBe(engine)
   })
 
-  it('a failing member does not take its siblings down', async () => {
+  it('a failing part does not take its siblings down, and the one result says which failed', async () => {
     const w = await world(2, async turn => { if (turn.role === 'jeju') throw new Error('page would not load'); return 'ok' })
-    const out = JSON.parse(await w.lead('hire_members', three))
-    expect(out.members.map((m: { state: string }) => m.state)).toEqual(['done', 'failed', 'done'])
-    expect(out.members[1].result).toBe('Failed: page would not load')
+    await w.job(three)
+    expect((await w.settled()).map(m => m.state)).toEqual(['done', 'failed', 'done'])
+    expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'failed', 'Failed: page would not load'], ['busan', 'done', 'ok']])
   })
 
-  it('review ok=false re-runs the member once with the note; accepted members are released and their sessions closed', async () => {
-    const w = await world(1, async turn => turn.prompt.includes('Add humidity') ? 'second try' : 'first try')
-    await w.lead('hire_members', { members: [three.members[0], three.members[1]] })
-    const redo = JSON.parse(await w.lead('review_member', { id: 'm1', ok: false, note: 'Add humidity' }))
-    expect(redo).toMatchObject({ state: 'released', result: 'second try' })
-    expect(w.seen.at(-1)!.prompt).toContain('Your previous result:\nfirst try')
-    expect(JSON.parse(await w.lead('review_member', { id: 'm2', ok: true, note: 'good' }))).toEqual({ id: 'm2', state: 'released' })
-    expect(w.closed).toEqual(expect.arrayContaining([`team-${w.id}-m1`, `team-${w.id}-m2`]))
-    expect((await w.members()).map(m => m.state)).toEqual(['released', 'released'])
-    expect((await w.task()).team!.hires).toBe(3)
+  it('an empty reading part is asked once more in the person\'s words with its previous result; its session closes when the job ends', async () => {
+    const w = await world(1, async turn => turn.prompt.includes('Your part came back with nothing') ? 'second try 14도 https://weather.example/seoul' : '')
+    await w.job([{ brief: 'Seoul weather' }])
+    const [one] = await w.settled()
+    expect(one).toMatchObject({ state: 'done', result: 'second try 14도 https://weather.example/seoul' })
+    expect(w.seen.at(-1)!.prompt).toContain('Your previous result:\n(none)')
+    expect(w.seen).toHaveLength(2)
+    await updateTask(w.paths, w.id, t => { t.state = 'done' })
+    await w.team.settled(await w.task())
+    expect(w.closed).toContain(`team-${w.id}-m1`)
+    expect((await w.task()).team!.hires).toBe(1)
   })
 
-  it('stop aborts and releases every descendant, and a late result does not overwrite released', async () => {
+  it('stop aborts and releases every part, and a late result does not overwrite released', async () => {
     const signals: AbortSignal[] = []
     const w = await world(2, async turn => {
       signals.push(turn.signal)
-      if (turn.role === 'seoul') return use(turn.tools, 'hire_members', { members: [{ role: 'helper', brief: 'sub part' }] })
       await new Promise<void>(resolve => turn.signal.addEventListener('abort', () => resolve(), { once: true }))
       return 'late result'
     })
-    const hiring = w.lead('hire_members', { members: [three.members[0]] })
+    await w.job([three[0]!, three[1]!])
     await vi.waitFor(() => expect(signals).toHaveLength(2), { timeout: 5000 })
     await w.team.stop('bot-b1')
-    await hiring
+    await vi.waitFor(() => expect(w.pool.running).toBe(0))
     expect(signals.every(signal => signal.aborted)).toBe(true)
-    expect((await w.members()).map(m => m.state)).toEqual(['released', 'released'])
-    expect((await w.members())[1]!.result).toBeUndefined()
+    expect((await w.members()).map(m => [m.state, m.result])).toEqual([['released', undefined], ['released', undefined]])
     expect(w.closed).toEqual(expect.arrayContaining([`team-${w.id}-m1`, `team-${w.id}-m2`]))
-    expect(w.pool.running).toBe(0)
+    expect(w.reported).toEqual([])
   })
 
   it('restart marks working members failed, closes their sessions and tells the lead; the team survives reload', async () => {
@@ -336,7 +318,7 @@ describe('team runner', () => {
     expect(members.map(m => m.state)).toEqual(['failed', 'failed', 'done'])
     expect(members[0]!.result).toBe('Failed: the app restarted while this member was working.')
     expect(w.closed).toEqual(['team-x-m1', 'team-x-m2', 'team-x-m3'])
-    expect(w.team.note('bot-b1')).toContain('re-hire them with hire_members or finish with what exists')
+    expect(w.team.note('bot-b1')).toContain('Members marked failed were lost; finish with what exists.')
     expect(w.team.note('bot-b1')).toContain('role m3 (m3) [done] — kept')
   })
 
@@ -360,16 +342,17 @@ describe('team runner', () => {
       try { tries.push(await use(turn.tools, 'app_click')) } catch (error) { tries.push((error as Error).message) } finally { free() }
       return 'ok'
     })
-    await w.lead('hire_members', { members: [three.members[0], three.members[1]] })
+    await w.job([three[0]!, three[1]!])
+    await w.settled()
     expect(tries).toEqual(['clicked', 'seoul is using the screen. Do the parts that need no screen, or report that the screen was busy.'])
   })
 
-  it('reports waiting while its members run, so the 45 s tool clock is paused', async () => {
-    let during = false
+  it('never holds the lead as waiting while its parts run, so the input stays free', async () => {
+    let during: boolean | undefined
     const w = await world(1, async () => { during = w.team.waiting('bot-b1'); return 'ok' })
-    await w.lead('hire_members', { members: [three.members[0]] })
-    expect(during).toBe(true)
-    expect(w.team.waiting('bot-b1')).toBe(false)
+    await w.job([three[0]!])
+    await w.settled()
+    expect(during).toBe(false)
   })
 })
 
@@ -422,7 +405,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(personas[0]).toContain('지난주에 줌 요금제를 조사했다')
     expect(personas[0]).toContain(LOOKUP_RULE)
     expect(personas[0]).toContain('Your temperament: "차분하고 또박또박"')
-    expect(personas[0]).toContain('```report')
+    expect(personas[0]).not.toContain('```report')
     expect(personas[0]).not.toContain('in every sentence you write')
     expect(personas[0]).not.toContain('말투:')
     await vi.waitFor(async () => expect((await loadBotMemory(w.paths, w.kim.id)).facts.at(-1)!.text).toMatch(/^피그마 새 기능 조사 → .+ \(지민, \d{4}-\d\d-\d\d\)$/))
@@ -638,7 +621,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const w = await staffed(async () => 'unused')
     let calls = 0
     const run: Run = (deps, prompt, options = {}) => ++calls === 1 ? Promise.resolve(reply(found('피그마 발표 자료 자동 정리', 'https://figma.example/releases')))
-      : new Promise((_resolve, reject) => { options.onStart?.(); expect(deps.tools).toEqual([]); expect(prompt).toContain('피그마 발표 자료 자동 정리'); expect(options.persona).toContain('you have no tools'); options.onToken?.('발표 준비는 맡겨 두세요\n자료가 알아서 줄을 서요\n회의 전 5분이면 끝'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
+      : new Promise((_resolve, reject) => { options.onStart?.(); expect(deps.tools).toEqual([]); expect(prompt).toContain('피그마 발표 자료 자동 정리'); expect(options.persona).toContain('you look nothing up'); options.onToken?.('발표 준비는 맡겨 두세요\n자료가 알아서 줄을 서요\n회의 전 5분이면 끝'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const team = teamRunner({ paths: w.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -946,12 +929,12 @@ describe('team on a running task', () => {
     expect(s.sent).toHaveLength(1)
   })
 
-  it("a member's send raises an approval in the lead's thread naming the role, even after the team plan was approved", async () => {
+  it("a member's send raises an approval in the lead's thread naming the role", async () => {
     let answer: Promise<string> | undefined
     let confirmed = ''
     const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => {
       if (turn > 1) return readback('sent')
-      await seed(s, { ...teamOf(member('m1', 'working', { role: '조사팀' })), big: true, approvedAt: new Date().toISOString() })
+      await seed(s, teamOf(member('m1', 'working', { role: '조사팀' })))
       answer = teamFor(s).askFor('bot-bot-1~team-m1', async what => { confirmed = what.words; return 'approve' })!({ words: 'Send mail', url: 'https://mail.example/send' })
       const result = await answer
       await seed(s, teamOf(member('m1', 'released', { role: '조사팀' })))
@@ -994,11 +977,11 @@ describe('team on a running task', () => {
     expect(s.sent[1]!.extra?.verification).toBeDefined()
   })
 
-  it('a passing check does not complete a team task while a member has no parent review', async () => {
-    const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => { if (turn === 1) { await seed(s, teamOf(member('m1', 'done', { result: 'unread' }))); return done('claimed done') } return readback('checked') })
+  it('a passing check completes a team task whose part handed back, with no review step in between', async () => {
+    const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => { if (turn === 1) { await seed(s, teamOf(member('m1', 'done', { result: '14도 https://weather.example/seoul' }))); return done('claimed done') } return readback('checked') })
     await s.chat('서울·제주·부산 날씨 조사해서 PDF로')
-    const task = await s.settle('waiting')
-    expect(task.verified).toBe(false)
-    expect(task.verificationIssue).toContain('Team members not reviewed yet: role m1 (m1)')
+    const task = await s.settle('done')
+    expect(task.verified).toBe(true)
+    expect(task.verificationIssue).toBeUndefined()
   })
 })

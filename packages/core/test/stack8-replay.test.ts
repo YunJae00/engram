@@ -39,11 +39,9 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
     마루: ['가격: 발효기 2도어 96만 원 — https://proof.example.kr/p2\n출시일: 2026년 9월 14일 정식 출시 — https://proof.example.kr/p2', 'https://proof.example.kr/p2'],
   }
   const host: AssignHost = {
-    self: null, load: async () => task, change: async work => work(task),
-    run: async () => { throw new Error('assign never waits') },
+    change: async work => work(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
-    later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: answers[m.role]![0], sources: [answers[m.role]![1]] }, '2026-11-17T05:00:00.000Z', true) },
+        later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: answers[m.role]![0], sources: [answers[m.role]![1]] }, '2026-11-17T05:00:00.000Z', true) },
     running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)

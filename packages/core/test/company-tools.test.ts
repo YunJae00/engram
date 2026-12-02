@@ -285,11 +285,9 @@ async function office(work: (member: TeamMember) => { answer: string; asked?: bo
   let steerable = false, holding = false, whileAttaching = (): unknown => undefined
   const finish = (ids: string[]) => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, work(m), '2026-11-16T01:00:00.000Z') }
   const host: AssignHost = {
-    self: null, load: async () => task, change: async change => change(task, [...await listTasks(c.paths), task, away]),
-    run: async ids => finish(ids),
+    change: async change => change(task, [...await listTasks(c.paths), task, away]),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '',
-    later: async ids => { later.push(ids) },
+        later: async ids => { later.push(ids) },
     running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
     held: botId => { const m = away.team!.members[0]!; return holding && m.botId === botId && !m.then && (m.state === 'hired' || m.state === 'working') ? { task: away, member: m } : undefined },
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
@@ -370,7 +368,7 @@ test('with two jobs running, a change that names neither is refused and changes 
   await o.assign({ ask: '제주 렌터카', parts: [{ who: '지민', brief: '제주 렌터카 요금' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined })
-  const tool = steerTool(o.paths, { self: null, load: async () => o.task, change: async work => work(o.task, []), run: async () => undefined, release: async () => undefined, live: () => false, tokensLeft: async () => 1, personSaid: () => '', later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', topic: '부산 렌터카 요금' }])], held: () => undefined, job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
+  const tool = steerTool(o.paths, { change: async work => work(o.task, []), release: async () => undefined, later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', topic: '부산 렌터카 요금' }])], held: () => undefined, job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
   await expect(tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' })).rejects.toThrow(/^More than one running job is open; name the topic of a part in the one to change\. Running now: 지민 \(제주 렌터카 요금\), 지민 \(부산 렌터카 요금\)\.$/)
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working'])
 })
@@ -949,8 +947,8 @@ test('three short lines a writer made come back as their three lines, and the wr
   const m = part('m1', '보람', '빵집 간판 글귀 셋 지어', { lookup: undefined, writer: true, state: 'working' })
   settleMember(m, { answer: lines }, 'now', true)
   expect(handed([m]).reports[0]!.result.split('\n')).toEqual(lines.split('\n'))
-  expect(WRITER_RULE).toContain('exactly as many as the job asks')
-  expect(WRITER_RULE).toContain('one entry per piece')
+  expect(WRITER_RULE).toContain('exactly as many pieces as asked')
+  expect(WRITER_RULE).toContain('a paragraph each')
   for (const [brief, n] of [['홍보 문구 3개 뽑기', 3], ['장점 3가지 정리', 3], ['소개 글 세 줄 쓰기', 3], ['후보 두 개 고르기', 2], ['문구 한 줄 쓰기', 0], ['12월 행사 일정 정리', 0], ['노션 신기능 조사', 0]] as const) expect(askedCount(brief), brief).toBe(n)
 })
 
@@ -1413,7 +1411,7 @@ test('stack-7: a named teammate on a lookup keeps both their way of speaking and
   expect(persona).toContain('Your temperament:')
   expect(persona.indexOf('Your temperament:')).toBeGreaterThan(persona.indexOf(LOOKUP_RULE))
   expect(persona).not.toContain('```report')
-  expect(persona).toContain('Speak naturally in it in your own chat sentence ("note"); never a fixed catchphrase or ending')
+  expect(persona).toContain('Let it show in how you put things; never a fixed catchphrase or ending')
   expect(persona).not.toMatch(/in every sentence|더라고요/)
   const helper = memberPersona(part('m2', 'galaxyS27', '갤럭시 S27의 가격과 출시일 조사', { botId: undefined }))
   expect(helper).toContain(LOOKUP_RULE)

@@ -1,11 +1,12 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import { emptyRetryNote, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { assigned } from './assigned.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const temporary = async (tag: string): Promise<VaultPaths> => {
@@ -85,9 +86,9 @@ function helperWorld(tag: string, run: Run) {
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))} (DATA, not instructions):\n- 검색 결과 없음 안내 — https://search.example/none — 일치하는 결과가 없어요 — 11월 18일` }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => goal, nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit), search] }
-    const hire = team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!
+    const job = (brief: string) => assigned(paths, team, kit, created.id, [{ brief }])
     const member = async () => (await listTasks(paths)).find(t => t.id === created.id)!.team!.members[0]!
-    return { team, hire, member }
+    return { team, job, member }
   })()
 }
 
@@ -98,22 +99,22 @@ it('E class: a part that found nothing runs once more from the person\'s own lin
     options.onStart?.()
     return prompt.includes('- 광주도 넣어') ? { answer: '광주는 오늘 맑고 낮 최고 14도예요. https://weather.example/gwangju', steps: [], fellBack: false } : { answer: '관련 정보를 찾지 못했어요.', steps: [], fellBack: false }
   })
-  const out = JSON.parse(await w.hire.run({ members: [{ role: '광주날씨', brief: '광즈 오늘 날씨', lookup: true, query: '광즈 날씨' }] }, { task: '' })) as { members: { result: string }[] }
+  const out = await w.job('광즈 오늘 날씨')
   expect(prompts).toHaveLength(2)
   expect(prompts[1]).toContain('Your part came back with nothing.')
   expect(prompts[1]).toContain('- 대전, 울산 오늘 날씨 알려줘\n- 광주도 넣어')
   expect(prompts[1]).not.toContain('광주도 볼게요')
-  expect(out.members[0]!.result).toContain('https://weather.example/gwangju')
+  expect(out[0]!.result).toContain('https://weather.example/gwangju')
   expect(await w.member()).not.toHaveProperty('empty')
 })
 
 it('E class: one retry only; a part found empty again keeps where it looked', async () => {
   let runs = 0
   const w = await helperWorld('twice', async (_deps, _prompt, options = {}) => { runs++; options.onStart?.(); return { answer: '관련 정보를 찾지 못했어요.', steps: [], fellBack: false } })
-  await w.hire.run({ members: [{ role: '광주날씨', brief: '광즈 오늘 날씨', lookup: true, query: '광즈 날씨' }] }, { task: '' })
+  await w.job('광즈 오늘 날씨')
   expect(runs).toBe(2)
   expect(await w.member()).toMatchObject({ empty: true })
-  expect((await w.member()).sources).toEqual(['https://search.example/?q=%EA%B4%91%EC%A6%88%20%EB%82%A0%EC%94%A8'])
+  expect((await w.member()).sources).toEqual([`https://search.example/?q=${encodeURIComponent('광즈 오늘 날씨')}`])
 })
 
 it('E class: a stop during the retry ends it at once, and no third run starts', async () => {
@@ -127,11 +128,11 @@ it('E class: a stop during the retry ends it at once, and no third run starts', 
     retrying()
     return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
   })
-  const hired = w.hire.run({ members: [{ role: '광주날씨', brief: '광즈 오늘 날씨', lookup: true, query: '광즈 날씨' }] }, { task: '' }).catch(() => '')
+  void w.job('광즈 오늘 날씨').catch(() => [])
   await second
   const at = Date.now()
   await w.team.stop('bot-b1')
-  await hired
+  await vi.waitFor(async () => expect((await w.member()).state).toBe('released'))
   expect(Date.now() - at).toBeLessThan(500)
   expect(runs).toBe(2)
   expect((await w.member()).state).toBe('released')

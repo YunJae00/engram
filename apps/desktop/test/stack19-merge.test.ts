@@ -3,11 +3,12 @@ import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, officeTools, runToolSession, updateTask, type AgentTool, type Engine, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { createTask, handBacks, listTasks, officeTools, runToolSession, updateTask, type AgentTool, type Engine, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import * as firstLine from '../src/main/first-line.js'
 import { answerBubbles } from '../src/renderer/src/markdown.js'
@@ -67,14 +68,13 @@ describe('stack-19: no judgement gate is left on the research path', () => {
 const MS = { search: 1500, model: 6000 }
 const PAGE = (city: string): string => `https://bus.example/${encodeURIComponent(city)}`
 const own = (c: string): string => `${c} 시내버스 첫차는 오전 5시 30분이에요. [${c} 시간표](${PAGE(c)})`
-type Handed = { members: { state: string; result?: string }[]; note: string }
 
-async function split(tag: string, cities: string[], added?: { city: string; at: number }) {
+async function split(tag: string, cities: string[], added?: string) {
   const paths = await vault(tag), ask = `${cities.join(' ')} 시내버스 첫차 시간 각각 알아봐줘`
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []
-  const all = [...cities, ...(added ? [added.city] : [])], city = (text: string): string => all.find(one => text.includes(one)) ?? cities[0]!
+  const all = [...cities, ...(added ? [added] : [])], city = (text: string): string => all.find(one => text.includes(one)) ?? cities[0]!
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
     const q = String(args['query']), c = city(q); await wait(MS.search)
     return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, `- ${c} 시내버스 시간표 — ${PAGE(c)} — 첫차 안내 — 11월 18일`, `- ${c} 여행 후기 — https://blog.example/${encodeURIComponent(c)} — 맛집 — 10월 2일`].join('\n')
@@ -87,15 +87,15 @@ async function split(tag: string, cities: string[], added?: { city: string; at: 
     return { answer: own(c), steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
-  let heard: (() => void) | undefined
-  const said = added ? new Promise<void>(resolve => { heard = resolve }) : undefined
-  if (added) setTimeout(() => heard!(), added.at)
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...(said ? { steered: () => said } : {}) })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), search] }
   const since = Date.now()
-  const hire = team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!
-  const members = (names: string[]) => names.map(c => ({ role: `${c} 조사`, topic: c, brief: `${c} 시내버스 첫차 시간`, query: `${c} 시내버스 첫차`, lookup: true }))
-  return { hire, members, since, quick }
+  const tools = team.tools('bot-b1', kit, () => undefined)
+  const parts = (names: string[]) => names.map(c => ({ brief: `${c} 시내버스 첫차 시간` }))
+  const job = (names: string[]) => assigned(paths, team, kit, created.id, parts(names), ask)
+  const steer = (names: string[]) => tools.find(t => t.name === 'steer')!.run({ ask: `${all.join(' ')} 시내버스 첫차 시간`, add: parts(names) }, { task: '' })
+  const stored = async () => (await listTasks(paths))[0]!.team!.members
+  return { job, steer, stored, assign: tools.find(t => t.name === 'assign')!, since, quick }
 }
 
 const WORKDIR = join(temporary, 'stack19') as EngineCwd
@@ -107,23 +107,24 @@ const receipt = { artifact: 'a9', path: '/out/동네 도서관 소개.pptx', mar
 describe('stack-19: one clock (fake time) across both branches', () => {
   it('a 3-part split hands over under 35 s, the helpers\' own sentences are what the lead gets, and no judge or writer prompt of the host runs', async () => {
     fake()
-    const { hire, members, since, quick } = await split('three', ['순천', '여수', '광양'])
-    const text = await drive(hire.run({ members: members(['순천', '여수', '광양']) }, { task: '' }))
+    const { job, assign, since, quick } = await split('three', ['순천', '여수', '광양'])
+    const members = await drive(job(['순천', '여수', '광양']))
     expect(Date.now() - since).toBeLessThan(35_000)
-    expect((JSON.parse(text) as Handed).members.map(m => m.result)).toEqual(['순천', '여수', '광양'].map(own))
+    const text = handBacks(members)
+    expect((JSON.parse(text) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(['순천', '여수', '광양'].map(own))
     expect(quick).toEqual([])
-    expect(hire.closes).toBeUndefined()
-    expect(Object.keys(JSON.parse(text) as object)).toEqual(['members', 'hiresLeft', 'note'])
+    expect(assign.closes).toBeUndefined()
+    expect(Object.keys(JSON.parse(text) as object)).toEqual(['reports', 'note'])
   }, 30_000)
 
   it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
     fake()
-    const { hire, members, since, quick } = await split('steer', ['순천', '여수', '광양'], { city: '목포', at: 3000 })
-    const first = await drive(hire.run({ members: members(['순천', '여수', '광양']) }, { task: '' }))
-    expect((JSON.parse(first) as Handed).members.map(m => m.state)).toEqual(['working', 'working', 'working'])
-    const text = await drive(hire.run({ members: members(['목포']) }, { task: '' }))
+    const { job, steer, stored, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
+    const done = job(['순천', '여수', '광양'])
+    setTimeout(() => { void steer(['목포']) }, 3000)
+    await drive(done)
     expect(Date.now() - since).toBeLessThan(40_000)
-    expect((JSON.parse(text) as Handed).members.map(m => m.result)).toEqual(['순천', '여수', '광양', '목포'].map(own))
+    expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)]))
     expect(quick).toEqual([])
   }, 30_000)
 

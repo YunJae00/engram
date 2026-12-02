@@ -389,7 +389,7 @@ it('posts once an answer whose task then waits', async () => {
   const report = 'Merged both leads.'
   const t = await setup(async (request, _turn, _extra, runner) => {
     await runner.askFor(request.channel!, async () => 'approve', 0)!({ words: 'Send', url: 'https://example.test/draft' })
-    return { ...done(report, 1), trail: [{ tool: 'hire_members', args: {}, observation: 'Hired two leads.' }] }
+    return { ...done(report, 1), trail: [{ tool: 'assign', args: {}, observation: 'Assigned two leads.' }] }
   }, false)
   void t.chat('Merge the leads').catch(() => undefined)
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'waiting' }))

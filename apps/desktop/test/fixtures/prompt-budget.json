@@ -36,12 +36,12 @@
     "ceiling": 3300
   },
   "teammate-live-lookup": {
-    "size": 4974,
-    "ceiling": 5234
+    "size": 3343,
+    "ceiling": 3650
   },
   "teammate-live-writer": {
-    "size": 3200,
-    "ceiling": 3307
+    "size": 2863,
+    "ceiling": 3000
   },
   "helper": {
     "size": 2289,

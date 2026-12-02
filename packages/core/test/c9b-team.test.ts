@@ -86,8 +86,8 @@ test('c9 fix 2 → k1: a writer\'s answer is kept whole, its own closing line in
   expect(park.result).toBe(answer)
   expect(park.data).toBeUndefined()
   expect(back(handBacks([park])).reports[0]!.result).toBe(answer)
-  expect(WRITER_RULE).toContain('items: the finished deliverable')
-  expect(WRITER_RULE).toContain('no draft, no alternative, no remark about it')
+  expect(WRITER_RULE).toContain('Write only the finished deliverable')
+  expect(WRITER_RULE).toContain('with no draft, alternative, remark or numbering')
 })
 
 test('c9b r2 finding 1: any job about a named product opens with the maker\'s own page too, not only an updates job', () => {

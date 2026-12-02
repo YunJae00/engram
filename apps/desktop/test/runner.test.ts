@@ -270,19 +270,19 @@ describe('jobs reached through the answer path', () => {
     expect(saved.turns.some((turn: { message: string }) => turn.message === '한 해는 몇 달이야?')).toBe(true)
   })
 
-  it('wakes an inline team call when a new message changes the work', async () => {
+  it('a new message while handed-off work runs changes that work through steer, in the same job', async () => {
     let returned = ''
     const engine = fakeEngine(async (job, call) => {
-      if (!job.tools.some(tool => tool.name === 'hire_members')) {
+      if (!job.tools.some(tool => tool.name === 'assign')) {
         await new Promise(resolve => setTimeout(resolve, 500))
         return '씨앗 봉투를 찾았어요. http://example.org/seeds'
       }
-      if (job.prompt.includes('추가')) return '모종도 넣을게요.'
-      returned = String(await call('hire_members', { members: [{ role: '지민', brief: '씨앗 봉투 조사' }] }))
-      return '함께 살펴볼게요.'
+      if (job.prompt.includes('추가')) { returned = String(await call('steer', { ask: '씨앗 봉투와 모종 조사', add: [{ who: '지민', brief: '모종 조사' }] })).split('\n')[0]!; return '모종도 넣을게요.' }
+      await call('assign', { ask: '씨앗 봉투 조사', parts: [{ who: '지민', brief: '씨앗 봉투 조사' }] })
+      return '지민한테 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'seed-steer', team: ['지민'], ask: () => '지민에게 씨앗 봉투 조사 맡겨줘', second: { afterMs: 100, text: '모종도 추가해줘' }, grade: () => ({ woke: returned.includes('working') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
-    expect(returned).toContain('working')
+    const [row] = await runCases([{ id: 'seed-steer', team: ['지민'], ask: () => '지민에게 씨앗 봉투 조사 맡겨줘', second: { afterMs: 100, text: '모종도 추가해줘' }, grade: () => ({ woke: (JSON.parse(returned || '{}') as { started?: unknown[] }).started?.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(JSON.parse(returned)).toMatchObject({ started: [{ who: '지민' }] })
     expect(row.checks.woke).toBe(true)
   })
 

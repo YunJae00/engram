@@ -362,7 +362,7 @@ it('still stops a working turn at the budget', async () => {
 })
 
 const sourced = '서울 12도, 부산 15도, 제주 17도예요.\n출처: https://www.weather.go.kr/w/index.do'
-const hired = [{ tool: 'hire_members', args: {}, observation: '{"members":[]}' }]
+const hired = [{ tool: 'assign', args: {}, observation: '{"started":[]}' }]
 const teamEnd = async (t: Awaited<ReturnType<typeof setup>>) => {
   const task = (await listTasks(t.paths))[0]!
   expect(JSON.stringify(t.events)).not.toMatch(/AI 사용 한도|AI usage limit|processing limit|token budget/)
@@ -377,13 +377,13 @@ it('skips the team check when every member was reviewed and the report names its
   expect(t.delivered).toEqual([sourced])
 })
 
-it('keeps the team check for a report without sources, a member not reviewed, or a handed-in file', async () => {
+it('keeps the team check for a report without sources or a handed-in file; a part with no review field changes nothing', async () => {
   const reviewed = { team: { members: [{ state: 'released', review: { ok: true, note: '' }, role: 'a', id: 'm1' }] } } as never
   const open = { team: { members: [{ state: 'done', role: 'a', id: 'm1' }] } } as never
   expect(teamCheckDue(reviewed, sourced)).toBe(false)
   expect(teamCheckDue(reviewed, '서울 12도\n\n**출처**: 기상청 날씨누리')).toBe(false)
   expect(teamCheckDue(reviewed, '서울 12도예요.')).toBe(true)
-  expect(teamCheckDue(open, sourced)).toBe(true)
+  expect(teamCheckDue(open, sourced)).toBe(false)
   expect(teamCheckDue(reviewed, `${sourced}\n[표](engram-artifact:weather.md)`)).toBe(true)
   expect(teamCheckDue(open, '서울 12도예요.')).toBe(true)
   expect(teamCheckDue(reviewed, '[표](engram-artifact:weather.md)')).toBe(true)
@@ -435,7 +435,7 @@ it('ends the turn with the delivered report when the team check overruns its tim
   expect(t.delivered).toEqual(['규정 5개와 체크리스트 10개예요.'])
 })
 
-it('still checks a team report whose member was not reviewed when little budget is left', async () => {
+it('still checks a report without sources from a part with no review field when little budget is left, and the check alone decides', async () => {
   const { updateTask } = await import('core')
   const t = await setup(async (_request, turn) => {
     if (turn === 1) { await hireLeads(t.paths); await updateTask(t.paths, (await listTasks(t.paths))[0]!.id, saved => { const m = saved.team!.members[0]!; m.state = 'done'; delete m.review }); return { ...done('규정 5개와 체크리스트 10개예요.', 1), tokensUsed: TASK_TOKEN_BUDGET - 10_000, trail: hired } }
@@ -444,7 +444,9 @@ it('still checks a team report whose member was not reviewed when little budget 
   await t.chat('팀장 2명 뽑아서 합쳐서 보고해줘')
   expect(t.sent).toHaveLength(2)
   expect(t.sent[1]?.extra?.verification).toBeTruthy()
-  expect((await listTasks(t.paths))[0]!.state).not.toBe('done')
+  const task = (await listTasks(t.paths))[0]!
+  expect(task.verificationIssue ?? '').not.toContain('not reviewed')
+  expect(task).toMatchObject({ state: 'done', verified: true })
 })
 
 it('delivers the lead\'s combined report and waits when a member still needs the person', async () => {
@@ -462,7 +464,7 @@ const unreviewedTeam = async (t: Awaited<ReturnType<typeof setup>>) => {
   await hireLeads(t.paths)
   await updateTask(t.paths, (await listTasks(t.paths))[0]!.id, saved => { const m = saved.team!.members[0]!; m.state = 'done'; delete m.review })
 }
-it('ends a team report already in the thread unverified at the budget when a member was never reviewed', async () => {
+it('ends a team report from a part with no review field like any team report at the budget: done with the delivered report', async () => {
   const t = await setup(async (_request, turn) => {
     if (turn === 1) { await unreviewedTeam(t); return { ...done('규정 5개와 체크리스트 10개예요.', 1), tokensUsed: 240_000, trail: hired } }
     return budgetStop
@@ -472,10 +474,10 @@ it('ends a team report already in the thread unverified at the budget when a mem
   expect(t.delivered).toEqual(['규정 5개와 체크리스트 10개예요.'])
   expect(task).toMatchObject({ state: 'done', result: '규정 5개와 체크리스트 10개예요.' })
   expect(task.verified).not.toBe(true)
-  expect(task.log.at(-1)!.line).toBe('Done; the task token budget was reached after the answer.')
+  expect(task.log.at(-1)!.line).toBe('Done; the team check stopped at its time or token budget.')
 })
 
-it('does not cut short the check of a team report whose member was never reviewed', async () => {
+it('cuts the check of a team report from a part with no review field at its time like any other, and ends done with the delivered report', async () => {
   let aborted = false
   const t = await setup(async (_request, turn) => {
     if (turn === 1) { await unreviewedTeam(t); return { ...done('규정 5개와 체크리스트 10개예요.', 1), trail: hired } }
@@ -485,7 +487,8 @@ it('does not cut short the check of a team report whose member was never reviewe
   }, false, 30)
   await t.chat('팀장 2명 뽑아서 합쳐서 보고해줘')
   const task = (await listTasks(t.paths))[0]!
-  expect(aborted).toBe(false)
-  expect(task.state).not.toBe('done')
-  expect(task.verificationIssue).toContain('not reviewed')
+  expect(aborted).toBe(true)
+  expect(task).toMatchObject({ state: 'done', result: '규정 5개와 체크리스트 10개예요.' })
+  expect(task.log.at(-1)!.line).toBe('Done; the team check stopped at its time or token budget.')
+  expect(task.verificationIssue ?? '').not.toContain('not reviewed')
 })

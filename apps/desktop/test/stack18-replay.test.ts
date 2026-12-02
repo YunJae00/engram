@@ -3,11 +3,12 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, handoffBrief, keepRead, keepSources, listTasks, runToolSession, settleMember, skipWalls, timeBoxed, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { createTask, handBacks, handoffBrief, keepRead, keepSources, runToolSession, settleMember, skipWalls, timeBoxed, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -37,7 +38,7 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
   it('T1: four helpers each say their city in their own words: all four reach the lead with their values, each search opens its top rows for the teammate as at base, nothing is judged, and no "못 찾았어요" is made for them', async () => {
     const paths = await vault(), ask = '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘 (대구도 추가)'
     const created = await createTask(paths, ask, 'b1')
-    await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: true, approvedAt: new Date().toISOString() } })
+    await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
     const opened: string[] = [], quick: string[] = []
     const city = (text: string): string => CITIES.find(one => text.includes(one)) ?? '서울'
     const searchTool: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
@@ -57,15 +58,14 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), searchTool, open] }
-    const hire = team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!
-    const text = await hire.run({ members: CITIES.map(at => ({ role: `${at} 날씨 조사`, topic: at, brief: `${at} 오늘 날씨`, lookup: true })) }, { task: '' })
-    const members = (await listTasks(paths))[0]!.team!.members.filter(m => m.lookup)
+    const members = (await assigned(paths, team, kit, created.id, CITIES.map(at => ({ brief: `${at} 오늘 날씨` })), ask)).filter(m => m.lookup)
+    const text = handBacks(members)
     console.log(`T1 replay: opened ${opened.length}\n${text}`)
     for (const at of CITIES) expect(opened).toContain(WEATHER(at))
     expect(opened).toHaveLength(2 * CITIES.length)
     expect(quick).toEqual([])
-    for (const at of CITIES) expect(members.find(one => one.topic === at)!.result).toBe(`${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`)
-    expect((JSON.parse(text) as { members: { result: string }[] }).members.map(m => m.result)).toEqual(CITIES.map(at => `${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`))
+    for (const at of CITIES) expect(members.find(one => one.brief.startsWith(at))!.result).toBe(`${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`)
+    expect((JSON.parse(text) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(CITIES.map(at => `${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`))
     for (const value of ['7.2도', '18도', '16.1도', '9.4도']) expect(text).toContain(value)
     expect(members.every(m => m.data === undefined)).toBe(true)
   }, 45_000)

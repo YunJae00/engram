@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { leadPrompt, openRuleLines } from './rules.js'
 import { sessionRules } from './rules.js'
-import { promptParts, SPEAK_RULE, TEAM_LEAD_RULE } from '../src/prompt.js'
+import { promptParts, SPEAK_RULE } from '../src/prompt.js'
 import { documentTools } from '../src/document-tools.js'
 import { DOCUMENT_CHECK_RULE } from '../src/office-verification.js'
 
@@ -53,6 +53,6 @@ it('gives one fact as one sentence, adds nothing the source lacks, answers a sho
   expect(rules).toContain(promptParts(flags).speak)
   expect(rules).not.toMatch(/No offer after a correction, a simple fact/)
   expect(rules).not.toMatch(/no earlier reply ended with an offer/)
-  expect(TEAM_LEAD_RULE).toContain('call report_result_check on it when that tool is offered')
+  expect(rules).not.toMatch(/hire_members|review_member|report_result_check on it/)
   expect(rules).toContain(promptParts(flags).canDo)
 })

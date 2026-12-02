@@ -3,18 +3,18 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { companyNote, createBot, createTask, employeeWriteBack, handBacks, loadBots, MERGED_SHAPE, MockEngine, runToolSession, settleMember, withLiveSources, updateTask, type AgentTool, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { AUTO_REVIEW, companyNote, createBot, createTask, employeeWriteBack, handBacks, listTasks, loadBots, MockEngine, runToolSession, settleMember, updateTask, type AgentTool, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { assigned } from './assigned.js'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type View = { id: string; role: string; state: string; result?: string; sources?: string[]; accepted?: boolean }
-type Handed = { members: View[]; note: string }
+type Handed = { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-s16-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const PAGE: Record<string, string> = { 강릉: 'https://surf.example/gangneung', 속초: 'https://surf.example/sokcho', 양양: 'https://surf.example/yangyang', 고성: 'https://surf.example/goseong' }
@@ -23,7 +23,7 @@ afterEach(() => { vi.useRealTimers() })
 const tick = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => { const timer = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true }) })
 const own = (town: string): string => `${town}은 이번 주말 파도가 1m 안팎이에요. [${town} 파도 예보](${PAGE[town]})`
 
-async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs?: number; steer?: number; silent?: string } = {}) {
+async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs?: number; silent?: string } = {}) {
   const paths = await vault(tag)
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
@@ -43,75 +43,81 @@ async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs
     return { answer: town === opts.silent ? '' : own(town), steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
-  let heard: (() => void) | undefined
-  const said = opts.steer === undefined ? undefined : new Promise<void>(resolve => { heard = resolve })
-  if (opts.steer !== undefined) setTimeout(() => heard!(), opts.steer)
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...(said ? { steered: () => said } : {}) })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit), search] }
-  const hire = team.tools('bot-b1', kit).find(t => t.name === 'hire_members')!
-  return { paths, hire, models, quick, searches, since: Date.now() }
+  const tools = team.tools('bot-b1', kit, () => undefined)
+  const job = (towns: string[]) => assigned(paths, team, kit, created.id, parts(towns), ask)
+  const steer = (args: Record<string, unknown>) => tools.find(t => t.name === 'steer')!.run(args, { task: '' })
+  const stored = async () => (await listTasks(paths))[0]!.team!.members
+  return { paths, job, steer, stored, team, assign: tools.find(t => t.name === 'assign')!, models, quick, searches, since: Date.now() }
 }
-const members = (towns: string[]) => towns.map(town => ({ role: `${town} 조사`, topic: town, brief: `${town} 이번 주말 서핑 파도 높이`, lookup: true }))
+const parts = (towns: string[]) => towns.map(town => ({ brief: `${town} 이번 주말 서핑 파도 높이` }))
+const modelSearches = (searches: string[]) => searches.filter(query => query.endsWith('서핑 파도'))
 const SPLIT = '강릉 속초 양양 토요일 서핑 파도 견줘줘'
 
 describe('stack-16: judge fields reach the writer (c16b → c16a)', () => {
   it('no judge stands between a helper and the lead: each helper\'s own sentence, with its value and its page, is what the lead is handed, under the note that shapes the one answer', async () => {
-    const { hire, quick } = await lane('fields', '강릉 속초 이번 주말 파도 각각')
-    const out = JSON.parse(await hire.run({ members: members(['강릉', '속초']) }, { task: '' })) as Handed
-    expect(out.members.map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.members.map(m => m.sources?.length)).toEqual([1, 1])
-    expect(out.members.map(m => m.accepted)).toEqual([true, true])
-    expect(out.note).toContain(MERGED_SHAPE)
+    const { job, quick } = await lane('fields', '강릉 속초 이번 주말 파도 각각')
+    const members = await job(['강릉', '속초'])
+    const out = JSON.parse(handBacks(members)) as Handed
+    expect(out.reports.map(m => m.result)).toEqual([own('강릉'), own('속초')])
+    expect(out.reports.map(m => m.sources)).toEqual(members.map(m => m.sources))
+    expect(out.reports.map(m => m.sources?.length)).toEqual([2, 2])
+    expect(members.map(m => m.review)).toEqual([{ ok: true, note: AUTO_REVIEW }, { ok: true, note: AUTO_REVIEW }])
+    expect(out.note).toContain('ONE merged answer')
     expect(quick).toEqual([])
-    expect(Object.keys(out)).toEqual(['members', 'hiresLeft', 'note'])
+    expect(Object.keys(out)).toEqual(['reports', 'note'])
   })
 })
 
 describe('stack-16: missing on the team path (c16c inside c16a)', () => {
   it('a helper that writes nothing hands over the rows it read, with their page, beside the others\' own words; the host makes up no sentence, writes no table and asks no check', async () => {
-    const { hire, quick, models } = await lane('missing', '강릉 속초 고성 파도 각각', { silent: '고성' })
-    const out = JSON.parse(await hire.run({ members: members(['강릉', '속초', '고성']) }, { task: '' })) as Handed
-    expect(out.members.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.members[2]!.result).toBe(`고성 이번 주말 파도 1m 안팎: 예보, 11월 20일 ${PAGE['고성']}`)
+    const { job, quick, models } = await lane('missing', '강릉 속초 고성 파도 각각', { silent: '고성' })
+    const members = await job(['강릉', '속초', '고성'])
+    const out = JSON.parse(handBacks(members)) as Handed
+    expect(out.reports.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
+    expect(out.reports[2]!.result).toBe(`고성 이번 주말 파도 1m 안팎: 예보, 11월 20일 ${PAGE['고성']}`)
     expect(models.sort()).toEqual(['강릉', '고성', '속초'])
     expect(quick).toEqual([])
-    expect(Object.keys(out)).toEqual(['members', 'hiresLeft', 'note'])
+    expect(Object.keys(out)).toEqual(['reports', 'note'])
   })
 })
 
 describe('stack-16: one clock, steer, stop and call counts on the anonymous split', () => {
-  it('a 3-part split with slow searches and slow helpers hands over before 35 s with three model calls, three searches and no host round', async () => {
-    const { hire, quick, models, searches, since } = await lane('clock', SPLIT, { searchMs: 400, modelMs: 900 })
-    const text = await hire.run({ members: members(['강릉', '속초', '양양']) }, { task: '' })
+  it('a 3-part split with slow searches and slow helpers hands over before 35 s with three model calls, one search of its own each and no host round', async () => {
+    const { job, assign, quick, models, searches, since } = await lane('clock', SPLIT, { searchMs: 400, modelMs: 900 })
+    const text = handBacks(await job(['강릉', '속초', '양양']))
     expect(Date.now() - since).toBeLessThan(35_000)
     for (const town of ['강릉', '속초', '양양']) { expect(text).toContain(own(town).slice(0, 12)); expect(text).toContain(PAGE[town]) }
-    expect(hire.closes).toBeUndefined()
-    expect(searches).toHaveLength(3)
+    expect(assign.closes).toBeUndefined()
+    expect(modelSearches(searches)).toHaveLength(3)
+    expect(searches).toHaveLength(6)
     expect(models).toHaveLength(3)
     expect(quick).toEqual([])
   }, 45_000)
 
-  it('a part added mid-work is handed over with the first three, each in its own words; the first call says who still works and closes nothing', async () => {
-    const { hire } = await lane('steer', SPLIT, { steer: 10, modelMs: 80 })
-    const first = await hire.run({ members: members(['강릉', '속초', '양양']) }, { task: '' })
-    expect((JSON.parse(first) as Handed).members.map(m => [m.state, m.result])).toEqual([['working', undefined], ['working', undefined], ['working', undefined]])
-    expect((JSON.parse(first) as Handed).note).toContain('call hire_members now for that part only')
-    expect(hire.closes).toBeUndefined()
-    const out = JSON.parse(await hire.run({ members: members(['고성']) }, { task: '' })) as Handed
-    expect(out.members.map(m => m.result)).toEqual(['강릉', '속초', '양양', '고성'].map(own))
+  it('a part added mid-work is handed over with the first three, each in its own words, in the same job', async () => {
+    const { job, steer, stored } = await lane('steer', SPLIT, { modelMs: 80 })
+    const done = job(['강릉', '속초', '양양'])
+    await vi.waitFor(async () => expect((await stored()).map(m => [m.state, m.result])).toEqual([['working', undefined], ['working', undefined], ['working', undefined]]))
+    expect(JSON.parse(await steer({ ask: `${SPLIT}, 고성도`, add: parts(['고성']) })).started).toHaveLength(1)
+    await done
+    await vi.waitFor(async () => expect((await stored()).map(m => m.result)).toEqual(['강릉', '속초', '양양', '고성'].map(own)))
   })
 
   it.each([['a helper\'s search', { searchMs: 5000 }, 50], ['a helper\'s writing', { modelMs: 5000 }, 300]] as const)('"멈춰" during %s halts within 3 s and nothing is written after', async (_what, timing, stopAt) => {
-    const { hire, quick, models } = await lane('stop', SPLIT, timing)
-    const stop = new AbortController()
-    setTimeout(() => stop.abort(), stopAt)
+    const { job, team, stored, quick, models } = await lane('stop', SPLIT, timing)
+    let reported = false
+    void job(['강릉', '속초', '양양']).then(() => { reported = true })
+    await tick(stopAt)
     const began = Date.now()
-    const out = await hire.run({ members: members(['강릉', '속초', '양양']) }, { task: '', signal: stop.signal }).catch(() => '')
-    expect(Date.now() - began - stopAt).toBeLessThan(3000)
-    for (const town of ['강릉', '속초', '양양']) expect(out).not.toContain(own(town))
+    await team.stop('bot-b1')
+    expect(Date.now() - began).toBeLessThan(3000)
+    for (const m of await stored()) { expect(m.state).toBe('released'); expect(m.result).toBeUndefined() }
     const calls = models.length
     await tick(300)
     expect(models.length).toBe(calls)
+    expect(reported).toBe(false)
     expect(quick).toEqual([])
   }, 15_000)
 
@@ -161,7 +167,6 @@ describe('stack-16: the person reads only a helper\'s own words', () => {
     settleMember(m, { answer, timedOut: true, read, sources: ['https://yeosu.example/cruise', 'https://blog.example/yeosu'] }, new Date().toISOString(), true)
     expect(m.result).toContain('한도에서 멈춤')
     expect(m.said).toBe('여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise)')
-    await withLiveSources([m], async url => !url.includes('yeosu.example'))
     const handed = (JSON.parse(handBacks([m])) as { reports: { result: string }[] }).reports[0]!.result
     expect(handed).toBe(m.result)
     expect(handed).toContain('성인 2만 원')

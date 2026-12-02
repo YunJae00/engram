@@ -5,7 +5,7 @@ import { judged, JUDGED, openRuleLines } from './rules.js'
 import { employeesAnswer, handBacks } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { withoutRepeats } from '../src/search-template.js'
-import { keepRead, keepSources, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, NO_LIVE_SOURCE, settleMember, timeBoxed, withLiveSources } from '../src/team-hire-tools.js'
+import { keepRead, keepSources, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, settleMember, timeBoxed } from '../src/team-hire-tools.js'
 
 interface Handed { added?: string[]; reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 const handed = (members: readonly TeamMember[], added?: readonly string[]): Handed => JSON.parse(handBacks(members, added)) as Handed
@@ -133,8 +133,7 @@ test('r3 #2: two facts read on one page carry its link twice in what the teammat
   expect(back!.result).toBe(said)
 })
 
-test('r3 #3: a sentence whose page turned out dead is marked as having no live source, never put under the page of the sentence next to it', async () => {
+test('r3 #3: a sentence whose page turned out dead keeps that page in what the teammate hands back, never the page of the sentence next to it', () => {
   const one = settled('m1', '케이블카', `왕복 요금은 15,000원이에요. ${page('gone')}\n운행은 오전 9시부터예요. ${page('live')}`, [page('live')])
-  expect(await withLiveSources([one], async url => !url.includes('gone'))).toBe(true)
-  expect(one.result).toBe(`왕복 요금은 15,000원이에요. ${NO_LIVE_SOURCE}\n운행은 오전 9시부터예요. ${page('live')}`)
+  expect(handed([one]).reports[0]!.result).toBe(`왕복 요금은 15,000원이에요. ${page('gone')}\n운행은 오전 9시부터예요. ${page('live')}`)
 })

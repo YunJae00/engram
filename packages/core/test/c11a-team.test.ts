@@ -32,9 +32,8 @@ test('the lead says who has what before it hands work out and adds no round afte
   const paths = await initVault(await tmpVaultRoot('c11a-say-first'), { git: false })
   const task = { id: 't0', goal: '동네 수영장 두 곳 자유수영 시간', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
   const host: AssignHost = {
-    self: null, load: async () => task, change: async work => work(task),
-    run: async () => { throw new Error('assign never waits') },
-    release: async () => undefined, live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async () => undefined, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
+    change: async work => work(task),
+    release: async () => undefined, later: async () => undefined, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
   const said = tool.description.indexOf('who has what'), before = tool.description.indexOf('before this call')
@@ -54,10 +53,9 @@ test('a split research ask: assign starts each part in the background and the re
   const task = { id: 't1', goal: '도서관 세 곳 이번 달 변경 사항', botId: lead.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
   const later: string[][] = []
   const host: AssignHost = {
-    self: null, load: async () => task, change: async work => work(task),
-    run: async () => { throw new Error('assign never waits') },
+    change: async work => work(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    live: () => false, tokensLeft: async () => 100_000, personSaid: () => '', later: async ids => { later.push(ids) }, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
+    later: async ids => { later.push(ids) }, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
   const args = { ask: '도서관 세 곳 이번 달 변경 사항', parts: Object.entries(BRANCHES).map(([who, one]) => ({ who, brief: `이번 달 ${one.topic} 변경 사항 조사` })) }
@@ -98,9 +96,9 @@ test('a handoff that makes copy: the copy\'s brief holds the find as written, an
   expect(copy.result).toBe(raw)
   expect(copy.data).toBeUndefined()
   expect(back(handBacks([giver, copy])).reports.map(r => r.result)).toEqual([find, raw])
-  expect(WRITER_RULE).toContain('each final text only')
-  expect(WRITER_RULE).toContain('no draft, no alternative, no remark about it, no number in front')
-  expect(WRITER_RULE).toContain('uses at least one of its facts as it is')
+  expect(WRITER_RULE).toContain('Write only the finished deliverable')
+  expect(WRITER_RULE).toContain('with no draft, alternative, remark or numbering')
+  expect(WRITER_RULE).toContain('keeps at least one of its facts as it is')
 })
 
 test('a list job: an item whose only link is a search page never reaches the lead; every other item the teammate wrote does, with its own page', () => {
@@ -134,19 +132,19 @@ test('no writer stands in for the lead: a part still at work is handed back as w
   expect(employeesAnswer(job([]))).toBeUndefined()
 })
 
-test('persona: a temperament with no fixed ending, never "in every sentence", none in a writer\'s deliverable prompt, and the report block is asked of a lookup and a writer only', async () => {
+test('persona: a temperament with no fixed ending, never "in every sentence", none in a writer\'s deliverable prompt, and no teammate is asked for a report block', async () => {
   const paths = await initVault(await tmpVaultRoot('c11a-team'), { git: false })
   await createBot(paths, { name: '엔그램' })
   const bot = await createBot(paths, { name: '지아', purpose: '글 담당' })
   await updateBot(paths, bot.id, { label: '글 담당' })
-  const plain = await employeeNote(paths, bot.id, NOW), writer = await employeeNote(paths, bot.id, NOW, 'writer'), lookup = await employeeNote(paths, bot.id, NOW, 'lookup')
-  for (const note of [plain, writer, lookup, WRITER_RULE]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니/)
-  for (const note of [plain, writer]) expect(note).not.toMatch(/```report|"facts"|"items"|JSON/)
-  expect(lookup).toContain('```report, holding JSON and nothing before or after it: {"facts":[')
-  expect(WRITER_RULE).toContain('```report, holding JSON and nothing before or after it: {"items":[')
+  const plain = await employeeNote(paths, bot.id, NOW), writer = await employeeNote(paths, bot.id, NOW, 'writer')
+  for (const note of [plain, writer, WRITER_RULE]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니/)
+  for (const note of [plain, writer, WRITER_RULE]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
   expect(plain).toMatch(/temperament/)
   expect(writer).not.toMatch(/temperament/)
-  expect(WRITER_RULE).toContain('one entry per piece, exactly as many as the job asks')
+  expect(WRITER_RULE).toContain('exactly as many pieces as asked')
+  expect(WRITER_RULE.length).toBeLessThanOrEqual(350)
+  expect(WRITER_RULE).not.toMatch(/\p{Script=Hangul}|"|hand_back|search_web/u)
 })
 
 test('a teammate\'s answer is its result whatever its shape: prose, numbered lines or a fenced block are all kept as written and none becomes data', () => {
