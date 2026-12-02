@@ -137,20 +137,23 @@ export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
   return { facts: all.facts, turns: all.turns }
 }
 
-export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[], now?: Date): Promise<string> {
+export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[]): Promise<string> {
   const team = (await loadBots(paths)).filter(bot => !bot.primary && bot.id !== self)
-  const record = renderMemory(await teamRecord(paths), now).split('\n').filter(Boolean).slice(-12)
-  if (!team.length && !record.length) return ''
-  const renamed = new Map(tasks.flatMap(task => task.team?.members ?? []).flatMap(m => { const is = team.find(bot => bot.id === m.botId)?.name.trim(); return is && is !== m.role && !team.some(bot => bot.name.trim() === m.role) ? [[m.role, is] as const] : [] }))
+  if (!team.length) return ''
   return [
-    team.length ? 'Your team now, from live state:' : 'Your team now: nobody yet.',
+    'Your team now, from live state:',
     ...team.map(bot => {
-      const live = liveWork(bot, tasks), role = bot.label?.trim(), work = clip(workOf(bot.purpose), 200)
-      return `- ${live.name}${role ? ` (${role})` : ''}${work && work !== role ? `, works this way: ${work}` : ''}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
+      const live = liveWork(bot, tasks), role = bot.label?.trim()
+      return `- ${live.name}${role ? ` (${role})` : ''}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
     }),
-    ...(record.length ? ['What the team finished lately, newest last:', ...record] : []),
-    ...(record.length && renamed.size ? [`Earlier names in that record: ${[...renamed].map(([was, is]) => `${was} is now ${is}`).join('; ')}.`] : []),
   ].join('\n')
+}
+
+export async function teamDone(paths: VaultPaths, tasks: readonly DelegatedTask[], from: string, to: string): Promise<{ done: string[]; renamed?: { was: string; is: string }[] }> {
+  const team = (await loadBots(paths)).filter(bot => !bot.primary)
+  const done = (await teamRecord(paths)).facts.filter(fact => { const day = ymd(new Date(fact.at)); return day >= from && day <= to }).sort((a, b) => a.at.localeCompare(b.at)).map(fact => fact.text)
+  const renamed = new Map(tasks.flatMap(task => task.team?.members ?? []).flatMap(m => { const is = team.find(bot => bot.id === m.botId)?.name.trim(); return is && is !== m.role && !team.some(bot => bot.name.trim() === m.role) ? [[m.role, is] as const] : [] }))
+  return { done, ...(done.length && renamed.size ? { renamed: [...renamed].map(([was, is]) => ({ was, is })) } : {}) }
 }
 
 const ymd = (day: Date): string => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`

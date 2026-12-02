@@ -42,7 +42,7 @@ test('the lead says who has what before it hands work out and adds no round afte
   expect(tool.description.slice(before)).toMatch(/^before this call and nothing after it unless a part is refused/)
   expect(tool.closes).toBeUndefined()
   expect(tool.description.length).toBeLessThanOrEqual(1376)
-  expect(await company.teamContext(paths, 'lead', [task], NOW)).toBe('')
+  expect(await company.teamContext(paths, 'lead', [task])).toBe('')
   expect(Object.keys(company)).not.toContain('companyNote')
 })
 

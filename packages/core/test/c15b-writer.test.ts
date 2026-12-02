@@ -67,16 +67,16 @@ test('one part that found nothing new beside one that found something: both are 
 })
 
 test('a week answer that leaves one teammate unnamed is the lead\'s text as written: no wording picks a lane, one call, no check and no repair', async () => {
-  const { paths, now } = await week()
+  const { paths } = await week()
   const draft = '이번 주엔 솔이 동네 빵집 새 메뉴를 찾았어요. 모임 장소도 약수터 앞으로 정해졌어요.'
   expect(Object.keys(company)).not.toContain('takesCompanyLane')
   expect(await posted(draft, WEEK_ASK)).toBe(draft)
-  expect(await teamContext(paths, 'lead', [], now)).toContain('- 솔 (조사 담당). Now: no work in hand.')
+  expect(await teamContext(paths, 'lead', [])).toContain('- 솔 (조사 담당). Now: no work in hand.')
 })
 
-test('no host writes the week in the lead\'s place: the live team lines hold every teammate\'s record line for it to write from', async () => {
-  const { paths, now } = await week()
-  const note = await teamContext(paths, 'lead', [], now)
+test('no host writes the week in the lead\'s place: the team tool lists every teammate\'s record line in the week for it to write from', async () => {
+  const { paths } = await week()
+  const note = await teamTool(paths, () => undefined).run({ done: ['2026-11-16', '2026-11-22'] }, { task: '' })
   expect(note).toContain('이번 주 동네 빵집 새 메뉴 조사 → 밤식빵이 새로 나왔어요 (솔, 2026-11-16)')
   expect(note).toContain('산악회 모임 장소 고르기 → 약수터 앞으로 정했어요 (별, 2026-11-17)')
   expect(Object.keys(company).filter(key => /summary|reportlog/i.test(key))).toEqual([])
@@ -120,10 +120,10 @@ test('the result step of an assign hands back the parts it started on this turn 
 })
 
 test('a week answer the lead shaped as a list is still its own: it is returned as written', async () => {
-  const { paths, now } = await week()
+  const { paths } = await week()
   const listed = '- 솔: 동네 빵집 새 메뉴 조사\n- 별: 산악회 모임 장소 고르기'
   expect(await posted(listed, WEEK_ASK)).toBe(listed)
-  expect(await teamContext(paths, 'lead', [], now)).not.toContain('Judge meaning only')
+  expect(await teamContext(paths, 'lead', [])).not.toContain('Judge meaning only')
 })
 
 test('round 2 (finding 1): no repair is ever asked for, so none can be shown without a verdict: the lane model\'s week answer is delivered whatever it wrote', async () => {

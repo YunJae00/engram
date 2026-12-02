@@ -1,7 +1,8 @@
 import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
-import { employees, nextVoice, voiceOf, withVoice, workOf } from './company-tools.js'
+import { employees, nextVoice, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
+import { listTasks } from './delegated-tasks.js'
 import type { VaultPaths } from './vault.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -13,7 +14,7 @@ const voice = { type: 'string', description: 'How they speak, if said.' } as con
 export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
   return {
     name: 'team',
-    description: 'Change the person\'s team in one call for the whole ask: add teammates, rename one or change their role or how they work, remove (kept, can come back) or restore. Returns what changed or what was refused.',
+    description: 'The person\'s team in one call: add, rename, change role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists finished jobs.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -21,9 +22,11 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         rename: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who: text, name: text, role: text, how: text, voice } } },
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
+        done: { type: 'array', items: text },
       },
     },
     async run(args) {
+      const [from, to] = names(args['done']), record = from ? await teamDone(paths, await listTasks(paths), from, to ?? from) : undefined
       const active = await loadBots(paths), gone = await loadArchivedBots(paths)
       const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
       const refused: { who: string; reason: string }[] = []
@@ -66,8 +69,11 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         adding.push({ name, role, how: String(row['how'] ?? '').trim().slice(0, 1900) || role, ...(spoken ? { voice: spoken } : {}), ...(back ? { back } : {}) })
         held.set(name, back ?? null)
       }
-      if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) throw new Error('nothing to do: give add, rename, remove or restore.')
-      if (refused.length) return JSON.stringify({ changed: false, refused })
+      if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) {
+        if (record) return JSON.stringify(record)
+        throw new Error('nothing to do: give add, rename, remove, restore or done.')
+      }
+      if (refused.length) return JSON.stringify({ changed: false, refused, ...record })
 
       for (const bot of removing) await archiveBot(paths, bot.id)
       for (const bot of returning) await restoreBot(paths, bot.id)
@@ -89,6 +95,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ was: bot.name.trim(), ...(name ? { name } : {}), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
         ...(removing.length ? { removed: removing.map(bot => bot.name.trim()) } : {}),
         ...(returning.length ? { restored: returning.map(bot => bot.name.trim()) } : {}),
+        ...record,
       })
     },
   }

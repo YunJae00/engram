@@ -37,14 +37,14 @@ describe('C3 replay', () => {
 })
 
 describe('C10 replay', () => {
-  it('stack14\'s record with 서연 left: the live team context keeps 서연 in the record and off the team, and the lane model\'s answer is posted as written', async () => {
+  it('stack14\'s record with 서연 left: the team tool\'s record keeps 서연 and the live team context keeps 서연 off the team, and the lane model\'s answer is posted as written', async () => {
     const root = await scratch('c10')
     await cp(STACK14, join(root, 'workspace/.engram'), { recursive: true })
     const paths = vaultPaths(root)
     await teamTool(paths, () => undefined).run({ remove: ['서연'] }, { task: '' })
     const tasks = JSON.parse(await readFile(join(root, 'workspace/.engram/tasks.json'), 'utf8')).tasks
-    const now = new Date('2026-11-18T05:00:00+09:00'), message = '이번 주 팀이 한 일 요약해'
-    const [team, record] = (await teamContext(paths, '', tasks, now)).split('What the team finished lately') as [string, string]
+    const message = '이번 주 팀이 한 일 요약해'
+    const team = await teamContext(paths, '', tasks), record = await teamTool(paths, () => undefined).run({ done: ['2026-11-16', '2026-11-22'] }, { task: '' })
     console.log(`[replay C10] record: ${record.slice(0, 600)}`)
     expect(record).toMatch(/\(서연, /)
     expect(team).not.toMatch(/^- 서연\b/m)

@@ -17,8 +17,9 @@ class Typist extends MockEngine {
 }
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: new Typist(draft), workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask)).answer
 type Kept = { paths: Awaited<ReturnType<typeof initVault>>; bots: Awaited<ReturnType<typeof loadBots>>; now: Date }
-const noted = async (o: Kept): Promise<[string, string]> => (await teamContext(o.paths, 'lead', [], o.now)).split('What the team finished lately') as [string, string]
-const jobs = (record: string): string[] => record.split('\n').map(line => line.trim()).filter(line => line.startsWith('- ') && line.includes(' → ')).map(line => line.replace(/^- \(\d{4}-\d\d-\d\d\) /, '').split(' → ')[0]!)
+const noted = async (o: Kept): Promise<[string, string]> => [await teamContext(o.paths, 'lead', []), (JSON.parse(await teamTool(o.paths, () => undefined).run({ done: [day(o.now), day(o.now)] }, { task: '' })) as { done: string[] }).done.map(line => `- ${line}`).join('\n')]
+const day = (at: Date): string => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+const jobs = (record: string): string[] => record.split('\n').map(line => line.trim()).filter(line => line.startsWith('- ') && line.includes(' → ')).map(line => line.slice(2).split(' → ')[0]!)
 
 async function today() {
   const paths = await initVault(await tmpVaultRoot('c17c-summary'), { git: false })

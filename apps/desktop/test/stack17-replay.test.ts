@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, loadBots, LOOKUP_RULE, memberPersona, pointQueries, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamContext, teamTool, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, LOOKUP_RULE, memberPersona, pointQueries, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, timeBoxed, type AgentTool, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -115,9 +115,8 @@ describe('C10 (stack16: "신기능 세 곳", no 노션·슬랙·리니어)', () 
       '다음 달 서울 IT 행사 일정 정리 → 3건 (지민, 2026-11-18)',
       '홍보 문구 3개 (지민한테 받아서) → 1. 12월 서울 IT 행사, 놓치지 마세요 (서연, 2026-11-18)',
     ], new Date('2026-11-18T02:00:00.000Z'))
-    const bots = await loadBots(paths), now = new Date(2026, 10, 18, 15)
     const ask = '요번 주 팀원들이 한 일 들려줘'
-    const record = (await teamContext(paths, bots.find(bot => bot.name === '엔그램')!.id, [], now)).split('What the team finished lately')[1]!
+    const record = (JSON.parse(await teamTool(paths, () => undefined).run({ done: ['2026-11-16', '2026-11-22'] }, { task: '' })) as { done: string[] }).done.join('\n')
     for (const name of ['노션 신기능 조사', '슬랙 신기능 조사', '리니어 신기능 조사']) expect(record).toContain(name)
     expect(record).not.toContain('세 곳')
     const named = '이번 주엔 지민·서연·도윤이 노션·슬랙·리니어 신기능을 봤는데 새로 나온 게 없었어요.\n\n지민이 기술 모임 날짜를 모았고, 서연이 그걸로 알림 글을 썼어요.'

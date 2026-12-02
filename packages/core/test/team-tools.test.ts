@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { ALWAYS_ON_MENU, pickTools } from '../src/agent-prompt.js'
 import { loadBotMemory, recordFacts } from '../src/bot-memory.js'
 import { addBotTask, createBot, loadArchivedBots, loadBots, updateBot } from '../src/bots.js'
-import { voiceOf, workOf } from '../src/company-tools.js'
+import { TEAM_MEMORY, teamContext, voiceOf, workOf } from '../src/company-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -96,4 +96,29 @@ test('how a teammate speaks is its own argument: changing it keeps their work, a
   expect(workOf(after.purpose)).toBe('운항 시간표를 표로 정리한다')
   await run({ add: [{ name: '파도', role: '날씨 담당', voice: '짧고 또렷하게' }] })
   expect(voiceOf((await named('파도'))!)).toBe('짧고 또렷하게')
+})
+
+test('a busy fortnight: done lists every finished job between the two days asked, however many, by the local day it finished, and none outside them', async () => {
+  const { paths, run } = await team()
+  await run({ add: [{ name: '노을', role: '도서관 담당' }, { name: '등대', role: '자전거 담당' }] })
+  const subjects = ['시립 도서관 휴관일', '자전거 대여소 요금', '구립 수영장 강습', '동네 서점 낭독회', '공원 야외 영화', '체육관 배드민턴 예약', '어린이 박물관 체험', '하천 산책로 공사', '주민센터 요가반', '전통시장 장날', '천문대 관측회', '도서관 북토크', '자전거 수리 교실', '마을 텃밭 분양']
+  for (const [i, subject] of subjects.entries()) await recordFacts(paths, TEAM_MEMORY, [`${subject} 알아보기 → 찾았어요 (${i % 2 ? '등대' : '노을'}, 2027-03-${String(1 + (i % 7)).padStart(2, '0')})`], new Date(2027, 2, 1 + (i % 7), i % 7 ? 15 : 0, 20))
+  await recordFacts(paths, TEAM_MEMORY, ['캠핑장 예약 알아보기 → 찾았어요 (노을, 2027-02-28)'], new Date(2027, 1, 28, 23, 50))
+  await recordFacts(paths, TEAM_MEMORY, ['벚꽃 축제 알아보기 → 찾았어요 (등대, 2027-03-08)'], new Date(2027, 2, 8, 0, 10))
+  const said = await run({ done: ['2027-03-01', '2027-03-07'] }) as { done: string[] }
+  expect(said.done).toHaveLength(subjects.length)
+  for (const subject of subjects) expect(said.done.some(line => line.startsWith(subject))).toBe(true)
+  expect(said.done.join('\n')).not.toMatch(/캠핑장|벚꽃/)
+  expect(Object.keys(said)).toEqual(['done'])
+  expect((await run({ done: ['2027-04-01', '2027-04-30'] }))).toEqual({ done: [] })
+})
+
+test('an ordinary turn carries only who is on the team and what they are on now: a long record of finished jobs adds nothing to it', async () => {
+  const { paths, run, own } = await team()
+  await run({ add: [{ name: '파도', role: '날씨 담당' }] })
+  const before = await teamContext(paths, own.id, [])
+  for (let day = 1; day <= 20; day++) await recordFacts(paths, TEAM_MEMORY, [`${day}일 바람 예보 정리 → 정리했어요 (파도, 2027-05-${String(day).padStart(2, '0')})`], new Date(2027, 4, day, 12))
+  expect(await teamContext(paths, own.id, [])).toBe(before)
+  expect(before).toBe('Your team now, from live state:\n- 파도 (날씨 담당). Now: no work in hand.')
+  expect((await run({ done: ['2027-05-01', '2027-05-31'] }) as { done: string[] }).done).toHaveLength(20)
 })

@@ -15,7 +15,7 @@ class Typist extends MockEngine {
   runTools(): Promise<ToolSessionResult> { return Promise.resolve({ answer: this.draft }) }
 }
 
-test('the week answer is the lead\'s one model call, as written: its live team lines name every doer, keeps who left off the team, and nothing checks or repairs the draft', async () => {
+test('the week answer is the lead\'s one model call, as written: the team tool\'s record names every doer, the live team lines keep who left off the team, and nothing checks or repairs the draft', async () => {
   const paths = await initVault(await tmpVaultRoot('stack14-summary'), { git: false })
   await createBot(paths, { name: '엔그램' })
   const run = (args: Record<string, unknown>) => teamTool(paths, () => undefined).run(args, { task: '' })
@@ -29,7 +29,7 @@ test('the week answer is the lead\'s one model call, as written: its live team l
   const ask = '요번 주 팀원들이 한 일 들려줘'
   const draft = '이번 주엔 이안이 베란다 텃밭 모종을 조사했어요. 보람이 텃밭 안내 문구 2개를 썼어요.'
   expect(Object.keys(company)).not.toContain('takesCompanyLane')
-  const [team, record] = (await teamContext(paths, 'lead', [], new Date(2026, 10, 18, 10))).split('What the team finished lately') as [string, string]
+  const team = await teamContext(paths, 'lead', []), record = await run({ done: ['2026-11-16', '2026-11-22'] })
   for (const line of ['(보람, 2026-11-16)', '(이안, 2026-11-16)', '이번 주 텃밭 안내 문구 쓰기 → 문구 2개를 썼어요 (보람, 2026-11-17)']) expect(record).toContain(line)
   expect(team).toContain('- 이안 (정원 담당)')
   expect(team).not.toContain('보람')
