@@ -215,7 +215,7 @@ class WarmSession {
           if (system.subtype === 'thinking_tokens' && typeof system.estimated_tokens_delta === 'number' && Number.isFinite(system.estimated_tokens_delta) && system.estimated_tokens_delta > 0) this.turn?.onProgress?.()
         }
         if (message.type === 'stream_event') {
-          if (this.turn && !this.turn.streaming) { this.turn.streaming = true; if (this.turn.cut) void this.query?.interrupt().catch(() => undefined) }
+          if (this.turn && !this.turn.streaming) { this.turn.streaming = true; if (this.turn.cut) { this.turn.cut = false; void this.query?.interrupt().catch(() => undefined) } }
           const event = (message as { event?: PartialEvent }).event
           if (event?.type === 'content_block_delta') {
             const delta = event.delta
@@ -239,21 +239,13 @@ class WarmSession {
         }
         if (message.type !== 'result') continue
         if (this.turn?.steers.length) {
-          this.turn.stalled = false
           this.turn.calls.clear()
-          this.queue.push({ type: 'user', message: { role: 'user', content: this.turn.steers.splice(0).join('\n\n') }, parent_tool_use_id: null, session_id: '' })
-          this.wake?.()
-          this.wake = null
-          this.watch()
+          this.resume(this.turn, this.turn.steers.splice(0).join('\n\n'))
           continue
         }
         if (this.turn?.stalled && (message as { subtype?: string }).subtype !== 'success') {
-          this.turn.stalled = false
           this.turn.retried = true
-          this.queue.push({ type: 'user', message: { role: 'user', content: RETRY_STEP }, parent_tool_use_id: null, session_id: '' })
-          this.wake?.()
-          this.wake = null
-          this.watch()
+          this.resume(this.turn, RETRY_STEP)
           continue
         }
         const result = message as Extract<SdkMessage, { type: 'result' }>
@@ -293,6 +285,15 @@ class WarmSession {
       flog('engine-stall', JSON.stringify({ idle_ms: STEP_IDLE_MS, turn_ms: Math.round(performance.now() - turn.startedAt) }))
       void this.query?.interrupt().catch(() => undefined)
     }, STEP_IDLE_MS)
+  }
+
+  private resume(turn: Turn, content: string): void {
+    turn.stalled = false
+    turn.streaming = false
+    this.queue.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' })
+    this.wake?.()
+    this.wake = null
+    this.watch()
   }
 
   private steer(turn: Turn, said: string[]): Promise<boolean> {
