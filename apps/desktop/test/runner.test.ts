@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
+import { STOP_WORDS } from '../src/main/locale/stop-words.js'
 import { teamRunner } from '../src/main/team-runner.js'
 
 const scratch: string[] = []
@@ -428,6 +429,31 @@ describe('jobs reached through the answer path', () => {
     expect(stopped).toBe(2)
   })
 
+  it('times a stop from the first part\'s start, so it reaches running parts however long the lead takes to hand them out, and records each part', async () => {
+    let stopped = 0
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) {
+        await new Promise<void>(resolve => job.signal?.addEventListener('abort', () => { stopped += 1; resolve() }, { once: true }))
+        return ''
+      }
+      await new Promise(resolve => setTimeout(resolve, 400))
+      await call('assign', { ask: '지민과 서연에게 호두와 밤을 맡겨줘', parts: [{ who: '지민', brief: '호두 조사', make: true }, { who: '서연', brief: '밤 조사', make: true }] })
+      return '둘에게 맡겼어요.'
+    })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'nut-stop', team: ['지민', '서연'], ask: () => '지민과 서연에게 호두와 밤을 맡겨줘', second: { afterMs: 50, text: '그만', from: 'part' }, grade: run => ({ line: run.turns[0]?.final.text === '멈췄어요.', stopped: run.members.length === 2 && run.members.every(member => member.state === 'released') }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row).toMatchObject({ pass: true, end: 'done' })
+    expect(stopped).toBe(2)
+    const written = JSON.parse(await readFile(join(out, 'nut-stop.json'), 'utf8')) as { parts: { name: string; state: string }[] }
+    expect(written.parts.map(part => [part.name, part.state])).toEqual([['지민', 'released'], ['서연', 'released']])
+  })
+
+  it('ends a case whose stop waits for a part when no part ever starts', async () => {
+    const engine = fakeEngine(async () => '바로 답했어요.')
+    const [row] = await runCases([{ id: 'no-part-stop', team: ['지민'], ask: () => '호두 한 줄로 알려줘', second: { afterMs: 50, text: '그만', from: 'part' }, grade: run => ({ noStop: run.turns.length === 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row).toMatchObject({ pass: true, end: 'done' })
+  })
+
   it('waits for cancellation before recording when the stop line appeared', async () => {
     const slowStop: typeof teamRunner = deps => {
       const team = teamRunner(deps)
@@ -620,6 +646,12 @@ describe('the step2 case grades', () => {
 })
 
 describe('the job case grades', () => {
+  it('sends every stop meant for a team only once a part runs, so it tests stopping running work', async () => {
+    const cases = (await loadCases(join(__dirname, '../scripts/step3-cases.mts'))).filter(one => one.team?.length && one.second && STOP_WORDS.test(one.second.text))
+    expect(cases.map(one => one.id)).toContain('background-stop')
+    for (const one of cases) expect(one.second, one.id).toMatchObject({ from: 'part' })
+  })
+
   it('keeps each steered result and its sources in one answer', async () => {
     const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add', 'mid-replace', 'counted-period'])
     const grade = (id: string, answers: string[], reports: CaseRun['reports']) => cases.find(one => one.id === id)!.grade({ answers, reports, members: (id === 'mid-add' ? ['지민', '서연', '도윤'] : [id === 'counted-period' ? '서연' : '도윤']).map(name => ({ id: name, parentId: null, name, state: 'done', hiredAt: new Date(0).toISOString() })), turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun)

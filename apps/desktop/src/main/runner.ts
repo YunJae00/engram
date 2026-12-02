@@ -40,7 +40,7 @@ export interface EvalCase {
   as?: 'teammate' | 'helper'
   page?(path: string): { html: string; status?: number } | null
   aside?: { afterMs: number; text: string }
-  second?: { afterMs: number; text: string }
+  second?: { afterMs: number; text: string; from?: 'part' }
   team?: string[]
   before?: string[]
   files?: Record<string, string>
@@ -147,7 +147,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let aside: NodeJS.Timeout | undefined, second: NodeJS.Timeout | undefined
   const before: AnswerTrace[] = []
   const turns: AnswerTrace[] = []
-  let secondDone: Promise<void> | undefined
+  let secondDone: Promise<void> | undefined, armSecond: (() => void) | undefined, skipSecond: (() => void) | undefined
   const reports: string[] = []
   const deliveries: CaseRun['reports'] = []
   const memberStarts = new Map<string, string>()
@@ -155,7 +155,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let inputReady = false, replyAt = Infinity, reportVisibleAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
   let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midReset = false
   let leadRunning = false
-  let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined
+  let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined, parts: CaseRun['members'] = []
   let startedAt = performance.now(), doneMs = 0
   let stopped: Promise<void> | undefined
   let personStopped = false
@@ -168,7 +168,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const world = await openWorld(dir, engine)
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
-    const team = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, steered: (_channel, signal) => steered(signal), memberStarted: (taskId, id) => memberStarts.set(`${taskId}/${id}`, new Date().toISOString()) })
+    const team = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, steered: (_channel, signal) => steered(signal), memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, new Date().toISOString()); const arm = armSecond; armSecond = undefined; arm?.() } })
     if (team) {
       world.team = team
       stop.signal.addEventListener('abort', () => { stopped = team.stop(`bot-${world.botId}`) }, { once: true })
@@ -186,7 +186,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     if (one.aside) aside = setTimeout(() => { world.history.push({ role: 'user', text: one.aside!.text }); steer.push(one.aside!.text); for (const wake of waiting) wake(); waiting.clear() }, one.aside.afterMs)
     if (one.second) {
       const next = one.second
-      secondDone = new Promise((resolve, reject) => { second = setTimeout(() => {
+      secondDone = new Promise((resolve, reject) => { const send = () => { second = setTimeout(() => {
         void (async () => {
           const enteredAt = performance.now() - startedAt
           const line = STOP_WORDS.test(next.text) ? stopLine(threadKorean(next.text, world.history)) : undefined
@@ -217,7 +217,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
           replyAt = result.trace.first ? replyStartedAt + result.trace.first.ms : Infinity
           secondWhileOpen = busy
         })().then(resolve, reject)
-      }, next.afterMs) })
+      }, next.afterMs) }; if (next.from === 'part') { armSecond = send; skipSecond = resolve } else send() })
     }
     leadRunning = !one.as
     trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) midTurnTaken = true; return said }, steered, onToken: (text, held) => { if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text } }, onReset: () => { if (midTurnTaken) { midReset = true; midFirstAt = Infinity; midReply = '' } } })).trace
@@ -250,12 +250,13 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         }
       }
     }
+    if (armSecond) { armSecond = undefined; skipSecond?.() }
     await secondDone
     if (personStopped) await stopped
     inputReady = inputBeforeReport(replyAt, reportVisibleAt, secondWhileOpen)
     doneMs ||= Math.round(performance.now() - startedAt)
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
-    const members = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
+    const members = parts = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
       const from = handedFrom(member.brief)?.from
       return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
@@ -273,7 +274,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   if (stopped) await settle()
   const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), end, site: log, checks, ...(error ? { error } : {}) }, null, 2))
+  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(error ? { error } : {}) }, null, 2))
   return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 
