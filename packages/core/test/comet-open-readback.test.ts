@@ -131,3 +131,12 @@ it('shows each search result with the words beside it and leaves the choice to t
   expect(text).toContain('- Weekly report — https://reports.example/weekly — North and South totals for the region.')
   expect(text).toContain("Answer from them when they hold the fact and cite that result's address")
 })
+
+it('a short page whose text holds a fact and one link shows both, so the link can be followed', async () => {
+  const open = openTool({ title: '전주 한옥마을', text: '한옥마을 개방 시간은 오전 9시. 근처: 경기전', links: [{ text: '경기전', url: 'https://example.test/gyeonggijeon' }] }, true)
+  const outcome = await open.runRich!({ url }, context)
+  expect(outcome.text.startsWith('page "')).toBe(true)
+  expect(outcome.text).toContain('한옥마을 개방 시간은 오전 9시')
+  expect(outcome.text).toContain('경기전 — https://example.test/gyeonggijeon')
+  expect(outcome.observedAfterAction).toBeUndefined()
+})

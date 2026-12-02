@@ -653,7 +653,7 @@ describe('the job case grades', () => {
 
   it('keeps each steered result and its sources in one answer', async () => {
     const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add', 'mid-replace', 'counted-period'])
-    const grade = (id: string, answers: string[], reports: CaseRun['reports']) => cases.find(one => one.id === id)!.grade({ answers, reports, members: (id === 'mid-add' ? ['지민', '서연', '도윤'] : [id === 'counted-period' ? '서연' : '도윤']).map(name => ({ id: name, parentId: null, name, state: 'done', hiredAt: new Date(0).toISOString() })), turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun)
+    const grade = (id: string, answers: string[], reports: CaseRun['reports']) => cases.find(one => one.id === id)!.grade({ answers, reports, members: (id === 'mid-add' ? [['지민', 'http://127.0.0.1:1234/pear\nhttp://127.0.0.1:1234/peach'], ['서연', 'http://127.0.0.1:1234/plum']] : [[id === 'counted-period' ? '서연' : '도윤', '']]).map(([name, result]) => ({ id: name!, parentId: null, name: name!, state: 'done', hiredAt: new Date(0).toISOString(), ...(result ? { result } : {}) })), turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun)
     const link = (path: string) => `[안내](http://127.0.0.1:1234/${path})`
     const replacement = `자두는 8월 20일이에요. ${link('plum')}`
     const old = `배는 9월 1일이에요. ${link('pear')}`
@@ -672,6 +672,9 @@ describe('the job case grades', () => {
     expect(grade('mid-add', [`배 ${link('pear')}, 자두 ${link('plum')}`, `복숭아 ${link('peach')}`], [{ text: `복숭아 ${link('peach')}`, members: [], ms: 100 }])).toMatchObject({ addition: false, source: false })
     expect(grade('mid-add', [`복숭아 ${link('peach')}`, '배, 자두, 복숭아'], [{ text: '배, 자두, 복숭아', members: [], ms: 100 }])).toMatchObject({ source: false })
     expect(grade('mid-add', ['추가할게요.', addition], [])).toMatchObject({ addition: false, oneResult: false })
+    const twoRead = { answers: ['추가할게요.', addition], reports: [{ text: addition, members: [], ms: 100 }], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' } } as unknown as CaseRun
+    const midAdd = cases.find(one => one.id === 'mid-add')!
+    expect(midAdd.grade({ ...twoRead, members: [{ id: 'a', parentId: null, name: '지민', state: 'done', hiredAt: new Date(0).toISOString(), result: 'http://127.0.0.1:1234/pear' }, { id: 'b', parentId: null, name: '서연', state: 'done', hiredAt: new Date(0).toISOString(), sources: ['http://127.0.0.1:1234/plum'] }] })).toMatchObject({ addedRead: false })
     const events = `12월 4일과 12월 18일이에요. ${link('events')}`
     expect(Object.values(grade('counted-period', [events], [{ text: events, members: [], ms: 100 }])).every(Boolean)).toBe(true)
     expect(grade('counted-period', [`12월 14일과 12월 18일이에요. ${link('events')}`], [{ text: `12월 14일과 12월 18일이에요. ${link('events')}`, members: [], ms: 100 }])).toMatchObject({ twoDates: false })

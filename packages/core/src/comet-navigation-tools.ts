@@ -119,7 +119,7 @@ export function navigationTools(deps: CometToolDeps): AgentTool[] {
           if (deps.guided !== false && isFurniture(page)) {
             if (insisted.has(url)) return linkReport(page)
             insisted.add(url)
-            return `${url} is mostly links rather than an answer — open one of them, or search instead; if the list itself is wanted, call open_page again with the same address`
+            return `${pageReport(page, partOf(args), findOf(args))}\n\nThis page is mostly links: if the text above does not hold the answer, open one of the links, or search instead; if the whole list is wanted, call open_page again with the same address`
           }
           const refused = page.status && page.status >= 400
             ? `${url} answered ${page.status}${page.status === 404 || page.status === 410 ? ' (no such page)' : ''}: this address does not hold what was asked. Reach the right page from the site's own menus or search rather than guessing another address.\n\n`

@@ -69,7 +69,7 @@ const NEW: EvalCase[] = [
     ask: url => `지민과 서연에게 ${url}pear, ${url}plum 정보를 나눠 찾아달라고 해줘`,
     second: { afterMs: 500, text: '복숭아도 넣어줘' },
     page: path => ['/pear', '/plum', '/peach'].includes(path) ? page('농장 정보', `${path.slice(1)} 주말 영업`) : null,
-    grade: run => ({ threeParts: run.members.length >= 3, addition: /pear|배/.test(report(run)) && /plum|자두/.test(report(run)) && /peach|복숭아/.test(report(run)), oneResult: !!report(run) && run.answers.filter(Boolean).length <= 3 && !run.answers.some(answer => answer !== report(run) && ['/pear', '/plum', '/peach'].some(path => linked(answer, path))), liveInput: run.inputReady, source: ['/pear', '/plum', '/peach'].every(path => linked(report(run), path)), noQuestion: !run.turns.some(turn => /어디에 넣을까요/.test(turn.final.text)) }),
+    grade: run => ({ addedRead: run.members.some(member => !!member.result?.includes('/peach') || !!member.sources?.some(url => url.endsWith('/peach'))), addition: /pear|배/.test(report(run)) && /plum|자두/.test(report(run)) && /peach|복숭아/.test(report(run)), oneResult: !!report(run) && run.answers.filter(Boolean).length <= 3 && !run.answers.some(answer => answer !== report(run) && ['/pear', '/plum', '/peach'].some(path => linked(answer, path))), liveInput: run.inputReady, source: ['/pear', '/plum', '/peach'].every(path => linked(report(run), path)), noQuestion: !run.turns.some(turn => /어디에 넣을까요/.test(turn.final.text)) }),
   },
   {
     id: 'mid-replace',
