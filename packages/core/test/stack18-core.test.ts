@@ -3,7 +3,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { runToolSession } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
-import { employeesAnswer, handBacks, handoffBrief, handoffShown, partOutcome } from '../src/company-tools.js'
+import { employeesAnswer, handBacks, handoffBrief, partOutcome } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
@@ -22,14 +22,12 @@ const FACT = '섬으로 가는 첫 배는 아침 6시 40분에 떠나요.'
 const giver = part('m1', '솔', '섬 가는 첫 배 시간 알아봐', { background: true, result: `${FACT} ${PAGE}`, then: { botId: 'bot-m2', who: '별', brief: '그걸로 안내판 글귀 하나 지어' } })
 const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { lookup: undefined, writer: true, background: true, givenBy: { task: 't', part: 'm1' }, ...rest })
 
-test('H5 cause: while the receiver still writes, only the giver\'s find is handed back, and the receiver\'s part comes back as its own once the giver was shown', () => {
-  const task = job([giver, receiver({ state: 'working' })])
-  const first = JSON.parse(employeesAnswer(task)!) as Handed
-  expect(first.reports.map(r => [r.who, r.state, r.result])).toEqual([['솔', 'done', `${FACT} ${PAGE}`]])
-  handoffShown(task)
-  expect(task.team!.posted).toEqual(['m1'])
-  const next = JSON.parse(employeesAnswer(task)!) as Handed
-  expect(next.reports.map(r => [r.who, r.state])).toEqual([['별', 'working']])
+test('H5 cause: while the receiver still writes, the giver\'s find and the receiver still at work are handed back together, and once the receiver is done both come back in one hand-back', () => {
+  const first = JSON.parse(employeesAnswer(job([giver, receiver({ state: 'working' })]))!) as Handed
+  expect(first.reports.map(r => [r.who, r.state])).toEqual([['솔', 'done'], ['별', 'working']])
+  expect(first.reports[0]!.result).toBe(`${FACT} ${PAGE}`)
+  const next = JSON.parse(employeesAnswer(job([giver, receiver({ state: 'done', result: '첫 배는 6시 40분, 여유 있게 나오세요.' })]))!) as Handed
+  expect(next.reports.map(r => [r.who, r.state])).toEqual([['솔', 'done'], ['별', 'done']])
   expect(next.note).toContain('Where one agent handed their result to the next, the last result is the deliverable')
 })
 

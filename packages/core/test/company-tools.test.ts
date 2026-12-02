@@ -739,14 +739,14 @@ test('the results as they were stored reach the lead whole: every teammate\'s wo
 test('no writer pass follows the lead: its merged draft, table and link included, is the answer byte for byte', async () => {
   const draft = `빵집이랑 둘레길 소식 모아 왔어요.\n\n| 항목 | 내용 |\n|---|---|\n| 빵집 | 3월 4일 개점 [밀밭 빵집](${BAKERY}) |\n| 둘레길 | 2구간 통제 [공원 공지](${TRAIL}) |`
   expect(await posted(draft, '빵집 개점일이랑 둘레길 통제 구간 표로 알려줘')).toBe(draft)
-  expect(Object.keys(companyTools).filter(name => /report|answer|hand|summary/i.test(name)).sort()).toEqual(['REPORT_WRITER_MS', 'employeesAnswer', 'handBacks', 'handedFrom', 'handoffBrief', 'handoffShown', 'writesFromHandover'])
+  expect(Object.keys(companyTools).filter(name => /report|answer|hand|summary/i.test(name)).sort()).toEqual(['REPORT_WRITER_MS', 'employeesAnswer', 'handBacks', 'handedFrom', 'handoffBrief', 'writesFromHandover'])
 })
 
-test('a hand-off in the background: while the receiver works only the giver is handed back, then both, and a part that asks the person is left to the lead', () => {
+test('a hand-off in the background: while the receiver works the giver is handed back with the receiver still at work, then both done, and a part that asks the person is left to the lead', () => {
   const giver = part('m1', '하늘', '도서관 개관 시간 알아봐', { background: true, result: `새 도서관은 평일 9시에 열어요. ${LIBRARY}`, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 두 줄 써' } })
   const receiver = part('m2', '보람', handoffBrief('안내 문구 두 줄 써', '하늘', giver.result!, giver.brief), { background: true, lookup: undefined, writer: true, state: 'working', givenBy: { task: 'job', part: 'm1' } })
   const first = JSON.parse(employeesAnswer(teamTask([giver, receiver]))!) as Handed
-  expect(first.reports.map(r => [r.who, r.state])).toEqual([['하늘', 'done']])
+  expect(first.reports.map(r => [r.who, r.state])).toEqual([['하늘', 'done'], ['보람', 'working']])
   const lines = '평일 아침 9시, 새 도서관이 문을 열어요\n퇴근길에도 들르세요'
   const both = JSON.parse(employeesAnswer(teamTask([giver, { ...receiver, state: 'done', result: lines }]))!) as Handed
   expect(both.reports.map(r => [r.who, r.result])).toEqual([['하늘', giver.result], ['보람', lines]])

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, createTask, handoffShown, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -62,28 +62,27 @@ it('what a teammate hands back in its report block reaches the lead as that team
   const CLOSED = 'https://library.example.kr/notice/winter', NIGHT = 'https://library.example.kr/night'
   const plain = `야간 개방은 평일 밤 10시까지예요. ${NIGHT}`
   const says = (persona = ''): string => persona.includes('다온') ? block({ facts: [{ text: '겨울 휴관은 1월 첫째 주예요.', url: CLOSED, date: '1월 첫째 주' }], note: '공지에 나와 있었어요.' }) : persona.includes('세린') ? plain : block({ items: ['겨울에도 책은 쉬지 않아요', '밤 10시까지 열려 있어요'] })
-  let shown!: () => void
-  const handoffPosted = new Promise<void>(resolve => { shown = resolve })
-  const run: Run = async (_deps, _prompt, options = {}) => { options.onStart?.(); if (options.persona?.includes('우진')) await handoffPosted; return { answer: says(options.persona), steps: [], fellBack: false } }
+  const run: Run = async (_deps, _prompt, options = {}) => { options.onStart?.(); return { answer: says(options.persona), steps: [], fellBack: false } }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const cards: HandBack[][] = []
-  team.reportTo(async () => { cards.push(handed(await task())); if (cards.length === 1) { await updateTask(paths, created.id, handoffShown); shown() } })
+  team.reportTo(async () => { cards.push(handed(await task())) })
   const kit: TurnKit = { engine: { id: 'claude' } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit) }
   const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', parts: [{ who: '다온', brief: '도서관 겨울 휴관일 찾기' }, { who: '세린', brief: '도서관 야간 개방 시간 찾기' }], then: { after: '세린', who: '우진', brief: '안내 문구를 2개 쓰기' } }, { task: '' })) as { started: { who: string; thenTo?: string }[] }
   expect(out.started).toMatchObject([{ who: '다온' }, { who: '세린', thenTo: '우진' }])
-  await vi.waitFor(() => expect(cards).toHaveLength(2), { timeout: 10_000 })
+  await vi.waitFor(() => expect(cards).toHaveLength(1), { timeout: 10_000 })
   const members = (await task()).team!.members
   const by = (who: string) => members.find(m => m.role === who)!
   expect(by('다온').data).toMatchObject({ facts: [{ text: '겨울 휴관은 1월 첫째 주예요.', url: CLOSED, date: '1월 첫째 주' }], note: '공지에 나와 있었어요.' })
   expect(by('세린').data).toBeUndefined()
   expect(by('세린').result).toBe(plain)
   expect(by('우진').data).toEqual({ facts: [], items: ['겨울에도 책은 쉬지 않아요', '밤 10시까지 열려 있어요'] })
-  const [giver, rest] = cards as [HandBack[], HandBack[]]
-  expect(giver.map(one => [one.who, one.state])).toEqual([['세린', 'done']])
-  expect(giver[0]!.result).toBe(plain)
-  expect(rest.map(one => [one.who, one.state])).toEqual([['다온', 'done'], ['우진', 'done']])
-  expect(rest[0]!.result).toContain('겨울 휴관은 1월 첫째 주예요')
-  expect(rest[0]!.result).toContain(CLOSED)
-  expect(rest[1]!.result).toBe('1. 겨울에도 책은 쉬지 않아요\n2. 밤 10시까지 열려 있어요')
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(cards).toHaveLength(1)
+  const [card] = cards as [HandBack[]]
+  expect(card.map(one => [one.who, one.state])).toEqual([['다온', 'done'], ['세린', 'done'], ['우진', 'done']])
+  expect(card[0]!.result).toContain('겨울 휴관은 1월 첫째 주예요')
+  expect(card[0]!.result).toContain(CLOSED)
+  expect(card[1]!.result).toBe(plain)
+  expect(card[2]!.result).toBe('1. 겨울에도 책은 쉬지 않아요\n2. 밤 10시까지 열려 있어요')
 }, 20_000)

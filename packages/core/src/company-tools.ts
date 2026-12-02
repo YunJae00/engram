@@ -5,7 +5,7 @@ import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBo
 import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
-import { createMember, delivered, handedFrom, handingOn, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type TeamHost } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 import { scheduleWordsKo } from './schedule-tools.js'
@@ -495,17 +495,10 @@ export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinishe
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
 function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMember[] {
-  const posted = task?.team?.posted ?? []
-  const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result) && !posted.includes(m.id))
-  const givers = background ? handingOn(task!, all) : []
-  if (givers.length) return givers
+  const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result))
   if (!all.some(m => m.late)) return all
   if (task!.team!.lateTold) return all.filter(m => m.late)
   return all.map(m => { if (!m.late) return m; const still: TeamMember = { ...m, state: 'working' }; delete still.result; return still })
-}
-export function handoffShown(task: DelegatedTask): void {
-  const team = task.team, givers = handingOn(task, (team?.members ?? []).filter(m => m.background && !team?.posted?.includes(m.id)))
-  if (team && givers.length) team.posted = [...(team.posted ?? []), ...givers.map(m => m.id)]
 }
 const handsIn = (members: readonly TeamMember[]): boolean => members.some(m => m.state === 'waiting' || !!m.files?.length || /\]\(engram-artifact:/.test(m.result ?? ''))
 const reportable = (task: DelegatedTask | undefined): TeamMember[] | undefined => {

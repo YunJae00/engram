@@ -41,8 +41,8 @@ it('stack-9: one search-page test', () => {
   expect(isSearchPage('https://linear.app/changelog')).toBe(false)
 })
 
-it('stack-9: an early bubble only for a hand-off', () => {
-  expect(runner).toContain('if (next?.background && !halting.has(leadChannel)) report?.(leadChannel, taskId)')
+it('stack-9: a hand-off posts no early bubble; the one result waits for the last part', () => {
+  expect(runner.slice(runner.indexOf('async function chain('), runner.indexOf('async function dispatch('))).not.toContain('report?.(')
 })
 
 it('stack-9: the maker search carries a Korean word; "기사가 안 보여서 확인이 안 됐어요" found nothing', async () => {

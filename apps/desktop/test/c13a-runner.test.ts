@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { companyStatus, continuationPrompt, createBot, createTask, handoffShown, type DelegatedTask, lateShown, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { companyStatus, continuationPrompt, createBot, createTask, type DelegatedTask, lateShown, listTasks, loadBots, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
@@ -102,24 +102,23 @@ it('every part still at work at the deadline (34 s and 38 s): none is cut, all r
 it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plain part (44 s) still at work then follows; the hand-off\'s part reaches the result step by its state', async () => {
   const w = await world({ 하람: 44, 이든: 10, 소율: 34 }, [['하람', '배추'], ['이든', '무', '소율']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
-  await updateTask(w.paths, w.id, handoffShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 2_000 })
-  expect(w.reported[1]! - started).toBeGreaterThanOrEqual(38 * S)
-  expect(w.reported[1]! - started).toBeLessThan(42 * S)
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(38 * S)
+  expect(w.reported[0]! - started).toBeLessThan(42 * S)
   const at = await w.task()
   const [haram, soyul] = ['하람', '소율'].map(who => at.team!.members.find(m => m.role === who)!)
   expect(haram.late).toBe(true)
   expect(of(at, '하람')).toMatchObject({ part: '배추 텃밭 소식', state: 'working' })
+  expect(of(at, '이든')?.state).toBe('done')
   expect(of(at, '소율')?.state === 'working').toBe(!!soyul.late)
   await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(3), { timeout: 2_000 })
-  expect(w.reported[2]! - started).toBeGreaterThanOrEqual(43 * S)
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 2_000 })
+  expect(w.reported[1]! - started).toBeGreaterThanOrEqual(43 * S)
   const last = await w.task()
   expect(of(last, '하람')!.result).toContain(said('하람'))
   expect(handed(last).some(r => r.who === '소율')).toBe(!!soyul.late)
   expect(handed(last).every(r => r.state !== 'working')).toBe(true)
   await wait(60)
-  expect(w.reported).toHaveLength(3)
+  expect(w.reported).toHaveLength(2)
 })
 
 it('stop during a late part halts it within 3 s and nothing is posted after', async () => {

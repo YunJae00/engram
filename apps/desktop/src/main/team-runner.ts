@@ -68,6 +68,7 @@ export function teamRunner(deps: {
   let report: ((channel: string, taskId: string) => void | Promise<void>) | undefined
   const laterKits = new Map<string, TurnKit>()
   const told = new Set<string>()
+  const leadWaits = new Map<string, (() => void)[]>()
   const pendingReports = new Map<string, Promise<void>>()
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
@@ -81,6 +82,18 @@ export function teamRunner(deps: {
     if (task) remember(task)
     deps.changed()
     return task ? out : undefined
+  }
+  async function tell(taskId: string, leadChannel: string): Promise<void> {
+    while (leads.has(leadChannel)) await new Promise<void>(go => leadWaits.set(leadChannel, [...(leadWaits.get(leadChannel) ?? []), go]))
+    const task = await find(taskId)
+    if (!task || TERMINAL.includes(task.state) || halting.has(leadChannel) || backgroundOpen(task) || told.has(taskId)) return
+    told.add(taskId)
+    await report?.(leadChannel, taskId)
+  }
+  function leadDone(leadChannel: string): void {
+    const waits = leadWaits.get(leadChannel) ?? []
+    leadWaits.delete(leadChannel)
+    for (const go of waits) go()
   }
   const tokensLeft = async (taskId: string) => { const task = await find(taskId); return TASK_TOKEN_BUDGET - (task?.tokensUsed ?? 0) - (task ? leads.get(channelOf(task))?.spent ?? 0 : 0) - (inflight.get(taskId) ?? 0) }
 
@@ -280,10 +293,9 @@ export function teamRunner(deps: {
     const next = await change(taskId, task => {
       const team = task.team, m = team?.members.find(one => one.id === id)
       if (!team || !m?.then?.botId || m.state !== 'done') return undefined
-      return { to: chainPart(task, { ...m, then: m.then }, now()), background: !!m.background }
+      return chainPart(task, { ...m, then: m.then }, now())
     })
-    if (next?.background && !halting.has(leadChannel)) report?.(leadChannel, taskId)
-    if (next) await runOne(taskId, leadChannel, next.to, signal, kit, budget)
+    if (next) await runOne(taskId, leadChannel, next, signal, kit, budget)
   }
 
   async function dispatch(taskId: string, leadChannel: string, ids: string[], kit: TurnKit, signal?: AbortSignal, redo?: MemberRedo): Promise<{ all: () => Promise<void[]>; light: boolean }> {
@@ -312,10 +324,7 @@ export function teamRunner(deps: {
     await arm()
     let resolveReport!: () => void
     pendingReports.set(taskId, new Promise<void>(resolve => { resolveReport = resolve }))
-    void all().finally(() => clearTimeout(cap)).then(async () => {
-      const task = await find(taskId)
-      if (task && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && !backgroundOpen(task) && !told.has(taskId)) { told.add(taskId); await report?.(leadChannel, taskId) }
-    }).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
+    void all().finally(() => clearTimeout(cap)).then(() => tell(taskId, leadChannel)).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
   }
 
   async function orphan(taskId: string, id: string, ended: TeamMember['state'] | undefined): Promise<void> {
@@ -376,7 +385,7 @@ export function teamRunner(deps: {
       const runTools = async (job: ToolSessionJob) => {
         const lead = { job, spent: 0 }
         leads.set(channel, lead)
-        try { return await engine.runTools!({ ...job, onUsage: tokens => { lead.spent += tokens; job.onUsage?.(tokens) } }) } finally { if (leads.get(channel) === lead) leads.delete(channel) }
+        try { return await engine.runTools!({ ...job, onUsage: tokens => { lead.spent += tokens; job.onUsage?.(tokens) } }) } finally { if (leads.get(channel) === lead) { leads.delete(channel); leadDone(channel) } }
       }
       return new Proxy(engine, { get: (target, prop) => { if (prop === 'runTools') return runTools; const value = Reflect.get(target, prop, target) as unknown; return typeof value === 'function' ? value.bind(target) : value } })
     },
@@ -398,7 +407,7 @@ export function teamRunner(deps: {
       const jobHost: AssignHost = {
         ...host,
         later: async ids => { const task = await load(); if (task) await later(task.id, leadChannel, ids, kit) },
-        running: async () => (await listTasks(paths)).filter(t => channelOf(t) === leadChannel && !TERMINAL.includes(t.state) && backgroundOpen(t)).flatMap(job => {
+        running: async () => (await listTasks(paths)).filter(t => channelOf(t) === leadChannel && !TERMINAL.includes(t.state) && (backgroundOpen(t) || !told.has(t.id))).flatMap(job => {
           const jobKit = laterKits.get(job.id)
           return jobKit ? [{ parts: job.team?.members ?? [], change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, leadChannel, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }] : []
         }),

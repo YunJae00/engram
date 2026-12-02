@@ -43,7 +43,7 @@ import {
   loadAliasGroups,
   addBotTask,
   type ScheduleDeps,
-  companyNote, employees, takesCompanyLane, employeesAnswer, lateShown, lateOwed, handoffShown, updateTask, COMPANY_LANE_TOOLS, loadArchivedBots,
+  companyNote, employees, takesCompanyLane, employeesAnswer, lateShown, lateOwed, updateTask, COMPANY_LANE_TOOLS, loadArchivedBots,
   loadBots,
   recordBotSites,
   markBotTaskRun,
@@ -2206,7 +2206,6 @@ export function registerIpc(ctx: VaultContext): void {
         const reporting = company && turn?.report ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
         const handedBack = employeesAnswer(reporting)
         if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)
-        if (reporting) await updateTask(paths, reporting.id, handoffShown)
         const steered: string[] = []
         const ran = await begun!.run({
           tools: everyTool,

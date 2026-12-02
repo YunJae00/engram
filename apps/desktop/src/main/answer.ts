@@ -179,7 +179,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     } catch (cause) {
       failure = cause
       trace.final = { text: streamed, ms: ms() }
-      trace.error = cause instanceof Error ? cause.message : String(cause)
+      if (!signal?.aborted) trace.error = cause instanceof Error ? cause.message : String(cause)
     }
     if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
     if (signal?.aborted) trace.end = 'stop'

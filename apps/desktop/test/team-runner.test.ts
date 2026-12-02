@@ -456,9 +456,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
   })
 
-  it('c9: a hand-off nobody waits on gives the result step the first teammate\'s hand-back when they hand on, then the second\'s alone; a stop between leaves only the first', async () => {
-    const { handoffShown } = await import('core')
-    const seconds: Back[][] = []
+  it('c9: a hand-off nobody waits on reaches the result step once, after the second teammate hands back, with both hand-backs; a stop between leaves no result', async () => {
     for (const stopped of [false, true]) {
       let go!: () => void
       const gate = new Promise<void>(resolve => { go = resolve })
@@ -468,27 +466,76 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
         return made('구름 조금 낀 주말, 낮 4~7도면 경포 호수 한 바퀴가 딱이에요!')
       })
       expect(facts(await w.assign({ ask: '주말 날씨 보고 나들이 문구 한 줄', parts: [{ who: '지민', brief: '이번 주말 서울 날씨 찾기' }], then: { who: '서연', brief: '주말 나들이 추천 문구 한 줄 써줘' } })).started).toEqual([{ who: '지민', part: '서울 날씨', thenTo: '서연' }])
-      await vi.waitFor(() => expect(w.reported).toHaveLength(1))
-      const first = handed(await w.task())
-      expect(first.map(one => one.who)).toEqual(['지민'])
-      expect(first[0]!.result).toContain('이번 주말 삼척은 토요일 새벽에 영하 3도, 낮 4~7도에 구름이 조금 낀대요.')
-      expect(first[0]!.result).toContain('https://weather.example/gangneung')
-      await updateTask(w.paths, w.id, handoffShown)
+      await vi.waitFor(async () => expect((await w.members()).map(m => [m.role, m.state])).toEqual([['지민', 'done'], ['서연', 'working']]))
+      await new Promise(resolve => setTimeout(resolve, 30))
+      expect(w.reported).toEqual([])
       if (stopped) {
         await w.team.stop('bot-b1')
         await updateTask(w.paths, w.id, t => { t.state = 'stopped' })
         go()
         await new Promise(resolve => setTimeout(resolve, 50))
-        expect(w.reported).toHaveLength(1)
+        expect(w.reported).toEqual([])
         continue
       }
       go()
-      await vi.waitFor(() => expect(w.reported).toHaveLength(2))
-      seconds.push(handed(await w.task()))
+      await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+      await new Promise(resolve => setTimeout(resolve, 30))
+      expect(w.reported).toHaveLength(1)
+      const back = handed(await w.task())
+      expect(back.map(one => [one.who, one.state])).toEqual([['지민', 'done'], ['서연', 'done']])
+      expect(back[0]!.result).toContain('https://weather.example/gangneung')
+      expect(back[1]!.result).toContain('구름 조금 낀 주말, 낮 4~7도면 경포 호수 한 바퀴가 딱이에요!')
     }
-    expect(seconds).toHaveLength(1)
-    expect(seconds[0]!.map(one => [one.who, one.state])).toEqual([['서연', 'done']])
-    expect(seconds[0]![0]!.result).toContain('구름 조금 낀 주말, 낮 4~7도면 경포 호수 한 바퀴가 딱이에요!')
+  })
+
+  it('parts that come back while the lead is still in its turn wait for that turn to end, and a part it adds meanwhile joins the one result', async () => {
+    let go!: () => void
+    const gate = new Promise<void>(resolve => { go = resolve })
+    const w = await staffed(async turn => {
+      if (turn.prompt.includes('세종')) await gate
+      const city = /(\S+) 도서관 휴관일/.exec(turn.prompt)?.[1]
+      return found(`${city} 시립도서관은 월요일에 쉬어요.`, `https://library.example/${city === '대전' ? 'dj' : city === '청주' ? 'cj' : 'sj'}`)
+    })
+    const part = (who: string, city: string) => ({ who, brief: `${city} 도서관 휴관일 찾아줘` })
+    const engine = { runTools: async () => {
+      await w.assign({ ask: '대전, 청주 도서관 휴관일', parts: [part('지민', '대전'), part('서연', '청주')] })
+      await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
+      await new Promise(resolve => setTimeout(resolve, 30))
+      expect(w.reported).toEqual([])
+      await w.steer({ ask: '대전, 청주, 세종 도서관 휴관일', add: [part('지민', '세종')] })
+      return { answer: '' }
+    } } as unknown as Engine
+    await w.team.leadEngine('bot-b1', engine).runTools!({} as ToolSessionJob)
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await w.team.turnEnded('bot-b1')
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(w.reported).toEqual([])
+    go()
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(w.reported).toHaveLength(1)
+    expect(handed(await w.task()).map(one => [one.who, one.state, /https:\/\/library\.example\/\w+/.exec(one.result ?? '')?.[0]])).toEqual([['지민', 'done', 'https://library.example/dj'], ['서연', 'done', 'https://library.example/cj'], ['지민', 'done', 'https://library.example/sj']])
+  })
+
+  it('a part that is back but not yet written up can still be swapped out, and the one result carries only its replacement', async () => {
+    const w = await staffed(async turn => {
+      const flower = /(\S+) 개화 시기/.exec(turn.prompt)?.[1]
+      return found(`${flower}는 4월 초에 펴요.`, `https://bloom.example/${flower === '벚꽃' ? 'cherry' : 'azalea'}`)
+    })
+    const engine = { runTools: async () => {
+      await w.assign({ ask: '벚꽃 개화 시기', parts: [{ who: '지민', brief: '벚꽃 개화 시기 찾아줘' }] })
+      await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done']))
+      expect(JSON.parse(await w.steer({ ask: '진달래 개화 시기', job: '지민', replace: [{ who: '지민', brief: '진달래 개화 시기 찾아줘' }] })).takenOff).toHaveLength(1)
+      return { answer: '' }
+    } } as unknown as Engine
+    await w.team.leadEngine('bot-b1', engine).runTools!({} as ToolSessionJob)
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(w.reported).toHaveLength(1)
+    const back = handed(await w.task())
+    expect(back.map(one => one.who)).toEqual(['지민'])
+    expect(back[0]!.result).toContain('https://bloom.example/azalea')
+    expect(JSON.stringify(back)).not.toMatch(/벚꽃|cherry/)
   })
 
   it('a background agent outlives the lead\'s turn, takes a handoff given meanwhile, and the lead is told once when all have ended', async () => {
@@ -507,7 +554,9 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await updateTask(w.paths, second.id, t => { t.state = 'done' })
     expect(w.reported).toEqual([])
     go()
-    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`, `bot-b1 ${w.id}`]))
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(w.reported).toEqual([`bot-b1 ${w.id}`])
     expect((await w.members()).map(m => [m.role, m.state, m.background, m.result])).toEqual([['지민', 'done', true, '행사 3건 https://example.com/events'], ['서연', 'done', true, '문구 3개 <- 지민 자료']])
     expect((await w.task()).tokensUsed).toBe(1000)
     expect(handed(await w.task()).find(one => one.who === '서연')).toMatchObject({ state: 'done', result: '문구 3개 <- 지민 자료' })

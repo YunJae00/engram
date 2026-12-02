@@ -160,5 +160,4 @@ test('work that comes back later reaches the lead step as the same hand-back and
   expect(back.reports.map(one => one.result)).toEqual(members.map(m => m.result))
   expect(employeesAnswer({ ...task, team: { ...task.team!, members: [] } })).toBeUndefined()
   expect(employeesAnswer(undefined)).toBeUndefined()
-  expect(employeesAnswer({ ...task, team: { ...task.team!, posted: members.map(m => m.id) } })).toBeUndefined()
 })

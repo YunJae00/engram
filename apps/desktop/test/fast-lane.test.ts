@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -139,4 +139,21 @@ it('gives a counted news ask with fewer rows, a full list and an ask with no cou
   expect(plain.judged).toBe(0)
   expect(plain.out).not.toContain('asked for')
   expect((await turn(page(three), `${ask}\n아 그냥 3개만`, three)).out).toBe(page(three))
+})
+
+it('a turn the person stops ends as stopped with no error, and a turn that really breaks keeps its error', async () => {
+  const temporary = new URL('../../../tmp/', import.meta.url).pathname
+  await mkdir(temporary, { recursive: true })
+  const root = await mkdtemp(join(temporary, 'stopped-turn-'))
+  try {
+    const stop = new AbortController()
+    const halted = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async () => { stop.abort(); throw new Error('This operation was aborted') } } as unknown as Engine
+    const stopped = (await answer(await openWorld(join(root, 'a'), halted), '제주 렌터카 요금 비교해줘', { signal: stop.signal })).trace
+    expect(stopped.end).toBe('stop')
+    expect(stopped.error).toBeUndefined()
+    const broken = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async () => { throw new Error('socket hang up') } } as unknown as Engine
+    const failed = (await answer(await openWorld(join(root, 'b'), broken), '제주 렌터카 요금 비교해줘')).trace
+    expect(failed.end).toBe('done')
+    expect(failed.error).toBe('socket hang up')
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
