@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, QuickReply, ToolSessionJob } from 'core'
 import { answer, beginAnswer, openWorld } from '../src/main/answer.js'
@@ -346,6 +346,32 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
     expect(result?.answer).toBe('사진이랑 문서로 나눠 뒀어요.')
     expect((await readdir(join(world.paths.workspace, '스캔본'))).sort()).toEqual(['문서', '사진'])
     expect(world.history.at(-1)).toEqual({ role: 'assistant', text: '사진이랑 문서로 나눠 뒀어요.' })
+  })
+
+  it('file_move tells the model no folder of the machine, and moves by a relative or an in-workspace absolute path but nothing outside', async () => {
+    const { mkdir, readdir } = await import('node:fs/promises')
+    const outside = join(await temp(), 'bus.pdf')
+    await writeFile(outside, 'bus')
+    let described = '', moved = '', refused = ''
+    const engine = fake(async job => {
+      const move = tool(job, 'file_move')
+      described = move.description
+      moved = await move.run({ moves: [{ from: 'receipts/2026-10-taxi.pdf', to: 'receipts/2026-10/taxi.pdf' }, { from: join(world.paths.workspace, 'receipts', '2026-11-lunch.pdf'), to: 'receipts/2026-11/lunch.pdf' }] }, {}) as string
+      refused = await Promise.resolve(move.run({ moves: [{ from: outside, to: 'receipts/bus.pdf' }] }, {})).then(String, (error: Error) => error.message)
+      return '달별 폴더로 나눴어요.'
+    })
+    const world = await openWorld(await temp(), engine)
+    await mkdir(join(world.paths.workspace, 'receipts'), { recursive: true })
+    for (const name of ['2026-10-taxi.pdf', '2026-11-lunch.pdf']) await writeFile(join(world.paths.workspace, 'receipts', name), name)
+    await answer(world, '영수증을 달별 폴더로 나눠줘')
+    expect(described).toBe("Move or rename the person's files and folders inside their workspace folder, up to 500 at once, by paths relative to it. Missing folders are made; nothing is overwritten or deleted, and it needs no approval.")
+    expect(described).not.toContain(world.paths.workspace)
+    expect(moved).toContain('"moved":2,')
+    expect((await readdir(join(world.paths.workspace, 'receipts'))).sort()).toEqual(['2026-10', '2026-11'])
+    expect(await readdir(join(world.paths.workspace, 'receipts', '2026-10'))).toEqual(['taxi.pdf'])
+    expect(await readdir(join(world.paths.workspace, 'receipts', '2026-11'))).toEqual(['lunch.pdf'])
+    expect(refused).toContain("Only the person's own files")
+    expect(await readdir(dirname(outside))).toEqual(['bus.pdf'])
   })
 
   it('a slide title ask reaches the model with the document tools, and nothing is edited before it is asked', async () => {

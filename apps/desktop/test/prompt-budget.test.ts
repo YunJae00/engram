@@ -54,7 +54,7 @@ const texts: Record<EngineId, Record<string, string>> = { claude: {}, codex: {} 
 const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: string }>> = { claude: {}, codex: {} }
 const held: Record<string, string> = {}
 type MenuTool = { name: string; description: string; argsSchema: object }
-const runner: { names: string[]; lead?: ToolSessionJob; menus: Record<string, MenuTool[]> } = { names: [], menus: {} }
+const runner: { names: string[]; dir: string; lead?: ToolSessionJob; menus: Record<string, MenuTool[]> } = { names: [], dir: '', menus: {} }
 const dataOf: string[] = []
 const extraNames: (string | undefined)[] = []
 const NOT_TEXT = ['lead-runner-tools', 'teammate-reads-tools', 'helper-tools', 'fallback-extra-tools']
@@ -109,7 +109,7 @@ async function measure(engine: EngineId): Promise<void> {
   await answer(world, task)
   const names = jobs[0]!.tools.map(one => one.name).filter(name => name !== 'collect_results')
   out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w')
-  out['lead-runner-tools'] = toolText(jobs[0]!.tools).replaceAll(dir, '/w')
+  out['lead-runner-tools'] = toolText(jobs[0]!.tools)
   shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names), menu: jobs[0]!.tools.map(one => one.name) }
   const tools = worldTools(world, task)
   const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
@@ -117,7 +117,7 @@ async function measure(engine: EngineId): Promise<void> {
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helps), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => tools, onStep: () => {} }, task, 0)
   out['teammate-reads-tools'] = toolText(reads[0]!.tools)
   out['helper-tools'] = toolText(helps[0]!.tools)
-  if (engine === 'claude') Object.assign(runner, { names, lead: jobs[0]!, menus: { lead: jobs[0]!.tools.map(one => ({ ...one, description: one.description.replaceAll(dir, '/w') })), reads: reads[0]!.tools, helper: helps[0]!.tools } })
+  if (engine === 'claude') Object.assign(runner, { names, lead: jobs[0]!, dir, menus: { lead: jobs[0]!.tools, reads: reads[0]!.tools, helper: helps[0]!.tools } })
   const full = await lead(engine, task, jobs[0]!.tools.filter(one => one.name !== 'collect_results') as AgentTool[], { native })
   out['lead-full'] = ruleText(full, task)
   shape['lead-full'] = { system: full.system, flags: flagsOf(names, { native }), menu: full.tools.map(one => one.name) }
@@ -184,7 +184,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13500, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13250, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 350 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
@@ -283,13 +283,20 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
     expect(Object.fromEntries(Object.entries(runner.menus).map(([menu, tools]) => [menu, tools.map(one => one.name)]))).toEqual(MENUS)
   })
 
-  it('each description is at most 220 characters and each argument description at most 120, new_bot aside, and the lead menu\'s together at most 5,000', () => {
+  it('each description is at most 220 characters and each argument description at most 120, new_bot aside, and the lead menu\'s together at most 4,650', () => {
     for (const { name, description, argsSchema } of menuTools()) {
       expect(description.length, name).toBeLessThanOrEqual(220)
       for (const text of argTexts(argsSchema)) expect(text.length, name).toBeLessThanOrEqual(120)
     }
     expect(argTexts({ properties: { q: { type: 'string', description: 'x'.repeat(121) } } })[0]!.length).toBe(121)
-    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(5000)
+    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(4650)
+  })
+
+  it('no tool text on the three runner menus holds the world\'s folder, and a planted one is caught', () => {
+    const holds = (one: MenuTool) => `${one.description}${JSON.stringify(one.argsSchema)}`.includes(runner.dir)
+    expect(runner.dir.length).toBeGreaterThan(5)
+    expect(Object.values(runner.menus).flat().filter(holds).map(one => one.name)).toEqual([])
+    expect(holds({ name: 'planted', description: `Works in ${runner.dir}.`, argsSchema: {} })).toBe(true)
   })
 
   it('both engine adapters hand the vendor the lead job\'s names and descriptions, with the job\'s argument keys', async () => {
