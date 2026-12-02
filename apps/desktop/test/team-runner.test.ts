@@ -276,6 +276,21 @@ describe('team runner', () => {
     expect(briefs).toHaveLength(2)
   })
 
+  it('answering a part that asked the person fits in a job that already used every hire, and only that part is redone', async () => {
+    const pools = ['harbor', 'north', 'south', 'east', 'west', 'river'].map(who => ({ who, brief: `Lap pool hours at the ${who} sports center`, make: true }))
+    const w = await world(4, async turn => !turn.prompt.includes('harbor') ? 'Open 06:00 to 22:00' : turn.prompt.includes('outdoor') ? 'The outdoor harbor pool opens at 07:00' : { answer: 'Indoor or outdoor pool?', asked: true })
+    await w.job(pools.slice(0, 4))
+    expect(facts(await w.lead('steer', { ask: 'pool hours at six centers', add: pools.slice(4) })).started).toHaveLength(2)
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['waiting', 'done', 'done', 'done', 'done', 'done']))
+    expect((await w.task()).team!.hires).toBe(hireCap((await w.task()).team!))
+    const out = facts(await w.lead('steer', { ask: 'pool hours at six centers, the harbor one outdoors', job: 'harbor', replace: [{ brief: 'Lap pool hours at the harbor sports center, the outdoor pool', make: true }] }))
+    expect(out.refused).toBeUndefined()
+    expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['released', 'done', 'done', 'done', 'done', 'done', 'done']))
+    expect(handed(await w.task()).map(part => part.result)).toEqual([...Array(5).fill('Open 06:00 to 22:00'), 'The outdoor harbor pool opens at 07:00'])
+    expect((await w.task()).team!.hires).toBe(hireCap((await w.task()).team!))
+  })
+
   it('a teammate leading in their own room can hand work on to the team', async () => {
     const w = await world(1, async () => 'done')
     const menu = w.team.tools('bot-b2', w.kit, () => undefined).map(tool => tool.name)

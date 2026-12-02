@@ -619,7 +619,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, card: string, par
   const kept = await on.change((task, tasks = [task]): { who: string; why: string } | Pick<AssignPlan, 'held' | 'last' | 'count'> => {
     const held = from && host.held(from.id, tasks), last = from && !held ? lastWork(tasks, task.botId, from.id) : undefined
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
-    const count = parts.length + (then && !from ? 1 : 0) + (last ? 1 : 0), same = held?.task.id === task.id, mine = count + (same ? 1 : 0)
+    const freed = off ? (task.team?.members ?? []).filter(m => m.parentId === null && (atWork(m) || m.state === 'waiting') && off(m)).length : 0
+    const count = parts.length + (then && !from ? 1 : 0) + (last ? 1 : 0) - freed, same = held?.task.id === task.id, mine = count + (same ? 1 : 0)
     const why = (hiring.size || mine || off ? jobRefusal(job, mine, task, tasks) : '') || (held && !same ? hireRefusal(held.task, held.member.parentId, 1, 0, tasks) ?? '' : '')
     if (why) return { who, why }
     if (count) (task.team ??= newTeam()).hires += count
