@@ -15,7 +15,7 @@ const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'ta
 const facts = (text: string): Record<string, unknown> & { started: unknown[] } => { expect(JSON.stringify(JSON.parse(text), (key, value: unknown) => NAMED.has(key) ? undefined : value)).not.toMatch(/[가-힣]/); return JSON.parse(text) }
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Turn = { tools: AgentTool[]; prompt: string; signal: AbortSignal; session: string; role: string; usage(tokens: number): void }
+type Turn = { tools: AgentTool[]; prompt: string; signal: AbortSignal; session: string; role: string; usage(tokens: number): void; waiting(): boolean }
 const reply = (answer: string) => ({ answer, steps: [], fellBack: false })
 const use = (tools: AgentTool[], name: string, args: Record<string, unknown> = {}) => tools.find(tool => tool.name === name)!.run(args, { task: '' })
 const member = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `role ${id}`, brief: 'part', state, sessionKey: `team-x-${id}`, hiredAt: new Date().toISOString(), ...more })
@@ -37,7 +37,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     const lease = await pool.lease(options.signal)
     if (!lease) throw new Error('aborted')
     peak.running = Math.max(peak.running, pool.running)
-    const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /"(.+?)"/.exec(options.persona ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens) }
+    const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /"(.+?)"/.exec(options.persona ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
     seen.push(turn)
     try {
       const out = await withLease(lease, async () => {
@@ -431,12 +431,20 @@ describe('team runner', () => {
     expect(tries).toEqual(['clicked', 'seoul is using the screen. Do the parts that need no screen, or report that the screen was busy.'])
   })
 
-  it('never holds the lead as waiting while its parts run, so the input stays free', async () => {
-    let during: boolean | undefined
-    const w = await world(1, async () => { during = w.team.waiting('bot-b1'); return 'ok' })
+  it('a part counts as waiting on the person only while its own thread has a question out, never just because it is running', async () => {
+    const asked = new Set<string>(), seenWaiting: boolean[] = []
+    const w = await world(1, async turn => {
+      seenWaiting.push(turn.waiting())
+      asked.add('bot-b1')
+      seenWaiting.push(turn.waiting())
+      asked.add('bot-other')
+      asked.delete('bot-b1')
+      seenWaiting.push(turn.waiting())
+      return 'ok'
+    }, { waitingForPerson: channel => asked.has(channel) })
     await w.job([three[0]!])
     await w.settled()
-    expect(during).toBe(false)
+    expect(seenWaiting).toEqual([false, true, false])
   })
 })
 
@@ -642,7 +650,6 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
     await w.team.turnEnded('bot-b1')
     expect((await w.members())[0]).toMatchObject({ state: 'working', background: true })
-    expect(w.team.waiting('bot-b1')).toBe(false)
     const second = await createTask(w.paths, '지민 조사 끝나면 서연한테 넘겨서 홍보 문구 3개 뽑게 해', 'b1')
     await updateTask(w.paths, second.id, t => { t.state = 'running'; t.turns = 1 })
     expect(facts(await w.assign({ ask: '지민 조사 끝나면 홍보 문구 3개', parts: [], then: { who: '서연', brief: '홍보 문구 3개', after: '지민' } }))).toEqual({ started: [], handsOverWhenDone: [{ from: '지민', to: '서연' }] })

@@ -2213,7 +2213,7 @@ export function registerIpc(ctx: VaultContext): void {
           context: () => ({ company, handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }),
           tokenBudget: turn?.tokenBudget,
           onUsage: tokens => { tokensUsed += tokens },
-          waitingForPerson: () => tasks.waitingForPerson(channel) || team.waiting(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
+          waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
           onToolStart: () => { toolStarted = true },
           skills: async () => company ? [] : await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message),
           ...(company ? { role: 'deep' as const, ...(turn?.report ? {} : { light: true }) } : {}),

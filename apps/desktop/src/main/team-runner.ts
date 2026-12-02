@@ -388,7 +388,6 @@ export function teamRunner(deps: {
     },
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },
     reportPending(taskId: string): Promise<void> | undefined { return pendingReports.get(taskId) },
-    waiting: ((): boolean => false) as (channel: string) => boolean,
     note: (channel: string): string => notes.get(channel) ?? '',
     async stop(channel: string): Promise<void> { await halt(channel) },
     settled: settle,
