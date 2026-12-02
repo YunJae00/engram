@@ -291,6 +291,31 @@ describe('team runner', () => {
     expect((await w.task()).team!.hires).toBe(hireCap((await w.task()).team!))
   })
 
+  it('a swap takes the replaced bakery part off before its replacement makes its first call, and a late answer from it counts for nothing', async () => {
+    let late!: () => void
+    const gate = new Promise<void>(resolve => { late = resolve }), atStart: string[][] = [], oldSignal: AbortSignal[] = []
+    const w = await world(3, async turn => {
+      if (turn.prompt.includes('sourdough')) { atStart.push((await w.members()).map(m => m.state)); return 'Sourdough is ready at 08:00' }
+      if (!turn.prompt.includes('croissant')) return 'Baguettes come out at 07:00'
+      oldSignal.push(turn.signal)
+      await gate
+      return 'Croissants come out at 06:30'
+    })
+    await w.job([{ who: 'pastry', brief: 'When the croissants come out at the corner bakery', make: true }, { who: 'bread', brief: 'When the baguettes come out at the corner bakery', make: true }])
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'done']))
+    const hires = (await w.task()).team!.hires
+    const out = facts(await w.lead('steer', { ask: 'bakery bake times, sourdough instead of croissants', job: 'pastry', replace: [{ brief: 'When the sourdough is ready at the corner bakery', make: true }] }))
+    expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
+    await vi.waitFor(() => expect(atStart).toHaveLength(1))
+    expect(atStart[0]).toEqual(['released', 'done', 'working'])
+    expect(oldSignal[0]!.aborted).toBe(true)
+    late()
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['released', 'done', 'done']))
+    expect((await w.members())[0]!.result).toBeUndefined()
+    expect(handed(await w.task()).map(part => part.result)).toEqual(['Baguettes come out at 07:00', 'Sourdough is ready at 08:00'])
+    expect((await w.task()).team!.hires).toBe(hires)
+  })
+
   it('a teammate leading in their own room can hand work on to the team', async () => {
     const w = await world(1, async () => 'done')
     const menu = w.team.tools('bot-b2', w.kit, () => undefined).map(tool => tool.name)

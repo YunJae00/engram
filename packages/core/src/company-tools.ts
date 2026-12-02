@@ -5,7 +5,7 @@ import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBo
 import { listTasks, SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
-import { createMember, delivered, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 import { scheduleWordsKo } from './schedule-tools.js'
@@ -575,7 +575,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
 interface AssignPlan {
   job: Running | undefined; off: ((m: TeamMember) => boolean) | undefined; on: Pick<AssignHost, 'change' | 'later' | 'release'>; card: string
   parts: Part[]; then: Then | undefined
-  from: Bot | undefined; held: { taskId: string; id: string } | undefined; last: { task: string; m: TeamMember } | undefined
+  from: Bot | undefined; held: { taskId: string; id: string } | undefined; last: { task: string; m: TeamMember } | undefined; taken: TeamMember[]
   staff: Map<string, Bot>; active: Bot[]; gone: Bot[]; hiring: Map<string, string>; count: number
 }
 const refusedAs = (who: string, reason: string): string => JSON.stringify({ started: [], refused: [{ who, reason }] })
@@ -616,23 +616,28 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, card: string, par
   if (refusals.length) return JSON.stringify({ started: [], refused: refusals })
   const from = source ? staff.get(source) : undefined
   const who = [...new Set([...hiring.keys(), ...parts.map(part => part.who || HELPER), ...(then ? [then.who] : [])])].join(', ')
-  const kept = await on.change((task, tasks = [task]): { who: string; why: string } | Pick<AssignPlan, 'held' | 'last' | 'count'> => {
+  const kept = await on.change((task, tasks = [task]): { who: string; why: string } | Pick<AssignPlan, 'held' | 'last' | 'count' | 'taken'> => {
     const held = from && host.held(from.id, tasks), last = from && !held ? lastWork(tasks, task.botId, from.id) : undefined
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
-    const freed = off ? (task.team?.members ?? []).filter(m => m.parentId === null && (atWork(m) || m.state === 'waiting') && off(m)).length : 0
+    const taken = off ? (task.team?.members ?? []).filter(m => m.parentId === null && m.state !== 'released' && off(m)) : []
+    for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
+    const freed = taken.filter(m => atWork(m) || m.state === 'waiting').length
     const count = parts.length + (then && !from ? 1 : 0) + (last ? 1 : 0) - freed, same = held?.task.id === task.id, mine = count + (same ? 1 : 0)
     const why = (hiring.size || mine || off ? jobRefusal(job, mine, task, tasks) : '') || (held && !same ? hireRefusal(held.task, held.member.parentId, 1, 0, tasks) ?? '' : '')
     if (why) return { who, why }
     if (count) (task.team ??= newTeam()).hires += count
     if (held) { held.task.team!.hires++; held.member.then = { botId: '', who: then!.who, brief: then!.brief } }
-    return { held: held ? { taskId: held.task.id, id: held.member.id } : undefined, last, count }
+    const at = new Date().toISOString()
+    for (const m of taken) { releaseMember(m, at); m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack }
+    return { held: held ? { taskId: held.task.id, id: held.member.id } : undefined, last, count, taken: structuredClone(taken) }
   }) ?? { who, why: NO_JOB }
   if ('why' in kept) return refusedAs(kept.who, kept.why)
   return { job, off, on, card, parts, then, from, staff, active, gone, hiring, ...kept }
 }
 
 async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan, changed: () => void, about: string): Promise<string> {
-  const { job, off, on, card, parts, then, from, held, last, staff, active, gone, hiring, count } = plan
+  const { job, off, on, card, parts, then, from, held, last, staff, active, gone, hiring, count, taken } = plan
+  if (taken.length) await on.release(taken.map(m => m.id))
   const voices: string[] = []
   for (const [name, title] of hiring) {
     const back = gone.filter(bot => bot.name.trim() === name).at(-1)
@@ -661,11 +666,9 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
   const added = hiring.size ? { addedToTeam: [...hiring.keys()] } : {}
   const handsOver = { ...(handed.length ? { handsOverWhenDone: handed.map(name => ({ from: name, to: then!.who })) } : {}), ...(missed.length ? { handOverNotStarted: missed } : {}) }
   if (!wanted.length && !off) return JSON.stringify({ started: [], ...added, ...handsOver })
-  const out = await on.change((task): { ids: string[]; off: TeamMember[] } | undefined => {
+  const out = await on.change((task): string[] | undefined => {
     const team = task.team ??= newTeam()
     if (ENDED.includes(task.state)) { team.hires -= count; return undefined }
-    const taken = off ? team.members.filter(m => m.parentId === null && m.state !== 'released' && off(m)) : []
-    for (const m of team.members) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
     if (card) team.ask = card
     const at = new Date().toISOString()
     const ids = wanted.map(one => {
@@ -678,20 +681,15 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
       }, at, true).id
     })
     logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? HELPER).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? HELPER).join(', ')}`)
-    return { ids, off: structuredClone(taken) }
+    return ids
   })
   if (!out) return JSON.stringify({ started: [], ...added, ...handsOver, notStarted: wanted.map(one => one.bot?.name ?? HELPER), reason: JOB_ENDED })
-  if (out.ids.length) await on.later(out.ids)
-  const offIds = out.off.map(m => m.id)
-  if (offIds.length) {
-    await on.release(offIds)
-    await on.change(task => { for (const m of task.team?.members ?? []) if (offIds.includes(m.id)) { m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack } })
-  }
+  if (out.length) await on.later(out)
   return JSON.stringify({
     started: wanted.map(one => ({ who: one.bot?.name ?? HELPER, part: topicOf(one.brief) || jobTitle(one.brief), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
     ...added,
     ...handsOver,
-    ...(out.off.length ? { takenOff: out.off.map(m => m.topic || m.role) } : {}),
+    ...(taken.length ? { takenOff: taken.map(m => m.topic || m.role) } : {}),
     runs: 'in the background; the one result comes back to this thread by itself',
   })
 }

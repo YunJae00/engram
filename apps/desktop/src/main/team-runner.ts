@@ -96,7 +96,7 @@ export function teamRunner(deps: {
 
   async function release(taskId: string, ids: string[]): Promise<void> {
     if (!ids.length) return
-    const keys = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).flatMap(m => { const key = memberLifecycle.release(m, now()); return key ? [key] : [] }))
+    const keys = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).map(m => { memberLifecycle.release(m, now()); return m.sessionKey }))
     for (const key of keys ?? []) deps.closeSession(key)
     for (const id of ids) live.get(`${taskId}/${id}`)?.control.abort()
   }
