@@ -407,7 +407,7 @@ export function teamRunner(deps: {
       const jobHost: AssignHost = {
         ...host,
         later: async ids => { const task = await load(); if (task) await later(task.id, leadChannel, ids, kit) },
-        running: async () => (await listTasks(paths)).filter(t => channelOf(t) === leadChannel && !TERMINAL.includes(t.state) && (backgroundOpen(t) || !told.has(t.id))).flatMap(job => {
+        running: async () => (await listTasks(paths)).filter(t => channelOf(t) === leadChannel && !TERMINAL.includes(t.state)).flatMap(job => {
           const jobKit = laterKits.get(job.id)
           return jobKit ? [{ parts: job.team?.members ?? [], change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, leadChannel, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }] : []
         }),

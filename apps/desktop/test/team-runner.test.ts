@@ -538,6 +538,34 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(JSON.stringify(back)).not.toMatch(/벚꽃|cherry/)
   })
 
+  it('a change that arrives while the result is being written still swaps the part, and the next result carries only the new one', async () => {
+    const w = await staffed(async turn => {
+      const mountain = /(\S+) 단풍 절정/.exec(turn.prompt)?.[1]
+      return found(`${mountain} 단풍은 10월 말이 절정이에요.`, `https://foliage.example/${mountain === '설악산' ? 'seorak' : 'naejang'}`)
+    })
+    const reports: string[] = [], swaps: unknown[] = []
+    w.team.reportTo(async (channel, taskId) => {
+      reports.push(`${channel} ${taskId}`)
+      if (reports.length > 1) return
+      await updateTask(w.paths, taskId, t => { t.state = 'running' })
+      const engine = { runTools: async () => {
+        swaps.push(JSON.parse(await w.steer({ ask: '내장산 단풍 절정 시기', replace: [{ who: '서연', brief: '내장산 단풍 절정 시기 찾아줘' }] })).takenOff)
+        return { answer: '' }
+      } } as unknown as Engine
+      await w.team.leadEngine('bot-b1', engine).runTools!({} as ToolSessionJob)
+      await updateTask(w.paths, taskId, t => { t.state = 'waiting' })
+    })
+    await w.assign({ ask: '설악산 단풍 절정 시기', parts: [{ who: '서연', brief: '설악산 단풍 절정 시기 찾아줘' }] })
+    await vi.waitFor(() => expect(reports).toHaveLength(2))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(reports).toHaveLength(2)
+    expect(swaps).toEqual([[expect.anything()]])
+    const back = handed(await w.task())
+    expect(back.map(one => one.who)).toEqual(['서연'])
+    expect(back[0]!.result).toContain('https://foliage.example/naejang')
+    expect(JSON.stringify(back)).not.toMatch(/설악산|seorak/)
+  })
+
   it('a background agent outlives the lead\'s turn, takes a handoff given meanwhile, and the lead is told once when all have ended', async () => {
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
@@ -653,6 +681,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(back.map(one => `${one.who}: ${one.part ?? one.result!.split(' ')[0]}`)).toEqual(['지민: 블렌더 업데이트', '지민: 라이노 업데이트', '서연: 오토캐드'])
     expect(back.map(one => /https:\/\/cad\.example\/[kp]/.exec(one.result ?? '')?.[0])).toEqual(['https://cad.example/k', 'https://cad.example/k', 'https://cad.example/p'])
     expect(JSON.stringify(back)).not.toContain('스케치업')
+    await updateTask(w.paths, w.id, t => { t.state = 'done' })
     await expect(w.steer({ ask: '퓨전도', job: '블렌더 업데이트', add: [part('서연', '퓨전')] })).rejects.toThrow(/No work handed off earlier is still running/)
   })
 
