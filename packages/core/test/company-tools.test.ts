@@ -1507,3 +1507,9 @@ test('the job menu with steer and stop sends the model no more text than assign 
   expect(size).toBeLessThanOrEqual(2102)
   expect(menu.map(tool => tool.name)).toEqual(['assign', 'steer', 'stop'])
 })
+
+test('assign is the tool that hands the whole ask to teammates by name in one call, so a person naming teammates is not routed to the old hire menu', () => {
+  const said = assignTool({} as never, {} as AssignHost, () => {}).description
+  expect(said).toMatch(/^Start a job: hand the whole ask to teammates by name/)
+  expect(said).toContain('in ONE call, no question')
+})
