@@ -77,6 +77,8 @@ interface Turn {
   idle?: ReturnType<typeof setTimeout>
   stalled?: boolean
   retried?: boolean
+  streaming?: boolean
+  cut?: boolean
 }
 
 interface PartialEvent {
@@ -213,6 +215,7 @@ class WarmSession {
           if (system.subtype === 'thinking_tokens' && typeof system.estimated_tokens_delta === 'number' && Number.isFinite(system.estimated_tokens_delta) && system.estimated_tokens_delta > 0) this.turn?.onProgress?.()
         }
         if (message.type === 'stream_event') {
+          if (this.turn && !this.turn.streaming) { this.turn.streaming = true; if (this.turn.cut) void this.query?.interrupt().catch(() => undefined) }
           const event = (message as { event?: PartialEvent }).event
           if (event?.type === 'content_block_delta') {
             const delta = event.delta
@@ -299,7 +302,8 @@ class WarmSession {
     if (!first) return Promise.resolve(true)
     turn.answer = ''
     turn.onReset?.(true)
-    void this.query?.interrupt().catch(() => undefined)
+    if (turn.streaming) void this.query?.interrupt().catch(() => undefined)
+    else turn.cut = true
     flog('input-delivery', JSON.stringify({ engine: 'claude', messages: said.length, accepted: true }))
     return Promise.resolve(true)
   }

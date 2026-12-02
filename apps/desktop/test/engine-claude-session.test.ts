@@ -457,6 +457,49 @@ describe('a message said while the model is writing', () => {
     } finally { pool.closeAll() }
   })
 
+  it('a message said before the model has started still cuts that first call once it starts, so no answer to the old ask is written', async () => {
+    let started = false, cutLive = 0, early = 0
+    const users: string[] = [], written: string[] = []
+    const sdk: SessionSdk = {
+      createSdkMcpServer: (options) => options,
+      tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+      query: ({ prompt }) => {
+        let cut = false
+        async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+          for await (const message of prompt) {
+            users.push(String(message.message.content))
+            if (users.length === 1) {
+              await new Promise(go => setTimeout(go, 5))
+              started = true
+              yield { type: 'stream_event', event: { type: 'message_start' } }
+              await new Promise(go => setTimeout(go, 5))
+              if (cut) { yield { type: 'result', subtype: 'error_during_execution', result: '' }; continue }
+              written.push('여수 야경 명소만 골랐어요.')
+              yield { type: 'assistant', message: { content: [{ type: 'text', text: '여수 야경 명소만 골랐어요.' }] } }
+              yield { type: 'result', subtype: 'success', result: '여수 야경 명소만 골랐어요.' }
+            } else {
+              written.push('순천만도 함께 골랐어요.')
+              yield { type: 'assistant', message: { content: [{ type: 'text', text: '순천만도 함께 골랐어요.' }] } }
+              yield { type: 'result', subtype: 'success', result: '순천만도 함께 골랐어요.' }
+            }
+          }
+        }
+        const stream = run() as AsyncGenerator<{ type: string }> & { interrupt(): Promise<unknown> }
+        stream.interrupt = async () => { if (started) { cutLive++; cut = true } else early++ }
+        return stream
+      },
+    }
+    const pool = new SessionPool()
+    let said = false
+    try {
+      const result = pool.run(job('여수 야경 명소 골라줘', { onSteerable: live => { if (live && !said) { said = true; void live(['"순천만도 넣어 줘"']) } } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      expect(await result).toEqual({ answer: '순천만도 함께 골랐어요.' })
+      expect({ cutLive, early }).toEqual({ cutLive: 1, early: 0 })
+      expect(written).toEqual(['순천만도 함께 골랐어요.'])
+      expect(users).toEqual(['여수 야경 명소 골라줘', '"순천만도 넣어 줘"'])
+    } finally { pool.closeAll() }
+  })
+
   it('hands every message said before the interrupted call returns to the model as one input, so the turn answers all of them', async () => {
     let interrupts = 0, interrupted = (): void => {}
     const stopped = new Promise<void>(go => { interrupted = go })

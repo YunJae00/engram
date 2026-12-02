@@ -664,6 +664,9 @@ describe('the job case grades', () => {
     expect(grade('mid-replace', [nearDate], [{ text: nearDate, members: [], ms: 100 }])).toMatchObject({ replacement: false })
     expect(grade('mid-replace', [replacement, '끝났어요.'], [{ text: '끝났어요.', members: [], ms: 100 }])).toMatchObject({ replacement: false, source: false })
     expect(grade('mid-replace', [replacement], [])).toMatchObject({ replacement: false, source: false })
+    const given = cases.find(one => one.id === 'mid-replace')!
+    expect(given.ask('http://127.0.0.1:1234/')).not.toContain('plum')
+    expect(given.page!('/pear')!.html).toMatch(/<a href="\/plum">/)
     const addition = `배 ${link('pear')}, 자두 ${link('plum')}, 복숭아 ${link('peach')}`
     expect(Object.values(grade('mid-add', ['추가할게요.', addition], [{ text: addition, members: [], ms: 100 }])).every(Boolean)).toBe(true)
     expect(grade('mid-add', [`배 ${link('pear')}, 자두 ${link('plum')}`, `복숭아 ${link('peach')}`], [{ text: `복숭아 ${link('peach')}`, members: [], ms: 100 }])).toMatchObject({ addition: false, source: false })

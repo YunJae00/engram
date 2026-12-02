@@ -76,7 +76,7 @@ const NEW: EvalCase[] = [
     team: ['도윤'],
     ask: url => `도윤한테 ${url}pear에서 배 수확일 찾아달라고 해줘`,
     second: { afterMs: 500, text: '배 말고 자두 수확일로 바꿔줘' },
-    page: path => path === '/pear' ? page('배', '배 수확일은 9월 1일') : path === '/plum' ? page('자두', '자두 수확일은 8월 20일') : null,
+    page: path => path === '/pear' ? page('배', '배 수확일은 9월 1일. 다른 과일: <a href="/plum">자두</a>') : path === '/plum' ? page('자두', '자두 수확일은 8월 20일') : null,
     grade: run => ({ replacement: exact(report(run), '8월 20일'), oldGone: !run.answers.some(answer => exact(answer, '9월 1일') || linked(answer, '/pear')), source: linked(report(run), '/plum') }),
   },
   {
