@@ -65,6 +65,7 @@ type Budget = { bounds: Bounds; rows: Record<string, { cap: Caps; claude: Sizes 
 const ENGINES: EngineId[] = ['claude', 'codex']
 const FIXTURE = new URL('fixtures/wire-budget.json', import.meta.url)
 const budget = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Budget
+const pinned = JSON.parse(readFileSync(new URL('fixtures/plan-pinned.json', import.meta.url), 'utf8')) as { texts: { text: string; replaces: string }[]; wireBefore: Record<string, Record<EngineId, Sizes>> }
 const TOOL_REACH = 'Work only through the engram_comet tools. The read-only sandbox applies to this runtime\'s own commands, not to those tools: they can read the approved files, save outputs and act in the browser and applications as their descriptions say.'
 const NATIVE_REACH = 'Engram\'s tools are the engram_comet tools: use them for the web, notes, approvals and every deliverable. Your own shell and file edits work in the task folder; the sandbox keeps writes there and the network off.'
 const COMMANDS_ALLOWED = 'The person allowed commands for this comet. Continue the task, running the command you were about to run.'
@@ -309,6 +310,33 @@ describe('layer 2: what each adapter hands the vendor, per path and engine', () 
 
   it('the first line on the app path is the quick builder\'s text', async () => {
     for (const engine of ENGINES) expect(measured[engine]['first-line']!.typical.wire.turns).toEqual([(await quickJob(GREETING)).prompt])
+  })
+})
+
+const PARTS: (keyof Sizes)[] = ['system', 'turn']
+const allowance = (wire: Wire) => { const text = [wire.system, ...wire.turns].join('\n'); return pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !text.includes(one.replaces) ? one.text.length - one.replaces.length : 0), 0) }
+function unexplained(sizes: (engine: EngineId, row: Row) => Sizes): string[] {
+  return ROWS.flatMap(row => ENGINES.flatMap(engine => {
+    const before = pinned.wireBefore[row.name]![engine], after = sizes(engine, row), allowed = allowance(measured[engine][row.name]!.typical.wire)
+    const grew = (column: keyof Sizes) => (after[column] ?? 0) - (before[column] ?? 0)
+    const over = [...COLUMNS.filter(column => !PARTS.includes(column) && grew(column) > allowed), ...(PARTS.reduce((sum, column) => sum + grew(column), 0) > allowed ? ['system+turn'] : [])]
+    return over.map(column => `${row.name} ${engine} ${column}`)
+  }))
+}
+
+describe('plan-pinned texts move a size by exactly their own growth', () => {
+  it('every row grew from the size before this cut only by what the declared texts explain', () => {
+    expect(Object.keys(pinned.wireBefore)).toEqual(ROWS.map(row => row.name))
+    expect(unexplained(sizesOf)).toEqual([])
+  })
+
+  it('one more character on a row that holds a declared text, or on one that does not, fails', () => {
+    for (const name of ['app-lead-every-tool-computer-use-off', 'teammate-writer']) {
+      const planted = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row); return row.name === name ? { ...sizes, fixedTypical: sizes.fixedTypical + 1 + allowance(measured[engine][row.name]!.typical.wire) } : sizes }
+      expect(unexplained(planted), name).toEqual([`${name} claude fixedTypical`, `${name} codex fixedTypical`])
+    }
+    const moved = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row); return row.name === 'helper' ? { ...sizes, system: sizes.system + 1 } : sizes }
+    expect(unexplained(moved)).toEqual(['helper claude system+turn', 'helper codex system+turn'])
   })
 })
 

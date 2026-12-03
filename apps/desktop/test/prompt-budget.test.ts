@@ -30,6 +30,10 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
+const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 2050, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10386, 'app-lead-full': 14946, 'app-merge': 12141, 'app-teammate': 2719, 'app-writer': 2569, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
+const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !text.includes(one.replaces) ? one.text.length - one.replaces.length : 0), 0)
+const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
 const ORDER = [['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'], ['helper', 'teammate'], ['teammate', 'teammate-live-lookup'], ['quick-ko', 'lead-bare'], ['quick-en', 'lead-bare'], ['quick-ko-said', 'lead-bare']]
 const ENGINES = ['claude', 'codex'] as const
@@ -238,8 +242,8 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
     expect(over(sizes('codex'))).toEqual([])
   })
 
-  it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10386, 'app-lead-full': 14946, 'app-merge': 12141, 'app-teammate': 2719, 'app-writer': 2569, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 })
+  it('the ceilings are the pinned ones, moved only by the growth the plan-pinned texts explain, and scenarios keep their order', () => {
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual(Object.fromEntries(Object.entries(CEILINGS_BEFORE).map(([name, before]) => [name, repinned(texts.claude[name]!, before)])))
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
@@ -280,6 +284,25 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
       expect(over(grown), name).toEqual(budget[name]!.ceiling === texts.claude[name]!.length ? [name] : [])
       expect(grown[name], name).not.toBe(budget[name]!.size)
     }
+  })
+})
+
+describe('plan-pinned texts move a ceiling by exactly their own growth', () => {
+  it('each declared text is in an assembled scenario and the text it replaces is in none', () => {
+    for (const { text, replaces } of pinned.texts) {
+      expect(Object.values(texts.claude).some(one => one.includes(text)), text).toBe(true)
+      expect(Object.values(texts.claude).filter(one => one.includes(replaces)), replaces).toEqual([])
+    }
+  })
+
+  it('growth the declaration does not explain still fails, on a row that holds the text and on one that does not', () => {
+    const [{ text, replaces }] = pinned.texts as [{ text: string; replaces: string }]
+    const holder = Object.keys(CEILINGS_BEFORE).find(name => texts.claude[name]!.includes(text) && texts.claude[name]!.length > CEILINGS_BEFORE[name]!)!
+    expect(repinned(texts.claude[holder]!, CEILINGS_BEFORE[holder]!)).toBe(texts.claude[holder]!.length)
+    expect(repinned(`${texts.claude[holder]}x`, CEILINGS_BEFORE[holder]!)).toBeUndefined()
+    expect(repinned(`${texts.claude[holder]}${replaces}`, CEILINGS_BEFORE[holder]!)).toBeUndefined()
+    expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+    expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
   })
 })
 
