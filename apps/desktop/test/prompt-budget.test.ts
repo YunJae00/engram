@@ -499,6 +499,27 @@ describe('one identity on every lead path', () => {
   })
 })
 
+describe('the speak block', () => {
+  const LEADS = ['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'] as const
+  const USE_RULE = 'A fact you remember or that was said earlier goes into an answer only when'
+  it('is one text at its pinned size, said once in every lead system on the runner and the app, on both engines', () => {
+    expect(SPEAK_RULE.length).toBe(1157)
+    const systems = [...ENGINES.flatMap(engine => LEADS.map(name => shapes[engine][name]!.system)), ...Object.values(identity).map(one => one.system)]
+    expect(systems).toHaveLength(LEADS.length * ENGINES.length + Object.keys(identity).length)
+    for (const system of systems) expect(system.split(SPEAK_RULE)).toHaveLength(2)
+  })
+
+  it('the turn carries what they told and the earlier conversation as data, and counts how often it adds a rule about using them', () => {
+    const history = [{ role: 'user' as const, text: '우리 집 강아지 이름은 콩이야', at: '2026-12-01T09:00:00.000Z' }, { role: 'assistant' as const, text: '콩이, 귀여운 이름이에요.', at: '2026-12-01T09:00:02.000Z' }]
+    const job = promptFor('work', { task: '콩이 산책 시간 정해줘', flags: flagsOf(['search_web']), memory: '- 아침 7시에 출근해요', history })
+    const turn = `${job.prompt}\n${job.opening ?? ''}`
+    expect(turn).toContain('- 아침 7시에 출근해요')
+    expect(turn).toContain('우리 집 강아지 이름은 콩이야')
+    expect(turn.split(USE_RULE).length - 1).toBe(2)
+    expect(job.system).not.toContain(USE_RULE)
+  })
+})
+
 describe('the gate sentences and turn notes survive word for word', () => {
   const count = (text: string, sentence: string) => text.split(sentence).length - 1
   it.each(Object.keys(keep))('each sentence held for %s appears as often as the keep list says', name => {
