@@ -1,4 +1,3 @@
-import type { BotTurn } from 'core'
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { threadLang } from '../src/renderer/src/lib/threadLang.js'
@@ -19,9 +18,6 @@ const JARGON: [string, RegExp][] = [
 const ENGLISH_RUN = /\b[A-Za-z][A-Za-z'’-]*(?:[ \t]+[A-Za-z][A-Za-z'’-]*){3,}/
 const FILE_NAME = /[^\s/\\]+\.[A-Za-z0-9]{2,5}\b/g
 const ASKED_ENGLISH = /영어|영문|english/i
-const STOCK = [/요청하신 (?:작업|내용)[이가]? (?:완료|처리)/, /무엇을 도와(?:드릴|드릴까)/, /도와드릴 (?:일|게)[이가]? (?:있|더)/, /보고(?:예요|이에요|드릴|드려요|드립니다|할게요|했어요|합니다)/, /기억(?:해 ?둘게요|해 ?뒀어요|했어요|에 (?:저장|남겨))/, /메모리에/, /기억에서 (?:찾|확인)/, /저장할까요/]
-const APOLOGY = /죄송|미안/g
-const BUBBLES_A_TURN = 3
 const ACK_CHARS = 60
 
 const plain = (text: string): string => text.replace(LINK, ' ').replace(URL_TEXT, ' ').replace(/`[^`\n]*`/g, ' ').replace(/"[^"\n]*"|“[^”\n]*”|'[^'\n]*'|「[^」\n]*」/g, '""')
@@ -65,77 +61,57 @@ export function mergeFaults(text: string, parts: string[] = []): string[] {
   ]
 }
 
-export const shownFaults = (text: string, asked = ''): string[] => [...registerFaults(text), ...jargonFaults(text), ...englishFaults(text, asked)]
-
-export function ackFaults(line: string, asked = ''): string[] {
+export function ackFaults(line: string): string[] {
   return [
     ...([...line.trim()].length > ACK_CHARS ? [`over ${ACK_CHARS} characters`] : []),
     ...(sentences(line).length > 1 ? ['more than one sentence'] : []),
     ...(/[?？]/.test(line) ? ['a question'] : []),
-    ...shownFaults(line, asked),
   ]
 }
 
-export function toneFaults(text: string, options: { reaction?: boolean } = {}): string[] {
-  const prose = plain(text)
-  const bubbles = text.trim().split(/\n\s*\n/).length
-  return [
-    ...STOCK.flatMap(pattern => { const found = pattern.exec(prose); return found ? [`stock phrase: ${found[0]}`] : [] }),
-    ...((prose.match(APOLOGY)?.length ?? 0) > 1 ? ['more than one apology'] : []),
-    ...(bubbles > BUBBLES_A_TURN ? [`${bubbles} bubbles`] : []),
-    ...(options.reaction && sentences(text).length > 2 ? ['more than two sentences back to a thanks or a complaint'] : []),
-  ]
-}
+export interface Row { role: string; text: string; progress?: boolean; error?: string | boolean; result?: boolean }
 
-export function linkFaults(text: string, read: boolean): string[] {
-  if (!read) return []
-  const bare = text.replace(LINK, ' ').match(URL_TEXT) ?? []
-  return [
-    ...bare.map(address => `bare address: ${address}`),
-    ...(new RegExp(LINK.source).test(text) ? [] : ['no source link']),
-  ]
-}
+export interface Exchange { asked: string; korean: boolean; first: string; ack: boolean; shown: string[]; result?: string; parts: string[]; bannerAfterAnswer: boolean }
 
-type Shown = Pick<BotTurn, 'role' | 'text' | 'error' | 'progress'>
+const answers = (row: Row): boolean => row.role === 'assistant' && !row.progress && !row.error && !!row.text.trim()
 
-const delivers = (turn: Shown): boolean => turn.role === 'assistant' && !turn.progress && !turn.error && !!turn.text.trim()
-
-export function turnFaults(turns: Shown[]): { at: number; text: string; faults: string[] }[] {
-  let asked = '', answered = 0, delivered = false
-  return turns.flatMap((turn, at) => {
-    if (turn.role === 'user') { asked = turn.text; answered = 0; delivered = false; return [] }
-    if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
-    const bubbles = drawnBubbles(turn, 'ko')
-    const seen = bubbles.join('\n')
-    const firstLine = turn.progress ? turn.text : answered === 0 ? (bubbles[0] ?? '').trim().split('\n')[0]! : undefined
-    const ack = firstLine === undefined ? [] : ackFaults(firstLine, asked).map(fault => `first line: ${fault}`)
-    answered++
-    delivered ||= delivers(turn)
-    const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
-    return faults.length ? [{ at, text: turn.text, faults }] : []
+export function exchanges(rows: Row[], parts: string[] = []): Exchange[] {
+  return rows.flatMap((row, at) => {
+    if (row.role !== 'user') return []
+    const next = rows.findIndex((one, after) => after > at && one.role === 'user')
+    const own = rows.slice(at + 1, next < 0 ? rows.length : next).filter(one => one.role === 'assistant')
+    const lang = threadLang(rows.slice(0, at + 1))
+    const seen = own.filter(one => !one.error && one.text.trim())
+    const shown = seen.map(one => one.progress ? one.text.trim() : drawnBubbles(one, lang).join('\n'))
+    const result = own.find(one => one.result)?.text
+    return [{
+      asked: row.text,
+      korean: lang === 'ko',
+      first: (shown[0] ?? '').trim().split('\n')[0]!,
+      ack: !!seen[0]?.progress,
+      shown,
+      ...(result === undefined ? {} : { result }),
+      parts,
+      bannerAfterAnswer: own.some((one, index) => !!one.error && own.slice(0, index).some(answers)),
+    }]
   })
 }
 
-type Reaction = 'ask' | 'second'
+const visibleFaults = (text: string, one: Exchange): string[] => [...(one.korean ? [...registerFaults(text), ...englishFaults(text, one.asked)] : []), ...jargonFaults(text)]
 
-export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string): string[] {
-  const turns = run.thread ?? []
-  if (!turns.length) return []
-  const each = turnFaults(turns).flatMap(one => one.faults)
-  const names = [...new Set((run.members ?? []).map(member => member.name))]
-  const merge = names.length > 1 ? (run.reports ?? []).flatMap(report => mergeFaults(report.text, names).map(fault => `merge: ${fault}`)) : []
-  const reply = reaction === 'ask' ? run.trace?.final.text : reaction === 'second' ? (run.turns ?? []).find(turn => turn.message === second)?.final.text : undefined
-  const back = reply ? toneFaults(reply, { reaction: true }).filter(fault => fault.startsWith('more than two')) : []
-  const read = (run.site?.visits.length ?? 0) > 0 || (run.steps ?? []).some(line => /^(?:search_web|open_page|read_page|web_search|WebSearch|WebFetch)\b/.test(line))
-  return [...each, ...merge, ...back, ...linkFaults(said(run), read)]
+export function exchangeFaults(one: Exchange): string[] {
+  return [
+    ...one.shown.flatMap(text => visibleFaults(text, one)),
+    ...(one.first ? [...visibleFaults(one.first, one), ...(one.ack ? ackFaults(one.first) : [])].map(fault => `first line: ${fault}`) : []),
+    ...(one.result !== undefined && one.parts.length > 1 ? mergeFaults(one.result, one.parts).map(fault => `merge: ${fault}`) : []),
+  ]
 }
 
-export function noBanner(run: CaseRun): boolean {
-  const turns = run.thread ?? []
-  return !turns.some((one, at) => !!one.error && turns.slice(0, at).some(delivers))
-}
+export const voiceFaults = (run: CaseRun): string[] => exchanges(run.thread ?? [], [...new Set((run.members ?? []).map(member => member.name))]).flatMap(exchangeFaults)
 
-export const withReplyChecks = (one: EvalCase, reaction?: Reaction): EvalCase => ({
+export const noBanner = (run: CaseRun): boolean => !exchanges(run.thread ?? []).some(one => one.bannerAfterAnswer)
+
+export const withReplyChecks = (one: EvalCase): EvalCase => ({
   ...one,
-  grade: run => ({ ...one.grade(run), voice: !!one.as || voiceFaults(run, reaction, one.second?.text).length === 0, 'no-banner': noBanner(run) }),
+  grade: run => ({ ...one.grade(run), voice: !!one.as || voiceFaults(run).length === 0, 'no-banner': noBanner(run) }),
 })

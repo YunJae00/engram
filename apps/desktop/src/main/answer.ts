@@ -17,7 +17,7 @@ export interface World {
   botId: string
   engine: Engine
   courier?: WebCourier
-  history: (NonNullable<LoopOptions['history']>[number] & { progress?: boolean; error?: string })[]
+  history: (NonNullable<LoopOptions['history']>[number] & { progress?: boolean; error?: string; result?: boolean })[]
   team?: ReturnType<typeof teamRunner>
 }
 
@@ -95,8 +95,8 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
   return [...base, ...team]
 }
 
-export const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
-export const replyRow = (trace: AnswerTrace): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}) })
+const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
+const replyRow = (trace: AnswerTrace, result?: boolean): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
   const { signal, ack, internal, ...rest } = options
@@ -107,9 +107,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
 export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal'> = {}): Answering {
   const { paths, botId } = world
   const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
-  const { signal, ack: asked = {} } = options
+  const { signal, ack: asked = {}, internal } = options
   const history = world.history.filter(one => !one.progress && !one.error)
-  if (!options.internal) world.history.push({ role: 'user', text: message })
+  if (!internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
@@ -191,8 +191,8 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     if (signal?.aborted) trace.end = 'stop'
     const apart = firstApart(trace)
     if (firstRow && apart) firstRow.text = apart
-    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace))
-    else world.history.push(replyRow(trace))
+    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, internal))
+    else world.history.push(replyRow(trace, internal))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }

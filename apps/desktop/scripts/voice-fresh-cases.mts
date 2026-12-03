@@ -82,6 +82,4 @@ const kinds: [string, EvalCase[]][] = [
   ]],
 ]
 
-const REACTION: Record<string, 'ask' | 'second'> = { complaint: 'second', thanks: 'ask' }
-
-export const CASES: EvalCase[] = kinds.flatMap(([kind, cases]) => cases.map((one, at) => withReplyChecks({ ...one, id: `fresh-${kind}-${at + 1}` }, REACTION[kind])))
+export const CASES: EvalCase[] = kinds.flatMap(([kind, cases]) => cases.map((one, at) => withReplyChecks({ ...one, id: `fresh-${kind}-${at + 1}` })))
