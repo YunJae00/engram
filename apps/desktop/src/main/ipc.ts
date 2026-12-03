@@ -1,4 +1,4 @@
-import { finishProgress, progressWork } from './conversation-progress.js'
+import { finishProgress, progressWork, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
 import { quickPrimary } from './quick-comet.js'
 import { checkpointResume, acknowledgeHanded, changeCheckpoint, readCheckpoint } from './comet-checkpoint.js'
@@ -1469,7 +1469,7 @@ export function registerIpc(ctx: VaultContext): void {
       for (const item of captures) await writeCapture(paths.inbox, item).catch(error => flog('chat-capture-write', error))
       if (captures.length) runPipelineSoon(ctx, 'librarian: chat capture')
       const cleaned = await newestRevisions(artifactDirectory(paths), body, since, latestResultOutputs(trail, []).map(output => output.path))
-      await appendBotTurn(paths, channel.replace(/^bot-/, ''), { role: 'assistant', text: cleaned, work: progressWork(channel), at: new Date().toISOString(), ...(evidence ? { evidence } : {}), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })
+      await appendBotTurn(paths, channel.replace(/^bot-/, ''), { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(evidence ? { evidence } : {}), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })
       broadcast({ type: 'chat:done', channel, text: cleaned, ...(evidence ? { evidence } : {}) })
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
@@ -2128,8 +2128,7 @@ export function registerIpc(ctx: VaultContext): void {
       }
       const receipt = captureReceipt(captures.length, saved, saveError, threadKorean(request.message, request.history ?? []))
       if (bot) {
-        const at = new Date().toISOString()
-        await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at, ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}) }).catch(() => undefined)
+        await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}) }).catch(() => undefined)
         if (firstTitle) {
           void asBackground(() => titleFor(engine, engineCwd(paths), request.message, cleaned))
             .then(async (name) => {

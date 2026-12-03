@@ -398,6 +398,17 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ rows: true })
   })
 
+  it('keeps a reply that goes on from its first line where that line was shown, so a message sent while it streams comes after the whole reply row', async () => {
+    const engine = fakeEngine(async job => {
+      job.onToken?.('Reading the bakery menu board\n')
+      await new Promise(resolve => setTimeout(resolve, 150))
+      return 'Reading the bakery menu board\n소금빵은 3,500원이에요.'
+    })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'bakery-aside', ask: () => '빵집 소금빵 얼마야?', aside: { afterMs: 40, text: 'Still there?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '빵집 소금빵 얼마야?|Reading the bakery menu board\n소금빵은 3,500원이에요.|Still there?' && !run.thread.some(turn => turn.progress), voice: voiceFaults(run).join('|') === 'english: Reading the bakery menu board' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    expect(row.checks).toEqual({ order: true, voice: true })
+  })
+
   it('grades the first message by its own first text', async () => {
     const engine = fakeEngine(async job => job.prompt.includes('창고') ? '' : '바로 답해요.')
     const one = (id: string, first: string) => ({ id, ask: () => first, second: { afterMs: 30, text: '오늘은 무슨 요일이야?' }, grade: (run: CaseRun) => ({ first: !!run.trace.first && run.trace.first.ms <= 2_000 }) })

@@ -5,6 +5,8 @@ import { broadcast } from './engine-health.js'
 import { flog } from './flog.js'
 
 const work = new Map<string, string[]>()
+const since = new Map<string, string>()
+export const shownAt = (channel: string): string => since.get(channel) ?? new Date().toISOString()
 const secretSource = (channel: string): string => [turnGoals.get(channel) ?? '', ...(asides.get(channel) ?? []).map(turn => turn.text)].join('\n')
 export function progressWork(channel: string): string[] {
   return (work.get(channel) ?? []).map(line => withoutSecrets(line, `${line}\n${secretSource(channel)}`))
@@ -21,8 +23,8 @@ export async function stopTurn(paths: VaultPaths, channel: string, line: string)
 
 export function conversationProgress(paths: VaultPaths) {
   work.clear()
+  since.clear()
   const pending = new Map<string, string>()
-  const since = new Map<string, string>()
   const flush = (channel: string): Promise<void> => {
     const text = pending.get(channel), shownAt = since.get(channel)
     pending.delete(channel); since.delete(channel)

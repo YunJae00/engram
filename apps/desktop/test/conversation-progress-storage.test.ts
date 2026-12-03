@@ -6,7 +6,7 @@ const bus = vi.hoisted(() => ({ receive: (() => {}) as (event: unknown) => void 
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: unknown) => bus.receive(event) }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { asides } from '../src/main/turn-state.js'
-import { conversationProgress, finishProgress, progressWork } from '../src/main/conversation-progress.js'
+import { conversationProgress, finishProgress, progressWork, shownAt } from '../src/main/conversation-progress.js'
 const roots: string[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
 it('persists observed progress before steering and final results without duplicating final text', async () => {
@@ -79,4 +79,20 @@ it('keeps an in-flight capture intact for the inbox writer after steering', asyn
   await progress.flush('bot-capture')
   expect(finishProgress('bot-capture', 'I will remember it.\n<engram:capture>Keep this note</engram:capture>'))
     .toBe('I will remember it.\n<engram:capture>Keep this note</engram:capture>')
+})
+
+it('stamps a reply with the moment its words first showed, so a message sent while it streamed sorts after it', async () => {
+  vi.useFakeTimers({ now: new Date('2026-05-04T09:00:00.000Z'), toFake: ['Date'] })
+  try {
+    const progress = conversationProgress((await initVault(await mkdtemp(join(process.cwd(), 'tmp/progress-')).then(root => { roots.push(root); return root }), { git: false })))
+    progress.observe({ type: 'chat:token', channel: 'bot-garden', text: 'The roses need water ' })
+    vi.setSystemTime(new Date('2026-05-04T09:00:05.000Z'))
+    progress.observe({ type: 'chat:token', channel: 'bot-garden', text: 'twice a week.' })
+    expect(shownAt('bot-garden')).toBe('2026-05-04T09:00:00.000Z')
+    expect(shownAt('bot-silent')).toBe('2026-05-04T09:00:05.000Z')
+    progress.observe({ type: 'chat:done', channel: 'bot-garden', text: 'The roses need water twice a week.' })
+    expect(shownAt('bot-garden')).toBe('2026-05-04T09:00:05.000Z')
+  } finally {
+    vi.useRealTimers()
+  }
 })

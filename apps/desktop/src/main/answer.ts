@@ -191,8 +191,8 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     if (signal?.aborted) trace.end = 'stop'
     const apart = firstApart(trace)
     if (firstRow && apart) firstRow.text = apart
-    else if (firstRow) world.history.splice(world.history.indexOf(firstRow), 1)
-    world.history.push(replyRow(trace))
+    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace))
+    else world.history.push(replyRow(trace))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }
