@@ -115,8 +115,11 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
 
 export function runTurns(run: CaseRun): Shown[] {
   const traces = [run.trace, ...(run.turns ?? [])].filter(Boolean)
+  let next = 0
   return (run.thread ?? []).flatMap(turn => {
-    const first = turn.role === 'assistant' ? traces.find(one => one.final.text === turn.text)?.first?.text : undefined
+    const at = turn.role === 'assistant' ? traces.findIndex((one, index) => index >= next && one.final.text === turn.text) : -1
+    if (at >= 0) next = at + 1
+    const first = at >= 0 ? traces[at]!.first?.text : undefined
     return first && !turn.text.trim().startsWith(first.trim()) ? [{ role: 'assistant' as const, text: first }, turn] : [turn]
   })
 }

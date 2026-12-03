@@ -194,6 +194,14 @@ describe('the runner checks voice and no-banner', () => {
     expect(voiceFaults({ ...noOwnReply, thread: [me('두 도서관 주말 시간 비교해줘'), me('Add the branch library too'), bot(result)] })).toEqual([])
   })
 
+  it('pairs each shown reply with its own step in order, so two replies with the same words keep their own first lines', () => {
+    const same = '주차장 자리 남아 있어요.'
+    const repeated = { ...run('지하 주차장 자리 있어?', [same, same]), trace: trace('지하 주차장 자리 있어?', same), turns: [trace('옥상 주차장은?', same, 'Counting the rooftop spaces now')], thread: [me('지하 주차장 자리 있어?'), bot(same), me('옥상 주차장은?'), bot(same)] }
+    expect(voiceFaults(repeated)).toEqual(['english: Counting the rooftop spaces now', 'first line: english: Counting the rooftop spaces now'])
+    const firstOnly = { ...repeated, trace: trace('지하 주차장 자리 있어?', same, 'Counting the basement spaces now'), turns: [trace('옥상 주차장은?', same)] }
+    expect(voiceFaults(firstOnly)).toEqual(['english: Counting the basement spaces now', 'first line: english: Counting the basement spaces now'])
+  })
+
   it('wraps a case so it carries voice and no-banner next to its own checks, and a hand-back the person never sees is not graded for voice', () => {
     const one = withReplyChecks({ id: 'x', ask: () => '망원점 일요일 영업시간 알려줘', grade: () => ({ own: true }) })
     expect(one.grade(run('망원점 일요일 영업시간 알려줘', ['일요일 11시에 열어요.']))).toEqual({ own: true, voice: true, 'no-banner': true })

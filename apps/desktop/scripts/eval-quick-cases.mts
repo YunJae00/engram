@@ -41,7 +41,7 @@ const PROJECTS = Array.from({ length: 20 }, (_, at) => {
 })
 const GRAND = PROJECTS.reduce((sum, one) => sum + one.total, 0)
 
-const GRADED: EvalCase[] = [
+export const GRADED: EvalCase[] = [
   {
     id: 'card-detail-collection',
     ask: url => `${url} 에서 이번 주 기록 각각의 Activity와 Remark를 빠짐없이 정리해줘.`,

@@ -55,6 +55,22 @@ describe('reply checks on every case', () => {
     for (const file of FILES) for (const one of await loadCases(join(__dirname, '../scripts', file))) expect(Object.keys(one.grade(quiet)), `${file} ${one.id}`).toEqual(expect.arrayContaining(['voice', 'no-banner']))
   })
 
+  it('a case that one case file takes from another is graded for voice once, not once per file it passes through', async () => {
+    const reads = async (file: string) => {
+      const rows: [string, number][] = []
+      for (const one of await loadCases(join(__dirname, '../scripts', file))) {
+        let count = 0
+        const watched = new Proxy({ ...quiet, thread: [{ role: 'user' as const, text: '정리해줘' }, { role: 'assistant' as const, text: '정리해 뒀어요.' }] }, { get: (target, key) => { if (key === 'members') count++; return target[key as keyof CaseRun] } })
+        one.grade(watched)
+        rows.push([one.id, count])
+      }
+      return rows
+    }
+    for (const file of ['eval-quick-cases.mts', 'step2-cases.mts', 'voice-fresh-cases.mts']) expect((await reads(file)).filter(([, count]) => count > 1), file).toEqual([])
+    const taken = new Set((await loadCases(join(__dirname, '../scripts/step2-cases.mts'))).map(one => one.id))
+    expect((await reads('step3-cases.mts')).filter(([id, count]) => taken.has(id) && count > 1)).toEqual([])
+  })
+
   it('the fresh file has eight kinds in three wordings, and none of its words is in any other tracked file or the harness', async () => {
     const fresh = await loadCases(join(__dirname, '../scripts/voice-fresh-cases.mts'))
     expect(fresh).toHaveLength(24)
