@@ -63,7 +63,7 @@ test('one part that found nothing new beside one that found something: both are 
   expect(back.reports.map(r => [r.who, r.part])).toEqual([['솔', '오븐'], ['별', '크러스트']])
   expect(back.reports[1]!.result).toContain('이번 주에 새로 나온 메뉴 소식은 없어요.')
   expect(back.reports[1]!.sources).toEqual([CRUST])
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('a week answer that leaves one teammate unnamed is the lead\'s text as written: no wording picks a lane, one call, no check and no repair', async () => {
@@ -99,7 +99,7 @@ test('no rewrite stands between the lead and the person: a draft with an address
   const result = await session(draft, ASK)
   expect(result.answer).toBe(draft)
   expect(result.files).toEqual([])
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('the result step of an assign hands back the parts it started on this turn only, never a part of the person\'s team from an earlier turn', async () => {

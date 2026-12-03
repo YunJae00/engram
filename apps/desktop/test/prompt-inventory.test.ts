@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentTool } from '../../../packages/core/src/agent-loop.js'
-import { RELEVANCE_RULE } from '../../../packages/core/src/agent-history.js'
 import { stepPrompt, wrapUpPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { screenPrompt } from '../../../packages/core/src/agent-screen.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
@@ -192,7 +191,6 @@ async function inventory(): Promise<Record<string, string>> {
   }).prompt)
   add('lead.turn.opening', promptFor('work', { task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
   add('lead.turn.bare', promptFor('work', { task: '{task}', flags: flags([]), context: { firstLine: { pending: true }, escalated: { why: '{why}', heard: [] } } }).prompt)
-  add('lead.relevance', RELEVANCE_RULE)
   add('lead.steer', withSteer('{text}', ['{said}']))
   add('lead.desktop-consent', DESKTOP_CONSENT_CONTEXT)
 

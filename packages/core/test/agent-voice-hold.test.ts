@@ -3,7 +3,7 @@ import { promptParts, SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 
 describe('a comet answers a hold in its own voice', () => {
-  const rule = openRuleLines().find((line) => line === SPEAK_RULE)
+  const rule = openRuleLines().join('\n').includes(SPEAK_RULE) ? SPEAK_RULE : undefined
 
   it('applies the direct-voice rule to every reply, final answers and hold acknowledgements included', () => {
     expect(rule).toBeDefined()
@@ -21,6 +21,6 @@ describe('a comet answers a hold in its own voice', () => {
   })
 
   it('keeps one voice rule rather than a second overlapping one', () => {
-    expect(openRuleLines().filter((line) => line === SPEAK_RULE)).toHaveLength(1)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
   })
 })

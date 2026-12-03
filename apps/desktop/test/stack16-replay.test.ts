@@ -100,7 +100,7 @@ describe('stack-16 replays', () => {
 
   it('Q4: the Q3/Q4 pair → the keep-facts line for a reshaped reply is in the rules every turn\'s prompt carries', () => {
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind }), kind).toContain(SPEAK_RULE)
+    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind }).join('\n'), kind).toContain(SPEAK_RULE)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 })

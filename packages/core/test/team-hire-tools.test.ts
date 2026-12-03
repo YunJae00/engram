@@ -434,7 +434,7 @@ describe('team hire tools', () => {
   it('a reading part is told to hand back only what fits its part, and the lead names only the new value of a corrected fact', () => {
     expect(LOOKUP_RULE).toContain('hand back at once only what fits your part')
     expect(LOOKUP_RULE).not.toMatch(/\breport\b/i)
-    expect(openRuleLines().join('\n')).toContain('give corrections as the new value only')
+    expect(openRuleLines().join('\n')).toContain('as the new value only')
   })
 
   it('a part asked again gets its previous result and the reason, with no review wording', () => {

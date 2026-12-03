@@ -47,7 +47,7 @@ test('4. a link the helper was never shown stays in its sentence as the helper w
   const one = settled('m1', '케이블카', said, [page('seen')])
   expect(one.result).toBe(said)
   expect(one.sources).toEqual([page('seen')])
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('5. a counted ask searches again only by the member\'s own rule: one more search and never a third, each call running while a round fits', async () => {

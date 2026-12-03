@@ -173,7 +173,7 @@ test('r2: inner words a page used are not rewritten by the host: the teammate\'s
   const m = settled(member({ id: 'm1', role: '소희', brief: '이번 주 고객센터 툴 신기능 조사', topic: '고객센터 툴' }), answer, ['https://helpdesk.example.kr/blog/new'])
   expect(m.result).toBe(answer)
   expect(back(handBacks([m])).reports[0]!.result).toBe(answer)
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('a non-developer uses')
 })
 
@@ -207,7 +207,7 @@ test('r3: tool names, ids and paths in a teammate\'s words are not cut by the ho
   const handed = back(handBacks([m])).reports[0]!
   expect(handed.result).toBe(answer)
   expect(handed.sources).toEqual(['https://wiki.example.kr/news/re_design'])
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('never by its folder path')
 })
 

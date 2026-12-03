@@ -713,7 +713,7 @@ test('the results as they were stored reach the lead whole: every teammate\'s wo
   expect(out.reports.map(r => r.result)).toEqual(c3.map(m => m.result ?? ''))
   expect(out.reports.map(r => r.sources ?? [])).toEqual(c3.map(m => m.sources ?? []))
   expect(handed(c5).reports[0]!.result).toBe(c5[0]!.result)
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, '하늘').speak).toBe(SPEAK_RULE)
 })
 
@@ -961,7 +961,7 @@ test('a teammate cut short with only English rows is handed back in the words it
   const m = part('m1', '하늘', '여객선 증편 소식', { state: 'working' })
   settleMember(m, { answer: '', timedOut: true, read: row }, 'now', true)
   expect(handed([m]).reports[0]!.result).toContain(row)
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('every dated item a teammate listed is in the hand-back, and a lead draft that leaves one out is still posted as written', async () => {
@@ -985,7 +985,7 @@ test('three events on one day stay three lines in what the teammate hands back',
 test('a draft with a raw address or a line that is only a name is posted as the model wrote it; the rules ask for a link and for no name-and-colon line', async () => {
   const draft = `하늘:\n새 도서관은 평일 9시에 열어요. ${LIBRARY}`
   expect(await posted(draft, '도서관 여는 시간 알려줘')).toBe(draft)
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(handed([]).note).toContain('each part under its teammate\'s name')
 })
 
@@ -1040,7 +1040,7 @@ test('a teammate who looked and found nothing new keeps what they read, and the 
   settleMember(m, { answer: '새로 올라온 공지는 없어요.', sources: ['https://club.example/notice'], read: '지난 공지: 2월 정기 산행 안내 https://club.example/notice' }, 'now', true)
   expect(m).toMatchObject({ state: 'done', empty: true, read: true, sources: ['https://club.example/notice'] })
   expect(handed([m]).reports[0]!.result).toContain('https://club.example/notice')
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('c5 C4: "다들 뭐 하고 있어?" is answered from one live line per teammate, read fresh from stored state on every turn; the host writes no status sentence', async () => {
@@ -1197,7 +1197,7 @@ test('a link line under a list or a table is posted where the model put it', asy
 test('a find dated outside the time asked is handed back with its own date, for the lead to say as it is', () => {
   const old = '가장 최근 개점은 작년 11월 2일 호두 과자점이에요. https://bakery.example/b'
   expect(handed([part('m1', '하늘', '이번 달 새로 연 빵집', { result: old })]).reports[0]!.result).toBe(old)
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('c6 item 5 (C10): the record the lead writes the week from says what each job brought, found or not, under its own teammate', async () => {

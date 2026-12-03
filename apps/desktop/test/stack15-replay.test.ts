@@ -2,10 +2,11 @@ import { cp, mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, createTask, handBacks, keepRead, keepSources, listTasks, RELEVANCE_RULE, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, handBacks, keepRead, keepSources, listTasks, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { leadPrompt } from '../../../packages/core/test/rules.js'
+import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
@@ -114,16 +115,17 @@ describe('R3 replay', () => {
 })
 
 describe('H1 replay', () => {
-  it('the lunch ask with the knee fact in memory: the prompt carries the relevance rule, the ask reaches the model as typed with no host note on its length, and the pick is posted as written', async () => {
+  it('the lunch ask with the knee fact in memory: the turn carries the fact as data and the speak block how to use it, the ask reaches the model as typed with no host note on its length, and the pick is posted as written', async () => {
     const memory = '- 다음 주 목요일에 부모님 모시고 제주도 가요. 아빠가 무릎이 안 좋으셔서 많이 걷는 건 힘들어요'
     const lines = leadPrompt({ persona: 'persona', memory }).split('\n')
     console.log(`[replay H1] ${lines.slice(1).join(' | ')}`)
-    expect(lines).toContain(RELEVANCE_RULE)
+    expect(lines).toContain(memory)
     const jobs: { told: string; prompt: string; modelHint?: string }[] = []
     const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: { system: string; opening?: string; prompt: string; modelHint?: string }) => { jobs.push({ told: [job.system, job.opening, job.prompt].join('\n'), prompt: job.prompt, ...(job.modelHint ? { modelHint: job.modelHint } : {}) }); return { answer: '들깨 칼국수 어때요? 쌀쌀하니까요.' } } } as never
     const { result } = await answer(await openWorld(await scratch('h1'), engine), '오늘 점심에 갈 식당 하나 찍어줘', { memory, tools: [] })
     expect(jobs).toHaveLength(1)
-    expect(jobs[0]!.told).toContain(RELEVANCE_RULE)
+    expect(jobs[0]!.told).toContain(memory)
+    expect(jobs[0]!.told).toContain(SPEAK_RULE)
     expect(jobs[0]!.prompt).toContain('오늘 점심에 갈 식당 하나 찍어줘')
     expect(jobs[0]!.told).not.toContain('This is a short ask')
     expect(jobs[0]!.modelHint).toBeUndefined()

@@ -23,8 +23,8 @@ const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, imp
 const core = (name: string) => readFileSync(new URL(`../../../packages/core/src/${name}`, import.meta.url), 'utf8')
 const COLLEAGUE_RULE = core('prompt.ts')
 const BUILT = openRuleLines().join('\n')
-const MAKES_NOT_ASKS = ['Decide as a sensible colleague would', 'say in a few words what you chose', 'never a menu', 'ask only what only they can supply']
-const OWN_MATERIAL = 'never invent a success, a figure or something they said.'
+const MAKES_NOT_ASKS = ['Decide as a sensible colleague would', 'say what you chose in a few words', 'offer at most one next step', 'ask only for what only they can give']
+const OWN_MATERIAL = 'Never invent a result or a figure.'
 async function turn(draft: string, said: string, options: AgentLoopOptions = {}) {
   const jobs: ToolSessionJob[] = [], voiced: string[] = []
   const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: draft } }, quick: async (prompt: string) => { voiced.push(prompt); return '안녕하세요!' } } as unknown as Engine
@@ -84,7 +84,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     const line = quickPrompt('위 회의록으로 워드 보고서 만들어줘')
     expect(line.split('\nRequest:')[0]).not.toMatch(/"[^"]*[가-힣][^"]*"/)
     expect(quickPrompt('Make a report from the notes').split('\nRequest:')[0]).not.toMatch(/"[A-Z][^"]*"/)
-    expect(BUILT).toContain('with no preface, narration or recap')
+    expect(BUILT).toContain('Answer first, with no preface or recap')
   })
 })
 
@@ -144,7 +144,7 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
 
 describe('small talk never sounds like a help desk (Q1)', () => {
   it('a greeting is answered whole by the quick tier, whose prompt says never to ask or offer help, like the lead\'s rule; a line is shown as written', () => {
-    expect(BUILT).toContain('no stock assistant phrases')
+    expect(BUILT).toContain('like a friendly colleague on a messenger')
     const prompt = quickPrompt('주말 잘 보내셨어요?')
     expect(prompt).toContain('When it starts no work (a greeting, thanks, small talk')
     expect(prompt.split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
@@ -156,8 +156,8 @@ describe('small talk never sounds like a help desk (Q1)', () => {
     expect((await turn('안녕하세요!\n\n좋은 하루 보내세요.', '안녕')).posted).toBe('안녕하세요!\n\n좋은 하루 보내세요.')
   })
   it('describes the pattern in the prompts, not one string, and the main model\'s small talk is posted as it wrote it', async () => {
-    expect(COLLEAGUE_RULE).toMatch(/no stock assistant phrases/)
-    expect(BUILT).toContain('no stock assistant phrases')
+    expect(COLLEAGUE_RULE).toMatch(/Thanks, small talk or a complaint gets one short warm line/)
+    expect(BUILT).toContain('like a friendly colleague on a messenger')
     expect(source('first-line.ts')).not.toMatch(/smallTalkPrompt|SMALL_TALK/)
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
     expect(functionsOf(firstLine)).toEqual(FIRST_LINE_FUNCTIONS)
@@ -180,7 +180,7 @@ describe('a line in another language is led by a few Korean words (Q3, c11b)', (
     }
   })
   it('keeps a rewording to the earlier line\'s facts and constraints, and posts its opening as written (c11b: asked of the model)', async () => {
-    expect(BUILT).toContain('Use the whole conversation: take a follow-up or correction at once')
+    expect(BUILT).toContain('Take a follow-up or correction at once, as the new value only')
     for (const answer of ['이건 어때요? I apologize for being late.', '이렇게 쓰면 돼요. My sincere apologies for the delay.']) expect((await turn(answer, '다르게 써줘')).posted, answer).toBe(answer)
   })
   it('adds nothing when the answer has Korean, has no words, or the person wrote in English (c11b: the host adds nothing at all)', async () => {
@@ -200,7 +200,7 @@ describe('a marked blank is one the deck check lets through (D3)', () => {
 
 describe('a follow-up names what it points at (H1)', () => {
   it('asks for the thing to be resolved from the thread, never asked about, and for no promise to keep track', () => {
-    expect(BUILT).toContain('take a follow-up or correction at once')
+    expect(BUILT).toContain('Take a follow-up or correction at once')
     expect(COLLEAGUE_RULE).not.toContain('no promise about later conversations')
     expect(COLLEAGUE_RULE).not.toMatch(/쪽으로 챙겨 둘게요|will keep it in mind/)
   })
@@ -210,10 +210,10 @@ describe('a source link goes with a fact from the web, never with a file the per
   it('asks a file turn for the one link clause, and that clause covers only web facts', async () => {
     const { told } = await turn('가입비는 3만 원이에요.', '동호회규정.txt 보고 가입비 얼마인지 알려줘')
     expect(told).toContain(SPEAK_RULE)
-    const linking = SPEAK_RULE.split(/(?<=\.) /).filter(clause => /link/i.test(clause))
+    const linking = SPEAK_RULE.split(/(?<=\.)\s/).filter(clause => /link/i.test(clause))
     expect(linking).toHaveLength(1)
     expect(linking[0]).toMatch(/\bweb\b/)
-    expect(linking[0]).toMatch(/^Each fact read on a web page /)
+    expect(linking[0]).toMatch(/^A fact from a web page /)
     expect(linking[0]).not.toMatch(/\bfile\b/)
   })
 })

@@ -13,7 +13,7 @@ it('asks for nothing before the first tool call once the host has shown a first 
   expect(leadPrompt({ context: { firstLine: { shown: '세 도시 날씨 볼게요.' } } })).toContain('"세 도시 날씨 볼게요."')
   expect(rules).not.toMatch(/first line/)
   expect(leadPrompt({ context: { firstLine: { shown: '세 도시 날씨 볼게요.' } } })).not.toMatch(/write nothing before your first tool call/)
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 it('says the first line once in the work rules, and never on a turn that does no work', () => {

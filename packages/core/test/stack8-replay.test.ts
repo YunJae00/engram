@@ -26,7 +26,7 @@ test('C3 → k1: a teammate who found nothing new this week hands back their own
   expect(out.reports.every(r => r.state === 'done')).toBe(true)
   expect(count(JSON.stringify(out.reports), '](https://')).toBe(3)
   expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('R2 → k1: assign starts each teammate in the background and never closes the turn; the result step gets each teammate\'s price and date lines exactly as written, with the pages read', async () => {

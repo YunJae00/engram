@@ -62,7 +62,7 @@ test('c10a r2 → k1: no page is fetched to rename a link after the answer: an u
   expect(sourceName('https://breadmap.example/a/2', true)).toBe('breadmap.example')
   expect(sourceName('https://m.trailnote.example/p', true)).toBe('m.trailnote.example')
   expect(sourceName('https://ferrylog.example/notice/3', true)).toBe('ferrylog.example')
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('never a site name without its link')
 })
 

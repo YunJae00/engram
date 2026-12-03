@@ -332,10 +332,10 @@ describe('plan-pinned texts move a size by exactly their own growth', () => {
 
   it('one more character on a row that holds a declared text, or on one that does not, fails', () => {
     for (const name of ['app-lead-every-tool-computer-use-off', 'teammate-writer']) {
-      const planted = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row); return row.name === name ? { ...sizes, fixedTypical: sizes.fixedTypical + 1 + allowance(measured[engine][row.name]!.typical.wire) } : sizes }
+      const planted = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row); return row.name === name ? { ...sizes, fixedTypical: pinned.wireBefore[name]![engine].fixedTypical + 1 + allowance(measured[engine][row.name]!.typical.wire) } : sizes }
       expect(unexplained(planted), name).toEqual([`${name} claude fixedTypical`, `${name} codex fixedTypical`])
     }
-    const moved = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row); return row.name === 'helper' ? { ...sizes, system: sizes.system + 1 } : sizes }
+    const moved = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row), before = pinned.wireBefore['helper']![engine]; return row.name === 'helper' ? { ...sizes, system: before.system + before.turn - sizes.turn + allowance(measured[engine][row.name]!.typical.wire) + 1 } : sizes }
     expect(unexplained(moved)).toEqual(['helper claude system+turn', 'helper codex system+turn'])
   })
 })

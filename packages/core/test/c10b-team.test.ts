@@ -59,7 +59,7 @@ test('c10b fix 2 and 3 → k1: the three stored parts reach the lead in order, e
     expect(out.reports[i]!.sources).toEqual(c3()[i]!.sources)
   }
   expect(out.note).toContain('A headline or title a source wrote in another language is given in the person\'s language, not quoted in the original')
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
 

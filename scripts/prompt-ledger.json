@@ -1962,10 +1962,6 @@
       "prose": 474,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/agent-history.ts": {
-      "prose": 279,
-      "owner": "step3-pgen-b"
-    },
     "packages/core/src/agent-plan.ts": {
       "prose": 991,
       "owner": "step3-pgen-f"

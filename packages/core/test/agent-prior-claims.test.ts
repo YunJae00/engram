@@ -6,7 +6,7 @@ import { openRuleLines } from './rules.js'
 
 describe('a comet claims the person did something before only after reading it this turn', () => {
   it('the open rules tie any claim about earlier requests, records or work to a search or read this turn', () => {
-    expect(openRuleLines()).toContain(SPEAK_RULE)
+    expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
     expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }).speak).toBe(SPEAK_RULE)
     expect(openRuleLines().join('\n')).not.toMatch(/asked, did or saved something before/)
     expect(openRuleLines().join('\n')).not.toMatch(/a search or read this turn returned it/)

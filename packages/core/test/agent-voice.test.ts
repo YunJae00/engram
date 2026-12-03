@@ -9,7 +9,7 @@ import { sessionRules } from './rules.js'
 
 describe('a comet speaks to the person, not about them', () => {
   it('the open rules ask for direct, first-person progress lines and forbid third-person narration', () => {
-    const rule = openRuleLines().find((line) => line === SPEAK_RULE)
+    const rule = openRuleLines().join('\n').includes(SPEAK_RULE) ? SPEAK_RULE : undefined
     expect(rule).toBeDefined()
     expect(rule).toBe(promptParts(BASE).speak)
     expect(openRuleLines().join('\n')).not.toMatch(/never about them in the third person/)
@@ -24,7 +24,7 @@ describe('a comet speaks to the person, not about them', () => {
     const prompt = lines.join('\n')
     expect(prompt).not.toContain('never a results address')
     expect(prompt).not.toContain("a results page's figure to its address")
-    expect(lines).toContain(SPEAK_RULE)
+    expect(prompt).toContain(SPEAK_RULE)
   })
 })
 
@@ -101,7 +101,7 @@ describe('a comet sounds like a coworker who commits to the job', () => {
   })
 
   it('drops the tool-preface line and keeps only the negated check example', () => {
-    const speak = openRuleLines().find((line) => line === SPEAK_RULE)
+    const speak = openRuleLines().join('\n').includes(SPEAK_RULE) ? SPEAK_RULE : undefined
     expect(speak).not.toContain('확인해볼게요')
     for (const prompt of prompts) {
       expect(prompt).not.toContain('a line before using a tool')
@@ -112,12 +112,12 @@ describe('a comet sounds like a coworker who commits to the job', () => {
   })
 
   it('keeps a single third-person rule', () => {
-    expect(openRuleLines().filter((line) => line === SPEAK_RULE)).toHaveLength(1)
+    expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
   })
 
   it('drafts a self-contained ask straight from what was given, without announcing a notes search', () => {
     expect(openRuleLines().join('\n')).not.toMatch(/A self-contained ask \(drafting, translating, summarizing what they gave\)/)
-    expect(openRuleLines()).toContain(SPEAK_RULE)
+    expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
     expect(openRuleLines().join('\n')).not.toContain('"지난번"')
   })
 })

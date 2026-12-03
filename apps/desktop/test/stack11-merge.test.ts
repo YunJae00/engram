@@ -42,7 +42,7 @@ describe('stack-11 merge: a team answer is never cut by wording on its way throu
     const draft = `밀밭제과는 다온이 봤는데 "Slow Rye Country Loaf Batch Two"가 나왔어요. [밀밭제과](${MIL})\n\n호두당은 시우가 봤어요, here is the short rundown for the bakery. [호두당](${HODU})`
     expect(await posted(draft, ASK)).toBe(draft)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(openRuleLines()).toContain(SPEAK_RULE)
+    expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
     expect(Object.keys(JSON.parse(handBacks([mil(), hodu()])) as object)).toEqual(['reports', 'note'])
     expect(job([mil(), hodu()], ASK).team!.members.every(m => m.data === undefined)).toBe(true)

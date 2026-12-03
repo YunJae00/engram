@@ -96,15 +96,15 @@ describe('fixed copy a person reads in a conversation', () => {
 
 describe('how the bot is told to talk', () => {
   it('gives every turn the coworker rule: register, no jargon, memory of the thread, decisions, one next step, team voice, small talk', () => {
-    expect(openRuleLines()).toContain(SPEAK_RULE)
-    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind, tools: [] })).toContain(SPEAK_RULE)
+    expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
+    for (const kind of ['short', 'lookup', 'work'] as const) expect(openRuleLines({ kind, tools: [] }).join('\n')).toContain(SPEAK_RULE)
       expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(SPEAK_RULE.match(/"[^"]+"/g)).toBeNull()
   })
 
   it('asks the lead to name each teammate it speaks of, so two people asked about by name are never folded into one word for both', () => {
-    expect(SPEAK_RULE).toMatch(/name each teammate, with who did what/)
-    expect(SPEAK_RULE).not.toMatch(/teammates go by name/)
+    expect(SPEAK_RULE).toMatch(/teammates go by name\./)
+    expect(SPEAK_RULE).not.toMatch(/who did what/)
   })
 
   it('asks for a first line that names the first step in -요 form, not an echo of the request', () => {

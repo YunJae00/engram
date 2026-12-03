@@ -48,7 +48,7 @@ test('rule 7\'s "still looking" and the rule-12 words are the writer\'s rules no
   expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
   expect(openRuleLines().join('\n')).not.toContain('Do not call yourself or anyone on the team')
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   const words = '소율이 본 목포 쪽은 에이전트 예약 창구가 새로 생겼대요. https://ferry.example.kr/mokpo/agent'
   expect(back(handBacks([member({ id: 'm1', role: '소율', brief: '이번 주 목포 여객선 소식 조사', result: words })])).reports[0]!['result']).toBe(words)
 })

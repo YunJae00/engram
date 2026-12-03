@@ -31,7 +31,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 2050, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10386, 'app-lead-full': 14946, 'app-merge': 12141, 'app-teammate': 2719, 'app-writer': 2569, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 2157, 'teammate-live-lookup': 2557, 'teammate-live-writer': 2207, helper: 1807, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 2576, 'app-writer': 2426, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !text.includes(one.replaces) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -297,10 +297,11 @@ describe('plan-pinned texts move a ceiling by exactly their own growth', () => {
 
   it('growth the declaration does not explain still fails, on a row that holds the text and on one that does not', () => {
     const [{ text, replaces }] = pinned.texts as [{ text: string; replaces: string }]
-    const holder = Object.keys(CEILINGS_BEFORE).find(name => texts.claude[name]!.includes(text) && texts.claude[name]!.length > CEILINGS_BEFORE[name]!)!
-    expect(repinned(texts.claude[holder]!, CEILINGS_BEFORE[holder]!)).toBe(texts.claude[holder]!.length)
-    expect(repinned(`${texts.claude[holder]}x`, CEILINGS_BEFORE[holder]!)).toBeUndefined()
-    expect(repinned(`${texts.claude[holder]}${replaces}`, CEILINGS_BEFORE[holder]!)).toBeUndefined()
+    const holder = Object.keys(CEILINGS_BEFORE).find(name => texts.claude[name]!.includes(text))!
+    const before = texts.claude[holder]!.length - (text.length - replaces.length)
+    expect(repinned(texts.claude[holder]!, before)).toBe(texts.claude[holder]!.length)
+    expect(repinned(`${texts.claude[holder]}x`, before)).toBeUndefined()
+    expect(repinned(`${texts.claude[holder]}${replaces}`, before)).toBeUndefined()
     expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
     expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
   })
@@ -503,19 +504,20 @@ describe('the speak block', () => {
   const LEADS = ['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'] as const
   const USE_RULE = 'A fact you remember or that was said earlier goes into an answer only when'
   it('is one text at its pinned size, said once in every lead system on the runner and the app, on both engines', () => {
-    expect(SPEAK_RULE.length).toBe(1157)
+    expect(SPEAK_RULE.length).toBe(1014)
     const systems = [...ENGINES.flatMap(engine => LEADS.map(name => shapes[engine][name]!.system)), ...Object.values(identity).map(one => one.system)]
     expect(systems).toHaveLength(LEADS.length * ENGINES.length + Object.keys(identity).length)
     for (const system of systems) expect(system.split(SPEAK_RULE)).toHaveLength(2)
   })
 
-  it('the turn carries what they told and the earlier conversation as data, and counts how often it adds a rule about using them', () => {
+  it('the turn carries what they told and the earlier conversation as data, and adds no rule about using them: that is the speak block\'s', () => {
     const history = [{ role: 'user' as const, text: '우리 집 강아지 이름은 콩이야', at: '2026-12-01T09:00:00.000Z' }, { role: 'assistant' as const, text: '콩이, 귀여운 이름이에요.', at: '2026-12-01T09:00:02.000Z' }]
     const job = promptFor('work', { task: '콩이 산책 시간 정해줘', flags: flagsOf(['search_web']), memory: '- 아침 7시에 출근해요', history })
     const turn = `${job.prompt}\n${job.opening ?? ''}`
     expect(turn).toContain('- 아침 7시에 출근해요')
     expect(turn).toContain('우리 집 강아지 이름은 콩이야')
-    expect(turn.split(USE_RULE).length - 1).toBe(2)
+    expect(turn.split(USE_RULE).length - 1).toBe(0)
+    expect(SPEAK_RULE).toContain('use what you remember without saying so')
     expect(job.system).not.toContain(USE_RULE)
   })
 })

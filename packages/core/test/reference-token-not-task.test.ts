@@ -11,7 +11,7 @@ describe('reference identifiers are not action items', () => {
   it('has one standing rule that keeps an identifier as a reference', () => {
     const lines = openRuleLines().filter((line) => /identifier/.test(line) && /CLI-4402/.test(line))
     expect(lines).toEqual([])
-    expect(openRuleLines()).toContain(SPEAK_RULE)
+    expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
     expect(openRuleLines().join('\n')).not.toMatch(/is a reference, not a task/)
     expect(openRuleLines().join('\n')).not.toMatch(/never make it into its own to-do/)
     expect(openRuleLines().join('\n')).not.toMatch(/owner or due date/)

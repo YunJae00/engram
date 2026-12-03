@@ -327,7 +327,7 @@ describe('desk tool menus', () => {
     expect(SPEAK_RULE.match(/offer/g)).toHaveLength(1)
     expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: MENU.map(one => one.name) }).speak).toBe(SPEAK_RULE)
     expect(COLLEAGUE_RULE).not.toContain('of a short note is answered in the chat')
-    expect(COLLEAGUE_RULE).toContain('never invent a success, a figure')
+    expect(COLLEAGUE_RULE).toContain('Never invent a result or a figure.')
   })
 })
 

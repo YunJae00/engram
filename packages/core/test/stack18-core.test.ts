@@ -45,7 +45,7 @@ test('H5: a writer that ended with nothing did not "find" nothing: it is handed 
   expect(partOutcome(receiver({ state: 'done', result: '아침 6시 40분, 섬으로 가는 첫 배' }))).toBe('found')
   const [back] = (JSON.parse(handBacks([writer])) as Handed).reports
   expect(back).toEqual({ who: '별', state: 'done', result: '' })
-  expect(openRuleLines()).toContain(SPEAK_RULE)
+  expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
 test('c18b D1 cause: nothing repairs or removes a sentence, so a fenced block and the prose around it are posted as written', async () => {

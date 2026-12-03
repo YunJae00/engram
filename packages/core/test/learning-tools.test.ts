@@ -16,7 +16,7 @@ it('keeps up to three clean facts and refuses ones carrying a key', async () => 
 
 it('tells the model, where it keeps a fact, that the reply says nothing about keeping it', () => {
   const tool = keepInMindTool({ keep: async () => undefined })
-  expect(openRuleLines({ tools: [tool.name] })).toContain(SPEAK_RULE)
+  expect(openRuleLines({ tools: [tool.name] }).join('\n')).toContain(SPEAK_RULE)
 })
 
 it('keeps a way as a how-to, and says when the person owns it or the library is full', async () => {
