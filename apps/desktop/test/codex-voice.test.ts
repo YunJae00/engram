@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { HAND_OFF_TOOL, QUICK_BASE } from 'core'
+import { HAND_OFF_TOOL, QUICK_BASE, UTILITY_BASE } from 'core'
 import { CodexVoice, VoiceLost } from '../src/main/engine-codex-voice.js'
 import type { CodexRpcFactory } from '../src/main/codex-native.js'
 
@@ -56,12 +56,17 @@ it('opens a new thread for every ask with one more opened ahead, so no ask ever 
   expect(server.sent.filter(one => one.method === 'thread/start')).toHaveLength(3)
 })
 
-it('replaces the coding base prompt with the voice rules and keeps the runtime read-only', async () => {
+it('replaces the coding base prompt with the utility base for a one-shot and the voice rules for a first line, and keeps the runtime read-only', async () => {
+  const voiced = runtime(says(JSON.stringify({ text: '', hand_off: null })))
+  const first = new CodexVoice(spec(voiced.rpc, true))
+  await first.ask('lighthouse hours')
+  first.close()
+  expect(voiced.sent.find(one => one.method === 'thread/start')!.params['baseInstructions']).toBe(QUICK_BASE)
   const server = runtime(echo)
   voice = new CodexVoice(spec(server.rpc))
   await voice.ask('lighthouse hours', { effort: 'low', model: 'picked', images: ['/work/chart.png'], outputSchema: { type: 'object' } })
   const thread = server.sent.find(one => one.method === 'thread/start')!.params, turn = server.sent.find(one => one.method === 'turn/start')!.params
-  expect(thread).toEqual({ cwd: '/work', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: QUICK_BASE })
+  expect(thread).toEqual({ cwd: '/work', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: UTILITY_BASE })
   expect(thread).not.toHaveProperty('developerInstructions')
   expect(turn).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, effort: 'low', model: 'picked', outputSchema: { type: 'object' } })
   expect(turn['input']).toEqual([{ type: 'text', text: 'lighthouse hours', text_elements: [] }, { type: 'localImage', path: '/work/chart.png' }])

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, UTILITY_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
@@ -32,7 +32,7 @@ const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
 const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 2157, 'teammate-live-lookup': 2557, 'teammate-live-writer': 2207, helper: 1807, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 2576, 'app-writer': 2426, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
-const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !text.includes(one.replaces) ? one.text.length - one.replaces.length : 0), 0)
+const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
 const ORDER = [['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'], ['helper', 'teammate'], ['teammate', 'teammate-live-lookup'], ['quick-ko', 'lead-bare'], ['quick-en', 'lead-bare'], ['quick-ko-said', 'lead-bare']]
@@ -138,7 +138,7 @@ async function measureApp(engine: EngineId): Promise<void> {
   await titleFor({ id: engine, quick: async (prompt: string) => { title.push(prompt); return { text: 'x' } }, run: async function* (job: { prompt: string }) { title.push(job.prompt); yield { type: 'result', text: 'x' } } } as unknown as Engine, { root: '/w' } as never, '', '')
   Object.assign(texts[engine], {
     'voice-system': QUICK_BASE,
-    'utility-base': '',
+    'utility-base': UTILITY_BASE,
     'session-notes': [ANSWER_NOW, withSteer('', [''])].join('\n'),
     remember: rememberPrompt({ user: '', answer: '', previous: '', places: [] }, []),
     title: title[0]!,
@@ -291,7 +291,7 @@ describe('plan-pinned texts move a ceiling by exactly their own growth', () => {
   it('each declared text is in an assembled scenario and the text it replaces is in none', () => {
     for (const { text, replaces } of pinned.texts) {
       expect(Object.values(texts.claude).some(one => one.includes(text)), text).toBe(true)
-      expect(Object.values(texts.claude).filter(one => one.includes(replaces)), replaces).toEqual([])
+      if (replaces) expect(Object.values(texts.claude).filter(one => one.includes(replaces)), replaces).toEqual([])
     }
   })
 

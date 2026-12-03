@@ -38,7 +38,7 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...(await original() as object), codexBinary: () => '/runtime/codex/bin/codex' }))
 vi.mock('../src/main/run-text.js', async original => ({ ...(await original() as object), runText: async () => ({ code: 0, out: '[]', err: '' }) }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
-import { collectResult, QUICK_BASE, type EngineCwd, type ToolSessionJob } from 'core'
+import { collectResult, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
 import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { VoiceSession } from '../src/main/engine-claude-voice.js'
@@ -381,8 +381,9 @@ async function oneShotSystems(): Promise<Record<EngineId, unknown>> {
 }
 
 describe('a one-shot call through collectResult', () => {
-  it('today Codex gets the voice base in its system slot and Claude gets none', async () => {
-    expect(await oneShotSystems()).toEqual({ claude: undefined, codex: QUICK_BASE })
+  it('gets the one utility base in the system slot of both engines', async () => {
+    expect(await oneShotSystems()).toEqual({ claude: UTILITY_BASE, codex: UTILITY_BASE })
+    expect(UTILITY_BASE).toHaveLength(152)
   })
 })
 

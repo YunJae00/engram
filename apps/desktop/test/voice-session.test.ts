@@ -150,7 +150,7 @@ describe('a quick voice answers one prompt and nothing that came before it', () 
         return {}
       },
     })
-    const codex = new CodexVoice({ rpc, env: {}, config: [], cwd: '/work' })
+    const codex = new CodexVoice({ rpc, env: {}, config: [], cwd: '/work', handsOff: true })
     await codex.ask(turn)
     codex.close()
     const start = sent.find(one => one.method === 'thread/start')!.params, input = sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[]

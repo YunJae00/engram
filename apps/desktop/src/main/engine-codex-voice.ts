@@ -1,4 +1,4 @@
-import { HAND_OFF_TOOL, QUICK_BASE, type ReasoningEffort } from 'core'
+import { HAND_OFF_TOOL, QUICK_BASE, UTILITY_BASE, type ReasoningEffort } from 'core'
 import type { CodexRpc, CodexRpcFactory } from './codex-native.js'
 import { flog } from './flog.js'
 
@@ -108,7 +108,7 @@ export class CodexVoice {
   private thread(): Promise<string> {
     const opening = (async () => {
       await this.opened
-      const started = await this.rpc.send('thread/start', { cwd: this.spec.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: QUICK_BASE })
+      const started = await this.rpc.send('thread/start', { cwd: this.spec.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: this.spec.handsOff ? QUICK_BASE : UTILITY_BASE })
       const id = text(object(started['thread'])['id'])
       if (!id) throw new Error('The ChatGPT runtime did not open a session.')
       return id

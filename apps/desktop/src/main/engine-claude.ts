@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { currentModelCallContext, modelCall } from './model-call-metrics.js'
 import { askInTurn } from './voice-line.js'
-import { ENGINE_BUDGETS, MODEL_TIER, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { ENGINE_BUDGETS, MODEL_TIER, UTILITY_BASE, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { textOf, type SessionPool, type SessionSdk } from './engine-claude-session.js'
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
@@ -230,6 +230,7 @@ export class ClaudeEngine implements CloudEngine {
           pathToClaudeCodeExecutable: binary,
           spawnClaudeCodeProcess: spawnRuntime,
           abortController: abort,
+          systemPrompt: UTILITY_BASE,
           tools: [],
           strictMcpConfig: true,
           maxTurns: job.jsonSchema ? 3 : 1,
