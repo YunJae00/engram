@@ -67,7 +67,7 @@ export async function beginFirstLine(ask: FirstLineAsk & { engine(): Promise<Voi
     const said = await ask.said?.().catch(() => []) ?? []
     if (ask.signal.aborted) return undefined
     const voiced = (text: string): void => { const line = cleanLine(text, ACK_MAX); if (line && !turn.line) { clearTimeout(timer); say(line, 'voiced') } }
-    const reply = await engine.quick(promptFor('quick', { message: ask.message, said }), { workdir: ask.workdir, timeoutMs: FIRST_LINE_BUDGET_MS, onHandOff: voiced })
+    const reply = await engine.quick(promptFor('quick', { message: ask.message, korean: ask.korean, said }), { workdir: ask.workdir, timeoutMs: FIRST_LINE_BUDGET_MS, onHandOff: voiced })
     if (ask.signal.aborted) return undefined
     if (reply.handOff === undefined) { log({ channel: ask.channel, outcome: reply.text.trim() ? 'withheld' : 'silent', ms: Date.now() - started }); return undefined }
     log({ channel: ask.channel, outcome: 'handed', brief: reply.handOff, ms: Date.now() - started })

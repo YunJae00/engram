@@ -1,6 +1,6 @@
 {
   "quick-ko": {
-    "size": 980,
+    "size": 972,
     "ceiling": 1000
   },
   "quick-en": {
@@ -8,11 +8,11 @@
     "ceiling": 1000
   },
   "quick-ko-said": {
-    "size": 1047,
+    "size": 1039,
     "ceiling": 1050
   },
   "lead-runner": {
-    "size": 1976,
+    "size": 1974,
     "ceiling": 2050
   },
   "lead-runner-tools": {
@@ -28,31 +28,31 @@
     "ceiling": 2400
   },
   "lead-full": {
-    "size": 2297,
+    "size": 2295,
     "ceiling": 2300
   },
   "lead-bare": {
-    "size": 1515,
+    "size": 1513,
     "ceiling": 1550
   },
   "lead-lookup": {
-    "size": 1752,
+    "size": 1750,
     "ceiling": 1800
   },
   "teammate": {
-    "size": 2254,
+    "size": 2252,
     "ceiling": 2300
   },
   "teammate-live-lookup": {
-    "size": 2658,
+    "size": 2656,
     "ceiling": 2700
   },
   "teammate-live-writer": {
-    "size": 2335,
+    "size": 2333,
     "ceiling": 2350
   },
   "helper": {
-    "size": 1875,
+    "size": 1873,
     "ceiling": 1950
   },
   "fallback-extra-tools": {

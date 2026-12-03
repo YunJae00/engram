@@ -102,6 +102,11 @@ describe('how the bot is told to talk', () => {
     expect(SPEAK_RULE.match(/"[^"]+"/g)).toBeNull()
   })
 
+  it('asks the lead to name each teammate it speaks of, so two people asked about by name are never folded into one word for both', () => {
+    expect(SPEAK_RULE).toMatch(/name each teammate, with who did what/)
+    expect(SPEAK_RULE).not.toMatch(/teammates go by name/)
+  })
+
   it('asks for a first line that names the first step in -요 form, not an echo of the request', () => {
     const prompt = quickPrompt('엔비디아 오늘 주가 알려줘')
     expect(prompt).toMatch(/naming the first concrete step/)

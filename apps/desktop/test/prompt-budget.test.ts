@@ -98,7 +98,7 @@ async function measureLive(engine: EngineId): Promise<void> {
 async function measure(engine: EngineId): Promise<void> {
   const out = texts[engine], shape = shapes[engine]
   for (const [name, key, said] of [['quick-ko', 'ack-ko', []], ['quick-en', 'ack-en', []], ['quick-ko-said', 'ack-ko-said', ['지금 시세 확인할게요.']]] as [string, string, string[]][]) {
-    out[name] = QUICK_BASE + promptFor('quick', { message: askOf(key), said }) + toolText([HAND_OFF_TOOL])
+    out[name] = QUICK_BASE + promptFor('quick', { message: askOf(key), korean: name.startsWith('quick-ko'), said }) + toolText([HAND_OFF_TOOL])
     dataOf.push(JSON.stringify(askOf(key)), ...said.map(line => JSON.stringify(line)))
   }
   const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
@@ -394,7 +394,7 @@ describe('the gate sentences and turn notes survive word for word', () => {
 })
 
 describe('G6: language is said once, in the speak block', () => {
-  const said = (text: string) => text.split(/\blanguage\b/).length - 1
+  const said = (text: string) => text.split(/\blanguage\b|\bin Korean,/).length - 1
   it('each lead, teammate, helper and quick scenario says language once, cut 7\'s appended report text aside', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
       if (NOT_TEXT.includes(name)) continue

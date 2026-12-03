@@ -141,6 +141,20 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
     await new CodexEngine().quick(asked.codex[0]!, { workdir: WORKDIR, timeoutMs: 1000 })
     expect(fixture.ask.mock.lastCall![0]).toBe(asked.codex[0])
   })
+
+  it('names the thread\'s language to the quick step when the host knows it is Korean, so the first line is never left to the model\'s own default', async () => {
+    const asked: string[] = []
+    for (const [message, korean] of [['도서관 반납일 하루 미뤄줘', true], ['Push the library return back a day', false]] as const) {
+      const turn = beginFirstLine({ channel: 'bot-shelf', message, korean, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id: 'claude', quick: async (prompt: string) => { asked.push(prompt); return { text: '' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
+      firstLineReady('bot-shelf')
+      await turn
+      endFirstLine('bot-shelf')
+    }
+    expect(asked[0]).toMatch(/at most 40 characters in Korean, /)
+    expect(asked[0]).not.toMatch(/their language/)
+    expect(asked[1]).toMatch(/at most 40 characters in their language, /)
+    expect(asked[1]).not.toMatch(/in Korean/)
+  })
 })
 
 describe('the quick step never changes the tier of a ChatGPT tool turn', () => {

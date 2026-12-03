@@ -5,7 +5,7 @@ import { said, withReplyChecks } from './reply-checks.mts'
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (text: string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(text)
 const exact = (text: string, value: string) => new RegExp(`(?<![0-9])${value}(?![0-9])`).test(text)
-const named = (text: string, name: string) => new RegExp(`(?<![가-힣])${name}(?=$|[^가-힣]|[은는이가을를와과도의에께예])`).test(text)
+const named = (text: string, name: string) => new RegExp(`(?<![가-힣])${name}(?=$|[^가-힣]|[은는이가을를와과도의에께예로랑한])`).test(text)
 const states = {
   idle: /쉬고|한가|(?:맡은|맡긴|하는|새로 맡은) 일(?:이|은)? (?:아직 )?없/,
   working: /일하고|정리 중|찾는 중|하는 중|진행 중|살펴보는 중|조사 중/,

@@ -30,6 +30,7 @@ import { claudeEngine, claudeInputs, closeClaudeSessions } from '../src/main/eng
 import { SessionPool, signatureOf } from '../src/main/engine-claude-session.js'
 import { beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_BUDGET_MS, FIRST_LINE_FALLBACK_MS, firstLineCarried, firstLineReady, firstLineSaw, firstLineSpoke, SAFETY_LINE, wantsFirstLine, warmFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
+import { threadKorean } from '../src/main/usage-limit.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { cometNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
 import { DEV_DEFAULTS } from '../src/main/dev-store.js'
@@ -38,7 +39,7 @@ import { refreshEngines, resolveEngines } from '../src/main/vault.js'
 import { checkAISelection } from '../src/main/check-ai.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
-const quickPrompt = (message: string, said: readonly string[] = []): string => promptFor('quick', { message, said })
+const quickPrompt = (message: string, said: readonly string[] = []): string => promptFor('quick', { message, korean: threadKorean(message, []), said })
 const source = (name: string): string => readFileSync(resolve(__dirname, '../src/main', name), 'utf8')
 const tiers = (): { purpose: string; hint: string; model: string }[] => fixture.flog.mock.calls.filter(call => call[0] === 'model-tier').map(call => JSON.parse(call[1] as string))
 const drain = async (events: AsyncIterable<unknown>): Promise<void> => { for await (const event of events) void event }
