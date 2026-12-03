@@ -3,7 +3,6 @@ import { basename, extname, join } from 'node:path'
 import { transcribeAudio, WhisperUnavailableError } from './audio.js'
 import type { BinaryProvider } from './binary.js'
 import { clipUrl } from './clipping.js'
-import { collectResult, engineCwd, type Engine } from './engine/types.js'
 import { normalizeCapture } from './parsers.js'
 import type { VaultPaths } from './vault.js'
 
@@ -21,32 +20,6 @@ export interface IngestOptions {
   vision?: (relPath: string) => Promise<string | null>
   visionMaxBytes?: number
   ocr?: (path: string) => Promise<string>
-}
-
-export function visionExtractor(
-  paths: VaultPaths,
-  engines: Engine[],
-): ((relPath: string) => Promise<string | null>) | undefined {
-  const engine = engines.find((e) => e.vision)
-  if (!engine) return undefined
-  return async (relPath: string) => {
-    try {
-      const text = await collectResult(engine, {
-        prompt: [
-          `Read the image file at ${relPath} in this workspace and transcribe it.`,
-          'Return clean markdown containing ALL visible text, in its original language.',
-          'For charts, diagrams or photos, add one short paragraph describing what they show.',
-          'Return ONLY the markdown — no preamble, no code fences.',
-        ].join('\n'),
-        workdir: engineCwd(paths),
-        readOnly: true,
-      })
-      const trimmed = text.trim()
-      return trimmed.length > 0 ? trimmed : null
-    } catch {
-      return null
-    }
-  }
 }
 
 async function extractPdf(path: string): Promise<string> {

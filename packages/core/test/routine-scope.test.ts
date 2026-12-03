@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { routineTask, routineTaskPrompt } from '../src/routine-task.js'
-import { routineDraftTool } from '../src/task-proposal.js'
+import { ALWAYS_ON_MENU } from '../src/agent-prompt.js'
 import { evidenceRegion } from '../src/work-evidence.js'
 import { addRoutine, listRoutines, updateRoutineGoal } from '../src/routine-store.js'
 import { initVault } from '../src/vault.js'
@@ -25,14 +25,9 @@ it('saves the reviewed goal without old conversation or approval context', () =>
   expect(() => routineTask('ㅇㅇ', [])).toThrow('standalone')
 })
 
-it('offers a reviewable routine draft without saving or executing it', async () => {
-  const drafts: unknown[] = []
-  const tool = routineDraftTool(draft => drafts.push(draft))
-  const input = { name: 'Reports', goal: 'Open https://example.com and verify the current report', does: 'Checks the report' }
-  expect(await tool.run(input, { task: '', read: '' })).toContain('not saved')
-  expect(drafts).toEqual([input])
-  await expect(tool.run({ ...input, goal: '' }, { task: '', read: '' })).rejects.toThrow()
-  expect(drafts).toHaveLength(1)
+it('no menu offers a routine draft tool: the fallback list does not name it and no module builds it', async () => {
+  expect(ALWAYS_ON_MENU).not.toContain('draft_routine')
+  expect(Object.keys(await import('../src/task-proposal.js'))).toEqual(['scriptLanguage'])
 })
 
 it('accepts only a bounded viewport region, including after a resize', () => {

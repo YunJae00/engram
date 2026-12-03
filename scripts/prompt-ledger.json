@@ -2130,10 +2130,6 @@
       "prose": 191,
       "owner": "step3-pgen-d"
     },
-    "packages/core/src/task-proposal.ts": {
-      "prose": 1571,
-      "owner": "step3-pgen-b"
-    },
     "packages/core/src/team-hire-tools.ts": {
       "prose": 1349,
       "owner": "step3-pgen-b"
@@ -2255,10 +2251,6 @@
     "packages/core/src/errand.ts#call": {
       "calls": 1,
       "owner": "step3-pgen-d"
-    },
-    "packages/core/src/ingest.ts#visionExtractor": {
-      "calls": 1,
-      "owner": "step3-pgen-g"
     },
     "packages/core/src/jobs/runner.ts#JobRunner": {
       "calls": 1,

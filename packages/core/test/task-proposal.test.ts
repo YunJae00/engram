@@ -1,41 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { NAME_CHARS, parseProposal, proposalPrompt } from '../src/task-proposal.js'
 import { promptFor, SPEAK_RULE } from '../src/prompt.js'
 
 describe('the button a finished job proposes', () => {
-  it('reads the three lines, quotes and all', () => {
-    const kept = parseProposal('NAME: "Morning headlines"\nGOAL: Read the top stories and summarise them\nDOES: Reads the front page and writes a short summary')
-    expect(kept).toEqual({
-      name: 'Morning headlines',
-      goal: 'Read the top stories and summarise them',
-      does: 'Reads the front page and writes a short summary',
-    })
-  })
-
-  it('keeps nothing when the job is not worth repeating', () => {
-    expect(parseProposal('NONE')).toBeNull()
-    expect(parseProposal('  none  ')).toBeNull()
-  })
-
-  it('keeps nothing from an answer that is only prose', () => {
-    expect(parseProposal('Sure, I could make a button for that if you like!')).toBeNull()
-  })
-
-  it('falls back to the goal when the model skipped the last line', () => {
-    const kept = parseProposal('NAME: Morning news\nGOAL: Read the top five stories and summarise them')
-    expect(kept?.does).toBe('Read the top five stories and summarise them')
-  })
-
-  it('cuts a label that would not fit in a row of buttons', () => {
-    const kept = parseProposal(`NAME: ${'x'.repeat(80)}\nGOAL: something repeatable`)
-    expect(kept?.name.length).toBe(NAME_CHARS)
-  })
-
-  it('asks for the work, never for the words that were typed', () => {
-    const prompt = proposalPrompt({ user: 'go in here and check', answer: 'It is a status page.', steps: ['open_page: https://example.test'] })
-    expect(prompt).toContain('naming the WORK')
-    expect(prompt).toContain('open_page: https://example.test')
-    expect(prompt).toContain('language the person wrote in')
+  it('is gone: no prompt asks a model to write one and no reader parses one', async () => {
+    expect(Object.keys(await import('../src/task-proposal.js'))).toEqual(['scriptLanguage'])
   })
 })
 

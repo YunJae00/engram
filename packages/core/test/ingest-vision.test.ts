@@ -1,8 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Engine } from '../src/engine/types.js'
-import { prepareInboxItem, visionExtractor, VISION_MAX_BYTES } from '../src/ingest.js'
+import { prepareInboxItem, VISION_MAX_BYTES } from '../src/ingest.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -63,39 +62,8 @@ describe('hybrid image ingest', () => {
   })
 })
 
-describe('visionExtractor', () => {
-  const visionEngine = (result: () => string): Engine => ({
-    id: 'mock',
-    vision: true,
-    detect: async () => ({ installed: true, loggedIn: true }),
-    async *run(job) {
-      expect(job.readOnly).toBe(true)
-      expect(job.prompt).toContain('inbox/shot.png')
-      yield { type: 'result', text: result() }
-    },
-  })
-
-  it('is undefined without a vision-capable engine', async () => {
-    const paths = await initVault(await tmpVaultRoot('vision-none'), { git: false })
-    const blind: Engine = {
-      id: 'mock',
-      detect: async () => ({ installed: true, loggedIn: true }),
-      async *run() {
-        yield { type: 'result', text: 'x' }
-      },
-    }
-    expect(visionExtractor(paths, [blind])).toBeUndefined()
-  })
-
-  it('returns the engine transcription, and null on engine failure', async () => {
-    const paths = await initVault(await tmpVaultRoot('vision-run'), { git: false })
-    const ok = visionExtractor(paths, [visionEngine(() => ' transcribed ')])!
-    await expect(ok('inbox/shot.png')).resolves.toBe('transcribed')
-    const boom = visionExtractor(paths, [
-      visionEngine(() => {
-        throw new Error('engine died')
-      }),
-    ])!
-    await expect(boom('inbox/shot.png')).resolves.toBeNull()
+describe('reading an image in the inbox', () => {
+  it('asks no model: ingest has no engine reader, so an image is read by OCR or the reader a caller passes', async () => {
+    expect(Object.keys(await import('../src/ingest.js'))).not.toContain('visionExtractor')
   })
 })

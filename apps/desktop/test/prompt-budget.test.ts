@@ -12,7 +12,6 @@ import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
-import { routineDraftTool } from '../../../packages/core/src/task-proposal.js'
 import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { permissionStateTool } from '../src/main/desktop-permission-state.js'
@@ -31,7 +30,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 2157, 'teammate-live-lookup': 2557, 'teammate-live-writer': 2207, helper: 1807, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 2576, 'app-writer': 2426, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 2157, 'teammate-live-lookup': 2557, 'teammate-live-writer': 2207, helper: 1807, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 2576, 'app-writer': 2426, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -184,7 +183,7 @@ async function measure(engine: EngineId): Promise<void> {
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helper), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '부산 날씨', 0)
   out['helper'] = ruleText(helper[0]!, '부산 날씨')
   shape['helper'] = { system: helper[0]!.system, flags: flagsOf(helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
-  const extra = [routineDraftTool(() => undefined), teamTool({} as VaultPaths, () => undefined), ...cometTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
+  const extra = [teamTool({} as VaultPaths, () => undefined), ...cometTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
   const always = ALWAYS_ON_MENU.map(name => extra.find(one => one.name === name)!)
   const routed = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page'].map(tool)
   const menu = pickTools([...routed, ...always], [])

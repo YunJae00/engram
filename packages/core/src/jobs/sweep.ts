@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createCard, listCards } from '../cards.js'
 import type { Engine } from '../engine/types.js'
-import { prepareInboxItem, visionExtractor, type IngestOptions } from '../ingest.js'
+import { prepareInboxItem } from '../ingest.js'
 import { loadAbsorbState, saveAbsorbState, takeAbsorbBatch } from '../import.js'
 import { detectInversions } from '../lineage.js'
 import { buildJ12, resolvableCards } from './resolve.js'
@@ -49,9 +49,6 @@ interface SweepState {
 const WEEK_MS = 7 * 86_400_000
 const DAY_MS = 86_400_000
 
-function withVision(paths: VaultPaths, engines: Engine[], ingest: IngestOptions = {}): IngestOptions {
-  return ingest.vision ? ingest : { ...ingest, vision: visionExtractor(paths, engines) }
-}
 const J5_CAP = 40
 const J2_CAP = 20
 const J9_CAP = 3
@@ -99,7 +96,7 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
   const corpus = filterByStatus(notes, 'current')
 
   const jobs: JobSpec[] = []
-  const ingest = withVision(paths, engines, options.ingest)
+  const ingest = options.ingest ?? {}
   for (const original of await listInbox(paths)) {
     const { file } = await prepareInboxItem(paths, original, ingest).catch(() => ({ file: original }))
     if (!/\.(md|txt)$/i.test(file)) continue
@@ -305,7 +302,7 @@ export async function processCapture(
   const before = new Set((await loadNotes(paths)).map((n) => n.front.id))
   const j1Jobs: JobSpec[] = []
   const prepFailures: JobFailure[] = []
-  const ingest = withVision(paths, engines, options.ingest)
+  const ingest = options.ingest ?? {}
   for (const original of await listInbox(paths)) {
     const { file } = await prepareInboxItem(paths, original, ingest).catch((err) => {
       prepFailures.push({

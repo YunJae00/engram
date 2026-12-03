@@ -16,7 +16,6 @@ import { continuationPrompt, SOURCE_TITLES_RULE, type DelegatedTask, type TeamMe
 import { engineCwd, type Engine, type EngineJobInput, type ToolSessionJob } from '../../../packages/core/src/engine/types.js'
 import { runErrand } from '../../../packages/core/src/errand.js'
 import { habitPrompt, habitRevisePrompt } from '../../../packages/core/src/habit-chains.js'
-import { visionExtractor } from '../../../packages/core/src/ingest.js'
 import { buildJ1, buildJ2, buildJ3, buildJ4, buildJ5, buildJ6, buildJ7, buildJ8 } from '../../../packages/core/src/jobs/librarian.js'
 import { buildJ9 } from '../../../packages/core/src/jobs/hub.js'
 import { buildJ10, digestInput } from '../../../packages/core/src/jobs/digest.js'
@@ -24,12 +23,11 @@ import { buildJ11 } from '../../../packages/core/src/jobs/session-harvest.js'
 import { buildJ12 } from '../../../packages/core/src/jobs/resolve.js'
 import { buildJ13 } from '../../../packages/core/src/jobs/closure.js'
 import { MEMORY_MCP_TOOLS } from '../../../packages/core/src/mcp.js'
-import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
+import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
 import { expandQueries } from '../../../packages/core/src/retrieval.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
-import { proposalPrompt } from '../../../packages/core/src/task-proposal.js'
 import { ANSWER_FROM_THIS, LOOKUP_RULE, memberPersona, PRIOR_PRICE_NOTE, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
 import { checkedSearch } from '../../../packages/core/src/teammate-search.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
@@ -56,7 +54,6 @@ import { pageDoTool } from '../../../packages/core/src/page-do.js'
 import { pageEachTool } from '../../../packages/core/src/page-each.js'
 import { preferences } from '../../../packages/core/src/preferences-tools.js'
 import { offerStudyTool, studyFindingsTool } from '../../../packages/core/src/study.js'
-import { routineDraftTool } from '../../../packages/core/src/task-proposal.js'
 import { handBackTool } from '../../../packages/core/src/team-hire-tools.js'
 import { teamTool } from '../../../packages/core/src/team-tools.js'
 import { calculationTool } from '../../../packages/core/src/work-calculation.js'
@@ -128,7 +125,7 @@ function note(id: string): Note {
 function scripted(reply: (prompt: string) => string = () => 'OK'): { engine: Engine; prompts: string[]; jobs: ToolSessionJob[] } {
   const prompts: string[] = [], jobs: ToolSessionJob[] = []
   const engine = {
-    id: 'mock', vision: true,
+    id: 'mock',
     detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* (job: EngineJobInput) { prompts.push(job.prompt); yield { type: 'result', text: reply(job.prompt) } },
     quick: async (prompt: string) => { prompts.push(prompt); return reply(prompt) },
@@ -195,6 +192,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('lead.desktop-consent', DESKTOP_CONSENT_CONTEXT)
 
   add('quick.base', QUICK_BASE)
+  add('utility.base', UTILITY_BASE)
   add('quick', promptFor('quick', { message: '{message}', said: ['{said 1}', '{said 2}'] }))
   add('quick.bare', promptFor('quick', { message: '{message}' }))
 
@@ -231,7 +229,6 @@ async function inventory(): Promise<Record<string, string>> {
   add('habit.revise', habitRevisePrompt({ title: '{title}', description: '{description}', body: '{body}' }, ['{answer}']))
   add('work-map.labels', labelPrompt({ builtAt: NOW.toISOString(), windowDays: 30, places: [{ host: '{host}', bookmarks: ['{bookmark}'], pages: [{ title: '{page}' }] }] } as never))
   add('work-guide', guidePrompt([{ question: '{question}', answer: '{answer}' }], '{current}'))
-  add('routine.proposal', proposalPrompt({ user: '{user}', answer: '{answer}', steps: ['{step}'], history: [{ role: 'user', text: '{earlier}' }] }))
 
   const expand = scripted()
   await expandQueries(expand.engine, WORKDIR, '{question}')
@@ -250,9 +247,6 @@ async function inventory(): Promise<Record<string, string>> {
   const check = scripted()
   await verifySetupConnection(check.engine, WORKDIR).catch(() => undefined)
   add('connection.engine-check', check.prompts[0]!)
-  const vision = scripted()
-  await visionExtractor(PATHS, [vision.engine])!('{path}')
-  add('ingest.vision', vision.prompts[0]!)
 
   let worldMenu: AgentTool[] = []
   const dir = await mkdtemp(join(tmpdir(), 'prompt-inventory-'))
@@ -275,7 +269,7 @@ async function inventory(): Promise<Record<string, string>> {
     desktop: desktopTools(stub as never), quiet: quietDesktopTools(stub as never), office: officeTools(stub as never), officeEdit: officeEditTools(stub as never),
     document: documentTools(stub as never, stub as never, stub as never), liveDocument: [...liveDocumentTools(stub as never), liveDocumentCompose(stub as never)],
     fileWork: [...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w')], evidence: evidenceTools(stub as never),
-    learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never), offerStudyTool(stub as never), studyFindingsTool(stub as never), routineDraftTool(() => undefined)],
+    learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never), offerStudyTool(stub as never), studyFindingsTool(stub as never)],
     team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined)],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageDoTool(stub as never, stub as never)!, pageEachTool(stub as never)! as AgentTool],
     app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), resultCheckTool(), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
@@ -333,7 +327,6 @@ const CALL_SITES: Record<string, string[]> = {
   'packages/core/src/conflict.ts': ['sync.merge'],
   'packages/core/src/engine/types.ts': [],
   'packages/core/src/errand.ts': ['errand.plan', 'errand.distill', 'errand.web-distill', 'errand.compose'],
-  'packages/core/src/ingest.ts': ['ingest.vision'],
   'packages/core/src/jobs/runner.ts': ['librarian.J1', 'librarian.J2', 'librarian.J3', 'librarian.J4', 'librarian.J5', 'librarian.J6', 'librarian.J7', 'librarian.J8', 'librarian.J9', 'librarian.J10', 'librarian.J11', 'librarian.J12', 'librarian.J13', 'librarian.agents-md'],
   'packages/core/src/retrieval.ts': ['retrieval.expansion'],
 }

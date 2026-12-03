@@ -151,7 +151,7 @@ export function wrapUpPrompt(
 }
 
 const MENU_CAP = 5
-export const ALWAYS_ON_MENU = ['open_skill', 'draft_routine', 'system_volume', 'permission_state', 'teammate_settings', 'render_file', 'file_create_copy', 'file_create_workbook', 'capture_evidence', 'verify', 'wait_for', 'upload_file']
+export const ALWAYS_ON_MENU = ['open_skill', 'system_volume', 'permission_state', 'teammate_settings', 'render_file', 'file_create_copy', 'file_create_workbook', 'capture_evidence', 'verify', 'wait_for', 'upload_file']
 
 export function pickTools(all: AgentTool[], steps: AgentLoopStep[]): AgentTool[] {
   const by = (name: string): AgentTool | undefined => all.find((t) => t.name === name)
