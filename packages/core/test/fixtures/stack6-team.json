@@ -1,5 +1,5 @@
 {
- "_from": "tmp/grokbar/runs/stack6-50519116 (origin/next 50519116, 2026-11-17): the team tasks as stored in vault/workspace/.engram/tasks.json; shown is the bubble the run put in the thread",
+ "_from": "factory run stack6-50519116 (origin/next 50519116, 2026-11-17): the team tasks as stored in vault/workspace/.engram/tasks.json; shown is the bubble the run put in the thread",
  "c3": {
   "goal": "이번 주 경쟁사 3곳(노션, 슬랙, 리니어) 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜",
   "shown": "이번 주 경쟁사들의 신기능 발표는 아직 없는 상태예요.\n\n| 맡은 일 (담당) | 내용과 출처 |\n|---|---|\n| 노션 (지민) | 이번 주 새 소식은 안 보여요. 가장 최근은 1월 20일 모바일 AI 노트 탭 추가 — [blank](https://blank.page) |\n| 슬랙 (서연) | 이번 주 새 소식은 안 보여요. 가장 최근은 4월 2일 세일즈포스의 슬랙 AI 업데이트 — [세일즈포스, 슬랙 대규모 AI 업데이…](https://www.hellot.net/news/article.html?no=111811) |\n| 리니어 (도윤) | 이번 주 자체 신기능 발표는 없었어요. 가장 가까운 소식은 작년 7월 채널톡과의 연동 — [노션·리니어 연동으로 업무 자동화 확…](https://ditoday.com/channel-talk-launches-mcp-host-feature/) |",

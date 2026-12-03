@@ -1,5 +1,5 @@
 {
-  "_from": "tmp/grokbar/runs/stack5-4e940bf4 (tasks.json, _team.json, C10.txt), measured 2026-11-17 on 4e940bf4",
+  "_from": "factory run stack5-4e940bf4 (tasks.json, _team.json, C10.txt), measured 2026-11-17 on 4e940bf4",
   "c3": {
     "goal": "이번 주 경쟁사 3곳(노션, 슬랙, 리니어) 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜",
     "members": [

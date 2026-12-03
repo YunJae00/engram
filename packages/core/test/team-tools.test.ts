@@ -7,7 +7,7 @@ import { tmpVaultRoot } from './helpers.js'
 
 async function team() {
   const paths = await initVault(await tmpVaultRoot('team-tools'), { git: false })
-  const existing = await createBot(paths, { name: 'Grok' })
+  const existing = await createBot(paths, { name: 'Haneul' })
   await addBotTask(paths, existing.id, { name: 'mail', goal: 'Sum up my mail', schedule: { days: [1, 2, 3, 4, 5], hour: 8, minute: 0 } })
   const before = (await loadBots(paths))[0]!.tasks
   const changed = vi.fn()
@@ -36,7 +36,7 @@ test('refuses an empty name, a bad time or a taken name and creates nothing', as
   const { paths, before, changed, tool } = await team()
   await expect(tool.run({ name: '  ', instructions: 'x' }, { task: '' })).rejects.toThrow('name')
   await expect(tool.run({ name: 'A', instructions: 'x', time: '25:00', days: [1] }, { task: '' })).rejects.toThrow('HH:MM')
-  await expect(tool.run({ name: 'Grok', instructions: 'x' }, { task: '' })).rejects.toThrow('already exists')
+  await expect(tool.run({ name: 'Haneul', instructions: 'x' }, { task: '' })).rejects.toThrow('already exists')
   const bots = await loadBots(paths)
   expect(bots).toHaveLength(1)
   expect(bots[0]!.tasks).toEqual(before)

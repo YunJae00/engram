@@ -721,7 +721,7 @@ test('who one teammate is and what they did takes the team lane, and the lane no
   expect(Object.keys(companyTools)).not.toContain('aboutEmployee')
 })
 
-import stored from './fixtures/grokbar-stack2-team.json' with { type: 'json' }
+import stored from './fixtures/stack2-team.json' with { type: 'json' }
 const c3 = stored.c3.members as TeamMember[], c5 = stored.c5.members as TeamMember[]
 
 
@@ -1214,7 +1214,7 @@ test('a member that named a blog post by its address alone hands back that post 
   expect(back!.sources).toEqual([search])
 })
 
-import stack5 from './fixtures/grokbar-stack5-team.json' with { type: 'json' }
+import stack5 from './fixtures/stack5-team.json' with { type: 'json' }
 import { REPORT_WRITER_MS } from '../src/company-tools.js'
 const s5 = { c3: stack5.c3.members as TeamMember[], c5: stack5.c5.members as TeamMember[], c6: stack5.c6.members as TeamMember[] }
 const NOV17 = new Date(2026, 10, 17, 9)
@@ -1324,7 +1324,7 @@ test('stack-6: a part handed out from chat carries search words made from its ow
   expect(searchWords('조사', now)).toBeUndefined()
 })
 
-import stack6 from './fixtures/grokbar-stack6-team.json' with { type: 'json' }
+import stack6 from './fixtures/stack6-team.json' with { type: 'json' }
 import { updateBot } from '../src/bots.js'
 import { voiceOf } from '../src/company-tools.js'
 const s6 = { c3: stack6.c3.members as TeamMember[], c5: stack6.c5.members as TeamMember[], c6: stack6.c6.members as TeamMember[], h5: stack6.h5.members as TeamMember[] }

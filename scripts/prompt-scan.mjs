@@ -16,7 +16,7 @@ const ENGINE_FILE = 'packages/core/src/engine/types.ts'
 const MODEL_FUNCTIONS = { collectResult: ENGINE_FILE, runComet: 'packages/core/src/agent-session.ts', runToolSession: 'packages/core/src/agent-session.ts', runAgentLoop: 'packages/core/src/agent-loop.ts', decideChoice: 'apps/desktop/src/main/decision-provider.ts' }
 const ENGINE_METHODS = new Set(['run', 'runTools', 'quick'])
 
-const OWNERS = ['step3-pgen-b', 'step3-pgen-c', 'step3-pgen-d', 'step3-pgen-e', 'step3-pgen-f', 'step3-pgen-g', 'step3-7', 'step3-9', 'step3-10']
+const OWNERS = ['step3-pgen-b', 'step3-pgen-c', 'step3-pgen-d', 'step3-pgen-e', 'step3-pgen-f', 'step3-pgen-g', 'step3-7', 'step3-9', 'step3-10', 'step3-pf-n1', 'step3-pf-2', 'step3-pf-3', 'step3-pf-3b', 'step3-pf-4a', 'step3-pf-4b', 'step3-pf-4c', 'step3-pf-4d', 'step3-pf-4e', 'step3-pf-5', 'step3-pf-6', 'step3-pf-7a', 'step3-pf-7b', 'step3-pf-7c', 'step3-pf-7d', 'step3-pf-7e', 'step3-pf-7f', 'step3-pf-8a', 'step3-pf-8b', 'step3-pf-8c', 'step3-pf-x1', 'step3-pf-x2a', 'step3-pf-x2b', 'step3-pf-x2c', 'step3-pf-l1', 'step3-pf-l2', 'step3-pf-l3', 'step3-pf-r1', 'step3-pf-r2', 'step3-pf-r3', 'step3-pf-10', 'step3-pf-n2', 'step3-pf-n3a', 'step3-pf-n3b', 'step3-pf-n3c']
 const KEPT_OWNERS = ['step3-9', 'step3-10', 'step3-pgen-e']
 const CLASS_FILES = {
   gate: ['press-guard.ts', 'desktop-quiet-do.ts', 'desktop-quiet.ts', 'desktop-agent.ts', 'page-wall.ts', 'notification-watch.ts', 'activity-watch.ts', 'web-trail.ts', 'secrets.ts', 'audit-log.ts', 'work-map.ts', 'locale/stop-words.ts'],

@@ -11,7 +11,7 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-const RUN = '/Users/kwon-yunjae/engram-orch/tmp/grokbar/runs/stack14-63bdfb8a'
+const RUN = process.env['ENGRAM_STACK14_RUN']
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const scratch = async (tag: string): Promise<string> => { await mkdir(temporary, { recursive: true }); return mkdtemp(join(temporary, `engram-stack15-${tag}-`)) }
 
@@ -39,7 +39,7 @@ describe('C3 replay', () => {
 
 describe('C10 replay', () => {
   it('stack14\'s record with 서연 left: the lane note keeps 서연 in the record and off the team, and the lane model\'s answer is posted as written', async () => {
-    if (!existsSync(join(RUN, 'vault'))) return console.log('[replay C10] stack14 vault missing: skipped')
+    if (!RUN || !existsSync(join(RUN, 'vault'))) return console.log('[replay C10] set ENGRAM_STACK14_RUN to the stack14 run folder to replay it: skipped')
     const root = await scratch('c10')
     await cp(join(RUN, 'vault'), root, { recursive: true })
     const paths = vaultPaths(root)

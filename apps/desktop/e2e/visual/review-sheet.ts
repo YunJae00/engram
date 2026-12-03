@@ -12,11 +12,11 @@ const WIDTH = 1280, HEIGHT = 800
 function referencePath(repoRoot: string): string | null {
   const fromEnv = process.env['ENGRAM_VISUAL_REFERENCE']
   if (fromEnv) return existsSync(fromEnv) ? resolve(fromEnv) : null
-  const local = join(repoRoot, 'tmp', 'plans', 'grokbot-reference.png')
+  const local = join(repoRoot, 'tmp', 'plans', 'visual-reference.png')
   if (existsSync(local)) return local
   try {
     const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-    const main = resolve(common, '..', 'tmp', 'plans', 'grokbot-reference.png')
+    const main = resolve(common, '..', 'tmp', 'plans', 'visual-reference.png')
     return existsSync(main) ? main : null
   } catch { return null }
 }

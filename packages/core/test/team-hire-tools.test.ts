@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import stack5 from './fixtures/grokbar-stack5-team.json' with { type: 'json' }
+import stack5 from './fixtures/stack5-team.json' with { type: 'json' }
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { hireRefusal } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
