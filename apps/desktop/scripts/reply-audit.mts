@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { loadBots, readBotTranscript, vaultPaths } from 'core'
 import { firstApart, replyRow, type AnswerTrace } from '../src/main/answer.js'
 import type { CaseRun } from '../src/main/runner.js'
+import { askOrder, shownTexts } from '../src/renderer/src/lib/transcriptOrder.js'
 import { turnFaults, voiceFaults } from './reply-checks.mts'
 
 type Stored = AnswerTrace & { id: string; turns?: AnswerTrace[]; thread?: CaseRun['thread']; site?: CaseRun['site']; parts?: CaseRun['members'] }
@@ -32,7 +33,8 @@ export async function auditVault(root: string): Promise<void> {
   const paths = vaultPaths(root)
   let total = 0, checked = 0
   for (const bot of await loadBots(paths)) {
-    const turns = (await readBotTranscript(paths, bot.id, Number.MAX_SAFE_INTEGER)).sort((one, other) => one.at.localeCompare(other.at))
+    const stored = askOrder(await readBotTranscript(paths, bot.id, Number.MAX_SAFE_INTEGER)), said = shownTexts(stored)
+    const turns = stored.flatMap((turn, at) => said[at] === null ? [] : [{ ...turn, text: said[at]! }])
     const found = turnFaults(turns)
     checked += turns.filter(turn => turn.role === 'assistant').length
     total += found.reduce((sum, one) => sum + one.faults.length, 0)
