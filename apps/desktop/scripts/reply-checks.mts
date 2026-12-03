@@ -28,7 +28,7 @@ const plain = (text: string): string => text.replace(LINK, ' ').replace(URL_TEXT
 const proseLines = (text: string): string[] => plain(text).split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('|') && !line.startsWith('#'))
 const sentences = (text: string): string[] => proseLines(text).flatMap(line => line.replace(/^(?:[-*]|\d+\.)\s+/, '').split(/(?<=[.!?…])\s+|\s+[—–]\s+/)).map(one => one.replace(/\s*\([^()]*\)\s*$/, '').trim()).filter(Boolean)
 
-export const langOf = (run: CaseRun) => threadLang(runTurns(run))
+export const langOf = (run: CaseRun) => threadLang(run.thread ?? [])
 export const shown = (run: CaseRun) => run.answers.flatMap(text => drawnBubbles({ text }, langOf(run)))
 export const said = (run: CaseRun) => shown(run).join('\n')
 
@@ -105,7 +105,7 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
     if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
     const seen = drawnBubbles(turn, 'ko').join('\n')
     const next = turns[at + 1]
-    const ack = (answered === 0 || turn.progress) && next?.role === 'assistant' && !next.error ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
+    const ack = turn.progress || (answered === 0 && next?.role === 'assistant' && !next.error) ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
     answered++
     delivered ||= !!turn.text.trim()
     const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
@@ -113,14 +113,10 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
   })
 }
 
-export function runTurns(run: CaseRun): Shown[] {
-  return (run.thread ?? []).flatMap(({ first, ...turn }) => first ? [{ role: 'assistant' as const, text: first, progress: true }, turn] : [turn])
-}
-
 type Reaction = 'ask' | 'second'
 
 export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string): string[] {
-  const turns = runTurns(run)
+  const turns = run.thread ?? []
   if (!turns.length) return []
   const each = turnFaults(turns).flatMap(one => one.faults)
   const names = [...new Set((run.members ?? []).map(member => member.name))]
@@ -132,7 +128,7 @@ export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string):
 }
 
 export function noBanner(run: CaseRun): boolean {
-  const turns = runTurns(run)
+  const turns = run.thread ?? []
   return !turns.some((one, at) => !!one.error && turns.slice(0, at + 1).some(earlier => earlier.role === 'assistant' && earlier.text.trim()))
 }
 

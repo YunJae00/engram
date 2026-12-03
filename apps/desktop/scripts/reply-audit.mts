@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadBots, readBotTranscript, vaultPaths } from 'core'
-import { shownReply, type AnswerTrace } from '../src/main/answer.js'
+import { firstApart, replyRow, type AnswerTrace } from '../src/main/answer.js'
 import type { CaseRun } from '../src/main/runner.js'
 import { turnFaults, voiceFaults } from './reply-checks.mts'
 
@@ -10,7 +10,7 @@ type Stored = AnswerTrace & { id: string; turns?: AnswerTrace[]; thread?: CaseRu
 
 export function storedRun(trace: Stored): CaseRun {
   const turns = trace.turns ?? []
-  const thread = trace.thread ?? [trace, ...turns].flatMap(one => [{ role: 'user' as const, text: one.message }, shownReply(one)])
+  const thread = trace.thread ?? [trace, ...turns].flatMap(one => { const first = firstApart(one); return [{ role: 'user' as const, text: one.message }, ...(first ? [{ role: 'assistant' as const, text: first, progress: true }] : []), replyRow(one)] })
   return { answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: trace.site ?? { visits: [], posts: [] }, offers: [], tasks: [], steps: trace.steps.map(step => step.line), files: [], trace, turns, thread, members: trace.parts ?? [], reports: [], roster: [], inputReady: true, doneMs: trace.final.ms }
 }
 
@@ -32,7 +32,7 @@ export async function auditVault(root: string): Promise<void> {
   const paths = vaultPaths(root)
   let total = 0, checked = 0
   for (const bot of await loadBots(paths)) {
-    const turns = await readBotTranscript(paths, bot.id, Number.MAX_SAFE_INTEGER)
+    const turns = (await readBotTranscript(paths, bot.id, Number.MAX_SAFE_INTEGER)).sort((one, other) => one.at.localeCompare(other.at))
     const found = turnFaults(turns)
     checked += turns.filter(turn => turn.role === 'assistant').length
     total += found.reduce((sum, one) => sum + one.faults.length, 0)

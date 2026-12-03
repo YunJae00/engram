@@ -17,7 +17,7 @@ export interface World {
   botId: string
   engine: Engine
   courier?: WebCourier
-  history: (NonNullable<LoopOptions['history']>[number] & { first?: string; error?: string })[]
+  history: (NonNullable<LoopOptions['history']>[number] & { progress?: boolean; error?: string })[]
   team?: ReturnType<typeof teamRunner>
 }
 
@@ -95,12 +95,8 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
   return [...base, ...team]
 }
 
-export const shownReply = (trace: AnswerTrace): World['history'][number] => ({
-  role: 'assistant',
-  text: trace.final.text,
-  ...(trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? { first: trace.first.text } : {}),
-  ...(trace.error ? { error: trace.error } : {}),
-})
+export const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
+export const replyRow = (trace: AnswerTrace): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
   const { signal, ack, internal, ...rest } = options
@@ -112,7 +108,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   const { paths, botId } = world
   const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
   const { signal, ack: asked = {} } = options
-  const history = [...world.history]
+  const history = world.history.filter(one => !one.progress && !one.error)
   if (!options.internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
@@ -120,11 +116,13 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   const channel = asked.channel ?? `bot-${botId}`
   const korean = asked.korean ?? threadKorean(message, world.history)
   const turn = signal ?? new AbortController().signal
+  let firstRow: World['history'][number] | undefined
+  const shownFirst = () => { if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true }) }
   const quick = beginFirstLine({
     interactive: true, studying: false, limited: false, secret: false, engine: async () => engine,
     ...asked,
     channel, message, korean, workdir: engineCwd(paths), signal: turn,
-    show: line => { trace.first ??= { text: line, ms: ms() }; asked.show?.(line) },
+    show: line => { shownFirst(); trace.first ??= { text: line, ms: ms() }; asked.show?.(line) },
   })
   firstLineReady(channel)
   const run = async (options: Omit<AnswerOptions, 'signal' | 'ack'> = {}): Promise<Answered> => {
@@ -157,6 +155,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
             const shown = streamed.trim()
             if (shown && (!trace.first || spoke) && !firstLine) {
               spoke = true
+              shownFirst()
               trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
               firstLine = shown.includes('\n')
             }
@@ -190,7 +189,10 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     }
     if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
     if (signal?.aborted) trace.end = 'stop'
-    world.history.push(shownReply(trace))
+    const apart = firstApart(trace)
+    if (firstRow && apart) firstRow.text = apart
+    else if (firstRow) world.history.splice(world.history.indexOf(firstRow), 1)
+    world.history.push(replyRow(trace))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }
