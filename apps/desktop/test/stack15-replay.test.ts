@@ -1,5 +1,4 @@
 import { cp, mkdir, mkdtemp, readFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,7 +10,7 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-const RUN = process.env['ENGRAM_STACK14_RUN']
+const STACK14 = fileURLToPath(new URL('./fixtures/stack14-team/', import.meta.url))
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const scratch = async (tag: string): Promise<string> => { await mkdir(temporary, { recursive: true }); return mkdtemp(join(temporary, `engram-stack15-${tag}-`)) }
 
@@ -39,9 +38,8 @@ describe('C3 replay', () => {
 
 describe('C10 replay', () => {
   it('stack14\'s record with 서연 left: the lane note keeps 서연 in the record and off the team, and the lane model\'s answer is posted as written', async () => {
-    if (!RUN || !existsSync(join(RUN, 'vault'))) return console.log('[replay C10] set ENGRAM_STACK14_RUN to the stack14 run folder to replay it: skipped')
     const root = await scratch('c10')
-    await cp(join(RUN, 'vault'), root, { recursive: true })
+    await cp(STACK14, join(root, 'workspace/.engram'), { recursive: true })
     const paths = vaultPaths(root)
     await staffTool(paths, () => undefined).run({ remove: ['서연'] }, { task: '' })
     const tasks = JSON.parse(await readFile(join(root, 'workspace/.engram/tasks.json'), 'utf8')).tasks

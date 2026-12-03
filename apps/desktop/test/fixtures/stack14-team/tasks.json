@@ -1,0 +1,1611 @@
+{
+  "tasks": [
+    {
+      "id": "t-mwla3tv1-b0a976",
+      "goal": "안녕",
+      "botId": "bot-mwla3t07-fbab",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:43:29.389Z",
+      "updatedAt": "2026-11-17T22:43:30.445Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:43:30.446Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "안녕하세요, 반갑습니다!",
+      "finishedAt": "2026-11-17T22:43:30.445Z"
+    },
+    {
+      "id": "t-mwla3znt-e39cc0",
+      "goal": "1년은 몇 초야?",
+      "botId": "bot-mwla3yt0-f621",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:43:36.905Z",
+      "updatedAt": "2026-11-17T22:43:37.709Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:43:37.709Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "평년 기준으로 31,536,000초예요.",
+      "finishedAt": "2026-11-17T22:43:37.709Z"
+    },
+    {
+      "id": "t-mwla44my-40fda8",
+      "goal": "\"회의 늦어서 죄송합니다\"를 정중한 영어 이메일 한 줄로 써줘",
+      "botId": "bot-mwla43s2-28b4",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:43:43.354Z",
+      "updatedAt": "2026-11-17T22:43:47.329Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:43:47.332Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 15235,
+      "work": 0,
+      "result": "여기 한 줄 써볼게요.\n\nI apologize for being late to the meeting.",
+      "finishedAt": "2026-11-17T22:43:47.329Z"
+    },
+    {
+      "id": "t-mwla4azq-96a33a",
+      "goal": "방금 말한 거 더 짧게",
+      "botId": "bot-mwla43s2-28b4",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:43:51.590Z",
+      "updatedAt": "2026-11-17T22:43:58.065Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:43:58.065Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 3136,
+      "work": 0,
+      "result": "더 짧게요. I apologize for being late.",
+      "finishedAt": "2026-11-17T22:43:58.065Z"
+    },
+    {
+      "id": "t-mwla4koj-3abf8e",
+      "goal": "오늘 서울 날씨 어때?",
+      "botId": "bot-mwla4juc-483e",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:44:04.147Z",
+      "updatedAt": "2026-11-17T22:44:13.433Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:44:13.433Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 15934,
+      "work": 0,
+      "result": "11월 18일 수요일 오늘 서울은 구름 많다가 흐려지는 날씨예요, 현재 4.5도고 낮 최고는 9도까지 올라가요. 늦은 오후부터 저녁 사이(18~19시쯔음)에 비가 잠깐 오고 밤에는 다시 맑아지면서 기온이 뚝 떨어져요. 저녁 외출하시면 우산 챙기세요. [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8)",
+      "finishedAt": "2026-11-17T22:44:13.433Z"
+    },
+    {
+      "id": "t-mwla4wvp-70a8c0",
+      "goal": "엔비디아 오늘 주가 알려줘",
+      "botId": "bot-mwla4w0s-e53c",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:44:19.957Z",
+      "updatedAt": "2026-11-17T22:44:27.188Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:44:27.188Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 15029,
+      "work": 0,
+      "result": "엔비디아는 11월 17일 장마감 기준 155.46달러로 전일보다 0.44% 내렸어요. [네이버 증권](https://search.naver.com/search.naver?query=%EC%97%94%EB%B9%84%EB%94%94%EC%95%84%20%EC%A3%BC%EA%B0%80)",
+      "finishedAt": "2026-11-17T22:44:27.188Z"
+    },
+    {
+      "id": "t-mwla57f6-8f3dd0",
+      "goal": "이번 주말 부산 비 와?",
+      "botId": "bot-mwla56ku-442e",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:44:33.618Z",
+      "updatedAt": "2026-11-17T22:44:41.055Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:44:41.055Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 15332,
+      "work": 0,
+      "result": "이번 주말인 11월 21일 토요일과 22일 일요일 모두 부산은 맑은 날씨가 예보되어 있어서 비는 안 와요. 토요일은 맑고 쌀쌀하고, 일요일도 맑은 가운데 기온이 더 내려갈 것 같아요. [네이버 날씨](https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0%20%EC%A3%BC%EB%A7%90%20%EB%82%A0%EC%94%A8)",
+      "finishedAt": "2026-11-17T22:44:41.055Z"
+    },
+    {
+      "id": "t-mwla5hxv-cf6e56",
+      "goal": "원달러 환율 지금 얼마야?",
+      "botId": "bot-mwla5h3i-c56",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:44:47.251Z",
+      "updatedAt": "2026-11-17T22:44:56.659Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:44:56.659Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 14703,
+      "work": 0,
+      "result": "11월 18일 오늘 오전 7시 36분 기준 1달러에 1,335.50원이에요. [네이버 금융](https://search.naver.com/search.naver?query=%EC%9B%90%EB%8B%AC%EB%9F%AC%20%ED%99%98%EC%9C%A8)",
+      "finishedAt": "2026-11-17T22:44:56.659Z"
+    },
+    {
+      "id": "t-mwla5u20-a077af",
+      "goal": "봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘",
+      "botId": "bot-mwla5t7m-8020",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:45:02.952Z",
+      "updatedAt": "2026-11-17T22:45:26.963Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:45:07.759Z",
+          "line": "Hired 서울날씨, 부산날씨, 제주날씨"
+        },
+        {
+          "at": "2026-11-17T22:45:26.962Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "서울날씨",
+            "brief": "서울 11월 18일 오늘 날씨 조사 (기온, 강수, 요약)",
+            "deliverable": "서울 오늘 날씨 요약과 출처",
+            "lookup": true,
+            "query": "서울 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwla5u20-a077af-m1",
+            "hiredAt": "2026-11-17T22:45:07.759Z",
+            "finishedAt": "2026-11-17T22:45:18.284Z",
+            "result": "서울 오늘(11월 18일) 날씨 요약이에요. — https://kin.naver.com/qna/detail.naver?answerNo=2&dirId=815&docId=495921979&kinsrch_src=pc_nx_urb&qb=7ISc7Jq4IOuCoOyUqCAxMeyblCAxOOydvA%3D%3D\n\n기온: 현재 4.5°, 낮 최고 9°, 밤 사이 2°까지 하강 — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n강수: 오전~낮은 구름많음·흐림 위주이며 18~19시경 비 예보 — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n요약: 낮에는 흐리다가 저녁에 비가 온 뒤 밤에는 맑고 찬 바람으로 기온이 급격히 떨어지는 날씨예요 — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC), [기상청 단기예보](https://www.weather.go.kr/w/forecast/overall/short-term.do)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "role": "부산날씨",
+            "brief": "부산 11월 18일 오늘 날씨 조사 (기온, 강수, 요약)",
+            "deliverable": "부산 오늘 날씨 요약과 출처",
+            "lookup": true,
+            "query": "부산 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwla5u20-a077af-m2",
+            "hiredAt": "2026-11-17T22:45:07.759Z",
+            "finishedAt": "2026-11-17T22:45:16.458Z",
+            "result": "부산 오늘(11월 18일) 날씨예요.\n\n기온: 현재 13.3°C (어제보다 0.5° 낮음), 체감 13.3°C — 출처: [네이버 날씨](https://weather.naver.com/today/08110580?cpName=KMA)\n강수: 오전 9~11시경 비 예보 (그 외 시간대는 흐림·맑음·구름많음 위주) — 출처: [네이버 날씨](https://weather.naver.com/today/08110580?cpName=KMA)\n요약: 구름많음으로 시작해 오전 한때 비, 오후엔 대체로 흐림·맑음 반복, 습도 79%, 북풍 0.7m/s, 미세먼지·초미세먼지·자외선 모두 좋음 — 출처: [네이버 날씨](https://weather.naver.com/today/08110580?cpName=KMA)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m3",
+            "parentId": null,
+            "depth": 1,
+            "role": "제주날씨",
+            "brief": "제주 11월 18일 오늘 날씨 조사 (기온, 강수, 요약)",
+            "deliverable": "제주 오늘 날씨 요약과 출처",
+            "lookup": true,
+            "query": "제주 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwla5u20-a077af-m3",
+            "hiredAt": "2026-11-17T22:45:07.759Z",
+            "finishedAt": "2026-11-17T22:45:16.341Z",
+            "result": "제주 오늘(11월 18일) 날씨: 흐림, 현재 온도 11.5°(어제보다 3.9° 낮음), 체감 11.5°, 습도 82%, 북서풍 3.7m/s. 기상청 예보통보문에 따르면 오늘은 대체로 흐리고 산지·중산간 곳에 따라 비, 늦은 오후(15~18시)부터 비 가능성 있어요. 시간별로는 낮 12시부터 비로 바뀌어 저녁까지 이어지고 기온은 8~11° 사이로 점차 낮아지는 추세예요.\n출처: [네이버 날씨](https://weather.naver.com/today/14110630?cpName=KMA), [기상청 예보통보문(제주)](https://www.weather.go.kr/w/forecast/notice.do?stnId=184)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EC%A0%9C%EC%A3%BC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          }
+        ],
+        "hires": 3,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 41986,
+      "work": 1,
+      "result": "11월 18일 오늘 세 지역 날씨를 정리해 드릴게요. 서울은 낮엔 흐리다 저녁에 비 온 뒤 밤에 다시 추워지고, 부산은 오전 한때 비 외엔 대체로 맑고 포근하고, 제주는 흐린 가운데 늦은 오후부터 비가 시작돼요.\n\n| 지역 | 날씨 요약 | 출처 |\n|---|---|---|\n| 서울 | 현재 4.5°, 낮 최고 9°, 밤엔 2°까지 하강. 낮엔 흐림 위주, 18~19시경 비, 밤엔 맑고 찬 바람 | [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC) |\n| 부산 | 현재 13.3°C, 체감 13.3°C. 오전 9~11시경 비, 그 외엔 흐림·맑음 반복, 습도 79% | [네이버 날씨](https://weather.naver.com/today/08110580?cpName=KMA) |\n| 제주 | 현재 11.5°, 체감 11.5°, 습도 82%. 대체로 흐리고 낮 12시부터 비로 바뀌어 저녁까지 이어지며 기온 8~11° | [기상청](https://www.weather.go.kr/w/forecast/notice.do?stnId=184) |",
+      "finishedAt": "2026-11-17T22:45:26.961Z"
+    },
+    {
+      "id": "t-mwla6hfn-5efa17",
+      "goal": "아이폰 18, 갤럭시 S27, 픽셀 11 가격이랑 출시일 비교해줘. 각각 따로 조사시켜",
+      "botId": "bot-mwla6gku-6408",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:45:33.251Z",
+      "updatedAt": "2026-11-17T22:45:59.376Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:45:39.355Z",
+          "line": "Hired iphone, galaxy, pixel"
+        },
+        {
+          "at": "2026-11-17T22:45:59.373Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "iphone",
+            "brief": "아이폰 18 가격과 출시일 조사",
+            "deliverable": "가격과 출시일",
+            "lookup": true,
+            "query": "아이폰 18 가격 출시일",
+            "state": "released",
+            "sessionKey": "team-t-mwla6hfn-5efa17-m1",
+            "hiredAt": "2026-11-17T22:45:39.355Z",
+            "finishedAt": "2026-11-17T22:45:49.718Z",
+            "result": "아이폰18 조사 결과예요.\n\n가격: 아이폰18 프로 국내 출고가 199만원부터, 아이폰18 프로 맥스 219만원부터 ((no live source))\n출시일: 아이폰18 프로·프로 맥스·폴더블 모델(아이폰 듀오)은 지난 9월 출시됨. 일반형 아이폰18 시리즈 3종은 아직 출시되지 않았고 출시 일정이 따로 분리되어 있음 (https://cafe.naver.com/dowajo/1614341)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EC%95%84%EC%9D%B4%ED%8F%B0%2018%20%EC%B6%9C%EA%B3%A0%EA%B0%80",
+              "https://search.naver.com/search.naver?query=%EC%95%84%EC%9D%B4%ED%8F%B0%2018%20%EC%B6%9C%EC%8B%9C%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "role": "galaxy",
+            "brief": "갤럭시 S27 가격과 출시일 조사",
+            "deliverable": "가격과 출시일",
+            "lookup": true,
+            "query": "갤럭시 S27 가격 출시일",
+            "state": "released",
+            "sessionKey": "team-t-mwla6hfn-5efa17-m2",
+            "hiredAt": "2026-11-17T22:45:39.355Z",
+            "finishedAt": "2026-11-17T22:45:49.885Z",
+            "result": "갤럭시 S27 조사 결과예요.\n\n가격: 예상 999달러(약 134만 원)부터 (S27+는 1199달러·약 160만 원, 울트라는 약 187만 원부터) — 아직 공식 발표 전 예상가 (https://www.mt.co.kr/tech/2026/10/20/2026101915464770051)\n출시일: 2026년 초(내년 초) 공개 예상, 아직 공식 날짜 미발표 — (https://www.betanews.net/article/view/beta202611070006)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EA%B0%A4%EB%9F%AD%EC%8B%9C%20S27%20%EC%B6%9C%EA%B3%A0%EA%B0%80",
+              "https://search.naver.com/search.naver?query=%EA%B0%A4%EB%9F%AD%EC%8B%9C%20S27%20%EC%B6%9C%EC%8B%9C%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m3",
+            "parentId": null,
+            "depth": 1,
+            "role": "pixel",
+            "brief": "구글 픽셀 11 가격과 출시일 조사",
+            "deliverable": "가격과 출시일",
+            "lookup": true,
+            "query": "구글 픽셀 11 가격 출시일",
+            "state": "released",
+            "sessionKey": "team-t-mwla6hfn-5efa17-m3",
+            "hiredAt": "2026-11-17T22:45:39.355Z",
+            "finishedAt": "2026-11-17T22:45:50.454Z",
+            "result": "가격: 999유로부터 (ko.vidabytes.com, (no live source))\n\n출시일: 2026년 8월 12일 (미국 뉴욕, Made by Google 행사에서 공개) (namu.wiki, https://namu.wiki/w/Google%20Pixel%2011%20%EC%8B%9C%EB%A6%AC%EC%A6%88)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EA%B5%AC%EA%B8%80%20%ED%94%BD%EC%85%80%2011%20%EC%B6%9C%EA%B3%A0%EA%B0%80",
+              "https://search.naver.com/search.naver?query=%EA%B5%AC%EA%B8%80%20%ED%94%BD%EC%85%80%2011%20%EC%B6%9C%EC%8B%9C%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          }
+        ],
+        "hires": 3,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 58708,
+      "work": 1,
+      "result": "세 모델 다 공식 발표가 제각각이라 출시 안 된 건 예상치로 정리했어요.\n\n| 제품 | 가격 | 출시일 | 출처 |\n|---|---|---|---|\n| 아이폰 18 | 상위 모델(프로) 199만 원부터, 프로맥스 219만 원부터(미확인) — 일반형 가격은 아직 미발표 | 프로·프로맥스·폴더블은 9월 출시, 일반형 3종은 미출시(일정 미확정) | [네이버 카페](https://cafe.naver.com/dowajo/1614341) |\n| 갤럭시 S27 | 예상 999달러(약 134만 원)부터, S27+ 1199달러(약 160만 원), 울트라 약 187만 원부터 — 미발표, 예상가 | 2026년 초 공개 예상, 공식 날짜 미발표 | [머니투데이](https://www.mt.co.kr/tech/2026/10/20/2026101915464770051) |\n| 픽셀 11 | 999유로부터(미확인) | 2026년 8월 12일, 미국 뉴욕 Made by Google 행사 공개 | [나무위키](https://namu.wiki/w/Google%20Pixel%2011%20%EC%8B%9C%EB%A6%AC%EC%A6%88) |",
+      "finishedAt": "2026-11-17T22:45:59.371Z"
+    },
+    {
+      "id": "t-mwla76uk-400f25",
+      "goal": "요즘 국내 AI 스타트업 투자 뉴스 5개만 출처랑 같이 정리해줘",
+      "botId": "bot-mwla75zn-355",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:46:06.188Z",
+      "updatedAt": "2026-11-17T22:46:24.135Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:46:24.136Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 13127,
+      "work": 0,
+      "result": "1. 건축 설계 자동화 스타트업 제너레잇이 누적 60억 원 투자 유치를 밝혔어요, 11월 18일 [조선비즈](https://biz.chosun.com/industry/business-venture/2026/11/18/YL7YSE3LABFMHOMWHC6XE4WXH4/?utm_source=naver&utm_medium=original&utm_campaign=biz)\n2. 의료로봇 스타트업 메디인테크가 338억 원 규모 시리즈C 투자를 유치했어요, 11월 17일 [아시아경제](https://view.asiae.co.kr/article/2026111708280565140)\n3. 국내 우주 스타트업들이 유럽 전시회에서 해외 기업·기관과 1대1 비즈니스 미팅을 진행했어요, 11월 17일 [플래텀](https://platum.kr/archives/298771)\n4. 3D 캐릭터 기술 기반 AI 룸메이트 스타트업들이 연내 시드 투자를 추진 중이라고 전해졌어요, 11월 13일 [머니투데이](https://www.mt.co.kr/future/2026/11/13/2026111214355098970)\n5. KB금융이 싱가포르에서 스타트업 데모데이를 열어 글로벌 사업화·투자 연계를 확대했어요, 11월 17일 [이사이언스](https://www.e-science.co.kr/news/articleView.html?idxno=140025)",
+      "finishedAt": "2026-11-17T22:46:24.135Z"
+    },
+    {
+      "id": "t-mwla7pm1-9e663b",
+      "goal": "fixtures/meeting-notes.md 회의록 요약해서 결정사항이랑 할 일 정리해줘",
+      "botId": "bot-mwla7or4-ffee",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:46:30.505Z",
+      "updatedAt": "2026-11-17T22:46:37.700Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:46:37.701Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 43865,
+      "work": 0,
+      "result": "이번 회의에서는 결정사항과 할 일을 다음과 같이 정리했어요.\n\n**결정사항**\n1. 신규 온보딩 화면 시안 확정\n2. 결제 모듈 교체 일정 수립\n3. 베타 테스터 50명 모집 공지 발송\n4. 4분기 마케팅 예산안 제출\n\n**할 일**\n- 한서연: 온보딩 화면 시안 확정 — 11월 20일까지\n- 오태민: 결제 모듈 교체 일정 수립 — 11월 24일까지\n- 윤가은: 베타 테스터 50명 모집 공지 발송 — 11월 27일까지\n- 백도현: 4분기 마케팅 예산안 제출 — 12월 1일까지\n\n**미결**\n- 결제 모듈 후보 두 곳 중 어디로 갈지는 견적 받은 뒤 다음 회의(11월 23일)에서 정함\n\n```replies\n담당자별로 알림 문구도 써줘\n파일로도 정리해줘\n```",
+      "finishedAt": "2026-11-17T22:46:37.700Z"
+    },
+    {
+      "id": "t-mwla7z55-4ce16e",
+      "goal": "위 회의록으로 워드 보고서 만들어줘",
+      "botId": "bot-mwla7or4-ffee",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:46:42.857Z",
+      "updatedAt": "2026-11-17T22:46:58.204Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:46:58.204Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 54248,
+      "work": 1,
+      "result": "결정사항, 할 일(표), 미결 순서로 정리해서 보고서 파일로 만들었어요.\n\n[회의록 보고서.docx](engram-artifact:6f3c4fef-b026-21ff-59f8-0284c808398b-%ED%9A%8C%EC%9D%98%EB%A1%9D%20%EB%B3%B4%EA%B3%A0%EC%84%9C.docx)\n\n---\n\n할 일은 담당자·내용·기한으로 표로 넣었어요.\n\n```replies\n담당자별로 알림 문구도 써줘\nPPT로도 만들어줘\n```",
+      "finishedAt": "2026-11-17T22:46:58.204Z"
+    },
+    {
+      "id": "t-mwla8ezg-a56043",
+      "goal": "다음 주 팀 회의용 PPT 5장 만들어줘. 주제는 3분기 실적",
+      "botId": "bot-mwla7or4-ffee",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:47:03.388Z",
+      "updatedAt": "2026-11-17T22:48:25.014Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:48:25.015Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 20613,
+      "work": 4,
+      "result": "매출 현황·주요 지표·이슈 및 리스크·4분기 계획까지 5장으로 구성했고, 실제 수치는 비워 두고 틀로 만들었어요.\n\n[3분기 실적 보고.pptx](engram-artifact:1f27c938-0df0-2a31-ca61-b1bb8c5af857-3%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%20%EB%B3%B4%EA%B3%A0.pptx)\n\n```replies\n수치 채워서 다시 만들어줘\n표지 디자인 바꿔줘\n```",
+      "finishedAt": "2026-11-17T22:48:25.014Z"
+    },
+    {
+      "id": "t-mwlaa9es-32b0bd",
+      "goal": "fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘",
+      "botId": "bot-mwla7or4-ffee",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:48:29.476Z",
+      "updatedAt": "2026-11-17T22:48:48.416Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:48:48.417Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 12236,
+      "work": 3,
+      "result": "1월부터 12월까지 매출 합계를 한 시트에 넣고, 옆에 막대 차트로 바로 비교할 수 있게 만들었어요.\n\n[월별 매출 합계.xlsx](engram-artifact:d1e980a2-8d05-9c4b-cc2a-f65006059bdd-%EC%9B%94%EB%B3%84%20%EB%A7%A4%EC%B6%9C%20%ED%95%A9%EA%B3%84.xlsx)\n\n```replies\n지역별 합계도 추가해줘\n10월이 왜 제일 높은지 확인해줘\n```",
+      "finishedAt": "2026-11-17T22:48:48.416Z"
+    },
+    {
+      "id": "t-mwlaarn3-51cc37",
+      "goal": "방금 만든 PPT 3번 슬라이드 제목 \"핵심 지표\"로 바꿔줘",
+      "botId": "bot-mwla7or4-ffee",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:48:53.103Z",
+      "updatedAt": "2026-11-17T22:48:53.243Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:48:53.244Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 2,
+      "result": "3번 슬라이드 제목을 \"핵심 지표\"로 바꿨어요.\n\n[3분기 실적 보고.pptx](engram-artifact:4526dbb6-a87b-2d53-214c-0760d7896256-3%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%20%EB%B3%B4%EA%B3%A0.pptx)",
+      "finishedAt": "2026-11-17T22:48:53.243Z"
+    },
+    {
+      "id": "t-mwlaawmm-8a88a9",
+      "goal": "fixtures/inbox-dump 폴더 파일들 종류별로 정리해줘",
+      "botId": "bot-mwlaavrw-c350",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:48:59.566Z",
+      "updatedAt": "2026-11-17T22:48:59.630Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:48:59.630Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "종류별 폴더로 옮겼어요.\n\n- PDF 6개\n- 이미지 4개\n- 텍스트 4개\n- 문서 3개\n- 엑셀 3개",
+      "finishedAt": "2026-11-17T22:48:59.630Z"
+    },
+    {
+      "id": "t-mwlab0n9-1e9a72",
+      "goal": "정리한 폴더에 PDF 몇 개야?",
+      "botId": "bot-mwlaavrw-c350",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:49:04.773Z",
+      "updatedAt": "2026-11-17T22:49:08.102Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:49:08.103Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 43231,
+      "work": 0,
+      "result": "PDF는 6개예요.",
+      "finishedAt": "2026-11-17T22:49:08.102Z"
+    },
+    {
+      "id": "t-mwlab7zy-801da7",
+      "goal": "내 이름은 권윤재고 지민호랑 같이 일해. 기억해",
+      "botId": "bot-mwlab755-3fd7",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:49:14.302Z",
+      "updatedAt": "2026-11-17T22:49:14.327Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:49:14.327Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "기억해 둘게요.",
+      "finishedAt": "2026-11-17T22:49:14.327Z"
+    },
+    {
+      "id": "t-mwlabc1e-3857c8",
+      "goal": "아 지민호 말고 민호야",
+      "botId": "bot-mwlab755-3fd7",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:49:19.538Z",
+      "updatedAt": "2026-11-17T22:49:19.560Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:49:19.561Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "민호로 고쳤어요.",
+      "finishedAt": "2026-11-17T22:49:19.560Z"
+    },
+    {
+      "id": "t-mwlabh1e-6464fa",
+      "goal": "나 누구랑 일하지?",
+      "botId": "bot-mwlabg6l-c695",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:49:26.018Z",
+      "updatedAt": "2026-11-17T22:49:30.393Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:49:30.393Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 35481,
+      "work": 0,
+      "result": "한서연, 오태민, 윤가은, 백도현이랑 Q4 프로젝트(온보딩·결제·베타·마케팅) 같이 하고 있고, 민호랑도 함께 일하고 있어요.",
+      "finishedAt": "2026-11-17T22:49:30.393Z"
+    },
+    {
+      "id": "t-mwlabp6f-461a48",
+      "goal": "봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘",
+      "botId": "bot-mwlabobo-1123",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:49:36.567Z",
+      "updatedAt": "2026-11-17T22:50:04.358Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:49:42.003Z",
+          "line": "Hired 서울날씨, 부산날씨, 제주날씨"
+        },
+        {
+          "at": "2026-11-17T22:49:45.218Z",
+          "line": "Hired 대구날씨"
+        },
+        {
+          "at": "2026-11-17T22:50:04.356Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "서울날씨",
+            "brief": "11월 18일 서울 오늘 날씨(기온, 강수여부) 조사",
+            "deliverable": "서울 오늘 날씨 요약",
+            "lookup": true,
+            "query": "서울 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwlabp6f-461a48-m1",
+            "hiredAt": "2026-11-17T22:49:42.003Z",
+            "finishedAt": "2026-11-17T22:49:54.456Z",
+            "result": "서울 오늘(11월 18일) 날씨 요약 — https://kin.naver.com/qna/detail.naver?answerNo=2&dirId=815&docId=495921979&kinsrch_src=pc_nx_urb&qb=7ISc7Jq4IOuCoOyUqCAxMeyblCAxOOydvA%3D%3D\n\n- 현재 날씨: 구름많음, 현재 온도 4.5°(체감 2.9°), 습도 69%, 서풍 1.9m/s — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n- 기온: 오전 4~9도, 오후 들어서도 9도까지 오른 뒤 저녁에 다시 떨어짐 (낮 최고 약 9°, 밤 최저 2° 내외) — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n- 강수여부: 비 있음 — 오늘 18시~19시경 비 예보, 이후 20시부터는 맑음으로 전환 — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n- 참고(기상청): 오늘(18일) 전국 가끔 구름많음, 늦은 오후~밤 사이 전국 가끔 비 소식 — [기상청 단기예보](https://www.weather.go.kr/w/forecast/overall/short-term.do)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "role": "부산날씨",
+            "brief": "11월 18일 부산 오늘 날씨(기온, 강수여부) 조사",
+            "deliverable": "부산 오늘 날씨 요약",
+            "lookup": true,
+            "query": "부산 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwlabp6f-461a48-m2",
+            "hiredAt": "2026-11-17T22:49:42.003Z",
+            "finishedAt": "2026-11-17T22:49:50.395Z",
+            "result": "부산 오늘(11월 18일) 날씨 요약\n기온: 현재 13.3°C, 오늘 예보 최고 14°C / 최저 9°C ([네이버 날씨](https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC))\n강수여부: 오전 10~11시경 비 예보 있음 (이후 흐림~맑음으로 전환) ([네이버 날씨](https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC))",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m3",
+            "parentId": null,
+            "depth": 1,
+            "role": "제주날씨",
+            "brief": "11월 18일 제주 오늘 날씨(기온, 강수여부) 조사",
+            "deliverable": "제주 오늘 날씨 요약",
+            "lookup": true,
+            "query": "제주 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwlabp6f-461a48-m3",
+            "hiredAt": "2026-11-17T22:49:42.003Z",
+            "finishedAt": "2026-11-17T22:49:52.697Z",
+            "result": "제주 오늘 날씨 요약\n\n기온: 현재 11.5°C (낮에는 9~11°C대, 어제보다 3.9° 낮음) — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%A0%9C%EC%A3%BC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n강수여부: 오전은 흐림, 낮 12시경부터 비로 바뀌어 오후~밤까지 비가 이어짐 — [네이버 날씨](https://search.naver.com/search.naver?query=%EC%A0%9C%EC%A3%BC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)\n참고: 기상청 예보통보문도 \"오늘(18일) 대체로 흐리고 산지·중산간 곳에 따라 비, 늦은 오후부터 전지역 확대\"라고 전함 — [기상청 예보통보문](https://www.weather.go.kr/w/forecast/notice.do?stnId=184)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EC%A0%9C%EC%A3%BC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m4",
+            "parentId": null,
+            "depth": 1,
+            "role": "대구날씨",
+            "brief": "11월 18일 대구 오늘 날씨(기온, 강수여부) 조사",
+            "deliverable": "대구 오늘 날씨 요약",
+            "lookup": true,
+            "query": "대구 날씨 11월 18일",
+            "state": "released",
+            "sessionKey": "team-t-mwlabp6f-461a48-m4",
+            "hiredAt": "2026-11-17T22:49:45.218Z",
+            "finishedAt": "2026-11-17T22:49:54.030Z",
+            "result": "대구 오늘(11월 18일) 날씨 요약이에요. — https://weather.com/ko-KR/kr/city/daegu/hourbyhour\n\n기온: 12°C 안팎 (최고 12°C, 최저 5°C) — https://www.korea247.kr/south-korea/daegu/weather-daegu/7-day-forecast\n강수여부: 낮 동안은 흐림·구름많음 위주로 비 소식은 없지만, 밤부터 대구에 비가 시작될 것으로 보여요 — https://www.weather.go.kr/w/forecast/notice.do?stnId=143\n현재 체감: 흐림, 현재온도 12.4°, 체감 12.4°, 습도 73% — [네이버 날씨](https://search.naver.com/search.naver?query=%EB%8C%80%EA%B5%AC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC)",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EB%8C%80%EA%B5%AC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC"
+            ],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          }
+        ],
+        "hires": 4,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 52840,
+      "work": 2,
+      "result": "11월 18일 오늘 네 지역 다 비 소식이 있어요, 우산 챙기시는 게 좋겠어요.\n\n| 지역 | 날씨 요약 | 출처 |\n|---|---|---|\n| 서울 | 현재 4.5°(체감 2.9°), 낮 최고 약 9°, 밤 최저 2° 내외. 18~19시경 비 온 뒤 20시부터 맑음 전환 | [네이버 날씨](https://search.naver.com/search.naver?query=%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC) |\n| 부산 | 현재 13.3°, 최고 14° / 최저 9°. 오전 10~11시경 비 온 뒤 흐림~맑음 전환 | [네이버 날씨](https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC) |\n| 제주 | 현재 11.5°, 낮 9~11°대. 오전 흐림, 낮 12시경부터 비로 바뀌어 오후~밤까지 지속 | [네이버 날씨](https://search.naver.com/search.naver?query=%EC%A0%9C%EC%A3%BC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC) |\n| 대구 | 현재 12.4°(체감 12.4°), 최고 12° / 최저 5°. 낮은 흐림·구름많음 위주, 밤부터 비 시작 예상 | [네이버 날씨](https://search.naver.com/search.naver?query=%EB%8C%80%EA%B5%AC%20%EB%82%A0%EC%94%A8%2011%EC%9B%94%2018%EC%9D%BC) |",
+      "finishedAt": "2026-11-17T22:50:04.354Z"
+    },
+    {
+      "id": "t-mwlacfse-073e4f",
+      "goal": "엔비디아 오늘 주가 알려줘",
+      "botId": "bot-mwlacexk-3f28",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:50:11.054Z",
+      "updatedAt": "2026-11-17T22:50:22.443Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:50:22.444Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 14752,
+      "work": 0,
+      "result": "애플은 11월 17일(미국 현지 시간) 장마감 기준 351.91달러예요. 전일보다 0.87달러(-0.25%) 내렸어요. [네이버 증권](https://search.naver.com/search.naver?query=%EC%95%A0%ED%94%8C%20%EC%A3%BC%EA%B0%80)",
+      "finishedAt": "2026-11-17T22:50:22.443Z"
+    },
+    {
+      "id": "t-mwlactf1-334676",
+      "goal": "아이폰 18, 갤럭시 S27, 픽셀 11 가격이랑 출시일 비교해줘. 각각 따로 조사시켜",
+      "botId": "bot-mwlacsk9-9154",
+      "state": "stopped",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:50:28.717Z",
+      "updatedAt": "2026-11-17T22:50:37.168Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:50:33.485Z",
+          "line": "Hired iphone18, galaxyS27, pixel11"
+        },
+        {
+          "at": "2026-11-17T22:50:37.170Z",
+          "line": "Stopped by you"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "iphone18",
+            "brief": "아이폰 18의 가격과 출시일 조사",
+            "deliverable": "가격과 출시일을 짧게 보고",
+            "lookup": true,
+            "query": "아이폰 18 가격 출시일",
+            "state": "released",
+            "sessionKey": "team-t-mwlactf1-334676-m1",
+            "hiredAt": "2026-11-17T22:50:33.485Z",
+            "finishedAt": "2026-11-17T22:50:37.182Z"
+          },
+          {
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "role": "galaxyS27",
+            "brief": "갤럭시 S27의 가격과 출시일 조사",
+            "deliverable": "가격과 출시일을 짧게 보고",
+            "lookup": true,
+            "query": "갤럭시 S27 가격 출시일",
+            "state": "released",
+            "sessionKey": "team-t-mwlactf1-334676-m2",
+            "hiredAt": "2026-11-17T22:50:33.485Z",
+            "finishedAt": "2026-11-17T22:50:37.182Z"
+          },
+          {
+            "id": "m3",
+            "parentId": null,
+            "depth": 1,
+            "role": "pixel11",
+            "brief": "픽셀 11의 가격과 출시일 조사",
+            "deliverable": "가격과 출시일을 짧게 보고",
+            "lookup": true,
+            "query": "픽셀 11 가격 출시일",
+            "state": "released",
+            "sessionKey": "team-t-mwlactf1-334676-m3",
+            "hiredAt": "2026-11-17T22:50:33.485Z",
+            "finishedAt": "2026-11-17T22:50:37.182Z"
+          }
+        ],
+        "hires": 3,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "finishedAt": "2026-11-17T22:50:37.100Z"
+    },
+    {
+      "id": "t-mwlad3vf-1407d0",
+      "goal": "지민 하나 추가해줘. 리서치 담당이야",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:50:42.267Z",
+      "updatedAt": "2026-11-17T22:50:42.285Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:50:42.286Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "지민을 리서치 담당으로 추가했어요.",
+      "finishedAt": "2026-11-17T22:50:42.285Z"
+    },
+    {
+      "id": "t-mwlad7uy-e16598",
+      "goal": "서연도 추가해줘. 카피 담당이야",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:50:47.434Z",
+      "updatedAt": "2026-11-17T22:50:47.467Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:50:47.468Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "서연도 카피 담당으로 넣었어요.",
+      "finishedAt": "2026-11-17T22:50:47.467Z"
+    },
+    {
+      "id": "t-mwladbv6-46ecac",
+      "goal": "이번 주 경쟁사 3곳(노션, 슬랙, 리니어) 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 2,
+      "createdAt": "2026-11-17T22:50:52.626Z",
+      "updatedAt": "2026-11-17T22:51:10.809Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:50:52.661Z",
+          "line": "Assigned 지민, 서연, 도윤"
+        },
+        {
+          "at": "2026-11-17T22:50:52.690Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-11-17T22:51:10.808Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "지민",
+            "brief": "이번 주 노션 신기능 조사해서 알려줘",
+            "botId": "bot-mwlad3vt-e046",
+            "voice": "차분하고 또박또박",
+            "title": "이번 주 노션 신기능 조사",
+            "topic": "노션",
+            "lookup": true,
+            "query": "노션 앱 새 기능 업데이트",
+            "background": true,
+            "state": "released",
+            "sessionKey": "team-t-mwladbv6-46ecac-m1",
+            "hiredAt": "2026-11-17T22:50:52.660Z",
+            "finishedAt": "2026-11-17T22:51:07.025Z",
+            "sources": [
+              "https://www.notion.com/ko/releases",
+              "https://search.naver.com/search.naver?query=%EB%85%B8%EC%85%98%20%EC%95%B1%20%EC%83%88%20%EA%B8%B0%EB%8A%A5%20%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8&where=news&nso=so%3Ar%2Cp%3A1w%2Ca%3Aall",
+              "https://search.naver.com/search.naver?query=Notion%20releases%20%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8"
+            ],
+            "data": {
+              "facts": [],
+              "nothing": {
+                "latest": {
+                  "text": "노션은 이번 주엔 새로 낸 기능이 없고, 가장 최근에는 10월 19일에 Notion Agents 성능 향상, 비용 90% 낮춘 새 모델 라우터 Auto, 외부 AI 연결(BYOK), 개선된 Notion MCP, AI 커맨드 센터(출시 예정), 새로운 크레딧 시스템 등을 담은 업데이트가 나왔어요.",
+                  "url": "https://www.notion.com/ko/releases",
+                  "site": "노션",
+                  "date": "10월 19일"
+                }
+              },
+              "note": "노션 공식 릴리스 페이지를 보니 이번 주 새 소식은 없고 10월 19일 업데이트가 가장 최근이었어요."
+            },
+            "empty": true,
+            "result": "이번엔 새로 나온 게 없어요.\n가장 최근: 노션은 이번 주엔 새로 낸 기능이 없고, 가장 최근에는 10월 19일에 Notion Agents 성능 향상, 비용 90% 낮춘 새 모델 라우터 Auto, 외부 AI 연결(BYOK), 개선된 Notion MCP, AI 커맨드 센터(출시 예정), 새로운 크레딧 시스템 등을 담은 업데이트가 나왔어요. — https://www.notion.com/ko/releases",
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "role": "서연",
+            "brief": "이번 주 슬랙 신기능 조사해서 알려줘",
+            "botId": "bot-mwlad7vo-c37d",
+            "voice": "밝고 시원시원하게",
+            "title": "이번 주 슬랙 신기능 조사",
+            "topic": "슬랙",
+            "lookup": true,
+            "query": "슬랙 앱 새 기능 업데이트",
+            "background": true,
+            "state": "released",
+            "sessionKey": "team-t-mwladbv6-46ecac-m2",
+            "hiredAt": "2026-11-17T22:50:52.660Z",
+            "finishedAt": "2026-11-17T22:51:06.251Z",
+            "sources": [
+              "https://slack.com/intl/ko-kr/release-notes/mac",
+              "https://search.naver.com/search.naver?query=%EC%8A%AC%EB%9E%99%20%EC%95%B1%20%EC%83%88%20%EA%B8%B0%EB%8A%A5%20%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8&where=news&nso=so%3Ar%2Cp%3A1w%2Ca%3Aall",
+              "https://search.naver.com/search.naver?query=Slack%20release%20notes%20%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8"
+            ],
+            "data": {
+              "facts": [],
+              "nothing": {
+                "latest": {
+                  "text": "슬랙 Mac 앱 4.53.287 버전이 나왔는데, 새 기능 소개 없이 보안 개선 사항만 담은 업데이트였어요.",
+                  "url": "https://slack.com/intl/ko-kr/release-notes/mac",
+                  "site": "슬랙",
+                  "date": "11월 9일"
+                }
+              },
+              "note": "이번 주(11/16~11/22)엔 슬랙 공식 릴리스 노트에 새로 올라온 게 없었어요. 가장 최근 건 11월 9일자인데 그것도 보안 패치일 뿐 새 기능 얘기는 없었어요!"
+            },
+            "empty": true,
+            "result": "이번엔 새로 나온 게 없어요.\n가장 최근: 슬랙 Mac 앱 4.53.287 버전이 나왔는데, 새 기능 소개 없이 보안 개선 사항만 담은 업데이트였어요 (11월 9일). — https://slack.com/intl/ko-kr/release-notes/mac",
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m3",
+            "parentId": null,
+            "depth": 1,
+            "role": "도윤",
+            "brief": "이번 주 리니어 신기능 조사해서 알려줘",
+            "botId": "bot-mwladbvz-ad4",
+            "voice": "담백하고 짧게",
+            "title": "이번 주 리니어 신기능 조사",
+            "topic": "리니어",
+            "lookup": true,
+            "query": "리니어 앱 새 기능 업데이트",
+            "background": true,
+            "state": "released",
+            "sessionKey": "team-t-mwladbv6-46ecac-m3",
+            "hiredAt": "2026-11-17T22:50:52.660Z",
+            "finishedAt": "2026-11-17T22:51:08.687Z",
+            "sources": [
+              "https://linear.app/changelog",
+              "https://search.naver.com/search.naver?query=%EB%A6%AC%EB%8B%88%EC%96%B4%20%EC%95%B1%20%EC%83%88%20%EA%B8%B0%EB%8A%A5%20%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8&where=news&nso=so%3Ar%2Cp%3A1w%2Ca%3Aall",
+              "https://search.naver.com/search.naver?query=Linear%20changelog%20%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8"
+            ],
+            "data": {
+              "facts": [],
+              "nothing": {
+                "latest": {
+                  "text": "리니어는 이번 주(11월 16일~22일)엔 새 기능을 내지 않았고, 가장 최근 소식은 11월 12일에 나온 'Bring your own key(BYOK)' 기능이에요. 클라우드 코딩 AI 도우미에 자체 API 키(OpenAI, Anthropic, AWS Bedrock, Azure OpenAI 등)를 연결해 기존 요금제로 쓸 수 있게 한 업데이트예요.",
+                  "url": "https://linear.app/changelog",
+                  "site": "리니어",
+                  "date": "11월 12일"
+                }
+              },
+              "note": "이번 주 치는 없고 직전 업데이트만 있어요."
+            },
+            "empty": true,
+            "result": "이번엔 새로 나온 게 없어요.\n가장 최근: 리니어는 이번 주(11월 16일~22일)엔 새 기능을 내지 않았고, 가장 최근 소식은 11월 12일에 나온 'Bring your own key(BYOK)' 기능이에요. 클라우드 코딩 AI 도우미에 자체 API 키(OpenAI, Anthropic, AWS Bedrock, Azure OpenAI 등)를 연결해 기존 요금제로 쓸 수 있게 한 업데이트예요. — https://linear.app/changelog",
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          }
+        ],
+        "hires": 3,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 60147,
+      "work": 1,
+      "result": "노션(지민): 이번엔 새로 나온 게 없어요. 가장 최근엔 노션은 이번 주엔 새로 낸 기능이 없고, 가장 최근에는 10월 19일에 Notion Agents 성능 향상, 비용 90% 낮춘 새 모델 라우터 Auto, 외부 AI 연결(BYOK), 개선된 Notion MCP, AI 커맨드 센터(출시 예정), 새로운 크레딧 시스템 등을 담은 업데이트가 나왔어요. [노션](https://www.notion.com/ko/releases)\n\n슬랙(서연): 이번엔 새로 나온 게 없어요. 가장 최근엔 슬랙 Mac 앱 4.53.287 버전이 나왔는데, 새 기능 소개 없이 보안 개선 사항만 담은 업데이트였어요 (11월 9일). [슬랙](https://slack.com/intl/ko-kr/release-notes/mac)\n\n리니어(도윤): 이번엔 새로 나온 게 없어요. 가장 최근엔 리니어는 이번 주(11월 16일~22일)엔 새 기능을 내지 않았고, 가장 최근 소식은 11월 12일에 나온 'Bring your own key(BYOK)' 기능이에요. 클라우드 코딩 AI 도우미에 자체 API 키(OpenAI, Anthropic, AWS Bedrock, Azure OpenAI 등)를 연결해 기존 요금제로 쓸 수 있게 한 업데이트예요. [리니어](https://linear.app/changelog)",
+      "finishedAt": "2026-11-17T22:51:10.807Z"
+    },
+    {
+      "id": "t-mwladuxb-b2a337",
+      "goal": "다들 뭐 하고 있어?",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:51:17.327Z",
+      "updatedAt": "2026-11-17T22:51:17.338Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:51:17.339Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "지민, 서연, 도윤 다 방금 노션·슬랙·리니어 신기능 조사 끝내서 지금은 한가해요.",
+      "finishedAt": "2026-11-17T22:51:17.338Z"
+    },
+    {
+      "id": "t-mwladyy3-71aa7a",
+      "goal": "이거 지민한테 맡겨: 다음 달 서울 IT 행사 일정 정리",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 2,
+      "createdAt": "2026-11-17T22:51:22.539Z",
+      "updatedAt": "2026-11-17T22:51:39.580Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:51:22.557Z",
+          "line": "Assigned 지민"
+        },
+        {
+          "at": "2026-11-17T22:51:22.572Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-11-17T22:51:39.578Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "지민",
+            "brief": "다음 달 서울 IT 행사 일정 정리",
+            "botId": "bot-mwlad3vt-e046",
+            "voice": "차분하고 또박또박",
+            "title": "다음 달 서울 IT 행사 일정 정리",
+            "topic": "서울 IT 행사 일정",
+            "lookup": true,
+            "query": "2026년 12월 서울 IT 행사 일정",
+            "background": true,
+            "state": "released",
+            "sessionKey": "team-t-mwladyy3-71aa7a-m1",
+            "hiredAt": "2026-11-17T22:51:22.556Z",
+            "finishedAt": "2026-11-17T22:51:36.140Z",
+            "sources": [
+              "https://search.naver.com/search.naver?query=2026%EB%85%84%2012%EC%9B%94%20%EC%84%9C%EC%9A%B8%20IT%20%ED%96%89%EC%82%AC%20%EC%9D%BC%EC%A0%95",
+              "https://search.naver.com/search.naver?query=2026%EB%85%84%2012%EC%9B%94%20%EC%84%9C%EC%9A%B8%20IT%20%EC%BB%A8%ED%8D%BC%EB%9F%B0%EC%8A%A4%20%EC%84%B8%EB%AF%B8%EB%82%98%20%EB%B0%8B%EC%97%85"
+            ],
+            "data": {
+              "facts": [
+                {
+                  "text": "소프트웨이브 2026(대한민국 소프트웨어 대전)이 12월 2일부터 4일까지 코엑스에서 열려요. 입장료는 무료고, 2일은 비즈니스 데이로 운영돼서 일반 관람객은 3일이나 4일 방문이 권장돼요.",
+                  "url": "https://www.coex.co.kr/exhibitions/%EC%A0%9C11%ED%9A%8C-%EB%8C%80%ED%95%9C%EB%AF%BC%EA%B5%AD-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%96%B4-%EB%8C%80%EC%A0%84-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%9D%B4%EB%B8%8C-2026/",
+                  "site": "코엑스",
+                  "date": "12월 2일~4일",
+                  "name": "소프트웨이브 2026"
+                },
+                {
+                  "text": "ACC 2026은 12월에 열리는 IT기술 트렌드 컨퍼런스로, 생성형 AI와 클라우드 고도화 관련 내용을 다뤄요.",
+                  "url": "https://itsight.zdnet.co.kr/acc2026/main.html",
+                  "site": "지디넷코리아",
+                  "date": "12월"
+                },
+                {
+                  "text": "DDD Seoul 2026은 Microsoft 기술 중심의 커뮤니티 주도 개발자 컨퍼런스로, 아시아 첫 DDD 컨퍼런스예요.",
+                  "url": "https://dev-event.vercel.app",
+                  "site": "Dev Event",
+                  "date": "2026년"
+                }
+              ],
+              "note": "정확한 날짜가 명시된 건 소프트웨이브뿐이고, ACC 2026이나 DDD Seoul은 월만 확인됐어요."
+            },
+            "result": "소프트웨이브 2026(대한민국 소프트웨어 대전)이 12월 2일부터 4일까지 코엑스에서 열려요. 입장료는 무료고, 2일은 비즈니스 데이로 운영돼서 일반 관람객은 3일이나 4일 방문이 권장돼요. — https://www.coex.co.kr/exhibitions/%EC%A0%9C11%ED%9A%8C-%EB%8C%80%ED%95%9C%EB%AF%BC%EA%B5%AD-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%96%B4-%EB%8C%80%EC%A0%84-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%9D%B4%EB%B8%8C-2026/\nACC 2026은 12월에 열리는 IT기술 트렌드 컨퍼런스로, 생성형 AI와 클라우드 고도화 관련 내용을 다뤄요. — https://itsight.zdnet.co.kr/acc2026/main.html\nDDD Seoul 2026은 Microsoft 기술 중심의 커뮤니티 주도 개발자 컨퍼런스로, 아시아 첫 DDD 컨퍼런스예요 (2026년). — https://dev-event.vercel.app",
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          }
+        ],
+        "hires": 1,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 16460,
+      "work": 1,
+      "result": "- 소프트웨이브 2026(대한민국 소프트웨어 대전)이 12월 2일부터 4일까지 코엑스에서 열려요. 입장료는 무료고, 2일은 비즈니스 데이로 운영돼서 일반 관람객은 3일이나 4일 방문이 권장돼요. (지민) [코엑스](https://www.coex.co.kr/exhibitions/%EC%A0%9C11%ED%9A%8C-%EB%8C%80%ED%95%9C%EB%AF%BC%EA%B5%AD-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%96%B4-%EB%8C%80%EC%A0%84-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%9D%B4%EB%B8%8C-2026/)\n- ACC 2026은 12월에 열리는 IT기술 트렌드 컨퍼런스로, 생성형 AI와 클라우드 고도화 관련 내용을 다뤄요. [지디넷코리아](https://itsight.zdnet.co.kr/acc2026/main.html)\n- DDD Seoul 2026은 Microsoft 기술 중심의 커뮤니티 주도 개발자 컨퍼런스로, 아시아 첫 DDD 컨퍼런스예요 (2026년). [Dev Event](https://dev-event.vercel.app)",
+      "finishedAt": "2026-11-17T22:51:39.576Z"
+    },
+    {
+      "id": "t-mwlaefkc-d16e9e",
+      "goal": "지민 조사 끝나면 서연한테 넘겨서 홍보 문구 3개 뽑게 해",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 2,
+      "createdAt": "2026-11-17T22:51:44.076Z",
+      "updatedAt": "2026-11-17T22:51:51.962Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:51:44.097Z",
+          "line": "Assigned 서연"
+        },
+        {
+          "at": "2026-11-17T22:51:44.114Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-11-17T22:51:51.961Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "서연",
+            "brief": "홍보 문구 3개 뽑기\n\nHanded over by 지민 (their job: 다음 달 서울 IT 행사 일정 정리). Work from this result, and keep the facts you use from it as they are:\n소프트웨이브 2026(대한민국 소프트웨어 대전)이 12월 2일부터 4일까지 코엑스에서 열려요. 입장료는 무료고, 2일은 비즈니스 데이로 운영돼서 일반 관람객은 3일이나 4일 방문이 권장돼요. — https://www.coex.co.kr/exhibitions/%EC%A0%9C11%ED%9A%8C-%EB%8C%80%ED%95%9C%EB%AF%BC%EA%B5%AD-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%96%B4-%EB%8C%80%EC%A0%84-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%9D%B4%EB%B8%8C-2026/\nACC 2026은 12월에 열리는 IT기술 트렌드 컨퍼런스로, 생성형 AI와 클라우드 고도화 관련 내용을 다뤄요. — https://itsight.zdnet.co.kr/acc2026/main.html\nDDD Seoul 2026은 Microsoft 기술 중심의 커뮤니티 주도 개발자 컨퍼런스로, 아시아 첫 DDD 컨퍼런스예요 (2026년). — https://dev-event.vercel.app",
+            "botId": "bot-mwlad7vo-c37d",
+            "voice": "밝고 시원시원하게",
+            "title": "홍보 문구 3개 뽑기",
+            "topic": "홍보 문구 3개",
+            "writer": true,
+            "background": true,
+            "state": "released",
+            "sessionKey": "team-t-mwlaefkc-d16e9e-m1",
+            "hiredAt": "2026-11-17T22:51:44.097Z",
+            "finishedAt": "2026-11-17T22:51:50.073Z",
+            "data": {
+              "facts": [],
+              "items": [
+                "12월 코엑스에서 열리는 소프트웨이브 2026, 입장료 무료! 3일·4일 방문 추천해요",
+                "생성형 AI와 클라우드 트렌드가 궁금하다면 12월 ACC 2026 컨퍼런스 주목하세요",
+                "아시아 첫 DDD 컨퍼런스, DDD Seoul 2026에서 Microsoft 기술 커뮤니티를 만나보세요"
+              ],
+              "note": "지민이 조사한 세 행사 정보를 각각 하나씩 반영했어요."
+            },
+            "result": "1. 12월 코엑스에서 열리는 소프트웨이브 2026, 입장료 무료! 3일·4일 방문 추천해요\n2. 생성형 AI와 클라우드 트렌드가 궁금하다면 12월 ACC 2026 컨퍼런스 주목하세요\n3. 아시아 첫 DDD 컨퍼런스, DDD Seoul 2026에서 Microsoft 기술 커뮤니티를 만나보세요"
+          }
+        ],
+        "hires": 1,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 5492,
+      "work": 1,
+      "result": "1. 12월 코엑스에서 열리는 소프트웨이브 2026, 입장료 무료! 3일·4일 방문 추천해요\n2. 생성형 AI와 클라우드 트렌드가 궁금하다면 12월 ACC 2026 컨퍼런스 주목하세요\n3. 아시아 첫 DDD 컨퍼런스, DDD Seoul 2026에서 Microsoft 기술 커뮤니티를 만나보세요\n(서연, 지민이 찾은 서울 IT 행사 일정) [코엑스](https://www.coex.co.kr/exhibitions/%EC%A0%9C11%ED%9A%8C-%EB%8C%80%ED%95%9C%EB%AF%BC%EA%B5%AD-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%96%B4-%EB%8C%80%EC%A0%84-%EC%86%8C%ED%94%84%ED%8A%B8%EC%9B%A8%EC%9D%B4%EB%B8%8C-2026/) · [지디넷코리아](https://itsight.zdnet.co.kr/acc2026/main.html)",
+      "finishedAt": "2026-11-17T22:51:51.960Z"
+    },
+    {
+      "id": "t-mwlaep4h-4b80b2",
+      "goal": "매주 월요일 아침 9시에 지난주 팀이 한 일 요약해줘",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:51:56.465Z",
+      "updatedAt": "2026-11-17T22:51:56.502Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:51:56.503Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "매주 월요일 9시에 지난주 팀이 한 일 요약해 드릴게요.",
+      "finishedAt": "2026-11-17T22:51:56.502Z"
+    },
+    {
+      "id": "t-mwlaesjk-4740d7",
+      "goal": "내 일정 뭐 있어?",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:00.896Z",
+      "updatedAt": "2026-11-17T22:52:00.903Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:00.904Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "제가 챙기는 건 매주 월요일 9시에 지난주 팀이 한 일 요약해 드리는 거 하나예요. 다른 약속은 제가 볼 수 있는 캘린더가 없어서 모르겠어요.",
+      "finishedAt": "2026-11-17T22:52:00.903Z"
+    },
+    {
+      "id": "t-mwlaewgm-7b2cf2",
+      "goal": "서연은 빼고 지민은 이름을 지우로 바꿔",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:05.974Z",
+      "updatedAt": "2026-11-17T22:52:05.997Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:05.999Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "서연은 뺐고, 지민은 이제 지우예요.",
+      "finishedAt": "2026-11-17T22:52:05.997Z"
+    },
+    {
+      "id": "t-mwlaf1h0-70d9e2",
+      "goal": "지우 무슨 일 하는 사람이야?",
+      "botId": "bot-mwlaf0m8-2639",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:12.468Z",
+      "updatedAt": "2026-11-17T22:52:13.117Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:13.118Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "지우는 리서치 담당이에요. 요즘은 다음 달 서울 IT 행사 일정 정리랑 이번 주 노션 신기능 조사를 했어요.",
+      "finishedAt": "2026-11-17T22:52:13.117Z"
+    },
+    {
+      "id": "t-mwlaf5hm-0ddf1d",
+      "goal": "이번 주 팀이 한 일 요약해",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:17.674Z",
+      "updatedAt": "2026-11-17T22:52:19.778Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:19.779Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "이번 주엔 지우는 다음 달 서울 IT 행사 일정 정리를 했어요. 소프트웨이브 2026 등 3개 찾았어요 서연은 지우가 찾은 걸로 홍보 문구 3개 뽑기를 했어요. 서연, 지우랑 도윤이 본 슬랙·노션·리니어 신기능은 새로 나온 게 없었어요. 서연은 이제 팀에 없어요.",
+      "finishedAt": "2026-11-17T22:52:19.778Z"
+    },
+    {
+      "id": "t-mwlafc21-146b35",
+      "goal": "다음 주 목요일에 부모님 모시고 제주도 가. 아빠가 무릎이 안 좋으셔서 많이 걷는 건 힘들어",
+      "botId": "bot-mwlafb78-a3ad",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:26.185Z",
+      "updatedAt": "2026-11-17T22:52:27.242Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:27.243Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "좋은 시간 되시길 바라요, 아버지 무릎 조심하시고 편하게 다녀오세요.",
+      "finishedAt": "2026-11-17T22:52:27.242Z"
+    },
+    {
+      "id": "t-mwlafg5q-5aa932",
+      "goal": "1년은 몇 주야?",
+      "botId": "bot-mwlafb78-a3ad",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:31.502Z",
+      "updatedAt": "2026-11-17T22:52:32.196Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:32.198Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "평년 기준으로 52주예요.",
+      "finishedAt": "2026-11-17T22:52:32.196Z"
+    },
+    {
+      "id": "t-mwlafjh4-636006",
+      "goal": "점심 메뉴 하나만 골라줘",
+      "botId": "bot-mwlafb78-a3ad",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:35.800Z",
+      "updatedAt": "2026-11-17T22:52:40.978Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:40.979Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 16170,
+      "work": 0,
+      "result": "칼국수 어때요? 아버님 무릎 생각하면 많이 안 걸어도 되는 식당이 편할 것 같아서요.",
+      "finishedAt": "2026-11-17T22:52:40.978Z"
+    },
+    {
+      "id": "t-mwlafqpo-9f17e9",
+      "goal": "아 그 여행 가서 할 만한 거 세 개만 추천해줘",
+      "botId": "bot-mwlafb78-a3ad",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:52:45.180Z",
+      "updatedAt": "2026-11-17T22:52:58.098Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:52:58.100Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 4152,
+      "work": 0,
+      "result": "제주도 여행 얘기하신 거죠, 아버님 무릎 생각해서 많이 안 걸어도 되는 곳으로 골랐어요.\n1. 오설록 티뮤지엄 - 실내라 앉아서 편하게 둘러볼 수 있어요.\n2. 용두암 - 주차장에서 바로 보여서 조금만 걸으면 돼요.\n3. 중문관광단지 드라이브 - 차에서 내려 잠깐씩만 걸으면 돼요.",
+      "finishedAt": "2026-11-17T22:52:58.098Z"
+    },
+    {
+      "id": "t-mwlag558-17e210",
+      "goal": "fixtures/sales.csv에서 12월 매출 합계 알려줘",
+      "botId": "bot-mwlag4ag-656e",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:53:03.884Z",
+      "updatedAt": "2026-11-17T22:53:10.643Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:53:10.644Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 43191,
+      "work": 0,
+      "result": "12월 매출 합계는 2,916,000원이에요 (서울 659,000 + 부산 1,188,000 + 대구 720,000 + 광주 349,000).",
+      "finishedAt": "2026-11-17T22:53:10.643Z"
+    },
+    {
+      "id": "t-mwlagd74-5abbf7",
+      "goal": "아 그거 말고 11월 걸로",
+      "botId": "bot-mwlag4ag-656e",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:53:14.320Z",
+      "updatedAt": "2026-11-17T22:53:25.941Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:53:25.943Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 5887,
+      "work": 0,
+      "result": "11월 매출 합계는 2,764,000원이에요 (서울 846,000 + 부산 475,000 + 대구 907,000 + 광주 536,000).",
+      "finishedAt": "2026-11-17T22:53:25.941Z"
+    },
+    {
+      "id": "t-mwlagqv3-c9d021",
+      "goal": "fixtures/meeting-notes.md 팀에 공유하기 좋게 정리해줘",
+      "botId": "bot-mwlagq0e-fe03",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:53:32.031Z",
+      "updatedAt": "2026-11-17T22:53:40.073Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:53:40.074Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 25442,
+      "work": 0,
+      "result": "할 일이랑 미결 위주로 짧게 정리했어요.\n\n**할 일**\n- 한서연: 신규 온보딩 화면 시안 확정 (11/20)\n- 오태민: 결제 모듈 교체 일정 수립 (11/24)\n- 윤가은: 베타 테스터 50명 모집 공지 발송 (11/27)\n- 백도현: 4분기 마케팅 예산안 제출 (12/1)\n\n**미결**\n- 결제 모듈 후보 두 곳 중 어디로 갈지 → 견적 받은 뒤 다음 회의에서 결정\n\n**다음 회의**: 11월 23일(월) 오전 10시\n\n```replies\n팀에 공유할 메일로 써줘\n담당자별로 알림 문구도 만들어줘\n```",
+      "finishedAt": "2026-11-17T22:53:40.073Z"
+    },
+    {
+      "id": "t-mwlah1cz-e4659e",
+      "goal": "fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘",
+      "botId": "bot-mwlah0i6-9879",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:53:45.635Z",
+      "updatedAt": "2026-11-17T22:53:51.296Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:53:51.297Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 25390,
+      "work": 0,
+      "result": "- 신규 온보딩 화면 시안 확정 — 담당: 한서연, 기한: 11월 20일\n- 결제 모듈 교체 일정 수립 — 담당: 오태민, 기한: 11월 24일\n- 베타 테스터 50명 모집 공지 발송 — 담당: 윤가은, 기한: 11월 27일\n- 4분기 마케팅 예산안 제출 — 담당: 백도현, 기한: 12월 1일\n\n원하시면 담당자별로도 나눠 드릴게요.\n\n```replies\n담당자별로 나눠줘\n미결 내용도 같이 보여줘\n```",
+      "finishedAt": "2026-11-17T22:53:51.296Z"
+    },
+    {
+      "id": "t-mwlah9b9-23b7f6",
+      "goal": "지민이랑 서연이 팀에 추가해줘. 지민이는 조사 담당, 서연이는 글 담당",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:53:55.941Z",
+      "updatedAt": "2026-11-17T22:53:55.980Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:53:55.981Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 1,
+      "result": "지민은 조사 담당으로 넣고, 서연은 글 담당으로 다시 불렀어요.",
+      "finishedAt": "2026-11-17T22:53:55.980Z"
+    },
+    {
+      "id": "t-mwlahbzq-cc0a2d",
+      "goal": "지민이는 이번 주말 서울 날씨 찾아보고, 서연이는 그걸로 주말 나들이 추천 문구 한 줄 써줘",
+      "botId": "bot-mwla3pjb-8829",
+      "state": "done",
+      "turns": 3,
+      "createdAt": "2026-11-17T22:53:59.414Z",
+      "updatedAt": "2026-11-17T22:54:18.719Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:53:59.430Z",
+          "line": "Assigned 지민"
+        },
+        {
+          "at": "2026-11-17T22:53:59.449Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-11-17T22:54:11.689Z",
+          "line": "지민 handed over to 서연"
+        },
+        {
+          "at": "2026-11-17T22:54:16.976Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-11-17T22:54:18.718Z",
+          "line": "Done"
+        }
+      ],
+      "team": {
+        "members": [
+          {
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "role": "지민",
+            "brief": "이번 주말 서울 날씨 찾기",
+            "botId": "bot-mwlah9c1-9d5",
+            "voice": "밝고 시원시원하게",
+            "title": "이번 주말 서울 날씨 찾기",
+            "topic": "서울 날씨",
+            "lookup": true,
+            "query": "이번 주말 서울 날씨",
+            "background": true,
+            "then": {
+              "botId": "bot-mwlad7vo-c37d",
+              "who": "서연",
+              "brief": "주말 나들이 추천 문구 한 줄 써줘",
+              "voice": "밝고 시원시원하게"
+            },
+            "state": "released",
+            "sessionKey": "team-t-mwlahbzq-cc0a2d-m1",
+            "hiredAt": "2026-11-17T22:53:59.430Z",
+            "finishedAt": "2026-11-17T22:54:11.672Z",
+            "sources": [
+              "https://search.naver.com/search.naver?query=%EC%9D%B4%EB%B2%88%20%EC%A3%BC%EB%A7%90%20%EC%84%9C%EC%9A%B8%20%EB%82%A0%EC%94%A8"
+            ],
+            "data": {
+              "facts": [
+                {
+                  "text": "11월 21일(토) 서울 아침 기온은 영하 4도까지 떨어지며 추위가 절정에 달할 전망이에요.",
+                  "url": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008850649&plink=ORI&cooper=NAVER",
+                  "site": "SBS",
+                  "date": "11월 18일",
+                  "name": "11월 21일 토요일 서울 기온"
+                },
+                {
+                  "text": "주말에는 전국적으로 강한 추위가 이어질 것으로 보여요.",
+                  "url": "http://www.yonhapnewstv.co.kr/news/MYH20261118070443P7V",
+                  "site": "연합뉴스TV",
+                  "date": "11월 15일"
+                },
+                {
+                  "text": "서울 상세 주말 기온과 강수 정보는 날씨 채널 페이지에서 확인할 수 있어요.",
+                  "url": "https://weather.com/ko-KR/weather/weekend/l/18e81cdf57491c51a6fba3c57732b7b61bdf511fc2b613570316978b9f20687a",
+                  "site": "weather.com",
+                  "date": "11월 18일"
+                }
+              ],
+              "note": "주말엔 서울이 영하권으로 뚝 떨어지는 강추위라 나들이는 든든히 챙겨 입고 가야 할 것 같아요!"
+            },
+            "result": "11월 21일(토) 서울 아침 기온은 영하 4도까지 떨어지며 추위가 절정에 달할 전망이에요 (11월 18일). — https://news.sbs.co.kr/news/endPage.do?news_id=N1008850649&plink=ORI&cooper=NAVER\n주말에는 전국적으로 강한 추위가 이어질 것으로 보여요 (11월 15일). — http://www.yonhapnewstv.co.kr/news/MYH20261118070443P7V\n서울 상세 주말 기온과 강수 정보는 날씨 채널 페이지에서 확인할 수 있어요 (11월 18일). — https://weather.com/ko-KR/weather/weekend/l/18e81cdf57491c51a6fba3c57732b7b61bdf511fc2b613570316978b9f20687a",
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "role": "서연",
+            "brief": "주말 나들이 추천 문구 한 줄 써줘\n\nHanded over by 지민 (their job: 이번 주말 서울 날씨 찾기). Work from this result, and keep the facts you use from it as they are:\n11월 21일(토) 서울 아침 기온은 영하 4도까지 떨어지며 추위가 절정에 달할 전망이에요 (11월 18일). — https://news.sbs.co.kr/news/endPage.do?news_id=N1008850649&plink=ORI&cooper=NAVER\n주말에는 전국적으로 강한 추위가 이어질 것으로 보여요 (11월 15일). — http://www.yonhapnewstv.co.kr/news/MYH20261118070443P7V\n서울 상세 주말 기온과 강수 정보는 날씨 채널 페이지에서 확인할 수 있어요 (11월 18일). — https://weather.com/ko-KR/weather/weekend/l/18e81cdf57491c51a6fba3c57732b7b61bdf511fc2b613570316978b9f20687a",
+            "botId": "bot-mwlad7vo-c37d",
+            "voice": "밝고 시원시원하게",
+            "title": "주말 나들이 추천 문구 한 줄 쓰기",
+            "writer": true,
+            "background": true,
+            "state": "released",
+            "sessionKey": "team-t-mwlahbzq-cc0a2d-m2",
+            "hiredAt": "2026-11-17T22:54:11.689Z",
+            "finishedAt": "2026-11-17T22:54:16.772Z",
+            "data": {
+              "facts": [],
+              "items": [
+                "이번 주말 서울 아침 기온이 영하 4도까지 떨어진다니, 나들이는 든든하게 껴입고 짧게 즐기는 게 좋겠어요"
+              ],
+              "note": "지민이가 찾은 11월 21일 서울 아침 최저기온 영하 4도를 그대로 반영했어요"
+            },
+            "result": "1. 이번 주말 서울 아침 기온이 영하 4도까지 떨어진다니, 나들이는 든든하게 껴입고 짧게 즐기는 게 좋겠어요"
+          }
+        ],
+        "hires": 2,
+        "maxHires": 8,
+        "maxDepth": 3,
+        "big": false
+      },
+      "tokensUsed": 16300,
+      "work": 1,
+      "result": "이번 주말 서울 아침 기온이 영하 4도까지 떨어진다니, 나들이는 든든하게 껴입고 짧게 즐기는 게 좋겠어요\n(서연, 지민이 찾은 서울 날씨) [SBS](https://news.sbs.co.kr/news/endPage.do?news_id=N1008850649&plink=ORI&cooper=NAVER) · [연합뉴스TV](http://www.yonhapnewstv.co.kr/news/MYH20261118070443P7V)",
+      "finishedAt": "2026-11-17T22:54:18.716Z"
+    },
+    {
+      "id": "t-mwlahv5j-0d9030",
+      "goal": "요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘",
+      "botId": "bot-mwlahuau-4340",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:54:24.247Z",
+      "updatedAt": "2026-11-17T22:54:44.939Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:54:44.940Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 25122,
+      "work": 0,
+      "result": "1. 제너레잇이 AI 건축 설계 자동화 솔루션으로 누적 60억원 투자를 유치했어요, 11월 18일. [조선비즈](https://biz.chosun.com/industry/business-venture/2026/11/18/YL7YSE3LABFMHOMWHC6XE4WXH4/?utm_source=naver&utm_medium=original&utm_campaign=biz)\n\n2. 의료로봇 스타트업 메디인테크가 AI 로봇내시경 기술로 338억원 규모 시리즈C 투자를 유치했어요, 11월 17일. [아시아경제](https://view.asiae.co.kr/article/2026111708280565140)\n\n3. 올해 1~3분기 AI·로봇·반도체 딥테크 스타트업들이 초기 단계에서도 100억원 이상 대형 투자를 유치하며 국내 벤처투자액이 12조6248억원으로 역대 최대를 기록했어요, 11월 17일. [머니투데이](https://www.mt.co.kr/future/2026/11/18/2026111710574075589)",
+      "finishedAt": "2026-11-17T22:54:44.939Z"
+    },
+    {
+      "id": "t-mwlaiefi-536cce",
+      "goal": "고마워 수고했어",
+      "botId": "bot-mwlahuau-4340",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-11-17T22:54:49.230Z",
+      "updatedAt": "2026-11-17T22:54:49.909Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-11-17T22:54:49.910Z",
+          "line": "Done"
+        }
+      ],
+      "tokensUsed": 0,
+      "work": 0,
+      "result": "별말씀을요, 고마워요!",
+      "finishedAt": "2026-11-17T22:54:49.909Z"
+    }
+  ]
+}

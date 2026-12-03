@@ -1,0 +1,304 @@
+{
+  "version": 2,
+  "bots": [
+    {
+      "id": "bot-mwla3pjb-8829",
+      "name": "Engram",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:43:23.783Z",
+      "updatedAt": "2026-11-17T22:43:23.783Z",
+      "primary": true,
+      "tasks": [
+        {
+          "id": "task-mwlaep5c-2d47",
+          "name": "지난주 팀이 한 일 요약해줘",
+          "goal": "지난주 팀이 한 일 요약해줘",
+          "schedule": {
+            "days": [
+              1
+            ],
+            "hour": 9,
+            "minute": 0
+          },
+          "chat": "bot-mwla3pjb-8829"
+        }
+      ]
+    },
+    {
+      "id": "bot-mwla3t07-fbab",
+      "name": "bar Q1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:43:28.279Z",
+      "updatedAt": "2026-11-17T22:43:28.279Z",
+      "avatar": {
+        "character": "orb-amber"
+      }
+    },
+    {
+      "id": "bot-mwla3yt0-f621",
+      "name": "bar Q2",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:43:35.796Z",
+      "updatedAt": "2026-11-17T22:43:35.796Z",
+      "avatar": {
+        "character": "orb-rose"
+      }
+    },
+    {
+      "id": "bot-mwla43s2-28b4",
+      "name": "bar Q3",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:43:42.242Z",
+      "updatedAt": "2026-11-17T22:43:42.242Z",
+      "avatar": {
+        "character": "orb-lilac"
+      }
+    },
+    {
+      "id": "bot-mwla4juc-483e",
+      "name": "bar L1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:44:03.060Z",
+      "updatedAt": "2026-11-17T22:44:03.060Z",
+      "avatar": {
+        "character": "orb-green"
+      }
+    },
+    {
+      "id": "bot-mwla4w0s-e53c",
+      "name": "bar L2",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:44:18.844Z",
+      "updatedAt": "2026-11-17T22:44:18.844Z",
+      "avatar": {
+        "character": "orb-rose"
+      }
+    },
+    {
+      "id": "bot-mwla56ku-442e",
+      "name": "bar L3",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:44:32.526Z",
+      "updatedAt": "2026-11-17T22:44:32.526Z",
+      "avatar": {
+        "character": "orb-lilac"
+      }
+    },
+    {
+      "id": "bot-mwla5h3i-c56",
+      "name": "bar L4",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:44:46.158Z",
+      "updatedAt": "2026-11-17T22:44:46.158Z",
+      "avatar": {
+        "character": "orb-violet"
+      }
+    },
+    {
+      "id": "bot-mwla5t7m-8020",
+      "name": "bar R1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:45:01.858Z",
+      "updatedAt": "2026-11-17T22:45:01.858Z",
+      "avatar": {
+        "character": "orb-blue"
+      }
+    },
+    {
+      "id": "bot-mwla6gku-6408",
+      "name": "bar R2",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:45:32.142Z",
+      "updatedAt": "2026-11-17T22:45:32.142Z",
+      "avatar": {
+        "character": "orb-lilac"
+      }
+    },
+    {
+      "id": "bot-mwla75zn-355",
+      "name": "bar R3",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:46:05.075Z",
+      "updatedAt": "2026-11-17T22:46:05.075Z",
+      "avatar": {
+        "character": "orb-amber"
+      }
+    },
+    {
+      "id": "bot-mwla7or4-ffee",
+      "name": "bar D1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:46:29.392Z",
+      "updatedAt": "2026-11-17T22:46:29.392Z",
+      "avatar": {
+        "character": "orb-green"
+      }
+    },
+    {
+      "id": "bot-mwlaavrw-c350",
+      "name": "bar F1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:48:58.460Z",
+      "updatedAt": "2026-11-17T22:48:58.460Z",
+      "avatar": {
+        "character": "orb-teal"
+      }
+    },
+    {
+      "id": "bot-mwlab755-3fd7",
+      "name": "bar M1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:49:13.193Z",
+      "updatedAt": "2026-11-17T22:49:13.193Z",
+      "avatar": {
+        "character": "orb-lilac"
+      }
+    },
+    {
+      "id": "bot-mwlabg6l-c695",
+      "name": "bar M3",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:49:24.909Z",
+      "updatedAt": "2026-11-17T22:49:24.909Z",
+      "avatar": {
+        "character": "orb-blue"
+      }
+    },
+    {
+      "id": "bot-mwlabobo-1123",
+      "name": "bar T1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:49:35.460Z",
+      "updatedAt": "2026-11-17T22:49:35.460Z",
+      "avatar": {
+        "character": "orb-violet"
+      }
+    },
+    {
+      "id": "bot-mwlacexk-3f28",
+      "name": "bar T2",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:50:09.944Z",
+      "updatedAt": "2026-11-17T22:50:09.944Z",
+      "avatar": {
+        "character": "orb-blue"
+      }
+    },
+    {
+      "id": "bot-mwlacsk9-9154",
+      "name": "bar T3",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:50:27.609Z",
+      "updatedAt": "2026-11-17T22:50:27.609Z",
+      "avatar": {
+        "character": "orb-violet"
+      }
+    },
+    {
+      "id": "bot-mwlad3vt-e046",
+      "name": "지우",
+      "purpose": "리서치 담당\n말투: 차분하고 또박또박",
+      "createdAt": "2026-11-17T22:50:42.281Z",
+      "updatedAt": "2026-11-17T22:52:05.994Z",
+      "avatar": {
+        "character": "orb-green"
+      },
+      "label": "리서치 담당"
+    },
+    {
+      "id": "bot-mwladbvz-ad4",
+      "name": "도윤",
+      "purpose": "리니어 담당\n말투: 담백하고 짧게",
+      "createdAt": "2026-11-17T22:50:52.655Z",
+      "updatedAt": "2026-11-17T22:50:52.658Z",
+      "avatar": {
+        "character": "orb-green"
+      },
+      "label": "리니어 담당"
+    },
+    {
+      "id": "bot-mwlaf0m8-2639",
+      "name": "bar C9",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:52:11.360Z",
+      "updatedAt": "2026-11-17T22:52:11.360Z",
+      "avatar": {
+        "character": "orb-amber"
+      }
+    },
+    {
+      "id": "bot-mwlafb78-a3ad",
+      "name": "bar H1",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:52:25.076Z",
+      "updatedAt": "2026-11-17T22:52:25.076Z",
+      "avatar": {
+        "character": "orb-rose"
+      }
+    },
+    {
+      "id": "bot-mwlag4ag-656e",
+      "name": "bar H2",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:53:02.776Z",
+      "updatedAt": "2026-11-17T22:53:02.776Z",
+      "avatar": {
+        "character": "orb-amber"
+      }
+    },
+    {
+      "id": "bot-mwlagq0e-fe03",
+      "name": "bar H3",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:53:30.926Z",
+      "updatedAt": "2026-11-17T22:53:30.926Z",
+      "avatar": {
+        "character": "orb-violet"
+      }
+    },
+    {
+      "id": "bot-mwlah0i6-9879",
+      "name": "bar H4",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:53:44.526Z",
+      "updatedAt": "2026-11-17T22:53:44.526Z",
+      "avatar": {
+        "character": "orb-blue"
+      }
+    },
+    {
+      "id": "bot-mwlah9c1-9d5",
+      "name": "지민",
+      "purpose": "조사 담당\n말투: 밝고 시원시원하게",
+      "createdAt": "2026-11-17T22:53:55.969Z",
+      "updatedAt": "2026-11-17T22:53:55.971Z",
+      "avatar": {
+        "character": "orb-amber"
+      },
+      "label": "조사 담당"
+    },
+    {
+      "id": "bot-mwlad7vo-c37d",
+      "name": "서연",
+      "purpose": "글 담당\n말투: 밝고 시원시원하게",
+      "createdAt": "2026-11-17T22:50:47.460Z",
+      "updatedAt": "2026-11-17T22:53:55.974Z",
+      "avatar": {
+        "character": "orb-teal"
+      },
+      "label": "글 담당"
+    },
+    {
+      "id": "bot-mwlahuau-4340",
+      "name": "bar H6",
+      "purpose": "",
+      "createdAt": "2026-11-17T22:54:23.142Z",
+      "updatedAt": "2026-11-17T22:54:23.142Z",
+      "avatar": {
+        "character": "orb-green"
+      }
+    }
+  ],
+  "dismissed": [],
+  "archived": []
+}
