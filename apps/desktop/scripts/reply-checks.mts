@@ -98,16 +98,19 @@ export function linkFaults(text: string, read: boolean): string[] {
 
 type Shown = Pick<BotTurn, 'role' | 'text' | 'error' | 'progress'>
 
+const delivers = (turn: Shown): boolean => turn.role === 'assistant' && !turn.progress && !turn.error && !!turn.text.trim()
+
 export function turnFaults(turns: Shown[]): { at: number; text: string; faults: string[] }[] {
   let asked = '', answered = 0, delivered = false
   return turns.flatMap((turn, at) => {
     if (turn.role === 'user') { asked = turn.text; answered = 0; delivered = false; return [] }
     if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
-    const seen = drawnBubbles(turn, 'ko').join('\n')
-    const next = turns[at + 1]
-    const ack = turn.progress || (answered === 0 && next?.role === 'assistant' && !next.error) ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
+    const bubbles = drawnBubbles(turn, 'ko')
+    const seen = bubbles.join('\n')
+    const firstLine = turn.progress ? turn.text : answered === 0 ? (bubbles[0] ?? '').trim().split('\n')[0]! : undefined
+    const ack = firstLine === undefined ? [] : ackFaults(firstLine, asked).map(fault => `first line: ${fault}`)
     answered++
-    delivered ||= !!turn.text.trim()
+    delivered ||= delivers(turn)
     const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
     return faults.length ? [{ at, text: turn.text, faults }] : []
   })
@@ -129,7 +132,7 @@ export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string):
 
 export function noBanner(run: CaseRun): boolean {
   const turns = run.thread ?? []
-  return !turns.some((one, at) => !!one.error && turns.slice(0, at + 1).some(earlier => earlier.role === 'assistant' && earlier.text.trim()))
+  return !turns.some((one, at) => !!one.error && turns.slice(0, at).some(delivers))
 }
 
 export const withReplyChecks = (one: EvalCase, reaction?: Reaction): EvalCase => ({

@@ -405,7 +405,7 @@ describe('jobs reached through the answer path', () => {
       return 'Reading the bakery menu board\n소금빵은 3,500원이에요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'bakery-aside', ask: () => '빵집 소금빵 얼마야?', aside: { afterMs: 40, text: 'Still there?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '빵집 소금빵 얼마야?|Reading the bakery menu board\n소금빵은 3,500원이에요.|Still there?' && !run.thread.some(turn => turn.progress), voice: voiceFaults(run).join('|') === 'english: Reading the bakery menu board' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    const [row] = await runCases([{ id: 'bakery-aside', ask: () => '빵집 소금빵 얼마야?', aside: { afterMs: 40, text: 'Still there?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '빵집 소금빵 얼마야?|Reading the bakery menu board\n소금빵은 3,500원이에요.|Still there?' && !run.thread.some(turn => turn.progress), voice: voiceFaults(run).join('|') === 'english: Reading the bakery menu board|first line: english: Reading the bakery menu board' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
     expect(row.checks).toEqual({ order: true, voice: true })
   })
 
