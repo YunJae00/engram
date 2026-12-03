@@ -715,7 +715,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
   })
   it('effort is set by the turn, never its words: the report turn is the smart tier with its own options for every bot alike, and every other turn gets no model hint or effort of its own', () => {
     const team = "...(reportTurn ? { role: 'deep' as const } : {}),"
-    expect(chat).toContain(team)
+    expect(ipc).toContain(team)
     expect(team).not.toMatch(/request|message|routed|ask/)
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
     expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !turn.verification && !attachments.paths.length && !studying.has(channel)\n")

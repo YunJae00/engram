@@ -1,0 +1,335 @@
+import { readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+const codexLog = vi.hoisted(() => {
+  type Sent = { method: string; params: Record<string, unknown> }
+  type Listed = { name: string; description: string; inputSchema: unknown }
+  type Rpc = { initialize(): Promise<void>; send(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>>; shutdown(): Promise<void> }
+  const state = { current: undefined as undefined | { sent: Sent[]; tools: Listed[]; reply: string }, rpc: undefined as unknown as (options: { env: NodeJS.ProcessEnv; config: string[] }, notify: (method: string, params: Record<string, unknown>) => void) => Rpc }
+  state.rpc = (options, notify) => {
+    const log = state.current!
+    return {
+      initialize: async () => {
+        const url = /url="([^"]+)"/.exec(options.config.join(','))?.[1]
+        if (!url) return
+        const listed = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${options.env['ENGRAM_COMET_TOOL_TOKEN']}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
+        log.tools = ((await listed.json()) as { result: { tools: Listed[] } }).result.tools
+      },
+      shutdown: async () => undefined,
+      send: async (method, params) => {
+        log.sent.push({ method, params })
+        if (method === 'thread/start') return { thread: { id: 't1' } }
+        if (method !== 'turn/start') return {}
+        setTimeout(() => {
+          notify('item/completed', { threadId: 't1', turnId: 'u1', item: { id: 'm1', type: 'agentMessage', text: log.reply } })
+          notify('turn/completed', { threadId: 't1', turnId: 'u1', turn: { id: 'u1', status: 'completed' } })
+        }, 0)
+        return { turn: { id: 'u1' } }
+      },
+    }
+  }
+  return state
+})
+vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
+vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
+vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
+vi.mock('../src/main/engine-cloud.js', async original => ({ ...(await original() as object), codexBinary: () => '/runtime/codex/bin/codex' }))
+vi.mock('../src/main/run-text.js', async original => ({ ...(await original() as object), runText: async () => ({ code: 0, out: '[]', err: '' }) }))
+vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
+import type { ToolSessionJob } from 'core'
+import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
+import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { VoiceSession } from '../src/main/engine-claude-voice.js'
+import { CodexVoice } from '../src/main/engine-codex-voice.js'
+import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
+import { closeCodexSessions as closeNativeSessions, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { ACK_MAX } from '../src/main/first-line.js'
+import { ATTACHMENT_MAX_COUNT } from '../src/shared/attachments.js'
+
+type Data = Record<string, unknown>
+type WireTool = { name: string; description: string; schema: unknown }
+type Slot = 'systemPrompt' | 'developerInstructions' | 'baseInstructions' | 'firstMessage'
+interface Wire { slot: Slot; system: string; turns: string[]; tools: WireTool[]; carrier: string[]; native: boolean }
+type Sizes = { system: number; tools: number; toolChars: number; turn: number; conversation: number; fixedTypical: number; fixedCap: number; withMessage: number | null; withAttachments: number | null }
+type Caps = { system: number; tools: number | null; toolChars: number; turn: number; conversation: number; fixedTypical: number; fixedCap: number; withMessage: number | null; withAttachments: number | null }
+type Over = { row: string; engine: EngineId; column: keyof Sizes; measured: number; cap: number }
+type Budget = { rows: Record<string, { cap: Caps; claude: Sizes & { layer3: unknown }; codex: Sizes & { layer3: unknown } }>; overToday: Over[] }
+
+const ENGINES: EngineId[] = ['claude', 'codex']
+const FIXTURE = new URL('fixtures/wire-budget.json', import.meta.url)
+const budget = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Budget
+const TOOL_REACH = 'Work only through the engram_comet tools. The read-only sandbox applies to this runtime\'s own commands, not to those tools: they can read the approved files, save outputs and act in the browser and applications as their descriptions say.'
+const NATIVE_REACH = 'Engram\'s tools are the engram_comet tools: use them for the web, notes, approvals and every deliverable. Your own shell and file edits work in the task folder; the sandbox keeps writes there and the network off.'
+const COMMANDS_ALLOWED = 'The person allowed commands for this comet. Continue the task, running the command you were about to run.'
+const CLAUDE_PREFIX = /^mcp__(engram|voice)__/
+const CARRIER_KEYS = new Set(['required', 'additionalProperties'])
+const SERIALIZER_ADDS = [/\/propertyNames only on claude: \{"type":"string"\}$/, /^\/\$schema only on claude: "https:\/\/json-schema\.org\/draft\/2020-12\/schema"$/, /\/(maximum|minimum) only on claude: -?9007199254740991$/]
+const TYPES_LOST_TODAY = [
+  'tool excel_write schema /properties/cells/items/properties/value/type only on codex: ["string","number","boolean"]',
+  'tool word_write schema /properties/blocks/items/properties/table/properties/rows/items/items/type only on codex: ["string","number"]',
+  'tool ppt_build schema /properties/slides/items/properties/table/properties/rows/items/items/type only on codex: ["string","number"]',
+]
+const COMMANDS_TODAY = { claude: 'Commands run sandboxed to that folder with no network; one that needs more asks the person.', codex: 'Commands run sandboxed to that folder with no network.' }
+const REACH_TODAY: Record<string, 'tool' | 'native' | 'none'> = {
+  'first-line': 'none', 'runner-lead': 'tool', 'app-lead-every-tool-computer-use-off': 'native', 'app-lead-every-tool-computer-use-on': 'native', 'app-lead-no-desktop-no-office': 'native',
+  'app-lead-merge': 'tool', 'teammate-reading': 'tool', 'teammate-maker': 'native', 'teammate-writer': 'tool', helper: 'tool',
+}
+
+const roots: string[] = []
+const normal = (text: string): string => roots.reduce((out, root) => out.replaceAll(root, '/w'), text).replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000')
+const normalWire = (wire: Wire): Wire => ({ ...wire, system: normal(wire.system), turns: wire.turns.map(normal), tools: wire.tools.map(one => ({ name: one.name, description: normal(one.description), schema: JSON.parse(normal(JSON.stringify(one.schema))) })), carrier: wire.carrier.map(normal) })
+
+function claudeSdk(seen: { options?: Data; turns: string[] }, reply: string): SessionSdk {
+  return {
+    createSdkMcpServer: options => options,
+    tool: (name, description, shape) => ({ name, description, shape }),
+    query: ({ prompt, options }) => {
+      seen.options = options
+      async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+        for await (const message of prompt) { seen.turns.push(message.message.content); yield { type: 'result', subtype: 'success', result: reply } }
+      }
+      return Object.assign(run(), { interrupt: async () => undefined, supportedModels: async () => [] }) as never
+    },
+  }
+}
+
+function claudeTools(options: Data): WireTool[] {
+  return Object.values(options['mcpServers'] as Record<string, { name: string; tools: { name: string; description: string; shape: Record<string, z.ZodType> }[] }>)
+    .flatMap(server => server.tools.map(one => ({ name: `mcp__${server.name}__${one.name}`, description: one.description, schema: z.toJSONSchema(z.object(one.shape)) })))
+}
+
+async function claudeSession(job: ToolSessionJob): Promise<Wire> {
+  const seen: { options?: Data; turns: string[] } = { turns: [] }
+  const pool = new SessionPool()
+  try { await pool.run({ ...job, signal: undefined, sessionKey: 'wire' }, { sdk: claudeSdk(seen, '됐어요.'), binary: 'claude', workdir: '/w', model: 'fixture' }) } finally { pool.closeAll() }
+  return { slot: 'systemPrompt', system: String(seen.options!['systemPrompt']), turns: seen.turns, tools: claudeTools(seen.options!), carrier: [], native: !Array.isArray(seen.options!['tools']) }
+}
+
+async function claudeVoice(prompt: string): Promise<Wire> {
+  const seen: { options?: Data; turns: string[] } = { turns: [] }
+  const voice = new VoiceSession({ sdk: claudeSdk(seen, ''), binary: 'claude', workdir: '/w', model: 'fixture' })
+  try { await voice.ask(prompt, 5_000) } finally { voice.close() }
+  return { slot: 'systemPrompt', system: String(seen.options!['systemPrompt']), turns: seen.turns, tools: claudeTools(seen.options!), carrier: [], native: !Array.isArray(seen.options!['tools']) }
+}
+
+const inputTexts = (params: Data): string[] => (params['input'] as { type: string; text?: string }[]).filter(one => one.type === 'text').map(one => one.text!)
+
+async function codexSession(job: ToolSessionJob): Promise<Wire> {
+  codexLog.current = { sent: [], tools: [], reply: '됐어요.' }
+  const log = codexLog.current
+  try { await new CodexEngine().runTools({ ...job, signal: undefined }) } finally { closeCodexSessions(); closeNativeSessions() }
+  const thread = log.sent.find(one => one.method === 'thread/start')!.params
+  const turns = log.sent.filter(one => one.method === 'turn/start').flatMap(one => inputTexts(one.params))
+  const tools = log.tools.map(one => ({ name: one.name, description: one.description, schema: one.inputSchema }))
+  const developer = thread['developerInstructions']
+  if (typeof developer === 'string') return { slot: 'developerInstructions', system: developer, turns, tools, carrier: [], native: true }
+  const instructions = `${job.system}\n\n${TOOL_REACH}`
+  return { slot: 'firstMessage', system: turns[0]!.startsWith(instructions) ? instructions : '', turns, tools, carrier: [], native: false }
+}
+
+async function codexVoice(prompt: string): Promise<Wire> {
+  codexLog.current = { sent: [], tools: [], reply: JSON.stringify({ text: '', hand_off: null }) }
+  const log = codexLog.current
+  const voice = new CodexVoice({ rpc: codexLog.rpc as unknown as CodexRpcFactory, env: {}, config: [], cwd: '/w', handsOff: true })
+  try { await voice.ask(prompt, { timeoutMs: 5_000 }) } finally { voice.close() }
+  const thread = log.sent.find(one => one.method === 'thread/start')!.params
+  const turn = log.sent.find(one => one.method === 'turn/start')!.params
+  return { slot: 'baseInstructions', system: String(thread['baseInstructions']), turns: inputTexts(turn), tools: [], carrier: [JSON.stringify(turn['outputSchema'])], native: false }
+}
+
+const toolChars = (wire: Wire): number => wire.tools.reduce((sum, one) => sum + one.name.length + one.description.length + JSON.stringify(one.schema).length, 0) + wire.carrier.reduce((sum, one) => sum + one.length, 0)
+const total = (wire: Wire): number => (wire.slot === 'firstMessage' ? 0 : wire.system.length) + wire.turns.reduce((sum, one) => sum + one.length, 0) + toolChars(wire)
+const messageChars = (wire: Wire, message: string): number => wire.turns.reduce((sum, one) => sum + (one.split(message).length - 1) * message.length, 0)
+
+function argTexts(schema: unknown, at = ''): string[] {
+  if (Array.isArray(schema)) return schema.flatMap((one, index) => argTexts(one, `${at}/${index}`))
+  if (!schema || typeof schema !== 'object') return []
+  return Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [`${at}: ${value}`] : argTexts(value, `${at}/${key}`)).sort()
+}
+const isObject = (value: unknown): value is Data => !!value && typeof value === 'object' && !Array.isArray(value)
+function schemaDiffs(claude: unknown, codex: unknown, at = ''): string[] {
+  if (Array.isArray(claude) && Array.isArray(codex) && claude.length === codex.length) return claude.flatMap((one, index) => schemaDiffs(one, codex[index], `${at}/${index}`))
+  if (!isObject(claude) || !isObject(codex)) return JSON.stringify(claude) === JSON.stringify(codex) ? [] : [`${at} differs`]
+  return [...new Set([...Object.keys(claude), ...Object.keys(codex)])].filter(key => !CARRIER_KEYS.has(key)).flatMap(key =>
+    !(key in codex) ? [`${at}/${key} only on claude: ${JSON.stringify(claude[key])}`] : !(key in claude) ? [`${at}/${key} only on codex: ${JSON.stringify(codex[key])}`] : schemaDiffs(claude[key], codex[key], `${at}/${key}`))
+}
+const codexSystem = (claude: Wire, reach: string): string => [claude.system.replace(COMMANDS_TODAY.claude, COMMANDS_TODAY.codex), reach].filter(Boolean).join('\n\n')
+
+function unlisted(claude: Wire, codex: Wire, reach: 'tool' | 'native' | 'none'): string[] {
+  const out: string[] = []
+  if (codex.system !== codexSystem(claude, { tool: TOOL_REACH, native: NATIVE_REACH, none: '' }[reach])) out.push('system')
+  if (claude.native !== codex.native) out.push('native tools')
+  if (codex.slot === 'firstMessage' && !codex.turns[0]!.startsWith(`${codex.system}\n\n`)) out.push('first message start')
+  const codexTurns = codex.turns.filter(one => one !== COMMANDS_ALLOWED).map((one, at) => at === 0 && codex.slot === 'firstMessage' ? one.slice(codex.system.length + 2) : one)
+  if (JSON.stringify(codexTurns) !== JSON.stringify(claude.turns)) out.push('turns')
+  const codexTools = codex.carrier.length
+    ? Object.entries((JSON.parse(codex.carrier[0]!) as { properties: Record<string, { description?: string; anyOf?: unknown[] }> }).properties).filter(([, one]) => one.description).map(([name, one]) => ({ name, description: one.description!, schema: one.anyOf![0] }))
+    : codex.tools
+  if (claude.tools.length !== codexTools.length) out.push('tool count')
+  claude.tools.forEach((one, at) => {
+    const other = codexTools[at]
+    if (!other) return
+    if (!CLAUDE_PREFIX.test(one.name) || one.name.replace(CLAUDE_PREFIX, '') !== other.name) out.push(`tool ${one.name} name`)
+    if (one.description !== other.description) out.push(`tool ${other.name} description`)
+    if (JSON.stringify(argTexts(one.schema)) !== JSON.stringify(argTexts(other.schema))) out.push(`tool ${other.name} argument descriptions`)
+    for (const diff of schemaDiffs(one.schema, other.schema)) if (!SERIALIZER_ADDS.some(rule => rule.test(diff)) && !TYPES_LOST_TODAY.includes(`tool ${other.name} schema ${diff}`)) out.push(`tool ${other.name} schema ${diff}`)
+  })
+  return out
+}
+
+type Row = { name: string; message: boolean; attachments: boolean; history: boolean }
+const ROWS: Row[] = [
+  { name: 'first-line', message: true, attachments: false, history: false },
+  { name: 'runner-lead', message: true, attachments: false, history: true },
+  { name: 'app-lead-every-tool-computer-use-off', message: true, attachments: true, history: true },
+  { name: 'app-lead-every-tool-computer-use-on', message: true, attachments: true, history: true },
+  { name: 'app-lead-no-desktop-no-office', message: true, attachments: true, history: true },
+  { name: 'app-lead-merge', message: false, attachments: false, history: true },
+  { name: 'teammate-reading', message: false, attachments: false, history: false },
+  { name: 'teammate-maker', message: false, attachments: false, history: false },
+  { name: 'teammate-writer', message: false, attachments: false, history: false },
+  { name: 'helper', message: false, attachments: false, history: false },
+]
+
+type Scene = { message: string; history?: HistoryTurn[]; attachments?: boolean }
+type Built = { job?: ToolSessionJob; quick?: string }
+type Measured = { wire: Wire; job?: ToolSessionJob; message: string }
+const measured: Record<EngineId, Record<string, { typical: Measured; cap: Measured; message?: Measured; attachments?: Measured }>> = { claude: {}, codex: {} }
+const SAID_AT_CAP = ['오늘 일정부터 확인해 볼게요. '.repeat(4).slice(0, ACK_MAX), '먼저 회의록 파일을 열어 볼게요. '.repeat(4).slice(0, ACK_MAX)]
+let base = ''
+
+async function measureEngine(engineId: EngineId): Promise<void> {
+  const root = join(base, engineId)
+  roots.push(root)
+  const world = await appWorld(engineId, root)
+  const attachments = await attachmentsAtBound(world.paths)
+  const carry = async (built: Built) => normalWire(built.quick !== undefined
+    ? engineId === 'claude' ? await claudeVoice(built.quick) : await codexVoice(built.quick)
+    : engineId === 'claude' ? await claudeSession(built.job!) : await codexSession(built.job!))
+  let count = 0
+  const fresh = (name: string) => join(root, `${name}-${++count}`)
+  const wired = async (row: Row, build: (scene: Scene) => Promise<Built>) => {
+    const one = async (scene: Scene): Promise<Measured> => { const built = await build(scene); return { wire: await carry(built), ...(built.job ? { job: built.job } : {}), message: scene.message } }
+    const history = row.history ? historyAtCap() : undefined
+    const typical = await one({ message: GREETING })
+    measured[engineId][row.name] = {
+      typical,
+      cap: history || row.name === 'first-line' ? await one({ message: GREETING, ...(history ? { history } : {}) }) : typical,
+      ...(row.message ? { message: await one({ message: longMessage(), ...(history ? { history } : {}) }) } : {}),
+      ...(row.attachments ? { attachments: await one({ message: longMessage(), ...(history ? { history } : {}), attachments: true }) } : {}),
+    }
+  }
+  const lead = (computerUse: boolean) => async (scene: Scene): Promise<Built> => ({ job: (await appLeadJob(world, { message: scene.message, computerUse, ...(scene.history ? { history: scene.history } : {}), ...(scene.attachments ? { attachments } : {}) })).job })
+  let appPathTaken = false
+  await wired(ROWS[0]!, async scene => {
+    if (appPathTaken) return { quick: (await quickJob(scene.message, SAID_AT_CAP)).prompt }
+    appPathTaken = true
+    return { quick: (await appLeadJob(world, { message: scene.message })).quick! }
+  })
+  await wired(ROWS[1]!, async scene => ({ job: (await runnerLeadJob(engineId, fresh('runner'), scene.message, scene.history ?? [])).job }))
+  await wired(ROWS[2]!, lead(false))
+  await wired(ROWS[3]!, lead(true))
+  host.desktop = false; host.office = false
+  try { await wired(ROWS[4]!, lead(false)) } finally { host.desktop = true; host.office = true }
+  const team = await teamJobs(world)
+  await wired(ROWS[5]!, async scene => ({ job: (await appLeadJob(world, { report: team.task, ...(scene.history ? { history: scene.history } : {}) })).job }))
+  await wired(ROWS[6]!, async () => ({ job: team.reading }))
+  await wired(ROWS[7]!, async () => ({ job: team.maker }))
+  await wired(ROWS[8]!, async () => ({ job: team.writer }))
+  await wired(ROWS[9]!, async () => ({ job: await helperJob(engineId, fresh('helper')) }))
+}
+
+function sizesOf(engineId: EngineId, row: Row): Sizes {
+  const { typical, cap, message, attachments } = measured[engineId][row.name]!
+  const fixed = (one: Measured) => total(one.wire) - (row.message ? messageChars(one.wire, one.message) : 0)
+  return {
+    system: typical.wire.system.length,
+    tools: typical.wire.tools.length,
+    toolChars: toolChars(typical.wire),
+    turn: typical.job ? normal(typical.job.prompt).length : typical.wire.turns.at(-1)!.length,
+    conversation: cap.job?.opening ? normal(cap.job.opening).length : 0,
+    fixedTypical: fixed(typical),
+    fixedCap: fixed(cap),
+    withMessage: message ? total(message.wire) : null,
+    withAttachments: attachments ? total(attachments.wire) : null,
+  }
+}
+
+beforeAll(async () => {
+  freezeDate()
+  base = await scratchRoot('wire-payload')
+  for (const engineId of ENGINES) await measureEngine(engineId)
+}, 600_000)
+afterAll(async () => { vi.useRealTimers(); await rm(base, { recursive: true, force: true }) })
+
+const COLUMNS: (keyof Sizes)[] = ['system', 'tools', 'toolChars', 'turn', 'conversation', 'fixedTypical', 'fixedCap', 'withMessage', 'withAttachments']
+const overToday = (): Over[] => ROWS.flatMap(row => ENGINES.flatMap(engine => {
+  const sizes = sizesOf(engine, row), cap = budget.rows[row.name]!.cap
+  return COLUMNS.flatMap(column => {
+    const measured = sizes[column], limit = cap[column]
+    return measured !== null && limit !== null && measured > limit ? [{ row: row.name, engine, column, measured, cap: limit }] : []
+  })
+}))
+
+describe('layer 2: what each adapter hands the vendor, per path and engine', () => {
+  it('every reachable path is measured on both engines at exactly its pinned sizes', () => {
+    expect(Object.keys(budget.rows)).toEqual(ROWS.map(row => row.name))
+    for (const row of ROWS) for (const engine of ENGINES) {
+      const pinned = budget.rows[row.name]![engine]
+      expect(sizesOf(engine, row), `${row.name} ${engine}`).toEqual(Object.fromEntries(COLUMNS.map(column => [column, pinned[column]])))
+    }
+  })
+
+  it('each size is at or under its plan cap, except the pinned list of today\'s overruns, which can only shrink', () => {
+    expect(overToday()).toEqual(budget.overToday)
+  })
+
+  it('the first call\'s vendor count is not recorded here and each row carries its plan ceiling', () => {
+    for (const row of ROWS) for (const engine of ENGINES) expect(budget.rows[row.name]![engine].layer3, `${row.name} ${engine}`).toEqual({ firstCallInput: null, measured: 'not run here', ceiling: expect.any(Number) })
+  })
+
+  it('the bound scenarios carry the 2,000-character message and attachments cut at 120,000 characters a turn', () => {
+    for (const engine of ENGINES) for (const row of ROWS.filter(one => one.message)) {
+      const { message } = measured[engine][row.name]!
+      expect(message!.message.length).toBe(MESSAGE_BOUND)
+      expect(messageChars(message!.wire, message!.message), `${row.name} ${engine}`).toBeGreaterThanOrEqual(MESSAGE_BOUND)
+    }
+    const attached = measured.claude['app-lead-every-tool-computer-use-off']!.attachments!.wire.turns.join('')
+    const kept = attached.match(/회의록 한 줄 요약입니다\. /g)!.join('').length + (attached.match(/회의록 한 줄 요약입니다\.(?! )/g) ?? []).join('').length
+    expect(kept).toBeLessThanOrEqual(ATTACHMENT_BOUND)
+    expect(attached.split('Text omitted because this turn reached its attachment limit.').length - 1).toBe(ATTACHMENT_MAX_COUNT - 2)
+  })
+
+  it('the first line on the app path is the quick builder\'s text', async () => {
+    for (const engine of ENGINES) expect(measured[engine]['first-line']!.typical.wire.turns).toEqual([(await quickJob(GREETING)).prompt])
+  })
+})
+
+describe('parity: both engines send the same bytes, apart from a closed list', () => {
+  it('system, turns, tool and argument descriptions match on every row, typical and at cap', () => {
+    for (const row of ROWS) for (const scene of ['typical', 'cap'] as const) {
+      expect(unlisted(measured.claude[row.name]![scene].wire, measured.codex[row.name]![scene].wire, REACH_TODAY[row.name]!), `${row.name} ${scene}`).toEqual([])
+    }
+  })
+
+  it('Codex appends exactly one of today\'s two reach texts, and native tools are on for the same paths on both engines', () => {
+    for (const row of ROWS) {
+      const claude = measured.claude[row.name]!.typical.wire, codex = measured.codex[row.name]!.typical.wire
+      expect(codex.system, row.name).toBe(codexSystem(claude, { tool: TOOL_REACH, native: NATIVE_REACH, none: '' }[REACH_TODAY[row.name]!]))
+      expect([claude.native, codex.native], row.name).toEqual(REACH_TODAY[row.name] === 'native' ? [true, true] : [false, false])
+      expect(codex.slot, row.name).toBe({ tool: 'firstMessage', native: 'developerInstructions', none: 'baseInstructions' }[REACH_TODAY[row.name]!])
+    }
+  })
+
+  it('a planted difference in a description, an argument, the system or a turn is caught', () => {
+    const claude = measured.claude['app-lead-every-tool-computer-use-off']!.typical.wire, codex = measured.codex['app-lead-every-tool-computer-use-off']!.typical.wire
+    const [first] = codex.tools
+    const planted = (change: Partial<Wire>) => unlisted(claude, { ...codex, ...change }, 'native')
+    expect(planted({ tools: [{ ...first!, description: `${first!.description} ` }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} description`])
+    expect(planted({ tools: [{ ...first!, schema: { ...(first!.schema as Data), properties: { ...((first!.schema as Data)['properties'] as Data), added: { type: 'string', description: 'planted' } } } }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} argument descriptions`, `tool ${first!.name} schema /properties/added only on codex: {"type":"string","description":"planted"}`])
+    expect(planted({ system: `${codex.system}\nplanted` })).toEqual(['system'])
+    expect(planted({ turns: [`${codex.turns[0]} planted`] })).toEqual(['turns'])
+  })
+})

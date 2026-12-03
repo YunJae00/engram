@@ -177,7 +177,7 @@ import { isHelperLane } from './helper-lanes.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
-import { beginAnswer, type Answering } from './answer.js'
+import { beginAnswer, type AnswerOptions, type Answering } from './answer.js'
 import { cometNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, closeAgentBrowser, DEFAULT_LANE, holdAgentBrowser, installedBrowsers, laneLastUrl, setAgentBrowser, setViewHeight } from './agent-browser.js'
@@ -305,6 +305,28 @@ export {
 } from './engine-health.js'
 
 export const LIBRARIAN_RUN_OPTS = { concurrency: 1, modelHint: 'fast' } as const
+
+type LeadJob = Pick<AnswerOptions, 'tools' | 'imagePaths' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'persona' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
+type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { engineId: string; imagePaths: string[]; reportTurn: boolean; bot: { id: string; name?: unknown; purpose?: unknown }; memory: string; onScreen: string }
+
+export function leadJobOptions(input: LeadJobInput): LeadJob {
+  const { engineId, tools, imagePaths, context, tokenBudget, skills, reportTurn, resume, bot, guided, memory, onScreen, native } = input
+  return {
+    tools,
+    ...(engineId === 'codex' ? { imagePaths } : {}),
+    context,
+    tokenBudget,
+    skills: async () => reportTurn ? [] : await skills(),
+    ...(reportTurn ? { role: 'deep' as const } : {}),
+    ...(resume ? { resume } : {}),
+    persona: cometIdentity(bot, 'a colleague who gets the task done'),
+    guided,
+    ...(memory ? { memory } : {}),
+    ...(onScreen ? { onScreen } : {}),
+    session: reportTurn ? `report:${bot.id}` : bot.id,
+    ...(native && !reportTurn ? { native } : {}),
+  }
+}
 
 const WALL_HOLD_MS = 10 * 60_000
 const OUTAGE_RESEND_MS = 15_000
@@ -2195,25 +2217,13 @@ export function registerIpc(ctx: VaultContext): void {
         if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)
         const steered: string[] = []
         const ran = await begun!.run({
-          tools: everyTool,
-          ...(engine.id === 'codex' ? { imagePaths: attachments.imagePaths } : {}),
-          context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }),
-          tokenBudget: turn?.tokenBudget,
+          ...leadJobOptions({ engineId: engine.id, tools: everyTool, imagePaths: attachments.imagePaths, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
           onUsage: tokens => { tokensUsed += tokens },
           waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
           onToolStart: () => { toolStarted = true },
-          skills: async () => reportTurn ? [] : await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message),
-          ...(reportTurn ? { role: 'deep' as const } : {}),
           ...(turn?.verification ? {} : { takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal) }),
           compactObservations: process.env.ENGRAM_COMPACT_OBSERVATIONS !== '0',
           onMetric: metric => flog('harness', JSON.stringify({ ...metric, channel })),
-          ...(resume ? { resume } : {}),
-          persona: cometIdentity(bot, 'a colleague who gets the task done'),
-          guided,
-          ...(memory ? { memory } : {}),
-          ...(onScreen ? { onScreen } : {}),
-          session: reportTurn ? `report:${bot.id}` : bot.id,
-          ...(native && !reportTurn ? { native } : {}),
           onStep: (line) => {
             broadcast({ type: 'comet:step', channel, line })
             const said = /^([a-z_]+): ([^]*)$/.exec(line)
