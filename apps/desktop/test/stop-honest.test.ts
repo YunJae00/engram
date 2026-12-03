@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
+import { appendBotTurn, createTask, listTasks, readBotTranscript, updateTask, type AgentTool } from 'core'
+import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { stopper } from '../src/main/turn-stop.js'
+import { setup } from './task-runner-fixture.js'
 import { cometChannel, createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
@@ -48,6 +53,41 @@ describe('stopping an answer', () => {
     expect(drawnBubbles({ text: 'Stopped.' }, 'en')).toEqual(['Stopped.'])
     expect(drawnBubbles({ text: 'Stopped here. Done so far: read' }, 'en')).toEqual(['Stopped here. Done so far: read'])
     expect(drawnBubbles({ text: '회의 안건을 정리했어요' }, 'ko')).toEqual(['회의 안건을 정리했어요'])
+  })
+})
+
+describe('stop with three teammates working', () => {
+  it('aborts every part, stores the one stop line within 3 s, marks nothing failed, raises no banner and posts nothing after', async () => {
+    const t = await setup(async () => undefined)
+    const ask = '남산, 북악산, 인왕산 야간 산책로 개방 여부'
+    const task = await createTask(t.paths, ask, 'b1')
+    await updateTask(t.paths, task.id, current => { current.state = 'running'; current.turns = 1 })
+    const signals: AbortSignal[] = []
+    const reported: string[] = []
+    const team = teamRunner({ paths: t.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: async (_deps, _prompt, options = {}) => new Promise((_resolve, reject) => { signals.push(options.signal!); options.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }) }) })
+    team.reportTo((channel, id) => { reported.push(`${channel} ${id}`) })
+    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
+    const tool = (name: string): AgentTool => team.tools('bot-b1', kit, () => undefined).find(one => one.name === name)!
+    const room = stopper(t.paths, { ends: () => [], goal: () => ask, abort: () => undefined, halt: async channel => { if (channel) await team.stop(channel) } })
+    await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })
+    await tool('assign').run({ ask, parts: ['남산', '북악산', '인왕산'].map(who => ({ who, brief: `${who} 야간 산책로가 지금 열려 있는지 알아봐줘`, make: true })) }, { task: '' })
+    await vi.waitFor(() => expect(signals).toHaveLength(3))
+    await appendBotTurn(t.paths, 'b1', { role: 'user', text: '그만', at: new Date().toISOString() })
+    const at = performance.now()
+    await room('bot-b1')
+    const stoppedIn = performance.now() - at
+    const transcript = (await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)
+    expect(stoppedIn).toBeLessThan(3_000)
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+    expect(transcript).toEqual([ask, '그만', '멈췄어요.'])
+    const after = (await listTasks(t.paths)).find(current => current.id === task.id)!
+    expect(after.state).not.toBe('failed')
+    expect(after.team!.members.map(member => member.state)).toEqual(['released', 'released', 'released'])
+    await team.turnEnded('bot-b1')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(reported).toEqual([])
+    expect(t.events.filter(event => event.type === 'chat:error')).toEqual([])
+    expect((await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)).toEqual(transcript)
   })
 })
 

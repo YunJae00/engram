@@ -12,20 +12,13 @@ import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
 import { pendingStatus, stepLabel, workLabel } from '../src/renderer/src/lib/pendingStatus.js'
 import { displayTaskAnswer, threadT } from '../src/renderer/src/lib/threadLang.js'
 import { GROUP_KO, KO, KO_STOP, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadLangKo.js'
+import { englishFaults, jargonFaults, registerFaults } from '../scripts/reply-checks.mts'
 
 (globalThis as { window?: unknown }).window ??= { engram: {} }
 const { CometWork } = await import('../src/renderer/src/components/CometWork.js')
 
-const JARGON: [string, RegExp][] = [
-  ['tool name', /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[A-Za-z_$][\w$]*\(\)/],
-  ['id', /\b[0-9a-f]{8}-[0-9a-f]{4}-|\b(?:task|bot|lane|channel)[-_:][a-z0-9]/i],
-  ['path', /(?:^|[\s"'(])(?:~|\/Users|\/tmp|\/var|[A-Za-z]:\\)[/\\]|\.engram|node_modules/],
-  ['raw state', /\b(?:running|idle|queued|exhausted|pending|NONE|null|undefined|NaN)\b|\bHTTP \d{3}\b|\bE[A-Z]{4,}\b/],
-  ['model name', /\b(?:claude|gpt|gemini)-[\w.]+|\b(?:sonnet|haiku|opus|fable)\b/i],
-  ['dump', /\{\s*"|\bat \S+:\d+:\d+|\b[A-Z][a-z]+Error\b/],
-  ['trade word', /에이전트|세션|토큰|프롬프트|런타임|컨텍스트|샌드박스|(?<![가-힣])턴(?![가-힣])|(?<![가-힣])(?:리드|멤버)(?:가|는|를|에게)/],
-]
-const jargon = (text: string): string[] => JARGON.filter(([, re]) => re.test(text)).map(([kind]) => kind)
+const jargon = (text: string): string[] => [...jargonFaults(text), ...englishFaults(text)]
+const register = (text: string): string[] => registerFaults(text)
 
 function strings(value: unknown, sample: unknown[] = ['보고서.docx', 2]): string[] {
   if (typeof value === 'string') return [value]
@@ -45,9 +38,9 @@ function toolNames(): string[] {
 }
 
 describe('fixed copy a person reads in a conversation', () => {
-  it('has no jargon in any Korean conversation string', () => {
+  it('has no jargon, English run or ending outside the -요 form in any Korean conversation string', () => {
     const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO, KO_STOP, teamKo }
-    for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect(jargon(text), `${table}: ${text}`).toEqual([])
+    for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect([...jargon(text), ...register(text)], `${table}: ${text}`).toEqual([])
   })
 
   it('says every step in plain Korean, also one nobody wrote a line for', () => {

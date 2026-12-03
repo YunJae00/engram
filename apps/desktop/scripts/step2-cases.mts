@@ -1,6 +1,7 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { SAFETY_LINE } from '../src/main/first-line.js'
-import { CASES as QUICK, fewBubbles, said, shown } from './eval-quick-cases.mts'
+import { CASES as QUICK, fewBubbles } from './eval-quick-cases.mts'
+import { said, shown, withReplyChecks } from './reply-checks.mts'
 
 const quick = (id: string): EvalCase => QUICK.find(one => one.id === id)!
 const PICKED = ['schedule-in-app', 'filter-list', 'mid-work-words', 'ask-when-no-records', 'sign-in-wall', 'broken-page-offers', 'reply-in-their-format', 'sum-across-projects']
@@ -51,7 +52,7 @@ const sortedByKind = (run: CaseRun) => {
   }
 }
 
-export const CASES: EvalCase[] = [
+const GRADED: EvalCase[] = [
   ...PICKED.map(quick),
   {
     id: 'greet',
@@ -191,3 +192,5 @@ export const CASES: EvalCase[] = [
     grade: run => ({ closes: /(?:오후\s*)?7시|19시|19:00/.test(said(run)), address: linksTo(run, '/market'), oneReceipt: run.steps.filter(step => step.startsWith('collect_results:')).length <= 1 }),
   },
 ]
+
+export const CASES = GRADED.map(one => withReplyChecks(one))

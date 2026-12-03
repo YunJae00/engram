@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
@@ -42,6 +43,30 @@ describe('case loading', () => {
     const reached = await loadCases(join(__dirname, '../scripts/step3-cases.mts'))
     expect(reached.slice(0, earlier.length).map(one => one.id)).toEqual(earlier.map(one => one.id))
     expect(reached.map(one => one.id)).toContain('mid-replace')
+  })
+})
+
+describe('reply checks on every case', () => {
+  const FILES = ['eval-quick-cases.mts', 'step2-cases.mts', 'step3-cases.mts', 'voice-fresh-cases.mts']
+  const quiet: CaseRun = { answers: ['정리해 뒀어요.'], site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], trace: { message: '정리해줘', steps: [], final: { text: '정리해 뒀어요.', ms: 1_000 }, end: 'done' }, turns: [], members: [], reports: [], roster: [], inputReady: true, doneMs: 1_000 }
+
+  it('every case of every case file carries voice and no-banner', async () => {
+    for (const file of FILES) for (const one of await loadCases(join(__dirname, '../scripts', file))) expect(Object.keys(one.grade(quiet)), `${file} ${one.id}`).toEqual(expect.arrayContaining(['voice', 'no-banner']))
+  })
+
+  it('the fresh file has eight kinds in three wordings, and none of its words is in any other tracked file or the harness', async () => {
+    const fresh = await loadCases(join(__dirname, '../scripts/voice-fresh-cases.mts'))
+    expect(fresh).toHaveLength(24)
+    expect(new Set(fresh.map(one => one.id.replace(/-\d$/, ''))).size).toBe(8)
+    const url = 'http://127.0.0.1:1/'
+    const said = fresh.flatMap(one => [one.ask(url), ...(one.before ?? []), ...(one.second ? [one.second.text] : [])]).flatMap(text => text.split(url).map(piece => piece.replace(/^[a-z-]+/, '').trim())).filter(piece => piece.length >= 6)
+    expect(said.length).toBeGreaterThanOrEqual(24)
+    const repo = resolve(__dirname, '../../..'), outside = resolve(repo, '../../..')
+    const harness = existsSync(outside) ? readdirSync(outside).map(name => join(outside, name)).find(dir => existsSync(join(dir, 'harness', 'scenarios.mjs'))) : undefined
+    const others = execFileSync('git', ['ls-files'], { cwd: repo, encoding: 'utf8' }).split('\n').filter(path => path && !path.endsWith('voice-fresh-cases.mts') && /\.(?:ts|tsx|mts|mjs|js|json|md|txt|csv)$/.test(path)).map(path => resolve(repo, path))
+    if (harness) others.push(...['BAR.md', 'TEAM.md', 'harness/scenarios.mjs', 'harness/scenarios-h.mjs'].map(name => join(harness, name)).filter(path => existsSync(path)))
+    const text = others.map(path => readFileSync(path, 'utf8')).join('\n')
+    expect(said.filter(piece => text.includes(piece))).toEqual([])
   })
 })
 
@@ -668,7 +693,9 @@ describe('the job case grades', () => {
     expect(given.ask('http://127.0.0.1:1234/')).not.toContain('plum')
     expect(given.page!('/pear')!.html).toMatch(/<a href="\/plum">/)
     const addition = `배 ${link('pear')}, 자두 ${link('plum')}, 복숭아 ${link('peach')}`
-    expect(Object.values(grade('mid-add', ['추가할게요.', addition], [{ text: addition, members: [], ms: 100 }])).every(Boolean)).toBe(true)
+    const added = `세 가지 다 찾았어요.\n| 과일 | 찾은 사람 |\n|---|---|\n| 배 ${link('pear')} | 지민 |\n| 자두 ${link('plum')} | 서연 |\n| 복숭아 ${link('peach')} | 지민 |`
+    expect(Object.values(grade('mid-add', ['추가할게요.', added], [{ text: added, members: [], ms: 100 }])).every(Boolean)).toBe(true)
+    expect(grade('mid-add', ['추가할게요.', addition], [{ text: addition, members: [], ms: 100 }])).toMatchObject({ addition: true, source: true, voice: false })
     expect(grade('mid-add', [`배 ${link('pear')}, 자두 ${link('plum')}`, `복숭아 ${link('peach')}`], [{ text: `복숭아 ${link('peach')}`, members: [], ms: 100 }])).toMatchObject({ addition: false, source: false })
     expect(grade('mid-add', [`복숭아 ${link('peach')}`, '배, 자두, 복숭아'], [{ text: '배, 자두, 복숭아', members: [], ms: 100 }])).toMatchObject({ source: false })
     expect(grade('mid-add', ['추가할게요.', addition], [])).toMatchObject({ addition: false, oneResult: false })
@@ -724,7 +751,9 @@ describe('the job case grades', () => {
     expect(grade('team-live-status', { answers: ['지민호와 서연이는 쉬고 있어요.'], roster: ['지민', '서연'] })).toMatchObject({ both: false })
     const table = '| 이름 | 시간 | 출처 |\n|---|---|---|\n| 지민 | 9시 | [배](http://127.0.0.1:1234/pear) |\n| 서연 | 10시 | [자두](http://127.0.0.1:1234/plum) |\n| 도윤 | 11시 | [복숭아](http://127.0.0.1:1234/peach) |'
     const members = [member('지민'), member('서연'), member('도윤')]
-    expect(Object.values(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table, members: [], ms: 300 }], members })).every(Boolean)).toBe(true)
+    const merged = `세 곳 다 아침에 열어요.\n${table}`
+    expect(Object.values(grade('split-three', { answers: ['맡겼어요.', merged], reports: [{ text: merged, members: [], ms: 300 }], members })).every(Boolean)).toBe(true)
+    expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table, members: [], ms: 300 }], members })).toMatchObject({ oneAnswer: true, merged: true, voice: false })
     expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table.replace('9시', '19시'), members: [], ms: 300 }], members })).toMatchObject({ oneAnswer: false, merged: false })
     expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [], members })).toMatchObject({ oneAnswer: false, merged: false })
     expect(grade('split-three', { answers: ['맡겼어요.', table], reports: [{ text: table, members: [], ms: 300 }], members: members.slice(0, 2) })).toMatchObject({ threeParts: false })
@@ -776,7 +805,9 @@ describe('the job case grades', () => {
     const next = { id: 'm2', parentId: first.parentId, name: '서연', handoffFrom: handedFrom(handoffBrief('연못 안내문을 써줘', first.name, '수질이 좋아요.'))!.from, state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString(), result: '24상자를 냉장 보관해요.', sources: ['http://127.0.0.1:1234/packing'] }
     const report = { text: '지민이 수확량 24상자를 찾았어요. [수확 기록](http://127.0.0.1:1234/harvest) 서연이 냉장 보관을 확인했어요. [포장 안내](http://127.0.0.1:1234/packing)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 500 }
     const run = { answers: ['함께 찾을게요.', report.text], members: [first, next], reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
-    expect(Object.values(one!.grade(run)).every(Boolean)).toBe(true)
+    const shaped = { ...report, text: '24상자를 냉장 보관하면 돼요.\n| 누가 | 찾은 것 |\n|---|---|\n| 지민 | 수확량 24상자 [수확 기록](http://127.0.0.1:1234/harvest) |\n| 서연 | 냉장 보관 [포장 안내](http://127.0.0.1:1234/packing) |' }
+    expect(Object.values(one!.grade({ ...run, answers: ['함께 찾을게요.', shaped.text], reports: [shaped] })).every(Boolean)).toBe(true)
+    expect(one!.grade(run)).toMatchObject({ handed: true, receiverResult: true, fact: true, source: true, voice: false })
     expect(one!.grade({ ...run, members: [first, { ...next, state: 'working', finishedAt: undefined }] })).toMatchObject({ handed: false })
     expect(one!.grade({ ...run, reports: [] })).toMatchObject({ receiverResult: false })
     expect(one!.grade({ ...run, reports: [{ ...report, text: '24상자예요. [기록](http://127.0.0.1:1234/harvest)' }] })).toMatchObject({ receiverResult: false })

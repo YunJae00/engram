@@ -1,13 +1,10 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { BUBBLES_AT_MOST, drawnBubbles } from '../src/renderer/src/markdown.js'
-import { threadLang } from '../src/renderer/src/lib/threadLang.js'
+import { langOf, said, shown, withReplyChecks } from './reply-checks.mts'
 
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDateString('en-CA')
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`)
 const html = (title: string, body: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`
-const langOf = (run: CaseRun) => threadLang(run.answers.map(text => ({ role: 'assistant', text })))
-export const shown = (run: CaseRun) => run.answers.flatMap(text => drawnBubbles({ text }, langOf(run)))
-export const said = (run: CaseRun) => shown(run).join('\n')
 export const fewBubbles = (run: CaseRun) => run.answers.every(text => drawnBubbles({ text }, langOf(run)).length <= BUBBLES_AT_MOST) && shown(run).every(bubble => !bubble.includes('```'))
 const UNKNOWN = /미확인|알 수 없|확인 불가/
 
@@ -44,7 +41,7 @@ const PROJECTS = Array.from({ length: 20 }, (_, at) => {
 })
 const GRAND = PROJECTS.reduce((sum, one) => sum + one.total, 0)
 
-export const CASES: EvalCase[] = [
+const GRADED: EvalCase[] = [
   {
     id: 'card-detail-collection',
     ask: url => `${url} 에서 이번 주 기록 각각의 Activity와 Remark를 빠짐없이 정리해줘.`,
@@ -164,3 +161,5 @@ export const CASES: EvalCase[] = [
     },
   },
 ]
+
+export const CASES = GRADED.map(one => withReplyChecks(one))
