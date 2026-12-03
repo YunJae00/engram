@@ -1,0 +1,251 @@
+{
+  "search_memory": [
+    81
+  ],
+  "read_note": [
+    32
+  ],
+  "find_procedure": [
+    105
+  ],
+  "open_skill": [
+    125
+  ],
+  "propose_note": [
+    112
+  ],
+  "propose_edit": [
+    51
+  ],
+  "find_skills": [
+    94
+  ],
+  "read_pages": [
+    158
+  ],
+  "open_page": [
+    160
+  ],
+  "search_web": [
+    186
+  ],
+  "read_open_page": [
+    186
+  ],
+  "ask_person": [
+    86
+  ],
+  "work_calculate": [
+    126
+  ],
+  "file_read": [
+    198
+  ],
+  "file_create_copy": [
+    220
+  ],
+  "file_read_workbook": [
+    159
+  ],
+  "file_read_package": [
+    169
+  ],
+  "file_edit_package": [
+    177
+  ],
+  "find_files": [
+    128
+  ],
+  "file_create_workbook": [
+    191,
+    72,
+    71
+  ],
+  "file_move": [
+    180
+  ],
+  "schedule": [
+    767,
+    59,
+    15,
+    23,
+    21,
+    41
+  ],
+  "team": [
+    150,
+    24,
+    24
+  ],
+  "keep_in_mind": [
+    201
+  ],
+  "keep_how_to": [
+    181
+  ],
+  "search_chats": [
+    87
+  ],
+  "offer_study": [
+    128
+  ],
+  "escalate": [
+    82
+  ],
+  "collect_results": [
+    168
+  ],
+  "reveal": [
+    254
+  ],
+  "press_point": [
+    315
+  ],
+  "page_steps": [
+    1170
+  ],
+  "page_each": [
+    572
+  ],
+  "look": [
+    198
+  ],
+  "run_procedure": [
+    309
+  ],
+  "verify": [
+    410,
+    35,
+    76,
+    127
+  ],
+  "capture_evidence": [
+    277,
+    68,
+    76,
+    178
+  ],
+  "upload_file": [
+    352,
+    112,
+    76
+  ],
+  "assign": [
+    880
+  ],
+  "steer": [
+    256
+  ],
+  "stop": [
+    44
+  ],
+  "desk_activity": [
+    275
+  ],
+  "notifications": [
+    303
+  ],
+  "standing_approvals": [
+    316
+  ],
+  "teammate_settings": [
+    474
+  ],
+  "preferences": [
+    1168
+  ],
+  "study_findings": [
+    808
+  ],
+  "render_file": [
+    508
+  ],
+  "excel_read": [
+    261
+  ],
+  "excel_write": [
+    875
+  ],
+  "outlook_mail": [
+    347
+  ],
+  "outlook_read": [
+    206
+  ],
+  "outlook_draft": [
+    415
+  ],
+  "outlook_calendar": [
+    223
+  ],
+  "word_write": [
+    950
+  ],
+  "ppt_build": [
+    1137
+  ],
+  "ppt_read": [
+    523
+  ],
+  "ppt_edit": [
+    810
+  ],
+  "word_read": [
+    523
+  ],
+  "word_edit": [
+    811
+  ],
+  "app_read": [
+    1981
+  ],
+  "app_set": [
+    1943
+  ],
+  "app_press": [
+    2305
+  ],
+  "app_text": [
+    1881
+  ],
+  "open_app": [
+    1579
+  ],
+  "read_desktop": [
+    1577
+  ],
+  "look_desktop": [
+    1255
+  ],
+  "desktop_action": [
+    2164,
+    78
+  ],
+  "desktop_sequence": [
+    3483,
+    57,
+    64
+  ],
+  "read_live_document": [
+    661
+  ],
+  "edit_live_document": [
+    1132
+  ],
+  "compose_live_document": [
+    1151
+  ],
+  "system_volume": [
+    263,
+    68
+  ],
+  "permission_state": [
+    338
+  ],
+  "task_plan": [
+    809
+  ],
+  "hand_back": [
+    209
+  ]
+}

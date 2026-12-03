@@ -19,6 +19,13 @@ import { permissionStateTool } from '../src/main/desktop-permission-state.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { renderTool } from '../src/main/render-file.js'
 import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
+import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
+import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
+import { titleFor } from '../src/main/comet-title.js'
+import { appLeadJob, appWorld, scratchRoot, teamJobs } from './app-jobs.js'
+vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
+vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
+vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const parent = fixture('prompts-parent.json') as Record<string, string>
@@ -95,6 +102,37 @@ async function measureLive(engine: EngineId): Promise<void> {
   }
 }
 
+const APP = ['app-lead', 'app-lead-full', 'app-merge', 'app-teammate', 'app-writer'] as const
+const ONE_SHOT = ['voice-system', 'utility-base', 'session-notes', 'remember', 'title'] as const
+const appMenus: Record<string, MenuTool[]> = {}
+
+async function measureApp(engine: EngineId): Promise<void> {
+  const root = await scratchRoot('prompt-budget-app')
+  scratch.push(root)
+  const normal = (text: string) => text.replaceAll(root, '/w').replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000')
+  const world = await appWorld(engine, root)
+  const lead = (await appLeadJob(world)).job, full = (await appLeadJob(world, { computerUse: true })).job
+  const team = await teamJobs(world)
+  const jobs: Record<typeof APP[number], ToolSessionJob> = {
+    'app-lead': lead,
+    'app-lead-full': full,
+    'app-merge': (await appLeadJob(world, { report: team.task })).job,
+    'app-teammate': team.reading,
+    'app-writer': team.writer,
+  }
+  for (const name of APP) texts[engine][name] = normal(`${jobs[name].system}${jobs[name].prompt}`)
+  if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools })
+  const title: string[] = []
+  await titleFor({ id: engine, quick: async (prompt: string) => { title.push(prompt); return { text: 'x' } }, run: async function* (job: { prompt: string }) { title.push(job.prompt); yield { type: 'result', text: 'x' } } } as unknown as Engine, { root: '/w' } as never, '', '')
+  Object.assign(texts[engine], {
+    'voice-system': QUICK_BASE,
+    'utility-base': '',
+    'session-notes': [ANSWER_NOW, withSteer('', [''])].join('\n'),
+    remember: rememberPrompt({ user: '', answer: '', previous: '', places: [] }, []),
+    title: title[0]!,
+  })
+}
+
 async function measure(engine: EngineId): Promise<void> {
   const out = texts[engine], shape = shapes[engine]
   for (const [name, key, said] of [['quick-ko', 'ack-ko', []], ['quick-en', 'ack-en', []], ['quick-ko-said', 'ack-ko-said', ['지금 시세 확인할게요.']]] as [string, string, string[]][]) {
@@ -150,8 +188,8 @@ async function measure(engine: EngineId): Promise<void> {
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-26T09:00:00+09:00'))
-  for (const engine of ENGINES) { await measure(engine); await measureLive(engine) }
-})
+  for (const engine of ENGINES) { await measure(engine); await measureLive(engine); await measureApp(engine) }
+}, 600_000)
 afterAll(async () => { vi.useRealTimers(); await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
 
 const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(texts[engine]).map(([name, text]) => [name, text.length]))
@@ -163,13 +201,22 @@ const caseFiles = ['step2-cases.mts', 'step3-cases.mts', 'eval-quick-cases.mts']
 const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '([^']+)'/g)].map(match => match[1]!)))]
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
-const PINNED_EXEMPT = [DESKTOP_TASK_RULE]
+const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
+  G2: ['app-lead', 'app-lead-full', 'app-merge', 'remember', 'tool:schedule', 'tool:assign', 'tool:teammate_settings'],
+  G3: ['app-lead', 'app-lead-full', 'app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
+  G4: ['schedule', 'reveal', 'press_point', 'page_steps', 'page_each', 'run_procedure', 'verify', 'capture_evidence', 'upload_file', 'assign', 'steer', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'study_findings', 'render_file', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document', 'system_volume', 'permission_state', 'task_plan'],
+}
+const COMMANDS_TODAY = { claude: 'Commands run sandboxed to that folder with no network; one that needs more asks the person.', codex: 'Commands run sandboxed to that folder with no network.' }
+const ENGINE_DIFFERS_TODAY = ['app-lead', 'app-lead-full']
+const descriptions = fixture('prompt-descriptions.json') as Record<string, number[]>
 const MENUS = {
   lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'offer_study', 'escalate', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }
 const menuTools = () => [...new Map(Object.values(runner.menus).flat().map(one => [one.name, one])).values()]
+const everyTool = () => [...new Map([...Object.values(runner.menus), ...Object.values(appMenus)].flat().map(one => [one.name, one])).values()]
+const doubled = (text: string) => { const seen = sentences(text); return seen.filter((one, at) => seen.indexOf(one) !== at) }
 const argTexts = (schema: unknown): string[] => !schema || typeof schema !== 'object' ? [] : Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [value] : argTexts(value))
 
 describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
@@ -184,12 +231,13 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   })
 
   it('the ceilings are the pinned ones and scenarios keep their order', () => {
-    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311 })
+    expect(Object.fromEntries(Object.entries(budget).map(([name, { ceiling }]) => [name, ceiling]))).toEqual({ 'lead-runner': 2050, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1550, 'lead-lookup': 1800, 'lead-full': 2300, teammate: 2300, 'teammate-live-lookup': 2700, 'teammate-live-writer': 2350, helper: 1950, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 311, 'app-lead': 10386, 'app-lead-full': 14946, 'app-merge': 12141, 'app-teammate': 2719, 'app-writer': 2569, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 })
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
-  it('both engines build the same text, byte for byte', () => {
-    for (const name of Object.keys(budget)) expect(texts.codex[name], name).toBe(texts.claude[name])
+  it('both engines build the same text, byte for byte, apart from today\'s commands line on the app lead, which can only shrink', () => {
+    for (const name of Object.keys(budget)) expect(texts.codex[name], name).toBe(ENGINE_DIFFERS_TODAY.includes(name) ? texts.claude[name]!.replace(COMMANDS_TODAY.claude, COMMANDS_TODAY.codex) : texts.claude[name])
+    for (const name of ENGINE_DIFFERS_TODAY) expect(texts.codex[name], name).not.toBe(texts.claude[name])
   })
 
   it('the always-on fallback tools are measured from their real builders, by the pinned list', () => {
@@ -230,13 +278,18 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
 describe('G2: no example and no single case in any prompt or runner-menu description', () => {
   it('no quoted Hangul, runner case id or six-syllable run of a case file in any scenario', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
-      if (NOT_TEXT.includes(name)) continue
+      if (NOT_TEXT.includes(name) || PINNED_EXEMPT.G2.includes(name)) continue
       expect(singleCase(text), `${engine} ${name}`).toBeUndefined()
     }
   })
 
-  it('no description or argument schema on the three runner menus holds one either', () => {
-    for (const { name, description, argsSchema } of menuTools()) expect(singleCase(`${description}\n${JSON.stringify(argsSchema)}`), name).toBeUndefined()
+  it('no description or argument schema on any runner or app menu holds one either', () => {
+    for (const { name, description, argsSchema } of everyTool()) if (!PINNED_EXEMPT.G2.includes(`tool:${name}`)) expect(singleCase(`${description}\n${JSON.stringify(argsSchema)}`), name).toBeUndefined()
+  })
+
+  it('each pinned G2 exemption still offends, so the list can only shrink', () => {
+    const tools = new Map(everyTool().map(one => [`tool:${one.name}`, `${one.description}\n${JSON.stringify(one.argsSchema)}`]))
+    for (const name of PINNED_EXEMPT.G2) expect(singleCase(texts.claude[name] ?? tools.get(name) ?? ''), name).toBeDefined()
   })
 
   it('the check catches one planted line of each kind, and exempts only the owned later-block text; a teammate\'s whole text has no exemption', () => {
@@ -245,10 +298,8 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
     expect(singleCase(`${text}\nAs in ${caseIds[0]}.`)).toBe(caseIds[0])
     expect(singleCase(`${text}\n${caseRuns[0]}`)).toBe(caseRuns[0])
     expect(caseIds.length).toBeGreaterThan(20)
-    for (const exempt of PINNED_EXEMPT) {
-      expect(quotedHangul(exempt)).toBeDefined()
-      for (const scenario of Object.values(texts.claude)) expect(scenario).not.toContain(exempt)
-    }
+    expect(quotedHangul(DESKTOP_TASK_RULE)).toBeDefined()
+    for (const [name, scenario] of Object.entries(texts.claude)) if (!PINNED_EXEMPT.G2.includes(name)) expect(scenario, name).not.toContain(DESKTOP_TASK_RULE)
     for (const name of LIVE) expect(singleCase(`${texts.claude[name]}\nSay it like "알겠어요".`), name).toBeDefined()
     expect(quotedHangul(WRITER_RULE)).toBeUndefined()
   })
@@ -257,17 +308,20 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
 describe('G3: each sentence is said once', () => {
   it('no sentence of 25 characters or more appears twice in a scenario', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
-      if (NOT_TEXT.includes(name)) continue
-      const seen = sentences(text)
-      expect(seen.filter((one, at) => seen.indexOf(one) !== at), `${engine} ${name}`).toEqual([])
+      if (NOT_TEXT.includes(name) || PINNED_EXEMPT.G3.includes(name)) continue
+      expect(doubled(text), `${engine} ${name}`).toEqual([])
     }
   })
 
-  it('no sentence of 25 characters or more appears twice in the descriptions of one runner menu', () => {
-    for (const [menu, tools] of Object.entries(runner.menus)) {
-      const seen = sentences(tools.map(one => one.description).join('\n'))
-      expect(seen.filter((one, at) => seen.indexOf(one) !== at), menu).toEqual([])
+  it('no sentence of 25 characters or more appears twice in the descriptions of one runner or app menu', () => {
+    for (const [menu, tools] of Object.entries({ ...runner.menus, ...Object.fromEntries(Object.entries(appMenus).map(([name, one]) => [`app:${name}`, one])) })) {
+      if (!PINNED_EXEMPT.G3.includes(`menu:${menu}`)) expect(doubled(tools.map(one => one.description).join('\n')), menu).toEqual([])
     }
+  })
+
+  it('each pinned G3 exemption still offends, so the list can only shrink', () => {
+    const menus = Object.fromEntries(Object.entries(appMenus).map(([name, one]) => [`menu:app:${name}`, one.map(tool => tool.description).join('\n')]))
+    for (const name of PINNED_EXEMPT.G3) expect(doubled(texts.claude[name] ?? menus[name] ?? ''), name).not.toEqual([])
   })
 
   it('the check catches a doubled sentence', () => {
@@ -290,6 +344,13 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
     }
     expect(argTexts({ properties: { q: { type: 'string', description: 'x'.repeat(121) } } })[0]!.length).toBe(121)
     expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(4618)
+  })
+
+  it('every tool on every runner and app menu is at its pinned description and argument sizes, at most 220 and 120 apart from today\'s pinned offenders, which can only shrink', () => {
+    const measured = Object.fromEntries(everyTool().map(one => [one.name, [one.description.length, ...argTexts(one.argsSchema).map(text => text.length)]]))
+    expect(measured).toEqual(descriptions)
+    const long = Object.entries(measured).filter(([, [description, ...args]]) => description! > 220 || args.some(one => one > 120)).map(([name]) => name)
+    expect(long).toEqual(PINNED_EXEMPT.G4)
   })
 
   it('no tool text on the three runner menus holds the world\'s folder, and a planted one is caught', () => {
@@ -397,7 +458,7 @@ describe('G6: language is said once, in the speak block', () => {
   const said = (text: string) => text.split(/\blanguage\b|\bin Korean,/).length - 1
   it('each lead, teammate, helper and quick scenario says language once, cut 7\'s appended report text aside', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
-      if (NOT_TEXT.includes(name)) continue
+      if (NOT_TEXT.includes(name) || (APP as readonly string[]).includes(name) || (ONE_SHOT as readonly string[]).includes(name)) continue
       const appended = (LIVE as readonly string[]).includes(name) ? live[engine][name]!.persona.slice(memberPersona(live[engine][name]!.member).length) : ''
       expect(said(text.replace(appended, '')), `${engine} ${name}`).toBe(1)
     }

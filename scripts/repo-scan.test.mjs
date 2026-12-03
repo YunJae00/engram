@@ -27,3 +27,12 @@ test('only the list file and this test are exempt, the scan itself is not', () =
   assert.deepEqual(scan([{ path: 'scripts/repo-scan.mjs', text: planted }]), ['scripts/repo-scan.mjs:1: holds grok', 'comet: 3 hits, scripts/product-names.json allows 2'])
   assert.deepEqual(scan([{ path: 'scripts/sub/product-names.json', text: 'grok' }]), ['scripts/sub/product-names.json:1: holds grok'])
 })
+
+test('a pinned name counts in product source only: a test-class path adds no hits and no paths, a hard name there still fails', () => {
+  const at = [{ path: 'src/comet-view.tsx', text: 'Comet' }, { path: 'src/b.ts', text: 'comet' }]
+  const tests = ['apps/web/test/comet-a.ts', 'lib/tests/comet.ts', 'site/e2e/comet-flow.ts', 'pkg/__tests__/comet.ts', 'pkg/fixtures/comet.json', 'src/comet-view.test.tsx', 'src/comet.spec.js']
+  assert.deepEqual(scan([...at, ...tests.map(path => ({ path, text: 'comet comet' }))]), [])
+  assert.deepEqual(scan([...at, { path: 'src/testing/comet-tool.ts', text: 'comet' }]), ['comet: 3 hits, scripts/product-names.json allows 2', 'comet: 2 paths, scripts/product-names.json allows 1'])
+  assert.deepEqual(scan([...at, { path: 'src/latest/fixtures.ts', text: 'comet' }]), ['comet: 3 hits, scripts/product-names.json allows 2'])
+  assert.deepEqual(scan([{ path: 'pkg/__tests__/b.spec.ts', text: 'superdot' }]), ['pkg/__tests__/b.spec.ts:1: holds superdot'])
+})

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 const LIST = 'scripts/product-names.json'
 const SELF = [LIST, 'scripts/repo-scan.test.mjs']
 
+const TEST_PATH = /(^|\/)(test|tests|e2e|__tests__|fixtures)\/|\.(test|spec)\.[^/]+$/
 const occurrences = (text, name) => text.toLowerCase().split(name).length - 1
 
 export function productNameProblems(files, { hard, pinned }) {
@@ -18,6 +19,7 @@ export function productNameProblems(files, { hard, pinned }) {
       const line = text.split('\n').findIndex(one => one.toLowerCase().includes(name))
       if (line >= 0) problems.push(`${path}:${line + 1}: holds ${name}`)
     }
+    if (TEST_PATH.test(path)) continue
     for (const name of Object.keys(pinned)) {
       counts[name].hits += occurrences(text, name)
       if (path.toLowerCase().includes(name)) counts[name].paths += 1

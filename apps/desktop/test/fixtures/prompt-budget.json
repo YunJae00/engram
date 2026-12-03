@@ -58,5 +58,45 @@
   "fallback-extra-tools": {
     "size": 311,
     "ceiling": 311
+  },
+  "app-lead": {
+    "size": 10386,
+    "ceiling": 10386
+  },
+  "app-lead-full": {
+    "size": 14946,
+    "ceiling": 14946
+  },
+  "app-merge": {
+    "size": 12141,
+    "ceiling": 12141
+  },
+  "app-teammate": {
+    "size": 2719,
+    "ceiling": 2719
+  },
+  "app-writer": {
+    "size": 2569,
+    "ceiling": 2569
+  },
+  "voice-system": {
+    "size": 36,
+    "ceiling": 36
+  },
+  "utility-base": {
+    "size": 0,
+    "ceiling": 0
+  },
+  "session-notes": {
+    "size": 284,
+    "ceiling": 284
+  },
+  "remember": {
+    "size": 1668,
+    "ceiling": 1668
+  },
+  "title": {
+    "size": 183,
+    "ceiling": 183
   }
 }

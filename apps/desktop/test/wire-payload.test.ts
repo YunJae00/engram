@@ -49,6 +49,8 @@ import { registerIpc } from '../src/main/ipc.js'
 import { ACK_MAX } from '../src/main/first-line.js'
 import { ATTACHMENT_MAX_COUNT } from '../src/shared/attachments.js'
 import { tIn } from '../src/renderer/src/i18n.js'
+import { PLAN_RULE } from '../../../packages/core/src/prompt.js'
+import { conversation } from '../../../packages/core/src/agent-history.js'
 
 type Data = Record<string, unknown>
 type WireTool = { name: string; description: string; schema: unknown }
@@ -57,7 +59,8 @@ interface Wire { slot: Slot; system: string; turns: string[]; tools: WireTool[];
 type Sizes = { system: number; tools: number; toolChars: number; turn: number; conversation: number; fixedTypical: number; fixedCap: number; withMessage: number | null; withAttachments: number | null }
 type Caps = { system: number; tools: number | null; toolChars: number; turn: number; conversation: number; fixedTypical: number; fixedCap: number; withMessage: number | null; withAttachments: number | null }
 type Over = { row: string; engine: EngineId; column: keyof Sizes; measured: number; cap: number }
-type Budget = { rows: Record<string, { cap: Caps; claude: Sizes & { layer3: unknown }; codex: Sizes & { layer3: unknown } }>; overToday: Over[] }
+type Bounds = { conversationRoom: number; earlierRequests: number; labels: number; message: number; ask: number; planRule: number; attachments: number }
+type Budget = { bounds: Bounds; rows: Record<string, { cap: Caps; claude: Sizes & { layer3: unknown }; codex: Sizes & { layer3: unknown } }>; overToday: Over[] }
 
 const ENGINES: EngineId[] = ['claude', 'codex']
 const FIXTURE = new URL('fixtures/wire-budget.json', import.meta.url)
@@ -342,5 +345,60 @@ describe('chat:send refuses a message over the bound', () => {
     const send = host.handlers.get('chat:send')!
     await expect(send({}, { message: '가'.repeat(MESSAGE_BOUND + 1), history: [] })).rejects.toThrow(tIn('ko', 'chat.tooLong'))
     await expect(send({}, { message: 'a'.repeat(MESSAGE_BOUND + 1), history: [] })).rejects.toThrow(tIn('en', 'chat.tooLong'))
+  })
+})
+
+const SOURCE_CONSTANTS: Record<'conversationRoom' | 'earlierRequests' | 'message' | 'ask' | 'attachments', [string, string]> = {
+  conversationRoom: ['../../../packages/core/src/agent-history.ts', 'HISTORY_ROOM'],
+  earlierRequests: ['../../../packages/core/src/agent-history.ts', 'EARLIER_REQUESTS_CHARS'],
+  message: ['../src/main/ipc.ts', 'MESSAGE_CHARS'],
+  ask: ['../../../packages/core/src/prompt.ts', 'ASK_MAX'],
+  attachments: ['../src/main/chat-attachments.ts', 'remaining'],
+}
+const sourceOf = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8')
+
+function conversationLabels(): number {
+  const history: HistoryTurn[] = [{ role: 'user', text: 'Which room is free on Friday?' }, ...Array.from({ length: 6 }, (_, at): HistoryTurn => ({ role: at % 2 ? 'assistant' : 'user', text: `Room ${at} is booked. `.repeat(800) }))]
+  const parts = conversation(history)
+  const turn = (at: number) => at === parts.length - 1 || /^(User|You): /.test(parts[at]!)
+  return parts.reduce((sum, part, at) => sum + (turn(at) ? 0 : part.length) + (at > 0 && !(turn(at) && turn(at - 1)) ? 1 : 0), 0)
+}
+
+function boundsFrom(read: (file: string) => string): Bounds {
+  const value = (key: keyof typeof SOURCE_CONSTANTS) => {
+    const [file, name] = SOURCE_CONSTANTS[key]
+    const found = new RegExp(`\\b(?:const|let) ${name} = ([\\d_]+)\\b`).exec(read(file))
+    return found ? Number(found[1]!.replaceAll('_', '')) : NaN
+  }
+  return { conversationRoom: value('conversationRoom'), earlierRequests: value('earlierRequests'), labels: conversationLabels(), message: value('message'), ask: value('ask'), planRule: PLAN_RULE.length, attachments: value('attachments') }
+}
+
+function capProblems(bounds: Bounds): string[] {
+  const problems: string[] = []
+  if (JSON.stringify(bounds) !== JSON.stringify(budget.bounds)) problems.push('bounds')
+  for (const row of ROWS) {
+    const cap = budget.rows[row.name]!.cap
+    if (row.history && cap.conversation !== bounds.conversationRoom + bounds.earlierRequests + bounds.labels) problems.push(`${row.name} conversation`)
+    if (cap.fixedCap !== Math.ceil((cap.system + cap.toolChars + cap.turn + cap.conversation) / 100) * 100) problems.push(`${row.name} fixedCap`)
+    if (cap.withMessage !== null && cap.withMessage !== cap.fixedCap + (row.name === 'first-line' ? bounds.ask : bounds.message)) problems.push(`${row.name} withMessage`)
+    if (cap.withAttachments !== null && cap.withAttachments !== cap.withMessage! + bounds.attachments) problems.push(`${row.name} withAttachments`)
+  }
+  return problems
+}
+
+describe('the fixture\'s bounds follow from the product\'s constants', () => {
+  it('the conversation cap is the room plus the earlier requests plus the labels, and every total adds the bounds the code enforces', () => {
+    expect(boundsFrom(sourceOf)).toEqual(budget.bounds)
+    expect(capProblems(boundsFrom(sourceOf))).toEqual([])
+    expect([MESSAGE_BOUND, ATTACHMENT_BOUND]).toEqual([budget.bounds.message, budget.bounds.attachments])
+    for (const row of ROWS.filter(one => one.history)) for (const engine of ENGINES) expect(sizesOf(engine, row).conversation, `${row.name} ${engine}`).toBeLessThanOrEqual(budget.rows[row.name]!.cap.conversation)
+  })
+
+  it('a planted change of a constant in the source fails', () => {
+    for (const [key, [file, name]] of Object.entries(SOURCE_CONSTANTS)) {
+      const planted = (read: string) => read === file ? sourceOf(read).replace(new RegExp(`\\b((?:const|let) ${name} = )([\\d_]+)`), (_, head: string, digits: string) => `${head}${Number(digits.replaceAll('_', '')) + 1}`) : sourceOf(read)
+      expect(capProblems(boundsFrom(planted)), key).toContain('bounds')
+    }
+    expect(capProblems({ ...budget.bounds, conversationRoom: budget.bounds.conversationRoom - 1 })).toEqual(expect.arrayContaining(['bounds', 'runner-lead conversation', 'app-lead-merge conversation']))
   })
 })
