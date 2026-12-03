@@ -1,28 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { loadBots, vaultPaths, type BotTurn } from 'core'
-import { readBotTranscriptPage } from 'core/src/bot-transcript'
-import { drawnBubbles } from '../src/renderer/src/markdown.js'
+import { loadBots, readBotTranscript, vaultPaths } from 'core'
 import type { AnswerTrace } from '../src/main/answer.js'
 import type { CaseRun } from '../src/main/runner.js'
-import { threadLang } from '../src/renderer/src/lib/threadLang.js'
-import { ackFaults, shownFaults, toneFaults, voiceFaults } from './reply-checks.mts'
-
-export function turnFaults(turns: BotTurn[]): { at: number; text: string; faults: string[] }[] {
-  let asked = '', answered = 0, delivered = false
-  return turns.flatMap((turn, at) => {
-    if (turn.role === 'user') { asked = turn.text; answered = 0; delivered = false; return [] }
-    if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
-    const seen = drawnBubbles(turn, 'ko').join('\n')
-    const next = turns[at + 1]
-    const ack = answered === 0 && next?.role === 'assistant' && !next.error ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
-    answered++
-    delivered ||= !!turn.text.trim()
-    const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
-    return faults.length ? [{ at, text: turn.text, faults }] : []
-  })
-}
+import { turnFaults, voiceFaults } from './reply-checks.mts'
 
 type Stored = AnswerTrace & { id: string; turns?: AnswerTrace[]; site?: CaseRun['site']; parts?: CaseRun['members'] }
 
@@ -45,11 +27,11 @@ async function auditRunner(dir: string): Promise<void> {
   console.log(`total\tformal ${counts.formal}\tplain ${counts.plain}\tall ${counts.all}`)
 }
 
-async function auditVault(root: string): Promise<void> {
+export async function auditVault(root: string): Promise<void> {
   const paths = vaultPaths(root)
   let total = 0, checked = 0
   for (const bot of await loadBots(paths)) {
-    const turns = await readBotTranscriptPage(paths, bot.id, 0)
+    const turns = await readBotTranscript(paths, bot.id, Number.MAX_SAFE_INTEGER)
     const found = turnFaults(turns)
     checked += turns.filter(turn => turn.role === 'assistant').length
     total += found.reduce((sum, one) => sum + one.faults.length, 0)

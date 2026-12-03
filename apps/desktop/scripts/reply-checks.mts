@@ -1,3 +1,4 @@
+import type { BotTurn } from 'core'
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { threadLang } from '../src/renderer/src/lib/threadLang.js'
@@ -96,20 +97,41 @@ export function linkFaults(text: string, read: boolean): string[] {
   ]
 }
 
+type Shown = Pick<BotTurn, 'role' | 'text' | 'error'>
+
+export function turnFaults(turns: Shown[]): { at: number; text: string; faults: string[] }[] {
+  let asked = '', answered = 0, delivered = false
+  return turns.flatMap((turn, at) => {
+    if (turn.role === 'user') { asked = turn.text; answered = 0; delivered = false; return [] }
+    if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
+    const seen = drawnBubbles(turn, 'ko').join('\n')
+    const next = turns[at + 1]
+    const ack = answered === 0 && next?.role === 'assistant' && !next.error ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
+    answered++
+    delivered ||= !!turn.text.trim()
+    const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
+    return faults.length ? [{ at, text: turn.text, faults }] : []
+  })
+}
+
+export const runTurns = (run: CaseRun): Shown[] => [run.trace, ...(run.turns ?? [])].filter(Boolean).flatMap(one => [
+  { role: 'user' as const, text: one.message },
+  ...(one.first && !one.final.text.trim().startsWith(one.first.text.trim()) ? [{ role: 'assistant' as const, text: one.first.text }] : []),
+  { role: 'assistant' as const, text: one.final.text },
+])
+
 type Reaction = 'ask' | 'second'
 
 export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string): string[] {
-  if (langOf(run) !== 'ko') return []
-  const asked = askedIn(run).join('\n')
-  const each = run.answers.flatMap(text => [...shownFaults(drawnBubbles({ text }, 'ko').join('\n'), asked), ...toneFaults(text)])
-  const first = run.trace?.first
-  const ack = first && !run.trace.final.text.trim().startsWith(first.text.trim()) ? ackFaults(first.text, asked).map(fault => `first line: ${fault}`) : []
+  const turns = runTurns(run)
+  if (!turns.length) return []
+  const each = turnFaults(turns).flatMap(one => one.faults)
   const names = [...new Set((run.members ?? []).map(member => member.name))]
   const merge = names.length > 1 ? (run.reports ?? []).flatMap(report => mergeFaults(report.text, names).map(fault => `merge: ${fault}`)) : []
   const reply = reaction === 'ask' ? run.trace?.final.text : reaction === 'second' ? (run.turns ?? []).find(turn => turn.message === second)?.final.text : undefined
   const back = reply ? toneFaults(reply, { reaction: true }).filter(fault => fault.startsWith('more than two')) : []
   const read = (run.site?.visits.length ?? 0) > 0 || (run.steps ?? []).some(line => /^(?:search_web|open_page|read_page|web_search|WebSearch|WebFetch)\b/.test(line))
-  return [...each, ...ack, ...merge, ...back, ...linkFaults(said(run), read)]
+  return [...each, ...merge, ...back, ...linkFaults(said(run), read)]
 }
 
 export function noBanner(run: CaseRun): boolean {

@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { createBot, initVault } from 'core'
+import { describe, expect, it, vi } from 'vitest'
 import type { CaseRun } from '../src/main/runner.js'
 import replies from './fixtures/replies.json' with { type: 'json' }
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
-import { storedRun, turnFaults } from '../scripts/reply-audit.mts'
-import { ackFaults, englishFaults, jargonFaults, linkFaults, mergeFaults, noBanner, registerFaults, toneFaults, voiceFaults, withReplyChecks } from '../scripts/reply-checks.mts'
+import { auditVault, storedRun } from '../scripts/reply-audit.mts'
+import { ackFaults, englishFaults, jargonFaults, linkFaults, mergeFaults, noBanner, registerFaults, toneFaults, turnFaults, voiceFaults, withReplyChecks } from '../scripts/reply-checks.mts'
 
 const catalog = [...Object.entries(ko), ...Object.entries(teamKo)]
 const faultsOf = (check: (text: string) => string[], kind?: string) => replies.replies.flatMap((one, at) => (kind && one.kind !== kind ? [] : check(one.text)).map(fault => `${at} ${one.from}: ${fault}`))
@@ -142,7 +145,7 @@ describe('the runner checks voice and no-banner', () => {
   it('voice reads every drawn bubble, the first line, the merge and a reaction; no-banner fails on an error after a delivered answer', () => {
     expect(voiceFaults(run('망원점 일요일 영업시간 알려줘', ['일요일 11시에 열어요. [망원점 안내](https://bakery.example/a)'], { site: { visits: ['/a'], posts: [] } as unknown as CaseRun['site'] }))).toEqual([])
     expect(voiceFaults(run('망원점 일요일 영업시간 알려줘', ['일요일 11시에 엽니다.'], { site: { visits: ['/a'], posts: [] } as unknown as CaseRun['site'] }))).toEqual(['formal: 일요일 11시에 엽니다.', 'no source link'])
-    expect(voiceFaults({ ...run('매장 확인해줘', ['일요일 11시에 열어요.']), trace: trace('매장 확인해줘', '일요일 11시에 열어요.', '확인하겠습니다. 매장 볼게요.') })).toEqual(['first line: more than one sentence', 'first line: formal: 확인하겠습니다.'])
+    expect(voiceFaults({ ...run('매장 확인해줘', ['일요일 11시에 열어요.']), trace: trace('매장 확인해줘', '일요일 11시에 열어요.', '확인하겠습니다. 매장 볼게요.') })).toEqual(['formal: 확인하겠습니다.', 'first line: more than one sentence', 'first line: formal: 확인하겠습니다.'])
     const merged = run('하늘과 보라에게 나눠 맡겨줘', ['맡겼어요.'], { members: [{ name: '하늘' }, { name: '보라' }] as CaseRun['members'], reports: [{ text: '| 매장 | 시간 |\n|---|---|\n| 망원 | 11시 |', members: [], ms: 1 }] })
     expect(voiceFaults(merged)).toEqual(['merge: no answer before the table', 'merge: a row with no source link: | 망원 | 11시 |', 'merge: no row for 하늘', 'merge: no row for 보라'])
     expect(voiceFaults(run('고마워요', ['별말씀을요. 금방 끝났어요. 다음에도 편하게 말씀하세요.']), 'ask')).toEqual(['more than two sentences back to a thanks or a complaint'])
@@ -154,9 +157,18 @@ describe('the runner checks voice and no-banner', () => {
 
   it('takes the language from what the person wrote, so a Korean ask answered in English and an English first line are both caught', () => {
     expect(voiceFaults(run('동네 수영장 몇 시에 열어?', ['The pool opens at six in the morning.']))).toEqual(['english: The pool opens at six in the morning'])
-    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'Looking up the pool schedule') })).toEqual(['first line: english: Looking up the pool schedule'])
-    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'lookup_pool 돌릴게요.') })).toEqual(['first line: tool name: lookup_pool'])
+    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'Looking up the pool schedule') })).toEqual(['english: Looking up the pool schedule', 'first line: english: Looking up the pool schedule'])
+    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'lookup_pool 돌릴게요.') })).toEqual(['tool name: lookup_pool', 'first line: tool name: lookup_pool'])
     expect(voiceFaults({ ...run('When does the pool open?', ['It opens at six in the morning.']), trace: trace('When does the pool open?', 'It opens at six in the morning.', 'Checking the pool hours now.') })).toEqual([])
+  })
+
+  it('judges each exchange on its own: its language comes from that exchange\'s ask and its own first line is checked', () => {
+    const switched = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['Your jacket will be ready on Friday.', 'Sure, see you then.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', 'Your jacket will be ready on Friday.'), turns: [trace('Great, thanks', 'Sure, see you then.')] }
+    expect(voiceFaults(switched)).toEqual(['english: Your jacket will be ready on Friday'])
+    const followUp = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['금요일에 찾으시면 돼요.', '저녁 8시까지 열어요.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', '금요일에 찾으시면 돼요.'), turns: [trace('그날 몇 시까지 해?', '저녁 8시까지 열어요.', 'Checking the shop hours again')] }
+    expect(voiceFaults(followUp)).toEqual(['english: Checking the shop hours again', 'first line: english: Checking the shop hours again'])
+    const backToKorean = { ...run('When is my jacket ready?', ['It will be ready on Friday.', '금요일 저녁 8시까지 열어요.']), trace: trace('When is my jacket ready?', 'It will be ready on Friday.'), turns: [trace('그날 몇 시까지 해?', '금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')] }
+    expect(voiceFaults(backToKorean)).toEqual([])
   })
 
   it('wraps a case so it carries voice and no-banner next to its own checks, and a hand-back the person never sees is not graded for voice', () => {
@@ -195,5 +207,26 @@ describe('the stored-thread audit', () => {
     const stored = { id: 'x', message: '망원점 영업시간', steps: [{ line: 'open_page: https://bakery.example/a', ms: 300 }], final: { text: '11시에 엽니다.', ms: 2_000 }, end: 'done' as const, turns: [{ message: '고마워요', steps: [], final: { text: '별말씀을요.', ms: 100 }, end: 'done' as const }] }
     expect(storedRun(stored)).toMatchObject({ answers: ['11시에 엽니다.', '별말씀을요.'], steps: ['open_page: https://bakery.example/a'], doneMs: 2_000 })
     expect(voiceFaults(storedRun(stored))).toEqual(['formal: 11시에 엽니다.', 'no source link'])
+  })
+
+  it('audits every stored reply of a thread longer than one page, so a slip from long ago is still found and counted', async () => {
+    const root = await mkdtemp(resolve('tmp/reply-audit-'))
+    try {
+      const paths = await initVault(root, { git: false })
+      const bot = await createBot(paths, { name: '하늘' })
+      const at = new Date(0).toISOString()
+      const old = [{ role: 'user', text: '화분 물은 언제 줘?', at }, { role: 'assistant', text: '흙이 마르면 주시면 됩니다.', at }]
+      const later = Array.from({ length: 300 }, (_, n) => [{ role: 'user', text: `${n}번째 화분은?`, at }, { role: 'assistant', text: `${n}번째도 괜찮아요.`, at }]).flat()
+      await mkdir(join(paths.cache, 'bot-chats'), { recursive: true })
+      await appendFile(join(paths.cache, 'bot-chats', `${bot.id}.jsonl`), [...old, ...later].map(turn => JSON.stringify(turn)).join('\n') + '\n')
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      await auditVault(root)
+      const printed = log.mock.calls.map(call => String(call[0]))
+      log.mockRestore()
+      expect(printed.at(-1)).toBe('1 faults in 301 stored replies')
+      expect(printed[0]).toContain('formal: 흙이 마르면 주시면 됩니다.')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })
