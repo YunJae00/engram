@@ -63,6 +63,12 @@ describe('Korean only: no run of four English words nobody asked for', () => {
     expect(englishFaults('Apple 주가는 올랐어요.')).toEqual([])
   })
 
+  it('a mention of English in the ask lets English sit inside a Korean reply, never replace it', () => {
+    expect(englishFaults('Thanks for the quick turnaround on this.', '이 영어 표현이 무슨 뜻인지 우리말로 풀어줘')).toEqual(['english: Thanks for the quick turnaround on this'])
+    expect(englishFaults('빨리 처리해 줘서 고맙다는 뜻이에요.\n\nThanks for the quick turnaround on this.', '이 영어 표현이 무슨 뜻인지 우리말로 풀어줘')).toEqual([])
+    expect(voiceFaults(run('영문 계약서 조항 차이를 쉽게 알려줘', ['The second clause limits how long the deposit can be held.']))).toEqual(['english: The second clause limits how long the deposit can be held'])
+  })
+
   it('finds exactly the English runs in the real replies; two of them were asked for in English, which the fixture does not record', () => {
     expect(faultsOf(text => englishFaults(text))).toEqual([
       '0 runner 2026-12-02-21-20-l84hXI fix-recall: english: I need to look up your account assignment information',
@@ -169,6 +175,14 @@ describe('the runner checks voice and no-banner', () => {
     expect(voiceFaults(followUp)).toEqual(['english: Checking the shop hours again', 'first line: english: Checking the shop hours again'])
     const backToKorean = { ...run('When is my jacket ready?', ['It will be ready on Friday.', '금요일 저녁 8시까지 열어요.']), trace: trace('When is my jacket ready?', 'It will be ready on Friday.'), turns: [trace('그날 몇 시까지 해?', '금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')] }
     expect(voiceFaults(backToKorean)).toEqual([])
+  })
+
+  it('the runner\'s own result step is not a message from the person, so the result is judged in the language the person last wrote', () => {
+    const resultStep = { ...trace('Parts are in. Write the one result for: compare the two libraries\' weekend hours', 'Both libraries close at five on Saturday.'), internal: true as const }
+    const mixed = { ...run('Have two teammates compare the weekend hours of the two libraries', ['On it.', '도서관 분관도 넣을게요.', 'Both libraries close at five on Saturday.']), trace: trace('Have two teammates compare the weekend hours of the two libraries', 'On it.'), turns: [trace('분관도 같이 봐줘', '도서관 분관도 넣을게요.'), resultStep] }
+    expect(voiceFaults(mixed)).toEqual(['english: Both libraries close at five on Saturday'])
+    const english = { ...mixed, answers: ['On it.', 'Adding the branch too.', 'Both libraries close at five on Saturday.'], turns: [trace('Add the branch library too', 'Adding the branch too.'), resultStep] }
+    expect(voiceFaults(english)).toEqual([])
   })
 
   it('wraps a case so it carries voice and no-banner next to its own checks, and a hand-back the person never sees is not graded for voice', () => {

@@ -361,7 +361,7 @@ describe('jobs reached through the answer path', () => {
       return '둘에게 맡겼어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.turns.some(turn => /함께 끝냈어요/.test(turn.final.text)), timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.turns.some(turn => turn.internal && /함께 끝냈어요/.test(turn.final.text)), timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ assigned: true, reached: true, delivered: true, timed: true })
     expect(Math.max(...starts)).toBeLessThan(Math.min(...finishes))
   })

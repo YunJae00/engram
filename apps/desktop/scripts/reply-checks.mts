@@ -28,7 +28,7 @@ const plain = (text: string): string => text.replace(LINK, ' ').replace(URL_TEXT
 const proseLines = (text: string): string[] => plain(text).split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('|') && !line.startsWith('#'))
 const sentences = (text: string): string[] => proseLines(text).flatMap(line => line.replace(/^(?:[-*]|\d+\.)\s+/, '').split(/(?<=[.!?…])\s+|\s+[—–]\s+/)).map(one => one.replace(/\s*\([^()]*\)\s*$/, '').trim()).filter(Boolean)
 
-const askedIn = (run: CaseRun) => [run.trace?.message, ...(run.turns ?? []).map(turn => turn.message)].filter((text): text is string => !!text)
+const askedIn = (run: CaseRun) => [run.trace, ...(run.turns ?? [])].flatMap(one => one && !one.internal && one.message ? [one.message] : [])
 export const langOf = (run: CaseRun) => threadLang([...askedIn(run).map(text => ({ role: 'user', text })), ...run.answers.map(text => ({ role: 'assistant', text }))])
 export const shown = (run: CaseRun) => run.answers.flatMap(text => drawnBubbles({ text }, langOf(run)))
 export const said = (run: CaseRun) => shown(run).join('\n')
@@ -46,9 +46,9 @@ export function jargonFaults(text: string): string[] {
 }
 
 export function englishFaults(text: string, asked = ''): string[] {
-  if (ASKED_ENGLISH.test(asked)) return []
-  const found = ENGLISH_RUN.exec(plain(text).replace(FILE_NAME, ' '))
-  return found ? [`english: ${found[0]}`] : []
+  const shownText = plain(text).replace(FILE_NAME, ' ')
+  const found = ENGLISH_RUN.exec(shownText)
+  return !found || (ASKED_ENGLISH.test(asked) && /\p{Script=Hangul}/u.test(shownText)) ? [] : [`english: ${found[0]}`]
 }
 
 export function mergeFaults(text: string, parts: string[] = []): string[] {
@@ -115,7 +115,7 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
 }
 
 export const runTurns = (run: CaseRun): Shown[] => [run.trace, ...(run.turns ?? [])].filter(Boolean).flatMap(one => [
-  { role: 'user' as const, text: one.message },
+  ...(one.internal ? [] : [{ role: 'user' as const, text: one.message }]),
   ...(one.first && !one.final.text.trim().startsWith(one.first.text.trim()) ? [{ role: 'assistant' as const, text: one.first.text }] : []),
   { role: 'assistant' as const, text: one.final.text },
 ])

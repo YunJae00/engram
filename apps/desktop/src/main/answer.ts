@@ -30,6 +30,7 @@ export interface AnswerTrace {
   escalated?: { why: string; said: string; ms: number }
   end: 'done' | 'stop'
   error?: string
+  internal?: true
 }
 
 export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' | 'onToken' | 'onReset' | 'onStep' | 'context' | 'skills'> {
@@ -109,7 +110,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   if (!options.internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
-  const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
+  const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done', ...(options.internal ? { internal: true as const } : {}) }
   const channel = asked.channel ?? `bot-${botId}`
   const korean = asked.korean ?? threadKorean(message, world.history)
   const turn = signal ?? new AbortController().signal
