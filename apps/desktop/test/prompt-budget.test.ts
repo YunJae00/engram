@@ -105,6 +105,7 @@ async function measureLive(engine: EngineId): Promise<void> {
 const APP = ['app-lead', 'app-lead-full', 'app-merge', 'app-teammate', 'app-writer'] as const
 const ONE_SHOT = ['voice-system', 'utility-base', 'session-notes', 'remember', 'title'] as const
 const appMenus: Record<string, MenuTool[]> = {}
+const identity: Record<string, ToolSessionJob> = {}
 
 async function measureApp(engine: EngineId): Promise<void> {
   const root = await scratchRoot('prompt-budget-app')
@@ -121,6 +122,10 @@ async function measureApp(engine: EngineId): Promise<void> {
     'app-writer': team.writer,
   }
   for (const name of APP) texts[engine][name] = normal(`${jobs[name].system}${jobs[name].prompt}`)
+  if (engine === 'claude') {
+    const mate = await updateBot(world.paths, (await createBot(world.paths, { name: '보람', purpose: 'keeps receipts and monthly spending in order' })).id, { label: 'bookkeeping' })
+    Object.assign(identity, { 'app-lead': lead, 'app-merge': jobs['app-merge'], 'app-mate': (await appLeadJob({ ...world, bot: mate, channel: `bot-${mate.id}` })).job })
+  }
   if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools })
   const title: string[] = []
   await titleFor({ id: engine, quick: async (prompt: string) => { title.push(prompt); return { text: 'x' } }, run: async function* (job: { prompt: string }) { title.push(job.prompt); yield { type: 'result', text: 'x' } } } as unknown as Engine, { root: '/w' } as never, '', '')
@@ -437,6 +442,24 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
     expect(Object.keys(flagsOf([]))).not.toContain('engineId')
   })
 
+})
+
+describe('one identity on every lead path', () => {
+  it('the runner lead opens with the unnamed who sentence, while the app lead, primary or teammate, has no who line and is named by the comets persona in its turn', () => {
+    expect(runner.lead!.system.split('\n')[0]).toBe(WHO)
+    for (const name of ['app-lead', 'app-merge', 'app-mate']) {
+      const { system, prompt } = identity[name]!
+      expect(system.startsWith('You are'), name).toBe(false)
+      expect(prompt.split('\n')[0], name).toMatch(/^You are "(Engram|보람)", one of the user's comets/)
+    }
+    expect(identity['app-mate']!.prompt).toContain('Your charter: keeps receipts and monthly spending in order')
+  })
+
+  it('no assembled system holds the charter or an internal word', () => {
+    const systems = [...ENGINES.flatMap(engine => Object.values(shapes[engine]).map(one => one.system)), ...Object.values(identity).map(one => one.system)]
+    expect(systems.length).toBeGreaterThan(10)
+    for (const system of systems) expect(system).not.toMatch(/\b(?:charter|comets?|persona)\b/i)
+  })
 })
 
 describe('the gate sentences and turn notes survive word for word', () => {
