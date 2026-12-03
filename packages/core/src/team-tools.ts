@@ -2,7 +2,6 @@ import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
 import { employees, nextVoice, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
-import { listTasks } from './delegated-tasks.js'
 import type { VaultPaths } from './vault.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -26,7 +25,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
       },
     },
     async run(args) {
-      const [from, to] = names(args['done']), record = from ? await teamDone(paths, await listTasks(paths), from, to ?? from) : undefined
+      const [from, to] = names(args['done']), record = from ? await teamDone(paths, from, to ?? from) : undefined
       const active = await loadBots(paths), gone = employees(await loadArchivedBots(paths)), team = employees(active)
       const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
       const refused: { who: string; reason: string }[] = []
@@ -70,7 +69,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         held.set(name, back ?? null)
       }
       if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) {
-        return JSON.stringify({ team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
+        return JSON.stringify({ team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(bot.formerNames?.length ? { was: bot.formerNames } : {}), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
       }
       if (refused.length) return JSON.stringify({ changed: false, refused, ...record })
 

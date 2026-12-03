@@ -90,7 +90,7 @@ test('the record says a part that ended with nothing was not finished, and neith
   const soyul = await updateBot(paths, (await createBot(paths, { name: '소율', purpose: '조사' })).id, { label: '조사 담당' })
   const live: DelegatedTask = { id: 't', goal: 'g', botId: 'chief', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: [member({ id: 's', role: '소율', brief: '이번 주 미로 업데이트 조사', title: '이번 주 미로 업데이트 조사', botId: soyul.id, state: 'working' })], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
   const team = await company.teamContext(paths, 'chief', [live])
-  const record = (await company.teamDone(paths, [live], '2026-11-16', '2026-11-22')).done.join('\n')
+  const record = (await company.teamDone(paths, '2026-11-16', '2026-11-22')).done.join('\n')
   expect(record).toContain('이번 주 피그마 업데이트 조사 → 다 못 끝냈어요 (하람, 2026-11-18)')
   expect(record).toContain('이번 주 캔바 업데이트 조사 → 새로 나온 게 없었어요 (이든, 2026-11-18)')
   expect(record).not.toMatch(/하람[^\n]*없었/)

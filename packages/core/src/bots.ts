@@ -35,6 +35,7 @@ export interface Bot {
   declined?: string[]
   avatar?: BotAvatar
   label?: string
+  formerNames?: string[]
   primary?: true
   hidden?: true
   notify?: 'all' | 'attention' | 'off'
@@ -357,6 +358,8 @@ export async function updateBot(paths: VaultPaths, id: string, patch: BotPatch):
     if (!bot) throw new Error('no such comet')
     if (bot.primary && Object.hasOwn(copy, 'primary') && copy.primary !== true) throw new Error('the primary comet stays primary until another one is made primary')
     if (copy.primary) for (const other of bots) if (other !== bot) delete other.primary
+    const was = bot.name.trim()
+    if (copy.name && copy.name !== was) bot.formerNames = [...(bot.formerNames ?? []).filter(name => name !== was && name !== copy.name), was].slice(-8)
     const fields = bot as unknown as Record<string, unknown>
     for (const [key, value] of Object.entries(copy)) {
       if (value === undefined || value === false) delete fields[key]

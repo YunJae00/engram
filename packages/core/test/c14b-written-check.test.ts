@@ -113,10 +113,10 @@ test('what the team did this week: the record lookup keeps a teammate who has le
   const ask = '이번 주 다들 뭐 했는지 정리해줘'
   const draft = '이번 주엔 하은이 성수동 카페 두 곳을 찾았어요. 준은 회의실을 목요일 오후로 잡았어요.'
   const team = await teamContext(paths, 'chief', [task])
-  const { done, renamed } = await teamDone(paths, [task], '2026-11-16', '2026-11-22'), record = done.join('\n')
+  const { done } = await teamDone(paths, '2026-11-16', '2026-11-22'), record = done.join('\n')
   expect(record).toContain('이번 주 카페 후보 조사 → 성수동 카페 두 곳을 찾았어요 (하은, 2026-11-16)')
   expect(record).toContain('이번 주 회의실 예약 정리 → 목요일 오후로 잡았어요 (준호, 2026-11-17)')
-  expect(renamed).toEqual([{ was: '준호', is: '준' }])
+  expect(JSON.parse(await run({})).team).toEqual([expect.objectContaining({ name: '준', was: ['준호'] })])
   expect(team).toContain('- 준 (정리 담당)')
   expect(team).not.toContain('준호')
   expect(team).not.toContain('하은')

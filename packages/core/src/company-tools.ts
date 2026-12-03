@@ -149,11 +149,8 @@ export async function teamContext(paths: VaultPaths, self: string, tasks: readon
   ].join('\n')
 }
 
-export async function teamDone(paths: VaultPaths, tasks: readonly DelegatedTask[], from: string, to: string): Promise<{ done: string[]; renamed?: { was: string; is: string }[] }> {
-  const team = employees(await loadBots(paths))
-  const done = (await teamRecord(paths)).facts.filter(fact => { const day = ymd(new Date(fact.at)); return day >= from && day <= to }).sort((a, b) => a.at.localeCompare(b.at)).map(fact => fact.text)
-  const renamed = new Map(tasks.flatMap(task => task.team?.members ?? []).flatMap(m => { const is = team.find(bot => bot.id === m.botId)?.name.trim(); return is && is !== m.role && !team.some(bot => bot.name.trim() === m.role) ? [[m.role, is] as const] : [] }))
-  return { done, ...(done.length && renamed.size ? { renamed: [...renamed].map(([was, is]) => ({ was, is })) } : {}) }
+export async function teamDone(paths: VaultPaths, from: string, to: string): Promise<{ done: string[] }> {
+  return { done: (await teamRecord(paths)).facts.filter(fact => { const day = ymd(new Date(fact.at)); return day >= from && day <= to }).sort((a, b) => a.at.localeCompare(b.at)).map(fact => fact.text) }
 }
 
 const ymd = (day: Date): string => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`

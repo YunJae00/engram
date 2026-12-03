@@ -398,4 +398,3 @@ export function teamNote(team: TaskTeam | undefined): string {
 }
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'
-

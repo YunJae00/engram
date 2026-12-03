@@ -107,7 +107,7 @@ test('a taken name, an unknown name and removing the primary bot are refused as 
 const LANE = ['takesCompanyLane', 'isStatusAsk', 'isCompanyAsk', 'isAssignAsk', 'isHireAsk', 'isDutyAsk', 'isDutyCancel', 'isTeamWorkAsk', 'isOutsideAsk', 'isPartsAsk', 'COMPANY_LANE_TOOLS', 'COMPANY_ASK_CHARS', 'companyNote', 'companyStatus', 'companyStatusTool', 'staffTool']
 const noLane = () => expect(Object.keys(companyTools).filter(key => LANE.includes(key))).toEqual([])
 const context = (paths: Parameters<typeof teamContext>[0], tasks: readonly DelegatedTask[] = []) => teamContext(paths, 'lead', tasks)
-const record = async (paths: Parameters<typeof teamContext>[0], from = '2026-11-01', to = '2026-11-30'): Promise<{ done: string[]; renamed?: { was: string; is: string }[] }> => JSON.parse(await teamTool(paths, () => undefined).run({ done: [from, to] }, { task: '' })) as { done: string[]; renamed?: { was: string; is: string }[] }
+const record = async (paths: Parameters<typeof teamContext>[0], from = '2026-11-01', to = '2026-11-30'): Promise<{ done: string[]; team: { name: string; was?: string[] }[] }> => JSON.parse(await teamTool(paths, () => undefined).run({ done: [from, to] }, { task: '' })) as { done: string[]; team: { name: string; was?: string[] }[] }
 const recordText = async (paths: Parameters<typeof teamContext>[0]): Promise<string> => (await record(paths)).done.join('\n')
 const task = (over: Partial<DelegatedTask>): DelegatedTask => ({ id: 't', goal: '', botId: '', state: 'done', turns: 1, createdAt: '2026-11-16T01:00:00.000Z', updatedAt: '2026-11-16T01:00:00.000Z', approvals: [], log: [], ...over })
 const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: '', state: 'working', sessionKey: 'k', hiredAt: '2026-11-16T01:00:00.000Z', ...over })
@@ -863,24 +863,39 @@ test('the team record gets a line for every finished part: a hand-off says whose
   expect(await readBotTranscript(o.paths, kim.id)).toEqual([])
 })
 
-test('what the team did: the record lines carry who and day with no failure word, and a renamed teammate is named once under the new name', async () => {
+test('what the team did: the record lines carry who and day with no failure word, and the team read gives a renamed teammate\'s earlier name next to the new one', async () => {
   const c = await company()
   await c.run({ add: [{ name: '지민', role: '리서치 담당' }, { name: '서연', role: '카피 담당' }] })
   const kim = (await c.named('지민'))!
   await employeeWriteBack(c.paths, { botId: kim.id, brief: '노션 신기능 조사', result: 'Notion Agent 개선' }, new Date('2026-11-16T03:00:00.000Z'))
   await c.run({ rename: [{ who: '지민', name: '지우' }] })
   const tasks = [{ ...task({ id: 'a', botId: c.chief.id, state: 'done', goal: '조사' }), team: { members: [member({ botId: kim.id, role: '지민', brief: '노션 신기능 조사', state: 'released' })], hires: 1, maxHires: 8, maxDepth: 3, big: false } }]
-  const said = await companyTools.teamDone(c.paths, tasks, '2026-11-16', '2026-11-17')
+  const said = await record(c.paths, '2026-11-16', '2026-11-17')
   expect(said.done).toContain('노션 신기능 조사 → Notion Agent 개선 (지민, 2026-11-16)')
-  expect(said.renamed).toEqual([{ was: '지민', is: '지우' }])
+  expect(said.team.find(one => one.name === '지우')?.was).toEqual(['지민'])
   expect(await context(c.paths, tasks)).not.toContain('지민')
   expect(JSON.stringify(said)).not.toMatch(/실패|오류|Failed/)
   await employeeWriteBack(c.paths, { botId: kim.id, brief: '지민호 님 미팅 준비', result: '지민호 님과 3시 미팅' }, new Date('2026-11-16T04:00:00.000Z'))
   expect(await recordText(c.paths)).toContain('지민호 님 미팅 준비 → 지민호 님과 3시 미팅 (지우, 2026-11-16)')
   await c.run({ add: [{ name: '지민', role: '조사 담당' }] })
-  const after = await companyTools.teamDone(c.paths, tasks, '2026-11-16', '2026-11-17')
-  expect(JSON.stringify(after)).toContain('(지민, 2026-11-16)')
-  expect(after).not.toHaveProperty('renamed')
+  const after = await record(c.paths, '2026-11-16', '2026-11-17')
+  expect(JSON.stringify(after.done)).toContain('(지민, 2026-11-16)')
+  expect(after.team.map(({ name, was }) => ({ name, was }))).toEqual([{ name: '지우', was: ['지민'] }, { name: '서연', was: undefined }, { name: '지민', was: undefined }])
+})
+
+test('a teammate who never worked still has every earlier name in the team read, in order, and a name taken back leaves the list', async () => {
+  const c = await company()
+  await c.run({ add: [{ name: '도담', role: '일정 담당' }] })
+  await c.run({ rename: [{ who: '도담', name: '새벽' }] })
+  await c.run({ rename: [{ who: '새벽', name: '한결', role: '예약 담당' }] })
+  const read = JSON.parse(await teamTool(c.paths, () => undefined).run({}, { task: '' })) as { team: { name: string; role: string; was?: string[] }[] }
+  expect(read.team).toEqual([expect.objectContaining({ name: '한결', role: '예약 담당', was: ['도담', '새벽'] })])
+  expect(await context(c.paths)).not.toMatch(/도담|새벽/)
+  await c.run({ rename: [{ who: '한결', name: '도담' }] })
+  expect((await c.named('도담'))?.formerNames).toEqual(['새벽', '한결'])
+  await c.run({ remove: ['도담'] })
+  await c.run({ restore: ['도담'] })
+  expect((await c.named('도담'))?.formerNames).toEqual(['새벽', '한결'])
 })
 
 import { topicOf, askedCount } from '../src/company-tools.js'
