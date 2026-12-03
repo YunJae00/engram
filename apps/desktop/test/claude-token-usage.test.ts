@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { runToolSession, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
-vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
+const log = vi.hoisted(() => vi.fn())
+vi.mock('../src/main/flog.js', () => ({ flog: log }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { claudeTokenUsage } from '../src/main/claude-token-usage.js'
 
@@ -80,4 +81,17 @@ it('excludes cache reads from result-only usage while charging cache creation', 
   message.modelUsage.model.cacheCreationInputTokens = 20
   expect(usage(message)).toBe(70)
   expect(usage(message)).toBe(0)
+})
+
+it('logs the whole input of a session\'s first own model call once: fresh, cache-written and cache-read tokens together', () => {
+  log.mockClear()
+  const usage = claudeTokenUsage()
+  const opening = (id: string, parent: string | null, fresh: number, written: number, read: number) => ({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'message_start', message: { id, usage: { input_tokens: fresh, cache_creation_input_tokens: written, cache_read_input_tokens: read, output_tokens: 1 } } } })
+  usage(opening('sub', 'tool-7', 400, 0, 0))
+  usage(opening('own', null, 3, 2_048, 11_200))
+  usage({ type: 'assistant', message: { id: 'own', usage: { input_tokens: 3, cache_creation_input_tokens: 2_048, cache_read_input_tokens: 11_200, output_tokens: 40 } } })
+  usage(result(2_051, 40, 11_200))
+  usage(opening('next', null, 90, 0, 13_300))
+  const lines = log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string))
+  expect(lines).toEqual([{ engine: 'claude', firstCallInput: 13_251 }])
 })

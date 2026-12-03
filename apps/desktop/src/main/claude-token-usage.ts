@@ -1,13 +1,16 @@
+import { flog } from './flog.js'
+
 type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
 const fields = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'] as const
+const inputFields = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const
 const modelFields = ['inputTokens', 'outputTokens', 'cacheCreationInputTokens'] as const
 const valid = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 export function claudeTokenUsage(onReported?: (message: unknown, freshDelta: number) => void): (message: unknown) => number {
   const messages = new Map<string, Record<string, number>>()
   const streams = new Map<string, string>()
-  let reported = 0, turnReported = 0
+  let reported = 0, turnReported = 0, firstLogged = false
   return raw => {
     const message = object(raw), event = object(message['event'])
     const parent = typeof message['parent_tool_use_id'] === 'string' ? message['parent_tool_use_id'] : ''
@@ -36,6 +39,10 @@ export function claudeTokenUsage(onReported?: (message: unknown, freshDelta: num
       if (message['type'] === 'stream_event' && event['type'] === 'message_delta') id = streams.get(parent)
       if (!id) return 0
       const usage = object(event['type'] === 'message_delta' ? event['usage'] : body['usage'])
+      if (!firstLogged && !parent && valid(usage['input_tokens'])) {
+        firstLogged = true
+        flog('session-tools', JSON.stringify({ engine: 'claude', firstCallInput: inputFields.reduce((sum, field) => sum + (valid(usage[field]) ? usage[field] : 0), 0) }))
+      }
       const previous = { ...messages.get(id) }
       for (const field of fields) {
         const value = usage[field]

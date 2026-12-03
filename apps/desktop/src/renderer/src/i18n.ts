@@ -467,6 +467,7 @@ export const en = {
   'inbox.close': 'Close',
 
   'chat.send': 'Send',
+  'chat.tooLong': 'This message is over 2,000 characters. Please shorten it and send it again.',
 
   'settings.title': 'Settings',
   'settings.autoStart': 'Start at login',

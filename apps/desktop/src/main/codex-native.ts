@@ -58,6 +58,7 @@ interface Turn {
 
 class CodexSession {
   private totalTokens = 0
+  private firstLogged = false
   private readonly rpc: CodexRpc
   private threadId = ''
   private turn: Turn | null = null
@@ -182,6 +183,8 @@ class CodexSession {
     const { job, recorded } = turn
     if (method === 'thread/tokenUsage/updated') {
       const usage = object(object(params['tokenUsage'])['total'])
+      const input = object(object(params['tokenUsage'])['last'])['inputTokens'] ?? usage['inputTokens']
+      if (!this.firstLogged && typeof input === 'number' && Number.isSafeInteger(input) && input >= 0) { this.firstLogged = true; flog('session-tools', JSON.stringify({ engine: 'codex', firstCallInput: input })) }
       const total = usage['totalTokens'], cached = usage['cachedInputTokens']
       if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) {
         const fresh = total - (typeof cached === 'number' && Number.isSafeInteger(cached) && cached >= 0 && cached <= total ? cached : 0)

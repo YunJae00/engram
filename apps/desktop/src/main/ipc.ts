@@ -228,6 +228,7 @@ import { semanticQuery, semanticQueryIfLive } from './semantic.js'
 import { syncSessionContext } from './session-context.js'
 import { externalOwns, stopExternalCalls, stopExternalLane } from './external-connection.js'
 import { cometIdentity } from './cometIdentity.js'
+import { tIn } from '../renderer/src/i18n.js'
 import type { VaultContext } from './vault.js'
 
 function plainExcerpt(body: string): string {
@@ -305,6 +306,12 @@ export {
 } from './engine-health.js'
 
 export const LIBRARIAN_RUN_OPTS = { concurrency: 1, modelHint: 'fast' } as const
+
+const MESSAGE_CHARS = 2_000
+
+function refuseLongMessage(typed: string, korean: boolean): void {
+  if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
+}
 
 type LeadJob = Pick<AnswerOptions, 'tools' | 'imagePaths' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'persona' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
 type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { engineId: string; imagePaths: string[]; reportTurn: boolean; bot: { id: string; name?: unknown; purpose?: unknown }; memory: string; onScreen: string }
@@ -1068,15 +1075,16 @@ export function registerIpc(ctx: VaultContext): void {
   })
   ipcMain.handle('quick:pickFiles', (event, count: unknown) => pickQuickFiles(event.sender, paths, count))
   ipcMain.handle('quick:comet', async (_e, input: unknown, attachments?: string[]) => {
-    if (typeof input !== 'string' || !input.trim() || input.length > 20_000) throw new Error('Enter a message of up to 20,000 characters.')
+    if (typeof input !== 'string' || !input.trim()) throw new Error('Enter a message.')
     const message = input.trim()
     await readChatAttachments(paths, attachments)
     if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Engram Settings before starting a Comet.')
     const { bot, channel, history } = await quickPrimary(paths, lane => answering.has(lane) || tasks.activeChannels().includes(lane))
+    const request = { engineId: '', botId: bot.id, channel, message, history, attachments }
+    refuseLongMessage(message, threadKorean(request.message, history))
     await rememberSelections([channel])
     broadcast({ type: 'comet:quick', botId: bot.id, message, attachments })
     surfaceComet()
-    const request = { engineId: '', botId: bot.id, channel, message, history, attachments }
     void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-comet', error))
     return bot.id
   })
@@ -1887,6 +1895,7 @@ export function registerIpc(ctx: VaultContext): void {
   })
 
   ipcMain.handle('chat:send', async (_e, request: ChatRequestDto) => {
+    refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
     if (request.botId) void setOffersAside(request.botId).catch(error => flog('study', error))
     return request.botId && !request.message.trim().startsWith('/') ? tasks.chat(request) : sendChat(request)
   })

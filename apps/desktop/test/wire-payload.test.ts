@@ -45,8 +45,10 @@ import { VoiceSession } from '../src/main/engine-claude-voice.js'
 import { CodexVoice } from '../src/main/engine-codex-voice.js'
 import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
 import { closeCodexSessions as closeNativeSessions, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { registerIpc } from '../src/main/ipc.js'
 import { ACK_MAX } from '../src/main/first-line.js'
 import { ATTACHMENT_MAX_COUNT } from '../src/shared/attachments.js'
+import { tIn } from '../src/renderer/src/i18n.js'
 
 type Data = Record<string, unknown>
 type WireTool = { name: string; description: string; schema: unknown }
@@ -331,5 +333,14 @@ describe('parity: both engines send the same bytes, apart from a closed list', (
     expect(planted({ tools: [{ ...first!, schema: { ...(first!.schema as Data), properties: { ...((first!.schema as Data)['properties'] as Data), added: { type: 'string', description: 'planted' } } } }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} argument descriptions`, `tool ${first!.name} schema /properties/added only on codex: {"type":"string","description":"planted"}`])
     expect(planted({ system: `${codex.system}\nplanted` })).toEqual(['system'])
     expect(planted({ turns: [`${codex.turns[0]} planted`] })).toEqual(['turns'])
+  })
+})
+
+describe('chat:send refuses a message over the bound', () => {
+  it('a 2,001-character message is refused in the thread\'s language with the catalog line', async () => {
+    registerIpc((await appWorld('claude', join(base, 'ipc'))).ctx)
+    const send = host.handlers.get('chat:send')!
+    await expect(send({}, { message: '가'.repeat(MESSAGE_BOUND + 1), history: [] })).rejects.toThrow(tIn('ko', 'chat.tooLong'))
+    await expect(send({}, { message: 'a'.repeat(MESSAGE_BOUND + 1), history: [] })).rejects.toThrow(tIn('en', 'chat.tooLong'))
   })
 })

@@ -138,6 +138,7 @@ export const ko2 = {
   'inbox.connectEngine': 'AI 엔진을 연결하면 자동 정리를 시작해요',
   'inbox.close': '닫기',
   'chat.send': '보내기',
+  'chat.tooLong': '메시지가 2,000자를 넘어요. 조금 줄여서 다시 보내 주세요.',
   'tour.welcomeTitle': 'Engram에 오신 것을 환영해요',
   'tour.welcomeBody': '보여 준 잡무를 대신 해 주는 동료이자, 말해 준 것을 간직하는 기억이에요. 중요한 세 가지를 20초 만에 둘러보세요.',
   'tour.cometsTitle': '봇 — 잡무를 맡기는 동료',
