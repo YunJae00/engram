@@ -6,7 +6,8 @@ import { readBotTranscriptPage } from 'core/src/bot-transcript'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import type { AnswerTrace } from '../src/main/answer.js'
 import type { CaseRun } from '../src/main/runner.js'
-import { ackFaults, englishFaults, jargonFaults, registerFaults, toneFaults, voiceFaults } from './reply-checks.mts'
+import { threadLang } from '../src/renderer/src/lib/threadLang.js'
+import { ackFaults, shownFaults, toneFaults, voiceFaults } from './reply-checks.mts'
 
 export function turnFaults(turns: BotTurn[]): { at: number; text: string; faults: string[] }[] {
   let asked = '', answered = 0, delivered = false
@@ -15,10 +16,10 @@ export function turnFaults(turns: BotTurn[]): { at: number; text: string; faults
     if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
     const seen = drawnBubbles(turn, 'ko').join('\n')
     const next = turns[at + 1]
-    const ack = answered === 0 && next?.role === 'assistant' && !next.error ? ackFaults(turn.text).map(fault => `first line: ${fault}`) : []
+    const ack = answered === 0 && next?.role === 'assistant' && !next.error ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
     answered++
     delivered ||= !!turn.text.trim()
-    const faults = [...registerFaults(seen), ...jargonFaults(seen), ...englishFaults(seen, asked), ...toneFaults(turn.text), ...ack]
+    const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
     return faults.length ? [{ at, text: turn.text, faults }] : []
   })
 }

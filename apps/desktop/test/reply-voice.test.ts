@@ -152,6 +152,13 @@ describe('the runner checks voice and no-banner', () => {
     expect(noBanner({ ...run('물어볼게요', []), trace: trace('물어볼게요', '', undefined, 'usage limit') })).toBe(true)
   })
 
+  it('takes the language from what the person wrote, so a Korean ask answered in English and an English first line are both caught', () => {
+    expect(voiceFaults(run('동네 수영장 몇 시에 열어?', ['The pool opens at six in the morning.']))).toEqual(['english: The pool opens at six in the morning'])
+    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'Looking up the pool schedule') })).toEqual(['first line: english: Looking up the pool schedule'])
+    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'lookup_pool 돌릴게요.') })).toEqual(['first line: tool name: lookup_pool'])
+    expect(voiceFaults({ ...run('When does the pool open?', ['It opens at six in the morning.']), trace: trace('When does the pool open?', 'It opens at six in the morning.', 'Checking the pool hours now.') })).toEqual([])
+  })
+
   it('wraps a case so it carries voice and no-banner next to its own checks, and a hand-back the person never sees is not graded for voice', () => {
     const one = withReplyChecks({ id: 'x', ask: () => '망원점 일요일 영업시간 알려줘', grade: () => ({ own: true }) })
     expect(one.grade(run('망원점 일요일 영업시간 알려줘', ['일요일 11시에 열어요.']))).toEqual({ own: true, voice: true, 'no-banner': true })
@@ -176,6 +183,12 @@ describe('the stored-thread audit', () => {
       [2, ['formal: 일요일 11시에 엽니다.']],
       [3, ['banner after a delivered answer']],
     ])
+  })
+
+  it('takes the language of a stored thread from the person, so an English reply to a Korean ask is caught and an English thread is left alone', () => {
+    const at = new Date(0).toISOString()
+    expect(turnFaults([{ role: 'user', text: '도서관 반납 기한 알려줘', at }, { role: 'assistant', text: 'You have two more weeks to return it.', at }]).map(one => one.faults)).toEqual([['english: You have two more weeks to return it']])
+    expect(turnFaults([{ role: 'user', text: 'When is the library book due?', at }, { role: 'assistant', text: 'You have two more weeks to return it.', at }])).toEqual([])
   })
 
   it('reads a stored runner trace as the run the case was graded on', () => {

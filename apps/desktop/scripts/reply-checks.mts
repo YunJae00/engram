@@ -27,7 +27,8 @@ const plain = (text: string): string => text.replace(LINK, ' ').replace(URL_TEXT
 const proseLines = (text: string): string[] => plain(text).split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('|') && !line.startsWith('#'))
 const sentences = (text: string): string[] => proseLines(text).flatMap(line => line.replace(/^(?:[-*]|\d+\.)\s+/, '').split(/(?<=[.!?…])\s+|\s+[—–]\s+/)).map(one => one.replace(/\s*\([^()]*\)\s*$/, '').trim()).filter(Boolean)
 
-export const langOf = (run: CaseRun) => threadLang(run.answers.map(text => ({ role: 'assistant', text })))
+const askedIn = (run: CaseRun) => [run.trace?.message, ...(run.turns ?? []).map(turn => turn.message)].filter((text): text is string => !!text)
+export const langOf = (run: CaseRun) => threadLang([...askedIn(run).map(text => ({ role: 'user', text })), ...run.answers.map(text => ({ role: 'assistant', text }))])
 export const shown = (run: CaseRun) => run.answers.flatMap(text => drawnBubbles({ text }, langOf(run)))
 export const said = (run: CaseRun) => shown(run).join('\n')
 
@@ -64,12 +65,14 @@ export function mergeFaults(text: string, parts: string[] = []): string[] {
   ]
 }
 
-export function ackFaults(line: string): string[] {
+export const shownFaults = (text: string, asked = ''): string[] => [...registerFaults(text), ...jargonFaults(text), ...englishFaults(text, asked)]
+
+export function ackFaults(line: string, asked = ''): string[] {
   return [
     ...([...line.trim()].length > ACK_CHARS ? [`over ${ACK_CHARS} characters`] : []),
     ...(sentences(line).length > 1 ? ['more than one sentence'] : []),
     ...(/[?？]/.test(line) ? ['a question'] : []),
-    ...registerFaults(line),
+    ...shownFaults(line, asked),
   ]
 }
 
@@ -97,13 +100,10 @@ type Reaction = 'ask' | 'second'
 
 export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string): string[] {
   if (langOf(run) !== 'ko') return []
-  const asked = [run.trace?.message ?? '', ...(run.turns ?? []).map(turn => turn.message)].join('\n')
-  const each = run.answers.flatMap(text => {
-    const seen = drawnBubbles({ text }, 'ko').join('\n')
-    return [...registerFaults(seen), ...jargonFaults(seen), ...englishFaults(seen, asked), ...toneFaults(text)]
-  })
+  const asked = askedIn(run).join('\n')
+  const each = run.answers.flatMap(text => [...shownFaults(drawnBubbles({ text }, 'ko').join('\n'), asked), ...toneFaults(text)])
   const first = run.trace?.first
-  const ack = first && !run.trace.final.text.trim().startsWith(first.text.trim()) ? ackFaults(first.text).map(fault => `first line: ${fault}`) : []
+  const ack = first && !run.trace.final.text.trim().startsWith(first.text.trim()) ? ackFaults(first.text, asked).map(fault => `first line: ${fault}`) : []
   const names = [...new Set((run.members ?? []).map(member => member.name))]
   const merge = names.length > 1 ? (run.reports ?? []).flatMap(report => mergeFaults(report.text, names).map(fault => `merge: ${fault}`)) : []
   const reply = reaction === 'ask' ? run.trace?.final.text : reaction === 'second' ? (run.turns ?? []).find(turn => turn.message === second)?.final.text : undefined
