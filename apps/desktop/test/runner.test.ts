@@ -168,6 +168,17 @@ describe('the trace of one case', () => {
     expect(heard[1]).toContain('복숭아는 12개예요.')
     expect(world.history.map(turn => turn.text)).toEqual(['복숭아 몇 개 남았어?', '복숭아는 12개예요.', '자두는?', '자두는 5개예요.'])
   })
+
+  it('records a first line shown apart from its reply without putting it in what the next step reads', async () => {
+    const heard: string[] = []
+    const engine = { ...fakeEngine(async job => { heard.push(job.opening ?? ''); return heard.length === 1 ? '감자는 3월에 심어요.' : '고구마는 5월이에요.' }), id: 'scripted', quick: async () => ({ text: '심는 때 찾아볼게요.', handOff: '심는 때' }) } as unknown as Engine
+    const world = await openWorld(await temp(), engine)
+    await answer(world, '감자 언제 심어?')
+    await answer(world, '고구마는?')
+    expect(world.history.map(turn => turn.text)).toEqual(['감자 언제 심어?', '심는 때 찾아볼게요.', '감자는 3월에 심어요.', '고구마는?', '심는 때 찾아볼게요.', '고구마는 5월이에요.'])
+    expect(heard[1]).toContain('감자는 3월에 심어요.')
+    expect(heard[1]).not.toContain('심는 때 찾아볼게요.')
+  })
 })
 
 describe('jobs reached through the answer path', () => {
