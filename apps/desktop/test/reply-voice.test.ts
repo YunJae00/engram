@@ -72,25 +72,7 @@ describe('Korean only: no run of four English words nobody asked for', () => {
 
 describe('every Korean string the app shows', () => {
   it('is in the -요 form, holds nothing technical and no English run', () => {
-    expect(catalogFaults(text => [...registerFaults(text), ...jargonFaults(text), ...englishFaults(text)])).toEqual([
-      'model.autoDetail: internal word: 런타임',
-      'model.headingSession: internal word: 세션',
-      'model.loadFailed: formal: 설정을 불러오지 못했습니다.',
-      'model.checkFailed: formal: 연결을 확인하지 못했습니다.',
-      'model.saveFailed: formal: 선택을 저장하지 못했습니다.',
-      'connection.runtimeUnavailable: internal word: 런타임',
-      'settingsUi.rememberSessions: internal word: 세션',
-      'settingsUi.runtimeTerms: internal word: 런타임',
-      'settingsUi.runningKeep: internal word: 세션',
-      'settingsUi.usedBySession: internal word: 세션',
-      'settingsUi.signInOnce: internal word: 세션',
-      'settingsUi.installRuntime: internal word: 런타임',
-      'settingsUi.shareToolsLabel: internal word: 세션',
-      'settingsUi.liveOne: internal word: 세션',
-      'settingsUi.liveMany: internal word: 세션',
-      'settingsUi.sessionsStopped: internal word: 세션',
-      'settingsUi.stopSessions: internal word: 세션',
-    ])
+    expect(catalogFaults(text => [...registerFaults(text), ...jargonFaults(text), ...englishFaults(text)])).toEqual([])
   })
 })
 

@@ -37,7 +37,7 @@ export const ko1 = {
   'settings.autoStart': '로그인 시 시작',
   'settings.versionKey': '버전',
   'settings.cancel': '취소',
-  'model.autoDetail': '런타임이 선택해요',
+  'model.autoDetail': '앱이 알아서 골라요',
   'onboard.continue': '계속',
   'onboard.skip': '건너뛰기',
   'topbar.tabBots': '봇',
