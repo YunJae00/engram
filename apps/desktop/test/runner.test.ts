@@ -365,6 +365,20 @@ describe('jobs reached through the answer path', () => {
     expect(JSON.parse(await readFile(join(out, 'garden-parking.json'), 'utf8')).thread.map((turn: { text: string }) => turn.text)).toEqual(['Find when the community garden opens', '주차도 되는지 같이 봐줘', 'The community garden opens at nine and parking is free.'])
   })
 
+  it('keeps each reply\'s shown first line on its own thread row, so a quick second reply that lands before a slow first one leaves both first lines where they were shown', async () => {
+    const engine = fakeEngine(async job => {
+      if (job.prompt.includes('주말')) return '주말에도 똑같이 다녀요.'
+      job.onToken?.('Hunting for the ferry timetable\n')
+      job.onReset?.()
+      await new Promise(resolve => setTimeout(resolve, 150))
+      return '첫 배는 아침 7시에 떠나요.'
+    })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'ferry-overtaken', ask: () => '섬 가는 첫 배 몇 시야?', second: { afterMs: 20, text: '주말에도 다녀?' }, grade: run => ({ order: run.thread.map(turn => turn.first ?? turn.text).join('|') === '섬 가는 첫 배 몇 시야?|주말에도 다녀?|주말에도 똑같이 다녀요.|Hunting for the ferry timetable', voice: voiceFaults(run).join('|') === 'english: Hunting for the ferry timetable|first line: english: Hunting for the ferry timetable' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    expect(row.checks).toEqual({ order: true, voice: true })
+    expect(JSON.parse(await readFile(join(out, 'ferry-overtaken.json'), 'utf8')).thread.at(-1)).toEqual({ role: 'assistant', text: '첫 배는 아침 7시에 떠나요.', first: 'Hunting for the ferry timetable' })
+  })
+
   it('grades the first message by its own first text', async () => {
     const engine = fakeEngine(async job => job.prompt.includes('창고') ? '' : '바로 답해요.')
     const one = (id: string, first: string) => ({ id, ask: () => first, second: { afterMs: 30, text: '오늘은 무슨 요일이야?' }, grade: (run: CaseRun) => ({ first: !!run.trace.first && run.trace.first.ms <= 2_000 }) })

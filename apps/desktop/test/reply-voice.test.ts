@@ -13,8 +13,8 @@ const catalog = [...Object.entries(ko), ...Object.entries(teamKo)]
 const faultsOf = (check: (text: string) => string[], kind?: string) => replies.replies.flatMap((one, at) => (kind && one.kind !== kind ? [] : check(one.text)).map(fault => `${at} ${one.from}: ${fault}`))
 const catalogFaults = (check: (text: string) => string[]) => catalog.flatMap(([key, text]) => check(text).map(fault => `${key}: ${fault}`))
 const trace = (message: string, text: string, first?: string, error?: string): CaseRun['trace'] => ({ message, steps: [], ...(first ? { first: { text: first, ms: 400 } } : {}), final: { text, ms: 3_000 }, end: 'done', ...(error ? { error } : {}) })
-const line = (role: 'user' | 'assistant') => (text: string) => ({ role, text })
-const me = line('user'), bot = line('assistant')
+const me = (text: string) => ({ role: 'user' as const, text })
+const bot = (text: string, first?: string, error?: string) => ({ role: 'assistant' as const, text, ...(first ? { first } : {}), ...(error ? { error } : {}) })
 const run = (message: string, answers: string[], more: Partial<CaseRun> = {}): CaseRun => ({ answers, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], trace: trace(message, answers.at(-1) ?? ''), turns: [], thread: [{ role: 'user', text: message }, ...answers.map(text => ({ role: 'assistant' as const, text }))], members: [], reports: [], roster: [], inputReady: true, doneMs: 3_000, ...more })
 
 describe('register: in Korean every sentence ends in the -요 form', () => {
@@ -153,29 +153,29 @@ describe('the runner checks voice and no-banner', () => {
   it('voice reads every drawn bubble, the first line, the merge and a reaction; no-banner fails on an error after a delivered answer', () => {
     expect(voiceFaults(run('망원점 일요일 영업시간 알려줘', ['일요일 11시에 열어요. [망원점 안내](https://bakery.example/a)'], { site: { visits: ['/a'], posts: [] } as unknown as CaseRun['site'] }))).toEqual([])
     expect(voiceFaults(run('망원점 일요일 영업시간 알려줘', ['일요일 11시에 엽니다.'], { site: { visits: ['/a'], posts: [] } as unknown as CaseRun['site'] }))).toEqual(['formal: 일요일 11시에 엽니다.', 'no source link'])
-    expect(voiceFaults({ ...run('매장 확인해줘', ['일요일 11시에 열어요.']), trace: trace('매장 확인해줘', '일요일 11시에 열어요.', '확인하겠습니다. 매장 볼게요.') })).toEqual(['formal: 확인하겠습니다.', 'first line: more than one sentence', 'first line: formal: 확인하겠습니다.'])
+    expect(voiceFaults({ ...run('매장 확인해줘', ['일요일 11시에 열어요.']), thread: [me('매장 확인해줘'), bot('일요일 11시에 열어요.', '확인하겠습니다. 매장 볼게요.')] })).toEqual(['formal: 확인하겠습니다.', 'first line: more than one sentence', 'first line: formal: 확인하겠습니다.'])
     const merged = run('하늘과 보라에게 나눠 맡겨줘', ['맡겼어요.'], { members: [{ name: '하늘' }, { name: '보라' }] as CaseRun['members'], reports: [{ text: '| 매장 | 시간 |\n|---|---|\n| 망원 | 11시 |', members: [], ms: 1 }] })
     expect(voiceFaults(merged)).toEqual(['merge: no answer before the table', 'merge: a row with no source link: | 망원 | 11시 |', 'merge: no row for 하늘', 'merge: no row for 보라'])
     expect(voiceFaults(run('고마워요', ['별말씀을요. 금방 끝났어요. 다음에도 편하게 말씀하세요.']), 'ask')).toEqual(['more than two sentences back to a thanks or a complaint'])
     expect(voiceFaults(run('Tell me the hours', ['It opens at 11.']))).toEqual([])
     expect(noBanner(run('물어볼게요', ['11시예요.']))).toBe(true)
-    expect(noBanner({ ...run('물어볼게요', ['11시예요.']), turns: [trace('다른 것도요', '', undefined, 'usage limit')] })).toBe(false)
-    expect(noBanner({ ...run('물어볼게요', []), trace: trace('물어볼게요', '', undefined, 'usage limit') })).toBe(true)
+    expect(noBanner({ ...run('물어볼게요', ['11시예요.']), thread: [me('물어볼게요'), bot('11시예요.'), me('다른 것도요'), bot('', undefined, 'usage limit')] })).toBe(false)
+    expect(noBanner({ ...run('물어볼게요', []), thread: [me('물어볼게요'), bot('', undefined, 'usage limit')] })).toBe(true)
   })
 
   it('takes the language from what the person wrote, so a Korean ask answered in English and an English first line are both caught', () => {
     expect(voiceFaults(run('동네 수영장 몇 시에 열어?', ['The pool opens at six in the morning.']))).toEqual(['english: The pool opens at six in the morning'])
-    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'Looking up the pool schedule') })).toEqual(['english: Looking up the pool schedule', 'first line: english: Looking up the pool schedule'])
-    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), trace: trace('동네 수영장 몇 시에 열어?', '아침 6시에 열어요.', 'lookup_pool 돌릴게요.') })).toEqual(['tool name: lookup_pool', 'first line: tool name: lookup_pool'])
-    expect(voiceFaults({ ...run('When does the pool open?', ['It opens at six in the morning.']), trace: trace('When does the pool open?', 'It opens at six in the morning.', 'Checking the pool hours now.') })).toEqual([])
+    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), thread: [me('동네 수영장 몇 시에 열어?'), bot('아침 6시에 열어요.', 'Looking up the pool schedule')] })).toEqual(['english: Looking up the pool schedule', 'first line: english: Looking up the pool schedule'])
+    expect(voiceFaults({ ...run('동네 수영장 몇 시에 열어?', ['아침 6시에 열어요.']), thread: [me('동네 수영장 몇 시에 열어?'), bot('아침 6시에 열어요.', 'lookup_pool 돌릴게요.')] })).toEqual(['tool name: lookup_pool', 'first line: tool name: lookup_pool'])
+    expect(voiceFaults({ ...run('When does the pool open?', ['It opens at six in the morning.']), thread: [me('When does the pool open?'), bot('It opens at six in the morning.', 'Checking the pool hours now.')] })).toEqual([])
   })
 
   it('judges each exchange on its own: its language comes from that exchange\'s ask and its own first line is checked', () => {
     const switched = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['Your jacket will be ready on Friday.', 'Sure, see you then.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', 'Your jacket will be ready on Friday.'), turns: [trace('Great, thanks', 'Sure, see you then.')], thread: [me('세탁소 수선 언제 찾으러 가면 돼?'), bot('Your jacket will be ready on Friday.'), me('Great, thanks'), bot('Sure, see you then.')] }
     expect(voiceFaults(switched)).toEqual(['english: Your jacket will be ready on Friday'])
-    const followUp = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['금요일에 찾으시면 돼요.', '저녁 8시까지 열어요.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', '금요일에 찾으시면 돼요.'), turns: [trace('그날 몇 시까지 해?', '저녁 8시까지 열어요.', 'Checking the shop hours again')], thread: [me('세탁소 수선 언제 찾으러 가면 돼?'), bot('금요일에 찾으시면 돼요.'), me('그날 몇 시까지 해?'), bot('저녁 8시까지 열어요.')] }
+    const followUp = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['금요일에 찾으시면 돼요.', '저녁 8시까지 열어요.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', '금요일에 찾으시면 돼요.'), turns: [trace('그날 몇 시까지 해?', '저녁 8시까지 열어요.', 'Checking the shop hours again')], thread: [me('세탁소 수선 언제 찾으러 가면 돼?'), bot('금요일에 찾으시면 돼요.'), me('그날 몇 시까지 해?'), bot('저녁 8시까지 열어요.', 'Checking the shop hours again')] }
     expect(voiceFaults(followUp)).toEqual(['english: Checking the shop hours again', 'first line: english: Checking the shop hours again'])
-    const backToKorean = { ...run('When is my jacket ready?', ['It will be ready on Friday.', '금요일 저녁 8시까지 열어요.']), trace: trace('When is my jacket ready?', 'It will be ready on Friday.'), turns: [trace('그날 몇 시까지 해?', '금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')], thread: [me('When is my jacket ready?'), bot('It will be ready on Friday.'), me('그날 몇 시까지 해?'), bot('금요일 저녁 8시까지 열어요.')] }
+    const backToKorean = { ...run('When is my jacket ready?', ['It will be ready on Friday.', '금요일 저녁 8시까지 열어요.']), trace: trace('When is my jacket ready?', 'It will be ready on Friday.'), turns: [trace('그날 몇 시까지 해?', '금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')], thread: [me('When is my jacket ready?'), bot('It will be ready on Friday.'), me('그날 몇 시까지 해?'), bot('금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')] }
     expect(voiceFaults(backToKorean)).toEqual([])
   })
 
@@ -194,12 +194,18 @@ describe('the runner checks voice and no-banner', () => {
     expect(voiceFaults({ ...noOwnReply, thread: [me('두 도서관 주말 시간 비교해줘'), me('Add the branch library too'), bot(result)] })).toEqual([])
   })
 
-  it('pairs each shown reply with its own step in order, so two replies with the same words keep their own first lines', () => {
+  it('reads each reply\'s first line from the row it was shown with, so neither repeated words nor replies finishing out of order move it', () => {
     const same = '주차장 자리 남아 있어요.'
-    const repeated = { ...run('지하 주차장 자리 있어?', [same, same]), trace: trace('지하 주차장 자리 있어?', same), turns: [trace('옥상 주차장은?', same, 'Counting the rooftop spaces now')], thread: [me('지하 주차장 자리 있어?'), bot(same), me('옥상 주차장은?'), bot(same)] }
+    const repeated = { ...run('지하 주차장 자리 있어?', [same, same]), thread: [me('지하 주차장 자리 있어?'), bot(same), me('옥상 주차장은?'), bot(same, 'Counting the rooftop spaces now')] }
     expect(voiceFaults(repeated)).toEqual(['english: Counting the rooftop spaces now', 'first line: english: Counting the rooftop spaces now'])
-    const firstOnly = { ...repeated, trace: trace('지하 주차장 자리 있어?', same, 'Counting the basement spaces now'), turns: [trace('옥상 주차장은?', same)] }
-    expect(voiceFaults(firstOnly)).toEqual(['english: Counting the basement spaces now', 'first line: english: Counting the basement spaces now'])
+    expect(voiceFaults({ ...repeated, thread: [me('지하 주차장 자리 있어?'), bot(same, 'Counting the basement spaces now'), me('옥상 주차장은?'), bot(same)] })).toEqual(['english: Counting the basement spaces now', 'first line: english: Counting the basement spaces now'])
+    const slow = trace('이 근처 약국 중에 일요일에 여는 곳 있어?', '역 앞 약국이 일요일 10시에 열어요.', 'Scanning the pharmacy listings')
+    const quick = trace('마스크도 팔아?', '네, 거기서 마스크도 팔아요.', '마스크 볼게요.')
+    const overtaken = { ...run(slow.message, [slow.final.text, quick.final.text]), trace: slow, turns: [quick], thread: [me(slow.message), me(quick.message), bot(quick.final.text, quick.first!.text), bot(slow.final.text, slow.first!.text)] }
+    expect(voiceFaults(overtaken)).toEqual(['english: Scanning the pharmacy listings', 'first line: english: Scanning the pharmacy listings'])
+    expect(voiceFaults({ ...overtaken, trace: quick, turns: [slow] })).toEqual(voiceFaults(overtaken))
+    expect(noBanner({ ...overtaken, thread: [me(slow.message), me(quick.message), bot(quick.final.text), bot('', undefined, 'usage limit')] })).toBe(false)
+    expect(noBanner({ ...overtaken, thread: [me(slow.message), me(quick.message), bot('', undefined, 'usage limit'), bot(slow.final.text)] })).toBe(true)
   })
 
   it('wraps a case so it carries voice and no-banner next to its own checks, and a hand-back the person never sees is not graded for voice', () => {

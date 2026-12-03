@@ -96,7 +96,7 @@ export function linkFaults(text: string, read: boolean): string[] {
   ]
 }
 
-type Shown = Pick<BotTurn, 'role' | 'text' | 'error'>
+type Shown = Pick<BotTurn, 'role' | 'text' | 'error' | 'progress'>
 
 export function turnFaults(turns: Shown[]): { at: number; text: string; faults: string[] }[] {
   let asked = '', answered = 0, delivered = false
@@ -105,7 +105,7 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
     if (turn.error) return delivered ? [{ at, text: turn.text, faults: ['banner after a delivered answer'] }] : []
     const seen = drawnBubbles(turn, 'ko').join('\n')
     const next = turns[at + 1]
-    const ack = answered === 0 && next?.role === 'assistant' && !next.error ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
+    const ack = (answered === 0 || turn.progress) && next?.role === 'assistant' && !next.error ? ackFaults(turn.text, asked).map(fault => `first line: ${fault}`) : []
     answered++
     delivered ||= !!turn.text.trim()
     const faults = threadLang(turns.slice(0, at + 1)) === 'ko' ? [...shownFaults(seen, asked), ...toneFaults(turn.text), ...ack] : []
@@ -114,14 +114,7 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
 }
 
 export function runTurns(run: CaseRun): Shown[] {
-  const traces = [run.trace, ...(run.turns ?? [])].filter(Boolean)
-  let next = 0
-  return (run.thread ?? []).flatMap(turn => {
-    const at = turn.role === 'assistant' ? traces.findIndex((one, index) => index >= next && one.final.text === turn.text) : -1
-    if (at >= 0) next = at + 1
-    const first = at >= 0 ? traces[at]!.first?.text : undefined
-    return first && !turn.text.trim().startsWith(first.trim()) ? [{ role: 'assistant' as const, text: first }, turn] : [turn]
-  })
+  return (run.thread ?? []).flatMap(({ first, ...turn }) => first ? [{ role: 'assistant' as const, text: first, progress: true }, turn] : [turn])
 }
 
 type Reaction = 'ask' | 'second'
@@ -139,8 +132,8 @@ export function voiceFaults(run: CaseRun, reaction?: Reaction, second?: string):
 }
 
 export function noBanner(run: CaseRun): boolean {
-  const traces = [run.trace, ...(run.turns ?? [])].filter(Boolean)
-  return !traces.some((one, at) => !!one.error && traces.slice(0, at + 1).some(earlier => earlier.final.text.trim()))
+  const turns = runTurns(run)
+  return !turns.some((one, at) => !!one.error && turns.slice(0, at + 1).some(earlier => earlier.role === 'assistant' && earlier.text.trim()))
 }
 
 export const withReplyChecks = (one: EvalCase, reaction?: Reaction): EvalCase => ({

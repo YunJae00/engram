@@ -17,7 +17,7 @@ export interface World {
   botId: string
   engine: Engine
   courier?: WebCourier
-  history: NonNullable<LoopOptions['history']>
+  history: (NonNullable<LoopOptions['history']>[number] & { first?: string; error?: string })[]
   team?: ReturnType<typeof teamRunner>
 }
 
@@ -94,6 +94,13 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
   }, () => {}) ?? []
   return [...base, ...team]
 }
+
+export const shownReply = (trace: AnswerTrace): World['history'][number] => ({
+  role: 'assistant',
+  text: trace.final.text,
+  ...(trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? { first: trace.first.text } : {}),
+  ...(trace.error ? { error: trace.error } : {}),
+})
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
   const { signal, ack, internal, ...rest } = options
@@ -183,7 +190,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     }
     if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
     if (signal?.aborted) trace.end = 'stop'
-    world.history.push({ role: 'assistant', text: trace.final.text })
+    world.history.push(shownReply(trace))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }

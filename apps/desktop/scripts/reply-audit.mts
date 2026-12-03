@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadBots, readBotTranscript, vaultPaths } from 'core'
-import type { AnswerTrace } from '../src/main/answer.js'
+import { shownReply, type AnswerTrace } from '../src/main/answer.js'
 import type { CaseRun } from '../src/main/runner.js'
 import { turnFaults, voiceFaults } from './reply-checks.mts'
 
@@ -10,7 +10,7 @@ type Stored = AnswerTrace & { id: string; turns?: AnswerTrace[]; thread?: CaseRu
 
 export function storedRun(trace: Stored): CaseRun {
   const turns = trace.turns ?? []
-  const thread = trace.thread ?? [trace, ...turns].flatMap(one => [{ role: 'user' as const, text: one.message }, { role: 'assistant' as const, text: one.final.text }])
+  const thread = trace.thread ?? [trace, ...turns].flatMap(one => [{ role: 'user' as const, text: one.message }, shownReply(one)])
   return { answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: trace.site ?? { visits: [], posts: [] }, offers: [], tasks: [], steps: trace.steps.map(step => step.line), files: [], trace, turns, thread, members: trace.parts ?? [], reports: [], roster: [], inputReady: true, doneMs: trace.final.ms }
 }
 
