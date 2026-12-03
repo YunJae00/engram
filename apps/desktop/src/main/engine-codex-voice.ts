@@ -1,4 +1,4 @@
-import { HAND_OFF_TOOL, QUICK_BASE, UTILITY_BASE, type ReasoningEffort } from 'core'
+import { decision, HAND_OFF_TOOL, QUICK_BASE, UTILITY_BASE, type ReasoningEffort } from 'core'
 import type { CodexRpc, CodexRpcFactory } from './codex-native.js'
 import { flog } from './flog.js'
 
@@ -22,13 +22,10 @@ export interface VoiceAsk {
 export interface VoiceReply { text: string; handOff?: string }
 export class VoiceLost extends Error {}
 
-function decision(answer: string): VoiceReply | undefined {
+function decided(answer: string): VoiceReply | undefined {
   try {
-    const parsed = object(JSON.parse(answer)), call = parsed[HAND_OFF_TOOL.name]
-    if (typeof parsed['text'] !== 'string') return undefined
-    if (call === null) return { text: parsed['text'].trim() }
-    const brief = object(call)['brief']
-    return typeof brief === 'string' ? { text: parsed['text'].trim(), handOff: brief.trim() } : undefined
+    const parsed = object(JSON.parse(answer))
+    return decision(parsed['text'], parsed[HAND_OFF_TOOL.name])
   } catch { return undefined }
 }
 
@@ -135,10 +132,10 @@ export class CodexVoice {
     if (method !== 'turn/completed') return
     if (text(object(params['turn'])['status']) !== 'completed') { asking.done(new Error('The voice could not answer.')); return }
     if (!this.spec.handsOff) { asking.done({ text: asking.answer || asking.said }); return }
-    const decided = decision(asking.answer || asking.said)
-    if (!decided) { asking.done(new Error('The voice could not answer.')); return }
-    if (decided.handOff !== undefined) asking.options.onHandOff?.(decided.text)
-    asking.done(decided)
+    const reply = decided(asking.answer || asking.said)
+    if (!reply) { asking.done(new Error('The voice could not answer.')); return }
+    if (reply.handOff !== undefined) asking.options.onHandOff?.(reply.text)
+    asking.done(reply)
   }
 
   private rest(): void {

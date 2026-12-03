@@ -1,15 +1,15 @@
 {
   "quick-ko": {
-    "size": 972,
-    "ceiling": 1000
+    "size": 1031,
+    "ceiling": 1031
   },
   "quick-en": {
-    "size": 992,
-    "ceiling": 1000
+    "size": 1043,
+    "ceiling": 1043
   },
   "quick-ko-said": {
-    "size": 1039,
-    "ceiling": 1050
+    "size": 1094,
+    "ceiling": 1094
   },
   "lead-runner": {
     "size": 1808,
@@ -80,8 +80,8 @@
     "ceiling": 2426
   },
   "voice-system": {
-    "size": 36,
-    "ceiling": 36
+    "size": 842,
+    "ceiling": 842
   },
   "utility-base": {
     "size": 152,

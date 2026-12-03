@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MODEL_TIER, pickEngineTier, promptFor, type Engine, type EngineCwd, type QuickReply, type ReasoningEffort, type ToolSessionJob } from 'core'
+import { MODEL_TIER, pickEngineTier, promptFor, QUICK_BASE, type Engine, type EngineCwd, type QuickReply, type ReasoningEffort, type ToolSessionJob } from 'core'
 
 const fixture = vi.hoisted(() => ({ native: vi.fn(), ask: vi.fn(), settings: vi.fn() }))
 vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}), decisionConnectionState: () => ({ available: false, reason: 'missing-connection' }) }))
@@ -136,13 +136,13 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
       expect(await turn).toBeUndefined()
     }
     expect(asked.codex).toEqual(asked.claude)
-    expect(asked.codex).toEqual([promptFor('quick', { message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, said: [] })])
+    expect(asked.codex).toEqual([promptFor('quick', { message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', said: [] })])
     fixture.ask.mockResolvedValueOnce({ text: '네, 그대로 둘게요.' })
     await new CodexEngine().quick(asked.codex[0]!, { workdir: WORKDIR, timeoutMs: 1000 })
     expect(fixture.ask.mock.lastCall![0]).toBe(asked.codex[0])
   })
 
-  it('names the thread\'s language to the quick step when the host knows it is Korean, so the first line is never left to the model\'s own default', async () => {
+  it('gives the quick step the request as data in a Korean and an English thread alike, and its one system text says to write in their language with a -요 ending in Korean', async () => {
     const asked: string[] = []
     for (const [message, korean] of [['도서관 반납일 하루 미뤄줘', true], ['Push the library return back a day', false]] as const) {
       const turn = beginFirstLine({ channel: 'bot-shelf', message, korean, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id: 'claude', quick: async (prompt: string) => { asked.push(prompt); return { text: '' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
@@ -150,10 +150,8 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
       await turn
       endFirstLine('bot-shelf')
     }
-    expect(asked[0]).toMatch(/at most 40 characters in Korean, /)
-    expect(asked[0]).not.toMatch(/their language/)
-    expect(asked[1]).toMatch(/at most 40 characters in their language, /)
-    expect(asked[1]).not.toMatch(/in Korean/)
+    expect(asked).toEqual(['Request: "도서관 반납일 하루 미뤄줘"', 'Request: "Push the library return back a day"'])
+    expect(QUICK_BASE).toContain('at most 40 characters in their language (in Korean a -요 ending)')
   })
 })
 

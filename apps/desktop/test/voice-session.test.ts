@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { z, type ZodTypeAny } from 'zod'
-import { promptFor, QUICK_BASE } from 'core'
+import { decision, promptFor, QUICK_BASE } from 'core'
 import type { SdkUserMessage } from '../src/main/engine-claude-session.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
@@ -196,7 +196,7 @@ describe('the two carriers of the first-line decision give the same decision', (
     },
   })
 
-  it('a hand-off tool call and the schema object, fed the same scripted output, decide the same line and brief, except that today only the schema trims the brief', async () => {
+  it('a hand-off tool call and the schema object, fed the same scripted output, decide the same line and brief', async () => {
     const differ: string[] = []
     for (const output of outputs) {
       const claude = new VoiceSession({ sdk: claudeSays(output), binary: 'fixture', workdir: 'fixture', model: 'haiku' })
@@ -207,6 +207,14 @@ describe('the two carriers of the first-line decision give the same decision', (
       codex.close()
       if (JSON.stringify(fromSchema) !== JSON.stringify(fromTool)) differ.push(`${JSON.stringify(fromTool)} ${JSON.stringify(fromSchema)}`)
     }
-    expect(differ).toEqual(['{"text":"주차장 요금표 열게요.","handOff":" 주차 요금 "} {"text":"주차장 요금표 열게요.","handOff":"주차 요금"}'])
+    expect(differ).toEqual([])
+  })
+
+  it('one function turns either carrier into the same decision, and a hand-off with no brief is no decision', () => {
+    expect(decision(' 우산 챙길지 날씨부터 볼게요. ', { brief: ' 내일 비 소식 ' })).toEqual({ text: '우산 챙길지 날씨부터 볼게요.', handOff: '내일 비 소식' })
+    expect(decision('반가워요!', null)).toEqual({ text: '반가워요!' })
+    expect(decision('반가워요!', undefined)).toEqual({ text: '반가워요!' })
+    expect(decision('볼게요.', {})).toBeUndefined()
+    expect(decision(undefined, { brief: '일정' })).toBeUndefined()
   })
 })

@@ -1,4 +1,4 @@
-import { HAND_OFF_TOOL, QUICK_BASE, type QuickReply } from 'core'
+import { decision, HAND_OFF_TOOL, QUICK_BASE, type QuickReply } from 'core'
 import { textOf, type SdkUserMessage, type SessionSdk } from './engine-claude-session.js'
 import { shapeOf } from './engine-claude-tools.js'
 import { flog } from './flog.js'
@@ -31,7 +31,9 @@ export class VoiceSession {
       tools: [spec.sdk.tool(HAND_OFF_TOOL.name, HAND_OFF_TOOL.description, shapeOf(HAND_OFF_TOOL.argsSchema), async (args) => {
         const waiting = this.waiting
         this.waiting = undefined
-        waiting?.resolve({ text: this.said.trim(), handOff: String((args as { brief?: unknown }).brief ?? '') })
+        const reply = decision(this.said, args)
+        if (reply) waiting?.resolve(reply)
+        else waiting?.reject(new Error('The voice could not answer.'))
         queueMicrotask(() => this.close())
         return { content: [{ type: 'text', text: 'Handed off.' }] }
       })],
@@ -60,7 +62,7 @@ export class VoiceSession {
           const waiting = this.waiting
           this.waiting = undefined
           if (result.is_error) waiting?.reject(new Error(result.result || 'The voice could not answer.'))
-          else waiting?.resolve({ text: result.result || this.said })
+          else waiting?.resolve(decision(result.result || this.said, null)!)
           this.said = ''
         }
       } catch (error) {

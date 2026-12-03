@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { promptFor, vaultPaths, type EngineCwd, type QuickReply, type ToolSessionJob } from 'core'
+import { promptFor, QUICK_BASE, vaultPaths, type EngineCwd, type QuickReply, type ToolSessionJob } from 'core'
 import { contextText, HAND_OFF_TOOL, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const fixture = vi.hoisted(() => ({
@@ -30,7 +30,6 @@ import { claudeEngine, claudeInputs, closeClaudeSessions } from '../src/main/eng
 import { SessionPool, signatureOf } from '../src/main/engine-claude-session.js'
 import { beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_BUDGET_MS, FIRST_LINE_FALLBACK_MS, firstLineCarried, firstLineReady, firstLineSaw, firstLineSpoke, SAFETY_LINE, wantsFirstLine, warmFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
-import { threadKorean } from '../src/main/usage-limit.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { cometNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
 import { DEV_DEFAULTS } from '../src/main/dev-store.js'
@@ -39,7 +38,8 @@ import { refreshEngines, resolveEngines } from '../src/main/vault.js'
 import { checkAISelection } from '../src/main/check-ai.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
-const quickPrompt = (message: string, said: readonly string[] = []): string => promptFor('quick', { message, korean: threadKorean(message, []), said })
+const quickPrompt = (message: string, said: readonly string[] = []): string => promptFor('quick', { message, said })
+const voiceReads = (message: string, said: readonly string[] = []): string => `${QUICK_BASE}\n${quickPrompt(message, said)}`
 const source = (name: string): string => readFileSync(resolve(__dirname, '../src/main', name), 'utf8')
 const tiers = (): { purpose: string; hint: string; model: string }[] => fixture.flog.mock.calls.filter(call => call[0] === 'model-tier').map(call => JSON.parse(call[1] as string))
 const drain = async (events: AsyncIterable<unknown>): Promise<void> => { for await (const event of events) void event }
@@ -166,35 +166,35 @@ describe('instant first line', () => {
   })
 
   it('shows the voice its earlier lines, has it answer a greeting, a thanks, a telling or a one-step question in full, and hand everything else off', () => {
-    const prompt = quickPrompt('이 사진 배경 지워줄 수 있어?', ['파일부터 열어 볼게요.'])
-    expect(prompt).toContain('Your earlier first sentences: "파일부터 열어 볼게요."')
-    expect(prompt).toContain('When it starts no work (a greeting, thanks, small talk, something they only tell you, or something common knowledge answers), write nothing and call nothing.')
+    const prompt = voiceReads('이 사진 배경 지워줄 수 있어?', ['파일부터 열어 볼게요.'])
+    expect(prompt).toContain('Your earlier first lines: "파일부터 열어 볼게요."')
+    expect(prompt).toContain('When it starts no work (a greeting, thanks, small talk, something they only tell you, or something common knowledge answers), write nothing and hand nothing off.')
     expect(prompt).toContain('anything to look up, check, read, make, change, hand out or schedule')
-    expect(prompt.split(HAND_OFF_TOOL.name)).toHaveLength(2)
+    expect(prompt).not.toContain(HAND_OFF_TOOL.name)
     expect(prompt).toContain('When unsure, hand it off.')
-    expect(quickPrompt('x').split('\nRequest:')[0]!.length).toBeLessThanOrEqual(800)
+    expect(QUICK_BASE.length).toBeLessThanOrEqual(842)
     expect(prompt).not.toMatch(/\bNONE\b/)
-    expect(quickPrompt('x')).not.toContain('Your earlier first sentences')
+    expect(quickPrompt('x')).toBe('Request: "x"')
     expect(prompt).toContain('anything that needs earlier messages')
     expect(prompt).not.toContain('calendar, today first')
   })
 
   it('has the quick tier sort a message by what it asks, so a telling about plans or work days is answered whole, not handed off as a job its line invents', () => {
     for (const korean of [true, false]) {
-      const prompt = quickPrompt(korean ? '저 다음 주부터 매일 아침 수영 다녀요' : 'Starting next week I swim every morning')
+      const prompt = voiceReads(korean ? '저 다음 주부터 매일 아침 수영 다녀요' : 'Starting next week I swim every morning')
       const none = prompt.slice(prompt.indexOf('When it starts no work'), prompt.indexOf('When unsure'))
       expect(none).toContain('something they only tell you')
-      expect(none).toContain('write nothing and call nothing')
-      expect(prompt.indexOf('When this message starts work')).toBeLessThan(prompt.indexOf('When it starts no work'))
+      expect(none).toContain('write nothing and hand nothing off')
+      expect(prompt.indexOf('When their message starts work')).toBeLessThan(prompt.indexOf('When it starts no work'))
     }
   })
 
   it('tells the quick tier what its hand-off can do, so its one sentence never refuses work the tools behind it can do', () => {
     for (const ask of ['격주 금요일마다 화분 물 주라고 챙겨줘', 'Remind me to water the plants every other Friday']) {
-      const prompt = quickPrompt(ask)
-      expect(prompt.split('\nRequest:')[0]!.length).toBeLessThanOrEqual(800)
-      expect(prompt).toContain('The sentence is only that step: no greeting, restating, question, promise or claim of done.')
-      expect(prompt.indexOf('schedule work')).toBeLessThan(prompt.indexOf('When this message starts work'))
+      const prompt = voiceReads(ask)
+      expect(prompt.split('\nRequest:')[0]!.length).toBeLessThanOrEqual(842)
+      expect(prompt).toContain('Only that step: no greeting, restating, question, promise or claim that it is done.')
+      expect(prompt.indexOf('schedule work')).toBeLessThan(prompt.indexOf('When their message starts work'))
     }
     expect(HAND_OFF_TOOL.description).not.toMatch(/has the tools/)
   })
@@ -416,7 +416,7 @@ describe('instant first line', () => {
   })
 
   it('a short general-knowledge question the quick voice answers in full still goes to the lead, and a step line it hands off with is only the first line, with the lead told it is up', async () => {
-    expect(quickPrompt('마라톤 거리는 몇 km야?')).toContain('or something common knowledge answers), write nothing and call nothing')
+    expect(voiceReads('마라톤 거리는 몇 km야?')).toContain('or something common knowledge answers), write nothing and hand nothing off')
     let { show, turn } = begin(voice(saying('42.195km예요.', 200)), { message: '마라톤 거리는 몇 km야?' })
     firstLineReady('bot-1')
     await vi.advanceTimersByTimeAsync(200)

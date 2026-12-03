@@ -148,7 +148,7 @@ async function measureApp(engine: EngineId): Promise<void> {
 async function measure(engine: EngineId): Promise<void> {
   const out = texts[engine], shape = shapes[engine]
   for (const [name, key, said] of [['quick-ko', 'ack-ko', []], ['quick-en', 'ack-en', []], ['quick-ko-said', 'ack-ko-said', ['지금 시세 확인할게요.']]] as [string, string, string[]][]) {
-    out[name] = QUICK_BASE + promptFor('quick', { message: askOf(key), korean: name.startsWith('quick-ko'), said }) + toolText([HAND_OFF_TOOL])
+    out[name] = QUICK_BASE + promptFor('quick', { message: askOf(key), said }) + toolText([HAND_OFF_TOOL])
     dataOf.push(JSON.stringify(askOf(key)), ...said.map(line => JSON.stringify(line)))
   }
   const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))

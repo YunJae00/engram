@@ -66,9 +66,9 @@ describe('the first line does not repeat itself in a thread (D3, D4, D5)', () =>
   it('shows the voice the last two lines, and posts its line as written even when it repeats the ending', async () => {
     const first = await run(DOCS[0]!, '회의록 내용부터 정리할게요.', [])
     expect(first.line).toBe('회의록 내용부터 정리할게요.')
-    expect(first.prompt).not.toContain('Your earlier first sentences')
+    expect(first.prompt).not.toContain('Your earlier first lines')
     const second = await run(DOCS[1]!, '3분기 실적 내용부터 정리할게요.', [first.line!])
-    expect(second.prompt).toContain('Your earlier first sentences: "회의록 내용부터 정리할게요."')
+    expect(second.prompt).toContain('Your earlier first lines: "회의록 내용부터 정리할게요."')
     expect(second.prompt.split('"회의록 내용부터 정리할게요."')).toHaveLength(2)
     expect(second.shown).toBe(1)
     expect(second.line).toBe('3분기 실적 내용부터 정리할게요.')

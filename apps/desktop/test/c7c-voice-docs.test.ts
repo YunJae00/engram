@@ -100,7 +100,7 @@ describe('first lines in a thread do not share a frame (D4, D3, D5)', () => {
   it('asks the voice to build a line another way after an earlier "…부터" line, and only then', () => {
     const ask = '분기별 지출 내역 표로 정리해줘'
     const after = quickPrompt(ask, ['영수증부터 모아 볼게요.'])
-    expect(after).toContain('Your earlier first sentences: "영수증부터 모아 볼게요."')
+    expect(after).toContain('Your earlier first lines: "영수증부터 모아 볼게요."')
     expect(after.split('"영수증부터 모아 볼게요."')).toHaveLength(2)
     expect(quickPrompt(ask)).not.toContain('reuse their ending')
   })

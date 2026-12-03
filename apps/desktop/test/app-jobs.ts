@@ -235,7 +235,7 @@ export async function helperJob(engineId: EngineId, root: string, question = 'ë¶
   return jobs[0]!
 }
 
-export async function quickJob(message = GREETING, said: readonly string[] = [], korean = true): Promise<{ system: string; prompt: string; tools: AgentTool[] }> {
+export async function quickJob(message = GREETING, said: readonly string[] = []): Promise<{ system: string; prompt: string; tools: AgentTool[] }> {
   const core = await import('core')
-  return { system: core.QUICK_BASE, prompt: core.promptFor('quick', { message, korean, said }), tools: [core.HAND_OFF_TOOL as AgentTool] }
+  return { system: core.QUICK_BASE, prompt: core.promptFor('quick', { message, said }), tools: [core.HAND_OFF_TOOL as AgentTool] }
 }
