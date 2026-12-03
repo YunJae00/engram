@@ -386,7 +386,7 @@ describe('jobs reached through the answer path', () => {
       return '첫 배는 아침 7시에 떠나요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'ferry-overtaken', ask: () => '섬 가는 첫 배 몇 시야?', second: { afterMs: 20, text: '주말에도 다녀?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '섬 가는 첫 배 몇 시야?|Hunting for the ferry timetable|주말에도 다녀?|주말에도 똑같이 다녀요.|첫 배는 아침 7시에 떠나요.', voice: voiceFaults(run).join('|') === 'english: Hunting for the ferry timetable|first line: english: Hunting for the ferry timetable' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    const [row] = await runCases([{ id: 'ferry-overtaken', ask: () => '섬 가는 첫 배 몇 시야?', second: { afterMs: 20, text: '주말에도 다녀?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '섬 가는 첫 배 몇 시야?|Hunting for the ferry timetable|주말에도 다녀?|주말에도 똑같이 다녀요.|첫 배는 아침 7시에 떠나요.', voice: voiceFaults(run).join('|') === 'english: Hunting for the ferry timetable|first line: english: Hunting for the ferry timetable|first line: no Hangul for a Korean message' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
     expect(row.checks).toEqual({ order: true, voice: true })
     expect(JSON.parse(await readFile(join(out, 'ferry-overtaken.json'), 'utf8')).thread.slice(1, 2)).toEqual([{ role: 'assistant', text: 'Hunting for the ferry timetable', progress: true }])
   })
@@ -399,7 +399,7 @@ describe('jobs reached through the answer path', () => {
       return '특별전은 3층에 있어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'museum-aside', ask: () => '박물관 특별전 몇 층이야?', aside: { afterMs: 40, text: 'Is there a lift?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '박물관 특별전 몇 층이야?|Pulling up the museum floor plan|Is there a lift?|특별전은 3층에 있어요.', voice: voiceFaults(run).join('|') === 'english: Pulling up the museum floor plan|first line: english: Pulling up the museum floor plan' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    const [row] = await runCases([{ id: 'museum-aside', ask: () => '박물관 특별전 몇 층이야?', aside: { afterMs: 40, text: 'Is there a lift?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '박물관 특별전 몇 층이야?|Pulling up the museum floor plan|Is there a lift?|특별전은 3층에 있어요.', voice: voiceFaults(run).join('|') === 'english: Pulling up the museum floor plan|first line: english: Pulling up the museum floor plan|first line: no Hangul for a Korean message' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
     expect(row.checks).toEqual({ order: true, voice: true })
   })
 

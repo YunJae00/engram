@@ -160,3 +160,53 @@ describe('a quick voice answers one prompt and nothing that came before it', () 
     expect(codexPair).toEqual(claudePair)
   })
 })
+
+describe('the two carriers of the first-line decision give the same decision', () => {
+  const outputs: { text: string; brief?: string }[] = [
+    { text: '세탁소 영업시간부터 볼게요.', brief: '세탁소 영업시간 확인' },
+    { text: ' 주차장 요금표 열게요. ', brief: ' 주차 요금 ' },
+    { text: '' },
+    { text: '좋은 아침이에요!' },
+  ]
+  const claudeSays = (output: { text: string; brief?: string }) => ({
+    tool: (name: string, _description: string, _shape: unknown, handler: Handler) => ({ name, handler }),
+    createSdkMcpServer: (server: { name: string; tools: { name: string; handler: Handler }[] }) => server,
+    query: ({ prompt, options: given }: { prompt: AsyncIterable<SdkUserMessage>; options: Record<string, unknown> }) => (async function* () {
+      const server = (given['mcpServers'] as Record<string, { tools: { name: string; handler: Handler }[] }>)['voice']!
+      for await (const message of prompt) {
+        void message
+        if (output.text) yield { type: 'assistant', message: { content: [{ type: 'text', text: output.text }] } }
+        if (output.brief !== undefined) { await server.tools.find(one => one.name === 'hand_off')!.handler({ brief: output.brief }); continue }
+        yield { type: 'result', result: output.text }
+      }
+    })(),
+  }) as never
+  const codexSays = (output: { text: string; brief?: string }): CodexRpcFactory => (_options, notify) => ({
+    initialize: async () => {},
+    shutdown: async () => {},
+    send: async (method, params) => {
+      if (method === 'thread/start') return { thread: { id: 'thread-1' } }
+      if (method === 'turn/start') {
+        const ids = { threadId: String(params['threadId']), turnId: 'turn-1' }
+        const answer = JSON.stringify({ text: output.text, hand_off: output.brief === undefined ? null : { brief: output.brief } })
+        setTimeout(() => { notify('item/completed', { ...ids, item: { type: 'agentMessage', text: answer } }); notify('turn/completed', { ...ids, turn: { status: 'completed' } }) }, 0)
+        return { turn: { id: 'turn-1' } }
+      }
+      return {}
+    },
+  })
+
+  it('a hand-off tool call and the schema object, fed the same scripted output, decide the same line and brief, except that today only the schema trims the brief', async () => {
+    const differ: string[] = []
+    for (const output of outputs) {
+      const claude = new VoiceSession({ sdk: claudeSays(output), binary: 'fixture', workdir: 'fixture', model: 'haiku' })
+      const fromTool = await claude.ask('동네 세탁소 일요일에 하는지 봐줘', 1000)
+      claude.close()
+      const codex = new CodexVoice({ rpc: codexSays(output), env: {}, config: [], cwd: '/work', handsOff: true })
+      const fromSchema = await codex.ask('동네 세탁소 일요일에 하는지 봐줘')
+      codex.close()
+      if (JSON.stringify(fromSchema) !== JSON.stringify(fromTool)) differ.push(`${JSON.stringify(fromTool)} ${JSON.stringify(fromSchema)}`)
+    }
+    expect(differ).toEqual(['{"text":"주차장 요금표 열게요.","handOff":" 주차 요금 "} {"text":"주차장 요금표 열게요.","handOff":"주차 요금"}'])
+  })
+})

@@ -120,6 +120,13 @@ describe('the first line shown apart from its answer', () => {
     expect(ackFaults('알겠어요. 매장 볼게요.')).toEqual(['more than one sentence'])
     expect(ackFaults('어느 매장 볼까요?')).toEqual(['a question'])
   })
+
+  it('a first line with no Hangul for a message written in Hangul is a fault, an English line for an English message is not', () => {
+    expect(ackFaults('Checking the pharmacy hours.', '동네 약국 일요일에 여는 데 있어?')).toEqual(['no Hangul for a Korean message'])
+    expect(ackFaults('Checking the pharmacy hours.', 'Is any pharmacy near me open on Sunday?')).toEqual([])
+    expect(ackFaults('약국 영업시간 볼게요.', '동네 약국 일요일에 여는 데 있어?')).toEqual([])
+    expect(faults([me('동네 약국 일요일에 여는 데 있어?'), firstLine('Checking now.'), bot('두 곳 열어요.')])).toContain('first line: no Hangul for a Korean message')
+  })
 })
 
 describe('exchanges: what the person saw, per message they sent', () => {
@@ -297,8 +304,8 @@ describe('the stored-thread audit', () => {
       await auditVault(root)
       const printed = log.mock.calls.map(call => String(call[0]))
       log.mockRestore()
-      expect(printed[0]).toContain('english: Calling up the clinic hours page; first line: english: Calling up the clinic hours page')
-      expect(printed.at(-1)).toBe('2 faults in 2 stored replies')
+      expect(printed[0]).toContain('english: Calling up the clinic hours page; first line: english: Calling up the clinic hours page; first line: no Hangul for a Korean message')
+      expect(printed.at(-1)).toBe('3 faults in 2 stored replies')
     } finally {
       await rm(root, { recursive: true, force: true })
     }

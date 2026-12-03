@@ -61,8 +61,9 @@ export function mergeFaults(text: string, parts: string[] = []): string[] {
   ]
 }
 
-export function ackFaults(line: string): string[] {
+export function ackFaults(line: string, asked = ''): string[] {
   return [
+    ...(/\p{Script=Hangul}/u.test(asked) && !/\p{Script=Hangul}/u.test(line) ? ['no Hangul for a Korean message'] : []),
     ...([...line.trim()].length > ACK_CHARS ? [`over ${ACK_CHARS} characters`] : []),
     ...(sentences(line).length > 1 ? ['more than one sentence'] : []),
     ...(/[?？]/.test(line) ? ['a question'] : []),
@@ -102,7 +103,7 @@ const visibleFaults = (text: string, one: Exchange): string[] => [...(one.korean
 export function exchangeFaults(one: Exchange): string[] {
   return [
     ...one.shown.flatMap(text => visibleFaults(text, one)),
-    ...(one.first ? [...visibleFaults(one.first, one), ...(one.ack ? ackFaults(one.first) : [])].map(fault => `first line: ${fault}`) : []),
+    ...(one.first ? [...visibleFaults(one.first, one), ...(one.ack ? ackFaults(one.first, one.asked) : [])].map(fault => `first line: ${fault}`) : []),
     ...(one.result !== undefined && one.parts.length > 1 ? mergeFaults(one.result, one.parts).map(fault => `merge: ${fault}`) : []),
   ]
 }
