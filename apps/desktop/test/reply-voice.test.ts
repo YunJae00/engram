@@ -51,8 +51,13 @@ describe('nothing technical: no internal words, tool names, ids, paths, raw stat
     expect(jargonFaults('HTTP 503이 났어요.')).toEqual(['raw state: HTTP 503'])
     expect(jargonFaults('sonnet으로 답했어요.')).toEqual(['model name: sonnet'])
     expect(jargonFaults('결과는 {"ok": true}예요.')).toEqual(['dump: {"'])
-    expect(jargonFaults('턴테이블은 다른 매장에 있어요. [재고표](https://shop.example/stock_list/a_b) 봤어요. `mix_soil`은 코드예요.')).toEqual(['internal word: 턴'])
+    expect(jargonFaults('턴테이블은 다른 매장에 있어요. [재고표](https://shop.example/stock_list/a_b) 봤어요. `mix_soil`은 코드예요.')).toEqual([])
     expect(jargonFaults('세븐일레븐에 있어요. [재고표](https://shop.example/stock_list/a_b) 봤어요. `mix_soil`은 코드예요.')).toEqual([])
+  })
+
+  it('flags an internal word standing alone or with a particle, never an ordinary word that starts with the same letters', () => {
+    for (const text of ['턴키 계약이라 바로 넘겨받아요.', '토큰링 네트워크 책은 2층에 있어요.', '세션스 카페는 3시에 닫아요.', '유턴해서 오른쪽이에요.']) expect(jargonFaults(text), text).toEqual([])
+    for (const [text, word] of [['세션에서 다시 열었어요.', '세션'], ['토큰이 모자라요.', '토큰'], ['다음 턴으로 넘길게요.', '턴'], ['컨텍스트.', '컨텍스트'], ['런타임 문제예요.', '런타임']]) expect(jargonFaults(text!), text).toEqual([`internal word: ${word}`])
   })
 
   it('no real reply shows anything technical', () => {

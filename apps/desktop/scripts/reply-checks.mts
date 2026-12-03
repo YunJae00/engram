@@ -7,7 +7,7 @@ const URL_TEXT = /https?:\/\/[^\s)\]]+/g
 const FORMAL = /(?:니다|니까)[.!?…]*$/
 const PLAIN = /[다어아해야지냐니자라게래대걸네군][.!?]+$/
 const JARGON: [string, RegExp][] = [
-  ['internal word', /(?<!\p{Script=Hangul})(?:에이전트|세션|턴|토큰|프롬프트|런타임|컨텍스트|샌드박스)|(?<!\p{Script=Hangul})(?:리드|멤버)(?:가|는|를|에게)/u],
+  ['internal word', /(?<!\p{Script=Hangul})(?:에이전트|세션|턴|토큰|프롬프트|런타임|컨텍스트|샌드박스)(?=(?:으로|에서|에게|이에요|예요|이|가|은|는|을|를|의|도|만|과|와|로|에)?(?!\p{Script=Hangul}))|(?<!\p{Script=Hangul})(?:리드|멤버)(?:가|는|를|에게)/u],
   ['tool name', /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[A-Za-z_$][\w$]*\(\)/],
   ['id', /\b(?:task|bot|team|turn|job|lane|channel)[-_:][0-9a-z]{4,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-|\b[0-9a-f]{12,}\b/i],
   ['path', /(?:^|[\s(])(?:\/Users\/|\/tmp\/|\/var\/|~\/|[A-Za-z]:\\)|\.engram\b|node_modules/],
