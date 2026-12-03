@@ -6,11 +6,12 @@ import type { AnswerTrace } from '../src/main/answer.js'
 import type { CaseRun } from '../src/main/runner.js'
 import { turnFaults, voiceFaults } from './reply-checks.mts'
 
-type Stored = AnswerTrace & { id: string; turns?: AnswerTrace[]; site?: CaseRun['site']; parts?: CaseRun['members'] }
+type Stored = AnswerTrace & { id: string; turns?: AnswerTrace[]; thread?: CaseRun['thread']; site?: CaseRun['site']; parts?: CaseRun['members'] }
 
 export function storedRun(trace: Stored): CaseRun {
   const turns = trace.turns ?? []
-  return { answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: trace.site ?? { visits: [], posts: [] }, offers: [], tasks: [], steps: trace.steps.map(step => step.line), files: [], trace, turns, members: trace.parts ?? [], reports: [], roster: [], inputReady: true, doneMs: trace.final.ms }
+  const thread = trace.thread ?? [trace, ...turns].flatMap(one => [{ role: 'user' as const, text: one.message }, { role: 'assistant' as const, text: one.final.text }])
+  return { answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: trace.site ?? { visits: [], posts: [] }, offers: [], tasks: [], steps: trace.steps.map(step => step.line), files: [], trace, turns, thread, members: trace.parts ?? [], reports: [], roster: [], inputReady: true, doneMs: trace.final.ms }
 }
 
 async function auditRunner(dir: string): Promise<void> {

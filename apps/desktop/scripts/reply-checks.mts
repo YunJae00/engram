@@ -28,8 +28,7 @@ const plain = (text: string): string => text.replace(LINK, ' ').replace(URL_TEXT
 const proseLines = (text: string): string[] => plain(text).split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('|') && !line.startsWith('#'))
 const sentences = (text: string): string[] => proseLines(text).flatMap(line => line.replace(/^(?:[-*]|\d+\.)\s+/, '').split(/(?<=[.!?…])\s+|\s+[—–]\s+/)).map(one => one.replace(/\s*\([^()]*\)\s*$/, '').trim()).filter(Boolean)
 
-const askedIn = (run: CaseRun) => [run.trace, ...(run.turns ?? [])].flatMap(one => one && !one.internal && one.message ? [one.message] : [])
-export const langOf = (run: CaseRun) => threadLang([...askedIn(run).map(text => ({ role: 'user', text })), ...run.answers.map(text => ({ role: 'assistant', text }))])
+export const langOf = (run: CaseRun) => threadLang(runTurns(run))
 export const shown = (run: CaseRun) => run.answers.flatMap(text => drawnBubbles({ text }, langOf(run)))
 export const said = (run: CaseRun) => shown(run).join('\n')
 
@@ -114,11 +113,13 @@ export function turnFaults(turns: Shown[]): { at: number; text: string; faults: 
   })
 }
 
-export const runTurns = (run: CaseRun): Shown[] => [run.trace, ...(run.turns ?? [])].filter(Boolean).flatMap(one => [
-  ...(one.internal ? [] : [{ role: 'user' as const, text: one.message }]),
-  ...(one.first && !one.final.text.trim().startsWith(one.first.text.trim()) ? [{ role: 'assistant' as const, text: one.first.text }] : []),
-  { role: 'assistant' as const, text: one.final.text },
-])
+export function runTurns(run: CaseRun): Shown[] {
+  const traces = [run.trace, ...(run.turns ?? [])].filter(Boolean)
+  return (run.thread ?? []).flatMap(turn => {
+    const first = turn.role === 'assistant' ? traces.find(one => one.final.text === turn.text)?.first?.text : undefined
+    return first && !turn.text.trim().startsWith(first.trim()) ? [{ role: 'assistant' as const, text: first }, turn] : [turn]
+  })
+}
 
 type Reaction = 'ask' | 'second'
 

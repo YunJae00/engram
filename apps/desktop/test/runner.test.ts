@@ -8,6 +8,7 @@ import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { STOP_WORDS } from '../src/main/locale/stop-words.js'
 import { teamRunner } from '../src/main/team-runner.js'
+import { voiceFaults } from '../scripts/reply-checks.mts'
 
 const scratch: string[] = []
 const temp = async () => { const root = join(process.cwd(), 'tmp'); await mkdir(root, { recursive: true }); const dir = await mkdtemp(join(root, 'runner-test-')); scratch.push(dir); return dir }
@@ -340,6 +341,14 @@ describe('jobs reached through the answer path', () => {
     expect(reportHistory.match(/User: 천도복숭아도 함께 살펴줘/g)).toHaveLength(1)
   })
 
+  it('records the thread in the order the person saw it, so a message sent mid-work sits before the answer that came after it', async () => {
+    const engine = fakeEngine(async () => { await new Promise(resolve => setTimeout(resolve, 120)); return 'The community garden opens at nine and parking is free.' })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'garden-parking', ask: () => 'Find when the community garden opens', aside: { afterMs: 20, text: '주차도 되는지 같이 봐줘' }, grade: run => ({ order: run.thread.map(turn => turn.role).join() === 'user,user,assistant' && run.thread[1]!.text === '주차도 되는지 같이 봐줘', voice: voiceFaults(run).length === 0 }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    expect(row.checks).toEqual({ order: true, voice: false })
+    expect(JSON.parse(await readFile(join(out, 'garden-parking.json'), 'utf8')).thread.map((turn: { text: string }) => turn.text)).toEqual(['Find when the community garden opens', '주차도 되는지 같이 봐줘', 'The community garden opens at nine and parking is free.'])
+  })
+
   it('grades the first message by its own first text', async () => {
     const engine = fakeEngine(async job => job.prompt.includes('창고') ? '' : '바로 답해요.')
     const one = (id: string, first: string) => ({ id, ask: () => first, second: { afterMs: 30, text: '오늘은 무슨 요일이야?' }, grade: (run: CaseRun) => ({ first: !!run.trace.first && run.trace.first.ms <= 2_000 }) })
@@ -361,7 +370,7 @@ describe('jobs reached through the answer path', () => {
       return '둘에게 맡겼어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.turns.some(turn => turn.internal && /함께 끝냈어요/.test(turn.final.text)), timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'fruit-parts', team: ['지민', '서연'], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.thread.some(turn => turn.role === 'assistant' && /함께 끝냈어요/.test(turn.text)) && run.thread.filter(turn => turn.role === 'user').map(turn => turn.text).join() === '지민은 귤, 서연은 레몬 출하일을 찾아줘', timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ assigned: true, reached: true, delivered: true, timed: true })
     expect(Math.max(...starts)).toBeLessThan(Math.min(...finishes))
   })
@@ -678,7 +687,7 @@ describe('the job case grades', () => {
 
   it('keeps each steered result and its sources in one answer', async () => {
     const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['mid-add', 'mid-replace', 'counted-period'])
-    const grade = (id: string, answers: string[], reports: CaseRun['reports']) => cases.find(one => one.id === id)!.grade({ answers, reports, members: (id === 'mid-add' ? [['지민', 'http://127.0.0.1:1234/pear\nhttp://127.0.0.1:1234/peach'], ['서연', 'http://127.0.0.1:1234/plum']] : [[id === 'counted-period' ? '서연' : '도윤', '']]).map(([name, result]) => ({ id: name!, parentId: null, name: name!, state: 'done', hiredAt: new Date(0).toISOString(), ...(result ? { result } : {}) })), turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun)
+    const grade = (id: string, answers: string[], reports: CaseRun['reports']) => cases.find(one => one.id === id)!.grade({ answers, reports, members: (id === 'mid-add' ? [['지민', 'http://127.0.0.1:1234/pear\nhttp://127.0.0.1:1234/peach'], ['서연', 'http://127.0.0.1:1234/plum']] : [[id === 'counted-period' ? '서연' : '도윤', '']]).map(([name, result]) => ({ id: name!, parentId: null, name: name!, state: 'done', hiredAt: new Date(0).toISOString(), ...(result ? { result } : {}) })), turns: [], thread: [{ role: 'user', text: '과일 출하일 같이 찾아줘' }], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun)
     const link = (path: string) => `[안내](http://127.0.0.1:1234/${path})`
     const replacement = `자두는 8월 20일이에요. ${link('plum')}`
     const old = `배는 9월 1일이에요. ${link('pear')}`
@@ -712,7 +721,7 @@ describe('the job case grades', () => {
 
   it('rejects missing reports, near-miss times, and stray answers across the remaining grades', async () => {
     const cases = await loadCases(join(__dirname, '../scripts/step3-cases.mts'), ['background-aside', 'background-stop', 'team-change', 'team-live-status', 'split-three'])
-    const base = { answers: [], reports: [], members: [], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    const base = { answers: [], reports: [], members: [], turns: [], thread: [{ role: 'user', text: '셋이 나눠서 찾아줘' }], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '볼게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     const grade = (id: string, run: Partial<CaseRun>) => cases.find(one => one.id === id)!.grade({ ...base, ...run })
     const aside = { text: '주말에는 10시에 열어요. [안내](http://127.0.0.1:1234/orchard)', members: [], ms: 200 }
     const turn = { message: '잠깐, 1년은 몇 주야?', steps: [], final: { text: '52주예요.', ms: 100 }, end: 'done' } as CaseRun['turns'][number]
@@ -804,7 +813,7 @@ describe('the job case grades', () => {
     const first = { id: 'm1', parentId: null, name: '지민', handoffTo: '서연', state: 'done', hiredAt: new Date(100).toISOString(), startedAt: new Date(100).toISOString(), finishedAt: new Date(200).toISOString() }
     const next = { id: 'm2', parentId: first.parentId, name: '서연', handoffFrom: handedFrom(handoffBrief('연못 안내문을 써줘', first.name, '수질이 좋아요.'))!.from, state: 'done', hiredAt: new Date(201).toISOString(), startedAt: new Date(300).toISOString(), finishedAt: new Date(400).toISOString(), result: '24상자를 냉장 보관해요.', sources: ['http://127.0.0.1:1234/packing'] }
     const report = { text: '지민이 수확량 24상자를 찾았어요. [수확 기록](http://127.0.0.1:1234/harvest) 서연이 냉장 보관을 확인했어요. [포장 안내](http://127.0.0.1:1234/packing)', members: [{ name: '지민', state: 'done' }, { name: '서연', state: 'done' }], ms: 500 }
-    const run = { answers: ['함께 찾을게요.', report.text], members: [first, next], reports: [report], turns: [], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
+    const run = { answers: ['함께 찾을게요.', report.text], members: [first, next], reports: [report], turns: [], thread: [{ role: 'user', text: '연못 안내문을 같이 써줘' }], inputReady: true, doneMs: 1_000, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], roster: [], trace: { message: '', steps: [], first: { text: '찾을게요.', ms: 100 }, final: { text: '', ms: 0 }, end: 'done' } } as CaseRun
     const shaped = { ...report, text: '24상자를 냉장 보관하면 돼요.\n| 누가 | 찾은 것 |\n|---|---|\n| 지민 | 수확량 24상자 [수확 기록](http://127.0.0.1:1234/harvest) |\n| 서연 | 냉장 보관 [포장 안내](http://127.0.0.1:1234/packing) |' }
     expect(Object.values(one!.grade({ ...run, answers: ['함께 찾을게요.', shaped.text], reports: [shaped] })).every(Boolean)).toBe(true)
     expect(one!.grade(run)).toMatchObject({ handed: true, receiverResult: true, fact: true, source: true, voice: false })

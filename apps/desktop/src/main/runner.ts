@@ -27,6 +27,7 @@ export interface CaseRun {
   files: string[]
   trace: AnswerTrace
   turns: AnswerTrace[]
+  thread: World['history']
   members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
@@ -155,6 +156,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let inputReady = false, replyAt = Infinity, reportVisibleAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
   let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midReset = false
   let leadRunning = false
+  let thread: World['history'] = []
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined, parts: CaseRun['members'] = []
   let startedAt = performance.now(), doneMs = 0
   let stopped: Promise<void> | undefined
@@ -180,6 +182,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     for (const name of one.team ?? []) await createBot(world.paths, { name })
     for (const ask of one.before ?? []) { before.push((await answer(world, ask, { signal: stop.signal })).trace); await settle() }
     const message = one.ask(served.url)
+    const from = world.history.length
     const task = await createTask(world.paths, message, world.botId)
     await updateTask(world.paths, task.id, current => { current.state = 'running' })
     startedAt = performance.now()
@@ -260,7 +263,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       const from = handedFrom(member.brief)?.from
       return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs })
+    thread = world.history.slice(from)
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {
@@ -274,7 +278,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   if (stopped) await settle()
   const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(error ? { error } : {}) }, null, 2))
+  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(error ? { error } : {}) }, null, 2))
   return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 

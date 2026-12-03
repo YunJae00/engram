@@ -13,7 +13,9 @@ const catalog = [...Object.entries(ko), ...Object.entries(teamKo)]
 const faultsOf = (check: (text: string) => string[], kind?: string) => replies.replies.flatMap((one, at) => (kind && one.kind !== kind ? [] : check(one.text)).map(fault => `${at} ${one.from}: ${fault}`))
 const catalogFaults = (check: (text: string) => string[]) => catalog.flatMap(([key, text]) => check(text).map(fault => `${key}: ${fault}`))
 const trace = (message: string, text: string, first?: string, error?: string): CaseRun['trace'] => ({ message, steps: [], ...(first ? { first: { text: first, ms: 400 } } : {}), final: { text, ms: 3_000 }, end: 'done', ...(error ? { error } : {}) })
-const run = (message: string, answers: string[], more: Partial<CaseRun> = {}): CaseRun => ({ answers, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], trace: trace(message, answers.at(-1) ?? ''), turns: [], members: [], reports: [], roster: [], inputReady: true, doneMs: 3_000, ...more })
+const line = (role: 'user' | 'assistant') => (text: string) => ({ role, text })
+const me = line('user'), bot = line('assistant')
+const run = (message: string, answers: string[], more: Partial<CaseRun> = {}): CaseRun => ({ answers, site: { visits: [], posts: [] }, offers: [], tasks: [], steps: [], files: [], trace: trace(message, answers.at(-1) ?? ''), turns: [], thread: [{ role: 'user', text: message }, ...answers.map(text => ({ role: 'assistant' as const, text }))], members: [], reports: [], roster: [], inputReady: true, doneMs: 3_000, ...more })
 
 describe('register: in Korean every sentence ends in the -요 form', () => {
   it('flags formal and plain endings and passes the -요 form, tables, quotes and noun lists', () => {
@@ -169,20 +171,27 @@ describe('the runner checks voice and no-banner', () => {
   })
 
   it('judges each exchange on its own: its language comes from that exchange\'s ask and its own first line is checked', () => {
-    const switched = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['Your jacket will be ready on Friday.', 'Sure, see you then.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', 'Your jacket will be ready on Friday.'), turns: [trace('Great, thanks', 'Sure, see you then.')] }
+    const switched = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['Your jacket will be ready on Friday.', 'Sure, see you then.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', 'Your jacket will be ready on Friday.'), turns: [trace('Great, thanks', 'Sure, see you then.')], thread: [me('세탁소 수선 언제 찾으러 가면 돼?'), bot('Your jacket will be ready on Friday.'), me('Great, thanks'), bot('Sure, see you then.')] }
     expect(voiceFaults(switched)).toEqual(['english: Your jacket will be ready on Friday'])
-    const followUp = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['금요일에 찾으시면 돼요.', '저녁 8시까지 열어요.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', '금요일에 찾으시면 돼요.'), turns: [trace('그날 몇 시까지 해?', '저녁 8시까지 열어요.', 'Checking the shop hours again')] }
+    const followUp = { ...run('세탁소 수선 언제 찾으러 가면 돼?', ['금요일에 찾으시면 돼요.', '저녁 8시까지 열어요.']), trace: trace('세탁소 수선 언제 찾으러 가면 돼?', '금요일에 찾으시면 돼요.'), turns: [trace('그날 몇 시까지 해?', '저녁 8시까지 열어요.', 'Checking the shop hours again')], thread: [me('세탁소 수선 언제 찾으러 가면 돼?'), bot('금요일에 찾으시면 돼요.'), me('그날 몇 시까지 해?'), bot('저녁 8시까지 열어요.')] }
     expect(voiceFaults(followUp)).toEqual(['english: Checking the shop hours again', 'first line: english: Checking the shop hours again'])
-    const backToKorean = { ...run('When is my jacket ready?', ['It will be ready on Friday.', '금요일 저녁 8시까지 열어요.']), trace: trace('When is my jacket ready?', 'It will be ready on Friday.'), turns: [trace('그날 몇 시까지 해?', '금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')] }
+    const backToKorean = { ...run('When is my jacket ready?', ['It will be ready on Friday.', '금요일 저녁 8시까지 열어요.']), trace: trace('When is my jacket ready?', 'It will be ready on Friday.'), turns: [trace('그날 몇 시까지 해?', '금요일 저녁 8시까지 열어요.', '세탁소 영업시간 볼게요.')], thread: [me('When is my jacket ready?'), bot('It will be ready on Friday.'), me('그날 몇 시까지 해?'), bot('금요일 저녁 8시까지 열어요.')] }
     expect(voiceFaults(backToKorean)).toEqual([])
   })
 
-  it('the runner\'s own result step is not a message from the person, so the result is judged in the language the person last wrote', () => {
-    const resultStep = { ...trace('Parts are in. Write the one result for: compare the two libraries\' weekend hours', 'Both libraries close at five on Saturday.'), internal: true as const }
-    const mixed = { ...run('Have two teammates compare the weekend hours of the two libraries', ['On it.', '도서관 분관도 넣을게요.', 'Both libraries close at five on Saturday.']), trace: trace('Have two teammates compare the weekend hours of the two libraries', 'On it.'), turns: [trace('분관도 같이 봐줘', '도서관 분관도 넣을게요.'), resultStep] }
-    expect(voiceFaults(mixed)).toEqual(['english: Both libraries close at five on Saturday'])
-    const english = { ...mixed, answers: ['On it.', 'Adding the branch too.', 'Both libraries close at five on Saturday.'], turns: [trace('Add the branch library too', 'Adding the branch too.'), resultStep] }
-    expect(voiceFaults(english)).toEqual([])
+  it('grades each reply against the last thing the person wrote before it, wherever that message came from', () => {
+    const ask = 'Have two teammates compare the weekend hours of the two libraries'
+    const result = 'Both libraries close at five on Saturday.'
+    const resultStep = trace('Parts are in. Write the one result for: compare the two libraries\' weekend hours', result)
+    const flagged = ['english: Both libraries close at five on Saturday']
+    const noOwnReply = { ...run(ask, [result]), thread: [me(ask), me('분관도 같이 봐줘'), bot(result)] }
+    expect(voiceFaults(noOwnReply)).toEqual(flagged)
+    const midAnswer = { ...run(ask, [result]), turns: [trace('분관도 같이 봐줘', '')], thread: [me(ask), me('분관도 같이 봐줘'), bot(result)] }
+    expect(voiceFaults(midAnswer)).toEqual(flagged)
+    const later = { ...run(ask, ['On it.', '분관도 넣을게요.', result]), trace: trace(ask, 'On it.'), turns: [trace('분관도 같이 봐줘', '분관도 넣을게요.'), resultStep], thread: [me(ask), bot('On it.'), me('분관도 같이 봐줘'), bot('분관도 넣을게요.'), bot(result)] }
+    expect(voiceFaults(later)).toEqual(flagged)
+    expect(voiceFaults({ ...noOwnReply, thread: [me(ask), me('Add the branch library too'), bot(result)] })).toEqual([])
+    expect(voiceFaults({ ...noOwnReply, thread: [me('두 도서관 주말 시간 비교해줘'), me('Add the branch library too'), bot(result)] })).toEqual([])
   })
 
   it('wraps a case so it carries voice and no-banner next to its own checks, and a hand-back the person never sees is not graded for voice', () => {
@@ -221,6 +230,8 @@ describe('the stored-thread audit', () => {
     const stored = { id: 'x', message: '망원점 영업시간', steps: [{ line: 'open_page: https://bakery.example/a', ms: 300 }], final: { text: '11시에 엽니다.', ms: 2_000 }, end: 'done' as const, turns: [{ message: '고마워요', steps: [], final: { text: '별말씀을요.', ms: 100 }, end: 'done' as const }] }
     expect(storedRun(stored)).toMatchObject({ answers: ['11시에 엽니다.', '별말씀을요.'], steps: ['open_page: https://bakery.example/a'], doneMs: 2_000 })
     expect(voiceFaults(storedRun(stored))).toEqual(['formal: 11시에 엽니다.', 'no source link'])
+    const withThread = { ...stored, message: 'Check the bakery hours', final: { text: 'It opens at eleven on Sunday.', ms: 2_000 }, turns: [], thread: [me('Check the bakery hours'), me('일요일도 여는지 봐줘'), bot('It opens at eleven on Sunday.')] }
+    expect(voiceFaults(storedRun(withThread))).toEqual(['english: It opens at eleven on Sunday', 'no source link'])
   })
 
   it('audits every stored reply of a thread longer than one page, so a slip from long ago is still found and counted', async () => {
