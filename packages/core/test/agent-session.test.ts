@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runComet, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
-import { SPEAK_RULE, WHO } from '../src/prompt.js'
+import { SPEAK_RULE, whoLine } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
 import { pageTools } from '../src/comet-page-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -346,7 +346,7 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
       expect(turn.system.split(SPEAK_RULE)).toHaveLength(2)
       expect(turn.prompt).not.toContain('replies they did not pick')
     }
-    for (const part of [WHO, SPEAK_RULE]) expect(seen[1]!.system).toContain(part)
+    for (const part of [whoLine(), SPEAK_RULE]) expect(seen[1]!.system).toContain(part)
   })
 
   it('a question to the person ends the turn as an ask, whatever the brain says afterwards', async () => {

@@ -25,7 +25,7 @@ import { buildJ11 } from '../../../packages/core/src/jobs/session-harvest.js'
 import { buildJ12 } from '../../../packages/core/src/jobs/resolve.js'
 import { buildJ13 } from '../../../packages/core/src/jobs/closure.js'
 import { MEMORY_MCP_TOOLS } from '../../../packages/core/src/mcp.js'
-import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, sessionFlags, SPEAK_RULE, WHO } from '../../../packages/core/src/prompt.js'
+import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
 import { expandQueries } from '../../../packages/core/src/retrieval.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
@@ -76,7 +76,6 @@ import { taskRecall } from '../src/main/comet-memory.js'
 import { titleFor } from '../src/main/comet-title.js'
 import { devClaudeInstructions } from '../src/main/dev-instructions.js'
 import { DESKTOP_CONSENT_CONTEXT, PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
-import { leadJobOptions } from '../src/main/ipc.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
 import { emptyRetryNote } from '../src/main/team-runner.js'
 
@@ -172,7 +171,9 @@ async function inventory(): Promise<Record<string, string>> {
   const flags = (names: string[], options: Parameters<typeof sessionFlags>[1] = {}) => sessionFlags(names.map(name => ({ name })), options)
   const native = (commands: 'sandboxed' | 'sandboxed-ask' | 'open', mode: 'once' | 'each' | 'auto') => ({ cwd: '{cwd}', workspace: '{workspace}', readRoots: [], commands, mode, decide: async () => ({ behavior: 'allow' as const }) })
 
-  add('lead.who', WHO)
+  add('lead.who', whoLine())
+  add('lead.who.named', whoLine({ name: '{name}' }))
+  add('lead.who.teammate', whoLine({ name: '{name}', role: '{role}' }))
   add('lead.speak', SPEAK_RULE)
   add('lead.can-do.all', promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }).canDo)
   for (const commands of ['sandboxed', 'sandboxed-ask', 'open'] as const)
@@ -187,13 +188,11 @@ async function inventory(): Promise<Record<string, string>> {
     task: '{task}', flags: flags(['open_app']), persona: '{persona}', memory: '{memory}', onScreen: '{on screen}', resume: '{resume}',
     skills: [{ name: '{skill}', description: '{skill description}' }],
     history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }],
-    context: { roster: '{roster}', handedBack: '{handed back}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', firstLine: { shown: '{first line}' }, escalated: { why: '{why}', heard: ['{heard}'] } },
+    context: { self: { brief: '{charter}' }, roster: '{roster}', handedBack: '{handed back}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', firstLine: { shown: '{first line}' }, escalated: { why: '{why}', heard: ['{heard}'] } },
   }).prompt)
   add('lead.turn.opening', promptFor('work', { task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
   add('lead.turn.bare', promptFor('work', { task: '{task}', flags: flags([]), context: { firstLine: { pending: true }, escalated: { why: '{why}', heard: [] } } }).prompt)
   add('lead.relevance', RELEVANCE_RULE)
-  add('lead.app-persona', leadJobOptions({ engineId: 'claude', tools: [], imagePaths: [], context: () => ({}), skills: async () => [], report: false, guided: false, bot: { id: 'b-1', name: '{name}', purpose: '{charter}' } } as never).persona!)
-  add('lead.app-persona.unnamed', leadJobOptions({ engineId: 'claude', tools: [], imagePaths: [], context: () => ({}), skills: async () => [], report: false, guided: false, bot: { id: 'b-1' } } as never).persona!)
   add('lead.steer', withSteer('{text}', ['{said}']))
   add('lead.desktop-consent', DESKTOP_CONSENT_CONTEXT)
 

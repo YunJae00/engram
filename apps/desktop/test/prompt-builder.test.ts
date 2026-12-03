@@ -7,7 +7,7 @@ import { runComet, sessionShape, type AgentTool, type Engine, type NativeTools, 
 import { answer, openWorld } from '../src/main/answer.js'
 import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
-import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 
 const parent = JSON.parse(readFileSync(new URL('fixtures/prompts-parent.json', import.meta.url), 'utf8')) as Record<string, unknown>
@@ -24,7 +24,7 @@ const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault
 const history = [{ role: 'user' as const, text: '다음 주 목요일에 부모님이랑 제주도 가' }, { role: 'assistant' as const, text: '좋겠어요. 날씨 한번 볼게요.' }]
 const web0 = parent['lead-web'] as { system: string; prompt: string }
 const lineOf = (text: string, from: string): string => text.slice(text.indexOf(from), text.indexOf('\n', text.indexOf(from)))
-const built = (flags: SessionFlags, persona?: string): string => { const { who, canDo, speak, gates, later } = promptParts(flags, persona); return [who, canDo, speak, gates, ...later].filter(Boolean).join('\n') }
+const built = (flags: SessionFlags, persona?: string, self?: { name: string }): string => { const { who, canDo, speak, gates, later } = promptParts(flags, persona, self); return [who, canDo, speak, gates, ...later].filter(Boolean).join('\n') }
 
 describe('one prompt builder: every role builds its system text from the four parts of the menu it is offered', () => {
   it('lead, lookup, desk, codex, teammate, warm and helper prompts are the four parts of their own menu, and every turn note is data carried in the turn', async () => {
@@ -54,7 +54,7 @@ describe('one prompt builder: every role builds its system text from the four pa
   expect(helperJobs[0]!.tools.some(tool => tool.name === 'collect_results')).toBe(false)
 
   for (const [name, job] of Object.entries(out)) {
-    expect(job.system.split('\n')[0] === WHO, name).toBe(!job.persona)
+    expect(job.system.split('\n')[0] === whoLine(), name).toBe(!job.persona)
     expect(job.system.split(SPEAK_RULE).length - 1, name).toBe(1)
   }
   for (const part of ['You are 지민, a colleague who gets the task done.', 'The person is 민호.', 'screen text', 'note one', 'note two', 'step 1 done', '- stock: reads a quote', 'Task: 엔비디아 오늘 주가 알려줘']) expect(out['lead-web']!.prompt).toContain(part)
@@ -92,7 +92,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     const world = await openWorld(dir, recorder('mock', jobs))
     await answer(world, '날씨 정리해줘', { tools: web.slice(0, 2), context: () => context })
     const job = jobs[0]!
-    expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[])))
+    expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[]), undefined, { name: 'Engram' }))
     for (const value of Object.values(context).filter((value): value is string => typeof value === 'string')) {
       expect(job.prompt, name).toContain(value)
       expect(job.system, name).not.toContain(value)
@@ -136,10 +136,10 @@ describe('one prompt builder: every role builds its system text from the four pa
     const sources = ['packages/core/src', 'apps/desktop/src'].flatMap(dir => readdirSync(new URL(dir, root), { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name)).map(name => new URL(`${dir}/${name}`, root).pathname)).filter(path => path !== home)
     const sentences = [...readFileSync(home, 'utf8').matchAll(/'((?:[^'\\\n]|\\.){60,})'|`([^`$]{60,})/g)].map(match => (match[1] ?? match[2])!)
     expect(SPEAK_RULE.split(/(?<=\.) /).every(clause => readFileSync(home, 'utf8').includes(clause))).toBe(true)
-    expect(sentences.some(sentence => sentence.replaceAll("\\'", "'").includes(WHO))).toBe(true)
+    expect(sentences.some(sentence => whoLine().endsWith(sentence.replaceAll("\\'", "'")))).toBe(true)
     for (const old of ['When the turn says a first line from you is already on screen', 'When the job is done, reply as one message', 'Write to the person in the language of their message', 'Speak to the person directly']) expect(sentences.some(sentence => sentence.includes(lineOf(web0.system, old)))).toBe(false)
     expect(sentences.length).toBeGreaterThan(20)
-    const names = /\b(?:const|function)\s+(WHO|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_DO_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
+    const names = /\b(?:const|function)\s+(COLLEAGUE|whoLine|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_DO_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
     for (const path of sources) {
       const text = readFileSync(path, 'utf8')
       expect(text, path).not.toMatch(names)

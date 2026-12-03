@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, listTasks, loadBots, offerStudyTool, removeBotTask, runComet, teamContext, type AgentLoopResult, type AgentTool, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, offerStudyTool, removeBotTask, runComet, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -11,6 +11,11 @@ import type { teamRunner } from './team-runner.js'
 type LoopOptions = NonNullable<Parameters<typeof runComet>[2]>
 type AckInputs = Parameters<typeof beginFirstLine>[0]
 type Turn = { role: string; text: string }
+
+function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
+  const name = isUntitledBotName(bot.name.trim()) ? '' : bot.name.trim(), role = bot.primary ? '' : bot.label?.trim(), brief = bot.purpose.trim()
+  return { ...(name ? { name } : {}), ...(name && role ? { role } : {}), ...(brief ? { brief } : {}) }
+}
 
 export interface World {
   paths: VaultPaths
@@ -170,7 +175,8 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       shortlist = skills ? await skills() : undefined
       const up = firstLineState(channel)
       const roster = await teamContext(paths, botId, await listTasks(paths))
-      const notes: PromptContext = { ...context?.(), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
+      const me = (await loadBots(paths)).find(bot => bot.id === botId)
+      const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
       const escalate: AgentTool = { ...ESCALATE_TOOL, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
       try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }

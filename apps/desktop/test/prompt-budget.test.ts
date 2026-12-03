@@ -10,7 +10,7 @@ import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.
 import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, WHO, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { routineDraftTool } from '../../../packages/core/src/task-proposal.js'
 import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
@@ -58,7 +58,7 @@ async function lead(engine: EngineId, task: string, tools: AgentTool[], options:
 const persona = memberPersona({ id: 'member-1', parentId: null, depth: 1, role: 'Haneul', brief: '서울 날씨 찾아줘', lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: '2026-11-26T00:00:00.000Z' })
 const scratch: string[] = []
 const texts: Record<EngineId, Record<string, string>> = { claude: {}, codex: {} }
-const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: string }>> = { claude: {}, codex: {} }
+const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: string; self?: Self }>> = { claude: {}, codex: {} }
 const held: Record<string, string> = {}
 type MenuTool = { name: string; description: string; argsSchema: object }
 const runner: { names: string[]; dir: string; lead?: ToolSessionJob; menus: Record<string, MenuTool[]> } = { names: [], dir: '', menus: {} }
@@ -124,7 +124,10 @@ async function measureApp(engine: EngineId): Promise<void> {
   for (const name of APP) texts[engine][name] = normal(`${jobs[name].system}${jobs[name].prompt}`)
   if (engine === 'claude') {
     const mate = await updateBot(world.paths, (await createBot(world.paths, { name: '보람', purpose: 'keeps receipts and monthly spending in order' })).id, { label: 'bookkeeping' })
-    Object.assign(identity, { 'app-lead': lead, 'app-merge': jobs['app-merge'], 'app-mate': (await appLeadJob({ ...world, bot: mate, channel: `bot-${mate.id}` })).job })
+    const room = { ...world, bot: mate, channel: `bot-${mate.id}` }
+    Object.assign(identity, { 'app-lead': lead, 'app-merge': jobs['app-merge'], 'app-mate': (await appLeadJob(room)).job })
+    await updateBot(world.paths, mate.id, { name: '한결', purpose: '' })
+    identity['app-mate-renamed'] = (await appLeadJob(room)).job
   }
   if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools })
   const title: string[] = []
@@ -153,7 +156,7 @@ async function measure(engine: EngineId): Promise<void> {
   const names = jobs[0]!.tools.map(one => one.name).filter(name => name !== 'collect_results')
   out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w')
   out['lead-runner-tools'] = toolText(jobs[0]!.tools)
-  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names), menu: jobs[0]!.tools.map(one => one.name) }
+  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names), menu: jobs[0]!.tools.map(one => one.name), self: { name: 'Engram' } }
   const tools = worldTools(world, task)
   const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
   await runComet({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'deep', lookup: true, persona })
@@ -400,12 +403,12 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
 
 describe('G5: the system text is the four parts of the menu it is offered', () => {
   it('on every budget menu and both engines, system is who, can-do, speak and gates, with no later block and no tool name (the identity line\'s own word "team" aside); a teammate or helper is who by its own persona', () => {
-    for (const engine of ENGINES) for (const [name, { system, flags, menu, persona: own }] of Object.entries(shapes[engine])) {
-      const parts = promptParts(flags, own)
+    for (const engine of ENGINES) for (const [name, { system, flags, menu, persona: own, self }] of Object.entries(shapes[engine])) {
+      const parts = promptParts(flags, own, self)
       expect(parts.later, `${engine} ${name}`).toEqual([])
       expect(system, `${engine} ${name}`).toBe([parts.who, parts.canDo, parts.speak, parts.gates].filter(Boolean).join('\n'))
-      for (const tool of menu) expect(tool === 'team' ? system.replace(WHO, '') : system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
-      expect(system.startsWith(WHO), `${engine} ${name}`).toBe(!own)
+      for (const tool of menu) expect(tool === 'team' ? system.replace(parts.who, '') : system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
+      expect(system.split('\n')[0] === parts.who, `${engine} ${name}`).toBe(!own)
     }
   })
 
@@ -445,14 +448,25 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
 })
 
 describe('one identity on every lead path', () => {
-  it('the runner lead opens with the unnamed who sentence, while the app lead, primary or teammate, has no who line and is named by the comets persona in its turn', () => {
-    expect(runner.lead!.system.split('\n')[0]).toBe(WHO)
-    for (const name of ['app-lead', 'app-merge', 'app-mate']) {
+  it('the runner and the app lead open with the who sentence holding the bot\'s name, with the role only in a teammate\'s own room, and no turn names the bot a second time', () => {
+    const who = { 'app-lead': whoLine({ name: 'Engram' }), 'app-merge': whoLine({ name: 'Engram' }), 'app-mate': whoLine({ name: '보람', role: 'bookkeeping' }), 'app-mate-renamed': whoLine({ name: '한결', role: 'bookkeeping' }) }
+    expect(who['app-lead']).toBe('You are Engram, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+    expect(who['app-mate']).toBe('You are 보람, bookkeeping, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+    expect(whoLine()).toBe('You are a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+    for (const engine of ENGINES) expect(shapes[engine]['lead-runner']!.system.split('\n')[0], engine).toBe(who['app-lead'])
+    for (const [name, line] of Object.entries(who)) {
       const { system, prompt } = identity[name]!
-      expect(system.startsWith('You are'), name).toBe(false)
-      expect(prompt.split('\n')[0], name).toMatch(/^You are "(Engram|보람)", one of the user's comets/)
+      expect(system.split('\n')[0], name).toBe(line)
+      expect(system.split('You are ').length, name).toBe(2)
+      expect(prompt, name).not.toMatch(/You are |comets/)
     }
-    expect(identity['app-mate']!.prompt).toContain('Your charter: keeps receipts and monthly spending in order')
+    expect(identity['app-mate-renamed']!.system).not.toContain('보람')
+  })
+
+  it('the bot\'s standing brief is one data line of its own room\'s turn, never in the system', () => {
+    expect(identity['app-mate']!.prompt.split('\n')).toContain('Their standing brief for you: keeps receipts and monthly spending in order')
+    expect(identity['app-mate']!.system).not.toContain('keeps receipts')
+    for (const name of ['app-lead', 'app-merge', 'app-mate-renamed']) expect(identity[name]!.prompt, name).not.toContain('Their standing brief')
   })
 
   it('no assembled system holds the charter or an internal word', () => {

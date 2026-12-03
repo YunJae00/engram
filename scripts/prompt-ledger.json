@@ -1775,6 +1775,7 @@
       "hits": 1,
       "class": "debt",
       "against": [
+        "apps/desktop/src/main/answer.ts#selfOf(bot.name.trim())",
         "apps/desktop/src/main/cometIdentity.ts#cometIdentity(name)",
         "apps/desktop/src/main/ipc.ts#registerIpc(bot?.name)",
         "name"

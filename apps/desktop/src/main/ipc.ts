@@ -313,8 +313,8 @@ function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
 }
 
-type LeadJob = Pick<AnswerOptions, 'tools' | 'imagePaths' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'persona' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
-type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { engineId: string; imagePaths: string[]; reportTurn: boolean; bot: { id: string; name?: unknown; purpose?: unknown }; memory: string; onScreen: string }
+type LeadJob = Pick<AnswerOptions, 'tools' | 'imagePaths' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
+type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { engineId: string; imagePaths: string[]; reportTurn: boolean; bot: { id: string }; memory: string; onScreen: string }
 
 export function leadJobOptions(input: LeadJobInput): LeadJob {
   const { engineId, tools, imagePaths, context, tokenBudget, skills, reportTurn, resume, bot, guided, memory, onScreen, native } = input
@@ -326,7 +326,6 @@ export function leadJobOptions(input: LeadJobInput): LeadJob {
     skills: async () => reportTurn ? [] : await skills(),
     ...(reportTurn ? { role: 'deep' as const } : {}),
     ...(resume ? { resume } : {}),
-    persona: cometIdentity(bot, 'a colleague who gets the task done'),
     guided,
     ...(memory ? { memory } : {}),
     ...(onScreen ? { onScreen } : {}),
