@@ -38,12 +38,13 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...(await original() as object), codexBinary: () => '/runtime/codex/bin/codex' }))
 vi.mock('../src/main/run-text.js', async original => ({ ...(await original() as object), runText: async () => ({ code: 0, out: '[]', err: '' }) }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
-import type { ToolSessionJob } from 'core'
+import { collectResult, QUICK_BASE, type EngineCwd, type ToolSessionJob } from 'core'
 import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { VoiceSession } from '../src/main/engine-claude-voice.js'
 import { CodexVoice } from '../src/main/engine-codex-voice.js'
 import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
+import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { closeCodexSessions as closeNativeSessions, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { registerIpc } from '../src/main/ipc.js'
 import { ACK_MAX } from '../src/main/first-line.js'
@@ -364,6 +365,24 @@ describe('parity: both engines send the same bytes, apart from a closed list', (
     expect(planted({ tools: [{ ...first!, schema: { ...(first!.schema as Data), properties: { ...((first!.schema as Data)['properties'] as Data), added: { type: 'string', description: 'planted' } } } }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} argument descriptions`, `tool ${first!.name} schema /properties/added only on codex: {"type":"string","description":"planted"}`])
     expect(planted({ system: `${codex.system}\nplanted` })).toEqual(['system'])
     expect(planted({ turns: [`${codex.turns[0]} planted`] })).toEqual(['turns'])
+  })
+})
+
+async function oneShotSystems(): Promise<Record<EngineId, unknown>> {
+  const seen: { options?: Data } = {}
+  const sdk = { query: ({ options }: { options: Data }) => { seen.options = options; return (async function* () { yield { type: 'result', subtype: 'success', result: 'Harbor ferry times' } })() } }
+  const inputs = { binary: () => 'claude', sdk: async () => sdk, env: () => ({}), loadConnections: async () => undefined, hasConnection: () => false, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => undefined, started: () => undefined, afterFirstSession: async () => undefined, sessions: new SessionPool() }
+  const job = { prompt: 'Name this conversation: the harbor ferry timetable for the island trip.', workdir: '/w' as EngineCwd }
+  await collectResult(new ClaudeEngine(inputs, 'default'), job)
+  codexLog.current = { sent: [], tools: [], reply: 'Harbor ferry times' }
+  try { await collectResult(new CodexEngine(), job) } finally { closeCodexSessions() }
+  const thread = codexLog.current.sent.find(one => one.method === 'thread/start')!.params
+  return { claude: seen.options!['systemPrompt'], codex: thread['baseInstructions'] }
+}
+
+describe('a one-shot call through collectResult', () => {
+  it('today Codex gets the voice base in its system slot and Claude gets none', async () => {
+    expect(await oneShotSystems()).toEqual({ claude: undefined, codex: QUICK_BASE })
   })
 })
 
