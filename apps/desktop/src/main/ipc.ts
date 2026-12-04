@@ -131,6 +131,10 @@ import {
   type Schedule,
   type GatedAction,
   type EngineEvent,
+  type ToolSessionCall,
+  type ToolSessionJob,
+  type ToolSessionResult,
+  UTILITY_BASE,
   type JobFailure,
   type Note,
   type RoutineStep,
@@ -190,6 +194,7 @@ import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { noteSearch, toolKit } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { chatAttachmentIds, readChatAttachments, registerChatAttachmentIpc } from './chat-attachments.js'
+import { ATTACHMENT_MAX_COUNT } from '../shared/attachments.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { aiSelection, brainName, chatEngine, isLimited, limitedAt, noteLimited, rememberSelections, withModel } from './ai-selection.js'
 import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
@@ -310,6 +315,15 @@ const MESSAGE_CHARS = 2_000
 
 function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
+}
+
+function sessionCalls(tools: AgentTool[], task: string, signal: AbortSignal): ToolSessionCall[] {
+  return tools.map(tool => ({ name: tool.name, description: tool.description, argsSchema: tool.argsSchema, run: args => tool.runRich ? tool.runRich(args, { task, signal }) : tool.run(args, { task, signal }) }))
+}
+
+async function* toolEvents(runTools: (job: ToolSessionJob) => Promise<ToolSessionResult>, job: ToolSessionJob): AsyncIterable<EngineEvent> {
+  const done = await runTools(job)
+  yield done.answer || !done.error ? { type: 'result', text: done.answer } : { type: 'error', message: done.error }
 }
 
 type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
@@ -2363,14 +2377,9 @@ export function registerIpc(ctx: VaultContext): void {
     const prompt = await coldPrompt()
     if (prompt === null) return
     try {
-      await pump(
-        engine.run({
-          prompt,
-          workdir: engineCwd(paths),
-          timeoutMs: ENGINE_BUDGETS.chat,
-          signal,
-        }),
-      )
+      await pump(attachments.tools.length && engine.runTools
+        ? toolEvents(engine.runTools.bind(engine), { prompt, system: UTILITY_BASE, workdir: engineCwd(paths), tools: sessionCalls(attachments.tools, request.message, signal), maxCalls: ATTACHMENT_MAX_COUNT, signal, onToken: text => broadcast({ type: 'chat:token', channel, text }) })
+        : engine.run({ prompt, workdir: engineCwd(paths), timeoutMs: ENGINE_BUDGETS.chat, signal }))
     } catch (err) {
       if (signal.aborted) return
       const said = err instanceof Error ? err.message : String(err)

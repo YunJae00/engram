@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -37,6 +37,8 @@ vi.mock('../src/main/office-host.js', async original => (await import('./app-job
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...(await original() as object), codexBinary: () => '/runtime/codex/bin/codex' }))
 vi.mock('../src/main/run-text.js', async original => ({ ...(await original() as object), runText: async () => ({ code: 0, out: '[]', err: '' }) }))
+const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
+vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
 import { collectResult, COMMANDS_ALLOWED, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
 import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
@@ -399,6 +401,25 @@ describe('a picture attached to the message', () => {
       expect(one.wire.turns.join('\n')).toContain('Image "receipt.png": it can be read as an attachment by the id')
     }
     for (const one of [claude, codex]) expect(JSON.stringify(one.job)).not.toMatch(/receipt\.png"\]|imagePaths/)
+  })
+})
+
+describe('a picture attached in the chat with no teammate', () => {
+  it.each(ENGINES)('%s reads the picture through read_attachment in that chat too, and gets no saved path', async engineId => {
+    const world = await appWorld(engineId, join(base, `plain-${engineId}`))
+    await mkdir(join(host.home, 'userData'), { recursive: true })
+    registerIpc(world.ctx)
+    chosen.engine = world.engine
+    const saved = await saveChatAttachment(world.paths, 'parking.txt', new TextEncoder().encode('x')), [held] = (await readChatAttachments(world.paths, [saved.id])).paths
+    await rename(held!, held!.replace(/\.txt$/, '.png'))
+    await writeFile(held!.replace(/\.txt$/, '.png'), PICTURE)
+    const id = saved.id.replace(/\.txt$/, '.png')
+    await host.handlers.get('chat:send')!({}, { message: '주차 안내판에 몇 시까지라고 적혀 있어?', history: [], attachments: [id] })
+    const job = world.jobs.at(-1)!
+    expect(job.prompt).toContain(`Image "parking.png": it can be read as an attachment by the id "${id}"`)
+    expect(job.tools.map(tool => tool.name)).toEqual(['read_attachment'])
+    await expect(job.tools[0]!.run({ id: 'not-attached.png' })).rejects.toThrow('attached to this message')
+    expect(JSON.stringify(job)).not.toMatch(/parking\.png"\]|imagePaths/)
   })
 })
 
