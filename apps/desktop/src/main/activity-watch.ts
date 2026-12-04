@@ -191,21 +191,6 @@ export function registerActivityIpc(): void {
     await setActivityWatchEnabled(enabled)
     return isActivityWatchEnabled()
   })
-  ipcMain.handle('activity:today', async () => {
-    if (!ctx) return { totalMs: 0, apps: [] }
-    const midnight = new Date(); midnight.setHours(0, 0, 0, 0)
-    const spans = await readActivityRange(ctx, midnight.getTime(), Date.now())
-    if (open && Date.now() - open.startedAt >= MIN_SPAN_MS) {
-      spans.push({
-        app: open.app,
-        title: sanitizeTitle(open.title),
-        start: new Date(open.startedAt).toISOString(),
-        end: new Date().toISOString(),
-      })
-    }
-    const apps = aggregate(activityWindow(spans, midnight.getTime(), Date.now()))
-    return { totalMs: apps.reduce((sum, a) => sum + a.ms, 0), apps: apps.slice(0, 6) }
-  })
 }
 
 export function stopActivityWatch(): void {

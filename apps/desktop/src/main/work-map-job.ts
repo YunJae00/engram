@@ -1,5 +1,5 @@
 import { withModelCallContext } from './model-call-metrics.js'
-import { app, ipcMain } from 'electron'
+import { app } from 'electron'
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -159,9 +159,3 @@ export function deskSettingChanged(): void {
   if (current && !process.env['ENGRAM_USERDATA']) void refreshDeskNotes(current, true).catch((error) => flog('desk-map', error))
 }
 
-export function registerWorkMapIpc(ctx: VaultContext): void {
-  ipcMain.handle('workMap:status', async () => {
-    const map = await readWorkMap(ctx.paths).catch(() => null)
-    return { builtAt: map?.builtAt ?? null, places: map?.places.filter((place) => place.work !== false).length ?? 0 }
-  })
-}

@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdir, rm, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -37,15 +37,6 @@ function browserProfileRoots(): Omit<BrowserSource, 'running'>[] {
   )
 }
 
-export async function listBrowserSources(): Promise<BrowserSource[]> {
-  const found: BrowserSource[] = []
-  for (const source of browserProfileRoots()) {
-    const locked = await isLocked(join(source.userData, 'Default', 'Network', 'Cookies'))
-    found.push({ ...source, running: locked })
-  }
-  return found
-}
-
 async function isLocked(file: string): Promise<boolean> {
   if (!existsSync(file)) return false
   const probe = join(app.getPath('temp'), `engram-lock-probe-${Date.now()}`)
@@ -64,7 +55,7 @@ interface ImportResult {
   error?: string
 }
 
-export async function importBrowserSession(id: string): Promise<ImportResult> {
+async function importBrowserSession(id: string): Promise<ImportResult> {
   const source = browserProfileRoots().find((one) => one.id === id)
   if (!source) return { ok: false, error: 'that browser is not installed here' }
   const target = join(app.getPath('userData'), 'agent-browser-profile')
@@ -106,15 +97,7 @@ export async function autoImportSession(preferredName: string | null): Promise<v
   if (result.ok) flog('browser-import', `auto: carried ${source.name} sign-ins across`)
 }
 
-export async function forgetImportedSession(): Promise<void> {
-  const target = join(app.getPath('userData'), 'agent-browser-profile')
-  const entries = await readdir(target).catch(() => [] as string[])
-  if (entries.length === 0) return
-  await rm(target, { recursive: true, force: true }).catch(() => undefined)
-  flog('browser-import', 'forgot the imported session')
-}
-
-export async function importedAt(): Promise<string | null> {
+async function importedAt(): Promise<string | null> {
   const cookies = join(app.getPath('userData'), 'agent-browser-profile', 'Default', 'Network', 'Cookies')
   const info = await stat(cookies).catch(() => null)
   return info ? info.mtime.toISOString() : null

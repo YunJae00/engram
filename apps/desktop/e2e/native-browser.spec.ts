@@ -84,8 +84,6 @@ test('four native pages share the agent connection and keep independent input', 
     await expect(page.locator('#count')).toHaveText('1')
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeGreaterThan(100)
   }
-  const frames = await shell.evaluate((ids) => window.engram.missionFrames(ids.map((id) => `bot-${id}`)), ids)
-  expect(frames.every((frame) => frame.on && !frame.data)).toBe(true)
   const idleReads = await shell.evaluate(async () => {
     let reads = 0
     const surfaces = [...document.querySelectorAll<HTMLElement>('[data-testid="native-browser-surface"]')]
@@ -149,9 +147,7 @@ test('popup closure restores the original page', async () => {
   const popup = context.pages().find((page) => page.url() === `${url}/popup`)!
   await expect(popup.getByRole('textbox', { name: 'Entry' })).toBeVisible()
   await popup.getByRole('textbox', { name: 'Entry' }).fill('Popup input')
-  await expect.poll(async () => (await shell.evaluate((id) => window.engram.missionFrames([`bot-${id}`]), ids[0]!))[0]?.url).toBe(`${url}/popup`)
   await popup.close()
-  await expect.poll(async () => (await shell.evaluate((id) => window.engram.missionFrames([`bot-${id}`]), ids[0]!))[0]?.url).toBe(`${url}/?pane=0`)
   await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Pane 0 한글')
 })
 
@@ -187,7 +183,6 @@ test('script popups retain their opener and can close themselves', async () => {
   await popup.evaluate(() => { window.opener.document.querySelector('input').value = 'Callback received'; window.close() })
   await expect.poll(() => popup.isClosed()).toBe(true)
   await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Callback received')
-  await expect.poll(async () => (await shell.evaluate((id) => window.engram.missionFrames([`bot-${id}`]), ids[0]!))[0]?.url).toBe(`${url}/?pane=0`)
 })
 
 test('occlusion keeps native layout while a dialog hides it immediately and restores the same page', async () => {

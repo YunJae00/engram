@@ -58,12 +58,6 @@ test('an old, unopened conversation in a collapsed folder opens from its folder 
   await expect(head).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByTestId('sidebar-search-toggle')).toHaveCount(0)
   await expect(page.getByTestId('app-sidebar').locator('.sidebar-search, input, textarea')).toHaveCount(0)
-  for (const query of ['QX-7731', 'qx-7731', '견적서']) {
-    const hits = await page.evaluate(q => window.engram.botsSearch(q), query)
-    expect(hits.map(hit => hit.id)).toEqual([target.id])
-    if (query !== '견적서') expect(hits[0]!.excerpt).toContain('QX-7731')
-  }
-  expect(await page.evaluate(q => window.engram.botsSearch(q), 'no such token')).toEqual([])
   await head.click()
   await expect(head).toHaveAttribute('aria-expanded', 'true')
   await expect(targetRow).toBeVisible()

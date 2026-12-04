@@ -3,13 +3,12 @@ import {
   engineCwd,
   loadAbsorbState,
   resolveConflicts,
-  runImport,
   TeamSync,
 } from 'core'
 import { loadSettings } from './settings.js'
 import { ipcMain } from 'electron'
 import type { GithubConnectResultDto, SyncStatusDto } from '../shared/types.js'
-import { broadcast, drainAbsorbQueue } from './ipc.js'
+import { broadcast } from './ipc.js'
 import type { VaultContext } from './vault.js'
 import { vaultGit } from './vault-git.js'
 
@@ -128,15 +127,6 @@ export function registerTeamIpc(ctx: VaultContext): void {
     } catch {
       return `Incoming changes:\n\n${diff}`
     }
-  })
-
-  ipcMain.handle('import:run', async (_e, folder: string) => {
-    const report = await runImport(ctx.paths, folder, {
-      onProgress: (done, total) => broadcast({ type: 'import:progress', done, total }),
-    })
-    broadcast({ type: 'vault:changed' })
-    void drainAbsorbQueue(ctx)
-    return { imported: report.imported }
   })
 
   ipcMain.handle('absorb:status', async () => {

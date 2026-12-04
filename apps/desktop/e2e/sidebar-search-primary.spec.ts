@@ -44,8 +44,6 @@ test('with no search the primary bot and the plain row stay listed, the primary 
   await expect(plainRow).toBeVisible()
   await expect(page.getByTestId('sidebar-search-toggle')).toHaveCount(0)
   await expect(page.getByTestId('app-sidebar').locator('.sidebar-search, input, textarea')).toHaveCount(0)
-  expect((await page.evaluate(q => window.engram.botsSearch(q), 'printing')).map(hit => hit.id)).toEqual([hero.id])
-  expect(await page.evaluate(q => window.engram.botsSearch(q), 'qqqzzz no such token')).toEqual([])
   await heroTile.click()
   await expect(heroTile).toHaveClass(/active/)
   await expect(page.getByTestId('bots-thread')).toContainText('Summarise the history of printing presses.')

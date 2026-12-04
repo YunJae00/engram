@@ -98,7 +98,6 @@ test.describe('avatar picker', () => {
     await page.evaluate(id => window.engram.botUpdate(id, { avatar: { character: 'orb-teal' } }), CHAT_ID)
     await expect.poll(() => avatarOf(page, CHAT_ID)).toEqual({ character: 'orb-teal' })
     await expect(page.locator(`[data-testid="bot-${CHAT_ID}"] .bot-avatar`)).toHaveAttribute('data-character', 'orb-teal')
-    await expect.poll(() => page.evaluate(id => window.engram.botAvatarImage(id), CHAT_ID)).toBeNull()
   })
 
   test('arrow keys move ±1 and ±4 in the grid and Tab leaves it', async () => {
@@ -140,7 +139,6 @@ test.describe('avatar picker', () => {
     await page.getByTestId(`bot-${CHAT_ID}`).click()
     await expect(page.getByTestId('bots-thread')).toBeVisible()
     for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar', 'avatar-picker']) await expect(page.getByTestId(id)).toHaveCount(0)
-    await expect(page.evaluate(id => window.engram.botAvatarSet(id, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), CHAT_ID)).rejects.toThrow(/no longer supported/)
   })
 
   test('one avatar preview while the picker is open', async () => {

@@ -1,6 +1,6 @@
 import { createBotFromPlus } from './navigation.js'
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, createTask, updateTask, initVault, listTasks, localDay, loadBots, addBotTask, addNotice, writeHabits, readHabits, readNotices, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, createTask, updateTask, initVault, listTasks, localDay, loadBots, addBotTask, readNotices, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -213,34 +213,8 @@ test('scheduled turns open new conversations, notify, and leave existing approva
   expect((await loadBots(paths)).find(bot => bot.id === waiting.id)?.tasks).toHaveLength(0)
   const notices = await readNotices(paths)
   expect(notices.every(item => item.botId !== ready.id && item.botId !== waiting.id)).toBe(true)
-  const due = (await readNotices(paths)).find(item => item.title === 'Due now')!
-  const dueBot = await page.evaluate(id => window.engram.noticesOpen(id), due.id)
-  await page.getByTestId(`bot-${dueBot}`).click()
-  await expect(page.getByTestId('bubble-scheduled')).toBeVisible()
-  expect((await readNotices(paths)).find(item => item.title === 'Due now')?.read).toBe(true)
   await updateTask(paths, pending.id, task => { task.state = 'done'; delete task.question })
 })
-
-test('notices cancel schedules and opens a habit only once with a localized decision', async () => {
-  const bot = await page.evaluate(() => window.engram.botCreate({ name: 'Weekly schedule' }))
-  const task = await addBotTask(paths, bot.id, { name: 'Weekly report', goal: 'Summarize the week', schedule: { days: [1], hour: 1, minute: 0 } })
-  await writeHabits(paths, { fixture: { state: 'draft', at: new Date().toISOString(), times: 3, labels: ['Mail', 'Sheets'], draft: { title: '문의 기록', description: '문의 내용을 정리해요', body: '## 순서\n문의 내용을 시트에 적어요.\n## 질문\n무엇을 적나요?' } } })
-  const notice = await addNotice(paths, { kind: 'habit', key: 'fixture', title: '문의 기록', text: '이 순서로 저장할까요?' })
-  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('engram:event', { type: 'notices:changed' }) })
-  const scheduled = await page.evaluate(() => window.engram.noticesList())
-  expect(scheduled.scheduled.some(one => one.id === task.id)).toBe(true)
-  await page.evaluate(id => window.engram.noticesUnschedule(id), task.id)
-  expect((await loadBots(paths)).find(one => one.id === bot.id)?.tasks?.some(one => one.id === task.id)).toBe(false)
-  const habitBot = await page.evaluate(id => window.engram.noticesOpen(id), notice.id)
-  await page.getByTestId(`bot-${habitBot}`).click()
-  await expect(page.getByTestId('habit-ask-keep')).toHaveText('이대로 저장')
-  const opened = await page.evaluate(async id => Promise.all([window.engram.noticesOpen(id), window.engram.noticesOpen(id)]), notice.id)
-  expect(opened[0]).toBe(opened[1])
-  await page.getByTestId('habit-ask-no').click()
-  await expect(page.getByTestId('habit-ask-done')).toBeVisible()
-  expect((await readHabits(paths)).fixture?.state).toBe('dismissed')
-})
-
 
 test('a budget stop stays stopped with preserved progress and no completion claim', async () => {
   const bot = await createBot(paths, { name: 'Processing limit' })

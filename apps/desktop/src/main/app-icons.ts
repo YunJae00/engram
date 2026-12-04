@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
-import { app, nativeImage, nativeTheme, type NativeImage } from 'electron'
+import { join } from 'node:path'
+import { app } from 'electron'
 
 const file = (): string => join(app.getPath('userData'), 'app-paths.json')
 let paths: Promise<Record<string, string>> | null = null
@@ -26,33 +26,4 @@ export async function rememberAppPath(name: string, path: string): Promise<void>
   icons.delete(`${key}:false`)
   saving = saving.then(() => writeFile(file(), JSON.stringify(held)), () => writeFile(file(), JSON.stringify(held)))
   await saving
-}
-
-async function packageLogo(program: string, dark: boolean): Promise<NativeImage | undefined> {
-  const root = /^(.*?[\\/]WindowsApps[\\/][^\\/]+)[\\/]/i.exec(program)?.[1]
-  if (!root) return undefined
-  const logo = /Square44x44Logo="([^"]+)"/.exec(await readFile(join(root, 'AppxManifest.xml'), 'utf8').catch(() => ''))?.[1]
-  if (!logo) return undefined
-  const named = join(root, logo)
-  const base = named.slice(0, -extname(named).length)
-  for (const candidate of [`${base}.targetsize-32_altform-${dark ? '' : 'light'}unplated.png`, `${base}.targetsize-32.png`, `${base}.scale-200.png`, named]) {
-    const image = nativeImage.createFromPath(candidate)
-    if (!image.isEmpty()) return image
-  }
-  return undefined
-}
-
-export function appIcon(key: string): Promise<string | undefined> {
-  const dark = nativeTheme.shouldUseDarkColors
-  let icon = icons.get(`${key}:${dark}`)
-  if (!icon) {
-    icon = known().then(async held => {
-      const path = held[key]
-      if (!path) return undefined
-      const image = await packageLogo(path, dark) ?? await app.getFileIcon(path, { size: 'normal' })
-      return image.isEmpty() ? undefined : image.toDataURL()
-    }).catch(() => undefined)
-    icons.set(`${key}:${dark}`, icon)
-  }
-  return icon
 }

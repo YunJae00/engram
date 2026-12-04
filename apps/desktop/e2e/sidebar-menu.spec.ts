@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
@@ -131,26 +131,5 @@ test.describe('sidebar bots without a menu', () => {
     await expect(menus(page)).toHaveCount(0)
     await expect(page.getByTestId('sidebar-chat-folder-name')).toHaveCount(0)
     expect(await chatLayout(page)).toEqual(after)
-  })
-
-  test('the delete summary counts routines, facts and archived chats; deleting through the app removes the row and keeps archives', async () => {
-    let archive = ''
-    const { page } = await launch('light', async cache => {
-      const fact = (id: string) => ({ id, text: `fact ${id}`, at: '2026-01-02T00:00:00.000Z', touchedAt: '2026-01-02T00:00:00.000Z' })
-      await mkdir(join(cache, 'bot-memory'), { recursive: true })
-      await writeFile(join(cache, 'bot-memory', 'vis-new.json'), JSON.stringify({ facts: [fact('f1'), fact('f2')], turns: 2 }))
-      archive = join(cache, 'bot-chats', 'vis-new.2026-01-02T03-04-05.jsonl')
-      await writeFile(archive, `${JSON.stringify({ role: 'user', text: 'old', at: '2026-01-02T03:04:05.000Z' })}\n`)
-    })
-    await page.evaluate(() => window.engram.botTaskAdd('vis-new', { name: 'Daily check', goal: 'Check in.', schedule: { days: [1], hour: 9, minute: 0 } }))
-    await row(page, 'vis-new').click({ button: 'right' })
-    await expect(menus(page)).toHaveCount(0)
-    await expect(page.locator('dialog.delete-conversation-dialog')).toHaveCount(0)
-    expect(await page.evaluate(() => window.engram.botDeleteSummary('vis-new'))).toEqual({ routines: 1, facts: 2, archivedChats: 1 })
-    await expect(row(page, 'vis-new')).toBeVisible()
-    await page.evaluate(() => window.engram.botDelete('vis-new'))
-    await expect.poll(async () => await bot(page, 'vis-new')).toBeUndefined()
-    await expect(page.getByTestId('bot-vis-new')).toHaveCount(0)
-    await access(archive)
   })
 })

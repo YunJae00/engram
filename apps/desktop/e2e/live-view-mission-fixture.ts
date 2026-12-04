@@ -13,15 +13,6 @@ export async function checkMissionLiveView(app: ElectronApplication, page: Page,
   await page.evaluate(async ({ url, ids }) => {
     await Promise.all(ids.map((id, index) => window.engram.agentGo(`${url}typed?q=${index + 2}`, `bot-${id}`)))
   }, { url: siteUrl, ids: bots.slice(1).map((bot) => bot.id) })
-  const before = await page.evaluate(() => window.engram.agentState())
-  const previews = await page.evaluate((ids) => window.engram.missionFrames(ids.map((id) => `bot-${id}`)), bots.map((bot) => bot.id))
-  expect(previews[0]!.url).toBe(`${siteUrl}clicked`)
-  expect(previews.slice(1).map((preview) => preview.url)).toEqual([2, 3, 4].map((index) => `${siteUrl}typed?q=${index}`))
-  await expect.poll(async () => {
-    const ready = await page.evaluate((ids) => window.engram.missionFrames(ids.map((id) => `bot-${id}`)), bots.map((bot) => bot.id))
-    return ready.every((preview) => Boolean(preview.data))
-  }, { timeout: 30000 }).toBe(true)
-  expect(await page.evaluate(() => window.engram.agentState())).toEqual(before)
   await expect(page.locator('[data-testid^="mission-"]')).toHaveCount(0)
   await expect(page.locator('.mini-chat')).toHaveCount(0)
   const open = async (index: number, url: string) => {
@@ -35,30 +26,6 @@ export async function checkMissionLiveView(app: ElectronApplication, page: Page,
   }
   for (const index of [1, 2, 3]) await open(index, `${siteUrl}typed?q=${index + 1}`)
   await open(0, `${siteUrl}clicked`)
-  const simultaneous = await page.evaluate(async ({ url, ids }) => {
-    const lanes = ids.map((id) => `bot-${id}`)
-    const counts = lanes.map(() => 0)
-    let measuring = false
-    const off = window.engram.onEvent((event) => {
-      if (!measuring || event.type !== 'mission:frame' || !event.frame.data) return
-      const index = lanes.indexOf(event.frame.lane)
-      if (index >= 0) counts[index]!++
-    })
-    try {
-      await window.engram.missionWatch(lanes)
-      await Promise.all(lanes.map((lane) => window.engram.agentGo(`${url}motion`, lane)))
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-      await window.engram.missionWatch(lanes)
-      measuring = true
-      await new Promise((resolve) => setTimeout(resolve, 3000))
-      return counts
-    } finally {
-      off()
-      await Promise.all(lanes.map((lane, index) => window.engram.agentGo(`${url}typed?q=${index}`, lane)))
-    }
-  }, { url: siteUrl, ids: bots.map((bot) => bot.id) })
-  console.log('simultaneous motion frames in 3s:', simultaneous)
-  expect(simultaneous.every((count) => count > 15)).toBe(true)
   const shot = await app.evaluate(async ({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed() && one.webContents.getURL().includes('index.html'))
     if (!win) throw new Error('no app window to photograph')

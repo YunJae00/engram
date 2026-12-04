@@ -2,17 +2,6 @@ import type { NoteDto, MissionFrameDto, EngineHealthReason, UpdateCheckDto, Engi
 import type { DesktopControlStatusDto } from './desktop.js'
 import type { DevUpdate } from './developers.js'
 
-export interface FadingMemoryDto {
-  id: string
-  title: string
-  daysQuiet: number
-}
-
-export interface SubjectKnowledgeDto {
-  aliases: string[][]
-  umbrella: string[]
-}
-
 export interface AbsorbStatusDto {
   pending: number
   total: number

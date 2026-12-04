@@ -39,7 +39,6 @@ const rows = () => page.locator('.sidebar-conversations .bots-row')
 const empty = () => page.getByText('No matches found', { exact: true })
 const row = (bot: Bot | string) => page.getByTestId(`bot-${typeof bot === 'string' ? bot : bot.id}`)
 const order = () => rows().evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')))
-const found = (query: string) => page.evaluate(q => window.engram.botsSearch(q).then(hits => hits.map(hit => hit.id)), query)
 async function expectNoSearch(): Promise<void> {
   await expect(page.getByTestId('sidebar-search-toggle')).toHaveCount(0)
   await expect(page.getByTestId('app-sidebar').locator('.sidebar-search, input, textarea')).toHaveCount(0)
@@ -50,13 +49,11 @@ test('with no search field the open conversation stays listed, and words found n
   await row(beta).click()
   await expect(row(beta)).toHaveClass(/active/)
   await expectNoSearch()
-  for (const query of ['qqqzzz', '없는단어xyz']) expect(await found(query)).toEqual([])
   await expect(rows()).toHaveCount(2)
   await expect(row(beta)).toBeVisible()
 })
 
 test('words from the other chat find exactly that chat in the store, and it opens with one click', async () => {
-  expect(await found('tulip')).toEqual([alpha.id])
   await expectNoSearch()
   await row(alpha).click()
   await expect(row(alpha)).toHaveClass(/active/)

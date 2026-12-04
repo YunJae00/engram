@@ -7,7 +7,7 @@ import ts from 'typescript'
 const DESKTOP = 'apps/desktop/'
 const MAIN = `${DESKTOP}src/main/`
 const PRELOAD = `${DESKTOP}src/preload/`
-const PINNED = 'scripts/ipc-unwired.json'
+const SCENARIOS = 'scripts/verify-scenarios/'
 const TEST_PATH = /(^|\/)(test|tests|e2e|__tests__|fixtures)\/|\.(test|spec)\.[^/]+$/
 
 const parse = ({ path, text }) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
@@ -99,12 +99,12 @@ function driven(files, channels) {
       if (channel && channels.has(channel)) {
         const call = node.parent
         const name = ts.isCallExpression(call) && call.arguments[0] === node && (ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : call.expression.getText())
-        if (!REGISTER.includes(name)) calls.push({ path: file.path, where: where(node), channel, args: ts.isCallExpression(call) ? call.arguments.slice(call.arguments.indexOf(node) + 1).map(shape) : [] })
+        if (!REGISTER.includes(name)) calls.push({ where: where(node), channel, args: ts.isCallExpression(call) ? call.arguments.slice(call.arguments.indexOf(node) + 1).map(shape) : [] })
       }
       if (!ts.isCallExpression(node)) return
       const callee = unwrap(node.expression)
       const target = handlerChannel(callee) ?? (ts.isIdentifier(callee) ? aliases.get(callee.text) : undefined)
-      if (target) calls.push({ path: file.path, where: where(node), channel: target, args: node.arguments.slice(1).map(shape) })
+      if (target) calls.push({ where: where(node), channel: target, args: node.arguments.slice(1).map(shape) })
     })
   }
   return calls
@@ -121,10 +121,10 @@ function reachable(args, sites) {
   }))
 }
 
-export function ipcWireProblems(files, pinned = []) {
+export function ipcWireProblems(files) {
   const main = files.filter(one => one.path.startsWith(MAIN) && /\.tsx?$/.test(one.path))
   const preload = files.filter(one => one.path.startsWith(PRELOAD) && /\.tsx?$/.test(one.path))
-  const callers = files.filter(one => one.path.startsWith(`${DESKTOP}src/`) && !one.path.startsWith(PRELOAD) && !TEST_PATH.test(one.path) && /\.tsx?$/.test(one.path))
+  const callers = files.filter(one => one.path.startsWith(SCENARIOS) || (one.path.startsWith(`${DESKTOP}src/`) && !one.path.startsWith(PRELOAD) && !TEST_PATH.test(one.path) && /\.tsx?$/.test(one.path)))
   const tests = files.filter(one => one.path.startsWith(DESKTOP) && TEST_PATH.test(one.path) && /\.tsx?$/.test(one.path))
   const channels = handled(main)
   const members = bridged(preload)
@@ -138,29 +138,25 @@ export function ipcWireProblems(files, pinned = []) {
     byChannel.set(channel, entry)
   }
   const problems = []
-  const unwired = []
   for (const channel of channels) {
-    if (![...members.values()].some(one => one.channel === channel)) unwired.push([channel, `${channel}: main handles it and no preload sends it`])
+    if (![...members.values()].some(one => one.channel === channel)) problems.push(`${channel}: main handles it and no preload sends it`)
   }
   for (const [member, { channel }] of members) {
-    if (!sites.has(member)) unwired.push([member, `${member} (${channel}): preload exposes it and nothing outside preload calls it`])
+    if (!sites.has(member)) problems.push(`${member} (${channel}): preload exposes it and nothing outside preload calls it`)
     if (!channels.has(channel)) problems.push(`${member} (${channel}): preload sends it and main does not handle it`)
   }
-  const calls = driven(tests, channels)
-  for (const call of calls) if (!byChannel.has(call.channel)) unwired.push([`${call.path} ${call.channel}`, `${call.where}: the test drives ${call.channel}, which no screen calls`])
-  problems.push(...unwired.filter(([key]) => !pinned.includes(key)).map(([, text]) => text))
-  problems.push(...pinned.filter(key => !unwired.some(([one]) => one === key)).map(key => `${key}: wired or gone now, delete it from ${PINNED}`))
-  for (const call of calls) {
+  for (const call of driven(tests, channels)) {
     const entry = byChannel.get(call.channel)
-    if (entry && call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
+    if (!entry) problems.push(`${call.where}: the test drives ${call.channel}, which no screen calls`)
+    else if (call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
   }
   return [...new Set(problems)]
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('../', import.meta.url))
-  const tracked = execFileSync('git', ['ls-files', '-z', DESKTOP], { cwd: root, encoding: 'utf8' }).split('\0').filter(path => /\.tsx?$/.test(path))
-  const problems = ipcWireProblems(tracked.map(path => ({ path, text: readFileSync(join(root, path), 'utf8') })), JSON.parse(readFileSync(join(root, PINNED), 'utf8')))
+  const tracked = execFileSync('git', ['ls-files', '-z', DESKTOP, SCENARIOS], { cwd: root, encoding: 'utf8' }).split('\0').filter(path => /\.(tsx?|mjs)$/.test(path))
+  const problems = ipcWireProblems(tracked.map(path => ({ path, text: readFileSync(join(root, path), 'utf8') })))
   if (problems.length) {
     console.error(`ipc-wire-scan:\n${problems.join('\n')}`)
     process.exit(1)

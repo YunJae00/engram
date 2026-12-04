@@ -1,6 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { openActivity, openWelcome, createBotFromPlus } from './navigation.js'
-import { appendBotTurn, createBot, createNote, initVault, recordBotSites, recordFacts, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, createNote, initVault, recordBotSites, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -162,12 +162,6 @@ test('the composer + only attaches files, and the chat has no title pill, info p
   await expect(page.locator(':popover-open')).toHaveCount(0)
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bots-memory']) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect(page.locator('.bots-memory')).toHaveCount(0)
-  const botId = (await page.locator('.bots-row.active').getAttribute('data-testid'))!.slice('bot-'.length)
-  await recordFacts(paths, botId, ['Prefers deploys on Tuesday mornings'])
-  const fact = (await page.evaluate(id => window.engram.botMemory(id), botId)).find(one => one.text === 'Prefers deploys on Tuesday mornings')
-  expect(fact).toBeTruthy()
-  await page.evaluate(([bot, id]) => window.engram.botMemoryForget(bot!, id!), [botId, fact!.id])
-  await expect.poll(async () => (await page.evaluate(id => window.engram.botMemory(id), botId)).map(one => one.text)).not.toContain('Prefers deploys on Tuesday mornings')
   const [chatBox, sidebarBox] = await Promise.all([page.locator('.bots-write').boundingBox(), page.getByTestId('app-sidebar').boundingBox()])
   expect(chatBox!.x).toBeGreaterThanOrEqual(sidebarBox!.x + sidebarBox!.width)
   await expect(page.getByTestId('model-picker')).toHaveCount(0)

@@ -189,7 +189,6 @@ test.describe('visual', () => {
         await expect(page.getByTestId('review-rule-row')).toHaveCount(0)
       }
       await openAi()
-      expect(await page.evaluate(() => window.engram.reviewRulesList())).toEqual([])
       expect(await page.evaluate(() => ['reviewRuleAdd' in window.engram, 'reviewRuleRemove' in window.engram])).toEqual([false, false])
       const rules = [
         { kind: 'ask-first', operation: 'submit', target: 'example.com' },
@@ -199,7 +198,6 @@ test.describe('visual', () => {
       await page.reload()
       await expect(page.getByTestId('shell')).toBeVisible()
       await openAi()
-      expect(await page.evaluate(() => window.engram.reviewRulesList())).toEqual(rules)
       const input = page.getByTestId('settings-reset')
       await input.scrollIntoViewIfNeeded()
       await input.focus()

@@ -38,7 +38,6 @@ async function openBot(page: Page, botId: string): Promise<void> {
 }
 
 const tasks = (page: Page, botId: string) => page.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.tasks ?? [], botId)
-const taskIds = (page: Page, botId: string) => page.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.tasks?.map(task => task.id) ?? [], botId)
 
 test.afterEach(async () => {
   while (apps.length) await closeTestApp(apps.pop())
@@ -54,33 +53,5 @@ test.describe('bot routines without an info pane', () => {
     const [task] = await tasks(page, 'vis-routine')
     expect(task).toMatchObject({ id: 'vis-task', name: 'Friday report' })
     expect(task?.schedule).toBeUndefined()
-  })
-
-  test('A scheduled task is stored on its bot, with no routines row for it', async () => {
-    const page = await launch()
-    const schedule = { days: [0, 1, 2, 3, 4, 5, 6], hour: 9, minute: 0 }
-    await page.evaluate(schedule => window.engram.botTaskAdd('vis-new', { name: 'Daily check', goal: 'Check the list.', schedule }), schedule)
-    await openBot(page, 'vis-new')
-    expect(await tasks(page, 'vis-new')).toMatchObject([{ name: 'Daily check', goal: 'Check the list.', schedule }])
-  })
-
-  test('Removing a task through the app takes it off the bot and keeps the bot', async () => {
-    const page = await launch()
-    await openBot(page, 'vis-routine')
-    expect(await taskIds(page, 'vis-routine')).toContain('vis-task')
-    await page.evaluate(() => window.engram.botTaskRemove('vis-routine', 'vis-task'))
-    await expect.poll(() => taskIds(page, 'vis-routine')).not.toContain('vis-task')
-    await expect(page.getByTestId('bot-vis-routine')).toBeVisible()
-  })
-
-  test('Pause stores paused, Resume removes it, and the last run time is kept', async () => {
-    const page = await launch()
-    await openBot(page, 'vis-routine')
-    const task = () => page.evaluate(async () => (await window.engram.botsList()).find(bot => bot.id === 'vis-routine')?.tasks?.find(t => t.id === 'vis-task'))
-    await page.evaluate(() => window.engram.botTaskPause('vis-routine', 'vis-task', true))
-    await expect.poll(async () => { const t = await task(); return [(t as { paused?: unknown } | undefined)?.paused, t?.lastRunAt] }).toEqual([true, '2026-01-09T17:00:00.000Z'])
-    await page.evaluate(() => window.engram.botTaskPause('vis-routine', 'vis-task', false))
-    await expect.poll(async () => { const t = await task(); return [Object.hasOwn(t ?? {}, 'paused'), t?.lastRunAt] }).toEqual([false, '2026-01-09T17:00:00.000Z'])
-    await expect(page.locator('[data-testid^="bot-routine-"]')).toHaveCount(0)
   })
 })

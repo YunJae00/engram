@@ -7,9 +7,6 @@ import { flog } from './flog.js'
 import { captureSharpFrame, startPagePreview, withPreviewInput } from './page-preview.js'
 import { isNativePage, setNativeInputSink } from './native-browser.js'
 
-const ON_SCREEN = { left: 120, top: 80 }
-const OFF_SCREEN = { left: -4000, top: -4000 }
-
 interface Mirror {
   previewStop?: () => void
   cleanup?: () => void
@@ -266,17 +263,4 @@ export async function agentViewGo(url: string, lane = activeLaneName()): Promise
     flog('agent-view', `go failed: ${String(err instanceof Error ? err.message : err).slice(0, 120)}`)
     throw err
   })
-}
-
-export async function showAgentWindow(show: boolean): Promise<void> {
-  const m = mirror
-  if (!m) return
-  if (isNativePage(m.page) || process.platform === 'darwin') return
-  try {
-    const { windowId } = (await m.cdp.send('Browser.getWindowForTarget')) as { windowId: number }
-    await m.cdp.send('Browser.setWindowBounds', { windowId, bounds: { ...(show ? ON_SCREEN : OFF_SCREEN), windowState: 'normal' } })
-    if (show) await m.page.bringToFront().catch(() => undefined)
-  } catch (err) {
-    flog('agent-view', `window move failed: ${String(err instanceof Error ? err.message : err).slice(0, 120)}`)
-  }
 }

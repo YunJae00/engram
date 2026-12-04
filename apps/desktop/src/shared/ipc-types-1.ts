@@ -1,5 +1,4 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
-import type { AppSettingsDto } from './types.js'
 
 export interface McpInfoDto {
   configJson: string
@@ -17,8 +16,6 @@ export interface McpClientDto {
   id: 'claude' | 'codex' | 'desktop'
   state: 'configured' | 'not-configured' | 'unavailable' | 'error'
 }
-
-export interface BookmarkDto { title: string; url: string; folder: string; folderPath?: string[]; sourceId?: string; sourceName?: string }
 
 export interface NoteDto {
   id: string
@@ -41,17 +38,6 @@ export interface NoteDto {
   open_loop?: boolean
   activation: number
   excerpt: string
-}
-
-type LoopUrgencyDto = 'overdue' | 'today' | 'this-week' | 'later' | 'no-deadline'
-
-export interface OpenLoopDto {
-  id: string
-  title: string
-  urgency: LoopUrgencyDto
-  due_at?: string
-  daysUntilDue: number | null
-  daysOpen: number
 }
 
 export interface CardDto {
@@ -89,14 +75,14 @@ export interface EngineHealthDto {
   reason?: EngineHealthReason
 }
 
-export interface ScheduleDto {
+interface ScheduleDto {
   days: number[]
   hour: number
   minute: number
   on?: string
 }
 
-export interface BotTaskDto {
+interface BotTaskDto {
   id: string
   name: string
   goal: string
@@ -135,52 +121,7 @@ export interface BotTurnDto {
   attachments?: string[]
 }
 
-export interface BotSuggestionDto {
-  name: string
-  purpose: string
-  reason: string
-}
-
-export interface ApprovalRuleDto {
-  fingerprint: string
-  routineId: string
-  host: string
-  createdAt: string
-}
-
-export interface BotFactDto {
-  id: string
-  text: string
-  at: string
-  touchedAt: string
-}
-
-interface RoutineTargetDto {
-  css?: string[]
-  text?: string
-}
-
-export type RoutineStepDto =
-  | { kind: 'open'; url: string }
-  | { kind: 'click'; target: RoutineTargetDto }
-  | { kind: 'type'; target: RoutineTargetDto; text: string }
-  | { kind: 'key'; key: string }
-  | { kind: 'read' }
-
 export type RoutineBlockDto = 'already-ran-today' | 'unfinished-write'
-
-export interface RoutineDto {
-  id: string
-  name: string
-  steps: RoutineStepDto[]
-  task?: { goal: string; urls: string[]; method: string[]; surface: 'web' | 'auto'; context?: string[]; checks?: string[]; execution?: { engine: 'claude' | 'codex'; model: string; effort?: AppSettingsDto['claudeEffort'] } }
-  createdAt: string
-  lastRunAt?: string
-  lastOutcome?: 'done' | 'failed' | 'aborted'
-  lastSuccessAt?: string
-  posts?: boolean
-  pendingWrite?: { at: string; step: number; label: string }
-}
 
 export interface UpdateCheckDto {
   state: 'current' | 'downloading' | 'ready' | 'available' | 'checking-unavailable' | 'error'

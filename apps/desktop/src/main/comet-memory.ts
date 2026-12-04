@@ -1,7 +1,5 @@
-import { ipcMain } from 'electron'
 import {
   collectResult,
-  factScore,
   forgetFactText,
   mergeMemory,
   PERSON_MEMORY,
@@ -19,7 +17,6 @@ import {
   noteTitle,
 } from 'core'
 import { scopeFacts } from 'core/src/bot-memory'
-import type { BotFactDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'
 import { flog } from './flog.js'
 
@@ -79,23 +76,6 @@ export function taskRecall(store: Pick<NoteStore, 'search' | 'get'>, task: strin
       } } : {}),
     }))),
   ].join('\n')
-}
-
-export function registerCometMemoryIpc(paths: VaultPaths): void {
-  const merged = async (botId: string) => mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId))
-  ipcMain.handle('bots:memory', async (_e, botId: string): Promise<BotFactDto[]> => {
-    const file = await merged(botId)
-    const now = new Date()
-    return [...file.facts]
-      .sort((a, b) => factScore(b, now) - factScore(a, now))
-      .map((f) => ({ id: f.id, text: f.text, at: f.at, touchedAt: f.touchedAt }))
-  })
-  ipcMain.handle('bots:memoryForget', async (_e, botId: string, factId: string) => {
-    const fact = (await merged(botId)).facts.find((f) => f.id === factId)
-    if (!fact) return
-    await forgetFactText(paths, botId, fact.text)
-    await syncPersonNote(paths, new Date(), [], [fact.text])
-  })
 }
 
 export async function rememberTurn(deps: {

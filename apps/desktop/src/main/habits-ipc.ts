@@ -1,10 +1,8 @@
 import { ipcMain } from 'electron'
 import {
   addNotice,
-  appendBotTurn,
   changeNotices,
   changeHabits,
-  createBot,
   engineBackoff,
   engineCwd,
   extractJson,
@@ -27,7 +25,7 @@ import {
 } from 'core'
 import type { AppUseDto, HabitDraftDto } from '../shared/types.js'
 import { readActivityRange, setActivityAppsOff } from './activity-watch.js'
-import { appIcon, appPaths } from './app-icons.js'
+import { appPaths } from './app-icons.js'
 import { setDesktopAppsOff } from './desktop-access.js'
 import { broadcast } from './engine-health.js'
 import { flog } from './flog.js'
@@ -109,21 +107,6 @@ async function raise(ctx: VaultContext, key: string, draft: SkillDraft, raw: str
   await addNotice(ctx.paths, { kind: 'habit', title: draft.title, text: ask, key })
 }
 
-export async function openHabit(ctx: VaultContext, key: string, ask: string): Promise<string> {
-  let botId = ''
-  await changeHabits(ctx.paths, async ledger => {
-    const entry = ledger[key]
-    if (entry?.botId && (await loadBots(ctx.paths)).some(bot => bot.id === entry.botId)) { botId = entry.botId; return }
-    if (entry?.state !== 'draft' || !entry.draft) throw new Error('That draft is no longer waiting.')
-    const bot = await createBot(ctx.paths, { name: entry.draft.title.slice(0, 60), purpose: 'Talk with the person about the how-to in this conversation\'s first message. What they say here fills that how-to in - acknowledge it briefly as such - and is not a task to carry out now unless they plainly ask for it.' })
-    await appendBotTurn(ctx.paths, bot.id, { role: 'assistant', text: `${ask}\n\n${entry.draft.body}`, at: new Date().toISOString() })
-    ledger[key] = { ...entry, botId: bot.id }
-    botId = bot.id
-  })
-  broadcast({ type: 'bots:changed' })
-  return botId
-}
-
 async function revised(ctx: VaultContext, entry: HabitEntry): Promise<SkillDraft> {
   const draft = entry.draft!
   const engine = ctx.engines[0]
@@ -183,7 +166,6 @@ export async function answerHabit(ctx: VaultContext, key: unknown, keep: unknown
 export function registerHabitsIpc(ctx: VaultContext): void {
   void loadSettings().then(applyAppsOff).catch(() => undefined)
   onSettingsSaved(applyAppsOff)
-  ipcMain.handle('apps:list', async (): Promise<AppUseDto[]> => Promise.all((await appUse(ctx)).map(async row => { const icon = await appIcon(row.app); return icon ? { ...row, icon } : row })))
   ipcMain.handle('habits:list', () => habitDrafts(ctx))
   ipcMain.handle('habits:answer', (_event, key: unknown, keep: unknown) => answerHabit(ctx, key, keep))
 }

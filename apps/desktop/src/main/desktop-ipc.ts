@@ -3,8 +3,8 @@ import { setWorkPreviewVisible, setWorkPreviewStream, workPreviews } from './wor
 import { ipcMain, session, systemPreferences, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { DesktopHost } from './desktop-host.js'
-import { showDesktopApp, captureSource, chooseDesktop, desktopBindings, desktopOwner, desktopVisible, desktopWindows, releaseDesktop, setDesktopReadAccess } from './desktop-access.js'
-import { desktopControlStatus, readControlledDesktop, resumeDesktopControl, startDesktopControl, stopDesktopFromUi } from './desktop-control.js'
+import { showDesktopApp, captureSource, desktopBindings, desktopOwner, desktopVisible, setDesktopReadAccess } from './desktop-access.js'
+import { desktopControlStatus, resumeDesktopControl, stopDesktopFromUi } from './desktop-control.js'
 import { overlayStatus, overlayWindowIds } from './desktop-overlay.js'
 import { stopApplicationWork } from './application-work.js'
 
@@ -27,7 +27,6 @@ export function registerDesktopIpc(): void {
     })
   }
   handle('desktop:available', () => DesktopHost.available())
-  handle('desktop:visible', desktopVisible)
   handle('desktop:previews', workPreviews)
   handle('desktop:showApp', showDesktopApp)
   handle('desktop:previewVisible', setWorkPreviewVisible)
@@ -38,14 +37,9 @@ export function registerDesktopIpc(): void {
       || detail.attempt !== undefined && (!Number.isInteger(detail.attempt) || detail.attempt < 0 || detail.attempt > 5)) throw new Error('Invalid preview stream event.')
     flog('desktop-stream', JSON.stringify({ lane, event: detail.event, reason: detail.reason, attempt: detail.attempt }))
   })
-  handle('desktop:windows', desktopWindows)
   handle('desktop:bindings', desktopBindings)
-  handle('desktop:choose', chooseDesktop)
-  handle('desktop:release', releaseDesktop)
   handle('desktop:readAccess', setDesktopReadAccess)
-  handle('desktop:observe', (lane: string) => readControlledDesktop(lane))
   handle('desktop:controlStatus', desktopControlStatus)
-  handle('desktop:controlStart', startDesktopControl)
   handle('desktop:controlStop', () => { if (!stopApplicationWork()) stopDesktopFromUi() })
   handle('desktop:controlResume', resumeDesktopControl)
   handle('desktop:overlayStatus', overlayStatus)

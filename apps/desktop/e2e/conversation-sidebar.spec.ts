@@ -62,7 +62,6 @@ async function capture(name: string): Promise<void> {
 
 const menus = () => page.locator('.sidebar-organize-menu, .sidebar-menu, [role="dialog"][aria-label^="Options for"]')
 const chatLayout = async () => (await page.evaluate(() => window.engram.sidebarLayout())).chat
-const found = (query: string) => page.evaluate(q => window.engram.botsSearch(q).then(hits => hits.map(hit => hit.id)), query)
 const listed = () => page.getByTestId('sidebar-chat-collection').locator('.bots-row').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')))
 const refresh = () => app.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bots:changed' }) })
 async function expectNoSearch(): Promise<void> {
@@ -92,9 +91,6 @@ test('a section has no menu or delete dialog; removing it through the app keeps 
   await expect(box).toHaveCount(0)
   for (const id of ids) await expect(page.getByTestId('sidebar-chats').getByTestId(`bot-${id}`)).toBeVisible()
   expect(await page.evaluate(async ids => (await window.engram.botsList()).filter(bot => ids.includes(bot.id)).length, ids)).toBe(2)
-  await page.evaluate(async ids => { for (const id of ids) await window.engram.botDelete(id) }, ids)
-  for (const id of ids) await expect(page.getByTestId(`bot-${id}`)).toHaveCount(0)
-  expect(await page.evaluate(async ids => (await window.engram.botsList()).some(bot => ids.includes(bot.id)), ids)).toBe(false)
 })
 
 test('rows are not draggable: a drag gesture previews no insertion gap and leaves the order alone', async () => {
@@ -230,8 +226,6 @@ test('a long-titled conversation in a collapsed folder is reached by opening the
   const first = page.getByTestId(`bot-${bots[0]!.id}`)
   await expect(first).not.toBeVisible()
   await expectNoSearch()
-  expect(await found('handoff checklist')).toEqual([bots[1]!.id])
-  expect(await found('no matching conversation')).toEqual([])
   await head.click()
   await expect(head).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId(`sidebar-folder-${folderIds.matching}`).getByTestId(`bot-${bots[0]!.id}`)).toBeVisible()
@@ -248,8 +242,6 @@ test('words that appear only in earlier message bodies are still findable in the
   const weekly = bots.at(-1)!
   const row = page.getByTestId(`bot-${weekly.id}`)
   await expectNoSearch()
-  for (const query of ['법무팀', '11/16']) expect(await found(query)).toEqual([weekly.id])
-  expect(await found('존재하지않는단어')).toEqual([])
   await expect(row).toBeVisible()
   await row.click()
   await expect(row).toHaveClass(/active/)
@@ -262,7 +254,6 @@ test('the open conversation stays listed and active, with or without an old pin'
   const pin = (pinned: boolean) => page.evaluate(({ id, pinned }) => window.engram.sidebarChange({ kind: 'chat', change: { action: 'pin-item', id, pinned } }), { id: bots[2]!.id, pinned })
   await open.click()
   await expect(open).toHaveClass(/active/)
-  expect(await page.evaluate(q => window.engram.botsSearch(q), 'zzqx-없는토큰')).toEqual([])
   const order = await listed()
   for (const pinned of [false, true]) {
     if (pinned) await pin(true)

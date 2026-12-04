@@ -1,6 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { openActivity, openWelcome } from './navigation.js'
-import { createCard, createNote, initVault, parseNote, type VaultPaths } from 'core'
+import { addRoutine, createCard, createNote, initVault, parseNote, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -190,12 +190,8 @@ test('the app sidebar lists chats only, shows a rename made through the app, has
   await page.getByTestId(`bot-${bot.id}`).click({ button: 'right' })
   await expect(menus()).toHaveCount(0)
   await expect(page.getByTestId(`sidebar-chat-name-${bot.id}`)).toHaveCount(0)
-  await page.evaluate(id => window.engram.botRename(id, 'Field Scout'), bot.id)
-  await expect(page.getByTestId('sidebar-chats')).toContainText('Field Scout')
-  await expect.poll(async () => (await page.evaluate(() => window.engram.botsList())).some((item) => item.name === 'Field Scout')).toBe(true)
 
-  const routine = await page.evaluate(() => window.engram.routineAdd({ name: 'Portal notices', steps: [{ kind: 'open', url: 'https://example.com/notices' }] }))
-  const routineNames = () => page.evaluate(() => window.engram.routinesList().then(list => list.map(one => one.name)))
+  await addRoutine(paths, { name: 'Portal notices', steps: [{ kind: 'open', url: 'https://example.com/notices' }] })
   const expectNoLibrary = async () => {
     await expect(page.getByTestId('sidebar-routines')).toHaveCount(0)
     await expect(page.locator('[data-testid^="sidebar-routine"], [data-testid="routines-view"], [data-testid="activity-routines"]')).toHaveCount(0)
@@ -203,8 +199,6 @@ test('the app sidebar lists chats only, shows a rename made through the app, has
   }
   await expectNoLibrary()
   const chatsBefore = await page.evaluate(() => window.engram.botsList().then(bots => bots.length))
-  await page.evaluate(id => window.engram.routineRename(id, 'Morning portal'), routine.id)
-  expect(await routineNames()).toEqual(['Morning portal'])
   await page.evaluate(() => { window.dispatchEvent(new Event('engram:open-routines')) })
   await expectNoLibrary()
   expect(await page.evaluate(() => window.engram.botsList().then(bots => bots.length))).toBe(chatsBefore)
@@ -228,8 +222,6 @@ test('the app sidebar lists chats only, shows a rename made through the app, has
   await openActivity(page, 'bots')
   await expect(page.getByTestId('bots-view')).toBeVisible()
   await expect(page.getByTestId('bots-suggestion')).toHaveCount(0)
-  await expect(page.getByTestId(`bot-${bot.id}`)).toContainText('Field Scout')
-  expect(await page.evaluate(() => window.engram.routinesList().then(list => list.map(one => one.name)))).toEqual(['Morning portal'])
   await expect(page.getByTestId('sidebar-routines')).toHaveCount(0)
   await openActivity(page, 'sky')
 })
@@ -255,11 +247,11 @@ test('the command shortcut opens no palette; Help is reached through Settings', 
 })
 
 test('folders made through the app hold their items, fold, persist, offer no drag or keyboard rename, and are removed without deleting anything', async () => {
-  for (const kind of ['chat', 'routine'] as const) {
+  for (const kind of ['chat'] as const) {
     await openActivity(page, 'bots')
     const ids = await page.evaluate(async kind => {
       const result: string[] = []
-      for (const name of ['Alpha', 'Beta']) result.push(kind === 'chat' ? (await window.engram.botCreate({ name: `${kind} ${name}` })).id : (await window.engram.routineAdd({ name: `${kind} ${name}`, steps: [{ kind: 'open', url: 'https://example.com' }] })).id)
+      for (const name of ['Alpha', 'Beta']) result.push((await window.engram.botCreate({ name: `${kind} ${name}` })).id)
       return result
     }, kind)
     await page.evaluate(async ({ kind, ids }) => {
@@ -272,14 +264,6 @@ test('folders made through the app hold their items, fold, persist, offer no dra
     const folder = (await layoutOf()).folders[0]!
     expect((await layoutOf()).items.filter(one => one.folder === folder.id).map(one => one.id)).toEqual(ids)
     const remove = () => page.evaluate(({ kind, id }) => window.engram.sidebarChange({ kind, change: { action: 'remove-folder', id } }), { kind, id: folder.id })
-    if (kind === 'routine') {
-      await expect(page.getByTestId(`sidebar-folder-${folder.id}`)).toHaveCount(0)
-      await expect(page.locator('[data-testid^="sidebar-routine"]')).toHaveCount(0)
-      await remove()
-      expect((await layoutOf()).folders).toEqual([])
-      expect((await page.evaluate(() => window.engram.routinesList())).map(one => one.id)).toEqual(expect.arrayContaining(ids))
-      continue
-    }
     const box = page.getByTestId(`sidebar-folder-${folder.id}`)
     const item = (id: string) => page.getByTestId(`bot-${id}`)
     const collection = page.getByTestId('sidebar-chat-collection')

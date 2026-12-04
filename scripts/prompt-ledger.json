@@ -13,7 +13,6 @@
         "apps/desktop/src/main/activity-watch.ts#activitySummary(open.title)",
         "apps/desktop/src/main/activity-watch.ts#flush(span.title)",
         "apps/desktop/src/main/activity-watch.ts#readDaySpans(span.title)",
-        "apps/desktop/src/main/activity-watch.ts#registerActivityIpc(open.title)",
         "title"
       ],
       "owner": "none"
@@ -1025,7 +1024,6 @@
       "hits": 2,
       "class": "debt",
       "against": [
-        "apps/desktop/src/main/ipc.ts#registerIpc(body)",
         "packages/core/src/jobs/digest.ts#buildJ10(body)",
         "packages/core/src/jobs/librarian.ts#buildJ8(body)",
         "text"
@@ -1178,7 +1176,6 @@
       "class": "debt",
       "against": [
         "apps/desktop/src/main/external-connection.ts#changeEnabled(goal)",
-        "apps/desktop/src/main/ipc.ts#registerIpc(input.goal)",
         "goal.trim()",
         "packages/core/src/routine-store.ts#readRoutines(task.goal)",
         "packages/core/src/task-playbooks.ts#recordPlaybook(goal)"
@@ -1866,10 +1863,6 @@
       "prose": 180,
       "owner": "step3-pgen-c"
     },
-    "apps/desktop/src/main/habits-ipc.ts": {
-      "prose": 217,
-      "owner": "step3-pgen-d"
-    },
     "apps/desktop/src/main/ipc.ts": {
       "prose": 3316,
       "owner": "step3-pgen-d"
@@ -2165,7 +2158,7 @@
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/ipc.ts#registerIpc": {
-      "calls": 4,
+      "calls": 3,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/keeper.ts#collectResult": {

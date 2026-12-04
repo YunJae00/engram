@@ -145,11 +145,6 @@ test('browser controls navigate history and reload the website; the page pane ha
 
 test('the mirror is watchable and acted in: the address, the keys and the clicks all reach the window', async () => {
   await expect(page.getByTestId('shell')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.engram.browsersInstalled().then((items) => items.length).catch(() => 0))).toBeGreaterThan(0)
-  await page.evaluate(async () => {
-    const installed = (await window.engram.browsersInstalled()) as { path: string }[]
-    if (installed[0]) await window.engram.browserChoose(installed[0].path)
-  })
   await openActivity(page, 'bots')
   await page.locator('.bots-row', { hasText: 'Watching' }).click()
   await page.evaluate(() => window.engram.agentWatch(true))

@@ -220,12 +220,6 @@ export function laneLastUrl(lane: string): string | undefined { return lanes.las
 
 export function lanePages(lane: string): Page[] { return lanes.pages(lane).filter(page => !page.isClosed()) }
 
-export function selectLanePage(lane: string, page: Page): void {
-  if (laneOf(page) !== lane || page.isClosed()) throw new Error('That tab is not in this conversation')
-  lanes.set(lane, page)
-  for (const watcher of pageWatchers) watcher(page, lane)
-}
-
 export function setActiveLane(lane: string): void {
   activeLane = lane
 }

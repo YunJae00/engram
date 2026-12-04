@@ -40,8 +40,6 @@ describe('bot avatar ui', () => {
   })
 
   it('gallery and notices wiring', () => {
-    expect(read('shared/ipc-types-3.ts')).toMatch(/interface NoticesDto \{ items: \{[^}]*botId\?: string \}\[\]/)
-    expect(read('main/notices-ipc.ts')).toContain("...(typeof item.botId === 'string' ? { botId: item.botId } : {})")
     const welcome = read('renderer/src/components/CometWelcome.tsx')
     expect(welcome).toMatch(/primary \? <div><BotAvatar [^>]*size=\{64\}[^>]*\/><\/div> : <CometFace size=\{38\} \/>/)
     expect(welcome).toContain('bots.find(bot => bot.primary === true)')

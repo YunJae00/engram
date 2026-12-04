@@ -153,12 +153,7 @@ test('small windows show the page as a preview and expand only on request', asyn
 })
 
 test('preview stays within a narrow window, stays above the thread and supports dark and reduced-motion modes', async () => {
-  const tabs = await page.evaluate(lane => window.engram.browserTabs(lane), lane)
-  await page.evaluate(lane => window.engram.browserTab(lane, 'add'), lane)
   const picture = page.locator('.preview-card canvas')
-  await expect(picture).toHaveCount(0)
-  await expect(page.getByTestId('preview-card')).toHaveCount(0)
-  await page.evaluate(async ({ lane, id }) => window.engram.browserTab(lane, 'select', id), { lane, id: tabs.find(tab => tab.active)!.id })
   await expect(picture).toHaveAttribute('data-painted', '')
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
   await page.screenshot({ path: join(shots, 'preview-dark.png') })

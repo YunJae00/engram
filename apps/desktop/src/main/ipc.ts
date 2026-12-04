@@ -15,23 +15,17 @@ import type { EngineStatusDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
 import {
   withoutSecrets,
-  updateRoutineGoal,
   activationRerank,
-  fadingMemories,
   noteActivation,
   appendBotTurn,
   appendCounterexample,
   approveCard,
   badgeOf,
-  buildContextPack,
   buildLineage,
   chainOf,
-  collectResult,
   classifyEngineError,
   ENGINE_BUDGETS,
   engineBackoff,
-  daysOpen,
-  daysUntilDue,
   EngineCallError,
   QuotaError,
   AuthError,
@@ -39,54 +33,36 @@ import {
   expandQueries,
   hybridMerge,
   listCards,
-  loadAliasGroups,
   addBotTask,
   type ScheduleDeps,
   employeesAnswer, lateShown, lateOwed, updateTask,
   loadBots,
   recordBotSites,
-  markBotTaskRun,
   addNotice, offerStudyTool,
   studyFindingsTool,
   studyGuard,
   noticeText,
   createBot,
   updateNotice,
-  deleteBot,
-  dismissBotSuggestion,
-  loadDismissedSuggestions,
-  loadUmbrellaTerms,
   loadAbsorbState,
   loadState,
-  looksLikeBriefRefusal,
-  loopUrgency,
   mergeBySubject,
-  normalizeCapture,
   writeCapture,
   noteTitle,
-  openLoops,
   processCapture,
   readCard,
-  refreshBrief,
   readBotTranscript,
-  removeBotTask,
-  setBotTaskPaused,
   readNote,
-  recommendBots,
   recordCoRecall,
   recordRecall,
   recordRecallReceipt,
   rejectCard,
   priorOutputLines,
-  deriveSearchTemplate,
   fillSlots,
   runErrand,
-  addRoutine,
   hostOf,
   ruleCovers,
   ruleFor,
-  askKey,
-  declineStanding,
   renameBot,
   titleFromMessage,
   isUntitledBotName,
@@ -97,10 +73,6 @@ import {
   annotateStaleCards,
   recordSkillUse,
   readSkillsLedger,
-  installSkill,
-  turnSkillPrompt,
-  parseSkillDraft,
-  turnSkillCandidate,
   resumeCheckpoint,
   readSidebarLayout,
   changeSidebarLayout,
@@ -111,11 +83,8 @@ import {
   PERSON_MEMORY,
   listTasks,
   syncPersonNote,
-  removeRoutine,
-  renameRoutine,
   routineBlock,
   runRoutine,
-  safeInboxName,
   spreadActivation,
   sweep,
   topicComponents,
@@ -125,30 +94,25 @@ import {
   updateCardProposed,
   verifyNote,
   WEAK_HIT_COUNT,
-  writeContextPack,
   writeNote,
   type Engine,
-  type Schedule,
   type GatedAction,
   type EngineEvent,
   type JobFailure,
   type Note,
-  type RoutineStep,
   type RoutineRunResult,
   type RunReport,
   type ErrandResult,
- appendAudit, auditDir, type AuditKind, archiveBotTranscript, routineTask, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, artifactHref, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
+ appendAudit, type AuditKind, archiveBotTranscript, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, artifactHref, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
 import { notificationsTool } from './notification-watch.js'
 import { flog } from './flog.js'
 import { siteIcon } from './site-icons.js'
-import { botPreviews, botSearch, botConversations, botUpdate } from './bot-previews.js'
-import { botAvatarImage, clearBotAvatarImage, setBotAvatarImage } from './bot-avatar.js'
-import { createFromTemplate, exportTemplateTo, importTemplateFrom, templateList } from './bot-templates-ipc.js'
-import { readArchivedTranscript, readBotTranscriptPage } from 'core/src/bot-transcript'
-import { deleteSummary } from 'core/src/bot-delete'
-import { registerCometMemoryIpc, rememberTurn, taskRecall, turnRunning } from './comet-memory.js'
+import { botPreviews, botUpdate } from './bot-previews.js'
+import { createFromTemplate } from './bot-templates-ipc.js'
+import { readBotTranscriptPage } from 'core/src/bot-transcript'
+import { rememberTurn, taskRecall, turnRunning } from './comet-memory.js'
 import { approvalsStore } from './approvals.js'
 import { preferencesChat } from './preferences-chat.js'
 import { fetchClaudeModels, forgetClaudeModels, tierPurpose } from './engine-claude.js'
@@ -169,7 +133,7 @@ import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunn
 import { activeAccountProfile } from './account-profiles.js'
 import { taskNotices, surfaceComet } from './task-notify.js'
 import { isKorean } from './task-closing.js'
-import { registerWorkMapIpc, startWorkMap, workMapShortcuts } from './work-map-job.js'
+import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
 import { startFirstFiling } from './first-filing.js'
 import { registerFirstSetupIpc } from './first-setup.js'
@@ -180,7 +144,7 @@ import { firstLineSaw } from './first-line.js'
 import { beginAnswer, type AnswerOptions, type Answering } from './answer.js'
 import { cometNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
-import { agentBrowserAvailable, armIdleClose, closeAgentBrowser, DEFAULT_LANE, holdAgentBrowser, installedBrowsers, laneLastUrl, setAgentBrowser, setViewHeight } from './agent-browser.js'
+import { agentBrowserAvailable, armIdleClose, closeAgentBrowser, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
 import { desktopAgentTools, desktopContext, forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-agent.js'
 import { desktopOptIn, DESKTOP_CONSENT_CONTEXT } from './desktop-opt-in.js'
 import { PROOF_MS } from './office-agent.js'
@@ -198,20 +162,17 @@ import { asBackground, withTurnPriority } from './worker-pool.js'
 import { releaseDesktop, setDesktopLaneWorking } from './desktop-access.js'
 import { removeScheduled } from './notices-ipc.js'
 import { appCourier } from './app-courier.js'
-import { agentViewGo, agentViewInput, agentViewState, laneState, lookAtLane, refreshAgentView, resetLaneView, showAgentWindow, startAgentView, watchAgentView } from './agent-view.js'
+import { agentViewGo, agentViewInput, agentViewState, laneState, lookAtLane, refreshAgentView, resetLaneView, startAgentView, watchAgentView } from './agent-view.js'
 import { browserHistory, browserNavigate, browserResize } from './browser-navigation.js'
-import { bookmarkSources, importBookmarks, savedBookmarks } from './browser-bookmarks.js'
 import { clearApplicationWork } from './application-work.js'
-import { missionFrames, watchMission } from './mission-control.js'
 import { titleFor } from './comet-title.js'
 import { installClaudeRuntime, CLAUDE_INSTALL_HELP } from './claude-runtime.js'
 import { loadSettings, updateSettings } from './settings.js'
-import { forgetImportedSession, importBrowserSession, importedAt, listBrowserSources } from './browser-import.js'
 import { routineDriver } from './routine-driver.js'
 import { routineRecovery, startRoutineChat, type RoutineRunReply, type RoutineStartOptions } from './routine-chat.js'
 import { associationEdges, echoRecall } from './memory-fabric.js'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { open, readdir, readFile, mkdir } from 'node:fs/promises'
+import { app, ipcMain, shell } from 'electron'
+import { open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   AgentInputDto,
@@ -220,7 +181,6 @@ import type {
   ChatRequestDto,
   MetaPatch,
   NoteDto,
-  OpenLoopDto,
   SweepReportDto,
 } from '../shared/types.js'
 import { broadcast, engineDto, markEngineOk, noteEngineFailure, noteRunOutcome, revalidateEngines, tapBroadcast } from './engine-health.js'
@@ -264,18 +224,6 @@ export function toDto(note: Note): NoteDto {
     open_loop: note.front.open_loop,
     activation: noteActivation(note),
     excerpt: plainExcerpt(note.body),
-  }
-}
-
-function toLoopDto(note: Note, now: Date): OpenLoopDto {
-  const urgency: OpenLoopDto['urgency'] = loopUrgency(note, now)
-  return {
-    id: note.front.id,
-    title: noteTitle(note),
-    urgency,
-    due_at: note.front.due_at,
-    daysUntilDue: daysUntilDue(note, now),
-    daysOpen: daysOpen(note, now),
   }
 }
 
@@ -890,32 +838,6 @@ export function registerIpc(ctx: VaultContext): void {
   const turnOutcomes = new Map<string, TurnOutcome>()
   const lastTurns = new Map<string, { message: string; steps: TurnStep[]; keepGoal?: string; execution?: NonNullable<Routine['task']>['execution']; scripts?: TurnScript[] }>()
 
-  const SKILL_FROM_TURN_MIN = 3
-  const distillTurnSkill = async (name: string, goal: string, steps: TurnStep[], scripts: TurnScript[] = []): Promise<void> => {
-    const engine = ctx.engines[0]
-    const done = successfulTurnSteps(steps)
-    if (!engine || engineBackoff.blockedMs() > 0 || done.length < SKILL_FROM_TURN_MIN) return
-    const lines = done.map((step) => {
-      const arg = String(Object.values(step.args).find((value) => typeof value === 'string') ?? '').slice(0, 80)
-      return `- ${step.tool}${arg ? `: ${arg}` : ''} -> ${step.observation.slice(0, 100).replace(/\s+/g, ' ')}`
-    })
-    const raw = await collectResult(engine, {
-      prompt: turnSkillPrompt(goal, lines, scripts),
-      workdir: engineCwd(paths),
-      timeoutMs: 45_000,
-      modelHint: 'fast',
-    }).catch(() => null)
-    const draft = parseSkillDraft(raw)
-    if (!draft) { flog('skill-distill', `turn "${name.slice(0, 40)}": engine declined`); return }
-    const result = await installSkill(paths, turnSkillCandidate(name, goal), draft, new Date(), scripts)
-    flog('skill-distill', `turn "${name.slice(0, 40)}": ${result.installed ? 'installed a how-to' : (result.reason ?? 'skipped')}`)
-  }
-
-  ipcMain.handle('aliases:knowledge', async () => ({
-    aliases: await loadAliasGroups(paths),
-    umbrella: await loadUmbrellaTerms(paths),
-  }))
-
   const stopChat = stopper(paths, {
     ends: channel => [...chatAborts].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
     goal: channel => turnGoals.get(channel),
@@ -1042,7 +964,6 @@ export function registerIpc(ctx: VaultContext): void {
     return reply
   })
 
-  registerCometMemoryIpc(paths)
   const visitedOrigins = new Set<string>()
   const browserOrigins = new Set<string>()
   ipcMain.handle('bots:list', async () => {
@@ -1052,7 +973,6 @@ export function registerIpc(ctx: VaultContext): void {
     for (const bot of bots) for (const site of bot.webSites ?? []) visitedOrigins.add(site.origin)
     return botPreviews(paths, bots)
   })
-  ipcMain.handle('bots:search', async (_e, query: unknown) => typeof query === 'string' ? botSearch(paths, await loadBots(paths), query) : [])
   ipcMain.handle('site:icon', async (_event, origin: unknown, shortcut: unknown) => {
     if (typeof origin !== 'string' || origin.length > 2048) return null
     if (shortcut !== true && !visitedOrigins.has(origin) && !browserOrigins.has(origin)) return null
@@ -1063,10 +983,6 @@ export function registerIpc(ctx: VaultContext): void {
     await rememberSelections([`bot-${bot.id}`])
     broadcast({ type: 'bots:changed' })
     return bot
-  })
-  ipcMain.handle('bots:rename', async (_e, id: string, name: string) => {
-    await renameBot(paths, id, name)
-    broadcast({ type: 'bots:changed' })
   })
   ipcMain.handle('quick:pickFiles', (event, count: unknown) => pickQuickFiles(event.sender, paths, count))
   ipcMain.handle('quick:comet', async (_e, input: unknown, attachments?: string[]) => {
@@ -1083,100 +999,14 @@ export function registerIpc(ctx: VaultContext): void {
     void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-comet', error))
     return bot.id
   })
-  ipcMain.handle('bots:deleteSummary', (_e, id: unknown) => deleteSummary(paths, id as string))
-  ipcMain.handle('bots:delete', async (_e, id: string) => {
-    abortAllChat(`bot-${id}`)
-    await tasks.stopChannel(`bot-${id}`)
-    releaseDesktop(`bot-${id}`)
-    await deleteBot(paths, id)
-    await updateSettings(settings => { delete settings.aiSelections[`bot-${id}`]; return settings })
-    await changeCheckpoint(paths, id, () => ({ pending: [] }))
-    lastTurns.delete(id)
-    broadcast({ type: 'bots:changed' })
-  })
   ipcMain.handle('bots:transcript', (_e, id: string) => readBotTranscript(paths, id))
   ipcMain.handle('bots:transcriptPage', (_e, id: unknown, before: unknown, limit: unknown) => readBotTranscriptPage(paths, id, before, limit))
-  ipcMain.handle('bots:archivedTranscript', (_e, id: unknown, stamp: unknown, before: unknown, limit: unknown) => readArchivedTranscript(paths, id, stamp, before, limit))
   ipcMain.handle('bots:update', (_e, id: unknown, patch: unknown) => botUpdate(paths, id, patch, () => broadcast({ type: 'bots:changed' })))
-  ipcMain.handle('bots:avatarSet', () => setBotAvatarImage())
-  ipcMain.handle('bots:avatarClear', (_e, id: unknown) => clearBotAvatarImage(paths, id, () => broadcast({ type: 'bots:changed' })))
-  ipcMain.handle('bots:avatarImage', (_e, id: unknown) => botAvatarImage(paths, id))
-  ipcMain.handle('bots:conversations', (_e, id: unknown) => botConversations(paths, id))
   const templateCreated = async (bot: { id: string }) => {
     await rememberSelections([`bot-${bot.id}`])
     broadcast({ type: 'bots:changed' })
   }
-  const templateFilters = [{ name: 'JSON', extensions: ['json'] }]
-  ipcMain.handle('bots:templates', () => templateList())
   ipcMain.handle('bots:createFromTemplate', (_e, templateId: unknown, options: unknown) => createFromTemplate(paths, templateId, options, templateCreated))
-  ipcMain.handle('bots:exportTemplate', async (event, id: unknown) => {
-    const owner = BrowserWindow.fromWebContents(event.sender)
-    const options = { defaultPath: 'template.json', filters: templateFilters }
-    const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
-    if (result.canceled || !result.filePath) return null
-    await exportTemplateTo(paths, id, result.filePath)
-    return result.filePath
-  })
-  ipcMain.handle('bots:importTemplate', async (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender)
-    const options = { properties: ['openFile' as const], filters: templateFilters }
-    const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
-    if (result.canceled || !result.filePaths[0]) return null
-    return importTemplateFrom(paths, result.filePaths[0], templateCreated)
-  })
-  ipcMain.handle('bots:taskAdd', async (_e, botId: string, input: { name: string; goal: string; schedule?: Schedule; routineId?: string }) => {
-    if (!(await loadBots(paths)).some(bot => bot.id === botId)) throw new Error('That conversation no longer exists.')
-    let routineId = input.routineId
-    if (!routineId) {
-      const last = lastTurns.get(botId)
-      const transcript = await readBotTranscript(paths, botId)
-      const task = routineTask(input.goal, last?.steps ?? [], transcript.filter(turn => turn.role === 'user' && /https?:\/\//.test(turn.text)).slice(-1).map(turn => turn.text))
-      if (last?.execution) task.execution = last.execution
-      const routine = await addRoutine(paths, { name: input.name, steps: [], task })
-      routineId = routine.id
-    }
-    const task = input.schedule
-      ? await addBotTask(paths, botId, { ...input, routineId })
-      : { id: routineId, name: input.name, goal: input.goal, routineId }
-    const kept = lastTurns.get(botId)
-    lastTurns.delete(botId)
-    if (kept && (kept.keepGoal === input.goal || kept.message === input.goal)) void distillTurnSkill(input.name, input.goal, kept.steps, kept.scripts).catch(() => undefined)
-    broadcast({ type: 'bots:changed' })
-    broadcast({ type: 'vault:changed' })
-    return task
-  })
-  ipcMain.handle('bots:standingDecline', (_e, botId: string, goal: string) => declineStanding(paths, botId, askKey(goal)))
-  ipcMain.handle('bots:taskRemove', async (_e, botId: string, taskId: string) => {
-    await removeBotTask(paths, botId, taskId)
-    broadcast({ type: 'bots:changed' })
-  })
-  ipcMain.handle('bots:taskPause', async (_e, botId: string, taskId: string, paused: boolean) => {
-    await setBotTaskPaused(paths, botId, taskId, paused)
-    broadcast({ type: 'bots:changed' })
-  })
-  ipcMain.handle('bots:taskRan', (_e, botId: string, taskId: string) => markBotTaskRun(paths, botId, taskId))
-  const suggestionsNow = async () => {
-    const [existing, dismissed] = await Promise.all([
-      loadBots(paths).then((list) => list.map((b) => b.name)),
-      loadDismissedSuggestions(paths),
-    ])
-    const notes = ctx.store
-      .getAll()
-      .filter((n) => n.front.status === 'current')
-      .map((n) => ({ ...(n.front.context ? { context: n.front.context } : {}), title: noteTitle(n) }))
-    return recommendBots(notes, existing, dismissed)
-  }
-  ipcMain.handle('bots:recommend', () => suggestionsNow())
-  ipcMain.handle('bots:dismissSuggestion', async (_e, name: unknown) => {
-    if (typeof name !== 'string' || !name.trim()) return
-    const offered = (await suggestionsNow()).some((one) => one.name.trim().toLowerCase() === name.trim().toLowerCase())
-    if (offered) await dismissBotSuggestion(paths, name.slice(0, 80))
-  })
-
-  ipcMain.handle('errand:abort', () => {
-    errandWallWaiter?.('skip')
-    errandAbort?.abort()
-  })
 
   ipcMain.handle('errand:wallDone', (_e, verdict: 'resolved' | 'skip') => {
     errandWallWaiter?.(verdict === 'resolved' ? 'resolved' : 'skip')
@@ -1188,25 +1018,6 @@ export function registerIpc(ctx: VaultContext): void {
   const settingsChat = preferencesChat(ctx, approvals)
   registerArtifactIpc(ctx.paths)
   registerChatAttachmentIpc(ctx.paths)
-  ipcMain.handle('routines:list', () => listRoutines(paths))
-  ipcMain.handle('routines:updateGoal', async (_e, id: string, goal: string) => {
-    await updateRoutineGoal(paths, id, goal)
-    broadcast({ type: 'vault:changed' })
-  })
-  ipcMain.handle('routines:add', async (_e, input: { name: string; steps: RoutineStep[] }) => {
-    const routine = await addRoutine(paths, input)
-    broadcast({ type: 'vault:changed' })
-    return routine
-  })
-  ipcMain.handle('routines:rename', async (_e, id: string, name: string) => {
-    await renameRoutine(paths, id, name)
-    broadcast({ type: 'vault:changed' })
-  })
-  ipcMain.handle('routines:remove', async (_e, id: string) => {
-    await removeRoutine(paths, id)
-    await approvals.retire(id)
-    broadcast({ type: 'vault:changed' })
-  })
 
   async function beginRoutine(
     id: string,
@@ -1393,17 +1204,10 @@ export function registerIpc(ctx: VaultContext): void {
     return recovery ?? [`the procedure stopped: ${result.error ?? 'unknown reason'}`, ...(read ? ['', read] : [])].join('\n')
   }
 
-  ipcMain.handle('routines:abort', () => {
-    for (const waiter of routineWallWaiters.values()) waiter('skip')
-    for (const waiter of routineSubmitWaiters.values()) waiter('cancel')
-    for (const claim of routineLanes.values()) claim.abort()
-  })
-
   startAgentView()
-  registerBrowserTabs(lane => answering.has(lane) || routineLanes.has(lane))
+  registerBrowserTabs()
   ipcMain.handle('agent:watch', (_e, on: boolean) => watchAgentView(on === true))
   ipcMain.handle('agent:input', (_e, input: AgentInputDto, lane: string) => agentViewInput(input, lane))
-  ipcMain.handle('agent:window', (_e, show: boolean) => showAgentWindow(show === true))
   ipcMain.handle('agent:go', async (_e, url: string, lane?: string) => {
     await agentViewGo(String(url ?? '').trim().slice(0, 2048), lane)
     const opened = lane ? laneState(lane).url : agentViewState().url
@@ -1421,37 +1225,16 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('agent:history', (_e, lane: string) => browserHistory(String(lane)))
   ipcMain.handle('agent:navigate', (_e, lane: string, direction: string) => browserNavigate(String(lane), String(direction)))
   ipcMain.handle('agent:resize', (_e, lane: string, width: number, height: number) => browserResize(String(lane), width, height))
-  ipcMain.handle('bookmarks:sources', () => bookmarkSources())
-  ipcMain.handle('bookmarks:list', () => savedBookmarks())
-  ipcMain.handle('bookmarks:import', (_e, id: string) => importBookmarks(String(id)))
-  ipcMain.handle('mission:frames', (_e, lanes: string[]) => missionFrames(Array.isArray(lanes) ? lanes : []))
-  ipcMain.handle('mission:watch', (_e, lanes: string[]) => watchMission(Array.isArray(lanes) ? lanes : []))
-  ipcMain.handle('agent:height', async (_e, height: number, lane?: string) => {
-    if (await setViewHeight(Number(height) || 0, lane)) {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-      await refreshAgentView()
-    }
-  })
   ipcMain.handle('agent:state', () => agentViewState())
 
   ipcMain.handle('press:askDone', (_e, channel: string, verdict: 'approve' | 'always' | 'cancel') => {
     pressAskWaiters.get(String(channel))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
   })
   ipcMain.handle('agent:lane', (_e, lane: string) => lookAtLane(String(lane)))
-  ipcMain.handle('agent:reset', (_e, lane: string) => resetLaneView(String(lane)))
-
-  ipcMain.handle('audit:open', async () => {
-    const dir = auditDir(paths)
-    await mkdir(dir, { recursive: true })
-    await shell.openPath(dir)
-  })
 
   ipcMain.handle('routines:submitDone', (_e, routineId: string, verdict: 'approve' | 'always' | 'cancel') => {
     routineSubmitWaiters.get(String(routineId))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
   })
-  ipcMain.handle('approvals:list', () => approvals.list())
-  ipcMain.handle('approvals:forget', (_e, fingerprint: string) => approvals.forget(fingerprint))
-  ipcMain.handle('reviewRules:list', () => approvals.reviewRules())
   startStanding({
     paths,
     runRoutine: async (id) => {
@@ -1505,7 +1288,6 @@ export function registerIpc(ctx: VaultContext): void {
   })
   team.reportTo((channel, id) => void tasks.report(id, channel).catch(error => flog('tasks', error)))
   tasks.register()
-  registerWorkMapIpc(ctx)
   registerFirstSetupIpc(ctx)
   startWorkMap(ctx, () => scheduleAutoTidy(ctx, 0))
   const firstFiling = new AbortController()
@@ -1557,48 +1339,7 @@ export function registerIpc(ctx: VaultContext): void {
     routineWallWaiters.get(String(routineId))?.(verdict === 'resolved' ? 'resolved' : 'skip')
   })
 
-  ipcMain.handle('search:learn', async (_e, pasted: string) => {
-    const template = deriveSearchTemplate(String(pasted ?? ''))
-    if (!template) return { ok: false }
-    await updateSettings(settings => ({ ...settings, searchTemplate: template }))
-    return { ok: true, template }
-  })
-
-  ipcMain.handle('browsers:installed', async () => {
-    const chosen = (await loadSettings()).agentBrowser
-    return installedBrowsers().map((one) => ({ ...one, chosen: one.path === chosen }))
-  })
-
-  ipcMain.handle('browsers:choose', async (_e, path: string) => {
-    await updateSettings(settings => ({ ...settings, agentBrowser: String(path ?? '') }))
-    setAgentBrowser(String(path ?? '') || null)
-  })
-
-  ipcMain.handle('browsers:list', () => listBrowserSources())
-  ipcMain.handle('browsers:import', async (_e, id: string) => {
-    const result = await importBrowserSession(id)
-    if (result.ok) await closeAgentBrowser({ force: true })
-    return result
-  })
-  ipcMain.handle('browsers:forget', async () => {
-    await closeAgentBrowser({ force: true })
-    await forgetImportedSession()
-  })
-  ipcMain.handle('browsers:importedAt', () => importedAt())
-
   ipcMain.handle('notes:list', () => ctx.store.getAll().map(toDto))
-
-  ipcMain.handle('memory:fading', () => {
-    const now = new Date()
-    return fadingMemories(ctx.store.getAll(), now, 3).map((n) => ({
-      id: n.front.id,
-      title: noteTitle(n),
-      daysQuiet: Math.max(
-        0,
-        Math.round((now.getTime() - Date.parse(n.front.last_recalled ?? n.front.created)) / 86_400_000),
-      ),
-    }))
-  })
 
   ipcMain.handle('notes:read', async (_e, id: string) => {
     const note = await readNote(paths, id)
@@ -1686,73 +1427,6 @@ export function registerIpc(ctx: VaultContext): void {
     broadcast({ type: 'vault:changed' })
   })
 
-  ipcMain.handle('capture:text', async (_e, text: string) => {
-    const { file, duplicate } = await writeCapture(paths.inbox, text)
-    if (duplicate) return { file, processed: ctx.engines.length > 0, duplicate }
-    broadcast({ type: 'vault:changed' })
-    runPipelineSoon(ctx, 'librarian: capture')
-    return { file, processed: ctx.engines.length > 0, duplicate }
-  })
-
-  ipcMain.handle('capture:undo', async (_e, file: string) => {
-    const safe = safeInboxName(file)
-    try {
-      const { unlink } = await import('node:fs/promises')
-      await unlink(join(paths.inbox, safe))
-    } catch {
-      return { ok: false }
-    }
-    broadcast({ type: 'vault:changed' })
-    return { ok: true }
-  })
-
-  const writeUnique = async (dir: string, name: string, data: string | Uint8Array): Promise<string> => {
-    const { writeFile } = await import('node:fs/promises')
-    const dot = name.lastIndexOf('.')
-    const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
-    for (let n = 0; ; n++) {
-      const file = n === 0 ? name : `${stem}-${n}${ext}`
-      try {
-        await writeFile(join(dir, file), data, { flag: 'wx' })
-        return file
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
-      }
-    }
-  }
-
-  ipcMain.handle('capture:private', async (_e, text: string) => {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const { mkdir } = await import('node:fs/promises')
-    await mkdir(paths.privateDir, { recursive: true })
-    const file = await writeUnique(paths.privateDir, `${stamp}-capture.md`, normalizeCapture(text) + '\n')
-    return { file }
-  })
-
-  ipcMain.handle('capture:file', async (_e, sourcePath: string) => {
-    const { readFile } = await import('node:fs/promises')
-    const { basename } = await import('node:path')
-    const file = await writeUnique(paths.inbox, basename(sourcePath), await readFile(sourcePath))
-    broadcast({ type: 'vault:changed' })
-    runPipelineAsync(ctx, 'librarian: capture file')
-    return { file }
-  })
-
-  ipcMain.handle('capture:image', async (_e, data: Uint8Array, locked: boolean) => {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const { mkdir } = await import('node:fs/promises')
-    if (locked) {
-      await mkdir(paths.privateDir, { recursive: true })
-      const file = await writeUnique(paths.privateDir, `${stamp}-capture.png`, data)
-      return { file }
-    }
-    await mkdir(paths.inbox, { recursive: true })
-    const file = await writeUnique(paths.inbox, `${stamp}-capture.png`, data)
-    broadcast({ type: 'vault:changed' })
-    runPipelineAsync(ctx, 'librarian: capture image')
-    return { file }
-  })
-
   ipcMain.handle('inbox:list', async () => {
     let files: string[] = []
     try {
@@ -1813,54 +1487,6 @@ export function registerIpc(ctx: VaultContext): void {
       throw err
     } finally {
       manualSweepInFlight = false
-    }
-  })
-
-  ipcMain.handle('absorb:stop', () => {
-    stopRequested = true
-  })
-
-  ipcMain.handle('loops:list', () => {
-    const now = new Date()
-    return openLoops(ctx.store.getAll(), now).map((note) => toLoopDto(note, now))
-  })
-
-  const latestBrief = async (): Promise<string | null> => {
-    try {
-      const files = (await readdir(paths.views)).filter((f) => f.startsWith('brief-') && f.endsWith('.md')).sort()
-      for (const file of files.reverse()) {
-        const body = await readFile(join(paths.views, file), 'utf8')
-        if (!looksLikeBriefRefusal(body)) return body
-      }
-      return null
-    } catch {
-      return null
-    }
-  }
-
-  ipcMain.handle('brief:latest', latestBrief)
-
-  ipcMain.handle('brief:refresh', async () => {
-    if (ctx.engines.length > 0 && !isLibrarianBusy()) {
-      try {
-        await runExclusiveFiling(ctx, () => refreshBrief(paths, ctx.engines, LIBRARIAN_RUN_OPTS))
-      } catch (err) {
-        console.error('brief refresh failed:', err)
-      }
-    }
-    return latestBrief()
-  })
-
-  ipcMain.handle('digest:latest', async () => {
-    try {
-      const files = (await readdir(paths.views)).filter((f) => f.startsWith('digest-') && f.endsWith('.md')).sort()
-      for (const file of files.reverse()) {
-        const body = await readFile(join(paths.views, file), 'utf8')
-        if (!looksLikeBriefRefusal(body)) return body
-      }
-      return null
-    } catch {
-      return null
     }
   })
 
@@ -2374,12 +2000,6 @@ export function registerIpc(ctx: VaultContext): void {
       )
     }
   }
-
-  ipcMain.handle('pack:build', async (_e, query?: string) => {
-    const content = buildContextPack(ctx.store.getAll(), { query })
-    const file = await writeContextPack(paths, content)
-    return { file, content }
-  })
 }
 
 export function registerEngineIpc(): void {

@@ -63,8 +63,6 @@ test.afterEach(async () => {
   if (!page || page.isClosed()) return
   await page.evaluate(async () => {
     await window.engram.chatAbort()
-    for (const bot of await window.engram.botsList()) await window.engram.agentReset(`bot-${bot.id}`)
-    await window.engram.agentReset('default')
   })
 })
 
@@ -81,25 +79,21 @@ test.afterAll(async () => {
 
 const capture = (name: string) => captureRoutine(app, name)
 const runRoutine = (id: string) => page.evaluate(routineId => window.engram.routineRun(routineId), id)
-const savedRoutine = (id: string) => page.evaluate(async routineId => (await window.engram.routinesList()).find(one => one.id === routineId), id)
+const savedRoutine = async (id: string) => (await listRoutines(paths)).find(one => one.id === id)
 const expectRoutineControlReachable = (id: string) => expectRoutineReachable(page, id)
 const resizeForRoutine = (width: number) => resizeRoutine(page, width)
 
 test('there is no routines library; a saved routine keeps its recorded steps as data without running', async () => {
   await expectNoRoutineLibrary(page)
 
-  const routine = await page.evaluate(
-    (url) =>
-      window.engram.routineAdd({
+  const routine = await addRoutine(paths, {
         name: 'Portal notices',
         steps: [
-          { kind: 'open', url },
+          { kind: 'open', url: siteUrl },
           { kind: 'click', target: { text: 'Notices' } },
           { kind: 'read' },
         ],
-      }),
-    siteUrl,
-  )
+      })
   const before = await page.evaluate(() => window.engram.botsList())
   expect((await savedRoutine(routine.id))?.steps).toEqual([{ kind: 'open', url: siteUrl }, { kind: 'click', target: { text: 'Notices' } }, { kind: 'read' }])
   await page.keyboard.press('ControlOrMeta+Shift+P')
@@ -143,7 +137,6 @@ test('a login wall pauses the replay, and the run resumes from that step once th
     steps: [{ kind: 'open', url: `${siteUrl}gate` }, { kind: 'read' }],
   })
 
-  expect((await page.evaluate(() => window.engram.routinesList())).map(routine => routine.id)).toContain(gated.id)
   await runRoutine(gated.id)
   await expect(page.getByTestId('routine-wall-done-live')).toBeVisible({ timeout: 90_000 })
   await expandPreview(page)
@@ -263,7 +256,7 @@ test('a recorded search keeps its Enter step and returns fresh results on repeat
     { tool: 'type_text', args: { target: 'Search inventory', text: 'paper', enter: true }, observation },
     { tool: 'read_open_page', args: {}, observation },
   ])
-  const saved = await page.evaluate(steps => window.engram.routineAdd({ name: 'Inventory search', steps }), steps)
+  const saved = await addRoutine(paths, { name: 'Inventory search', steps })
   for (const value of ['Inventory available: 4 units', 'Inventory available: 2 units']) {
     searchResult = value
     expect((await savedRoutine(saved.id))?.steps).toContainEqual({ kind: 'key', key: 'Enter' })
@@ -279,12 +272,12 @@ test('a recorded search keeps its Enter step and returns fresh results on repeat
 
 test('a replayed Enter cannot bypass the submit guard', async () => {
   const before = [...posted]
-  const saved = await page.evaluate(url => window.engram.routineAdd({ name: 'Guarded key', steps: [
-    { kind: 'open', url },
+  const saved = await addRoutine(paths, { name: 'Guarded key', steps: [
+    { kind: 'open', url: `${siteUrl}log` },
     { kind: 'type', target: { text: 'Entry' }, text: 'must not submit' },
     { kind: 'key', key: 'Enter' },
     { kind: 'read' },
-  ] }), `${siteUrl}log`)
+  ] })
   await runRoutine(saved.id)
   await expect(page.getByTestId('bots-thread')).toContainText('Send using Enter', { timeout: 90_000 })
   await expect(page.getByTestId('routine-live')).toHaveCount(0, { timeout: 90_000 })
@@ -295,11 +288,11 @@ test('a replayed Enter cannot bypass the submit guard', async () => {
 })
 
 test('a routine finds delayed controls inside frames and shadow roots and has no library row', async () => {
-  const saved = await page.evaluate(url => window.engram.routineAdd({ name: 'Portal notices in an embedded workspace', steps: [
-    { kind: 'open', url },
+  const saved = await addRoutine(paths, { name: 'Portal notices in an embedded workspace', steps: [
+    { kind: 'open', url: `${siteUrl}frames` },
     { kind: 'click', target: { css: ['#old-selector'], text: 'Staff notices' } },
     { kind: 'read' },
-  ] }), `${siteUrl}frames`)
+  ] })
   await expect(page.getByTestId(`sidebar-routine-run-${saved.id}`)).toHaveCount(0)
   await expectNoRoutineLibrary(page)
   await runRoutine(saved.id)
@@ -324,13 +317,6 @@ test('keeping a task saves its source as a routine, survives reload and runs onl
   await expect(page.getByTestId('bots-offer-keep')).toHaveCount(0)
   await expect(page.locator('[data-testid="bots-thread"] textarea')).toHaveCount(0)
   await expect(page.getByText('Instructions for each new run')).toHaveCount(0)
-  await page.evaluate(id => window.engram.botTaskAdd(id, { name: 'Collect entry notes', goal: 'Read every entry, collect its notes and verify the final table' }), bot.id)
-  await expect(page.locator('.bots-tasks')).toHaveCount(0)
-  const saved = (await page.evaluate(() => window.engram.routinesList())).find(one => one.name === 'Collect entry notes')!
-  expect(saved.task?.urls).toContain(`${siteUrl}notices`)
-  expect(saved.task?.surface).toBe('web')
-  expect(saved.task?.goal).toBe('Read every entry, collect its notes and verify the final table')
-  expect(saved.task?.context).toBeUndefined()
   await app.evaluate(({ BrowserWindow }, botId) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'press:ask', channel: `bot-${botId}`, words: 'Submit', host: 'example.test' }), bot.id)
   await expect(page.getByTestId('press-ask')).toBeVisible()
   expect(await page.getByTestId('press-ask').evaluate(node => !!node.closest('.bots-chat') && !node.closest('.web-pane'))).toBe(true)
@@ -341,21 +327,6 @@ test('keeping a task saves its source as a routine, survives reload and runs onl
   await page.reload()
   await expect(page.getByTestId('shell')).toBeVisible()
   await expectNoRoutineLibrary(page)
-  const kept = await savedRoutine(saved.id)
-  expect(kept?.task?.goal).toContain('verify the final table')
-  expect(kept?.task?.urls).toContain(`${siteUrl}notices`)
-  await page.evaluate(id => window.engram.routineUpdateGoal(id, 'Read every entry, collect its notes and verify the final table. Do not submit changes.'), saved.id)
-  expect((await savedRoutine(saved.id))?.task?.goal).toContain('Do not submit changes.')
-  await runRoutine(saved.id)
-  await expect(page.getByTestId('bots-thread')).toContainText('Connect an AI in Settings')
-  await expect(page.getByTestId('routine-live')).toHaveCount(0)
-  await expect(page.locator('.bots-tasks')).toHaveCount(0)
-  const chats = await page.evaluate(() => window.engram.botsList())
-  const fresh = chats.find(one => one.name === saved.name)!
-  expect(fresh.id).not.toBe(bot.id)
-  const old = await page.evaluate(id => window.engram.botTranscript(id), bot.id)
-  expect(old).toHaveLength(1)
-  expect((await savedRoutine(saved.id))?.task?.goal).toContain('Do not submit changes.')
   await expectNoRoutineLibrary(page)
 })
 

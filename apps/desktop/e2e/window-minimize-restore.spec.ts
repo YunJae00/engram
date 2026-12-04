@@ -79,7 +79,6 @@ test('minimize and restore reactions run without showing the hidden window', asy
   expect([restored.before, restored.during, restored.after]).toEqual([hidden, hidden, hidden])
 
   expect(await page.evaluate(() => window.engram.botsList().then(list => Array.isArray(list)))).toBe(true)
-  expect(await page.evaluate(() => window.engram.desktopVisible())).toBe(false)
   const end = await mainState()
   expect(end).toEqual(start)
 })

@@ -1,4 +1,4 @@
-import { createPidLedger, engineCwd, joinTeam, killAllEngineChildrenSync, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, scanImportFolder, setSpawnObserver, sweepStaleEnginePids } from 'core'
+import { createPidLedger, engineCwd, joinTeam, killAllEngineChildrenSync, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
 import { app, BrowserWindow, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -31,7 +31,6 @@ import { registerActivityIpc, startActivityWatch, stopActivityWatch } from './ac
 import { registerMemoryFabricIpc, startMemoryFabric } from './memory-fabric.js'
 import { startKeeper, stopKeeper } from './keeper.js'
 import { registerHabitsIpc } from './habits-ipc.js'
-import { registerNoticesIpc } from './notices-ipc.js'
 import { stopStanding } from './standing.js'
 import { closeClaudeSessions, installCloudEngines } from './engine-cloud.js'
 import { runtimeProcessesRunning, stopRuntimeProcesses } from './process-client.js'
@@ -400,17 +399,6 @@ function registerBaseIpc(): void {
 
   ipcMain.handle('app:version', () => app.getVersion())
 
-  ipcMain.handle('feedback:open', async () => {
-    const env = [
-      `Engram ${app.getVersion()}`,
-      `${process.platform} ${process.arch}`,
-      `electron ${process.versions.electron}`,
-    ].join(' · ')
-    const body = `**What happened?**\n\n\n**What did you expect?**\n\n\n---\n${env}\n`
-    const url = `https://github.com/YunJae00/engram/issues/new?body=${encodeURIComponent(body)}`
-    await shell.openExternal(url)
-  })
-
   registerSettingsIpc()
   registerDevIpc()
   registerMcpIpc()
@@ -422,11 +410,6 @@ function registerBaseIpc(): void {
   ipcMain.handle('import:pick', async () => {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
     return result.canceled ? null : (result.filePaths[0] ?? null)
-  })
-
-  ipcMain.handle('import:scan', async (_e, folder: string) => {
-    const scan = await scanImportFolder(folder)
-    return { count: scan.files.length, totalBytes: scan.totalBytes }
   })
 
   ipcMain.handle('onboard:complete', async (_e, payload: OnboardPayload) => {
@@ -485,7 +468,6 @@ async function bootVault(root: string): Promise<VaultContext> {
     registerTeamIpc(ctx)
     registerConfigIpc(ctx)
     registerHabitsIpc(ctx)
-    registerNoticesIpc(ctx)
     await startResidency(ctx).catch((err) => console.error('residency setup failed (non-fatal):', err))
     void revalidateEngines(ctx).then(() => {
       enginesDetected = true

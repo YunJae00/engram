@@ -99,17 +99,11 @@ export interface DesktopApi {
   desktopPreviewVisible(lane: string, visible: boolean): Promise<void>
   desktopPreviewStream(lane: string, live: boolean): Promise<void>
   desktopAvailable(): Promise<boolean>
-  desktopVisible(): Promise<boolean>
-  desktopWindows(): Promise<DesktopWindowDto[]>
   desktopBindings(): Promise<DesktopBindingDto[]>
-  desktopChoose(lane: string, source: string): Promise<DesktopBindingDto>
-  desktopRelease(lane: string): Promise<void>
   desktopReadAccess(lane: string, enabled: boolean): Promise<DesktopBindingDto>
   desktopPrepareCapture(lane: string): Promise<string | { denied: 'screen_recording' }>
   desktopCancelCapture(token: string): Promise<void>
-  desktopObserve(lane: string): Promise<DesktopObservationDto>
   desktopControlStatus(): Promise<DesktopControlStatusDto>
-  desktopControlStart(lane: string): Promise<DesktopControlStatusDto>
   desktopControlStop(): Promise<void>
   desktopControlResume(): Promise<void>
   desktopOverlayStatus(): Promise<DesktopControlStatusDto>
