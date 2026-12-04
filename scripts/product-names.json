@@ -1,7 +1,7 @@
 {
   "hard": ["grok", "opendot", "superdot"],
   "pinned": {
-    "comet": { "hits": 749, "paths": 26 },
+    "comet": { "hits": 750, "paths": 26 },
     "cosmos": { "hits": 137, "paths": 2 }
   }
 }
