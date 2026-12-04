@@ -72,7 +72,7 @@ describe('a comet sounds like a coworker who commits to the job', () => {
 
   it('skips a saved way or skill that does not fit without a word', () => {
     expect(cometTools({ paths: {} as never, retrieve: async () => [] }).find(tool => tool.name === 'find_procedure')!.description).not.toMatch(/silently/)
-    expect(skillIndexLines([{ name: 'weather', description: 'd' }]).join('\n')).toContain('passed over without a word')
+    expect(skillIndexLines([{ name: 'weather', description: 'd' }]).join('\n')).toContain('pass over one that does not fit without a word')
   })
 
   it('never researches Engram or other agent products on the web', () => {

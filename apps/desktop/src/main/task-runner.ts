@@ -353,7 +353,7 @@ export function taskRunner(deps: {
           ? { context: `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
           : resumed ? { context: `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
           : request.scheduled ? { context: [
-            'This is a scheduled task. Start with the saved procedure and its known URLs, or the existing page in this conversation. Do not rediscover the same service with search_web. If no saved route is available, ask_person for the address. If login expired, ask_person to sign in and stop in waiting; do not search for another login page.',
+            'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.',
             playbook ? playbookContext(playbook) : '',
           ].filter(Boolean).join('\n\n') }
           : playbook ? { context: playbookContext(playbook), learned: true } : undefined

@@ -306,7 +306,7 @@ describe('layer 2: what each adapter hands the vendor, per path and engine', () 
     const attached = measured.claude['app-lead-every-tool-computer-use-off']!.attachments!.wire.turns.join('')
     const kept = attached.match(/회의록 한 줄 요약입니다\. /g)!.join('').length + (attached.match(/회의록 한 줄 요약입니다\.(?! )/g) ?? []).join('').length
     expect(kept).toBeLessThanOrEqual(ATTACHMENT_BOUND)
-    expect(attached.split('Text omitted because this turn reached its attachment limit.').length - 1).toBe(ATTACHMENT_MAX_COUNT - 2)
+    expect(attached.split('[Partial: text is limited to 0 characters here and 120,000 per turn.]').length - 1).toBe(ATTACHMENT_MAX_COUNT - 2)
   })
 
   it('the first line on the app path is the quick builder\'s text', async () => {

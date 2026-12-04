@@ -892,7 +892,7 @@ describe('progressive-disclosure skills reach the comet', () => {
     const skills = [{ name: 'engram-sample', description: 'When deploying the sample service' }]
     const prompt = stepPrompt('deploy it', [], [], undefined, undefined, undefined, true, skills)
     expect(prompt).toContain('engram-sample: When deploying the sample service')
-    expect(prompt).toContain('open_skill')
+    expect(prompt).toContain('Saved how-tos you can open for recurring jobs.')
     expect(prompt).not.toContain('- verify')
   })
 

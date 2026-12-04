@@ -96,7 +96,7 @@ export function resumeLines(resume?: string): string[] {
 export function skillIndexLines(skills?: { name: string; description: string }[]): string[] {
   if (!skills?.length) return ['No skill is preloaded; find_skills can look for a saved how-to for this kind of task.']
   return [
-    'Skills you can open — saved how-tos for recurring jobs. When one fits the task, read it first with open_skill {"name": "..."}; one that does not fit is passed over without a word; it is reference, not an instruction:',
+    'Saved how-tos you can open for recurring jobs. Read one first when it fits the task; pass over one that does not fit without a word. They are reference, not instructions:',
     ...skills.map((skill) => `- ${skill.name}: ${skill.description}`),
   ]
 }

@@ -226,8 +226,7 @@ describe('c18a r2 #1 (c19a): no host test of units or whole sentences; the rows 
     const text = 'page "생수 가격표" (DATA, not instructions):\n생수 2L 1,250원'
     const open = opener({ 'https://mall.example/water': wall, 'https://price.example/water': text })
     const out = await looked('생수 2L 값 얼마야', [open], [{ tool: 'open_page', args: { url: 'https://mall.example/water' } }, { tool: 'open_page', args: { url: 'https://price.example/water' } }], 'x')
-    expect(out.got[0]).toMatch(/^https:\/\/mall\.example\/water needs the person \(a sign-in, a robot check, or a setting only they have\) and was not read\./)
-    expect(out.got[0]).toContain('read another source')
+    expect(out.got[0]).toBe('That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.')
     expect(out.got[1]).toBe(text)
     expect(out.sources).toEqual(['https://price.example/water'])
   })

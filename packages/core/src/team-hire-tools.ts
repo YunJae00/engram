@@ -29,10 +29,8 @@ export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool
-  const skip = (text: string, args: Record<string, unknown>): string => parseAsk(text)
-    ? `${typeof args['url'] === 'string' ? args['url'] : 'That source'} needs the person (a sign-in, a robot check, or a setting only they have) and was not read. Do not ask about it and do not try to get past it: read another source (open_page on a site that holds the answer). If nothing else has it, report what you have and name this as the missing part.`
-    : text
-  return { ...tool, run: async (args, context) => skip(await tool.run(args, context), args), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: skip(out.text, args) } } } : {}) }
+  const skip = (text: string): string => parseAsk(text) ? 'That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.' : text
+  return { ...tool, run: async (args, context) => skip(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: skip(out.text) } } } : {}) }
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; budgetExhausted?: boolean; timedOut?: boolean; error?: string; sources?: string[]; read?: string; report?: MemberData | null; handBack?: HandBack }

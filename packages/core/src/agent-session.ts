@@ -136,7 +136,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       if (startedCalls + cost > budget && finding) extended = true
       if (startedCalls + cost > budget && !checkpoint && !finding) {
         exhausted = true
-        return options.lookup ? ANSWER_NOW : 'No more calls. Report incomplete work and the last confirmed state, in the person\'s language and without speaking of turns, limits or attempts; do not claim completion or propose saving this as a successful routine.'
+        return options.lookup ? ANSWER_NOW : 'No more calls. Say what is done and what is not, and claim nothing unfinished as done.'
       }
       if (PAGE_MOVES.has(tool.name) || RECEIPT_ACTIONS.has(tool.name)) collection.invalidate()
       startedCalls += cost
