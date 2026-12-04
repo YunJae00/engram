@@ -110,7 +110,7 @@ it('runs the shipped stdio entry through the authenticated app bridge without an
   const entry = join(fake.data, 'engram-mcp.cjs')
   await build({ entryPoints: [resolve('apps/desktop/scripts/mcp-entry.mjs')], bundle: true, platform: 'node', format: 'cjs', target: 'node20', outfile: entry, logLevel: 'silent' })
   const child = spawn(process.execPath, [entry, '--bridge', externalInfoPath()], { windowsHide: true, stdio: 'pipe' })
-  const responses = new Map<number, { result?: { content?: { text: string }[]; tools?: { name: string }[]; serverInfo?: { name: string } }; error?: unknown }>()
+  const responses = new Map<number, { result?: { content?: { text: string }[]; tools?: { name: string; description: string; inputSchema: object }[]; serverInfo?: { name: string } }; error?: unknown }>()
   const lines = createInterface({ input: child.stdout })
   lines.on('line', line => { const value = JSON.parse(line); responses.set(value.id, value) })
   let stderr = ''
@@ -124,7 +124,9 @@ it('runs the shipped stdio entry through the authenticated app bridge without an
   }
   try {
     expect((await request('initialize', { protocolVersion: '2025-06-18' })).result?.serverInfo?.name).toBe('engram')
-    const names = (await request('tools/list', {})).result?.tools?.map(tool => tool.name)
+    const listed = (await request('tools/list', {})).result?.tools ?? [], names = listed.map(tool => tool.name)
+    const contract = JSON.parse(await readFile(resolve('apps/desktop/test/fixtures/tool-texts.json'), 'utf8')) as Record<string, { description: string }>
+    expect(listed.filter(tool => tool.name.startsWith('engram_') && tool.description !== contract[tool.name]?.description).map(tool => [tool.name, tool.description.length])).toEqual([['engram_begin', 143], ['engram_keep', 171], ['engram_capture', 254], ['engram_context', 226], ['engram_trace', 404], ['engram_brief', 258], ['engram_alias', 254]])
     expect(names).toContain('engram_begin')
     expect(names).toContain('open_page')
     expect((await request('tools/call', { name: 'engram_begin', arguments: { goal: 'Remember a fixture decision' } })).result?.content?.[0]?.text).toContain('approved')
