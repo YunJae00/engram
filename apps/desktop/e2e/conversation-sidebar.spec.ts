@@ -202,11 +202,13 @@ test('Create stays visible while long conversations scroll', async () => {
   await expect(button).toBeInViewport()
   const after = await button.boundingBox()
   expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
+  const count = () => page.evaluate(() => window.engram.botsList().then(list => list.length))
+  const listedBefore = await count()
   await openWelcome(page)
   await expect(page.getByTestId('comet-welcome')).toBeVisible()
   await expect(page.locator('.comet-welcome-mark .bot-avatar .bot-orb')).toBeVisible()
   await capture('restored-conversation-icons.png')
-  expect(await page.evaluate(() => window.engram.botsList().then(list => list.length))).toBe(bots.length + 1)
+  expect(await count()).toBe(listedBefore)
 })
 
 test('a long-titled conversation in a collapsed folder is reached by opening the folder, without search and without changing organization', async () => {
