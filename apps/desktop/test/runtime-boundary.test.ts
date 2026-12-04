@@ -1,0 +1,86 @@
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+import { codexBinary } from '../src/main/engine-cloud.js'
+import { modelEndpoint, toolServer, type Endpoint, type Reply } from './helpers/model-endpoint.js'
+
+const CLAUDE_HOME = process.env['ENGRAM_CLAUDE_RUNTIME_HOME'] ?? resolve(__dirname, '../../../../../../local-testers/seed/runtimes/claude/0.3.272')
+const open: { close(): unknown }[] = []
+afterEach(async () => { for (const one of open.splice(0)) await one.close() })
+
+type Order = { usage: number | undefined; answered: number | undefined; marks: string[] }
+
+async function codexOrder(reply: Reply): Promise<Order> {
+  const binary = codexBinary()
+  if (!binary) throw new Error('the pinned codex runtime is not installed')
+  const endpoint = await modelEndpoint('openai', index => index === 0 ? { ...reply, calls: [{ name: 'mcp__probe/probe' }] } : { text: 'done', input: 2_000 })
+  const tools = await toolServer([{ name: 'probe', run: () => 'ok' }], endpoint.mark)
+  open.push(endpoint, tools)
+  const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="gpt-5"', `mcp_servers.probe.url="${tools.url}"`, 'mcp_servers.probe.default_tools_approval_mode="approve"']
+  const cwd = mkdtempSync(join(tmpdir(), 'rb-')), home = mkdtempSync(join(tmpdir(), 'rb-home-'))
+  const child = spawn(binary, ['app-server', ...config.flatMap(entry => ['-c', entry])], { cwd, env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' } })
+  open.push({ close: () => child.kill() })
+  let serial = 0
+  const pending = new Map<number, (result: Record<string, unknown>) => void>()
+  const write = (message: unknown): void => { child.stdin.write(`${JSON.stringify(message)}\n`) }
+  const send = (method: string, params: unknown): Promise<Record<string, unknown>> => new Promise(go => { const id = ++serial; pending.set(id, go); write({ id, method, params }) })
+  let done!: () => void
+  const finished = new Promise<void>(go => { done = go })
+  createInterface({ input: child.stdout }).on('line', line => {
+    const message = JSON.parse(line) as { id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown> }
+    if (message.method && message.id !== undefined) { write({ id: message.id, result: { decision: 'accept' } }); return }
+    if (message.method === 'thread/tokenUsage/updated') endpoint.mark('usage-notification')
+    if (message.method === 'turn/completed') done()
+    if (!message.method && message.id !== undefined) pending.get(message.id)?.(message.result ?? {})
+  })
+  await send('initialize', { clientInfo: { name: 'probe', title: 'probe', version: '1' }, capabilities: { experimentalApi: true } })
+  write({ method: 'initialized' })
+  const thread = await send('thread/start', { cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true })
+  await send('turn/start', { threadId: (thread['thread'] as { id: string }).id, input: [{ type: 'text', text: 'go', text_elements: [] }], approvalPolicy: 'never' })
+  await Promise.race([finished, new Promise(go => setTimeout(go, 30_000))])
+  return order(endpoint)
+}
+
+async function claudeOrder(reply: Reply): Promise<Order> {
+  if (!existsSync(join(CLAUDE_HOME, 'sdk', 'sdk.mjs'))) throw new Error(`the pinned Claude runtime is not at ${CLAUDE_HOME}`)
+  const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string; parent_tool_use_id?: string | null; event?: { type: string } }>; createSdkMcpServer: (input: unknown) => unknown; tool: (...args: unknown[]) => unknown }
+  const endpoint = await modelEndpoint('anthropic', index => index === 0 ? { ...reply, calls: [{ name: 'probe' }] } : { text: 'done', input: 2_000 })
+  open.push(endpoint)
+  const tools = sdk.createSdkMcpServer({ name: 'probe', version: '1', tools: [sdk.tool('probe', 'probe', {}, async () => { endpoint.mark('tool-call-arrived'); endpoint.mark('tool-call-answered'); return { content: [{ type: 'text', text: 'ok' }] } })] })
+  const query = sdk.query({ prompt: 'go', options: { cwd: mkdtempSync(join(tmpdir(), 'rb-c-')), pathToClaudeCodeExecutable: join(CLAUDE_HOME, 'runtime', 'claude'), mcpServers: { probe: tools }, tools: [], allowedTools: ['mcp__probe__probe'], persistSession: false, settingSources: [], includePartialMessages: true, model: 'claude-sonnet-4-5', maxTurns: 3,
+    env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'rb-cc-')), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } } })
+  for await (const message of query) {
+    if (message.type === 'stream_event' && message.event?.type === 'message_start' && !message.parent_tool_use_id) endpoint.mark('usage-notification')
+    if (message.type === 'result') break
+  }
+  return order(endpoint)
+}
+
+function order(endpoint: Endpoint): Order {
+  const marks = endpoint.marks.map(([, what]) => what)
+  const first = (what: string): number | undefined => { const at = endpoint.marks.find(([, name]) => name === what); return at?.[0] }
+  return { usage: first('usage-notification'), answered: first('tool-call-answered'), marks }
+}
+
+describe('runtime report order (pinned facts of the measured runtimes)', () => {
+  it('claude 0.3.272 reports a response input before its first tool call reaches the app', async () => {
+    const seen = await claudeOrder({ input: 1_000 })
+    expect(seen.marks.indexOf('usage-notification')).toBeLessThan(seen.marks.indexOf('tool-call-arrived'))
+  })
+
+  it.each([0, 20])('codex 0.155.1 reports a response input only after its tool call was answered, usage %i ms after the call item', async gap => {
+    const seen = await codexOrder({ input: 1_000, usageAfterMs: gap })
+    expect(seen.answered).toBeDefined()
+    expect(seen.marks.indexOf('tool-call-answered')).toBeLessThan(seen.marks.indexOf('usage-notification'))
+    expect(seen.usage! - seen.answered!).toBeLessThan(200)
+  })
+
+  it('codex 0.155.1 gives no report when the stream carries no usage', async () => {
+    const seen = await codexOrder({ input: null })
+    expect(seen.marks.slice(0, seen.marks.indexOf('model-request 2'))).not.toContain('usage-notification')
+  })
+})
