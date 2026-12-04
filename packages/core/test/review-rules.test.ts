@@ -4,7 +4,6 @@ import {
   evaluate,
   parseReviewRules,
   routineCardExpired,
-  serializeReviewRules,
   type ReviewAction,
   type ReviewRule,
   type ReviewRuleKind,
@@ -46,11 +45,9 @@ describe('review rules', () => {
     expect(JSON.stringify(full)).toBe(snapshot)
     expect(addReviewRule(fill('allow', 19), { kind: 'allow', operation: 'send', target: 'new' })).toHaveLength(20)
     const over = [...fill('allow', 21)]
-    expect(() => serializeReviewRules(over)).toThrow()
     expect(() => parseReviewRules(JSON.stringify(over))).toThrow()
     expect(evaluate(over, { operation: 'send', target: 'mail:allow-20@example.com' })).toBe('ask')
     expect(evaluate(over, { operation: 'read', target: 'x' })).toBe('ask')
-    expect(parseReviewRules(serializeReviewRules(full))).toEqual(full)
   })
 
   it('routine card expires after 30 min', () => {
@@ -100,7 +97,6 @@ describe('review rules', () => {
 
   it('round trip and invalid rows', () => {
     expect(parseReviewRules('[]')).toEqual([])
-    expect(parseReviewRules(serializeReviewRules([ask, allow]))).toEqual([ask, allow])
     expect(() => parseReviewRules('{')).toThrow()
     expect(() => parseReviewRules('{}')).toThrow()
     expect(() => parseReviewRules(JSON.stringify([allow, { ...allow, extra: 1 }]))).toThrow()
@@ -128,7 +124,6 @@ describe('review rules', () => {
     expect(evaluate(hidden, { operation: 'send', target: 'mail:allow-0@example.com' })).toBe('ask')
     expect(evaluate(hidden, { operation: 'read', target: 'x' })).toBe('ask')
     expect(() => addReviewRule(hidden, { kind: 'allow', operation: 'read', target: 'x' })).toThrow()
-    expect(() => serializeReviewRules(hidden)).toThrow()
 
     const conflict = withIterator([ask, allow], [allow])
     expect([...conflict]).toEqual([allow])

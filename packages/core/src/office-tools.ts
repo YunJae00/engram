@@ -11,7 +11,6 @@ export interface OfficeCourier {
   run(op: OfficeOp, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
 }
 
-const OFFICE_TOOLS = new Set(['excel_workbooks', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_read', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit'])
 const CELL = /^[A-Za-z]{1,3}[0-9]{1,7}$/
 const RANGE = /^[A-Za-z]{1,3}[0-9]{1,7}(:[A-Za-z]{1,3}[0-9]{1,7})?$/
 const NAME_CAP = 260
@@ -19,8 +18,6 @@ const TEXT_CAP = 20_000
 const CELLS_CAP = 500
 const SLIDES_CAP = 40
 const BLOCKS_CAP = 200
-
-export function isOfficeTool(name: string): boolean { return OFFICE_TOOLS.has(name) }
 
 function plain(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype
@@ -344,18 +341,4 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
         sending()
         return withNote(withLook(await call('ppt.build', { slides: clean, theme, ...(saveAs ? { saveAs } : {}) }, context), house), 'checked', deckChecked(clean))
   }
-}
-
-export function officeStepSummary(name: string, args: Record<string, unknown>): string | null {
-  if (!isOfficeTool(name)) return null
-  if (name === 'excel_read') return `read ${String(args['range'] ?? '')} in Excel`
-  if (name === 'excel_write') return `write ${Array.isArray(args['cells']) ? args['cells'].length : 0} cells in Excel`
-  if (name === 'outlook_draft') return args['replyTo'] ? 'draft a reply in Outlook' : 'draft a mail in Outlook'
-  if (name === 'ppt_build') return `build ${Array.isArray(args['slides']) ? args['slides'].length : 0} slides in PowerPoint`
-  if (name === 'word_write') return 'write in Word'
-  if (name === 'ppt_edit') return `edit ${Array.isArray(args['edits']) ? args['edits'].length : 0} places in a deck`
-  if (name === 'word_edit') return `edit ${Array.isArray(args['edits']) ? args['edits'].length : 0} places in a document`
-  if (name === 'ppt_read') return 'read a deck'
-  if (name === 'word_read') return 'read a document'
-  return name.replace('_', ' ')
 }

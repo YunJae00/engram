@@ -10,7 +10,6 @@ import type { teamRunner } from './team-runner.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runComet>[2]>
 type AckInputs = Parameters<typeof beginFirstLine>[0]
-type Turn = { role: string; text: string }
 
 function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
   const name = isUntitledBotName(bot.name.trim()) ? '' : bot.name.trim(), role = bot.primary ? '' : bot.label?.trim(), brief = bot.purpose.trim()
@@ -56,8 +55,6 @@ export interface Answering {
   run(options?: Omit<AnswerOptions, 'signal' | 'ack'>): Promise<Answered>
   end(): void
 }
-
-export const lastReplyOf = (history?: readonly Turn[]): string | undefined => [...(history ?? [])].reverse().find(one => one.role === 'assistant')?.text
 
 const plainCourier: WebCourier = { fetchPage: (url, signal) => fetchPlainPage(url, signal, fetch) }
 

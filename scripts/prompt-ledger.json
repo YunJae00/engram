@@ -702,7 +702,6 @@
       "hits": 4,
       "class": "debt",
       "against": [
-        "apps/desktop/src/main/bot-previews.ts#botSearch(before + turn.plain.slice(at, end) + after)",
         "clause.trim()",
         "kept.join(', ')",
         "packages/core/src/bot-memory.ts#parseFactLines(fact)",
@@ -1400,7 +1399,6 @@
       "hits": 2,
       "class": "gate",
       "against": [
-        "apps/desktop/src/main/bot-templates-ipc.ts#templateSecrets(text)",
         "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
         "packages/core/src/bot-memory.ts#parseFactLines(fact)",
         "packages/core/src/live-document-compose.ts#liveDocumentCompose(contents)",
@@ -1765,7 +1763,6 @@
       "class": "debt",
       "against": [
         "apps/desktop/src/main/answer.ts#selfOf(bot.name.trim())",
-        "apps/desktop/src/main/cometIdentity.ts#cometIdentity(name)",
         "apps/desktop/src/main/ipc.ts#registerIpc(bot?.name)",
         "name"
       ],
@@ -2049,10 +2046,6 @@
     },
     "packages/core/src/office-tools.ts": {
       "prose": 3797,
-      "owner": "step3-pgen-f"
-    },
-    "packages/core/src/office-verification.ts": {
-      "prose": 561,
       "owner": "step3-pgen-f"
     },
     "packages/core/src/page-do.ts": {

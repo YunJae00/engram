@@ -62,7 +62,6 @@ const api: EngramApi = {
     return () => ipcRenderer.removeListener('desktop:permissionCardChanged', wrapped)
   },
   desktopBindings: () => ipcRenderer.invoke('desktop:bindings'),
-  desktopReadAccess: (lane, enabled) => ipcRenderer.invoke('desktop:readAccess', lane, enabled),
   desktopPrepareCapture: (lane) => ipcRenderer.invoke('desktop:prepare', lane),
   desktopCancelCapture: (token) => ipcRenderer.invoke('desktop:cancelCapture', token),
   desktopControlStatus: () => ipcRenderer.invoke('desktop:controlStatus'),
@@ -168,7 +167,6 @@ const api: EngramApi = {
   agentNavigate: (lane: string, direction: 'back' | 'forward' | 'reload') => ipcRenderer.invoke('agent:navigate', lane, direction),
   agentResize: (lane: string, width: number, height: number) => ipcRenderer.invoke('agent:resize', lane, width, height),
   agentLane: (lane: string) => ipcRenderer.invoke('agent:lane', lane),
-  chatFresh: (botId: string) => ipcRenderer.invoke('chat:fresh', botId),
   modelsList: (id?: 'claude' | 'codex', profile?: string) => ipcRenderer.invoke('models:list', id, profile),
   agentState: () => ipcRenderer.invoke('agent:state'),
   search: (query: string, strict?: boolean) => ipcRenderer.invoke('search:query', query, strict),

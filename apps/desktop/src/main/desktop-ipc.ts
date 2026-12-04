@@ -3,7 +3,7 @@ import { setWorkPreviewVisible, setWorkPreviewStream, workPreviews } from './wor
 import { ipcMain, session, systemPreferences, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { DesktopHost } from './desktop-host.js'
-import { showDesktopApp, captureSource, desktopBindings, desktopOwner, desktopVisible, setDesktopReadAccess } from './desktop-access.js'
+import { showDesktopApp, captureSource, desktopBindings, desktopOwner, desktopVisible } from './desktop-access.js'
 import { desktopControlStatus, resumeDesktopControl, stopDesktopFromUi } from './desktop-control.js'
 import { overlayStatus, overlayWindowIds } from './desktop-overlay.js'
 import { stopApplicationWork } from './application-work.js'
@@ -38,7 +38,6 @@ export function registerDesktopIpc(): void {
     flog('desktop-stream', JSON.stringify({ lane, event: detail.event, reason: detail.reason, attempt: detail.attempt }))
   })
   handle('desktop:bindings', desktopBindings)
-  handle('desktop:readAccess', setDesktopReadAccess)
   handle('desktop:controlStatus', desktopControlStatus)
   handle('desktop:controlStop', () => { if (!stopApplicationWork()) stopDesktopFromUi() })
   handle('desktop:controlResume', resumeDesktopControl)

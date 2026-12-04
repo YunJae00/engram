@@ -109,9 +109,6 @@ export interface BotDto {
   updatedAt?: string
 }
 
-export interface BotConversationDto { stamp: string; turns: number }
-export interface BotSearchHit { id: string; excerpt: string }
-
 export interface BotTurnDto {
   role: 'user' | 'assistant'
   text: string

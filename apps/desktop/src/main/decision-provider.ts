@@ -6,11 +6,6 @@ const TIMEOUT_MS = 20_000
 const STATE_LIMIT = 60_000
 const RATE_RETRIES = 3
 
-export async function decisionAvailable(): Promise<boolean> {
-  await loadBrainConnections()
-  return !!brainConnection('decision')
-}
-
 function readChoice(body: unknown, name: string): Omit<ChoiceDecision, 'ms'> {
   const answers = (body as { answers?: Record<string, unknown> } | null)?.answers
   const answer = answers?.[name] as { choice?: unknown; confidence?: unknown; probabilities?: unknown } | undefined

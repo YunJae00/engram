@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  browserChoicePending,
   classifyWall,
-  findChrome,
   installedBrowsers,
-  setAgentBrowser,
   webTwin,
 } from '../src/main/agent-browser.js'
 import { fileURLToPath } from 'node:url'
@@ -66,17 +63,6 @@ describe('the browser is chosen, not assumed', () => {
       expect(browser.name).not.toBe('')
     }
     expect(new Set(names).size).toBe(names.length)
-  })
-
-  it('never waits on a choice while any browser is installed', async () => {
-    setAgentBrowser(null)
-    expect(browserChoicePending()).toBe(installedBrowsers().length === 0)
-    const first = installedBrowsers()[0]
-    if (!first) return
-    setAgentBrowser(first.path)
-    expect(browserChoicePending()).toBe(false)
-    expect(await findChrome()).toBe(first.path)
-    setAgentBrowser(null)
   })
 })
 

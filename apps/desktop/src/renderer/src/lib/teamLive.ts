@@ -40,6 +40,4 @@ function subscribe(listener: () => void): () => void {
   if (!loaded && !busy) void load()
   return () => { listeners.delete(listener) }
 }
-
-export const teamStore = { subscribe, get: (botId: string): TeamView | undefined => teams.get(botId) }
 export const useTeam = (botId: string): TeamView | undefined => useSyncExternalStore(subscribe, () => teams.get(botId))

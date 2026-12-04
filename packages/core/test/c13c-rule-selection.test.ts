@@ -3,7 +3,6 @@ import { runToolSession } from '../src/agent-session.js'
 import { sessionShape } from '../src/agent-session-shape.js'
 import { judged, JUDGED, sessionRules } from './rules.js'
 import { DESKTOP_TASK_RULE, promptParts, SPEAK_RULE, type SessionFlags } from '../src/prompt.js'
-import { DOCUMENT_CHECK_RULE } from '../src/office-verification.js'
 import { WORK_METHOD_RULE } from '../src/work-capabilities.js'
 import { LOOKUP_TOOLS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, NativeTools, ToolSessionJob } from '../src/engine/types.js'
@@ -28,7 +27,7 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
 
   it('a lookup gets no receipt, file, Office, desktop or work-reply rule', () => {
     for (const rules of [teammate, lone]) {
-      for (const rule of [DOCUMENT_CHECK_RULE, ...WORK_ONLY]) expect(count(rules, rule)).toBe(0)
+      for (const rule of [...WORK_ONLY]) expect(count(rules, rule)).toBe(0)
       expect(rules).not.toMatch(replies)
       expect(count(rules, SPEAK_RULE)).toBe(1)
     }
@@ -46,7 +45,6 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
     }
     expect(note).not.toMatch(/Word, Excel, PowerPoint/)
     expect(deck).toContain(promptParts({ ...base, workflow: true, planned: true, kind: 'work', tools: DECK_MENU }).canDo)
-    expect(count(deck, DOCUMENT_CHECK_RULE)).toBe(0)
   })
 
   it('fits a char budget per kind (before c13c: lookup teammate 28.7k, lone lookup 25.9k, desk note 30.0k)', () => {
@@ -128,12 +126,11 @@ describe('c13c r3: a lookup gets no act rule, whatever flags and tools it has', 
       const on = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, kind, tools: every })
       const off = sessionRules({ ...base, workflow: false, planned: false, kind, tools: every })
       expect(on).toBe(off)
-      for (const rule of [DOCUMENT_CHECK_RULE, WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(on, rule)).toBe(0)
+      for (const rule of [WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(on, rule)).toBe(0)
       expect(count(on, promptParts({ ...base, workflow: false, planned: false, kind, tools: every }).gates)).toBe(1)
     }
     const work = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, kind: 'work', tools: every })
     for (const rule of [WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(work, rule)).toBe(1)
-    expect(count(work, DOCUMENT_CHECK_RULE)).toBe(0)
   })
   it('a lookup offered a page tool is opened without the receipt tool or rule', async () => {
     const jobs: ToolSessionJob[] = []

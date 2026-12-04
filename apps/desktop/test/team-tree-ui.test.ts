@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MemberState } from 'core'
 
 const fake = vi.hoisted(() => ({
@@ -15,7 +15,7 @@ vi.mock('../src/renderer/src/api.js', () => ({
     onEvent: (handler: (event: { type: string }) => void) => { fake.handler = handler; return () => undefined },
   },
 }))
-import { SidebarTeam, SidebarTeamLine, TeamSummary } from '../src/renderer/src/components/TeamSummary.js'
+import { SidebarTeam, TeamSummary } from '../src/renderer/src/components/TeamSummary.js'
 import { TeamTree } from '../src/renderer/src/components/TeamTree.js'
 import { teamT } from '../src/renderer/src/i18n-team.js'
 import { activeTeams, lineLang, memberChip, memberResult, teamForest, teamSummaryText, type TeamMemberView, type TeamNode } from '../src/renderer/src/lib/teamView.js'
@@ -25,7 +25,6 @@ const task = (botId: string, state: string, members?: unknown, id = `t-${botId}`
 const tree = (members: TeamMemberView[], lang: 'ko' | 'en' = 'ko') => renderToStaticMarkup(createElement(TeamTree, { members, lang }))
 const summary = (members: TeamMemberView[] | undefined, lang: 'ko' | 'en' = 'ko') => renderToStaticMarkup(createElement(TeamSummary, { team: members && { taskId: 't', members }, lang }))
 const sidebar = (members: TeamMemberView[] | undefined) => renderToStaticMarkup(createElement(SidebarTeam, { team: members && { taskId: 't', members }, lang: 'ko' }))
-const line = (members: TeamMemberView[] | undefined, lang: 'ko' | 'en' = 'ko') => renderToStaticMarkup(createElement(SidebarTeamLine, { team: members && { taskId: 't', members }, lang }))
 const ids = (nodes: TeamNode[]): unknown[] => nodes.map(node => [node.member.id, ids(node.children)])
 const liOf = (html: string, id: string) => html.slice(html.indexOf(`data-member-id="${id}"`)).split('>')[0]!
 
@@ -45,7 +44,7 @@ describe('team summary text', () => {
 
   it('shows no English in a Korean thread', () => {
     const members = [member('m1', null, 'done', { result: '부산 숙소 세 곳 비교표' }), member('m2', 'm1', 'released', { result: 'Failed: its lead\'s turn ended.' }), member('m3', null, 'failed'), member('m4', null, 'reviewing'), member('m5', null, 'working')]
-    const text = (summary(members) + line(members)).replace(/<[^>]*>/g, '')
+    const text = summary(members).replace(/<[^>]*>/g, '')
     expect(text).toContain('팀 5명')
     expect(text).not.toMatch(/[A-Za-z]/)
     expect(summary(members)).toContain(`aria-label="${teamT('ko', 'treeLabel')}"`)
@@ -127,24 +126,13 @@ describe('team card and sidebar line', () => {
     expect(summary(undefined)).toBe('')
     const over = [member('m1', null, 'done'), member('m2', null, 'released'), member('m3', null, 'failed')]
     expect(summary(over)).toBe('')
-    expect(line(over)).toBe('')
     expect(sidebar(over)).toBe('')
     for (const state of ['hired', 'working', 'waiting', 'reviewing'] as const) {
       expect(summary([...over, member('m4', null, state)]), state).toContain('data-testid="team-card"')
-      expect(line([...over, member('m4', null, state)]), state).toContain('팀 4명 · 1명 작업 중')
       expect(sidebar([...over, member('m4', null, state)]), state).toContain('data-testid="sidebar-team-toggle"')
     }
     expect(summary([])).toBe('')
-    expect(line(undefined)).toBe('')
-    expect(line([])).toBe('')
     expect(tree([])).toBe('')
-  })
-
-  it('gives the sidebar one line and no extra rows', () => {
-    const html = line([member('m1', null, 'working'), member('m2', 'm1', 'done')], 'en')
-    expect(html.match(/class="sidebar-team-line"/g)).toHaveLength(1)
-    expect(html).toContain('Team of 2 · 1 working')
-    expect(html).not.toMatch(/<li|<ul|<button/)
   })
 
   it('keeps the team of the bot\'s latest team task, while it is live and after it ended', () => {
@@ -181,91 +169,6 @@ describe('team card and sidebar line', () => {
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
     expect(reduced).toMatch(/\.team-member-in, \.sidebar-team-line \{ animation: none; \}/)
     expect(reduced).toMatch(/\.team-summary > svg \{ transition: none; \}/)
-  })
-})
-
-describe('team store', () => {
-  type Store = typeof import('../src/renderer/src/lib/teamLive.js')['teamStore']
-  let store: Store
-  const settle = () => new Promise(resolve => setTimeout(resolve, 0))
-  const running = (state: MemberState = 'working') => [task('b', 'running', [member('m1', null, state)]), task('c', 'running', [member('m2', null, 'working')])]
-  const answer = async (index: number, tasks: unknown) => { fake.calls[index]!.resolve(tasks); await settle() }
-  beforeEach(async () => {
-    fake.calls = []
-    vi.resetModules()
-    store = (await import('../src/renderer/src/lib/teamLive.js')).teamStore
-  })
-
-  it('loads once for any number of readers', async () => {
-    const heard = vi.fn()
-    store.subscribe(heard)
-    store.subscribe(vi.fn())
-    expect(fake.calls).toHaveLength(1)
-    await answer(0, running())
-    expect(store.get('b')?.members[0]?.id).toBe('m1')
-    expect(heard).toHaveBeenCalledTimes(1)
-    store.subscribe(vi.fn())
-    expect(fake.calls).toHaveLength(1)
-  })
-
-  it('collapses a burst of events into one trailing read', async () => {
-    store.subscribe(vi.fn())
-    for (let i = 0; i < 5; i++) fake.handler({ type: 'tasks:changed' })
-    expect(fake.calls).toHaveLength(1)
-    await answer(0, running('working'))
-    expect(fake.calls).toHaveLength(2)
-    await answer(1, running('done'))
-    expect(fake.calls).toHaveLength(2)
-    expect(store.get('b')?.members[0]?.state).toBe('done')
-  })
-
-  it('keeps the last good team when a read fails, and reads again later', async () => {
-    const heard = vi.fn()
-    store.subscribe(heard)
-    await answer(0, running())
-    const before = store.get('b')
-    fake.handler({ type: 'tasks:changed' })
-    fake.calls[1]!.reject(new Error('busy'))
-    await settle()
-    expect(store.get('b')).toBe(before)
-    expect(heard).toHaveBeenCalledTimes(1)
-    fake.handler({ type: 'vault:ready' })
-    expect(fake.calls).toHaveLength(3)
-  })
-
-  it('keeps unchanged teams by reference and replaces only what changed', async () => {
-    const heard = vi.fn()
-    store.subscribe(heard)
-    await answer(0, running())
-    const [b, c] = [store.get('b'), store.get('c')]
-    fake.handler({ type: 'tasks:changed' })
-    await answer(1, running())
-    expect(store.get('b')).toBe(b)
-    expect(heard).toHaveBeenCalledTimes(1)
-    fake.handler({ type: 'tasks:changed' })
-    await answer(2, running('reviewing'))
-    expect(store.get('b')).not.toBe(b)
-    expect(store.get('c')).toBe(c)
-    expect(heard).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps the team, as it finished, when the task ends', async () => {
-    const heard = vi.fn()
-    store.subscribe(heard)
-    await answer(0, running())
-    fake.handler({ type: 'tasks:changed' })
-    await answer(1, [task('b', 'done', [member('m1', null, 'done')]), running()[1]])
-    expect(store.get('b')?.members).toMatchObject([{ id: 'm1', state: 'done' }])
-    expect(store.get('c')).toBeDefined()
-    expect(heard).toHaveBeenCalledTimes(2)
-  })
-
-  it('reads again for a new reader after a failed first read', async () => {
-    store.subscribe(vi.fn())
-    fake.calls[0]!.reject(new Error('busy'))
-    await settle()
-    store.subscribe(vi.fn())
-    expect(fake.calls).toHaveLength(2)
   })
 })
 

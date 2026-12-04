@@ -19,10 +19,6 @@ export function setSpawnObserver(next: SpawnObserver | null): void {
   observer = next
 }
 
-export function liveEnginePids(): number[] {
-  return [...live.keys()]
-}
-
 function track(child: ChildProcess, cmd: string, args: string[], lowPriority = true): void {
   const pid = child.pid
   if (pid === undefined) return
@@ -72,23 +68,6 @@ export function killAllEngineChildrenSync(): number {
   return count
 }
 
-const NEEDS_SHELL = process.platform === 'win32'
-
-const shellSafe = (cmd: string): string => (NEEDS_SHELL ? `"${cmd}"` : cmd)
-
-const SHELL_META = /["'&|<>^%`\r\n]/
-
-function assertShellSafeArgs(cmd: string, args: string[]): void {
-  if (!NEEDS_SHELL) return
-  for (const arg of args) {
-    if (SHELL_META.test(arg)) {
-      throw new Error(
-        `unsafe argv for shell-mode spawn of ${cmd}: ${JSON.stringify(arg.slice(0, 60))} — pass user text via stdin, not argv`,
-      )
-    }
-  }
-}
-
 export function killTree(child: ChildProcess): void {
   if (child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32' && child.pid !== undefined) {
@@ -108,30 +87,4 @@ export function spawnServerChild(cmd: string, args: string[], cwd: string): Chil
   })
   track(child, cmd, args)
   return child
-}
-
-export function probeCli(cmd: string, args: string[] = ['--version'], timeoutMs = 10_000): Promise<boolean | null> {
-  return new Promise((resolve) => {
-    assertShellSafeArgs(cmd, args)
-    let child
-    try {
-      child = spawn(shellSafe(cmd), args, { stdio: 'ignore', shell: NEEDS_SHELL, windowsHide: true })
-    } catch {
-      resolve(false)
-      return
-    }
-    track(child, cmd, args, false)
-    const timer = setTimeout(() => {
-      killTree(child)
-      resolve(null)
-    }, timeoutMs)
-    child.on('error', () => {
-      clearTimeout(timer)
-      resolve(false)
-    })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      resolve(code === 0)
-    })
-  })
 }

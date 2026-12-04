@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addBotTask, createBot, deleteBot, loadBots, updateBot, type Bot } from '../src/bots.js'
-import { deleteSummary } from '../src/bot-delete.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -109,37 +108,6 @@ describe('deleting a comet', () => {
     const dupBefore = await readFile(dupFile)
     await expect(deleteBot(dup, d.id, { undoCreate: d })).rejects.toThrow(/primary/)
     expect(await readFile(dupFile)).toEqual(dupBefore)
-  })
-
-  it('delete summary counts routines, facts, archived chats', async () => {
-    const paths = await initVault(await tmpVaultRoot('bot-delete-summary'), { git: false })
-    const empty = await createBot(paths, { name: 'Empty' })
-    const bot = await createBot(paths, { name: 'Busy' })
-    const other = await createBot(paths, { name: 'Other' })
-    await addBotTask(paths, bot.id, { name: 'One', goal: 'x' })
-    await addBotTask(paths, bot.id, { name: 'Two', goal: 'y', routineId: 'rt-1', schedule: { days: [1], hour: 9, minute: 0 } })
-    await writeFacts(paths, bot.id, 3)
-    await writeChats(paths, [
-      `${bot.id}.jsonl`,
-      `${bot.id}.${STAMP}.jsonl`,
-      `${bot.id}.2026-08-26T10-00-00.jsonl`,
-      `${other.id}.${STAMP}.jsonl`,
-      `${bot.id}x.${STAMP}.jsonl`,
-      `${bot.id}.notes.jsonl`,
-    ])
-    const botsFile = join(paths.cache, 'bots.json')
-    const before = await readFile(botsFile)
-    expect(await deleteSummary(paths, bot.id)).toEqual({ routines: 2, facts: 3, archivedChats: 2 })
-    expect(await deleteSummary(paths, empty.id)).toEqual({ routines: 0, facts: 0, archivedChats: 0 })
-    await expect(deleteSummary(paths, 'missing-comet')).rejects.toThrow(/no such comet/)
-    await expect(deleteSummary(paths, '../bots')).rejects.toThrow()
-    expect(await readFile(botsFile)).toEqual(before)
-    await writeFile(join(paths.cache, 'bot-memory', '_person.json'), JSON.stringify({ facts: [{ id: 'p', text: 'p', at: STAMP, touchedAt: STAMP }], turns: 1 }))
-    expect((await deleteSummary(paths, empty.id)).facts).toBe(0)
-
-    const bare = await initVault(await tmpVaultRoot('bot-delete-summary-bare'), { git: false })
-    const lone = await createBot(bare, { name: 'Lone' })
-    expect(await deleteSummary(bare, lone.id)).toEqual({ routines: 0, facts: 0, archivedChats: 0 })
   })
 
   it('delete leaves transcript files on disk', async () => {

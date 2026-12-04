@@ -50,7 +50,7 @@
     "prompt-scan": "node --test scripts/prompt-scan.test.mjs && node scripts/prompt-scan.mjs",
     "repo-scan": "node --test scripts/repo-scan.test.mjs && node scripts/repo-scan.mjs",
     "ipc-scan": "node --test scripts/ipc-wire-scan.test.mjs && node scripts/ipc-wire-scan.mjs",
-    "dead-scan": "knip --include files,exports,types,dependencies",
+    "dead-scan": "knip --include files,subpaths,dependencies,devDependencies,exports,nsExports,types,nsTypes,enumMembers,namespaceMembers,duplicates,catalog && knip --production --include files,subpaths,dependencies,devDependencies,exports,nsExports,types,nsTypes,enumMembers,namespaceMembers,duplicates,catalog",
     "css-scan": "node scripts/css-orphan-scan.mjs"
   },
   "devDependencies": {

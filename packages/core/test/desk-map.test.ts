@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { appLabel, appsNote, DESK_NOTES, DESK_TYPE, downloadsNote, filesNote, parseUserAssist } from '../src/desk-map.js'
-import { NOTE_ID_PATTERN } from '../src/id.js'
 
 const now = new Date('2026-10-12T09:00:00Z')
 const rot13 = (text: string) => text.replace(/[a-z]/gi, ch => String.fromCharCode((ch <= 'Z' ? 65 : 97) + (ch.toLowerCase().charCodeAt(0) - 97 + 13) % 26))
@@ -61,7 +60,6 @@ describe('the desk this computer already records', () => {
       { file: 'invoice.pdf', host: 'erp.example.com', at: Date.parse('2026-10-05T00:00:00Z') },
     ], now)!
     expect(downloads.body).toContain('- hr.example.com: 2 files, such as timesheet.xlsx; last on 2026-10-09')
-    for (const id of Object.values(DESK_NOTES)) expect(id).toMatch(NOTE_ID_PATTERN)
     expect(filesNote([], now)).toBeNull()
     expect(appsNote([], now)).toBeNull()
     expect(downloadsNote([], now)).toBeNull()

@@ -8,11 +8,3 @@ export function browserAddress(input: string): string {
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Use an http or https address without sign-in credentials.')
   return url.href
 }
-
-export function recentSite(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  try {
-    const url = new URL(value)
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.origin : null
-  } catch { return null }
-}

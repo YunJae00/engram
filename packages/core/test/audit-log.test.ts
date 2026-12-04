@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendAudit, auditDays, readAudit, redactSecrets } from '../src/audit-log.js'
+import { appendAudit, readAudit, redactSecrets } from '../src/audit-log.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -13,7 +13,6 @@ describe('the audit log', () => {
     expect(day.map((e) => e.kind)).toEqual(['step', 'look'])
     expect(day[0]!.tool).toBe('press')
     expect(day[1]!.url).toBe('https://example.com/')
-    expect(await auditDays(paths)).toEqual(['2026-09-04', '2026-09-03'])
     expect(await readAudit(paths, '2026-01-01')).toEqual([])
   })
 

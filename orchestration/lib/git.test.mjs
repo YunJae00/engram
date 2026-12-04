@@ -61,7 +61,6 @@ describe('git', () => {
     expect(await g.fileAtRef(opts, 'origin/orch/item', 'missing.txt')).toBeNull()
     expect((await g.changedFiles(opts, 'main', 'origin/orch/item')).sort())
       .toEqual(['b.txt', 'orchestration/reports/item.json'])
-    expect(await g.lastCommitTime(opts, 'origin/orch/item')).toBeInstanceOf(Date)
 
     const next = join(base, 'next')
     await g.fetchBranch(opts, 'next')

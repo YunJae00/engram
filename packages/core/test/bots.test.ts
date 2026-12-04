@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBotTask, appendBotTurn, createBot, declineStanding, deleteBot, dismissBotSuggestion, loadBots, loadDismissedSuggestions, readBotTranscript, recommendBots, renameBot, titleFromMessage, UNTITLED_BOT_NAME, updateBot, AVATAR_RANGES } from '../src/bots.js'
+import { addBotTask, appendBotTurn, createBot, declineStanding, deleteBot, dismissBotSuggestion, loadBots, loadDismissedSuggestions, readBotTranscript, recommendBots, renameBot, titleFromMessage, UNTITLED_BOT_NAME, updateBot } from '../src/bots.js'
 import { AVATAR_RANGES as FIELD_RANGES, botPatchError, isBotAvatar } from '../src/bot-fields.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -276,8 +276,7 @@ describe('bot v2 fields', () => {
   it('updateBot validates label, notify, and avatar ranges body 0-5 face 0-5 accessory 0-8 palette 0-7 or image', async () => {
     const { paths, bytes, stored } = await setup('bots-v2-validate')
     const bot = await createBot(paths, { name: 'A' })
-    expect(FIELD_RANGES).toBe(AVATAR_RANGES)
-    expect(AVATAR_RANGES).toEqual({ body: 5, face: 5, accessory: 8, palette: 7 })
+    expect(FIELD_RANGES).toEqual({ body: 5, face: 5, accessory: 8, palette: 7 })
     expect(isBotAvatar({ image: '' })).toBe(true)
     expect(botPatchError({ avatar: { image: '' } })).toBeUndefined()
     expect(botPatchError({ label: '😀'.repeat(40) })).toBeUndefined()

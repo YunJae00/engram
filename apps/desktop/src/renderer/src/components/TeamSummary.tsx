@@ -18,11 +18,6 @@ export function TeamSummary({ team, lang }: { team: TeamView | undefined; lang: 
   </section>
 }
 
-export function SidebarTeamLine({ team, lang }: { team: TeamView | undefined; lang: TeamLang }) {
-  if (!team || !teamWorking(team.members)) return null
-  return <span className="sidebar-team-line" data-testid="sidebar-team-line"><span>{teamSummaryText(team.members, lang)}</span></span>
-}
-
 export function SidebarTeam({ team, lang }: { team: TeamView | undefined; lang: TeamLang }) {
   const [open, setOpen] = useState(false)
   const id = useId()

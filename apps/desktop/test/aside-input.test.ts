@@ -13,7 +13,8 @@ import { takeAsides, turnGoals } from '../src/main/turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 import { runToolSession, type AgentLoopDeps, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 import { acknowledgeHanded, readCheckpoint } from '../src/main/comet-checkpoint.js'
-import { beginFirstLine, endFirstLine, firstLineCarried, firstLineReady, firstLineSaw } from '../src/main/first-line.js'
+import { beginFirstLine, endFirstLine, firstLineReady, firstLineSaw, firstLineSpoke } from '../src/main/first-line.js'
+import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
 
 it('hands a message said as the turn completes to the running turn once', async () => {
@@ -85,7 +86,7 @@ it('relays every message said while the turn runs, whatever it says, and refuses
 })
 
 it('stops the conversation at once when the whole message is a stop word, and leaves any other message to the turn', async () => {
-  const { STOP_WORDS } = await import('../src/main/aside-ipc.js')
+  const { STOP_WORDS } = await import('../src/main/locale/stop-words.js')
   for (const word of ['멈춰', '멈춰!', ' 그만해 ', '중지해줘', '취소', 'stop', 'Stop.', 'cancel']) expect(STOP_WORDS.test(word), word).toBe(true)
   for (const word of ['멈춰 있는 창 닫아줘', '그만큼만 정리해', '주가 조사 말고 환율로 해', 'stop words 목록 알려줘', '아 대구도 추가해', '취소 수수료 알려줘']) expect(STOP_WORDS.test(word), word).toBe(false)
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -397,7 +398,7 @@ it('tells the model when a call it was told is still running fails after the per
 
 it('answers words said mid-work in one short line written by the running model, with no quick voice and no fixed line from the host', async () => {
   const aside = await import('../src/main/aside-ipc.js')
-  expect(Object.keys(aside).sort()).toEqual(['STOP_WORDS', 'registerAsideIpc', 'stopLine'])
+  expect(Object.keys(aside).sort()).toEqual(['registerAsideIpc', 'stopLine'])
   const { paths, done } = await tempPaths('aside-own-line-')
   const channel = 'bot-own-line'
   openFollowUps(channel)
@@ -448,16 +449,18 @@ it('stack-7: a lookup\'s first line still live when the person speaks mid-work s
   const { paths, done } = await tempPaths('aside-first-line-')
   const resets = (): unknown[] => vi.mocked(broadcast).mock.calls.map(([event]) => event).filter(event => (event as { reset?: boolean }).reset)
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
+  const show = vi.fn(), hide = vi.fn()
   try {
     vi.mocked(broadcast).mockClear()
     vi.mocked(broadcast).mockImplementation(event => { firstLineSaw(event as { type: string; channel?: string; reset?: boolean }) })
-    beginFirstLine({ host: false, channel: 'bot-rate', message: '오늘 엔화 환율 알려줘', korean: true, interactive: true, engine: async () => ({ id: 'claude' as const, quick: async () => ({ text: '지금 환율 볼게요.', handOff: '엔화 환율' }) }) as never, workdir: '' as never, signal: new AbortController().signal, show: () => {} })
+    beginFirstLine({ host: false, channel: 'bot-rate', message: '오늘 엔화 환율 알려줘', korean: true, interactive: true, engine: async () => ({ id: 'claude' as const, quick: async () => ({ text: '지금 환율 볼게요.', handOff: '엔화 환율' }) }) as never, workdir: '' as never, signal: new AbortController().signal, show, hide })
     firstLineReady('bot-rate')
-    await vi.waitFor(() => expect(firstLineCarried('bot-rate')).toBe('지금 환율 볼게요.'))
+    await vi.waitFor(() => expect(show).toHaveBeenCalledWith('지금 환율 볼게요.'))
     await handlers.get('chat:say')!({}, 'bot-rate', '위안화도 같이요')
     await handlers.get('chat:say')!({}, 'bot-rate', '빨리 좀 부탁해요')
-    expect(resets()).toEqual([])
-    expect(firstLineCarried('bot-rate')).toBe('지금 환율 볼게요.')
+    await absentAfter(() => show.mock.calls.length === 1, () => expect(resets()).toEqual([]))
+    firstLineSpoke('bot-rate')
+    expect(hide).toHaveBeenCalledOnce()
     expect((await readBotTranscript(paths, 'rate')).map(turn => [turn.role, turn.text])).toEqual([['user', '위안화도 같이요'], ['user', '빨리 좀 부탁해요']])
   } finally { vi.mocked(broadcast).mockReset(); endFirstLine('bot-rate'); await done() }
 })

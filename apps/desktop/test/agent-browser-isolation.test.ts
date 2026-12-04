@@ -11,39 +11,12 @@ vi.mock('../src/main/native-browser.js', () => ({
 vi.mock('../src/main/memory-plan.js', () => ({ reserveRoom: () => () => {} }))
 vi.mock('../src/main/stalled-scripts.js', () => ({ watchStalledScripts: () => {} }))
 vi.mock('../src/main/page-downloads.js', () => ({ watchDownloads: () => () => {}, takeDownloads: () => [] }))
-import { addAgentPage, agentBrowserPids, agentBrowserRunning, closeAgentBrowser, ensureAgentPage, initAgentBrowser, laneOf } from '../src/main/agent-browser.js'
+import { agentBrowserPids, agentBrowserRunning, closeAgentBrowser, ensureAgentPage, initAgentBrowser } from '../src/main/agent-browser.js'
 
 initAgentBrowser({ profileDir: 'unused-profile', downloads: 'unused-downloads', freeMemory: () => 8e9 })
 
 const page = () => Object.assign(new EventEmitter(), { isClosed: () => false, url: () => 'about:blank' }) as unknown as Page
 afterEach(async () => { await closeAgentBrowser({ force: true }); vi.useRealTimers(); vi.clearAllMocks() })
-
-it('opens another conversation while one allocation hangs and never opens an expired queued tab', async () => {
-  vi.useFakeTimers()
-  const context = Object.assign(new EventEmitter(), { pages: () => [] })
-  native.open.mockResolvedValue(context)
-  let finish!: (page: Page) => void
-  const first = page(), second = page()
-  native.create.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-    .mockImplementationOnce(async () => { context.emit('page', second); return second })
-  const blocked = ensureAgentPage('blocked')
-  await vi.advanceTimersByTimeAsync(0)
-  const other = ensureAgentPage('other')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(await other).toBe(second)
-  expect(laneOf(second)).toBe('other')
-  const queued = addAgentPage('blocked')
-  const rejected = expect(queued).rejects.toThrow('within 30 seconds')
-  await vi.advanceTimersByTimeAsync(30_001)
-  await rejected
-  context.emit('page', first)
-  finish(first)
-  expect(await blocked).toBe(first)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(laneOf(first)).toBe('blocked')
-  expect(laneOf(second)).toBe('other')
-  expect(native.create).toHaveBeenCalledTimes(2)
-})
 
 it('joins a pending browser shutdown instead of repeatedly completing new quit requests', async () => {
   const context = Object.assign(new EventEmitter(), { pages: () => [page()] })

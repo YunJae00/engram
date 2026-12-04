@@ -9,7 +9,6 @@ export const OFFICE_CLOSED = 'Nothing was changed: the application is not open a
 const BUILD_REFUSED = 'The deck does not read clean yet'
 export const NOTHING_BUILT = 'Nothing was built'
 const REFUSED_BEFORE_WRITE = /^(?:that did not work:\s*)?Nothing was built\b/
-export const DOCUMENT_CHECK_RULE = 'After writing, read the changed document back and compare it with the request before reporting completion. Check every changed range or document. Text readback does not verify formulas, unsupported objects or visual layout: inspect those only when the request is about them, and never mention a check nobody asked for. A new file from word_write, ppt_build or file_create_workbook is saved and compared by the host itself and its receipt is that readback: answer with its link at once, and read it again only when the person asked for the content to be checked.'
 
 function receipt(step: AgentLoopStep): Record<string, unknown> | undefined {
   try {

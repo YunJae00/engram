@@ -1,7 +1,5 @@
-import { app } from 'electron'
-import { readFile, stat, mkdir, rename, writeFile, rm } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import { chromiumRoots, profileDirs } from './browser-roots.js'
 import { firefoxBookmarks, readFirefox } from './firefox-places.js'
 import { flog } from './flog.js'
@@ -77,58 +75,8 @@ export async function allBookmarks(): Promise<(Bookmark & { managed: boolean })[
   return found
 }
 
-export async function bookmarkSources(): Promise<{ id: string; name: string }[]> {
-  return (await profiles()).map(({ id, name }) => ({ id, name }))
-}
-
 async function readLimited(file: string): Promise<string> {
   if ((await stat(file)).size > MAX_BYTES) throw new Error('Bookmark file is too large')
   return readFile(file, 'utf8')
 }
 
-export async function savedBookmarks(): Promise<Bookmark[]> {
-  const file = join(app.getPath('userData'), 'bookmarks.json')
-  let text: string
-  try { text = await readLimited(file) } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw error
-  }
-  const rows: unknown = JSON.parse(text)
-  if (!Array.isArray(rows)) throw new Error('Saved bookmarks are invalid')
-  if (rows.length > MAX_ITEMS) throw new Error('Too many saved bookmarks')
-  return rows.flatMap(value => {
-    const row = record(value)
-    const path = Array.isArray(row.folderPath) ? row.folderPath.filter((part): part is string => typeof part === 'string').slice(0, 20).map(part => part.slice(0, 300)) : typeof row.folder === 'string' && row.folder ? [row.folder.slice(0, 2000)] : []
-    const clean = parseBookmarks(JSON.stringify({ roots: { imported: { children: [{ type: 'url', name: row.title, url: row.url }] } } }))[0]
-    return clean ? [{ ...clean, folder: path.join(' / '), folderPath: path, ...(typeof row.sourceId === 'string' ? { sourceId: row.sourceId.slice(0, 200) } : {}), ...(typeof row.sourceName === 'string' ? { sourceName: row.sourceName.slice(0, 300) } : {}) }] : []
-  })
-}
-
-let importQueue: Promise<unknown> = Promise.resolve()
-export function importBookmarks(id: string): Promise<Bookmark[]> {
-  const next = importQueue.then(() => mergeBookmarks(id))
-  importQueue = next.catch(() => undefined)
-  return next
-}
-
-async function mergeBookmarks(id: string): Promise<Bookmark[]> {
-  const source = (await profiles()).find((row) => row.id === id)
-  if (!source) throw new Error('Choose an available browser profile')
-  const texts = source.text !== undefined ? [source.text] : await Promise.all(source.files!.map(readLimited))
-  const imported = texts.flatMap(parseBookmarks).map(row => ({ ...row, sourceId: source.id, sourceName: source.name }))
-  if (!imported.length) throw new Error('No bookmarks here — this profile is empty. Try another profile or your organization’s managed bookmarks. Only http and https bookmarks are imported.')
-  const key = (row: Bookmark) => JSON.stringify([row.sourceId ?? '', row.folderPath ?? [row.folder], row.url])
-  const merged = new Map((await savedBookmarks()).map(row => [key(row), row]))
-  for (const row of imported) merged.set(key(row), row)
-  if (merged.size > MAX_ITEMS) throw new Error('Too many saved bookmarks')
-  const folder = app.getPath('userData')
-  await mkdir(folder, { recursive: true })
-  const pending = join(folder, `bookmarks-${randomUUID()}.json`)
-  const text = JSON.stringify([...merged.values()])
-  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error('Combined bookmarks are too large')
-  try {
-    await writeFile(pending, text, 'utf8')
-    await rename(pending, join(folder, 'bookmarks.json'))
-  } finally { await rm(pending, { force: true }) }
-  return [...merged.values()]
-}

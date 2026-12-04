@@ -3,7 +3,6 @@ import { leadPrompt, openRuleLines } from './rules.js'
 import { sessionRules } from './rules.js'
 import { promptParts, SPEAK_RULE } from '../src/prompt.js'
 import { documentTools } from '../src/document-tools.js'
-import { DOCUMENT_CHECK_RULE } from '../src/office-verification.js'
 
 const flags = { engineId: 'claude', desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, native: { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as never }
 const rules = sessionRules(flags)
@@ -28,9 +27,6 @@ it('says the first line once in the work rules, and never on a turn that does no
 })
 
 it('asks for no caveat about a check nobody asked for', () => {
-  expect(DOCUMENT_CHECK_RULE).not.toContain('say in one line what was not checked')
-  expect(DOCUMENT_CHECK_RULE).toContain('never mention a check nobody asked for')
-  expect(rules).not.toContain(DOCUMENT_CHECK_RULE)
   expect(rules).not.toMatch(/never mention that Word, Excel or PowerPoint was not opened/)
   expect(rules).not.toContain('only if part of the ask was not done or could not be confirmed')
   expect(rules).not.toMatch(/A part truly missing gets one calm clause/)

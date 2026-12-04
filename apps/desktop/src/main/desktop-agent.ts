@@ -79,7 +79,6 @@ function appCatalog(): Promise<string> {
 }
 
 const typedUnsent = new Set<string>()
-export function forgetTypedUnsent(lane: string): void { typedUnsent.delete(lane) }
 export function desktopAgentTools(lane: string): AgentTool[] {
   if (!DesktopHost.available()) return []
   const quiet = quietDesktopTools({

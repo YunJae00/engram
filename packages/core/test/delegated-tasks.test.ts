@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { cometRecord, continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, startMember, tasksToResume, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, startMember, tasksToResume, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import type { VaultPaths } from '../src/vault.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -48,19 +48,6 @@ it('continues with the goal verbatim and says why', async () => {
   expect(verify).toContain('a mismatch you corrected and confirmed is a pass')
   expect(verify).toContain('nothing to apply to in this result is not_applicable, not unknown')
   expect(verify).toContain('Nothing the request itself asks for can be not_applicable')
-})
-
-it('counts how often a comet\'s checked work was confirmed, leaving unchecked tasks out', async () => {
-  const paths = await tempPaths()
-  const mine = await createTask(paths, 'Report', 'bot-1')
-  const unconfirmed = await createTask(paths, 'Sheet', 'bot-1')
-  await createTask(paths, 'Question', 'bot-1')
-  const theirs = await createTask(paths, 'Other', 'bot-2')
-  await updateTask(paths, mine.id, task => { task.verified = true })
-  await updateTask(paths, unconfirmed.id, task => { task.verificationIssue = 'The check ran out of time.' })
-  await updateTask(paths, theirs.id, task => { task.verified = true })
-  expect(cometRecord(await listTasks(paths), 'bot-1')).toEqual({ confirmed: 1, checked: 2 })
-  expect(cometRecord(await listTasks(paths), 'bot-3')).toEqual({ confirmed: 0, checked: 0 })
 })
 
 it('creates, starts and cancels three ferry comparisons through one stored lifecycle', async () => {

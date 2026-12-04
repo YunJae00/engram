@@ -1,19 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { dueNow, guessSchedule, isSchedule } from '../src/schedule.js'
+import { dueNow, isSchedule } from '../src/schedule.js'
 
 const at = (y: number, m: number, d: number, h: number, min = 0): Date => new Date(y, m - 1, d, h, min)
 
 describe('guessSchedule', () => {
-  it('weekday mornings become weekdays at 9', () => {
-    expect(guessSchedule([at(2026, 8, 24, 8, 50), at(2026, 8, 26, 9, 5), at(2026, 8, 27, 9, 20)])).toEqual({ days: [1, 2, 3, 4, 5], hour: 9, minute: 0 })
-  })
-  it('a single weekday stays that weekday, and a weekend lists the days seen', () => {
-    expect(guessSchedule([at(2026, 8, 17, 9), at(2026, 8, 24, 9)]).days).toEqual([1])
-    expect(guessSchedule([at(2026, 8, 25, 9), at(2026, 8, 29, 9)]).days).toEqual([2, 6])
-  })
-  it('the hour rounds by the half', () => {
-    expect(guessSchedule([at(2026, 8, 24, 9, 40), at(2026, 8, 25, 9, 45), at(2026, 8, 26, 10, 10)]).hour).toBe(10)
-  })
   it('recognises a well-formed schedule', () => {
     expect(isSchedule({ days: [1, 2], hour: 9, minute: 0 })).toBe(true)
     expect(isSchedule({ days: [7], hour: 9, minute: 0 })).toBe(false)

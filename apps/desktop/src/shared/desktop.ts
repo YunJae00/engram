@@ -100,7 +100,6 @@ export interface DesktopApi {
   desktopPreviewStream(lane: string, live: boolean): Promise<void>
   desktopAvailable(): Promise<boolean>
   desktopBindings(): Promise<DesktopBindingDto[]>
-  desktopReadAccess(lane: string, enabled: boolean): Promise<DesktopBindingDto>
   desktopPrepareCapture(lane: string): Promise<string | { denied: 'screen_recording' }>
   desktopCancelCapture(token: string): Promise<void>
   desktopControlStatus(): Promise<DesktopControlStatusDto>

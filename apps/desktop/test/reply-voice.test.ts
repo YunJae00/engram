@@ -1,14 +1,8 @@
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { createBot, initVault } from 'core'
-import { readBotTranscriptPage } from 'core/src/bot-transcript'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CaseRun } from '../src/main/runner.js'
-import { askOrder } from '../src/renderer/src/lib/transcriptOrder.js'
 import replies from './fixtures/replies.json' with { type: 'json' }
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
-import { auditRunner, auditVault } from '../scripts/reply-audit.mts'
 import { ackFaults, englishFaults, exchangeFaults, exchanges, jargonFaults, mergeFaults, noBanner, registerFaults, voiceFaults, withReplyChecks, type Row } from '../scripts/reply-checks.mts'
 
 const catalog = [...Object.entries(ko), ...Object.entries(teamKo)]
@@ -216,98 +210,3 @@ describe('the runner checks voice and no-banner from the recorded thread only', 
   })
 })
 
-describe('the stored-thread audit', () => {
-  it('grades a stored runner trace from its recorded thread and counts one with no thread as not graded instead of rebuilding it', async () => {
-    const dir = await mkdtemp(resolve('tmp/reply-audit-'))
-    try {
-      const final = { text: '주차는 지하 2층이에요.', ms: 900 }
-      await writeFile(join(dir, 'parking-a.json'), JSON.stringify({ id: 'parking-a', message: '주차 어디에 해?', final, thread: [me('주차 어디에 해?'), bot('주차는 지하 2층입니다.')] }))
-      await writeFile(join(dir, 'parking-b.json'), JSON.stringify({ id: 'parking-b', message: 'Write the result for the parking question', final }))
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      await auditRunner(dir)
-      const printed = log.mock.calls.map(call => String(call[0]))
-      log.mockRestore()
-      expect(printed).toEqual(['parking-a\tformal 1\tplain 0\tall 2\tformal: 주차는 지하 2층입니다. | first line: formal: 주차는 지하 2층입니다.', 'total\tformal 1\tplain 0\tall 2\tnot graded 1'])
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('audits every stored reply of a thread longer than one page, so a slip from long ago is still found and counted', async () => {
-    const root = await mkdtemp(resolve('tmp/reply-audit-'))
-    try {
-      const paths = await initVault(root, { git: false })
-      const bot = await createBot(paths, { name: '하늘' })
-      const at = new Date(0).toISOString()
-      const old = [{ role: 'user', text: '화분 물은 언제 줘?', at }, { role: 'assistant', text: '흙이 마르면 주시면 됩니다.', at }]
-      const later = Array.from({ length: 300 }, (_, n) => [{ role: 'user', text: `${n}번째 화분은?`, at }, { role: 'assistant', text: `${n}번째도 괜찮아요.`, at }]).flat()
-      await mkdir(join(paths.cache, 'bot-chats'), { recursive: true })
-      await appendFile(join(paths.cache, 'bot-chats', `${bot.id}.jsonl`), [...old, ...later].map(turn => JSON.stringify(turn)).join('\n') + '\n')
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      await auditVault(root)
-      const printed = log.mock.calls.map(call => String(call[0]))
-      log.mockRestore()
-      expect(printed.at(-1)).toBe('2 faults in 301 stored replies')
-      expect(printed[0]).toContain('formal: 흙이 마르면 주시면 됩니다.')
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  })
-
-  it('grades a stored thread in the order the app shows it after a reload, not by when each row was stamped', async () => {
-    const root = await mkdtemp(resolve('tmp/reply-audit-'))
-    try {
-      const paths = await initVault(root, { git: false })
-      const bot = await createBot(paths, { name: '하늘' })
-      const other = await createBot(paths, { name: '바다' })
-      const stamp = (seconds: number) => new Date(seconds * 1_000).toISOString()
-      const write = (id: string, rows: object[]) => appendFile(join(paths.cache, 'bot-chats', `${id}.jsonl`), rows.map(turn => JSON.stringify(turn)).join('\n') + '\n')
-      await mkdir(join(paths.cache, 'bot-chats'), { recursive: true })
-      await write(bot.id, [
-        { role: 'user', text: '수영장 자유수영 몇 시부터야?', at: stamp(1) },
-        { role: 'user', text: 'Is the sauna open too?', at: stamp(4), aside: true },
-        { role: 'assistant', text: 'The sauna opens with the pool at six.', at: stamp(2) },
-      ])
-      await write(other.id, [
-        { role: 'user', text: '세탁소 몇 시에 닫아?', at: stamp(1) },
-        { role: 'assistant', text: '세탁소 영업시간 볼게요.', progress: true, at: stamp(2) },
-        { role: 'assistant', text: '세탁소 영업시간 볼게요.\n\n저녁 8시에 닫아요.', at: stamp(3) },
-      ])
-      const page = askOrder(await readBotTranscriptPage(paths, bot.id, 0))
-      expect(page.map(turn => turn.text)).toEqual(['수영장 자유수영 몇 시부터야?', 'Is the sauna open too?', 'The sauna opens with the pool at six.'])
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      await auditVault(root)
-      const printed = log.mock.calls.map(call => String(call[0]))
-      log.mockRestore()
-      expect(exchanges(page).flatMap(exchangeFaults)).toEqual([])
-      expect(printed).toEqual(['0 faults in 2 stored replies'])
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  })
-
-  it('reads stored rows in the order they were shown, so a first line written down after the person\'s next message is still checked as the first line of its ask', async () => {
-    const root = await mkdtemp(resolve('tmp/reply-audit-'))
-    try {
-      const paths = await initVault(root, { git: false })
-      const bot = await createBot(paths, { name: '보라' })
-      const stamp = (seconds: number) => new Date(seconds * 1_000).toISOString()
-      const rows = [
-        { role: 'user', text: '동물병원 오늘 진료해?', at: stamp(1) },
-        { role: 'user', text: 'What about Sunday?', at: stamp(3), aside: true },
-        { role: 'assistant', text: 'Calling up the clinic hours page', progress: true, at: stamp(2) },
-        { role: 'assistant', text: 'The clinic is closed on Sunday.', at: stamp(5) },
-      ]
-      await mkdir(join(paths.cache, 'bot-chats'), { recursive: true })
-      await appendFile(join(paths.cache, 'bot-chats', `${bot.id}.jsonl`), rows.map(turn => JSON.stringify(turn)).join('\n') + '\n')
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      await auditVault(root)
-      const printed = log.mock.calls.map(call => String(call[0]))
-      log.mockRestore()
-      expect(printed[0]).toContain('english: Calling up the clinic hours page; first line: english: Calling up the clinic hours page; first line: no Hangul for a Korean message')
-      expect(printed.at(-1)).toBe('3 faults in 2 stored replies')
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  })
-})

@@ -13,7 +13,8 @@ vi.mock('../src/main/desktop-control.js', () => ({ desktopObservation: fake.obse
 vi.mock('../src/main/desktop-sequence.js', () => ({ desktopSequence: fake.sequence }))
 vi.mock('../src/main/desktop-host.js', () => ({ DesktopHost: { available: () => true } }))
 vi.mock('../src/main/desktop-quiet.js', () => ({ quietVerdict: () => ({ verdict: 'bare', title: 'Fixture' }), quietScan: vi.fn(), quietSnapshot: vi.fn(), quietSet: vi.fn(), quietPress: vi.fn(), quietText: vi.fn(), quietControlName: vi.fn() }))
-import { desktopAgentTools, forgetTypedUnsent } from '../src/main/desktop-agent.js'
+let { desktopAgentTools } = await import('../src/main/desktop-agent.js')
+const freshAgent = async (): Promise<void> => { vi.resetModules(); ({ desktopAgentTools } = await import('../src/main/desktop-agent.js')) }
 import { desktopInputArgs } from '../src/main/desktop-input-args.js'
 import { typeArgs, typedReport } from '../src/main/desktop-text-insert.js'
 
@@ -27,9 +28,9 @@ const run = async (name: string, args: unknown, approve?: () => Promise<boolean>
   JSON.parse(await tool(name).run(args as Record<string, unknown>, { task: 'Write a draft', ...(approve ? { approveAppAction: approve } : {}) } as never)) as Record<string, unknown>
 const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 
-beforeEach(() => {
+beforeEach(async () => {
+  await freshAgent()
   vi.clearAllMocks()
-  forgetTypedUnsent('bot-one')
   fake.lookup.mockImplementation(() => fake.binding)
   fake.binding.host.request = vi.fn(async (_method: string, args: Record<string, unknown>) => ({ sent: true, strategy: 'selected-text', expected: args['text'] }))
   fake.act.mockImplementation(async (_lane: string, action: { kind: string }) => { await fake.binding.host.request(action.kind, desktopInputArgs(action as never, field(''), {})); return 'dispatched' })
@@ -152,7 +153,7 @@ describe('desktop text insertion', () => {
     await run('desktop_action', { kind: 'click', snapshot: 's', element: 'e1' }, decline)
     expect(fake.act).toHaveBeenCalledOnce()
     expect(decline).toHaveBeenCalledTimes(2)
-    forgetTypedUnsent('bot-one'); fake.act.mockClear(); decline.mockClear()
+    await freshAgent(); fake.act.mockClear(); decline.mockClear()
     fake.read.mockRejectedValueOnce(new Error('read failed'))
     await run('desktop_action', { kind: 'type', snapshot: 's', text: HELLO })
     fake.act.mockClear()

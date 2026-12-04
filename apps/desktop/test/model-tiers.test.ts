@@ -28,8 +28,9 @@ import { chosenModel, tierPurpose, trimWarm } from '../src/main/engine-claude.js
 import { sessionRules } from '../../../packages/core/test/rules.js'
 import { claudeEngine, claudeInputs, closeClaudeSessions } from '../src/main/engine-cloud.js'
 import { SessionPool, signatureOf } from '../src/main/engine-claude-session.js'
-import { beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_BUDGET_MS, FIRST_LINE_FALLBACK_MS, firstLineCarried, firstLineReady, firstLineSaw, firstLineSpoke, SAFETY_LINE, wantsFirstLine, warmFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
+import { beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_BUDGET_MS, FIRST_LINE_FALLBACK_MS, firstLineReady, firstLineSaw, firstLineSpoke, SAFETY_LINE, wantsFirstLine, warmFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
+import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { cometNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
 import { DEV_DEFAULTS } from '../src/main/dev-store.js'
@@ -235,7 +236,6 @@ describe('instant first line', () => {
     expect(sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })).toContain(SPEAK_RULE)
     await vi.advanceTimersByTimeAsync(300)
     expect(show).toHaveBeenCalledExactlyOnceWith('보고서를 표로 정리해드릴게요.')
-    expect(firstLineCarried('bot-1')).toBe('보고서를 표로 정리해드릴게요.')
   })
 
   it('drops a line still on its way once the answer says its first word, and adds no note when no line is asked for', async () => {
@@ -252,14 +252,18 @@ describe('instant first line', () => {
   })
 
   it('keeps the shown line on screen until a reset freezes it or the answer replaces it, and never adds it to the answer', async () => {
-    begin(voice(handing('보고서를 정리해드릴게요.', 10)))
-    firstLineReady('bot-1')
-    await vi.advanceTimersByTimeAsync(10)
-    expect(firstLineCarried('bot-1')).toBe('보고서를 정리해드릴게요.')
-    firstLineSaw({ type: 'chat:token', channel: 'bot-2', text: '', reset: true })
-    expect(firstLineCarried('bot-1')).toBe('보고서를 정리해드릴게요.')
-    firstLineSaw({ type: 'chat:token', channel: 'bot-1', text: '', reset: true })
-    expect(firstLineCarried('bot-1')).toBeUndefined()
+    for (const reset of ['bot-2', 'bot-1']) {
+      endFirstLine('bot-1')
+      const hide = vi.fn()
+      const { show } = begin(voice(handing('보고서를 정리해드릴게요.', 10)), { hide })
+      firstLineReady('bot-1')
+      await vi.advanceTimersByTimeAsync(10)
+      firstLineSaw({ type: 'chat:token', channel: reset, text: '', reset: true })
+      firstLineSpoke('bot-1')
+      if (reset === 'bot-2') expect(hide).toHaveBeenCalledOnce()
+      else await absentAfter(() => show.mock.calls.length === 1, () => expect(hide).not.toHaveBeenCalled())
+      expect(show).toHaveBeenCalledExactlyOnceWith('보고서를 정리해드릴게요.')
+    }
   })
 
   it('wires the line into the answer stream after the saved request, with no reset of its own', () => {
@@ -411,7 +415,6 @@ describe('instant first line', () => {
       expect(await turn, message).toBeUndefined()
       await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
       expect(show, message).not.toHaveBeenCalledWith(said)
-      expect(firstLineCarried('bot-1')).not.toBe(said)
     }
   })
 
@@ -430,7 +433,6 @@ describe('instant first line', () => {
     expect(show).toHaveBeenCalledExactlyOnceWith('지금 바로 계산해 볼게요.')
     expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { shown: '지금 바로 계산해 볼게요.' } }))
     expect(firstLineNote('bot-1')).toContain(JSON.stringify('지금 바로 계산해 볼게요.'))
-    expect(firstLineCarried('bot-1')).toBe('지금 바로 계산해 볼게요.')
   })
 
   it('a hand-off line too long or on several lines is not shown and the safety line stands in at 1.5 s, while a whole answer on several lines is withheld for the lead', async () => {

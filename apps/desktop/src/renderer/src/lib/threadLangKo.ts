@@ -105,6 +105,5 @@ export const GROUP_KO: Record<string, string> = {
   'Browsing the web': '웹 살펴보기', 'Working with an app': '앱 다루기', 'Using the computer': '컴퓨터 사용', 'Checking your mail': '메일 확인', 'Checking your calendar': '일정 확인', 'Working with documents': '문서 작업',
   'Using your memory': '전에 한 얘기 살펴보기', 'Planning the work': '순서 정하기', 'Running commands': '필요한 작업', 'Checking the result': '결과 확인', 'Working with files': '파일 작업',
 }
-export const KO_STOP = { starts: ['중지했어요.', '멈췄어요.', '여기까지 했어요: '], ended: '답을 마치지 못하고 끝났어요.', retry: '이어서 해줘' } as const
 export const FILE_CARD_KO = { open: '열기', reveal: 'Finder에서 보기', revealWin: '탐색기에서 보기', previous: '(이전)', previousTitle: '이전 버전 열기' } as const
 export const KO_CARRY_ON = /^(?:계속|이어서|마저)\s*(?:진행)?\s*(?:해|하자|해\s*줘|해\s*주세요|하세요)?$/

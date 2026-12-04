@@ -1,7 +1,7 @@
 import { gateModelCalls } from './model-call-gate.js'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { delimiter, dirname, join, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { setCloudEngineFactory, traced, traceFolder, type Engine } from 'core'
 import { ClaudeEngine, closeVoices, trimWarm, type ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -17,30 +17,6 @@ export type CloudEngineId = 'claude' | 'codex'
 
 export function unpackedPath(path: string): string {
   return path.replace(`${sep}app.asar${sep}`, `${sep}app.asar.unpacked${sep}`)
-}
-
-function real(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    return path
-  }
-}
-
-function sdkRoot(name: string): string | null {
-  let dir = dirname(fileURLToPath(import.meta.url))
-  for (;;) {
-    const candidate = join(dir, 'node_modules', ...name.split('/'))
-    if (existsSync(candidate)) return real(candidate)
-    const up = dirname(dir)
-    if (up === dir) return null
-    dir = up
-  }
-}
-
-function sibling(root: string, name: string): string | null {
-  const candidate = join(dirname(root), name)
-  return existsSync(candidate) ? real(candidate) : null
 }
 
 export function claudeBinary(): string | null {
@@ -60,10 +36,13 @@ export function codexBinary(): string | null {
   const key = `${process.platform}-${process.arch}`
   const triple = CODEX_TRIPLE[key]
   if (!triple) return null
-  const sdk = sdkRoot('@openai/codex-sdk')
-  const launcher = sdk && sibling(sdk, 'codex')
-  const dir = launcher && sibling(launcher, `codex-${key}`)
-  if (!dir) return null
+  let dir: string
+  try {
+    const launcher = createRequire(import.meta.url).resolve('@openai/codex/package.json')
+    dir = dirname(createRequire(launcher).resolve(`@openai/codex-${key}/package.json`))
+  } catch {
+    return null
+  }
   const path = unpackedPath(join(dir, 'vendor', triple, 'bin', process.platform === 'win32' ? 'codex.exe' : 'codex'))
   return existsSync(path) ? path : null
 }

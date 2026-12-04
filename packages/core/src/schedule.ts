@@ -5,19 +5,9 @@ export interface Schedule {
   on?: string
   every?: number
 }
-
-const WEEKDAYS = [1, 2, 3, 4, 5]
 export const EVERY_MIN = 5
 export const EVERY_MAX = 1440
 export const DUE_WINDOW_MS = 2 * 3_600_000
-
-export function guessSchedule(times: Date[]): Schedule {
-  const hours = times.map((t) => (t.getHours() + (t.getMinutes() >= 30 ? 1 : 0)) % 24).sort((a, b) => a - b)
-  const hour = hours[Math.floor((hours.length - 1) / 2)] ?? 9
-  const seen = [...new Set(times.map((t) => t.getDay()))].sort((a, b) => a - b)
-  const days = seen.length === 0 ? WEEKDAYS : seen.length === 1 ? seen : seen.every((d) => d >= 1 && d <= 5) ? WEEKDAYS : seen
-  return { days, hour, minute: 0 }
-}
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 

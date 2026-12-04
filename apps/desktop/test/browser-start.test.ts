@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { browserAddress, recentSite } from '../src/renderer/src/lib/browser-start.js'
+import { browserAddress } from '../src/renderer/src/lib/browser-start.js'
 
 it('opens addresses directly and encodes search terms', () => {
   expect(browserAddress('example.com/path?q=one')).toBe('https://example.com/path?q=one')
@@ -11,8 +11,4 @@ it('opens addresses directly and encodes search terms', () => {
   expect(() => browserAddress('https://user:pass@example.com')).toThrow('credentials')
   expect(() => browserAddress('https://user:pass@example.com/a path')).toThrow('credentials')
   expect(browserAddress('https://example.com/a path')).toBe('https://example.com/a%20path')
-})
-it('stores only safe origins, not authentication codes or private paths', () => {
-  expect(recentSite('https://example.com/private?code=secret#token')).toBe('https://example.com')
-  for (const value of ['about:blank', 'javascript:alert(1)', 'https://user:pass@example.com', null, {}]) expect(recentSite(value)).toBeNull()
 })

@@ -11,7 +11,7 @@ import { errorLine } from '../src/renderer/src/components/ErrorAnswer.js'
 import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
 import { pendingStatus, stepLabel, workLabel } from '../src/renderer/src/lib/pendingStatus.js'
 import { displayTaskAnswer, threadT } from '../src/renderer/src/lib/threadLang.js'
-import { GROUP_KO, KO, KO_STOP, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadLangKo.js'
+import { GROUP_KO, KO, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadLangKo.js'
 import { englishFaults, jargonFaults, registerFaults } from '../scripts/reply-checks.mts'
 
 (globalThis as { window?: unknown }).window ??= { engram: {} }
@@ -39,7 +39,7 @@ function toolNames(): string[] {
 
 describe('fixed copy a person reads in a conversation', () => {
   it('has no jargon, English run or ending outside the -요 form in any Korean conversation string', () => {
-    const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO, KO_STOP, teamKo }
+    const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO, teamKo }
     for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect([...jargon(text), ...register(text)], `${table}: ${text}`).toEqual([])
   })
 

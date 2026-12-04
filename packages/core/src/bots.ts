@@ -8,7 +8,6 @@ import { isSchedule, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import { botPatchError } from './bot-fields.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
-export { AVATAR_RANGES } from './bot-fields.js'
 
 export interface BotTask {
   id: string

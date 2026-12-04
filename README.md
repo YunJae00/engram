@@ -147,7 +147,6 @@ For a Mac with Accessibility and Screen Recording permission, run:
 
 ```sh
 node apps/desktop/scripts/build-desktop.mjs
-node apps/desktop/scripts/test-desktop-macos.mjs
 node apps/desktop/scripts/test-office-macos.mjs
 ```
 

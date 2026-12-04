@@ -3,18 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 const fake = vi.hoisted(() => ({ connection: null as { baseUrl: string; model: string; key: string } | null }))
 vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), brainConnection: () => fake.connection, connectionFetch: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { decideChoice, decisionAvailable } from '../src/main/decision-provider.js'
+import { decideChoice } from '../src/main/decision-provider.js'
 
 const criteria = { done: 'All done', blocked: 'Stuck', 'press c1': 'Press New chat' }
 
 describe('the decision model', () => {
-  it('is offered only when an endpoint is connected, and needs a model name', async () => {
-    fake.connection = null
-    expect(await decisionAvailable()).toBe(false)
-    await expect(decideChoice('state', 'pick', criteria)).rejects.toThrow(/No decision model/)
-    fake.connection = { baseUrl: 'https://gateway.example/v1/gateway/decisions/', model: '', key: 'k' }
-    await expect(decideChoice('state', 'pick', criteria)).rejects.toThrow(/model ID/)
-  })
 
   it('asks one choice question and reads the typed answer back', async () => {
     fake.connection = { baseUrl: 'https://gateway.example/v1/gateway/decisions/', model: 'jev-latest', key: 'k' }

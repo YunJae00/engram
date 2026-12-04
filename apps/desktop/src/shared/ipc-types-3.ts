@@ -22,7 +22,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   agentNavigate(lane: string, direction: 'back' | 'forward' | 'reload'): Promise<void>
   agentResize(lane: string, width: number, height: number): Promise<void>
   agentLane(lane: string): Promise<{ on: boolean; url?: string }>
-  chatFresh(botId: string): Promise<void>
   modelsList(id?: 'claude' | 'codex', profile?: string): Promise<ModelChoiceDto[]>
   aiCheck(): Promise<void>
   agentState(): Promise<{ on: boolean; url?: string; lane?: string }>
@@ -213,5 +212,3 @@ export interface EngineLoginDto {
   canOpen: boolean
   message?: string
 }
-
-export interface BotTemplateDto { id: string; name: string; purpose: string; label?: string; avatar?: { body: number; face: number; accessory: number; palette: number }; skills?: string[] }

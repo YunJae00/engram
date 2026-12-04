@@ -51,10 +51,6 @@ to recording and pointer responsiveness were also discarded.
 
 ## Reproduce
 
-Run `pnpm --filter core exec tsx scripts/bench-transcripts.ts` for transcript
-measurements. The comparison implements the previous read/parse/rewrite algorithm
-beside the current implementation and checks that the final messages agree.
-
 Run `pnpm --filter desktop build` followed by
 `pnpm --filter desktop exec playwright test e2e/native-browser.spec.ts e2e/work-evidence.spec.ts`
 on Windows for native layout, focus, popup, modal and recording checks. The native

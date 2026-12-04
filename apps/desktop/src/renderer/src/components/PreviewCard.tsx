@@ -8,8 +8,6 @@ import { FALLBACK_RATIO, HOLD_MS, heldLayers, recallPaint, rememberPaint, shownR
 import { FrameScreen } from './FrameScreen.js'
 import type { PreviewFrame } from './usePreviewFrames.js'
 
-export { FALLBACK_RATIO, recordStageSize, stageRatio, type StageSize } from '../lib/previewMotion.js'
-
 export function paintedSize(stage: ParentNode | null): [number, number] {
   const canvas = stage?.querySelector('canvas')
   return canvas ? [canvas.width, canvas.height] : [0, 0]

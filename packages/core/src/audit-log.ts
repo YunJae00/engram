@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises'
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { VaultPaths } from './vault.js'
 
@@ -50,18 +50,6 @@ export async function readAudit(paths: VaultPaths, day: string): Promise<AuditEn
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line) as AuditEntry)
-  } catch {
-    return []
-  }
-}
-
-export async function auditDays(paths: VaultPaths): Promise<string[]> {
-  try {
-    return (await readdir(auditDir(paths)))
-      .filter((name) => name.endsWith('.jsonl'))
-      .map((name) => name.slice(0, -'.jsonl'.length))
-      .sort()
-      .reverse()
   } catch {
     return []
   }

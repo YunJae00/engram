@@ -34,7 +34,6 @@ function remember(lane: string, binding: DesktopBinding, verdict: 'covered' | 'b
   windows.set(binding.window, { title: binding.name, aliases: binding.aliases, at: Date.now(), verdict: full || !previous ? verdict : previous.verdict, truncated: result.truncated, searched: previous?.searched === true || (!!find && result.searchComplete === true) })
   covered.set(lane, windows)
 }
-export function forgetQuietCoverage(lane?: string): void { if (lane) covered.delete(lane); else covered.clear() }
 
 const pause = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
   signal?.throwIfAborted()

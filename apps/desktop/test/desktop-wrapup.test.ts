@@ -13,7 +13,8 @@ vi.mock('../src/main/desktop-control.js', () => ({ desktopObservation: fake.obse
 vi.mock('../src/main/desktop-sequence.js', () => ({ desktopSequence: fake.sequence }))
 vi.mock('../src/main/desktop-host.js', () => ({ DesktopHost: { available: () => true } }))
 vi.mock('../src/main/desktop-quiet.js', () => ({ quietVerdict: () => ({ verdict: 'bare', title: 'ChatGPT' }), quietScan: vi.fn(), quietSnapshot: vi.fn(), quietSet: vi.fn(), quietPress: vi.fn(), quietText: vi.fn(), quietControlName: vi.fn() }))
-import { desktopAgentTools, forgetTypedUnsent } from '../src/main/desktop-agent.js'
+let { desktopAgentTools } = await import('../src/main/desktop-agent.js')
+const freshAgent = async (): Promise<void> => { vi.resetModules(); ({ desktopAgentTools } = await import('../src/main/desktop-agent.js')) }
 import { desktopInputArgs } from '../src/main/desktop-input-args.js'
 import { outcomeChain } from '../src/main/desktop-outcome.js'
 import { STILL_CHANGING } from '../src/main/desktop-settle.js'
@@ -32,9 +33,9 @@ const turn = (task = TASK) => {
 }
 const pressed = () => [...fake.act.mock.calls.map(([, action]) => action as { kind: string }), ...fake.binding.host.request.mock.calls.map(([method]) => ({ kind: method as string }))].filter(one => one.kind === 'key')
 
-beforeEach(() => {
+beforeEach(async () => {
+  await freshAgent()
   vi.clearAllMocks()
-  forgetTypedUnsent('bot-one')
   fake.lookup.mockImplementation(() => fake.binding)
   fake.open.mockImplementation(async (_lane: string, _app: string, _signal: unknown, attachOnly?: boolean) => attachOnly ? '' : JSON.stringify({ opened: true, alreadyOpen: false, title: 'ChatGPT', windowVerified: true }))
   fake.binding.host.request = vi.fn(async (_method: string, args: Record<string, unknown>) => ({ sent: true, strategy: 'selected-text', expected: args['text'] }))

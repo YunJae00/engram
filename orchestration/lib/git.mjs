@@ -87,10 +87,6 @@ export async function tipSha({ root }, ref) {
   return gitOrNull(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
 }
 
-export async function lastCommitTime({ root }, ref) {
-  return new Date(Number(await git(root, ['log', '-1', '--format=%ct', ref])) * 1000)
-}
-
 export async function squashMerge(_opts, worktree, branch, message) {
   await git(worktree, ['merge', '--squash', branch])
   await git(worktree, ['rm', '-r', '--cached', '--ignore-unmatch', '--quiet', 'orchestration/reports'])

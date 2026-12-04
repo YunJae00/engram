@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readBotTranscript, type BotTurn } from '../src/bots.js'
-import { readArchivedTranscript, readBotTranscriptPage } from '../src/bot-transcript.js'
+import { readBotTranscriptPage } from '../src/bot-transcript.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -54,55 +54,4 @@ it('turns beyond 400 reachable', async () => {
   const held = await readBotTranscriptPage(paths, 'b', 0, 10)
   await appendFile(file, `${turn(451)}\n`)
   expect(texts(await readBotTranscriptPage(paths, 'b', held.length + 1, 10))).toEqual(range(431, 440))
-})
-
-it('archived transcript read by stamp, path-like stamp rejected', async () => {
-  const { paths, dir } = await vault('page-archive')
-  const stamp = '2026-11-01T09-00-00'
-  await writeFile(join(dir, `b.${stamp}.jsonl`), [turn(1), '', '{broken', turn(2, { progress: true }), turn(3)].join('\n'))
-  expect(texts(await readArchivedTranscript(paths, 'b', stamp))).toEqual(range(1, 3))
-  expect(texts(await readArchivedTranscript(paths, 'b', stamp, 1, 1))).toEqual(['t2'])
-  const [newer, older] = await Promise.all([readArchivedTranscript(paths, 'b', stamp, 0, 2), readArchivedTranscript(paths, 'b', stamp, 2, 2)])
-  expect(texts(newer)).toEqual(['t2', 't3'])
-  expect(texts(older)).toEqual(['t1'])
-  const reopened = await initVault(paths.root, { git: false })
-  expect(texts(await readArchivedTranscript(reopened, 'b', stamp))).toEqual(range(1, 3))
-
-  await writeFile(join(paths.cache, 'x.jsonl'), `${turn(1)}\n`)
-  await writeFile(join(dir, 'b.jsonl'), `${turn(1)}\n`)
-  const stamps = ['/../../x', '../x', 'a/b', 'a\\b', '', ' 2026-11-01T09-00-00', '2026-11-01T09:00:00', '2026-11-01T09-00-00.jsonl', join(dir, 'b'), 7, null]
-  for (const bad of stamps) await expect(readArchivedTranscript(paths, 'b', bad)).rejects.toThrow(/stamp/)
-  for (const id of ['../b', 'a/b', '', 'b.2026', 3, undefined]) {
-    await expect(readArchivedTranscript(paths, id, stamp)).rejects.toThrow(/comet/)
-    await expect(readBotTranscriptPage(paths, id, 0)).rejects.toThrow(/comet/)
-  }
-  const nowhere = { ...paths, cache: join(paths.root, 'missing', 'cache') }
-  await expect(readArchivedTranscript(nowhere, 'b', '../x')).rejects.toThrow(/stamp/)
-  await expect(readArchivedTranscript(paths, 'b', '2026-11-02T09-00-00')).rejects.toThrow(/no such conversation/)
-  await mkdir(join(dir, 'b.2026-11-03T09-00-00.jsonl'))
-  await expect(readArchivedTranscript(paths, 'b', '2026-11-03T09-00-00')).rejects.toThrow(/EISDIR/)
-})
-
-it('page arguments are validated', async () => {
-  const { paths, dir } = await vault('page-args')
-  const stamp = '2026-11-01T09-00-00'
-  const lines: string[] = []
-  for (let i = 1; i <= 450; i++) lines.push(turn(i))
-  await writeFile(join(dir, 'b.jsonl'), `${lines.join('\n')}\n`)
-  await writeFile(join(dir, `b.${stamp}.jsonl`), `${lines.join('\n')}\n`)
-  for (const before of [-1, 1.5, NaN, '3', null, 2 ** 53]) {
-    await expect(readBotTranscriptPage(paths, 'b', before)).rejects.toThrow(/page/)
-    await expect(readArchivedTranscript(paths, 'b', stamp, before)).rejects.toThrow(/page/)
-  }
-  await expect(readBotTranscriptPage(paths, 'b', undefined)).rejects.toThrow(/page/)
-  for (const limit of [0, 401, 2.5, '10']) {
-    await expect(readBotTranscriptPage(paths, 'b', 0, limit)).rejects.toThrow(/page/)
-    await expect(readArchivedTranscript(paths, 'b', stamp, 0, limit)).rejects.toThrow(/page/)
-  }
-  const nowhere = { ...paths, cache: join(paths.root, 'missing', 'cache') }
-  await expect(readBotTranscriptPage(nowhere, 'b', -1)).rejects.toThrow(/page/)
-  expect(texts(await readBotTranscriptPage(paths, 'b', 0))).toEqual(range(51, 450))
-  expect(texts(await readArchivedTranscript(paths, 'b', stamp))).toEqual(range(51, 450))
-  expect(await readBotTranscriptPage(paths, 'b', Number.MAX_SAFE_INTEGER)).toEqual([])
-  expect(await readArchivedTranscript(paths, 'b', stamp, Number.MAX_SAFE_INTEGER)).toEqual([])
 })

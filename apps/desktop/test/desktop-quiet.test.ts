@@ -8,7 +8,7 @@ vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: 
 vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn() }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: deps.broadcast }))
 vi.mock('../src/main/flog.js', () => ({ flog: deps.flog }))
-import { awaitPersonAway, forgetQuietCoverage, quietScan, quietSet, quietPress, quietText, quietVerdict } from '../src/main/desktop-quiet.js'
+let { awaitPersonAway, quietScan, quietSet, quietPress, quietText, quietVerdict } = await import('../src/main/desktop-quiet.js')
 
 function binding(state: { foreground: boolean; idleMs: number }, texts: string[] = ['answer']) {
   let reads = 0
@@ -25,7 +25,7 @@ function binding(state: { foreground: boolean; idleMs: number }, texts: string[]
   return { held, request, state }
 }
 
-beforeEach(() => { vi.useFakeTimers(); vi.resetAllMocks(); deps.refresh.mockImplementation(async (binding: DesktopBinding) => binding); forgetQuietCoverage() })
+beforeEach(async () => { vi.resetModules(); ({ awaitPersonAway, quietScan, quietSet, quietPress, quietText, quietVerdict } = await import('../src/main/desktop-quiet.js')); vi.useFakeTimers(); vi.resetAllMocks(); deps.refresh.mockImplementation(async (binding: DesktopBinding) => binding) })
 afterEach(() => { vi.useRealTimers() })
 
 describe('quiet app access', () => {

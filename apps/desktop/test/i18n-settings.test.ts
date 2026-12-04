@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppSettingsDto } from '../src/shared/types.js'
-import type { DesktopControlStatusDto } from '../src/shared/desktop.js'
 
 const fake = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, settings: unknown) => Promise<void>>(),
@@ -22,11 +21,9 @@ vi.mock('../src/main/vault.js', () => ({ binaryProvider: vi.fn() }))
 vi.mock('../src/main/desktop-control.js', () => ({ stopDesktopControl: fake.stop }))
 vi.mock('../src/renderer/src/lib/desktopSession.js', () => ({ desktopError: String, stopComputerControl: vi.fn(), useDesktopSession: vi.fn() }))
 import { registerSettingsIpc, setBrainChoiceHook } from '../src/main/config-ipc.js'
-import { en, followSettings, t, type StringKey } from '../src/renderer/src/i18n'
+import { en, type StringKey } from '../src/renderer/src/i18n'
 import { ko3 } from '../src/renderer/src/i18n-ko-3'
 import { ko4 } from '../src/renderer/src/i18n-ko-4'
-import { computerStateLabel } from '../src/renderer/src/components/ComputerStatus'
-import { LEARNING_SOURCES } from '../src/renderer/src/components/LearningSources'
 
 const ENGLISH: Record<string, string> = {
   'settingsUi.updateCheckFailed': 'Could not check for updates. Try again.',
@@ -284,10 +281,6 @@ const ko = { ...ko3, ...ko4 } as Partial<Record<StringKey, string>>
 const PLACEHOLDER_PARTICLE = /\{\w+\}["'”’]?(이|가|을|를|은|는|과|와|으로|로)([^(]|$)/
 const COUNTER_PARTICLE = /\}(개|초|자)(이|을|은|과|으로)([^가-힣]|$)|\}(건|번|명|분|곳|시간)(가|를|는|와|로)([^가-힣]|$)|\}일(가|를|는|와|으로)([^가-힣]|$)/
 
-async function language(uiLanguage: 'ko' | 'en') {
-  await followSettings({ onEvent: () => () => undefined, settingsGet: async () => ({ uiLanguage }) } as unknown as Parameters<typeof followSettings>[0])
-}
-
 const base = { defaultEngine: 'claude', autoStart: false, teamSync: 'manual', searchTemplate: '', agentBrowser: '', claudeModel: '', codexModel: '' } as AppSettingsDto
 beforeEach(() => {
   vi.clearAllMocks()
@@ -335,23 +328,5 @@ describe('settings strings and interface language', () => {
       expect(value, key).not.toMatch(PLACEHOLDER_PARTICLE)
       expect(value, key).not.toMatch(COUNTER_PARTICLE)
     }
-  })
-
-  it('labels built outside components follow the UI language', async () => {
-    const states: DesktopControlStatusDto[] = [
-      { state: 'running' }, { state: 'running', engineLabel: 'Claude' }, { state: 'ready' }, { state: 'needs-person' },
-      { state: 'paused', resumable: true }, { state: 'paused' }, { state: 'idle' },
-    ]
-    const english = ['The bot is controlling your computer', 'Claude is controlling your computer', 'The bot is about to use your computer', 'Your attention is needed', 'You took over', 'Computer control is off', 'Computer control is off']
-    const source = LEARNING_SOURCES.find(one => one.key === 'workMap')!
-    try {
-      await language('ko')
-      expect(states.map(computerStateLabel)).toEqual(['컴퓨터를 제어하는 중: 봇', '컴퓨터를 제어하는 중: Claude', '곧 컴퓨터를 사용해요: 봇', ko['settingsUi.attention'], ko['settingsUi.tookOver'], ko['settingsUi.controlOff'], ko['settingsUi.controlOff']])
-      expect(t(source.nameKey)).toBe('브라우저 기록, 북마크, 다운로드')
-    } finally {
-      await language('en')
-    }
-    expect(states.map(computerStateLabel)).toEqual(english)
-    expect(t(source.nameKey)).toBe('Browser history, bookmarks and downloads')
   })
 })

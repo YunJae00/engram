@@ -1,20 +1,4 @@
 import { contentWords } from './search-template.js'
-import { guessSchedule, type Schedule } from './schedule.js'
-
-interface PastAsk {
-  text: string
-  at: string
-}
-
-interface RepeatVerdict {
-  count: number
-  times: Date[]
-  schedule: Schedule
-}
-
-const REPEAT_MIN_PRIOR = 2
-const REPEAT_WINDOW = 60
-const REPEAT_OVERLAP = 0.6
 const ASKING_TAIL = /(해\s*주세요|해\s*줄래|해\s*줘|해\s*봐|해\s*라|하자|해요|해|좀|요|please|now|again)$/u
 
 const GENERIC = /^(좀|확인|처리|정리|진행|부탁|알려|보여|찾아|please|check|run|do|get|make|show|tell|find|look|the|a|an|to|me|my|it|and|for|of)$/
@@ -26,36 +10,4 @@ function askWords(text: string): string[] {
 
 export function askKey(text: string): string {
   return askWords(text).join(' ')
-}
-
-function stem(word: string): string {
-  return /^[a-z]/i.test(word) ? word.slice(0, 5) : word.slice(0, 2)
-}
-
-export function sameAsk(a: string, b: string): boolean {
-  const ka = askKey(a)
-  const kb = askKey(b)
-  if (!ka || !kb) return false
-  if (ka === kb) return true
-  const sa = new Set(askWords(a).map(stem))
-  const sb = new Set(askWords(b).map(stem))
-  const shared = [...sa].filter((w) => sb.has(w)).length
-  return shared / Math.max(sa.size, sb.size) >= REPEAT_OVERLAP
-}
-
-function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
-}
-
-export function repeatedAsk(past: readonly PastAsk[], message: string, now = new Date()): RepeatVerdict | null {
-  const today = dayKey(now)
-  const earlier = past
-    .slice(-REPEAT_WINDOW)
-    .filter((p) => sameAsk(p.text, message))
-    .map((p) => new Date(p.at))
-    .filter((d) => !Number.isNaN(d.getTime()) && dayKey(d) !== today)
-  const days = new Set(earlier.map(dayKey))
-  if (days.size < REPEAT_MIN_PRIOR) return null
-  const times = [...earlier, now]
-  return { count: times.length, times, schedule: guessSchedule(times) }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { openStepSchema, stepSchema } from '../src/agent-prompt.js'
 import { titleFromMessage } from '../src/bots.js'
-import { looksLikeSearchFor } from '../src/comet-tools.js'
+import { looksLikeSearchFor } from '../src/comet-navigation-tools.js'
 import type { AgentTool } from '../src/agent-loop.js'
 
 const tools: AgentTool[] = [
@@ -70,7 +70,7 @@ describe('a comet named by its first words', () => {
 
 describe('a results page is recognised by the shape of the person\'s search', () => {
   it('matches the host and the query parameter, whatever the words', async () => {
-    const { isResultsPage } = await import('../src/comet-tools.js')
+    const { isResultsPage } = await import('../src/comet-navigation-tools.js')
     expect(isResultsPage('https://find.example/search?q=vitest+latest&p=2', 'https://find.example/search?q={q}')).toBe(true)
     expect(isResultsPage('https://find.example/settings', 'https://find.example/search?q={q}')).toBe(false)
     expect(isResultsPage('https://www.npmjs.com/package/vitest', 'https://find.example/search?q={q}')).toBe(false)

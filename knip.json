@@ -1,47 +1,50 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/*.mjs",
-        "scripts/verify-scenarios/*.mjs",
-        "orchestration/run.mjs",
+        "scripts/*.mjs!",
+        "scripts/verify-scenarios/*.mjs!",
+        "orchestration/run.mjs!",
+        "scripts/*.test.mjs",
         "orchestration/**/*.test.mjs"
       ],
       "project": [
-        "scripts/**/*.mjs",
-        "orchestration/**/*.mjs"
+        "scripts/**/*.mjs!",
+        "orchestration/**/*.mjs!"
       ]
     },
     "apps/desktop": {
       "entry": [
-        "src/main/index.ts",
-        "src/main/{embedding,process,codex,claude-history,vault-git}-worker.ts",
-        "src/renderer/index.html",
-        "native/macos/Office.js",
-        "scripts/**/*.{mjs,mts}",
+        "src/main/index.ts!",
+        "src/main/{embedding,process,codex,claude-history,vault-git}-worker.ts!",
+        "src/renderer/index.html!",
+        "native/macos/Office.js!",
+        "scripts/**/*.{mjs,mts,ts}!",
         "e2e/**/*.spec.ts",
         "test/**/*.test.ts"
       ],
       "project": [
-        "src/**/*.{ts,tsx}",
+        "src/**/*.{ts,tsx}!",
+        "native/**/*.js!",
+        "scripts/**/*.{mjs,mts,ts}!",
         "e2e/**/*.ts",
-        "scripts/**/*.{mjs,mts}",
-        "test/**/*.ts",
-        "native/**/*.js"
+        "test/**/*.ts"
       ]
     },
     "packages/core": {
       "entry": [
-        "bin/*.mjs",
-        "scripts/**/*.{mjs,mts,ts}",
+        "bin/*.mjs!",
+        "src/demo/vault-demo.ts!",
+        "scripts/**/*.{mjs,mts,ts}!",
         "src/**/*.test.ts",
         "test/**/*.test.ts"
       ],
       "project": [
-        "src/**/*.ts",
-        "bin/**/*.mjs",
-        "scripts/**/*.{mjs,mts,ts}",
+        "src/**/*.ts!",
+        "bin/**/*.mjs!",
+        "scripts/**/*.{mjs,mts,ts}!",
         "test/**/*.ts"
       ]
     }

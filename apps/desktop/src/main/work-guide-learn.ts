@@ -82,7 +82,3 @@ export function learnFromAnswer(ctx: VaultContext, question: string, answer: str
   void saveGuide(ctx, [{ question, answer }], AbortSignal.timeout(GUIDE_TIMEOUT_MS * 2))
     .catch(() => flog('work-guide', 'The work guide could not be updated. Existing guidance was kept.'))
 }
-
-export async function guideSettled(ctx: VaultContext): Promise<void> {
-  await (saves.get(ctx) ?? Promise.resolve(false)).catch(() => false)
-}

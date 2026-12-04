@@ -107,10 +107,6 @@ export function parseReviewRules(json: string): ReviewRule[] {
   return checkRules(JSON.parse(json) as unknown)
 }
 
-export function serializeReviewRules(rules: readonly ReviewRule[]): string {
-  return JSON.stringify(checkRules(rules))
-}
-
 function createdMs(createdAt: unknown): number | null {
   if (typeof createdAt !== 'string') return null
   try {

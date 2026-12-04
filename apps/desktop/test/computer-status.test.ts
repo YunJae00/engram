@@ -7,7 +7,7 @@ const fake = vi.hoisted(() => ({ session: { control: { state: 'idle' } as Deskto
 vi.mock('../src/renderer/src/lib/desktopSession.js', () => ({
   useDesktopSession: () => fake.session, desktopError: (error: unknown) => String(error), stopComputerControl: vi.fn(),
 }))
-import { ComputerStatus, computerStateLabel } from '../src/renderer/src/components/ComputerStatus.js'
+import { ComputerStatus } from '../src/renderer/src/components/ComputerStatus.js'
 
 const render = () => renderToStaticMarkup(createElement(ComputerStatus))
 beforeEach(() => { fake.session = { control: { state: 'idle' }, error: '' } })
@@ -17,20 +17,8 @@ describe('desktop control stays outside the app', () => {
     expect(render()).toBe('')
   })
 
-  it('names the brain at work and the way out', () => {
-    fake.session.control = { state: 'running', lane: 'bot-one', name: 'Excel', engine: 'claude', engineLabel: 'Claude' }
-    expect(render()).toBe('')
-    expect(computerStateLabel(fake.session.control)).toBe('Claude is controlling your computer')
-  })
-
   it('a hands-on pause says the comet will carry on by itself', () => {
     fake.session.control = { state: 'paused', lane: 'bot-one', engine: 'claude', engineLabel: 'Claude', resumable: true }
-    expect(render()).toBe('')
-  })
-
-  it('Esc or Stop reads as off, with the next task as the way back', () => {
-    fake.session.control = { state: 'paused', lane: 'bot-one', engine: 'codex', engineLabel: 'ChatGPT', resumable: false }
-    expect(computerStateLabel(fake.session.control)).toBe('Computer control is off')
     expect(render()).toBe('')
   })
 

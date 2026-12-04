@@ -161,11 +161,6 @@ export async function findChrome(): Promise<string | null> {
   return installed.find((one) => one.name === usual)?.path ?? installed[0]?.path ?? null
 }
 
-export function browserChoicePending(): boolean {
-  if (nativeBrowserEnabled()) return false
-  return installedBrowsers().length === 0
-}
-
 export { classifyWall }
 
 let context: Ctx | null = null
@@ -386,10 +381,6 @@ const assigningPages = new Map<string, Promise<unknown>>()
 export function ensureAgentPage(lane = DEFAULT_LANE): Promise<Page> {
   const held = lanePage(lane)
   return held ? Promise.resolve(held) : assignAgentPage(lane)
-}
-
-export function addAgentPage(lane: string): Promise<Page> {
-  return assignAgentPage(lane, true)
 }
 
 async function assignAgentPage(lane: string, fresh = false): Promise<Page> {

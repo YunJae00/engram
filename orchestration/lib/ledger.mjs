@@ -77,10 +77,6 @@ export function isTerminal(state) {
   return TERMINAL.has(state)
 }
 
-export function currentAttempt(item) {
-  return item.attempts.at(-1) ?? null
-}
-
 export function isHard(item, roles) {
   return (
     item.difficulty === 'hard' ||

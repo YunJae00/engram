@@ -1,4 +1,4 @@
-import { ORBS, defaultCharacter, type OrbId } from './botAvatar.js'
+import { ORBS, type OrbId } from './botAvatar.js'
 
 const PICKER_COLUMNS = 4
 
@@ -14,30 +14,4 @@ export function stepGrid(index: number, count: number, key: string): number | nu
 
 export function pickerOptions(): readonly OrbId[] {
   return ORBS
-}
-
-type AvatarChange = { kind: 'pick'; next: OrbId } | { kind: 'default' }
-export type AvatarOps = { update(avatar: { character: OrbId }): Promise<{ avatar?: unknown }> }
-
-export function changedAvatar(id: string, change: AvatarChange): { character: OrbId } {
-  return { character: change.kind === 'pick' ? change.next : defaultCharacter(id) }
-}
-
-export function avatarSaver(id: string, ops: AvatarOps, done: (error?: unknown) => void) {
-  let latest: unknown
-  let pending = 0
-  let stopped = false
-  let tail: Promise<void> = Promise.resolve()
-  const run = async (change: AvatarChange) => { latest = (await ops.update(changedAvatar(id, change))).avatar }
-  const finish = (error?: unknown) => { pending--; if (!stopped) done(error) }
-  return {
-    id,
-    save(change: AvatarChange, current: unknown) {
-      if (pending++ === 0) latest = current
-      tail = tail.then(() => run(change)).then(() => finish(), (error: unknown) => finish(error))
-    },
-    stop() { stopped = true },
-    idle: () => pending === 0,
-    latest: () => latest,
-  }
 }

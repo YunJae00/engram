@@ -253,14 +253,6 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: string[], n
   })
 }
 
-export async function forgetFact(paths: VaultPaths, botId: string, factId: string): Promise<void> {
-  await serialized(memoryPath(paths, botId), async () => {
-    const file = await loadBotMemory(paths, botId)
-    file.facts = file.facts.filter((f) => f.id !== factId)
-    await saveBotMemory(paths, botId, file)
-  })
-}
-
 export async function forgetFactText(paths: VaultPaths, botId: string, text: string): Promise<void> {
   const key = normalizeFact(text).toLowerCase()
   await serialized(memoryPath(paths, botId), async () => {

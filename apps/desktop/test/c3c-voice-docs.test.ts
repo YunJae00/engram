@@ -13,10 +13,10 @@ import * as firstLine from '../src/main/first-line.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
 import { SPEAK_RULE, contextText, promptParts } from '../../../packages/core/src/prompt.js'
 import { answerBubbles } from '../src/renderer/src/markdown.js'
-const FIRST_LINE_FUNCTIONS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineCarried', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
+const FIRST_LINE_FUNCTIONS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
 const functionsOf = (module: object): string[] => Object.entries(module).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
-import { beginFirstLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineCarried, firstLineReady, firstLineSaw, firstLineSpoke, firstLineState, SAFETY_LINE, wantsFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
+import { beginFirstLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineReady, firstLineSaw, firstLineSpoke, firstLineState, SAFETY_LINE, wantsFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { conversationProgress } from '../src/main/conversation-progress.js'
@@ -57,7 +57,6 @@ describe('the first line is a waiting line, not part of the answer', () => {
     expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
     firstLineSpoke('bot-1')
     expect(hide).toHaveBeenCalledOnce()
-    expect(firstLineCarried('bot-1')).toBeUndefined()
     firstLineSpoke('bot-1')
     expect(hide).toHaveBeenCalledOnce()
     expect(source('ipc.ts')).toContain('extractChatCaptures(finishProgress(channel, rawText))')
@@ -126,7 +125,6 @@ describe('the first line is a waiting line, not part of the answer', () => {
   it('a step line gives way too when the answer comes with no tool call', async () => {
     const { hide } = start('회의록부터 읽어볼게요.')
     await vi.advanceTimersByTimeAsync(500)
-    expect(firstLineCarried('bot-1')).toBe('회의록부터 읽어볼게요.')
     firstLineSpoke('bot-1')
     expect(hide).toHaveBeenCalledOnce()
   })

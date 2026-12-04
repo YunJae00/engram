@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isOfficeTool, officeStepSummary, officeTools, type OfficeOp } from '../src/office-tools.js'
+import { officeTools, type OfficeOp } from '../src/office-tools.js'
 
 const CONTEXT = { task: 'work in Office' }
 const THEME = { field: '1F3B5B', accent: 'C0603B', fonts: { title: 'Georgia', body: 'Segoe UI' } }
@@ -16,8 +16,6 @@ describe('office tool surface', () => {
   it('offers exactly the four apps and marks them as office tools', () => {
     const { tools } = setup()
     expect(tools.map((t) => t.name)).toEqual(['excel_workbooks', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_read', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit'])
-    expect(tools.every((t) => isOfficeTool(t.name))).toBe(true)
-    expect(isOfficeTool('search_web')).toBe(false)
   })
 })
 
@@ -177,15 +175,6 @@ describe('editing an existing file', () => {
     expect(calls[1]!.args['edits']).toHaveLength(2)
     expect(calls[1]!.args['save']).toBeUndefined()
     await expect(tool('word_edit').run({ file: 'C:\\r.docx', edits: [{ kind: 'text', slide: 1, shape: 1, text: 'x' }] })).rejects.toThrow()
-  })
-})
-
-describe('officeStepSummary', () => {
-  it('names the visible move', () => {
-    expect(officeStepSummary('excel_write', { cells: [1, 2, 3] })).toBe('write 3 cells in Excel')
-    expect(officeStepSummary('outlook_draft', { replyTo: 'x' })).toBe('draft a reply in Outlook')
-    expect(officeStepSummary('ppt_build', { slides: [1, 2] })).toBe('build 2 slides in PowerPoint')
-    expect(officeStepSummary('search_web', {})).toBeNull()
   })
 })
 

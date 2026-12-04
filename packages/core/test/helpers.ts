@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { expect } from 'vitest'
 
 const TMP_ROOT = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 
@@ -9,3 +10,8 @@ export async function tmpVaultRoot(prefix: string): Promise<string> {
   return mkdtemp(join(TMP_ROOT, `${prefix}-`))
 }
 
+
+export async function absentAfter(ran: () => unknown, absent: () => unknown): Promise<void> {
+  expect(await ran(), 'the code under test never ran, so what it left undone proves nothing').toBeTruthy()
+  await absent()
+}

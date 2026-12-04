@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { BotDto } from '../src/shared/types.js'
-import { en, followSettings, tIn } from '../src/renderer/src/i18n'
+import { en } from '../src/renderer/src/i18n'
 import { ko } from '../src/renderer/src/i18n-ko'
 import { ko3 } from '../src/renderer/src/i18n-ko-3'
-import { botMenuItems } from '../src/renderer/src/lib/sidebarBots.js'
 
 const TABLE: [keyof typeof en, string][] = [
   ['sidebar.sectionUnknown', 'Could not tell which section was created; the bot was not moved.'],
@@ -131,17 +129,6 @@ function isOffending(text: string, phrases: string[]): boolean {
 
 const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
 
-async function useLanguage(uiLanguage: 'ko' | 'en') {
-  const bridge = {
-    onEvent: () => () => undefined,
-    settingsGet: async () => ({ uiLanguage }),
-  } as unknown as Parameters<typeof followSettings>[0]
-  await followSettings(bridge)
-}
-
-const bot: BotDto = { id: 'b', name: 'Bot b', purpose: 'purpose b', createdAt: '2026-01-01T00:00:00.000Z' }
-const folders = [{ id: 'fa', name: 'Section A' }, { id: 'fb', name: 'Section B' }]
-
 describe('sidebar i18n', () => {
   it('sidebar keys keep the English text and the section rename', () => {
     expect(TABLE).toHaveLength(96)
@@ -160,17 +147,5 @@ describe('sidebar i18n', () => {
       expect(isOffending(value.replace(/\{\w+\}/g, ' '), ALLOW_PHRASES), key).toBe(false)
     }
     for (const [key, value] of Object.entries(PINNED_KO)) expect(ko[key as keyof typeof en], key).toBe(value)
-  })
-
-  it('bot menu labels follow the UI language', async () => {
-    const runs = botMenuItems(bot, { folder: 'fb', pinned: false }, folders).map(item => item.run)
-    await useLanguage('ko')
-    const korean = botMenuItems(bot, { folder: 'fb', pinned: false }, folders)
-    expect(korean.map(item => item.label)).toEqual([ko['sidebar.rename'], ko['sidebar.changeIcon'], ko['sidebar.pin'], tIn('ko', 'sidebar.moveTo', { name: 'Section A' }), ko['sidebar.moveToNewSection'], ko['sidebar.hide'], ko['sidebar.makePrimary'], ko['sidebar.delete']])
-    expect(korean.map(item => item.run)).toEqual(runs)
-    await useLanguage('en')
-    const english = botMenuItems(bot, { folder: 'fb', pinned: false }, folders)
-    expect(english.map(item => item.label)).toEqual(['Rename', 'Change icon', 'Pin', 'Move to Section A', 'Move to new section', 'Hide from sidebar', 'Make primary', 'Delete'])
-    expect(english.map(item => item.run)).toEqual(runs)
   })
 })

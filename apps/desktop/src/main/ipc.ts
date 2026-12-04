@@ -103,7 +103,7 @@ import {
   type RoutineRunResult,
   type RunReport,
   type ErrandResult,
- appendAudit, type AuditKind, archiveBotTranscript, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, artifactHref, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
+ appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, artifactHref, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
 import { notificationsTool } from './notification-watch.js'
@@ -116,7 +116,6 @@ import { rememberTurn, taskRecall, turnRunning } from './comet-memory.js'
 import { approvalsStore } from './approvals.js'
 import { preferencesChat } from './preferences-chat.js'
 import { fetchClaudeModels, forgetClaudeModels, tierPurpose } from './engine-claude.js'
-import { closeCodexSession } from './engine-codex.js'
 import { fetchCodexModels, forgetCodexModels } from './codex-account.js'
 import { brainConnection, connectionModels, loadBrainConnections } from './brain-connections.js'
 import { decideChoice } from './decision-provider.js'
@@ -848,19 +847,6 @@ export function registerIpc(ctx: VaultContext): void {
     },
   })
   ipcMain.handle('chat:abort', (_e, channel?: string, said?: unknown) => stopChat(channel, said))
-  ipcMain.handle('chat:fresh', async (_e, botId: string) => {
-    const id = String(botId)
-    const channel = `bot-${id}`
-    abortAllChat(channel)
-    await tasks.stopChannel(channel)
-    await changeCheckpoint(paths, id, () => ({ pending: [] }))
-    releaseDesktop(channel)
-    closeClaudeSession(id)
-    closeCodexSession(id)
-    await archiveBotTranscript(paths, id)
-    await resetLaneView(channel)
-    broadcast({ type: 'bots:changed' })
-  })
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
   const { offerStudy, setOffersAside, studyFound } = registerStudyIpc({

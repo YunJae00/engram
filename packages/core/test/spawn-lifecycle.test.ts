@@ -5,8 +5,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   killAllEngineChildrenSync,
   killTree,
-  liveEnginePids,
-  probeCli,
   setSpawnObserver,
   spawnServerChild,
   type SpawnedEngineProcess,
@@ -28,15 +26,6 @@ const dead = (pid: number): boolean => {
   }
 }
 
-async function until(check: () => boolean, ms = 15_000): Promise<boolean> {
-  const start = Date.now()
-  while (Date.now() - start < ms) {
-    if (check()) return true
-    await new Promise((r) => setTimeout(r, 50))
-  }
-  return check()
-}
-
 afterEach(() => {
   setSpawnObserver(null)
   killAllEngineChildrenSync()
@@ -55,11 +44,9 @@ describe('engine child registry', () => {
       onExit: (pid: number) => events.push(`exit:${pid}`),
     })
     const child = spawnServerChild('node', [file], process.cwd())
-    expect(await until(() => liveEnginePids().length > 0)).toBe(true)
     killTree(child)
-    expect(await until(() => liveEnginePids().length === 0)).toBe(true)
     expect(events.some((e) => e.startsWith('spawn:'))).toBe(true)
-    expect(events.some((e) => e.startsWith('exit:'))).toBe(true)
+    await expect.poll(() => events.some((e) => e.startsWith('exit:'))).toBe(true)
   })
 
   it('AN OBSERVER THAT THROWS NEVER BREAKS THE SPAWN PATH', async () => {
@@ -75,24 +62,15 @@ describe('engine child registry', () => {
     const child = spawnServerChild('node', [file], process.cwd())
     expect(child.pid).toBeGreaterThan(0)
     killTree(child)
-    expect(await until(() => liveEnginePids().length === 0)).toBe(true)
+    await expect.poll(() => dead(child.pid!), { timeout: 15_000 }).toBe(true)
   })
 
   it('killAllEngineChildrenSync ends every live child before returning', async () => {
     const file = await sleeperScript()
-    spawnServerChild('node', [file], process.cwd())
-    spawnServerChild('node', [file], process.cwd())
-    expect(await until(() => liveEnginePids().length >= 2)).toBe(true)
-    const pids = liveEnginePids()
+    const children = [spawnServerChild('node', [file], process.cwd()), spawnServerChild('node', [file], process.cwd())]
+    expect(children.every((child) => child.pid! > 0 && !dead(child.pid!))).toBe(true)
     const killed = killAllEngineChildrenSync()
     expect(killed).toBeGreaterThanOrEqual(2)
-    expect(await until(() => pids.every(dead))).toBe(true)
-  })
-
-  it('a timed-out probe answers null and leaves no live child behind', async () => {
-    const file = await sleeperScript()
-    const verdict = await probeCli('node', [file], 500)
-    expect(verdict).toBeNull()
-    expect(await until(() => liveEnginePids().length === 0)).toBe(true)
+    await expect.poll(() => children.every((child) => dead(child.pid!)), { timeout: 15_000 }).toBe(true)
   })
 })

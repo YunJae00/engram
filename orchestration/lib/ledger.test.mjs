@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { URL, fileURLToPath } from 'node:url'
 import {
-  currentAttempt, decide, followup, isHard, isTerminal, loadLedger, loadRoles, rung, saveLedger, transition,
+  decide, followup, isHard, isTerminal, loadLedger, loadRoles, rung, saveLedger, transition,
 } from './ledger.mjs'
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
@@ -87,11 +87,6 @@ describe('ladder', () => {
     expect(isHard({ ...base, allowedFiles: ['apps/desktop/src/main/**'] }, roles)).toBe(true)
     expect(isHard({ ...base, repeat: true }, roles)).toBe(true)
     expect(isHard({ ...base, bounces: 1 }, roles)).toBe(true)
-  })
-
-  it('returns the latest attempt', () => {
-    expect(currentAttempt(base)).toBeNull()
-    expect(currentAttempt({ ...base, attempts: [{ n: 1 }, { n: 2 }] })).toEqual({ n: 2 })
   })
 })
 

@@ -117,11 +117,6 @@ export function firstLineSaw(event: { type: string; channel?: string; reset?: bo
   if (turn) turn.carried = false
 }
 
-export function firstLineCarried(channel: string): string | undefined {
-  const turn = turns.get(channel)
-  return turn?.shown && turn.carried ? turn.line : undefined
-}
-
 export function warmFirstLine(engine: Pick<Engine, 'id' | 'warmQuick'> | undefined, workdir: EngineCwd): void {
   if (process.env['ENGRAM_ENGINE'] === 'mock' || process.env['ENGRAM_ENGINE'] === 'none') return
   if (!engine?.warmQuick || engine.id === 'mock') return

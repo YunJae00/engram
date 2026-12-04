@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import {
   factScore,
   forgetBotMemory,
-  forgetFact,
   loadBotMemory,
   memorableTurn,
   MEMORY_BUDGET,
@@ -80,9 +79,6 @@ describe('recordFacts', () => {
   it('a fact can be forgotten one by one, or the whole memory at once', async () => {
     const paths = await tempPaths()
     await recordFacts(paths, 'b1', ['One', 'Two'], T1)
-    const [one] = (await loadBotMemory(paths, 'b1')).facts
-    await forgetFact(paths, 'b1', one!.id)
-    expect((await loadBotMemory(paths, 'b1')).facts.map((f) => f.text)).toEqual(['Two'])
     await forgetBotMemory(paths, 'b1')
     await expect(readFile(join(paths.cache, 'bot-memory', 'b1.json'), 'utf8')).rejects.toBeTruthy()
   })

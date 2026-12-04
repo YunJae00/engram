@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentLoopResult, TurnStep } from 'core'
 import { checkResult, resultCheckTool } from '../src/main/result-check.js'
-import { canLearnTurn, changedResult, commandOnlyReads, freshResultReadback, needsResultCheck, nothingToReadBack } from '../src/main/task-result-state.js'
+import { canLearnTurn, freshResultReadback, nothingToReadBack } from '../src/main/task-result-state.js'
+import { commandOnlyReads } from '../src/main/result-check.js'
 import { done, pressed, readback, setup } from './task-runner-fixture.js'
 
 const read: TurnStep = { tool: 'read_open_page', args: {}, observation: 'Current saved state' }
@@ -71,18 +72,6 @@ it.each<Partial<AgentLoopResult>>([{ asked: true }, { stopped: 'calls' }, { pend
   expect(canLearnTurn(result([read], extra), true, { accepted: true })).toBe(false)
 })
 
-it('checks a result only when something was saved, committed or changed, not after reading a site', () => {
-  const look = [{ tool: 'open_page', args: { url: 'https://tms.example' }, observation: 'opened' }, pressed('Time Report', false), { tool: 'choose', args: { target: 'Project', option: 'ChatX' }, observation: 'chosen' }, read]
-  expect(needsResultCheck('Last week: 58 hours.', look)).toBe(false)
-  expect(needsResultCheck('Last week: 58 hours.', [...look, pressed('Save')])).toBe(true)
-  expect(needsResultCheck('Last week: 58 hours.', [...look, { tool: 'page_steps', args: {}, observation: 'Done in order: press "Save".', committed: true }])).toBe(true)
-  expect(needsResultCheck('Partially saved', [{ tool: 'page_steps', args: {}, observation: 'that did not work: Save succeeded, Next failed', committed: true }])).toBe(true)
-  expect(needsResultCheck('Last week: 58 hours.', [...look, { tool: 'page_steps', args: {}, observation: 'Done in order: press "Next".' }])).toBe(false)
-  expect(needsResultCheck('Saved [Report](engram-artifact:report.md)', look)).toBe(true)
-  expect(needsResultCheck('Done', [{ tool: 'excel_write', args: {}, observation: 'written' }])).toBe(true)
-  expect(needsResultCheck('Done', [{ ...pressed('Save'), observation: 'that did not work: no such control' }])).toBe(false)
-})
-
 it.each([
   ['diff .check/a .check/b', true], ['cat notes.md | wc -l', true], ['cd leads && ls -la; grep -c 규정 a.md', true],
   ['cat > report.md <<EOF\nx\nEOF', false], ['echo done >> report.md', false], ['python3 build.py', false], ['sed -i s/a/b/ report.md', false],
@@ -128,14 +117,4 @@ it('has nothing to read back only for words, with no file linked and nothing cha
   expect(nothingToReadBack('[Report](engram-artifact:report.md)', [])).toBe(false)
   expect(nothingToReadBack('Five rules.', [{ tool: 'Bash', args: { command: 'python3 build.py' }, observation: 'that did not work: exit 1' }])).toBe(false)
   expect(nothingToReadBack('Five rules.', [{ tool: 'Bash', args: { command: 'python3 build.py' }, observation: 'Native action completed.', seeded: true }])).toBe(true)
-})
-
-it('counts a file move as a change to the result, read back by its own receipt', () => {
-  const moved = { tool: 'file_move', args: { moves: [{ from: 'a.pdf', to: 'PDF/a.pdf' }] }, observation: '{"moved":1}' }
-  expect(changedResult([moved])).toBe(true)
-  expect(needsResultCheck('Done', [moved])).toBe(true)
-  expect(nothingToReadBack('Done', [moved])).toBe(false)
-  expect(freshResultReadback([moved])).toBe(false)
-  expect(freshResultReadback([{ ...moved, observedAfterAction: true }])).toBe(true)
-  expect(changedResult([{ ...moved, observation: 'that did not work: Nothing was moved' }])).toBe(false)
 })

@@ -1,4 +1,4 @@
-import { OBSERVATION_CAP, carriedSteps, pickTools, stepPrompt, stepSchema, suggestedMove, wrapUpPrompt, openStepSchema } from './agent-prompt.js'
+import { OBSERVATION_CAP, pickTools, stepPrompt, stepSchema, suggestedMove, wrapUpPrompt, openStepSchema } from './agent-prompt.js'
 import type { NativeTools } from './engine/types.js'
 import { choiceQuestion, parseAsk } from './ask.js'
 import { asksForNote, noteTitleFor } from './search-template.js'
@@ -190,7 +190,7 @@ async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopSte
   })
 }
 
-export { carriedSteps, pickTools }
+export { pickTools }
 
 const WRITING_TOOLS = new Set(['run_procedure', 'propose_note', 'propose_edit', 'propose_file'])
 const AUTO_READS = 3

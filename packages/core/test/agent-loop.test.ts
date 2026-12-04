@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
-import { carriedSteps, detectLoop, parsePendingCall, pickTools, runAgentLoop, type AgentTool } from '../src/agent-loop.js'
+import { detectLoop, parsePendingCall, pickTools, runAgentLoop, type AgentTool } from '../src/agent-loop.js'
+import { carriedSteps } from '../src/agent-prompt.js'
 import { cometTools } from '../src/comet-tools.js'
 import { ALWAYS_ON_MENU, stepPrompt } from '../src/agent-prompt.js'
 import { installSkill, skillCandidates } from '../src/skills.js'
