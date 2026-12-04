@@ -44,11 +44,11 @@
     "ceiling": 780
   },
   "teammate-live-lookup": {
-    "size": 988,
+    "size": 982,
     "ceiling": 988
   },
   "teammate-live-writer": {
-    "size": 880,
+    "size": 855,
     "ceiling": 880
   },
   "helper": {
@@ -72,11 +72,11 @@
     "ceiling": 12320
   },
   "app-teammate": {
-    "size": 1199,
+    "size": 1165,
     "ceiling": 1199
   },
   "app-writer": {
-    "size": 1062,
+    "size": 1028,
     "ceiling": 1062
   },
   "voice-system": {

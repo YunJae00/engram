@@ -27,7 +27,7 @@ test('adding makes a plain teammate with a role and a way of working, the call r
   const kim = (await named('지민'))!
   expect(kim).toMatchObject({ label: '리서치 담당', purpose: '자료를 찾아 출처와 함께 정리한다' })
   expect(kim.primary).toBeUndefined()
-  expect(await teammateOf(paths, kim.id)).toEqual({ role: '리서치 담당' })
+  expect(await teammateOf(paths, kim.id)).toEqual({ role: '리서치 담당', work: '자료를 찾아 출처와 함께 정리한다' })
   expect((await named('지민'))!.purpose).toBe('자료를 찾아 출처와 함께 정리한다')
   expect(changed).toHaveBeenCalledTimes(1)
   expect(tool.closes).toBeUndefined()
@@ -655,7 +655,7 @@ test('a finished job is written to the agent\'s own conversation, their memory a
   const mate = await teammateOf(o.paths, kim.id, new Date('2026-11-16T05:00:00.000Z')), me = { role: '지민', brief: '리니어 조사' } as TeamMember
   const note = `${memberPersona(me, mate).who}\n${memberTask(me, '경쟁사 조사', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)}`
   expect(note).toContain('You are 지민, 리서치 담당, on this person\'s team.')
-  expect(note).toContain('What you remember from your earlier work:\n')
+  expect(note).toContain('What you remember:\n')
   expect(note).toContain('노션 신기능 조사 →')
   expect(note.match(/You are /g)).toHaveLength(1)
   expect(note).not.toMatch(/employee|company|chief of staff|boss/i)
@@ -1292,7 +1292,7 @@ test('c7: a way of speaking is the person\'s to give: none is picked when a team
   expect((await named('지우'))!.purpose).toBe('출처를 꼭 붙인다\n말투: 느긋하고 다정하게')
   expect((await named('도윤'))!.purpose).toBe('변경 기록을 먼저 본다')
   const jiu = await teammateOf(paths, (await named('지우'))!.id), seoyeon = await teammateOf(paths, (await named('서연'))!.id)
-  expect(jiu).toEqual({ role: '리서치 담당', how: '느긋하고 다정하게' })
+  expect(jiu).toEqual({ role: '리서치 담당', work: '출처를 꼭 붙인다', how: '느긋하고 다정하게' })
   expect(seoyeon).toEqual({ role: '카피 담당' })
   const turn = (mate: typeof jiu) => memberTask({ role: '지우', brief: '동네 빵집 개점 소식' } as TeamMember, '동네 빵집 개점 소식 모아줘', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)
   expect(turn(jiu)).toContain('How you put things: 느긋하고 다정하게')

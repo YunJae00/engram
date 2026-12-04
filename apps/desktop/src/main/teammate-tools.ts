@@ -1,4 +1,4 @@
-import type { AgentTool, VaultPaths } from 'core'
+import { voiceOf, withVoice, workOf, type AgentTool, type VaultPaths } from 'core'
 import { loadBots, updateBot } from 'core/src/bots'
 
 export function teammateSettingsTool(paths: VaultPaths, selfId: string, changed: () => void): AgentTool {
@@ -13,9 +13,10 @@ export function teammateSettingsTool(paths: VaultPaths, selfId: string, changed:
       const instructions = typeof args['instructions'] === 'string' ? args['instructions'].trim() : ''
       const notify = args['notify'] as 'all' | 'attention' | 'off' | undefined
       if (!instructions && notify === undefined) throw new Error('Give instructions, notify, or both.')
-      const saved = await updateBot(paths, bot.id, { ...(instructions ? { purpose: instructions } : {}), ...(notify !== undefined ? { notify } : {}) })
+      const voice = voiceOf(bot)
+      const saved = await updateBot(paths, bot.id, { ...(instructions ? { purpose: voice ? withVoice(instructions, voice) : instructions } : {}), ...(notify !== undefined ? { notify } : {}) })
       changed()
-      return JSON.stringify({ teammate: saved.name, ...(instructions ? { instructions: saved.purpose } : {}), ...(notify !== undefined ? { notify: saved.notify } : {}) })
+      return JSON.stringify({ teammate: saved.name, ...(instructions ? { instructions: workOf(saved.purpose) } : {}), ...(notify !== undefined ? { notify: saved.notify } : {}) })
     },
   }
 }

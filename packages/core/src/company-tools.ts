@@ -178,8 +178,8 @@ export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullab
 export async function teammateOf(paths: VaultPaths, botId: string, now?: Date): Promise<Teammate> {
   const bot = (await loadBots(paths)).find(one => one.id === botId)
   if (!bot) return {}
-  const role = bot.label?.trim(), how = voiceOf(bot), memory = renderMemory(await loadBotMemory(paths, botId), now)
-  return { ...(role ? { role } : {}), ...(how ? { how } : {}), ...(memory ? { memory } : {}) }
+  const role = bot.label?.trim(), work = workOf(bot.purpose), how = voiceOf(bot), memory = renderMemory(await loadBotMemory(paths, botId), now)
+  return { ...(role ? { role } : {}), ...(work && work !== role ? { work } : {}), ...(how ? { how } : {}), ...(memory ? { memory } : {}) }
 }
 
 

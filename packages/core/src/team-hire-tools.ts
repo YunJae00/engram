@@ -321,7 +321,7 @@ export function figurePages(answer: string, read: string): string {
 }
 export const PRIOR_PRICE_NOTE = 'Your price has no figure. Results of a search for the previous model\'s launch price follow. Write your whole answer again, the same lines, with the price line now carrying that figure with its currency, labeled 전작 ("전작 출시가 115만 원"), and the address it came from; change nothing else, and write no word about searching again.'
 
-export interface Teammate { role?: string; how?: string; memory?: string }
+export interface Teammate { role?: string; work?: string; how?: string; memory?: string }
 export function memberPersona(member: TeamMember, mate: Teammate = {}): Persona {
   const who = `You are ${member.role}${mate.role ? `, ${mate.role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only`
   return member.writer ? { who: `${who}. You never write to the person.`, rule: WRITER_RULE } : { who: `${who} and hand it back. You never write to the person.`, rule: MEMBER_RULE }
@@ -372,10 +372,11 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
-    '', 'The whole ask (context only; do only your part):', goal.slice(0, 400),
-    ...(mate.how || mate.memory ? [''] : []),
+    '', 'The whole ask:', goal.slice(0, 400),
+    ...(mate.work || mate.how || mate.memory ? [''] : []),
+    ...(mate.work ? [`How you work: ${mate.work.slice(0, 600)}`] : []),
     ...(mate.how ? [`How you put things: ${mate.how.slice(0, 300)}`] : []),
-    ...(mate.memory ? ['What you remember from your earlier work:', mate.memory.slice(0, 1200)] : []),
+    ...(mate.memory ? ['What you remember:', mate.memory.slice(0, 1200)] : []),
   ].join('\n')
 }
 
