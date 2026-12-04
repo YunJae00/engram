@@ -81,9 +81,9 @@ export function workbookTool(directory: string, assertActive?: () => void): Agen
     name: 'file_create_workbook',
     description: 'Make a new .xlsx without an app: one sheet or up to 10, rows with simple formulas, and charts. At most 10,000 cells; formulas are not evaluated. Returns its link and the first rows read back.',
     argsSchema: { type: 'object', additionalProperties: false, properties: {
-      name: { type: 'string', maxLength: 120, pattern: '\\.xlsx$', description: 'Plain output filename ending in .xlsx, e.g. recovery.xlsx. No directory.' }, sheet: sheetSchema, rows: rowsSchema,
+      name: { type: 'string', maxLength: 120, pattern: '\\.xlsx$', description: 'Plain output filename ending in .xlsx. No directory.' }, sheet: sheetSchema, rows: rowsSchema,
       sheets: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'object', additionalProperties: false, properties: { sheet: sheetSchema, rows: rowsSchema }, required: ['sheet', 'rows'] } },
-      charts: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['type', 'data'], properties: { type: { type: 'string', enum: CHART_TYPES }, data: { type: 'string', description: 'The charted range with its header row and category column, e.g. A1:B13.' }, title: { type: 'string', maxLength: 120 }, sheet: sheetSchema } } },
+      charts: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['type', 'data'], properties: { type: { type: 'string', enum: CHART_TYPES }, data: { type: 'string', description: 'The charted range in A1 notation, with its header row and category column.' }, title: { type: 'string', maxLength: 120 }, sheet: sheetSchema } } },
     }, required: ['name'], oneOf: [{ required: ['sheet', 'rows'], not: { required: ['sheets'] } }, { required: ['sheets'], not: { anyOf: [{ required: ['sheet'] }, { required: ['rows'] }] } }] },
     async run(args, context) {
       context.signal?.throwIfAborted()

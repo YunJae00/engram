@@ -34,7 +34,7 @@ export const MEMORY_MCP_TOOLS = [
   {
     name: 'engram_capture',
     description:
-      "Save a thought, decision, request or fact into the user's Engram second brain. Use when the user says things like 'remember this' or when a durable fact/decision emerges that they would want kept. The librarian files it later — just capture the raw text.",
+      'Save a thought, decision, request or fact the person wants kept, as raw text. It is filed into their notes later.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -51,7 +51,7 @@ export const MEMORY_MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Search terms (Korean or English).' },
+        query: { type: 'string', description: 'Search terms, in any language.' },
         limit: { type: 'number', description: 'Max results (default 8).' },
       },
       required: ['query'],
@@ -61,7 +61,7 @@ export const MEMORY_MCP_TOOLS = [
     name: 'engram_context',
     annotations: { readOnlyHint: true },
     description:
-      "Retrieve full context from the user's Engram second brain for a question: the top matching notes with their bodies and why they are linked. Use before answering questions about the user's past decisions, projects or knowledge.",
+      'Read the notes that best match a question about the person\'s past decisions, projects or knowledge: the top notes with their bodies and the reason each is linked.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -74,13 +74,13 @@ export const MEMORY_MCP_TOOLS = [
     name: 'engram_trace',
     annotations: { readOnlyHint: true },
     description:
-      "Walk the user's memory graph from one note: its links (each labeled with WHY the librarian connected them), the supersede lineage (what this replaced and what replaced it), its topic hub, and other memories from the same folder. Use after engram_search to explore around a hit, or to answer 'why / since when / what changed / what else was decided there'. Cheaper than engram_context — a map, not bodies.",
+      'Walk the person\'s notes outward from one note: its links with the reason for each, what it replaced and what replaced it, its topic note, and notes from the same folder. Returns titles and ids, not bodies.',
     inputSchema: {
       type: 'object',
       properties: {
         note: {
           type: 'string',
-          description: "A note id ('n-...') from a previous result, or a search phrase — the top hit gets traced.",
+          description: 'A note id from an earlier result, or a search phrase whose top hit is traced.',
         },
       },
       required: ['note'],
@@ -90,13 +90,13 @@ export const MEMORY_MCP_TOOLS = [
     name: 'engram_brief',
     annotations: { readOnlyHint: true },
     description:
-      "Get the current state of the user's Engram second brain: the active workspace, how many captures await the librarian, the note count, and the librarian's latest daily briefing. Use when the user asks for their brief, what's new, or the status of their brain.",
+      'Read the current state of the person\'s notes: the active workspace, how many captures wait to be filed, the note count, and the latest daily briefing.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'engram_alias',
     description:
-      "Record that two or more names refer to the same thing in the user's world, such as an abbreviation and its full name or Korean/English spellings. Use when the user says X and Y are the same thing. Search and the librarian then treat all the names as one.",
+      'Record that two or more names mean the same thing for this person. Search then treats all of them as one name.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -126,7 +126,9 @@ it('runs the shipped stdio entry through the authenticated app bridge without an
     expect((await request('initialize', { protocolVersion: '2025-06-18' })).result?.serverInfo?.name).toBe('engram')
     const listed = (await request('tools/list', {})).result?.tools ?? [], names = listed.map(tool => tool.name)
     const contract = JSON.parse(await readFile(resolve('apps/desktop/test/fixtures/tool-texts.json'), 'utf8')) as Record<string, { description: string }>
-    expect(listed.filter(tool => tool.name.startsWith('engram_') && tool.description !== contract[tool.name]?.description).map(tool => [tool.name, tool.description.length])).toEqual([['engram_begin', 143], ['engram_keep', 171], ['engram_capture', 254], ['engram_context', 226], ['engram_trace', 404], ['engram_brief', 258], ['engram_alias', 254]])
+    const engram = listed.filter(tool => tool.name.startsWith('engram_'))
+    expect(engram.map(tool => tool.name).sort()).toEqual(['engram_alias', 'engram_begin', 'engram_brief', 'engram_capture', 'engram_context', 'engram_finish', 'engram_keep', 'engram_routine', 'engram_search', 'engram_trace'])
+    for (const tool of engram) expect(tool.description, tool.name).toBe(contract[tool.name]!.description)
     expect(names).toContain('engram_begin')
     expect(names).toContain('open_page')
     expect((await request('tools/call', { name: 'engram_begin', arguments: { goal: 'Remember a fixture decision' } })).result?.content?.[0]?.text).toContain('approved')

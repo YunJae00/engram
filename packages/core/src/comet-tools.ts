@@ -288,8 +288,7 @@ ${note.body.slice(0, 2_000)}`
     const runProcedure = deps.runProcedure
     tools.push({
       name: 'run_procedure',
-      description:
-        'When the person names a saved procedure, run it. Start a saved procedure or load a saved task to carry out with current observations; returned instructions are not a completed result. "again": true only after the person said to repeat a job — args: {"id": "rt-...", "slots": {"name": "value"}, "again": false}',
+      description: 'Start a saved procedure by id with its slot values. Returns its steps to carry out against what is on screen now; again is true only when the person said to repeat it.',
       argsSchema: {
         type: 'object',
         properties: { id: { type: 'string' }, slots: { type: 'object', additionalProperties: { type: 'string' } }, again: { type: 'boolean' } },

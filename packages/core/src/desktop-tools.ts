@@ -156,7 +156,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   const apps = courier.apps, open = courier.open
   if (apps && open) tools.push({
     name: 'list_apps',
-    description: 'Discover launchable apps registered on this computer and their exact opaque IDs. System, security and terminal surfaces are excluded. Use open_app for a listed app that is not already open; app_read reads one that is already open.',
+    description: 'List the apps that can be opened on this computer, each with its ID. System, security and terminal apps are left out.',
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run(args, context) {
       context.signal?.throwIfAborted()
@@ -200,7 +200,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   const windows = courier.windows
   if (windows) tools.push({
     name: 'list_windows',
-    description: 'List the app windows open on this computer, with the one in front marked. Use it to pick the app for app_read. Reading the list takes no control.',
+    description: 'List the app windows open on this computer, with the one in front marked. Reading the list takes no control.',
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run(args, context) {
       context.signal?.throwIfAborted()

@@ -3,7 +3,7 @@ import type { AgentTool, ApprovalRule } from 'core'
 export function standingApprovalsTool(store: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void> }): AgentTool {
   return {
     name: 'standing_approvals',
-    description: 'The sites where the person answered "always allow" on a post or press card. action "list" returns them (site and when). action "forget" with site takes every one for that site back, so the card asks again next time. Use when the person asks what they allowed, or to stop allowing a site. This never adds an approval.',
+    description: 'List the sites where the person chose to always allow a post or press, or forget every one for a site so it asks again. Never adds an approval.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['action'], properties: { action: { type: 'string', enum: ['list', 'forget'] }, site: { type: 'string' } } },
     async run(args) {
       const rules = await store.list()

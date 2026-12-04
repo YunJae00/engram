@@ -42,7 +42,7 @@
     198
   ],
   "file_create_copy": [
-    220
+    150
   ],
   "file_read_workbook": [
     159
@@ -58,8 +58,8 @@
   ],
   "file_create_workbook": [
     191,
-    72,
-    71
+    52,
+    74
   ],
   "file_move": [
     180
@@ -108,25 +108,25 @@
     572
   ],
   "look": [
-    198
+    143
   ],
   "run_procedure": [
-    309
+    167
   ],
   "verify": [
-    410,
+    177,
     35,
     76,
-    127
+    105
   ],
   "capture_evidence": [
-    277,
-    68,
+    161,
+    51,
     76,
-    178
+    119
   ],
   "upload_file": [
-    352,
+    162,
     112,
     76
   ],
@@ -147,25 +147,25 @@
     44
   ],
   "desk_activity": [
-    275
+    117
   ],
   "notifications": [
-    303
+    177
   ],
   "standing_approvals": [
-    316
+    143
   ],
   "teammate_settings": [
-    474
+    187
   ],
   "preferences": [
-    1168
+    212
   ],
   "study_findings": [
     808
   ],
   "render_file": [
-    508
+    193
   ],
   "excel_read": [
     261
@@ -177,7 +177,7 @@
     347
   ],
   "outlook_read": [
-    206
+    178
   ],
   "outlook_draft": [
     415
@@ -234,23 +234,23 @@
     64
   ],
   "read_live_document": [
-    661
+    180
   ],
   "edit_live_document": [
-    1132
+    192
   ],
   "compose_live_document": [
-    1151
+    192
   ],
   "system_volume": [
-    263,
+    103,
     68
   ],
   "permission_state": [
-    338
+    109
   ],
   "task_plan": [
-    809
+    190
   ],
   "hand_back": [
     209

@@ -44,10 +44,10 @@ export function stopExternalCalls(): void {
 }
 
 const objectSchema = (properties: Record<string, object>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
-const BEGIN = { name: 'engram_begin', description: 'Start an Engram task. The person approves the exact goal before any data or controls are available. A visible conversation records the session.', inputSchema: objectSchema({ goal: { type: 'string', maxLength: 4000 } }, ['goal']) }
+const BEGIN = { name: 'engram_begin', description: 'Start a task for the person. They approve the exact goal before any data or controls are available, and a visible conversation records the work.', inputSchema: objectSchema({ goal: { type: 'string', maxLength: 4000 } }, ['goal']) }
 const FINISH = { name: 'engram_finish', description: 'Check requested page checks, evidence receipts, document readback and supported arithmetic, then record a result. This does not prove task or visual correctness; state unverified parts explicitly.', inputSchema: objectSchema({ summary: { type: 'string', maxLength: 8000 } }, ['summary']) }
 const ROUTINE = { name: 'engram_routine', description: 'Read a saved routine and its starting URLs, method and checks. Returns instructions, not an executed result. Perform the steps with Engram tools.', inputSchema: objectSchema({ id: { type: 'string', maxLength: 200 } }, ['id']) }
-const KEEP = { name: 'engram_keep', description: 'After engram_finish, ask the person to confirm the result was successful and save its goal, starting URLs and method as a routine. Never save incomplete work as a success.', inputSchema: objectSchema({ name: { type: 'string', minLength: 1, maxLength: 100 } }, ['name']) }
+const KEEP = { name: 'engram_keep', description: 'After a task\'s result is recorded, ask the person to confirm it succeeded and save its goal, starting URLs and method as a routine. Never for incomplete work.', inputSchema: objectSchema({ name: { type: 'string', minLength: 1, maxLength: 100 } }, ['name']) }
 
 function availableTools(ctx: VaultContext, lane: string, office: boolean): AgentTool[] {
   return [

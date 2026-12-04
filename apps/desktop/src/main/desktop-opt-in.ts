@@ -62,6 +62,6 @@ export function desktopOptIn(tools: AgentTool[], consent: Consent): AgentTool[] 
   }]
 }
 
-export const PERMISSION_STATE_DESCRIPTION = 'Reports which macOS privacy permissions Engram has right now (Accessibility, Screen Recording, Input Monitoring) and what each is needed for. Read-only: needs no app control approval, opens no app or window, and never asks for or changes a permission. Call it whenever the person asks which permissions are on, and answer from its result.'
+export const PERMISSION_STATE_DESCRIPTION = 'Read which macOS privacy permissions the app has now and what each is for. Changes nothing and opens nothing.'
 
 export const DESKTOP_CONSENT_CONTEXT = 'Desktop tools can operate installed apps, including chat apps, using their actual windows. If Control apps is off, the first tool requests explicit approval before accessing any app. Do not claim desktop tools are unavailable when they are offered. If the person requests a desktop app, use its launcher/window rather than its website. Never substitute the website without asking. Sign-in stays manual; do not read local account databases or automate login. Only report sessions that were actually observed. To answer which macOS permissions Engram has, call permission_state; it needs no app control approval. To read or set the output volume or mute, call system_volume; it needs no app control approval. Report the volume it read back.'

@@ -119,8 +119,8 @@ describe('one prompt builder: every role builds its system text from the four pa
     const source = (file: string) => readFileSync(new URL(`packages/core/src/${file}`, root), 'utf8')
     const files = ['learning-tools.ts', 'schedule-tools.ts', 'comet-tools.ts', 'study.ts', 'comet-navigation-tools.ts', 'browser-read-batch.ts', 'collection-progress.ts', 'file-work.ts', 'document-tools.ts', 'file-workbook.ts', 'work-calculation.ts']
     const homes = [
-      ['work-evidence.ts', 'Ready is literal visible text'],
-      ['work-evidence.ts', 'Open the requested URL itself. Save a reviewed'],
+      ['work-evidence.ts', 'Plain text, not a selector, script or loading-state name.'],
+      ['work-evidence.ts', 'Save a masked picture of the page at a URL'],
     ] as const
     for (const [file, sentence] of homes) expect(source(file), sentence).toContain(sentence)
     const prompt = source('prompt.ts')

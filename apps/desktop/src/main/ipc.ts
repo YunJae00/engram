@@ -1939,7 +1939,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   const deskActivityTool: AgentTool = {
     name: 'desk_activity',
-    description: 'what the person had open on this computer, from the local activity journal: app names and window titles with times and hours per app - args: {"days": 1 to 7}. Use it to know what they worked on when a report, a record of their work or a summary of their day or week needs it.',
+    description: 'Read what the person had open on this computer over 1 to 7 days: apps and window titles with times and hours per app.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { days: { type: 'integer', minimum: 1, maximum: 7 } } },
     async run(args) {
       const days = typeof args['days'] === 'number' ? Math.min(7, Math.max(1, Math.round(args['days']))) : 1

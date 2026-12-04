@@ -94,7 +94,7 @@ export function renderTool(options: {
   const side = { type: 'integer', minimum: 200, maximum: 4096 }
   return {
     name: 'render_file',
-    description: 'Makes a PDF (A4) or a PNG image from HTML or Markdown: give a name ending in .pdf or .png and exactly one of source (an .html or .md file in the task folder), html or markdown. width and height set the PNG size (default 1200x800). Only files in the task folder load and the network is off, so draw charts as inline SVG or on a canvas with inline script, and embed styles. Slides without a presentation tool are HTML pages with page-break-after, rendered to PDF. Quote the returned markdownLink in the answer.',
+    description: 'Make a PDF (A4) or PNG from HTML or Markdown in the task folder; name ends in .pdf or .png. Only task-folder files load and the network is off. Returns the file and a link to put in the answer.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string' }, source: { type: 'string' }, html: text, markdown: text, width: side, height: side } },
     async run(args, context) {
       options.assertActive()

@@ -4,7 +4,7 @@ import { loadBots, updateBot } from 'core/src/bots'
 export function teammateSettingsTool(paths: VaultPaths, selfId: string, changed: () => void): AgentTool {
   return {
     name: 'teammate_settings',
-    description: 'Change a teammate\'s standing instructions or notifications when the person asks ("앞으로 보고서는 금요일 정오까지 써", "알림 꺼줘", "지민 알림은 중요한 것만"). who = the teammate\'s name; leave it out for yourself. instructions = the complete new standing instructions, replacing the old ones (fold the old ones in when the person only adds something). notify = "all", "attention" (only when the person is needed) or "off". Do it at once with no confirmation, then say what changed in one short sentence.',
+    description: 'Change a teammate\'s standing instructions or notifications. instructions replaces the old ones whole; notify is all, attention or off. Leave who out for yourself. Returns what is now set.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { who: { type: 'string' }, instructions: { type: 'string' }, notify: { type: 'string', enum: ['all', 'attention', 'off'] } } },
     async run(args) {
       const who = typeof args['who'] === 'string' ? args['who'].trim() : ''

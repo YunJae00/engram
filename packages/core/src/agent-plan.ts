@@ -39,7 +39,7 @@ export function taskPlan(steps: AgentLoopStep[]): { tool: AgentTool; completed: 
     pending: () => phases.length > completed ? `Unverified phase ${completed + 1}/${phases.length}: ${phases[completed]}` : undefined,
     tool: {
       name: 'task_plan',
-      description: 'For multi-stage work, define 2 to 8 outcome-based phases from the request, not a fixed click script. Create once with phases. Complete the current phase with evidenceStep (the numbered fresh observation after its work) and finding (what that observation confirms). If a fresh observation changes the approach, supply remainingPhases with evidenceStep and finding to revise only unfinished work, preserving all requested outcomes and restrictions. Revision earns no extra calls and never marks work complete. This records your assessment, not an independent proof. Never complete from input delivery, an error, or a guessed result. Plans do not authorize additional actions. If blocked, call ask_person with the barrier and what the person needs to provide, then stop and wait. Do not mark that phase complete.',
+      description: 'Record a plan for work with several stages: 2 to 8 phases, each an outcome. Complete a phase with the observation that shows it; revise only unfinished phases. Returns the plan as it stands.',
       argsSchema: { type: 'object', additionalProperties: false, properties: {
         phases: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'string', minLength: 1, maxLength: 240 } },
         remainingPhases: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string', minLength: 1, maxLength: 240 } },

@@ -31,19 +31,33 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(async () => { vi.useRealTimers(); await rm(root, { recursive: true, force: true }) })
 
-describe('tool contract: the descriptions and argument texts of pgen-j\'s tools, measured at today\'s state', () => {
+const toolNames = () => [...tools.keys(), ...Object.keys(FINAL)]
+const otherName = (name: string, text: string) => [...new Set(toolNames())].filter(other => other.includes('_')).find(other => other !== name && new RegExp(`(?<![\\w-])${other}(?![\\w-])`).test(text))
+
+describe('tool contract: every description and argument text of pgen-j\'s tools is its text in Appendix A', () => {
   it('every tool of the contract but the external client\'s own four and the removed team_status is built here', () => {
     expect(Object.keys(FINAL).filter(name => !tools.has(name))).toEqual(['team_status', 'engram_keep', 'engram_begin', 'engram_finish', 'engram_routine'])
   })
 
-  it('today the descriptions differ from Appendix A for every tool the plan rewrites, and some are over 220', () => {
-    const differ = contracted().filter(name => tools.get(name)!.description !== FINAL[name]!.description)
-    expect(differ).toEqual(contracted().filter(name => !['wait_for', 'file_create_workbook', 'engram_search'].includes(name)))
-    expect(contracted().filter(name => tools.get(name)!.description.length > 220)).toEqual(['press', 'type_text', 'scroll', 'list_apps', 'permission_state', 'system_volume', 'desk_activity', 'notifications', 'standing_approvals', 'read_live_document', 'edit_live_document', 'compose_live_document', 'preferences', 'task_plan', 'run_procedure', 'render_file', 'verify', 'capture_evidence', 'upload_file', 'teammate_settings', 'engram_trace', 'engram_brief', 'engram_alias', 'engram_capture', 'engram_context'])
+  it('each description equals Appendix A byte for byte, at most 220, and names no other tool', () => {
+    for (const name of contracted()) {
+      const { description } = tools.get(name)!
+      expect(description, name).toBe(FINAL[name]!.description)
+      expect(description.length, name).toBeLessThanOrEqual(220)
+      expect(otherName(name, description), name).toBeUndefined()
+    }
   })
 
-  it('today\'s argument texts that differ from Appendix A', () => {
-    const differ = contracted().filter(name => JSON.stringify(argsOf(tools.get(name)!)) !== JSON.stringify(FINAL[name]!.args))
-    expect(differ).toEqual(['verify', 'wait_for', 'capture_evidence', 'file_create_workbook', 'engram_trace', 'engram_search'])
+  it('each argument text equals Appendix A.2, at most 120, and an argument A.2 does not list has no text', () => {
+    for (const name of contracted()) {
+      expect(argsOf(tools.get(name)!), name).toEqual(FINAL[name]!.args)
+      for (const text of Object.values(FINAL[name]!.args)) expect(text.length, name).toBeLessThanOrEqual(120)
+    }
+  })
+
+  it('a planted long description, another tool\'s name or an extra argument text is caught', () => {
+    expect('x'.repeat(221).length).toBeGreaterThan(220)
+    expect(otherName('press', 'Press it, then read_open_page.')).toBe('read_open_page')
+    expect(argsOf({ name: 'x', description: '', argsSchema: { properties: { q: { type: 'string', description: 'extra' } } } })).toEqual({ q: 'extra' })
   })
 })

@@ -36,7 +36,7 @@ function command(action: Action, percent: number): string[] | null {
 export function systemVolumeTool(run: VolumeRunner = osascript, platform: NodeJS.Platform = process.platform): AgentTool {
   return {
     name: 'system_volume',
-    description: "Reads or sets the Mac's system output volume (0-100) and mute. Read-only/system: needs no app control approval and opens no app. After set/mute/unmute it reads the volume back; report the value it returns, not the one requested. Not supported on Windows or Linux.",
+    description: 'Read or set the Mac\'s output volume (0 to 100) and mute. Returns the volume read back after the change.',
     argsSchema: {
       type: 'object',
       properties: {
