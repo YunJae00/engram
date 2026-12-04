@@ -972,6 +972,25 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.reported).toHaveLength(2)
   })
 
+  it('a job that passes its due time while the lead is still talking gets one result once the lead is done, and nothing is owed after it', async () => {
+    const { lateOwed, lateShown } = await import('core')
+    const w = await staffed(async turn => found(`${turn.role}: 한강 수영장은 7월에 열어요.`, `https://pool.example/${turn.role === '지민' ? 'a' : 'b'}`), { answerMs: 20 })
+    const engine = { runTools: async () => {
+      await w.assign({ ask: '뚝섬, 여의도 수영장 개장일', parts: [{ who: '지민', brief: '뚝섬 수영장 개장일' }, { who: '서연', brief: '여의도 수영장 개장일' }] })
+      await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
+      await new Promise(resolve => setTimeout(resolve, 60))
+      expect(w.reported).toEqual([])
+      return { answer: '' }
+    } } as unknown as Engine
+    await w.team.leadEngine('bot-b1', engine).runTools!({} as ToolSessionJob)
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(w.reported).toHaveLength(1)
+    const written = await updateTask(w.paths, w.id, t => { for (const m of t.team!.members) m.late = true; lateShown(t) })
+    expect(lateOwed(written!)).toBe(false)
+  })
+
   it('nothing is reported early when everyone is back before the cap; with nothing back at the cap every part is labeled and follows', async () => {
     const quick = await staffed(async turn => `${turn.role} 새 기능이 나왔어요 https://example.com/a`, { answerMs: 40 })
     await quick.assign({ ask: 'a, b', parts: [{ who: '지민', brief: 'a' }, { who: '서연', brief: 'b' }] })

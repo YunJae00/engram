@@ -80,11 +80,13 @@ export function teamRunner(deps: {
     deps.changed()
     return task ? out : undefined
   }
-  async function tell(taskId: string, leadChannel: string): Promise<void> {
+  async function tell(taskId: string, leadChannel: string, due = false): Promise<void> {
     while (leads.has(leadChannel)) await new Promise<void>(go => leadWaits.set(leadChannel, [...(leadWaits.get(leadChannel) ?? []), go]))
     const task = await find(taskId)
-    if (!task || TERMINAL.includes(task.state) || halting.has(leadChannel) || backgroundOpen(task) || told.has(taskId)) return
-    told.add(taskId)
+    if (!task || TERMINAL.includes(task.state) || halting.has(leadChannel) || told.has(taskId)) return
+    const open = backgroundOpen(task)
+    if (open && !due) return
+    if (!open) told.add(taskId)
     await report?.(leadChannel, taskId)
   }
   function leadDone(leadChannel: string): void {
@@ -309,7 +311,7 @@ export function teamRunner(deps: {
         for (const m of t.team?.members ?? []) { const read = reading.get(`${taskId}/${m.id}`); if (ids.includes(m.id) && read?.size) m.sources = [...read] }
         return ids
       })
-      if (late?.length && !halting.has(leadChannel) && !told.has(taskId)) report?.(leadChannel, taskId)
+      if (late?.length) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
     }
     await arm()
     let resolveReport!: () => void
