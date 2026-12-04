@@ -26,7 +26,7 @@ it('says a paused task with unconfirmed checks in the language of the conversati
 
 it('says every other stopped-turn line in the language of the conversation', async () => {
   const { displayTaskAnswer } = await import('../src/renderer/src/lib/threadLang.js')
-  const lines = ['You declined a command, so this turn stopped. Waiting for your next instruction.', 'The verification turn ended without a result check.',
+  const lines = ['You declined a command, so this turn stopped. Waiting for your next instruction.',
     'Stopped at the task budget or fallback turn limit.', 'The turn ended without an answer.', 'The turn ended with unfinished work; waiting for your next instruction.']
   for (const line of lines) {
     expect(displayTaskAnswer(line, 'ko'), line).not.toMatch(/[A-Za-z]{3}/)

@@ -721,7 +721,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
     expect(ipc).toContain(team)
     expect(team).not.toMatch(/request|message|routed|ask/)
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
-    expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !turn.verification && !attachments.paths.length && !studying.has(channel)\n")
+    expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length && !studying.has(channel)\n")
     expect(chat).not.toMatch(/bot\.label\)|chief/)
   })
 })

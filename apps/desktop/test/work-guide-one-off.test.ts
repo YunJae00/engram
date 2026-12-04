@@ -22,9 +22,8 @@ async function answered(goal: string, question: string, answer: string) {
   let turns = 0, last: TurnOutcome | undefined
   const runner = taskRunner({
     paths,
-    send: async (_request, extra) => {
+    send: async () => {
       last = ++turns === 1 ? { answer: question, asked: true, unfinished: false, steps: 1 } : { answer: 'ok', asked: false, unfinished: false, steps: 0 }
-      last.held = !!extra?.verification
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => undefined,

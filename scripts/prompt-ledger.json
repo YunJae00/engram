@@ -303,22 +303,6 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/result-check.ts#CHECK_ASK": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/result-check.ts#asksForCheck": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "apps/desktop/src/main/ipc.ts#registerIpc(turnGoals.get(channel) ?? '')",
-        "apps/desktop/src/main/task-runner.ts#taskRunner(started.goal)",
-        "message"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/runner.ts#runCase": {
       "hits": 1,
       "class": "debt",
@@ -352,30 +336,6 @@
       "class": "debt",
       "against": [
         "ko ? 'ko' : 'en'"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/task-runner.ts#BARRIER": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/task-runner.ts#taskRunner": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "outcome.unfinishedReason || outcome.answer",
-        "reason"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/task-runner.ts#teamCheckDue": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "answer",
-        "apps/desktop/src/main/task-runner.ts#taskRunner(outcome.answer)"
       ],
       "owner": "step3-pgen-e"
     },
@@ -1904,16 +1864,8 @@
       "prose": 193,
       "owner": "step3-pgen-f"
     },
-    "apps/desktop/src/main/result-check.ts": {
-      "prose": 2991,
-      "owner": "step3-pgen-f"
-    },
     "apps/desktop/src/main/routine-chat.ts": {
       "prose": 423,
-      "owner": "step3-pgen-d"
-    },
-    "apps/desktop/src/main/task-runner.ts": {
-      "prose": 527,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/team-runner.ts": {
@@ -1933,7 +1885,7 @@
       "owner": "step3-pgen-f"
     },
     "packages/core/src/agent-session.ts": {
-      "prose": 444,
+      "prose": 237,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/agents-template.ts": {
@@ -1969,7 +1921,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/delegated-tasks.ts": {
-      "prose": 3444,
+      "prose": 333,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {

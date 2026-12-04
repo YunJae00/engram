@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, createTask, lateShown, listTasks, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
-import { teamCheckDue } from '../src/main/task-runner.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard, type CardPart } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
@@ -70,7 +69,6 @@ it('every agent stopped at the time limit hands the lead its own words and every
   expect(answer).not.toContain('[네이버 검색](')
   expect(answer).toContain('its source link')
   expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
-  expect(teamCheckDue(await w.task(), answer)).toBe(false)
   expect(TEAM_ANSWER_MS).toBe(28_000)
 })
 
@@ -83,7 +81,6 @@ it('agents that reached no page reach the result step as still working at the du
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
   expect(answer).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
-  expect(teamCheckDue(await w.task(), answer)).toBe(false)
 })
 
 it('c4: agents stopped before they wrote anything hand back what they read and where, with no row written for them', async () => {

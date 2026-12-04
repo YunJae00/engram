@@ -862,7 +862,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const leadTurn = new Promise<void>(resolve => { endTurn = resolve })
     const ask = '오동도, 영도 등대 개방 시간'
     const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found('등대는 9시에 열어요.', 'https://lighthouse.example/open'))) }), { stop: channel => room(channel) })
-    const t = await setup(async () => undefined, true, undefined, undefined, { root: join(w.paths.cache, '..') } as VaultPaths)
+    const t = await setup(async () => undefined, undefined, { root: join(w.paths.cache, '..') } as VaultPaths)
     const room = stopper(t.paths, { ends: () => [leadTurn], goal: () => ask, abort: endTurn, halt: async channel => { if (channel) { await t.runner.stopChannel(channel); await w.team.stop(channel) } } })
     await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })
     await w.assign({ ask, parts: [{ who: '지민', brief: '오동도 등대 개방 시간 알아봐줘' }, { who: '서연', brief: '영도 등대 개방 시간 알아봐줘' }] })
@@ -1121,36 +1121,29 @@ describe('team on a running task', () => {
   })
 
   const reviewed = () => teamOf(member('m1', 'released', { result: 'ok', review: { ok: true, note: '' } }))
-  it('the lead must pass the verify step before team work is done', async () => {
-    const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => { if (turn === 1) { await seed(s, reviewed()); return done('all three cities are in weather.pdf') } return readback('checked weather.pdf') })
-    await s.chat('서울·제주·부산 날씨 조사해서 PDF로')
-    const task = await s.settle('done')
-    expect(s.sent).toHaveLength(2)
-    expect(s.sent[1]!.extra?.verification).toEqual({ goal: '서울·제주·부산 날씨 조사해서 PDF로', result: 'all three cities are in weather.pdf' })
-    expect(task.verified).toBe(true)
-    expect(task.log.map(l => l.line)).toContain('Checking the team deliverable before reporting done')
+  it('team work is done on the lead\'s merged answer, with no second turn that reads it, a file in it or not', async () => {
+    for (const merged of ['서울 14도, 제주 17도, 부산 15도예요. [기상청](https://weather.example/kr)', '세 도시 날씨를 정리했어요. [날씨](engram-artifact:weather.pdf)']) {
+      const s: Awaited<ReturnType<typeof setup>> = await setup(async () => { await seed(s, reviewed()); return done(merged) })
+      await s.chat('서울·제주·부산 날씨 조사해서 PDF로')
+      const task = await s.settle('done')
+      expect(s.sent).toHaveLength(1)
+      expect(task.result).toBe(merged)
+      expect(s.delivered).toEqual([merged])
+    }
   })
 
-  it('team work without an accepted check is never done', async () => {
-    const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => { if (turn === 1) await seed(s, reviewed()); return done('claimed done') }, false)
+  it('an offered alternative ends a team task done like any other, with one turn', async () => {
+    const s: Awaited<ReturnType<typeof setup>> = await setup(async () => { await seed(s, reviewed()); return done('another way offered') }, () => true)
     await s.chat('서울·제주·부산 날씨 조사해서 PDF로')
-    const task = await s.settle('waiting')
-    expect(task.verified).toBe(false)
-    expect((await listTasks(s.paths)).some((t: DelegatedTask) => t.state === 'done')).toBe(false)
+    await s.settle('done')
+    expect(s.sent).toHaveLength(1)
   })
 
-  it('an offered alternative does not skip the team check', async () => {
-    const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => { if (turn === 1) await seed(s, reviewed()); return done('another way offered') }, false, undefined, () => true)
+  it('a team task whose part handed back ends done on its one answer', async () => {
+    const s: Awaited<ReturnType<typeof setup>> = await setup(async () => { await seed(s, teamOf(member('m1', 'done', { result: '14도 https://weather.example/seoul' }))); return done('서울은 14도예요.') })
     await s.chat('서울·제주·부산 날씨 조사해서 PDF로')
-    await s.settle('waiting')
-    expect(s.sent[1]!.extra?.verification).toBeDefined()
+    expect((await s.settle('done')).result).toBe('서울은 14도예요.')
+    expect(s.sent).toHaveLength(1)
   })
 
-  it('a passing check completes a team task whose part handed back, with no review step in between', async () => {
-    const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => { if (turn === 1) { await seed(s, teamOf(member('m1', 'done', { result: '14도 https://weather.example/seoul' }))); return done('claimed done') } return readback('checked') })
-    await s.chat('서울·제주·부산 날씨 조사해서 PDF로')
-    const task = await s.settle('done')
-    expect(task.verified).toBe(true)
-    expect(task.verificationIssue).toBeUndefined()
-  })
 })

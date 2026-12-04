@@ -1,4 +1,3 @@
-import type { TurnEvidence } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,12 +12,12 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-ru
 
 type Script = (request: ChatRequestDto, turn: number, extra: TaskTurn | undefined, runner: ReturnType<typeof taskRunner>) => Promise<TurnOutcome | undefined>
 export const done = (answer: string, steps = 0): TurnOutcome => ({ answer, asked: false, unfinished: false, steps })
-export async function setup(script: Script, mockAcceptedCheck = true, checkBudgetMs?: number, offered?: (channel: string) => boolean, at?: VaultPaths) {
+export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = at?.root ?? await mkdtemp(join(temporary, 'engram-task-runner-')), paths = { root, workspace: root, cache: join(root, '.engram'), privateDir: join(root, 'private'), inbox: join(root, 'inbox') } as unknown as VaultPaths
   await mkdir(paths.inbox, { recursive: true })
-  const sent: { request: ChatRequestDto; extra?: TaskTurn }[] = [], events: EngramEvent[] = [], remembered: string[] = [], notified: string[] = [], learned: string[][] = [], delivered: string[] = [], deliveredTrails: NonNullable<TurnOutcome["trail"]>[] = [], evidences: TurnEvidence[] = [], deliveredAsked: (string | undefined)[] = []
+  const sent: { request: ChatRequestDto; extra?: TaskTurn }[] = [], events: EngramEvent[] = [], remembered: string[] = [], notified: string[] = [], learned: string[][] = [], delivered: string[] = [], deliveredAsked: (string | undefined)[] = []
   let last: TurnOutcome | undefined
   const aborted: { resolve?: () => void } = {}
   const runner: ReturnType<typeof taskRunner> = taskRunner({
@@ -26,19 +25,16 @@ export async function setup(script: Script, mockAcceptedCheck = true, checkBudge
     send: async (request, extra) => {
       sent.push({ request, extra }); last = await script(request, sent.length, extra, runner)
       if (!last) return
-      if (extra?.verification && mockAcceptedCheck) last.check ??= { accepted: true, issues: [] }
-      last.held = !!extra?.verification
-      if (!last.held && !last.errored && last.answer.trim()) { delivered.push(last.answer); deliveredAsked.push(extra?.asked); deliveredTrails.push(last.trail ?? []); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
+      if (!last.errored && last.answer.trim()) { delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => { aborted.resolve?.() },
     broadcast: (event) => events.push(event),
-    ...(checkBudgetMs ? { checkBudgetMs } : {}),
     ...(offered ? { offered } : {}),
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },
     notify: (task) => notified.push(`${task.state}: ${task.goal}`),
     learn: (question, answer) => learned.push([question, answer]),
-    deliver: async (channel, text, _since, trail, evidence, asked) => { delivered.push(text); deliveredAsked.push(asked); deliveredTrails.push(trail); if (evidence) evidences.push(evidence); events.push({ type: 'chat:done', channel, text }) },
+    deliver: async (channel, text, asked) => { delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) },
   })
   handlers.clear()
   runner.register()
@@ -49,7 +45,7 @@ export async function setup(script: Script, mockAcceptedCheck = true, checkBudge
     expect(task.state).toBe(state)
     return task
   }, { timeout: 5000 })
-  return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredTrails, deliveredAsked, evidences, aborted, call, chat, settle }
+  return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredAsked, aborted, call, chat, settle }
 }
 
 export const pressed = (target: string, committed = true) => ({ tool: 'press', args: { target }, observation: `pressed "${target}"`, ...(committed ? { committed: true } : {}) })

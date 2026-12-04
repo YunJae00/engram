@@ -279,7 +279,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       options.onUsage?.(tokens)
       if (!budgetWarned && tokensUsed >= tokenBudget * 0.8 && tokensUsed < tokenBudget) {
         budgetWarned = true
-        const warning = `Token budget nearly exhausted (${tokenBudget - tokensUsed} new tokens remaining). Stop exploring, report what you have with report_result_check if offered (fail/unknown where unverified) or collect_results partial/blocked, and finish.`
+        const warning = 'Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'
         budgetWarning = warning
         if (liveSteer) {
           budgetWarning = undefined

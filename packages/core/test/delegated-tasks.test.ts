@@ -35,19 +35,8 @@ it('continues with the goal verbatim and says why', async () => {
   expect(restart.endsWith('The delegated task, verbatim:\nFile the expense report\nKeep receipts attached.')).toBe(true)
   expect(continuationPrompt(task, 'answer', 'Their answer: use the team card')).toContain('Their answer: use the team card')
   expect(continuationPrompt(task, 'report')).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
-  task.verificationIssue = 'The output has an unsupported claim.'
-  const verify = continuationPrompt(task, 'verify')
-  expect(verify).toContain('report_result_check')
-  expect(verify).toContain('its outputs, terms and rules count as part of the request')
-  expect(verify).toContain('Do not promote optional inspection methods or extra workflows into new requirements')
-  expect(verify).toContain('original sources and user request, not your own outputs')
-  expect(verify).toContain('Previous check did not pass: The output has an unsupported claim.')
-  expect(continuationPrompt({ ...task, result: '[Report](engram-artifact:report.md)' }, 'verify')).toContain('Check this result and correct only what is wrong; do not redo the task:\n[Report](engram-artifact:report.md)')
   expect(continuationPrompt({ ...task, result: 'draft' }, 'limit')).not.toContain('draft')
-  expect(verify).toContain('do not keep adding exploratory checks')
-  expect(verify).toContain('a mismatch you corrected and confirmed is a pass')
-  expect(verify).toContain('nothing to apply to in this result is not_applicable, not unknown')
-  expect(verify).toContain('Nothing the request itself asks for can be not_applicable')
+  for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) expect(continuationPrompt({ ...task, result: 'The ledger totals 9,180.' }, reason)).not.toMatch(/report_result_check|check the result|9,180/)
 })
 
 it('creates, starts and cancels three ferry comparisons through one stored lifecycle', async () => {

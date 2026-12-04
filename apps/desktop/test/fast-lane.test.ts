@@ -79,7 +79,7 @@ it('streams a lookup turn\'s words as they come, like any turn with no ack on sc
     expect(trace.final.text).toBe('지금 1달러에 1,385원이에요.')
   } finally { await rm(root, { recursive: true, force: true }) }
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc).toContain("if (!held && !signal.aborted && !turn?.verification) broadcast({ type: 'chat:token', channel, text })")
+  expect(ipc).toContain("if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text })")
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("const now = firstLineState(channel), hold = !!now && 'pending' in now")
   expect(ipc).toContain('onReset: (drop, tool) => { broadcast(')
 })

@@ -51,15 +51,15 @@ it('starts a similar request from where it began last time and the steps that wo
   expect(detailed).toContain('- press: Submit')
 })
 
-it('restores a pending check from disk without running it before the person resumes', async () => {
+it('restores a running task from disk without running it before the person resumes, and the next message runs one turn', async () => {
   const t = await setup(async () => readback('Verified after restart'))
   const task = await createTask(t.paths, 'Check saved supplier', 'bot-1')
-  await updateTask(t.paths, task.id, x => { x.state = 'running'; x.turns = 1; x.verificationPending = true; x.result = 'Saved supplier' })
+  await updateTask(t.paths, task.id, x => { x.state = 'running'; x.turns = 1; x.result = 'Saved supplier' })
   await t.runner.resume()
   expect(t.sent).toHaveLength(0)
   await t.chat('Continue after checking the current state')
-  expect((await t.settle('done')).verificationPending).toBeUndefined()
-  expect(t.sent[0]!.extra?.verification).toBeUndefined()
+  expect((await t.settle('done')).result).toBe('Verified after restart')
+  expect(t.sent).toHaveLength(1)
 })
 
 it('waits when consecutive unfinished turns report the same reason', async () => {
@@ -207,7 +207,7 @@ it('does not exceed the call ceiling when continuing after a question', async ()
 })
 
 it('continues unfinished work despite an offered alternative, then waits on a repeated reason', async () => {
-  const t = await setup(async () => ({ ...done('PageOne에서 연차 화면을 찾지 못했어요.', 4), unfinished: true }), true, undefined, channel => channel === 'bot-bot-1')
+  const t = await setup(async () => ({ ...done('PageOne에서 연차 화면을 찾지 못했어요.', 4), unfinished: true }), channel => channel === 'bot-bot-1')
   await t.chat('Workday에서 연차 확인해줘')
   const task = await t.settle('waiting')
   expect(task.turns).toBe(2)

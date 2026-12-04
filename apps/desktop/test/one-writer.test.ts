@@ -149,8 +149,8 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(quiet).toBeGreaterThan(0)
     expect(caught.slice(quiet, caught.indexOf('\n', quiet))).toContain('throw err')
     for (const text of ['deliverAnswer(', 'appendBotTurn(', "type: 'chat:error'"]) expect(caught.indexOf(text)).toBeGreaterThan(quiet)
-    expect(ipc).toContain('} else if (!held && !turn?.quiet) {')
-    expect(ipc).not.toContain("turn?.verification && kind !== 'quota'")
+    expect(ipc).toContain('} else if (!turn?.quiet) {')
+    expect(ipc).not.toMatch(/turn\?\.verification|held: true/)
   })
 
   it('a hidden task turn that finds the AI signed out or limited before it starts hands that to the task and writes nothing itself', () => {

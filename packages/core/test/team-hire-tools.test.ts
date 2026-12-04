@@ -6,7 +6,7 @@ import stack5 from './fixtures/stack5-team.json' with { type: 'json' }
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { hireRefusal } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
-import { foundNothing, handBackTool, siteName, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, calendarLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree, teamUnverified } from '../src/team-hire-tools.js'
+import { foundNothing, handBackTool, siteName, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, calendarLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { assignTool, handBacks, makerFirst, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
@@ -94,14 +94,13 @@ describe('team hire tools', () => {
     expect(memberLifecycle.release(one, '2026-11-30T00:02:00.000Z')).toBeUndefined()
   })
 
-  it('the lead is offered teammates through assign alone, with no separate hiring rule; a task without a team needs no team check', async () => {
+  it('the lead is offered teammates through assign alone, with no separate hiring rule; a task without a team has no team', async () => {
     const parts = promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })
     expect(parts.canDo).toContain('hand work to teammates')
     expect(parts.later).toEqual([])
     expect(JSON.stringify(parts)).not.toMatch(/hire_members|review_member|never hire/)
     const w = await job('목포 첫 배 시간')
     expect(w.task.team).toBeUndefined()
-    expect(teamUnverified(w.task)).toBe(false)
   })
 
   it('starts three ferry parts side by side in one job, each named, and returns facts without waiting for any of them', async () => {
@@ -113,7 +112,6 @@ describe('team hire tools', () => {
     expect(w.members().map(m => [m.id, m.parentId, m.depth, m.state, m.background, m.lookup])).toEqual([['m1', null, 1, 'hired', true, true], ['m2', null, 1, 'hired', true, true], ['m3', null, 1, 'hired', true, true]])
     expect(w.members()[0]).toMatchObject({ role: '하늘', sessionKey: 'team-t1-m1' })
     expect(w.task.team!.ask).toBe('목포, 완도, 여수 첫 배 시간')
-    expect(teamUnverified(w.task)).toBe(true)
   })
 
   it('hands a part the lead\'s brief as written, an optional extra included, and marks only a reading part as a lookup', async () => {

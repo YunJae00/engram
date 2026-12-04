@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { artifactHref, fileWorkTools, renameWithRetry, workbookTool, resolveArtifact, findLocalFiles, type VaultPaths, type AgentTool } from 'core'
+import { artifactHref, fileWorkTools, renameWithRetry, workbookTool, resolveArtifact, findLocalFiles, type VaultPaths, type AgentTool, type TurnStep } from 'core'
 import { flog } from './flog.js'
 import type { renderTool } from './render-file.js'
 import type { Ask } from './page-actions.js'
@@ -212,31 +212,18 @@ export async function linkedOutputs(directory: string, history: { role: string; 
   }
   return found
 }
-export async function checkedOutputs(directory: string, answer: string, rechecked?: string, stands = false): Promise<{ name: string; path: string; kept?: true }[]> {
-  const own = await linkedOutputs(directory, [{ role: 'assistant', text: answer }], true)
-  if (rechecked === undefined) return own
-  const linked = await linkedOutputs(directory, [{ role: 'assistant', text: rechecked }], true)
-  const twin = (output: { name: string; path: string }) => linked.some(other => other.name === output.name && other.path !== output.path)
-  const earlier = linked.filter(output => !own.some(now => stands || twin(output) ? now.path === output.path : now.name === output.name))
-  return [...earlier.map(output => stands ? { ...output, kept: true as const } : output), ...own.filter(linked => !stands || !earlier.some(output => output.path === linked.path))]
-}
+const MAKES = /^(file_create_copy|file_create_workbook|file_edit_package|render_file)$/
 
-export async function newestRevisions(directory: string, text: string, since: number, outputs: string[]): Promise<string> {
-  const files = outputs.map(path => basename(path))
-  let out = text
-  for (const match of text.matchAll(/\]\(engram-artifact:([^\s)]+)\)/g)) {
-    let id: string
-    try { id = decodeURIComponent(match[1]!) } catch { continue }
-    const name = id.replace(REVISION, '')
-    let best = { id, at: (await stat(join(directory, id)).catch(() => null))?.mtimeMs ?? 0 }
-    for (const file of files) {
-      if (file === id || file.replace(REVISION, '') !== name || !REVISION.test(file)) continue
-      const info = await stat(join(directory, file)).catch(() => null)
-      if (info && info.mtimeMs > best.at && info.mtimeMs >= since) best = { id: file, at: info.mtimeMs }
-    }
-    if (best.id !== id) out = out.split(`engram-artifact:${match[1]})`).join(`engram-artifact:${artifactHref(best.id)})`)
+export function latestResultOutputs(steps: TurnStep[]): { name: string; path: string; after: number }[] {
+  const latest = new Map<string, { name: string; path: string; after: number }>()
+  for (const [after, step] of steps.entries()) {
+    if (step.seeded || !MAKES.test(step.tool) || typeof step.args.name !== 'string') continue
+    let made: { error?: unknown; ok?: unknown; path?: unknown; sha256?: unknown } | null
+    try { made = JSON.parse(step.observation) as typeof made } catch { continue }
+    if (!made || made.error || made.ok === false || typeof made.path !== 'string' || typeof made.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(made.sha256)) continue
+    latest.set(step.args.name, { name: step.args.name, path: made.path, after })
   }
-  return out
+  return [...latest.values()]
 }
 
 const USER_FOLDERS = ['documents', 'desktop', 'downloads'] as const

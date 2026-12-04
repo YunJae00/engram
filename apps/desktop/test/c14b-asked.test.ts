@@ -9,14 +9,14 @@ const ASK = '거래처에 보낼 사과 문구를 격식 있게 두 문장으로
 it('the answer is posted on the turn of its own ask, and every continuation turn carries the task\'s ask', async () => {
   const report = '납품이 늦어진 점 깊이 사과드립니다. 다음 주 월요일까지 반드시 보내 드리겠습니다.'
   const t = await setup(async (_request, turn) => turn === 1
-    ? { ...done(report, 1), check: { accepted: false, issues: ['Row count not read back'] } }
-    : { ...done(report, 1), check: { accepted: true, issues: [], reportUnchanged: true }, trail: [{ tool: 'read_open_page', args: {}, observation: 'Read back' }] })
+    ? { ...done('첫 문장까지 썼어요.', 1), unfinished: true, unfinishedReason: 'Second sentence not written yet' }
+    : done(report, 1))
   await t.chat(ASK)
   expect(t.sent).toHaveLength(2)
   expect(t.sent[1]?.extra?.asked).toBe(ASK)
   expect(t.sent[0]?.request.message).toBe(ASK)
-  expect(t.delivered).toEqual([report])
-  expect(t.deliveredAsked).toEqual([undefined])
+  expect(t.delivered).toEqual(['첫 문장까지 썼어요.', report])
+  expect(t.deliveredAsked).toEqual([undefined, ASK])
 })
 
 it('the ask of a reply posted after an unrelated exchange is its own ask, kept on that turn, not the message before it', async () => {
@@ -40,7 +40,7 @@ it('the ask of a reply posted after an unrelated exchange is its own ask, kept o
 it('the app keeps the ask on the transcript turn of a delivered or a task turn\'s answer', async () => {
   const { readFileSync } = await import('node:fs'), { resolve } = await import('node:path')
   const ipc = readFileSync(resolve(__dirname, '../src/main/ipc.ts'), 'utf8')
-  expect(ipc).toContain('deliver: async (channel, text, since, trail, evidence, asked) => {')
+  expect(ipc).toContain('deliver: async (channel, text, asked) => {')
   expect(ipc).toContain('...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })')
   expect(ipc).toContain('...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}) }).catch(() => undefined)')
 })

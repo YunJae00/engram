@@ -64,7 +64,6 @@ import { fileMoveTool } from '../src/main/file-move.js'
 import { notificationsTool } from '../src/main/notification-watch.js'
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
-import { resultCheckTool } from '../src/main/result-check.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/comet-memory.js'
@@ -206,7 +205,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('writer.rule', WRITER_RULE)
   add('writer.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
-  for (const reason of ['limit', 'restart', 'answer', 'approved', 'verify', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))
+  for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))
   add('task.playbook', playbookContext({ goal: '{goal}', urls: ['{url}'], method: ['{step}'], at: NOW.toISOString() }))
 
   const title = scripted()
@@ -264,7 +263,7 @@ async function inventory(): Promise<Record<string, string>> {
     learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never), offerStudyTool(stub as never), studyFindingsTool(stub as never)],
     team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined)],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageDoTool(stub as never, stub as never)!, pageEachTool(stub as never)! as AgentTool],
-    app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), resultCheckTool(), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
+    app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
   }
   for (const [label, menu] of Object.entries(menus))
     for (const tool of menu) add(`tool.${tool.name}` in out && out[`tool.${tool.name}`] !== toolText(tool) ? `tool.${label}.${tool.name}` : `tool.${tool.name}`, toolText(tool))

@@ -41,7 +41,7 @@ async function room(ask: string, step: Step) {
 }
 
 const answer = '이번 달 관리비 정산표를 만들었어요. [관리비](engram-artifact:fees.xlsx)'
-const unchecked = { ...done(answer, 1), check: { accepted: false, issues: ['Totals not read back'] } }
+const unchecked = { ...done(answer, 1), unfinished: true, unfinishedReason: 'Totals sheet half filled' }
 const ask = '이번 달 관리비 정산표 만들고 합계 한 번 더 봐줘'
 
 const stops: { id: string; step: Step; ready: (r: Awaited<ReturnType<typeof room>>) => Promise<unknown>; stored: string[] }[] = [

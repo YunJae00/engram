@@ -50,29 +50,29 @@ async function turn(name: string, message: string, later?: Error): Promise<{ wor
 
 it('an ask that names a check gets one lead turn: the answer is stored as streamed and no second turn reads it', async () => {
   const { menus, stored, streamed } = await turn('checked', CHECKED)
-  expect(menus).toHaveLength(2)
-  expect(streamed).toEqual(ANSWERS)
-  expect(stored).toEqual(ANSWERS)
+  expect(menus).toHaveLength(1)
+  expect(streamed).toEqual([ANSWERS[0]])
+  expect(stored).toEqual(streamed)
 }, 30_000)
 
 it('a usage limit in a later call of the same task after the answer adds no error line and the task ends done', async () => {
   const { world, menus, stored, errors } = await turn('later-limit', CHECKED, new QuotaError())
-  expect(menus).toHaveLength(2)
+  expect(menus).toHaveLength(1)
   expect(stored).toEqual([ANSWERS[0]])
   expect(errors).toBe(0)
   expect((await listTasks(world.paths)).map(task => task.state)).toEqual(['done'])
 }, 30_000)
 
-it('the menu with check words in the message holds the check tool and the one without does not', async () => {
-  const checked = (await turn('menu-checked', CHECKED)).menus[0]!
-  const english = (await turn('menu-english', ENGLISH)).menus[0]!
+it('a message with check words, in the old pattern or not, builds the same menu as one without, and none holds a check tool', async () => {
   const plain = (await turn('menu-plain', PLAIN)).menus[0]!
-  expect(checked).toContain('report_result_check')
-  expect(english).toContain('report_result_check')
-  expect(plain).not.toContain('report_result_check')
-  expect(checked.filter(name => name !== 'report_result_check')).toEqual(plain)
-}, 60_000)
+  for (const [name, message] of [['menu-checked', CHECKED], ['menu-english', ENGLISH], ['menu-unlisted', '납품 단가표 엑셀로 만들고 끝나면 숫자 하나하나 훑어봐 줘']] as const) {
+    expect((await turn(name, message)).menus[0], message).toEqual(plain)
+  }
+  expect(plain.filter(name => /check/.test(name))).toEqual([])
+}, 90_000)
 
-it('the ledger holds the wording entry that chose the check tool', () => {
-  expect(readFileSync(new URL('../../../scripts/prompt-ledger.json', import.meta.url), 'utf8')).toContain('result-check.ts#CHECK_ASK')
+it('the ledger has no wording entry that chooses a tool by the message, and no product file names the check tool', () => {
+  const ledger = readFileSync(new URL('../../../scripts/prompt-ledger.json', import.meta.url), 'utf8')
+  expect(ledger).not.toMatch(/CHECK_ASK|asksForCheck|result-check\.ts/)
+  for (const file of ['ipc.ts', 'task-runner.ts']) expect(readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')).not.toMatch(/report_result_check|verification|readbackPrompt|BARRIER|teamCheckDue/)
 })

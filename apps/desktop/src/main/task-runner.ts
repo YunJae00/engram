@@ -19,50 +19,29 @@ import {
   recordPlaybook,
   routineCardExpired,
   TASK_MAX_TURNS,
-  TASK_TOKEN_BUDGET, teamUnverified,
+  TASK_TOKEN_BUDGET,
   tasksToResume,
   updateTask,
   withoutReplies,
   withoutSecrets,
   type DelegatedTask,
   type MeaningScores,
-  successfulTurnSteps,
   type ReviewRule,
   type TurnStep,
   type VaultPaths,
 } from 'core'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
-import type { TurnEvidence } from 'core'
 import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
 import { READ_CARD } from './read-card.js'
-import { asksForCheck, commandChanged } from './result-check.js'
-import { changedResult, freshResultReadback, nothingToReadBack, RESULT_CHANGES } from './task-result-state.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, ENDED_LOG } from './task-closing.js'
 
-const handedOver = (text: string): string => [...new Set([...text.matchAll(/\]\(engram-artifact:([^\s)]+)\)/g)].map(match => match[1]!.replace(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i, '')))].sort().join('\n')
-
-const plain = (text: string) => text.replace(/\r\n?/g, '\n').trim()
-export function recheckAddsNothing(answer: string, report: string): boolean {
-  return plain(answer) === plain(report)
-}
-
-export interface TurnOutcome { delivered?: boolean; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; check?: { accepted: boolean; verified?: boolean; issues: string[]; readbacks?: { name: string; path: string }[]; report?: Omit<TurnEvidence, 'record'>; reportUnchanged?: boolean }; held?: boolean; errored?: string }
-export interface TaskTurn { asked?: string; report?: true; tokenBudget?: number; context?: string; learned?: boolean; quiet?: boolean; verification?: { result: string; goal?: string; readback?: boolean} }
+export interface TurnOutcome { delivered?: boolean; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
+export interface TaskTurn { asked?: string; report?: true; tokenBudget?: number; context?: string; learned?: boolean; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
-const readbackPrompt = (task: DelegatedTask, files: { name: string; path: string }[]): string => [
-  'Your result check passed except for one thing: these files were handed in with the result, but were not read back in full after their last write.',
-  ...files.map(file => `- ${file.name}: ${file.path}`),
-  'Read each of them in full with file_read, every page to the end, and reopen in full every other final file linked in the result below: only what this turn reads counts. Then call report_result_check again (reportUnchanged: true when nothing in the result needs correcting) and answer with the result below unchanged, keeping its file links.',
-  'The requirement checks you already reported stand as they are: this turn adds only the readbacks and cannot drop, replace or re-pass a check.',
-  'Do no other work: do not edit, create, rerun or re-derive anything. If a readback shows the result is wrong, report that check as failed and say exactly what differs instead of fixing it.',
-  '', 'The result:', task.result ?? '', '', 'The delegated task, verbatim:', task.goal].join('\n')
 const AUTO_CONTINUE_MAX = 3
-const BARRIER = /_denied|requires manual control|Blocked by a permission or security screen|권한 또는 보안 화면|sign[ -]in|로그인/i
 const savedFile = (text = '') => /\]\(engram-artifact:/.test(text)
-export const teamCheckDue = (task: DelegatedTask, answer: string): boolean =>
-  !(!savedFile(answer) && (task.team?.members.every(m => m.lookup) || /https?:\/\/[^\s)]+|(?:^|\n)[\s>*#-]*(?:출처|Sources?)\**\s*[:：]/i.test(answer)))
 const WORTH_KEEPING_STEPS = 3
 const exactKey = (url: string, words: string) => `${url}\n${words}`
 const kindOf = (url: string, words: string): string => {
@@ -77,8 +56,7 @@ export function taskRunner(deps: {
   abort(channel: string): void
   broadcast(event: EngramEvent): void
   remember(text: string): Promise<void>
-  deliver(channel: string, text: string, since: number, trail: TurnStep[], evidence?: TurnEvidence, asked?: string): Promise<void>
-  checkBudgetMs?: number
+  deliver(channel: string, text: string, asked?: string): Promise<void>
   learn?(question: string, answer: string, goal: string): void
   notify(task: DelegatedTask): void
   offered?(channel: string): boolean
@@ -115,13 +93,7 @@ export function taskRunner(deps: {
   const trails = new Map<string, TurnStep[]>()
   const handedBack = new Set<string>()
   const continuations = new Map<string, { count: number; reason: string }>()
-  const verifyAttempts = new Set<string>()
-  const verifyNext = new Set<string>()
   const answered = new Set<string>()
-  const teamChecks = new Set<string>()
-  const readbackNext = new Map<string, { name: string; path: string }[]>()
-  const readbackAttempts = new Set<string>()
-  const verdicts = new Map<string, NonNullable<TurnOutcome['check']>['report']>()
   const held = new Map<string, Map<string, { url: string; words: string }[]>>()
   const newCard = (t: DelegatedTask, url: string, words: string) => { const id = `a-${Date.now().toString(36)}-${t.approvals.length}`; t.approvals.push({ id, words, host: hostOf(url) ?? '', url, at: new Date().toISOString() }); return id }
   const keep = (id: string, a: { url: string; words: string; answer?: string }) => {
@@ -144,7 +116,7 @@ export function taskRunner(deps: {
         if (answered.has(id)) { t.state = 'done'; logTask(t, 'Done; the task limit was reached after the answer.'); return }
         t.state = 'failed'; logTask(t, 'Stopped at the task budget or fallback turn limit.'); return
       }
-      t.state = 'running'; delete t.question; delete t.verified; delete t.verificationIssue; t.turns++
+      t.state = 'running'; delete t.question; t.turns++
     })
     if (!started || started.state !== 'running' || stopped.has(channelOf(started))) {
       if (started?.state === 'failed') await close(started)
@@ -153,73 +125,38 @@ export function taskRunner(deps: {
     if (extra?.quiet) deps.broadcast({ type: 'comet:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
-    const teamCheck = teamChecks.delete(id) && !!extra?.verification?.result.trim() && !extra.verification.readback && !savedFile(extra.verification.result)
-    let overran = false
-    const deadline = teamCheck && deps.checkBudgetMs ? setTimeout(() => { overran = true; deps.abort(channelOf(started)) }, deps.checkBudgetMs) : undefined
-    try {
-      await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, { ...extra, tokenBudget: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)) }))
-    } finally { clearTimeout(deadline) }
+    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, { ...extra, tokenBudget: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)) }))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')
-    const teamKept = teamCheck && (overran || (!!outcome?.budgetExhausted && !outcome.errored)) ? extra!.verification!.result : ''
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
-    const reported = verdicts.get(id)
-    let recheckOf = ''
-    const spoke = !!outcome && !outcome.held && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()
-    const delivered = spoke && outcome.delivered === true && !extra?.verification && !extra?.report && !asksForCheck(started.goal) && !BARRIER.test(outcome.unfinishedReason || outcome.answer)
+    const spoke = !!outcome && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()
+    const delivered = spoke && outcome.delivered === true && !extra?.report
     if (spoke) answered.add(id)
     const after = await edit(id, (t) => {
       if (t.state !== 'running') return
       if (stopped.has(channelOf(t))) { t.state = 'stopped'; logTask(t, 'Stopped by you'); return }
       t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
-      if (teamKept) { t.result = teamKept; t.state = 'done'; delete t.verificationPending; continuations.delete(id); logTask(t, 'Done; the team check stopped at its time or token budget.'); return }
       const before = t.result
       if (outcome) t.result = outcome.answer
-      if (outcome?.check) {
-        const accepted = outcome.check.accepted && outcome.check.verified !== false && outcome.check.issues.length === 0
-        const checked = accepted && !outcome.unfinished
-        const rechecked = outcome.budgetExhausted && !outcome.errored ? extra?.verification?.result ?? '' : ''
-        if (rechecked.trim() && accepted && (freshResultReadback(outcome.trail ?? []) || nothingToReadBack(rechecked, trail))) recheckOf = rechecked
-        t.verified = !!recheckOf || checked && !outcome.budgetExhausted && (freshResultReadback(outcome.trail ?? []) || nothingToReadBack(outcome.answer, trail))
-        if (!t.verified) t.verificationIssue = outcome.check.issues.join('; ') || `The result has no fresh readback.${(outcome.trail ?? []).some(commandChanged) ? ' A command ran after the last read and may have changed a file: read the final result again after the last command.' : ''}`
-        else delete t.verificationIssue
-        if (extra?.verification?.readback && changedResult(outcome.trail ?? [])) { recheckOf = ''; t.verified = false; t.verificationIssue = 'The readback-only turn changed the result instead of only reading it back, so its check was not accepted.' }
-      }
-      delete t.verificationPending
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
       if (answered.has(id) && before?.trim() && (!outcome || !!outcome.errored || (!outcome.answer.trim() && !outcome.unfinished))) { t.result = before; t.state = 'done'; continuations.delete(id); logTask(t, 'Done; a later turn ended without a new answer after the answer.') }
       else if (!outcome) { t.state = 'failed'; logTask(t, ENDED_LOG) }
       else if (outcome.errored) { t.state = 'failed'; logTask(t, `Failed: ${outcome.errored}`) }
-      else if (outcome.budgetExhausted && recheckOf) { t.result = recheckOf; t.state = 'done'; continuations.delete(id); logTask(t, 'Done; the re-check stopped at the task token budget.') }
       else if (outcome.budgetExhausted && answered.has(id) && before?.trim()) { t.result = before; t.state = 'done'; continuations.delete(id); logTask(t, 'Done; the task token budget was reached after the answer.') }
       else if (outcome.budgetExhausted) { t.state = 'failed'; logTask(t, 'Stopped at the task token budget.') }
       else if (outcome.asked) { t.state = 'waiting'; t.question = outcome.answer; logTask(t, 'Waiting for your answer') }
-      else if (refused && (outcome.unfinished || (outcome.check && !t.verified))) { t.state = 'waiting'; logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
-      else if (deps.offered?.(channelOf(t)) && !outcome.unfinished && !pending.length && (!outcome.check || t.verified) && !teamUnverified(t)) { handedBack.add(t.id); t.state = 'done'; logTask(t, 'Handed back with another way offered') }
+      else if (refused && outcome.unfinished) { t.state = 'waiting'; logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
+      else if (deps.offered?.(channelOf(t)) && !outcome.unfinished && !pending.length) { handedBack.add(t.id); t.state = 'done'; logTask(t, 'Handed back with another way offered') }
       else if (pending.length) { t.state = 'waiting'; logTask(t, `Waiting for your approval (${pending.length})`) }
       else if (t.approvals.some(a => a.answer && !a.settled)) { logTask(t, 'Continuing with your approval decisions') }
-      else if (outcome.check && !t.verified && !outcome.unfinished && !delivered) {
-        const unread = outcome.check.readbacks ?? []
-        if (!verifyAttempts.has(id) && !extra?.verification) {
-          verifyAttempts.add(id); verifyNext.add(id)
-          logTask(t, 'Retrying unresolved result checks once')
-        } else if (unread.length && unread.length === outcome.check.issues.length && !readbackAttempts.has(id)) {
-          readbackAttempts.add(id); readbackNext.set(id, unread)
-          logTask(t, 'Reading back the handed-in files once')
-        } else { t.state = 'waiting'; logTask(t, 'The report is recorded, but unresolved checks remain. Waiting for your next instruction.') }
-      }
-      else if (extra?.verification && !outcome.check && !outcome.unfinished) {
-        t.state = 'waiting'; t.verified = false; t.verificationIssue = 'The verification turn ended without a result check.'
-        logTask(t, t.verificationIssue)
-      }
       else if (outcome.unfinished && !delivered) {
         const reason = (outcome.unfinishedReason || outcome.answer).trim()
         const previous = continuations.get(id)
-        if (previous?.reason === reason || (previous?.count ?? 0) >= AUTO_CONTINUE_MAX || BARRIER.test(reason)) {
+        if (previous?.reason === reason || (previous?.count ?? 0) >= AUTO_CONTINUE_MAX) {
           t.state = 'waiting'
           logTask(t, 'The turn ended with unfinished work; waiting for your next instruction.')
         } else {
@@ -233,21 +170,13 @@ export function taskRunner(deps: {
         t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
         if (lateOwed(t) && !backgroundOpen(t)) reports.set(id, channelOf(t))
       }
-      else if (teamUnverified(t) && !extra?.report && teamCheckDue(t, outcome.answer)) { verifyNext.add(id); teamChecks.add(id); logTask(t, 'Checking the team deliverable before reporting done') } else { t.state = 'done'; continuations.delete(id); verifyAttempts.delete(id); logTask(t, 'Done') }
+      else { t.state = 'done'; continuations.delete(id); logTask(t, 'Done') }
     })
-    if (!extra?.verification?.readback) verdicts.set(id, outcome?.check?.report)
-    const repeats = !!extra?.verification?.result.trim() && after?.state === 'done' && outcome?.check?.reportUnchanged === true && !successfulTurnSteps(outcome?.trail ?? []).some(step => RESULT_CHANGES.test(step.tool))
-      && !(reported && [...reported.checks, reported.grounding].some(one => one.status !== 'pass' && one.status !== 'not_applicable')) && handedOver(after.result ?? '') === handedOver(extra.verification.result) && recheckAddsNothing(after.result ?? '', extra.verification.result)
-    const kept = (!!teamKept || !!outcome?.budgetExhausted && !!recheckOf) && after?.state === 'done'
-    if (after && outcome?.held && after.result && !repeats && !kept && !recheckAddsNothing(after.result, extra?.verification?.result ?? '')) {
-      await deps.deliver(channelOf(after), after.result, Date.parse(after.createdAt), trail, undefined, after.goal)
-      answered.add(id)
-    }
     if (after?.state === 'failed' && !outcome?.errored && !outcome?.answer.trim()) await close(after)
     return after
   }
 
-  const nextReason = (task: DelegatedTask): Reason => task.approvals.some(a => a.answer && !a.settled) ? 'approved' : verifyNext.delete(task.id) ? 'verify' : 'limit'
+  const nextReason = (task: DelegatedTask): Reason => task.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'limit'
 
   async function takeDecisions(task: DelegatedTask): Promise<string> {
     const decided = task.approvals.filter(a => a.answer && !a.settled)
@@ -259,7 +188,7 @@ export function taskRunner(deps: {
 
   async function finished(task: DelegatedTask | undefined): Promise<void> {
     if (!task) return
-    if (['done', 'failed', 'stopped'].includes(task.state)) { approvalScopes.delete(task.id); alwaysFor.delete(task.id); routine.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); verifyAttempts.delete(task.id); verifyNext.delete(task.id); answered.delete(task.id); teamChecks.delete(task.id); verdicts.delete(task.id); readbackNext.delete(task.id); readbackAttempts.delete(task.id) }
+    if (['done', 'failed', 'stopped'].includes(task.state)) { approvalScopes.delete(task.id); alwaysFor.delete(task.id); routine.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); answered.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task)) {
@@ -267,7 +196,7 @@ export function taskRunner(deps: {
       taskQueued(task.botId, !!(checkpoint.pending.length))
       try { deps.notify(task) } catch (error) { flog('task-notify', error) }
     }
-    if (handedBack.delete(task.id) || task.state !== 'done' || !task.result || task.verificationIssue) return
+    if (handedBack.delete(task.id) || task.state !== 'done' || !task.result) return
     await recordPlaybook(paths, task.goal, trail).catch((error) => flog('tasks', error))
     if ((task.work ?? 0) < WORTH_KEEPING_STEPS && !savedFile(task.result)) return
     await deps.remember([`Task finished ${localDay(new Date(task.updatedAt))}: ${withoutSecrets(task.goal, task.goal).slice(0, 400)}`, '', 'Result:', withoutSecrets(withoutReplies(task.result), task.goal).slice(0, 2000)].join('\n'))
@@ -291,9 +220,7 @@ export function taskRunner(deps: {
         thisRun.add(id)
         if (why === 'approved' && task.approvals.some(a => a.answer && !a.settled)) note = await takeDecisions(task)
         const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error).map((one) => ({ role: one.role, text: one.text }))
-        const unread = readbackNext.get(id)
-        readbackNext.delete(id)
-        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: unread ? readbackPrompt(task, unread) : continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(why === 'verify' || unread ? { verification: { result: task.result ?? '', goal: task.goal, ...(unread ? { readback: true } : {}) } } : {}), ...(why === 'report' ? { report: true as const } : {}) })
+        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(why === 'report' ? { report: true as const } : {}) })
         if (after?.state !== 'running') { await finished(after); return }
         why = nextReason(after); note = ''
       }
@@ -385,7 +312,7 @@ export function taskRunner(deps: {
     async resume(): Promise<void> {
       const tasks = await listTasks(paths)
       for (const task of tasks) if (['queued', 'running', 'waiting'].includes(task.state)) owners.set(channelOf(task), task.id)
-      for (const task of tasks) if (task.unshown !== undefined) { await deps.deliver(channelOf(task), task.unshown, Date.parse(task.createdAt), [], undefined, task.goal); await edit(task.id, t => { delete t.unshown }) }
+      for (const task of tasks) if (task.unshown !== undefined) { await deps.deliver(channelOf(task), task.unshown, task.goal); await edit(task.id, t => { delete t.unshown }) }
       for (const task of tasksToResume(tasks)) {
         const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))
         if (mine()) continue

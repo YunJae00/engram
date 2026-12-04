@@ -77,7 +77,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
   it('changes the deck made earlier in the thread, the same file', () => {
     expect(core('document-tools.ts')).not.toMatch(/description: [`'][^`']*\p{Script=Hangul}/u)
     const ipc = source('ipc.ts')
-    expect(ipc).toContain('const earlierOutputs = bot ? await linkedOutputs(artifactDirectory(paths), [...savedHistory')
+    expect(ipc).toContain('const earlierOutputs = bot ? await linkedOutputs(artifactDirectory(paths), savedHistory)')
     expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs)')
   })
   it('opens a document turn with its first step and closes with what is in the file (D2, D4 judge)', () => {

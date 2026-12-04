@@ -2,11 +2,11 @@ import type { AgentTool } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
 import { communityPost } from './search-template.js'
-import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
 export const WRITER_RULE = 'Everything this part needs is in the brief; you look nothing up. Write only the finished piece, in the person\'s language and the register it needs, as many pieces as asked, with no draft, alternative, remark or numbering. Facts handed to you stay as they are.'
-export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
+export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to|offer_study|study_findings)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
@@ -58,7 +58,6 @@ export interface MemberRedo { note: string }
 const cut = (text: string, max: number) => text.length > max ? text.slice(0, max) : text
 const DOC_FILE = /(?:^|[\s("'`])((?:[~.]?\/|[A-Za-z]:\\)?[^\s"'`()<>]+\.(?:pdf|docx?|xlsx?|pptx?|csv|md|txt|html?|json|png|jpe?g|zip))(?=$|[\s)"'`.,])/gi
 
-export const teamUnverified = (task: DelegatedTask): boolean => (task.team?.members.length ?? 0) > 0 && task.verified !== true
 export function failOnRestart(team: TaskTeam, at: string, why = 'the app restarted while this member was working.'): string[] {
   const lost = team.members.filter(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))
   for (const m of lost) { m.state = 'failed'; m.result = `Failed: ${why}`; m.finishedAt = at }

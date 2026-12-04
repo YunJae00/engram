@@ -339,14 +339,12 @@ it('attaches only the last copy of one source when the answer links nothing, and
   expect(links([r1, other, r3], `Done: ${link(r3)}`)).toEqual([])
 })
 
-it('leaves a failed file read to the result check reported after it', () => {
+it('keeps a failed file read as the last failure whatever step follows it, since no step after the answer vouches for it', () => {
   const read = { tool: 'file_read', args: {}, observation: 'that did not work: No readable text could be extracted from this document.' }
-  const check = { tool: 'report_result_check', args: {}, observation: JSON.stringify({ resultCheck: { checks: [], grounding: { status: 'pass', basis: 'x' } }, validation: { accepted: true } }) }
-  expect(finalDesktopFailure([read, check])).toBeUndefined()
+  const note = { tool: 'keep_in_mind', args: {}, observation: JSON.stringify({ kept: true }) }
   expect(finalDesktopFailure([read])).toContain('has not been verified')
-  expect(finalDesktopFailure([check, read])).toContain('has not been verified')
-  expect(finalDesktopFailure([read, { ...check, observation: 'that did not work: invalid report' }])).toContain('has not been verified')
-  expect(finalDesktopFailure([{ tool: 'file_create_copy', args: {}, observation: 'that did not work: disk full' }, check])).toContain('has not been verified')
+  expect(finalDesktopFailure([read, note])).toContain('has not been verified')
+  expect(finalDesktopFailure([note, read])).toContain('has not been verified')
 })
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))

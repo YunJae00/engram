@@ -2,17 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { CHECK_SCRATCH, continuationPrompt, vaultPaths, type DelegatedTask, type FileCard, type TurnStep, type VaultPaths } from 'core'
+import { vaultPaths, type FileCard, type TurnStep, type VaultPaths } from 'core'
 
 const state = vi.hoisted(() => ({ home: '' }))
 vi.mock('electron', () => ({ app: { getPath: (name: string) => `${state.home}/${name}` }, dialog: { showMessageBox: vi.fn() }, ipcMain: { removeHandler: vi.fn(), handle: vi.fn() }, shell: {}, nativeImage: {}, BrowserWindow: class {}, session: {} }))
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: () => undefined }))
-import { artifactDirectory, checkedOutputs, cometFileTools as hostFileTools, linkedOutputs, OUTPUT_BYTES, placeInTask, resolveOutput, saveOutput, taskFile, twinsFile } from '../src/main/file-work.js'
+import { artifactDirectory, cometFileTools as hostFileTools, latestResultOutputs, linkedOutputs, OUTPUT_BYTES, placeInTask, resolveOutput, saveOutput, taskFile, twinsFile } from '../src/main/file-work.js'
 import { appFileHost } from '../src/main/file-host.js'
 const cometFileTools = (paths: Parameters<typeof hostFileTools>[0], lane: string, attached: string[] = [], handIn: string[] = []) => hostFileTools(paths, lane, attached, handIn, {}, appFileHost)
 import { cometNativeTools, deliverOutputs, mentionedOutputs, nativeDecision, rememberWorkFolder, withFiles, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
-import { checkResult, latestResultOutputs } from '../src/main/result-check.js'
-import { freshResultReadback } from '../src/main/task-result-state.js'
 
 let root: string, paths: VaultPaths
 const quiet = { onStep: vi.fn(), audit: vi.fn() }
@@ -187,14 +185,11 @@ it('keeps the write, command and web gates', async () => {
   expect(web).toEqual({ behavior: 'deny', message: 'Use Engram\'s web tools so its connection and approval checks still apply.' })
 })
 
-it('counts a rendered file as a result output that needs no text reread', () => {
+it('counts a rendered file as an output', () => {
   const receipt = JSON.stringify({ path: '/a/id-report.pdf', sha256: 'a'.repeat(64), completeReadback: true })
   const render: TurnStep = { tool: 'render_file', args: { name: 'report.pdf', html: '<p>x</p>' }, observation: receipt }
-  const outputs = latestResultOutputs([render], [])
-  expect(outputs.map(output => output.name)).toEqual(['report.pdf'])
-  const report: TurnStep = { tool: 'report_result_check', args: {}, observation: '{}' }
-  expect(checkResult([render, report], outputs, []).issues.join(' ')).not.toMatch(/report\.pdf/)
-  expect(checkResult([render, report, render], outputs, []).issues.join(' ')).toContain('The result changed after report_result_check')
+  expect(latestResultOutputs([render])).toEqual([{ name: 'report.pdf', path: '/a/id-report.pdf', after: 0 }])
+  expect(latestResultOutputs([{ ...render, seeded: true }])).toEqual([])
 })
 
 it.skipIf(process.platform === 'win32')('writes nothing through a tasks folder that links outside the workspace', async () => {
@@ -230,13 +225,13 @@ it('hands in a revised task file again and points the answer at the new copy', a
   expect(huge.steps).toEqual([])
 })
 
-const passed = (requirement: string): TurnStep => ({ tool: 'report_result_check', args: {}, observation: JSON.stringify({ resultCheck: { checks: [{ status: 'pass', basis: 'Compared.', requirement }], grounding: { status: 'pass', basis: 'Compared.' } } }) })
+const noted = (what: string): TurnStep => ({ tool: 'keep_in_mind', args: {}, observation: what })
 const judged = async (result: Shown & { steps: TurnStep[] }) => {
-  const outputs = latestResultOutputs(result.steps, await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: shown(result) }]))
-  return { outputs: outputs.map(output => output.name).sort(), check: checkResult(result.steps, outputs, []) }
+  const linked = await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: shown(result) }])
+  return { outputs: [...new Set([...linked, ...latestResultOutputs(result.steps)].map(output => output.name))].sort() }
 }
 
-it('a check turn whose checks passed stays verified when its comparison script is handed in from the task folder', async () => {
+it('a comparison script made in the task folder is handed in beside the file it compared, and a later turn that reads them hands in nothing new', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
   const tools = cometFileTools(paths, 'bot-x', [], [cwd])
@@ -246,129 +241,57 @@ it('a check turn whose checks passed stays verified when its comparison script i
   await writeFile(join(cwd, 'check_merge.py'), 'print(0)\n')
   const ran: TurnStep = { tool: 'Bash', args: { command: 'python3 check_merge.py' }, observation: '0 mismatches' }
   const made: TurnStep = { tool: 'Bash', args: { command: "printf 'print(0)\\n' > check_merge.py" }, observation: '' }
-  const byCommand = { answer: `Compared with check_merge.py: 0 mismatches.\n\n${link}`, steps: [read, made, ran, passed('Leads merged')] }
+  const byCommand = { answer: `Compared with check_merge.py: 0 mismatches.\n\n${link}`, steps: [read, made, ran, noted('Leads merged')] }
   await deliverOutputs(paths, cwd, byCommand, 0, 'ask')
   expect(byCommand.answer).toBe(`Compared with check_merge.py: 0 mismatches.\n\n${link}`)
   expect(cards(byCommand).map(card => card.name)).toEqual(['check_merge.py'])
   const linked = shown(byCommand)
   expect(byCommand.steps.at(-1)).toMatchObject({ tool: 'file_create_copy', args: { name: 'check_merge.py' } })
-  const before = await judged(byCommand)
-  expect(before.outputs).toEqual(['check_merge.py', 'merged.md'])
+  expect((await judged(byCommand)).outputs).toEqual(['check_merge.py', 'merged.md'])
   const handedIn = JSON.parse(byCommand.steps.at(-1)!.observation).path as string
-  expect(before.check).toMatchObject({ accepted: false, verified: false, readbacks: [{ name: 'check_merge.py', path: handedIn }] })
-  expect(before.check.issues).toHaveLength(1)
-  expect(before.check.issues[0]).toContain('Reread every final part of check_merge.py')
   const later = cometFileTools(paths, 'bot-x', (await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: linked }])).map(output => output.path), [cwd])
   const reopen = async (path: string): Promise<TurnStep> => ({ tool: 'file_read', args: { path }, observation: await later.find(tool => tool.name === 'file_read')!.run({ path }, context) })
-  const followUp = { answer: linked, steps: [await reopen(artifact), await reopen(handedIn), passed('Leads merged')] }
+  const followUp = { answer: linked, steps: [await reopen(artifact), await reopen(handedIn), noted('Leads merged')] }
   await deliverOutputs(paths, cwd, followUp, Date.now() + 60_000, 'ask')
   expect(followUp.steps).toHaveLength(3)
   expect(followUp.answer).toBe(linked)
   expect(cards(followUp)).toEqual([])
-  const second = await judged(followUp)
-  expect(second.outputs).toEqual(['check_merge.py', 'merged.md'])
-  expect(second.check).toEqual({ accepted: true, verified: true, issues: [] })
-  expect(freshResultReadback(followUp.steps)).toBe(true)
-  const both: TurnStep = { tool: 'report_result_check', args: {}, observation: JSON.stringify({ resultCheck: { checks: ['Leads merged', 'No duplicate leads'].map(requirement => ({ status: 'pass', basis: 'Compared.', requirement })), grounding: { status: 'pass', basis: 'Compared.' } } }) }
-  const held = async (report: TurnStep, reads = [artifact, handedIn]) => {
-    const steps = [...await Promise.all(reads.map(reopen)), report]
-    return checkResult(steps, latestResultOutputs(steps, await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: linked }])), [], false)
-  }
-  const dropped = await held(passed('Leads merged'))
-  expect(dropped).toEqual({ accepted: true, verified: true, issues: [] })
-  expect(dropped.issues.join(' ')).not.toContain('leaves out a requirement check')
-  const oneRead = await held(passed('Leads merged'), [artifact])
-  expect(oneRead).toMatchObject({ accepted: false, verified: false })
-  expect(oneRead.issues.join(' ')).toContain('Reread every final part of check_merge.py')
-  const failing: TurnStep = { ...both, observation: both.observation.replace('"status":"pass","basis":"Compared.","requirement":"No duplicate leads"', '"status":"unknown","basis":"Not compared.","requirement":"No duplicate leads"') }
-  expect(await held(failing)).toMatchObject({ verified: false, issues: ['No duplicate leads: unknown — Not compared.'] })
-  expect(await held(both)).toEqual({ accepted: true, verified: true, issues: [] })
-  expect((await judged({ answer: linked, steps: [await reopen(artifact), passed('Leads merged')] })).check.issues.join(' ')).toContain('Reread every final part of check_merge.py')
+  expect((await judged(followUp)).outputs).toEqual(['check_merge.py', 'merged.md'])
   const wrote: TurnStep = { tool: 'Write', args: { file_path: join(cwd, 'check_merge.py'), content: 'print(0)\n' }, observation: 'Native action completed.' }
-  const checked = { answer: `Compared with check_merge.py: 0 mismatches.\n\n${link}`, steps: [read, wrote, ran, passed('Leads merged')] }
+  const checked = { answer: `Compared with check_merge.py: 0 mismatches.\n\n${link}`, steps: [read, wrote, ran, noted('Leads merged')] }
   await deliverOutputs(paths, cwd, checked, 0, 'ask')
   expect(checked.answer).toBe(`Compared with check_merge.py: 0 mismatches.\n\n${link}`)
   expect(cards(checked).map(card => card.name)).toEqual(['check_merge.py'])
   expect(checked.steps.at(-1)).toMatchObject({ tool: 'file_create_copy', args: { name: 'check_merge.py' } })
-  const { outputs, check } = await judged(checked)
-  expect(outputs).toEqual(['check_merge.py', 'merged.md'])
-  expect(check).toMatchObject({ accepted: true, verified: true, issues: [] })
-  expect(freshResultReadback(checked.steps)).toBe(false)
-  expect(freshResultReadback([wrote, ran, read, ...checked.steps.slice(3)])).toBe(true)
-  const unmarked = checked.steps.map(step => step.tool === 'file_create_copy' ? { ...step, observation: JSON.stringify({ ...JSON.parse(step.observation), handedInFrom: undefined }) } : step)
-  expect(checkResult(unmarked, latestResultOutputs(unmarked, []), []).issues.join(' ')).toContain('The result changed after report_result_check')
-  expect(freshResultReadback(unmarked)).toBe(false)
-  await writeFile(join(cwd, 'check_merge.py'), 'print(1)\n')
-  const patched: TurnStep = { tool: 'Bash', args: { command: 'sed -i s/0/1/ check_merge.py && cat check_merge.py' }, observation: 'print(1)\n' }
-  const changed = { answer: `Compared with check_merge.py: 0 mismatches.\n\n${link}`, steps: [read, wrote, patched, passed('Leads merged')] }
-  await deliverOutputs(paths, cwd, changed, 0, 'ask')
-  const drifted = (await judged(changed)).check
-  expect(drifted).toMatchObject({ accepted: false, verified: false })
-  expect(drifted.issues.join(' ')).toContain('Reread every final part of check_merge.py')
-  const reread: TurnStep = { tool: 'file_read', args: { path: join(cwd, 'check_merge.py') }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path: join(cwd, 'check_merge.py') }, context) }
-  const seen = { answer: changed.answer, steps: [read, wrote, patched, reread, passed('Leads merged')] }
-  await deliverOutputs(paths, cwd, seen, 0, 'ask')
-  expect((await judged(seen)).check).toMatchObject({ accepted: true, verified: true, issues: [] })
-  await writeFile(join(cwd, 'check_merge.py'), 'print(0)\n')
-  const unread = { answer: `Compared with check_merge.py: 0 mismatches.\n\n${link}`, steps: [ran, passed('Leads merged')] }
-  await deliverOutputs(paths, cwd, unread, 0, 'ask')
-  expect((await judged(unread)).check.issues.join(' ')).toContain('Reread every final part of merged.md')
+  expect((await judged(checked)).outputs).toEqual(['check_merge.py', 'merged.md'])
 })
 
-it('a re-check that links no file still answers for the files of the report it re-checks', async () => {
+it('a later turn that links no file hands in none of the files an earlier answer linked', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
   const make = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const report = JSON.parse(await make.run({ name: 'report.md', content: '# report\n' }, context)) as { markdownLink: string; path: string }
-  const notes = JSON.parse(await make.run({ name: 'notes.md', content: '# notes\n' }, context)) as { path: string }
-  const tools = cometFileTools(paths, 'bot-x', [report.path, notes.path], [cwd])
-  const reopen = async (path: string): Promise<TurnStep> => ({ tool: 'file_read', args: { path }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path }, context) })
-  const earlier = `Merged the leads. ${report.markdownLink}`, budgetNote = 'The task token budget was reached. Work so far is preserved.'
-  const recheck = async (steps: TurnStep[], answer = budgetNote) => checkResult(steps, latestResultOutputs(steps, await checkedOutputs(artifactDirectory(paths), answer, earlier, answer.startsWith(budgetNote))), [])
-  const unrelated = [await reopen(notes.path), passed('Leads merged')]
-  expect(freshResultReadback(unrelated)).toBe(true)
-  expect(await recheck(unrelated)).toMatchObject({ accepted: false, verified: false, issues: [expect.stringContaining(`Reread every final part of report.md (${report.path})`)] })
-  expect(await recheck(unrelated, 'Checked again; nothing to correct.')).toMatchObject({ accepted: false, issues: [expect.stringContaining('Reread every final part of report.md')] })
-  expect(await recheck([passed('Leads merged')])).toMatchObject({ accepted: false })
-  expect(await recheck([await reopen(report.path), passed('Leads merged')])).toEqual({ accepted: true, verified: true, issues: [] })
-  expect(await checkedOutputs(artifactDirectory(paths), budgetNote)).toEqual([])
-  expect(await checkedOutputs(artifactDirectory(paths), earlier)).toEqual([{ name: 'report.md', path: report.path }])
-  const made = async (content: string): Promise<{ step: TurnStep; path: string; link: string }> => { const observation = await tools.find(tool => tool.name === 'file_create_copy')!.run({ name: 'report.md', content }, context), saved = JSON.parse(observation) as { path: string; markdownLink: string }; return { step: { tool: 'file_create_copy', args: { name: 'report.md', content }, observation }, path: saved.path, link: saved.markdownLink } }
-  const newer = await made('# another report\n')
-  expect(newer.path).not.toBe(report.path)
-  const sameName = [newer.step, await reopen(newer.path), passed('Leads merged')]
-  expect(freshResultReadback(sameName)).toBe(true)
-  for (const answer of [budgetNote, `${budgetNote}\n\n${newer.link}`]) {
-    expect(await recheck(sameName, answer)).toMatchObject({ accepted: false, verified: false, issues: [expect.stringContaining(`Reread every final part of report.md (${report.path})`)] })
-    expect(latestResultOutputs(sameName, await checkedOutputs(artifactDirectory(paths), answer, earlier, true)).map(output => output.path)).toEqual([report.path, newer.path])
-  }
-  const again = await made('# report\n'), third = await made('# third\n')
-  expect(again.path).toBe(report.path)
-  expect((await recheck([again.step, third.step, await reopen(third.path), passed('Leads merged')])).issues.join(' ')).toContain(`Reread every final part of report.md (${report.path})`)
-  expect(await recheck([await reopen(report.path), again.step, passed('Leads merged')])).toMatchObject({ accepted: false })
-  expect(await recheck([newer.step, await reopen(newer.path), await reopen(report.path), passed('Leads merged')], `${budgetNote}\n\n${newer.link}`)).toEqual({ accepted: true, verified: true, issues: [] })
-  expect(await checkedOutputs(artifactDirectory(paths), `Corrected. ${newer.link}`, earlier)).toEqual([{ name: 'report.md', path: newer.path }])
-  const both = `Merged the leads. ${report.markdownLink} ${newer.link}`
-  const normal = async (steps: TurnStep[], answer: string) => checkResult(steps, latestResultOutputs(steps, await checkedOutputs(artifactDirectory(paths), answer, both)), [])
-  expect((await checkedOutputs(artifactDirectory(paths), `Checked. ${newer.link}`, both)).map(output => output.path)).toEqual([report.path, newer.path])
-  expect(await normal([await reopen(newer.path), passed('Leads merged')], `Checked. ${newer.link}`)).toMatchObject({ accepted: false, verified: false, issues: [expect.stringContaining(`Reread every final part of report.md (${report.path})`)] })
-  expect((await checkedOutputs(artifactDirectory(paths), `Corrected. ${third.link}`, both)).map(output => output.path)).toEqual([report.path, newer.path, third.path])
-  expect((await normal([third.step, await reopen(third.path), passed('Leads merged')], `Corrected. ${third.link}`)).issues.join(' ')).toContain(`Reread every final part of report.md (${report.path})`)
-  expect(await normal([await reopen(report.path), await reopen(newer.path), passed('Leads merged')], `Checked. ${newer.link}`)).toEqual({ accepted: true, verified: true, issues: [] })
+  const tools = cometFileTools(paths, 'bot-x', [report.path], [cwd])
+  const reread: TurnStep = { tool: 'file_read', args: { path: report.path }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path: report.path }, context) }
+  const later = { answer: 'Read it again; nothing to change.', steps: [reread] }
+  await deliverOutputs(paths, cwd, later, Date.now() + 60_000, 'ask')
+  expect(later.answer).toBe('Read it again; nothing to change.')
+  expect(cards(later)).toEqual([])
+  expect((await judged(later)).outputs).toEqual([])
 })
 
-it('scratch in the check folder the answer does not name stays out, and a file there the answer names is handed in and checked', async () => {
+it('scratch in a work subfolder the answer does not name stays out, and a file there the answer names is handed in', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  await mkdir(join(cwd, CHECK_SCRATCH, 'deep'), { recursive: true })
+  await mkdir(join(cwd, 'scratch', 'deep'), { recursive: true })
   await writeFile(join(cwd, 'merged.md'), '# merged\n')
   const first = { answer: 'Saved merged.md.', steps: [] as TurnStep[] }
   await deliverOutputs(paths, cwd, first, 0, 'ask')
   expect(first.answer).toBe('Saved merged.md.')
   expect(cards(first).map(card => card.name)).toEqual(['merged.md'])
   const link = withFiles('', cards(first)).trim()
-  for (const name of ['check_merge.py', 'diff.md', join('deep', 'counts.csv')]) await writeFile(join(cwd, CHECK_SCRATCH, name), 'x\n')
-  const ran: TurnStep = { tool: 'Bash', args: { command: `python3 ${CHECK_SCRATCH}/check_merge.py` }, observation: '0 mismatches' }
-  const steps = [ran, passed('Leads merged')]
+  for (const name of ['check_merge.py', 'diff.md', join('deep', 'counts.csv')]) await writeFile(join(cwd, 'scratch', name), 'x\n')
+  const ran: TurnStep = { tool: 'Bash', args: { command: 'python3 scratch/check_merge.py' }, observation: '0 mismatches' }
+  const steps = [ran, noted('Leads merged')]
   const checked = { answer: `Compared the merged file with the sources: 0 mismatches.\n\n${link}`, steps: [...steps] }
   await deliverOutputs(paths, cwd, checked, 0, 'ask')
   expect(checked.steps).toEqual(steps)
@@ -376,35 +299,28 @@ it('scratch in the check folder the answer does not name stays out, and a file t
   expect(cards(checked)).toEqual([])
   expect((await judged(checked)).outputs).toEqual(['merged.md'])
   expect(await mentionedOutputs(cwd, checked.answer, 0, [], artifactDirectory(paths), { 'merged.md': 'merged.md' })).toEqual([])
-  const prompt = continuationPrompt({ goal: 'Merge the leads.', result: 'Saved merged.md.' } as DelegatedTask, 'verify')
-  expect(prompt).toContain(`inside the ${CHECK_SCRATCH}/ folder`)
-  expect(prompt).toContain('only when your answer names it')
-  await writeFile(join(cwd, CHECK_SCRATCH, 'report.md'), '# audit\n')
-  const named = { answer: `Wrote ${CHECK_SCRATCH}/report.md.\n\n${link}`, steps: [passed('Report written')] }
+  await writeFile(join(cwd, 'scratch', 'report.md'), '# audit\n')
+  const named = { answer: `Wrote scratch/report.md.\n\n${link}`, steps: [noted('Report written')] }
   await deliverOutputs(paths, cwd, named, 0, 'ask')
-  expect(named.answer).toBe(`Wrote ${CHECK_SCRATCH}/report.md.\n\n${link}`)
+  expect(named.answer).toBe(`Wrote scratch/report.md.\n\n${link}`)
   expect(cards(named).map(card => card.name)).toEqual(['report.md'])
   expect(named.steps.at(-1)).toMatchObject({ tool: 'file_create_copy', args: { name: 'report.md' } })
-  const { outputs, check } = await judged(named)
-  expect(outputs).toEqual(['merged.md', 'report.md'])
-  expect(check.issues.join(' ')).toContain('Reread every final part of report.md')
+  expect((await judged(named)).outputs).toEqual(['merged.md', 'report.md'])
 })
 
-it('two named files with the same name in different folders are both handed in, linked and checked', async () => {
+it('two named files with the same name in different folders are both handed in, and linked', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   for (const folder of ['one', 'two']) {
     await mkdir(join(cwd, folder), { recursive: true })
     await writeFile(join(cwd, folder, 'report.md'), `# ${folder}\n`)
   }
-  const result = { answer: 'Wrote one/report.md and two/report.md.', steps: [passed('Reports written')] }
+  const result = { answer: 'Wrote one/report.md and two/report.md.', steps: [noted('Reports written')] }
   await deliverOutputs(paths, cwd, result, 0, 'ask')
   expect(result.answer).toBe('Wrote one/report.md and two/report.md.')
   expect(cards(result).map(card => card.name)).toEqual(['report.md', 'report-2.md'])
   expect(await Promise.all(cards(result).map(saved))).toEqual(['# one\n', '# two\n'])
-  const { outputs, check } = await judged(result)
+  const { outputs } = await judged(result)
   expect(outputs).toEqual(['report-2.md', 'report.md'])
-  expect(check.issues.join(' ')).toContain('Reread every final part of report.md')
-  expect(check.issues.join(' ')).toContain('Reread every final part of report-2.md')
 })
 
 it('a hand-in is known by its source path: same-name files with the same bytes each keep their own name and link across turns', async () => {
@@ -415,13 +331,11 @@ it('a hand-in is known by its source path: same-name files with the same bytes e
   }
   const content = async (answer: string, name: string) => readFile(join(artifactDirectory(paths), decodeURIComponent(new RegExp(`\\[${name.replace('.', '\\.')}\\]\\(engram-artifact:([^)]+)\\)`).exec(answer)![1]!)), 'utf8')
   const linkOf = (answer: string, name: string) => new RegExp(`\\[${name.replace('.', '\\.')}\\]\\(engram-artifact:[^)]+\\)`).exec(answer)![0]
-  const first = { answer: 'Wrote one/report.md and two/report.md.', steps: [passed('Reports written')] }
+  const first = { answer: 'Wrote one/report.md and two/report.md.', steps: [noted('Reports written')] }
   await deliverOutputs(paths, cwd, first, 0, 'ask')
   expect(first.steps.filter(step => step.tool === 'file_create_copy').map(step => [step.args.name, step.args.fromPath])).toEqual([['report.md', join(cwd, 'one', 'report.md')], ['report-2.md', join(cwd, 'two', 'report.md')]])
   const both = await judged(first)
   expect(both.outputs).toEqual(['report-2.md', 'report.md'])
-  expect(both.check.issues.join(' ')).toContain('Reread every final part of report.md')
-  expect(both.check.issues.join(' ')).toContain('Reread every final part of report-2.md')
   expect(first.answer).toBe('Wrote one/report.md and two/report.md.')
   expect(cards(first).map(card => card.name)).toEqual(['report.md', 'report-2.md'])
   const one = linkOf(shown(first), 'report.md'), two = linkOf(shown(first), 'report-2.md')
@@ -475,14 +389,13 @@ it('a top-level file made on its own is handed in beside the same-byte copy of a
   const step: TurnStep = { tool: 'file_create_copy', args, observation: await copy.run(args, context) }
   const own = JSON.parse(step.observation) as { markdownLink: string; taskPath: string }
   expect(own.taskPath).toBe(join(await realpath(cwd), 'report.md'))
-  const result = { answer: `Wrote report.md and subfolder/report.md.\n\n${own.markdownLink}`, steps: [step, passed('Report written')] }
+  const result = { answer: `Wrote report.md and subfolder/report.md.\n\n${own.markdownLink}`, steps: [step, noted('Report written')] }
   await deliverOutputs(paths, cwd, result, 0, 'ask')
   expect(result.answer).toBe(`Wrote report.md and subfolder/report.md.\n\n${own.markdownLink}`)
   expect(cards(result).map(card => card.name)).toEqual(['report-2.md'])
   expect(result.steps.slice(2).map(step => [step.args.name, step.args.fromPath])).toEqual([['report-2.md', join(cwd, 'report.md')]])
   const after = await judged(result)
   expect(after.outputs).toEqual(['report-2.md', 'report.md'])
-  expect(after.check).toMatchObject({ verified: false, issues: expect.arrayContaining([expect.stringContaining('Reread every final part of report-2.md')]) })
   await writeFile(join(cwd, 'subfolder', 'notes.md'), '# notes\n')
   const from = { name: 'notes.md', fromPath: join(cwd, 'subfolder', 'notes.md') }
   const placed: TurnStep = { tool: 'file_create_copy', args: from, observation: await copy.run(from, context) }
@@ -493,14 +406,14 @@ it('a top-level file made on its own is handed in beside the same-byte copy of a
   expect(cards(twin)).toEqual([])
 })
 
-it('a new copy under a name the answer still links from an older artifact gets its own link, and both are checked', async () => {
+it('a new copy under a name the answer still links from an older artifact gets its own link, and both are handed over', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n')
   const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const older = JSON.parse(await copy.run({ name: 'report.md', content: '# older report\n' }, context)) as { markdownLink: string }
   const args = { name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }
-  const result = { answer: `Saved the report.\n\n${older.markdownLink}`, steps: [{ tool: 'file_create_copy', args, observation: await copy.run(args, context) }, passed('Report saved')] as TurnStep[] }
+  const result = { answer: `Saved the report.\n\n${older.markdownLink}`, steps: [{ tool: 'file_create_copy', args, observation: await copy.run(args, context) }, noted('Report saved')] as TurnStep[] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
   expect(result.answer).toBe(`Saved the report.\n\n${older.markdownLink}`)
   expect(cards(result).map(card => card.name)).toEqual(['report-2.md'])
@@ -508,40 +421,35 @@ it('a new copy under a name the answer still links from an older artifact gets i
   expect(links.map(match => match[1])).toEqual(['report.md', 'report-2.md'])
   expect(await Promise.all(links.map(match => readFile(join(artifactDirectory(paths), decodeURIComponent(match[2]!)), 'utf8')))).toEqual(['# older report\n', '# from a/x\n'])
   expect(result.steps[0]).toMatchObject({ tool: 'file_create_copy', args: { name: 'report-2.md', fromPath: join(cwd, 'a', 'x.md') } })
-  const { outputs, check } = await judged(result)
+  const { outputs } = await judged(result)
   expect(outputs).toEqual(['report-2.md', 'report.md'])
-  expect(check.issues.join(' ')).toContain('Reread every final part of report.md')
-  expect(check.issues.join(' ')).toContain('Reread every final part of report-2.md')
   const own = { answer: shown(result), steps: [...result.steps] }
   await deliverOutputs(paths, cwd, own, Date.now() + 60_000, 'ask')
   expect(own.answer).toBe(shown(result))
   expect(cards(own)).toEqual([])
 })
 
-it('two sources copied under one name in one turn, neither linked, each get their own name and link, and both are checked', async () => {
+it('two sources copied under one name in one turn, neither linked, each get their own name and link, and both are handed over', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true }); await mkdir(join(cwd, 'b'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n'); await writeFile(join(cwd, 'b', 'y.md'), '# from b/y\n')
   const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const made = async (args: Record<string, unknown>): Promise<TurnStep> => ({ tool: 'file_create_copy', args, observation: await copy.run(args, context) })
-  const result = { answer: 'Saved both reports.', steps: [await made({ name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }), await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') }), await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') }), passed('Reports saved')] }
+  const result = { answer: 'Saved both reports.', steps: [await made({ name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }), await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') }), await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') }), noted('Reports saved')] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
   expect(result.answer).toBe('Saved both reports.')
   const links = [...shown(result).matchAll(/\[([^\]]+)\]\(engram-artifact:([^)]+)\)/g)]
   expect(links.map(match => match[1])).toEqual(['report.md', 'report-2.md'])
   expect(await Promise.all(cards(result).map(saved))).toEqual(['# from a/x\n', '# from b/y\n'])
   expect(result.steps.map(step => step.args['name'])).toEqual(['report.md', 'report-2.md', 'report-2.md', undefined])
-  const { outputs, check } = await judged(result)
+  const { outputs } = await judged(result)
   expect(outputs).toEqual(['report-2.md', 'report.md'])
-  expect(check.issues.join(' ')).toContain('Reread every final part of report.md')
-  expect(check.issues.join(' ')).toContain('Reread every final part of report-2.md')
-  for (const match of links) expect(check.issues.join(' ')).toContain(`Reread every final part of ${match[1]} (${join(artifactDirectory(paths), decodeURIComponent(match[2]!))})`)
   const again = { answer: shown(result), steps: [...result.steps] }
   await deliverOutputs(paths, cwd, again, Date.now() + 60_000, 'ask')
   expect(again.answer).toBe(shown(result))
   expect(cards(again)).toEqual([])
 })
-it('two inputs under one name that core attached are named apart, and reading the last one is not the readback of the first', async () => {
+it('two inputs under one name that core attached are named apart, and both are handed over at their own bytes', async () => {
   const { outputCards } = await import('../../../packages/core/src/agent-session-result.js')
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true }); await mkdir(join(cwd, 'b'), { recursive: true })
@@ -558,21 +466,13 @@ it('two inputs under one name that core attached are named apart, and reading th
   const seeded = outputCards(creates as unknown as Parameters<typeof outputCards>[0], 'Saved both reports.', cwd)
   expect(seeded.map(card => card.name)).toEqual(['report.md', 'report.md'])
   const attached = withFiles('Saved both reports.', seeded)
-  const gate = async (steps: TurnStep[], answer: string) => checkResult(steps, latestResultOutputs(steps, await checkedOutputs(artifactDirectory(paths), answer)), [])
-  expect((await checkedOutputs(artifactDirectory(paths), attached)).map(output => output.path)).toEqual([pathOf(first), pathOf(second)])
-  const lastOnly = await gate([...creates, await reopen(pathOf(second)), passed('Reports saved')], attached)
-  expect(lastOnly).toMatchObject({ accepted: false, verified: false })
-  expect(lastOnly.issues).toEqual([expect.stringContaining(`Reread every final part of report.md (${pathOf(first)})`)])
-  expect(await gate([...creates, await reopen(pathOf(first)), await reopen(pathOf(second)), passed('Reports saved')], attached)).toEqual({ accepted: true, verified: true, issues: [] })
-  const result = { answer: 'Saved both reports.', files: [...seeded], steps: [...creates, await reopen(pathOf(second)), passed('Reports saved')] }
+  expect((await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: attached }], true)).map(output => output.path)).toEqual([pathOf(first), pathOf(second)])
+  const result = { answer: 'Saved both reports.', files: [...seeded], steps: [...creates, await reopen(pathOf(second)), noted('Reports saved')] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
   expect(result.answer).toBe('Saved both reports.')
   expect(await Promise.all(cards(result).map(saved))).toEqual(['# from a/x, fixed\n', '# from b/y\n'])
   expect(cards(result).map(card => card.name)).toEqual(['report.md', 'report-2.md'])
   expect(result.steps.slice(0, 3).map(step => step.args['name'])).toEqual(['report.md', 'report.md', 'report-2.md'])
-  const delivered = await gate(result.steps, shown(result))
-  expect(delivered).toMatchObject({ accepted: false, verified: false })
-  expect(delivered.issues.join(' ')).toContain(`Reread every final part of report.md (${pathOf(first)})`)
   const again = { answer: shown(result), steps: [...result.steps] }
   await deliverOutputs(paths, cwd, again, Date.now() + 60_000, 'ask')
   expect(again.answer).toBe(shown(result))
@@ -595,10 +495,10 @@ it('two price lists that core carded under one name leave delivery under names o
   expect(await Promise.all(cards(result).map(saved))).toEqual(['tulips 4\n', 'dahlias 7\n'])
   expect(result.steps.map(step => step.args['name'])).toEqual(['prices.txt', 'prices-2.txt'])
 })
-it('two files rendered under one name in one turn each get their own name and link, and both enter the result check', async () => {
+it('two files rendered under one name in one turn each get their own name and link, and both are handed over', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   const rendered = async (text: string): Promise<TurnStep> => ({ tool: 'render_file', args: { name: 'report.pdf', source: `${text}.md` }, observation: JSON.stringify({ ...await saveOutput(artifactDirectory(paths), 'report.pdf', Buffer.from(`%PDF-${text}`)), completeReadback: true }) })
-  const result = { answer: 'Rendered both reports.', steps: [await rendered('first'), await rendered('second'), passed('Reports rendered')] }
+  const result = { answer: 'Rendered both reports.', steps: [await rendered('first'), await rendered('second'), noted('Reports rendered')] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
   expect(result.answer).toBe('Rendered both reports.')
   const links = [...shown(result).matchAll(/\[([^\]]+)\]\(engram-artifact:([^)]+)\)/g)]
@@ -606,7 +506,7 @@ it('two files rendered under one name in one turn each get their own name and li
   expect(await Promise.all(cards(result).map(saved))).toEqual(['%PDF-first', '%PDF-second'])
   expect(result.steps.map(step => step.args['name'])).toEqual(['report.pdf', 'report-2.pdf', undefined])
   const steps = result.steps
-  const outputs = latestResultOutputs(steps, await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: shown(result) }]))
+  const outputs = latestResultOutputs(steps)
   expect(outputs.map(output => [output.name, output.path]).sort()).toEqual(links.map(match => [match[1], join(artifactDirectory(paths), decodeURIComponent(match[2]!))]).sort())
   const again = { answer: shown(result), steps: [...result.steps] }
   await deliverOutputs(paths, cwd, again, Date.now() + 60_000, 'ask')
@@ -617,10 +517,10 @@ it('two files rendered under one name in one turn each get their own name and li
   expect(twice.answer).toBe('Rendered.')
   expect(cards(twice).map(card => card.name)).toEqual(['report.pdf'])
 })
-it('two packages edited under one name in one turn each get their own name and link, and both enter the result check', async () => {
+it('two packages edited under one name in one turn each get their own name and link, and both are handed over', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   const edited = async (text: string): Promise<TurnStep> => ({ tool: 'file_edit_package', args: { name: 'report.docx', path: `${text}.docx` }, observation: JSON.stringify({ ...await saveOutput(artifactDirectory(paths), 'report.docx', Buffer.from(`PK-${text}`)), completeReadback: true }) })
-  const result = { answer: 'Edited both reports.', steps: [await edited('first'), await edited('second'), passed('Reports edited')] }
+  const result = { answer: 'Edited both reports.', steps: [await edited('first'), await edited('second'), noted('Reports edited')] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
   expect(result.answer).toBe('Edited both reports.')
   const links = [...shown(result).matchAll(/\[([^\]]+)\]\(engram-artifact:([^)]+)\)/g)]
@@ -628,7 +528,7 @@ it('two packages edited under one name in one turn each get their own name and l
   expect(await Promise.all(cards(result).map(saved))).toEqual(['PK-first', 'PK-second'])
   expect(result.steps.map(step => step.args['name'])).toEqual(['report.docx', 'report-2.docx', undefined])
   const steps = result.steps
-  const outputs = latestResultOutputs(steps, await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: shown(result) }]))
+  const outputs = latestResultOutputs(steps)
   expect(outputs.map(output => [output.name, output.path]).sort()).toEqual(links.map(match => [match[1], join(artifactDirectory(paths), decodeURIComponent(match[2]!))]).sort())
   const again = { answer: shown(result), steps: [...result.steps] }
   await deliverOutputs(paths, cwd, again, Date.now() + 60_000, 'ask')
@@ -652,19 +552,19 @@ it('a report re-rendered and re-copied in one turn is handed over once per name,
   const real = await realpath(cwd)
   steps[0]!.observation = JSON.stringify({ ...JSON.parse(steps[0]!.observation) as object, taskPath: await placeInTask(real, 'report.pdf', Buffer.from('%PDF-v1'), twinsFile(paths, real)) })
   const link = (step: TurnStep) => (JSON.parse(step.observation) as { markdownLink: string }).markdownLink
-  const result = { answer: `Done: report.pdf and report.md.\n\n${link(steps[3]!)}\n\n${link(steps[4]!)}`, steps: [...steps, passed('Report made')] }
+  const result = { answer: `Done: report.pdf and report.md.\n\n${link(steps[3]!)}\n\n${link(steps[4]!)}`, steps: [...steps, noted('Report made')] }
   const quoted = result.answer
   await deliverOutputs(paths, cwd, result, 0, 'ask')
   expect(result.answer).toBe(quoted)
   expect(cards(result)).toEqual([])
   expect(result.steps).toHaveLength(steps.length + 1)
-  const bare = { answer: 'Done.', steps: [await rendered('w1'), await rendered('w2'), passed('Report made')] }
+  const bare = { answer: 'Done.', steps: [await rendered('w1'), await rendered('w2'), noted('Report made')] }
   await deliverOutputs(paths, cwd, bare, Date.now() + 60_000, 'ask')
   expect(bare.answer).toBe('Done.')
   expect(cards(bare).map(card => card.name)).toEqual(['report.pdf'])
   expect(await saved(cards(bare)[0]!)).toBe('%PDF-w2')
   const earlier = [await rendered('x1'), await rendered('x2')]
-  const kept = { answer: `Done.\n\n${link(earlier[0]!)}`, steps: [...earlier, passed('Report made')] }
+  const kept = { answer: `Done.\n\n${link(earlier[0]!)}`, steps: [...earlier, noted('Report made')] }
   const asQuoted = kept.answer
   await deliverOutputs(paths, cwd, kept, Date.now() + 60_000, 'ask')
   expect(kept.answer).toBe(asQuoted)
@@ -678,19 +578,19 @@ it('a second file made from another input under a linked name is still handed ov
   const bytes = async (answer: string) => Promise.all(named(answer).map(match => readFile(join(artifactDirectory(paths), decodeURIComponent(match[2]!)), 'utf8')))
   for (const [first, second] of [[{ source: 'sales.md' }, { source: 'costs.md' }], [{ markdown: '# Sales' }, { markdown: '# Costs' }], [{ html: '<p>Sales</p>' }, { html: '<p>Costs</p>' }]]) {
     const steps = [await rendered('sales', first!), await rendered('costs', second!)]
-    const result = { answer: `Both reports are ready.\n\n${link(steps[1]!)}`, steps: [...steps, passed('Reports rendered')] }
+    const result = { answer: `Both reports are ready.\n\n${link(steps[1]!)}`, steps: [...steps, noted('Reports rendered')] }
     await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
     expect(result.answer).toBe(`Both reports are ready.\n\n${link(steps[1]!)}`)
     expect(cards(result).map(card => card.name)).toEqual(['report-2.pdf'])
     expect(named(shown(result)).map(match => match[1])).toEqual(['report.pdf', 'report-2.pdf'])
     expect(await bytes(shown(result))).toEqual(['%PDF-costs', '%PDF-sales'])
-    const bare = { answer: 'Both reports are ready.', steps: [await rendered('sales', first!), await rendered('costs', second!), passed('Reports rendered')] }
+    const bare = { answer: 'Both reports are ready.', steps: [await rendered('sales', first!), await rendered('costs', second!), noted('Reports rendered')] }
     await deliverOutputs(paths, cwd, bare, Date.now() + 60_000, 'ask')
     expect(bare.answer).toBe('Both reports are ready.')
     expect(cards(bare).map(card => card.name)).toEqual(['report.pdf', 'report-2.pdf'])
     expect(await Promise.all(cards(bare).map(saved))).toEqual(['%PDF-sales', '%PDF-costs'])
   }
-  const again = { answer: 'Done.', steps: [await rendered('a1', { markdown: '# Sales' }), await rendered('a2', { markdown: '# Sales' }), passed('Report made')] }
+  const again = { answer: 'Done.', steps: [await rendered('a1', { markdown: '# Sales' }), await rendered('a2', { markdown: '# Sales' }), noted('Report made')] }
   await deliverOutputs(paths, cwd, again, Date.now() + 60_000, 'ask')
   expect(again.answer).toBe('Done.')
   expect(cards(again).map(card => card.name)).toEqual(['report.pdf'])
@@ -707,7 +607,7 @@ it('a content copy revised in the same turn is linked once, at its last revision
   expect(await saved(cards(result)[0]!)).toBe('# final\n')
 })
 
-it('a new top-level file never takes over a link the comet made from another source: it gets its own name and link, and both are checked', async () => {
+it('a new top-level file never takes over a link the comet made from another source: it gets its own name and link, and both are handed over', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n')
@@ -720,7 +620,7 @@ it('a new top-level file never takes over a link the comet made from another sou
   expect(first.answer).toBe(`Saved a/x.md as the report.\n\n${own.markdownLink}`)
   expect(cards(first)).toEqual([])
   await writeFile(join(cwd, 'report.md'), '# another report\n')
-  const later = { answer: `Wrote report.md.\n\n${own.markdownLink}`, steps: [passed('Report written')] }
+  const later = { answer: `Wrote report.md.\n\n${own.markdownLink}`, steps: [noted('Report written')] }
   await deliverOutputs(paths, cwd, later, 0, 'ask')
   expect(later.steps.at(-1)).toMatchObject({ tool: 'file_create_copy', args: { name: 'report-2.md', fromPath: join(cwd, 'report.md') } })
   expect(later.answer).toBe(`Wrote report.md.\n\n${own.markdownLink}`)
@@ -728,10 +628,8 @@ it('a new top-level file never takes over a link the comet made from another sou
   const links = [...shown(later).matchAll(/\[(report(?:-2)?\.md)\]\(engram-artifact:([^)]+)\)/g)]
   expect(links.map(match => match[1])).toEqual(['report.md', 'report-2.md'])
   expect(await Promise.all(links.map(match => readFile(join(artifactDirectory(paths), decodeURIComponent(match[2]!)), 'utf8')))).toEqual(['# from a/x\n', '# another report\n'])
-  const { outputs, check } = await judged(later)
+  const { outputs } = await judged(later)
   expect(outputs).toEqual(['report-2.md', 'report.md'])
-  expect(check.issues.join(' ')).toContain('Reread every final part of report.md')
-  expect(check.issues.join(' ')).toContain('Reread every final part of report-2.md')
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x, v2\n')
   const revised = { answer: `Corrected a/x.md.\n\n${own.markdownLink}\n\n${links[1]![0]}`, steps: [] as TurnStep[] }
   await deliverOutputs(paths, cwd, revised, 0, 'ask')
@@ -749,14 +647,14 @@ it('a new top-level file never takes over a link the comet made from another sou
   expect(cards(unknown).map(card => card.name)).toEqual(['notes-2.md'])
 })
 
-it('a check turn hands in a requested script it first wrote next to a linked workbook, and it enters the result check', async () => {
+it('a turn hands in a requested script it first wrote next to a linked workbook', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
   const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const book = JSON.parse(await copy.run({ name: 'audit.csv', content: 'a,b\n1,2\n' }, context)) as { markdownLink: string }
   await writeFile(join(cwd, 'audit.py'), 'print("audited")\n')
   const ran: TurnStep = { tool: 'Bash', args: { command: 'python3 audit.py' }, observation: 'audited' }
-  const result = { answer: `Wrote audit.py, the automation you asked for, and ran it.\n\n${book.markdownLink}`, steps: [ran, passed('Automation script written')] }
+  const result = { answer: `Wrote audit.py, the automation you asked for, and ran it.\n\n${book.markdownLink}`, steps: [ran, noted('Automation script written')] }
   await deliverOutputs(paths, cwd, result, 0, 'Check the result.\n\nThe delegated task, verbatim:\nAudit the workbook and give me a script that repeats it.')
   expect(result.answer).toBe(`Wrote audit.py, the automation you asked for, and ran it.\n\n${book.markdownLink}`)
   expect(cards(result).map(card => card.name)).toEqual(['audit.py'])
@@ -769,14 +667,12 @@ it('a command that only mentions a script changes nothing: handed in when the an
   await writeFile(join(cwd, 'audit.py'), 'print("audited")\n')
   await writeFile(join(cwd, 'summary.md'), '# new\n')
   const echo: TurnStep = { tool: 'Bash', args: { command: 'echo audit.py' }, observation: 'audit.py' }
-  for (const steps of [[passed('Script written')], [echo, passed('Script written')]]) {
+  for (const steps of [[noted('Script written')], [echo, noted('Script written')]]) {
     const named = { answer: 'Wrote summary.md and audit.py.', steps: [...steps] }
     await deliverOutputs(paths, cwd, named, 0, 'ask')
     expect(named.answer).toBe('Wrote summary.md and audit.py.')
     expect(cards(named).map(card => card.name).sort()).toEqual(['audit.py', 'summary.md'])
-    const { outputs, check } = await judged(named)
-    expect(outputs).toEqual(['audit.py', 'summary.md'])
-    expect(check.issues.join(' ')).toContain('Reread every final part of summary.md')
+    expect((await judged(named)).outputs).toEqual(['audit.py', 'summary.md'])
     const unnamed = { answer: 'Wrote summary.md.', steps: [...steps] }
     await deliverOutputs(paths, cwd, unnamed, 0, 'ask')
     expect(unnamed.answer).toBe('Wrote summary.md.')
@@ -785,7 +681,7 @@ it('a command that only mentions a script changes nothing: handed in when the an
   }
 })
 
-it('the host hand-in of a file revised in a check turn is not a change after the report, while the model\'s own still is', async () => {
+it('the host hands in a linked file revised on disk at its new bytes, under the link the answer already carries', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
   await writeFile(join(cwd, 'report.md'), '# v1\n')
@@ -797,24 +693,13 @@ it('the host hand-in of a file revised in a check turn is not a change after the
   await writeFile(join(cwd, 'report.md'), '# v2\n')
   const tools = cometFileTools(paths, 'bot-x', [], [cwd])
   const read: TurnStep = { tool: 'file_read', args: { path: join(cwd, 'report.md') }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path: join(cwd, 'report.md') }, context) }
-  const finding = { status: 'pass', basis: 'Read the corrected file.' }
-  const report: TurnStep = { tool: 'report_result_check', args: {}, observation: JSON.stringify({ resultCheck: { checks: [{ ...finding, requirement: 'Report corrected' }], grounding: finding } }) }
-  const judge = async (result: Shown & { steps: TurnStep[] }) => checkResult(result.steps, latestResultOutputs(result.steps, await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: shown(result) }])), [])
-  const revised = { answer: `Corrected report.md.\n\n${link}`, steps: [read, report] }
+  const revised = { answer: `Corrected report.md.\n\n${link}`, steps: [read, noted('Report corrected')] }
   await deliverOutputs(paths, cwd, revised, 0, 'ask')
   expect(revised.steps.at(-1)!.tool).toBe('file_create_copy')
   expect(revised.answer).toBe(`Corrected report.md.\n\n${link}`)
   expect(cards(revised).map(card => card.name)).toEqual(['report.md'])
   expect(await saved(cards(revised)[0]!)).toBe('# v2\n')
-  expect(await judge(revised)).toMatchObject({ accepted: true, verified: true, issues: [] })
-  expect(freshResultReadback(revised.steps)).toBe(true)
-  await writeFile(join(cwd, 'report.md'), '# v3\n')
-  const unread = { answer: revised.answer, steps: [read, report] }
-  await deliverOutputs(paths, cwd, unread, 0, 'ask')
-  expect((await judge(unread)).issues.join(' ')).toContain('Reread every final part of report.md')
-  const own: TurnStep = { tool: 'file_create_copy', args: { name: 'report.md', fromPath: join(cwd, 'report.md') }, observation: await tools.find(tool => tool.name === 'file_create_copy')!.run({ name: 'report.md', fromPath: join(cwd, 'report.md') }, context) }
-  expect((await judge({ answer: revised.answer, steps: [read, report, own] })).issues.join(' ')).toContain('The result changed after report_result_check')
-  expect(freshResultReadback([read, report, own])).toBe(false)
+  expect((await judged(revised)).outputs).toEqual(['report.md'])
 })
 
 it('attaches a named file core will not read back, and says so when nothing can be attached', async () => {

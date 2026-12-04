@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path'
 import { Document, Header, Packer, Paragraph } from 'docx'
 import PptxGenJS from 'pptxgenjs'
 import { fileWorkTools, type TurnStep } from 'core'
-import { checkResult, resultCheckTool } from '../src/main/result-check.js'
 
 let root: string
 beforeEach(async () => { await mkdir('tmp', { recursive: true }); root = await mkdtemp(resolve('tmp/result-check-package-')) })
@@ -21,7 +20,7 @@ async function documentBytes(extension: string): Promise<Buffer> {
   return Buffer.from(await slides.write({ outputType: 'nodebuffer' }) as Buffer)
 }
 
-it.each(['docx', 'pptx'])('checks real %s copies from full content-part reads, not manifests or metadata', async extension => {
+it.each(['docx', 'pptx'])('a %s copy edited from full content-part reads returns its own read-back to the lead, and the source stays untouched', async extension => {
   const source = join(root, `source.${extension}`), directory = join(root, 'outputs')
   const bytes = await documentBytes(extension)
   await writeFile(source, bytes)
@@ -29,58 +28,24 @@ it.each(['docx', 'pptx'])('checks real %s copies from full content-part reads, n
   const call = async (tool: string, args: Record<string, unknown>): Promise<TurnStep> => ({
     tool, args, observation: await tools.find(candidate => candidate.name === tool)!.run(args, { task: 'Revise the separate document copy.' }),
   })
-  const finding = { status: 'pass', basis: 'The requested revision matches the original document and all final text parts.' }
-  const args = { checks: [{ requirement: 'Revise the proposal', ...finding }], grounding: finding }
-  const report: TurnStep = { tool: 'report_result_check', args, observation: await resultCheckTool().run(args, { task: 'Check the result.' }) }
-  const verify = (steps: TurnStep[]) => checkResult([...steps, report], [], [], true, directory)
   const manifest = await call('file_read_package', { path: source })
   const contentParts = JSON.parse(manifest.observation).textParts as string[]
   expect(contentParts.length).toBeGreaterThanOrEqual(2)
   expect(contentParts.every(part => !/docProps|styles|theme|\.rels$/.test(part))).toBe(true)
-  const metadata = await call('file_read_package', { path: source, part: 'docProps/core.xml' })
-  expect(verify([manifest, metadata]).issues.join(' ')).toContain('No usable source evidence')
-
   const main = extension === 'docx' ? 'word/document.xml' : 'ppt/slides/slide1.xml'
-  const first = await call('file_read_package', { path: source, part: main })
-  const initial = JSON.parse(first.observation)
-  expect(initial.truncated).toBe(true)
-  expect(initial.characters).toBeGreaterThan(initial.xml.length)
-  expect(verify([manifest, metadata, first]).accepted).toBe(false)
-  const readParts = async (path: string, parts: string[], firstOffsets: Record<string, number> = {}) => {
-    const reads: TurnStep[] = []
-    for (const part of parts) {
-      let offset: number | null = firstOffsets[part] ?? 0
-      do {
-        const step = await call('file_read_package', { path, part, offset })
-        reads.push(step)
-        offset = JSON.parse(step.observation).nextOffset
-      } while (offset !== null)
-    }
-    return reads
-  }
-  const sources = [manifest, ...await readParts(source, contentParts)]
-  expect(verify(sources).accepted).toBe(true)
-  const made = await call('file_edit_package', { sourcePath: source, expectedSha256: initial.sha256, name: `revised.${extension}`,
-    edits: [{ part: main, expectedSha256: initial.partSha256, before: 'Draft proposal', after: 'Final proposal' }] })
-  const output = JSON.parse(made.observation)
-  const outputManifest = await call('file_read_package', { path: output.path })
-  expect(verify([...sources, made, outputManifest]).accepted).toBe(false)
-  const partial = await call('file_read_package', { path: output.path, part: main })
-  const others = await readParts(output.path, contentParts.filter(part => part !== main))
-  expect(verify([...sources, made, partial, ...others]).accepted).toBe(false)
-  const rest = await readParts(output.path, [main], { [main]: JSON.parse(partial.observation).nextOffset })
-  const finalReads = [partial, ...others, ...rest]
-  expect(verify([...sources, made, ...finalReads])).toEqual({ accepted: true, verified: true, issues: [] })
-  expect(verify([...sources, ...finalReads, made]).accepted).toBe(false)
-  expect(verify([...sources, made, ...finalReads.map(step => ({ ...step, seeded: true }))]).accepted).toBe(false)
-  const changed = { ...partial, observation: JSON.stringify({ ...JSON.parse(partial.observation), sha256: 'b'.repeat(64) }) }
-  expect(verify([...sources, made, changed, ...others, ...rest]).accepted).toBe(false)
-  const gap = { ...partial, observation: JSON.stringify({ ...JSON.parse(partial.observation), nextOffset: 1 }) }
-  expect(verify([...sources, made, gap, ...others, ...rest]).accepted).toBe(false)
+  const first = JSON.parse((await call('file_read_package', { path: source, part: main })).observation)
+  expect(first.truncated).toBe(true)
+  expect(first.characters).toBeGreaterThan(first.xml.length)
+  const made = await call('file_edit_package', { sourcePath: source, expectedSha256: first.sha256, name: `revised.${extension}`,
+    edits: [{ part: main, expectedSha256: first.partSha256, before: 'Draft proposal', after: 'Final proposal' }] })
+  const receipt = JSON.parse(made.observation)
+  expect(receipt.verification).toContain('All stored parts read back: edited XML matches, every other part is byte-identical.')
+  await expect(call('file_edit_package', { sourcePath: source, expectedSha256: 'b'.repeat(64), name: `again.${extension}`,
+    edits: [{ part: main, expectedSha256: first.partSha256, before: 'Draft proposal', after: 'Final proposal' }] })).rejects.toThrow('No output was written.')
   expect(await readFile(source)).toEqual(bytes)
 })
 
-it('checks a deck changed by slide number from one outline read, with no XML part read', async () => {
+it('a deck changed by slide number returns its own read-back, and its outline shows the new title', async () => {
   const source = join(root, 'deck.pptx'), directory = join(root, 'outputs')
   const slides = new PptxGenJS()
   slides.addSlide().addText('3분기 실적 보고', { x: 1, y: 1, w: 8, h: 1 }).addText('매출: 수치 입력', { x: 1, y: 2, w: 8, h: 1 })
@@ -90,11 +55,6 @@ it('checks a deck changed by slide number from one outline read, with no XML par
   const call = async (tool: string, args: Record<string, unknown>): Promise<TurnStep> => ({
     tool, args, observation: await tools.find(candidate => candidate.name === tool)!.run(args, { task: '1번 슬라이드 제목 바꿔줘' }),
   })
-  const finding = { status: 'pass', basis: 'Slide 1 reads the new title in the outline of the saved deck.' }
-  const args = { checks: [{ requirement: 'Change the title of slide 1', ...finding }], grounding: finding }
-  const report: TurnStep = { tool: 'report_result_check', args, observation: await resultCheckTool().run(args, { task: 'Check the result.' }) }
-  const verify = (steps: TurnStep[]) => checkResult([...steps, report], [], [], true, directory)
-
   const before = await call('file_read_package', { path: source, outline: true })
   const read = JSON.parse(before.observation)
   expect(read.completeReadback).toBe(true)
@@ -104,13 +64,7 @@ it('checks a deck changed by slide number from one outline read, with no XML par
   expect(JSON.stringify(read.otherTexts)).toContain('3402')
   expect(before.observation).not.toContain('<a:')
   const made = await call('file_edit_package', { sourcePath: source, expectedSha256: read.sha256, name: 'deck.pptx', edits: [{ slide: 1, with: '3분기 실적 요약' }] })
-  expect(verify([before, made]).accepted).toBe(false)
+  expect(JSON.parse(made.observation).verification).toContain('All stored parts read back')
   const after = await call('file_read_package', { path: JSON.parse(made.observation).path, outline: true })
   expect(JSON.parse(after.observation).slides[0].title).toBe('3분기 실적 요약')
-  expect(verify([before, made, after])).toEqual({ accepted: true, verified: true, issues: [] })
-  expect(verify([before, made, { ...after, seeded: true }]).accepted).toBe(false)
-  const partly = JSON.parse(after.observation) as Record<string, unknown>
-  delete partly['completeReadback']
-  expect(verify([before, made, { ...after, observation: JSON.stringify(partly) }]).accepted).toBe(false)
-  expect(verify([made, after]).issues.join(' ')).not.toContain('Reread every final part')
 })

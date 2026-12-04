@@ -6,9 +6,8 @@ import { pathToFileURL } from 'node:url'
 import { artifactHref, fileWorkTools, renameWithRetry, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
-import { artifactDirectory, ensureTaskFolder, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, twinsFile } from './file-work.js'
+import { artifactDirectory, ensureTaskFolder, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, twinsFile } from './file-work.js'
 import { flog } from './flog.js'
-import { latestResultOutputs } from './result-check.js'
 import { noteScript } from './turn-scripts.js'
 
 const READS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead'])
@@ -198,13 +197,13 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
   const file = namesFile(paths, cwd), names = await readNames(file), before = JSON.stringify(names)
   const twins = new Set(result.steps.flatMap(step => { try { const path = step.tool === 'file_create_copy' && typeof step.args['content'] === 'string' ? (JSON.parse(step.observation) as { taskPath?: unknown }).taskPath : undefined; return typeof path === 'string' ? [resolve(cwd, path)] : [] } catch { return [] } }))
   const CONTENT = '\0content'
-  const ownArtifact = (step: TurnStep) => latestResultOutputs([step], [])[0]?.path ?? ''
+  const ownArtifact = (step: TurnStep) => latestResultOutputs([step])[0]?.path ?? ''
   const madeFrom = (step: TurnStep) => { const input = [step.args['source'], step.args['sourcePath'], step.args['path']].find(value => typeof value === 'string') as string | undefined; return ownArtifact(step) ? `\0${step.tool}\0${input ? resolve(cwd, input) : step.tool === 'file_create_workbook' && typeof step.args['name'] === 'string' ? `name\0${step.args['name'].toLowerCase()}` : createHash('sha256').update(JSON.stringify(step.args)).digest('hex')}` : '' }
   const sourceOf = (step: TurnStep) => { const copy = step.tool === 'file_create_copy', from = copy && typeof step.args['fromPath'] === 'string' ? resolve(cwd, step.args['fromPath']) : copy && typeof step.args['content'] === 'string' ? CONTENT : madeFrom(step); return twins.has(from) ? CONTENT : from }
-  const receipts = new Map([...new Set(result.steps.map(sourceOf))].flatMap(source => latestResultOutputs(result.steps.map(step => sourceOf(step) === source ? step : { ...step, seeded: true }), [])).map(output => [output.path, output]))
+  const receipts = new Map([...new Set(result.steps.map(sourceOf))].flatMap(source => latestResultOutputs(result.steps.map(step => sourceOf(step) === source ? step : { ...step, seeded: true }))).map(output => [output.path, output]))
   const quoted = new Set(result.steps.flatMap(step => { const id = basename(ownArtifact(step)), name = id.replace(SAVED_ID, ''); return id && linkedIds(shown(), name).some(href => href === artifactHref(id) || href === encodeURIComponent(id)) ? [`${name}\0${sourceOf(step)}`] : [] }))
-  for (const output of [...receipts.values()].sort((a, b) => a.after! - b.after!)) {
-    const id = basename(output.path), others = linkedIds(shown(), output.name), step = result.steps[output.after!]!
+  for (const output of [...receipts.values()].sort((a, b) => a.after - b.after)) {
+    const id = basename(output.path), others = linkedIds(shown(), output.name), step = result.steps[output.after]!
     const own = others.find(href => href === artifactHref(id) || href === encodeURIComponent(id))
     const revisions = new Set(result.steps.filter(one => sourceOf(one) === sourceOf(step) && ownArtifact(one)).flatMap(one => [artifactHref(basename(ownArtifact(one))), encodeURIComponent(basename(ownArtifact(one)))]))
     if (own && (!cards.some(one => one.href === own) || !others.slice(0, others.indexOf(own)).some(href => !revisions.has(href)))) continue
@@ -212,7 +211,7 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
     const taskOf = (one: TurnStep) => { try { const path = (JSON.parse(one.observation) as { taskPath?: unknown }).taskPath; return typeof path === 'string' ? resolve(cwd, path) : undefined } catch { return undefined } }
     const twin = taskOf(step)
     const onto = (later: TurnStep) => { const there = taskOf(later); return twin && there ? there === twin : basename(ownArtifact(later)).replace(SAVED_ID, '').toLowerCase() === output.name.toLowerCase() }
-    if (!own && result.steps.slice(output.after! + 1).some(later => later.tool === 'file_edit_package' && ownArtifact(later) && typeof later.args['sourcePath'] === 'string' && [output.path, twin].includes(resolve(cwd, later.args['sourcePath'])) && onto(later))) continue
+    if (!own && result.steps.slice(output.after + 1).some(later => later.tool === 'file_edit_package' && ownArtifact(later) && typeof later.args['sourcePath'] === 'string' && [output.path, twin].includes(resolve(cwd, later.args['sourcePath'])) && onto(later))) continue
     let link = `[${output.name}](engram-artifact:${artifactHref(id)})`
     if (others.length) {
       try {

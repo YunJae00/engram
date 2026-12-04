@@ -53,7 +53,7 @@ it('warns once through steering at 80 percent and keeps the hard stop', async ()
     job.onUsage?.(10)
     await Promise.resolve()
     expect(warnings).toHaveLength(1)
-    expect(warnings[0]![0]).toContain('20 new tokens remaining')
+    expect(warnings[0]).toEqual(['Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'])
     job.onUsage?.(10)
     return { answer: '' }
   } } as unknown as Engine
@@ -64,8 +64,8 @@ it('warns once through steering at 80 percent and keeps the hard stop', async ()
 it('delivers the warning in the next tool observation when live steering is unavailable', async () => {
   const engine = { runTools: async (job: ToolSessionJob) => {
     job.onUsage?.(80)
-    expect(await job.tools[0]!.run({})).toContain('Token budget nearly exhausted')
-    expect(await job.tools[0]!.run({})).not.toContain('Token budget nearly exhausted')
+    expect(await job.tools[0]!.run({})).toContain('Little is left of this job\'s budget.')
+    expect(await job.tools[0]!.run({})).not.toContain('Little is left')
     return { answer: 'Partial result' }
   } } as unknown as Engine
   await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => 'Read' }] }, 'Read', { tokenBudget: 100 })

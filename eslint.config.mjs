@@ -30,7 +30,6 @@ const KOREAN_TODAY = [
   'apps/desktop/src/main/office-mac.ts',
   'apps/desktop/src/main/page-target.ts',
   'apps/desktop/src/main/page-wall.ts',
-  'apps/desktop/src/main/result-check.ts',
   'apps/desktop/src/main/review-gate.ts',
   'apps/desktop/src/main/task-closing.ts',
   'apps/desktop/src/main/task-notify.ts',

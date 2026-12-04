@@ -21,14 +21,13 @@ import { firstLineNote } from './ack-prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { conversationProgress } from '../src/main/conversation-progress.js'
 import { turnGoals } from '../src/main/turn-state.js'
-import { asksForCheck } from '../src/main/result-check.js'
 import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
 import { displayTaskAnswer } from '../src/renderer/src/lib/threadLang.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
 const COLLEAGUE_RULE = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
 const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' })
-const MENU = ['keep_in_mind', 'search_memory', 'file_read', 'find_files', 'file_move', 'ppt_build', 'file_read_package', 'file_edit_package', 'search_web', 'open_page', 'ask_person', 'report_result_check'].map(tool)
+const MENU = ['keep_in_mind', 'search_memory', 'file_read', 'find_files', 'file_move', 'ppt_build', 'file_read_package', 'file_edit_package', 'search_web', 'open_page', 'ask_person'].map(tool)
 async function lead(message: string, history: { role: 'user' | 'assistant'; text: string }[] = [], quick: (prompt: string) => Promise<QuickReply> = async () => ({ text: '', handOff: message })) {
   const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), jobs: ToolSessionJob[] = []
   try {
@@ -76,7 +75,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
     const ipc = source('ipc.ts')
     expect(ipc).toContain('ack: { channel,')
     expect(source('answer.ts')).toMatch(/if \(!hold\) \{\n\s*firstLineSpoke\(channel\)/)
-    expect(ipc).toContain("if (!held && !signal.aborted && !turn?.verification) broadcast({ type: 'chat:token', channel, text })")
+    expect(ipc).toContain("if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text })")
     expect(ipc).not.toContain('replying')
     const aside = source('aside-ipc.ts')
     expect(aside).not.toMatch(/asideVoice|heldRounds|quick\(/)
@@ -304,11 +303,13 @@ describe('short asks, statements and corrections', () => {
 })
 
 describe('desk tool menus', () => {
-  it('keeps the check tool on the one menu, so a check the person asked for can run on any turn', async () => {
-    for (const message of ['3분기 실적 PPT 5장 만들고 숫자 맞는지 확인까지 해줘', 'Build the Q3 deck and double-check the numbers', 'fixtures/inbox-dump 폴더 파일들 종류별로 정리하고 빠진 거 없는지 검증까지 해줘', 'fixtures/meeting-notes.md 요약하고 한 번 더 확인해줘']) expect(asksForCheck(message), message).toBe(true)
-    expect(asksForCheck('다음 주 팀 회의용 PPT 5장 만들어줘. 주제는 3분기 실적')).toBe(false)
-    expect((await lead('사내 봉사활동 소개 슬라이드 4장 만들고 숫자 맞는지 확인까지 해줘')).job!.tools.map(one => one.name)).toContain('report_result_check')
-    expect(source('ipc.ts')).toContain("...(!turn?.verification && !asksForCheck(turnGoals.get(channel) ?? '') ? [] : [resultCheckTool(")
+  it('builds the same menu whether or not the message asks for a check, and the send path reads no wording to pick tools', async () => {
+    const plain = (await lead('사내 봉사활동 소개 슬라이드 4장 만들어줘')).job!.tools.map(one => one.name)
+    for (const message of ['사내 봉사활동 소개 슬라이드 4장 만들고 숫자 맞는지 확인까지 해줘', 'Build the volunteer deck and double-check the numbers', '봉사활동 슬라이드 4장 만들고 끝나면 숫자를 한 줄씩 대조해 줘']) {
+      expect((await lead(message)).job!.tools.map(one => one.name), message).toEqual(plain)
+    }
+    const ipc = source('ipc.ts')
+    expect(ipc).not.toMatch(/asksForCheck|resultCheckTool|report_result_check/)
   })
 
   it('gives a remember, tidy, note, short-ask and deck turn the whole menu the caller passed, with no kind table in between', async () => {
@@ -338,12 +339,8 @@ describe('a delivered answer is shown alone', () => {
     expect(displayTaskAnswer(wrapped, 'ko')).not.toMatch(/Unverified|확인하지 못한|현재까지/)
     const empty = 'Not verified as complete.\n\nThe last batch stopped before all pages were read. Inspect the current state and continue only unfinished reads.'
     expect(displayTaskAnswer(empty, 'ko')).not.toMatch(/[A-Za-z]{4,}/)
-    for (const file of ['ipc.ts', 'team-runner.ts', 'result-check.ts']) expect(source(file)).not.toMatch(/answerOnly|Not verified as complete/)
+    for (const file of ['ipc.ts', 'team-runner.ts']) expect(source(file)).not.toMatch(/answerOnly|Not verified as complete/)
   })
 
-  it('offers the check tool only when the person asked for a check, or on a check turn', () => {
-    for (const message of ['PPT 만들고 숫자 맞는지 확인까지 해줘', '보고서 쓰고 검증도 해줘', '다 만든 다음에 한 번 더 확인해줘', '오타 없는지 제대로 검토해줘', 'Build the deck and double-check the numbers', 'Make the workbook, then verify it']) expect(asksForCheck(message), message).toBe(true)
-    for (const message of ['다음 주 팀 회의용 PPT 5장 만들어줘. 주제는 3분기 실적', 'fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', '오늘 서울 날씨 확인해줘', '내 일정 확인해줘', 'Check the weather in Seoul']) expect(asksForCheck(message), message).toBe(false)
-    expect(source('ipc.ts')).toContain("...(!turn?.verification && !asksForCheck(turnGoals.get(channel) ?? '') ? [] : [resultCheckTool(turn?.verification ? {")
-  })
+
 })
