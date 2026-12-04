@@ -157,7 +157,7 @@ export function teamRunner(deps: {
         if (!(me.lookup || me.writer) || startedAt !== undefined) return
         startedAt = Date.now()
         if (me.writer) { stopAt = startedAt + WRITER_HARD_MS; hardStop = setTimeout(cut, WRITER_HARD_MS); return }
-        if (!redo) due = Math.max(due, startedAt + MIN_PART_MS * scale)
+        if (!redo) due = Math.max(due, startedAt + (me.botId && me.background ? answerMs : MIN_PART_MS * scale))
         stopAt = due
         const window = due - startedAt
         reserveMs = Math.min(window, Math.max(REPORT_ROUND_MS * scale, window * RESERVE_SHARE))

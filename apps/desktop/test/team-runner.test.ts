@@ -972,6 +972,30 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.reported).toHaveLength(2)
   })
 
+  it('a teammate handed the work just before the job is due still gets a whole part of time to read, and its finding lands after the labeled result', async () => {
+    const { TEAM_ANSWER_MS } = await import('core')
+    const left: number[] = []
+    const w = await staffed(async turn => {
+      if (turn.role === '지민') {
+        await new Promise(resolve => setTimeout(resolve, 1250))
+        expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '동네 빵집은 아침 7시에 문을 열어요', sources: ['https://bakery.example/hours'] }], status: 'done' })).accepted).toBe(true)
+        return ''
+      }
+      turn.usage(1)
+      left.push(JSON.parse(await use(turn.tools, 'hand_back', { items: [], status: 'nothing' })).timeLeftMs)
+      await new Promise(resolve => setTimeout(resolve, 300))
+      expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '전단 첫 줄: 아침 7시, 갓 구운 빵', sources: ['https://bakery.example/flyer'] }], status: 'done' })).accepted).toBe(true)
+      return ''
+    }, { answerMs: 1000 })
+    await w.assign({ ask: '빵집 여는 시간 찾고 전단 문구', parts: [{ who: '지민', brief: '동네 빵집 여는 시간 찾아줘' }], then: { who: '서연', brief: '그 시간으로 전단 첫 줄 찾아줘' } })
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await w.team.turnEnded('bot-b1')
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 3000 })
+    expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'working', true]])
+    expect(left[0]).toBeGreaterThan(TEAM_ANSWER_MS * 0.8)
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']), { timeout: 3000 })
+  })
+
   it('a job that passes its due time while the lead is still talking gets one result once the lead is done, and nothing is owed after it', async () => {
     const { lateOwed, lateShown } = await import('core')
     const w = await staffed(async turn => found(`${turn.role}: 한강 수영장은 7월에 열어요.`, `https://pool.example/${turn.role === '지민' ? 'a' : 'b'}`), { answerMs: 20 })
