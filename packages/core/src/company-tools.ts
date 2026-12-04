@@ -2,7 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { loadBotMemory, memoryIds, mergeMemory, renderMemory, type BotMemoryFile } from './bot-memory.js'
 import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
-import { SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
+import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
 import { createMember, delivered, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
@@ -240,9 +240,10 @@ export function lateShown(task: DelegatedTask): void {
 }
 export const lateOwed = (task: DelegatedTask): boolean => !!task.team?.members.some(m => m.late) && !task.team.lateDone
 
-const handBack = (m: TeamMember): Record<string, unknown> => ({ who: m.role, ...(m.topic ? { part: m.topic } : {}), state: atWork(m) ? 'working' : m.review ? (m.review.ok ? 'done' : 'failed') : m.state, result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
+const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : (m.review ? m.review.ok : m.state !== 'failed') ? m.review ? 'done' : m.state : 'nothing found'
+const handBack = (m: TeamMember): Record<string, unknown> => ({ who: m.role, ...(m.topic ? { part: m.topic } : {}), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
 export function handBacks(members: readonly TeamMember[], added: readonly string[] = []): string {
-  return JSON.stringify({ ...(added.length ? { added } : {}), reports: members.map(handBack), note: ASSIGN_NOTE })
+  return JSON.stringify({ ...(added.length ? { added } : {}), reports: members.map(handBack) })
 }
 export function employeesAnswer(task: DelegatedTask | undefined): string | undefined {
   const members = reportable(task)
@@ -252,7 +253,6 @@ export function employeesAnswer(task: DelegatedTask | undefined): string | undef
 export const REPORT_WRITER_MS = 4000
 
 const ASSIGN_MAX = 4
-const ASSIGN_NOTE = 'One merged answer: each part under its teammate\'s name with its source link; say which part is missing. ' + SOURCE_TITLES_RULE
 
 const HELPER = 'helper'
 const NO_JOB = 'This thread has no running job to add parts to.'
@@ -271,15 +271,15 @@ type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), make: row['make'] === true, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief'], properties: { who, brief: who, want: { type: 'integer', minimum: 1 }, period: { type: 'object', required: ['from', 'to'], properties: { from: who, to: who } }, make: { type: 'boolean' } } } } as const
+const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief'], properties: { who: { type: 'string', description: 'A teammate\'s name exactly as on the team; empty for an unnamed helper.' }, brief: { type: 'string', description: 'This part only, at most 3 lines.' }, want: { type: 'integer', minimum: 1, description: 'The count, when the ask counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Dates the items must fall in, from and to as YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True only to make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'assign',
-    description: `Start a job: hand work to teammates by name, or to an unnamed helper when nobody is named, all side by side. ONE call for the whole ask, no question, no confirmation. ask: the card: what was asked, count, period and every constraint in the person's words. parts, 1 to ${ASSIGN_MAX}: who (a team name, also when 이 or 이는 follows it; a new name adds that teammate), brief (the part, only what was asked, at most 3 lines), want (count when the ask counts), period ({from, to} as YYYY-MM-DD the items must fall in), make true only to make or change a file or act on a page. then {who, brief, after}: when after's part (default the first) hands back, who does brief with its result; if after has no part here, their current or last work goes over. Say in one line who has what before this call and nothing after it unless a part is refused; the job never waits; its one result comes back by itself.`,
+    description: 'Start a job in the background: parts run side by side, each by a named teammate or by an unnamed helper; a new name joins the team. then passes one part\'s result on to another. The one result comes back here by itself.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
-      properties: { ask: who, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: who } } },
+      properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period and every constraint, in the person\'s words.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; the first when left out.' } } } },
     },
     async run(args, context) {
       const parts = rows(args['parts']).map(partOf)
@@ -417,7 +417,7 @@ async function assignApply(host: AssignHost, plan: AssignPlan): Promise<string> 
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'steer',
-    description: `Change an open job, still one result. job: a part's topic or teammate (omit if one job runs). ask: the card rewritten. add: parts that join. replace: parts in place of what job names (all if left out), done, asking or not; [] takes off. Parts as in assign.`,
+    description: 'Change a running job; it stays one job with one result. add joins parts, replace puts parts in place of the ones job names, and an empty replace takes them off. Returns the job as it now stands.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
     async run(args, context) {
       const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)

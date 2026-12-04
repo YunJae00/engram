@@ -35,7 +35,7 @@ describe('stack-16 replays', () => {
     console.log(`R1 posted:\n${out}`)
     expect(out).toBe(draft)
     expect(tableRows(out)).toHaveLength(3)
-    expect(Object.keys(got)).toEqual(['reports', 'note'])
+    expect(Object.keys(got)).toEqual(['reports'])
   })
 
   it('R3: stack15\'s first round (4 fits and 1 other) reaches the looking-up model as five rows in the search\'s order: no judge drops or holds a row, and the host runs no round of its own', async () => {

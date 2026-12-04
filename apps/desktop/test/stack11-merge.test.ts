@@ -44,7 +44,7 @@ describe('stack-11 merge: a team answer is never cut by wording on its way throu
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
-    expect(Object.keys(JSON.parse(handBacks([mil(), hodu()])) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(handBacks([mil(), hodu()])) as object)).toEqual(['reports'])
     expect(job([mil(), hodu()], ASK).team!.members.every(m => m.data === undefined)).toBe(true)
   })
 })
@@ -69,7 +69,7 @@ describe('stack-11: Codex-cap findings', () => {
     expect(handed([m]).reports[0]).toMatchObject({ result: `수목원 야간 개장이 있어요. ${night}`, sources: [night] })
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
-    expect(Object.keys(JSON.parse(handBacks([m])) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(handBacks([m])) as object)).toEqual(['reports'])
   })
 
   it('c11b r3 #1: on a lookup or any other turn, words said before a call never stand in as the answer', async () => {
@@ -149,7 +149,7 @@ describe('stack-11: one deliverable line from a writer teammate', () => {
       const got = handed([giver, copy])
       expect(got.reports.map(one => one.result)).toEqual([fact, written])
       expect(got.reports[0]!.sources).toEqual([tide])
-      expect(got.note).toContain('One merged answer:')
+      expect(got.note).toBeUndefined()
     }
   })
 })

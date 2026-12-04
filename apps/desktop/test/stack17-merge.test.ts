@@ -66,13 +66,13 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
     expect(got.reports.map(one => one.sources)).toEqual([['https://pool.example/mokdong'], ['https://pool.example/jamsil']])
     expect(parts().map(partOutcome)).toEqual(['found', 'found'])
     expect(JSON.stringify(got.reports)).not.toContain('못 찾았어요')
-    expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports'])
   })
   it('one helper alone: what is handed back is its sentence and its page, with no row, label or name tag made by the host', () => {
     const [one] = parts()
     const got = handed([one!])
     expect(got.reports).toEqual([{ who: '목동 조사', part: '목동', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
-    expect(got.note).toContain('each part under its teammate\'s name with its source link')
+    expect(got.note).toBeUndefined()
   })
 })
 
@@ -156,10 +156,10 @@ describe('stack-17: one clock on a C3-shape split of three teammates (c17a due �
     const out = JSON.parse(employeesAnswer(task)!) as { reports: Report[]; note: string }
     expect(out.reports.map(one => [one.who, one.part])).toEqual([['하윤', '스타벅스'], ['다인', '투썸'], ['로운', '메가커피']])
     for (const link of ['sb', 'ts', 'mg']) expect(JSON.stringify(out.reports)).toContain(`menu.example/${link}`)
-    expect(out.note).toContain('each part under its teammate\'s name')
+    expect(out.note).toBeUndefined()
     expect(vi.getTimerCount()).toBe(0)
     expect(Date.now() - T0).toBeLessThan(35_000)
-    expect(Object.keys(out)).toEqual(['reports', 'note'])
+    expect(Object.keys(out)).toEqual(['reports'])
   })
 })
 

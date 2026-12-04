@@ -16,7 +16,7 @@
     "ceiling": 1810
   },
   "lead-runner-tools": {
-    "size": 13129,
+    "size": 13101,
     "ceiling": 13129
   },
   "teammate-reads-tools": {
@@ -68,8 +68,8 @@
     "ceiling": 14825
   },
   "app-merge": {
-    "size": 12020,
-    "ceiling": 12020
+    "size": 12320,
+    "ceiling": 12320
   },
   "app-teammate": {
     "size": 1199,

@@ -28,13 +28,13 @@ describe('C3 replay', () => {
     const got = JSON.parse(handBacks(members())) as { reports: { who: string; part: string; result: string; sources: string[] }[]; note: string }
     expect(got.reports.map(one => [one.who, one.part])).toEqual([['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']])
     for (const [role, [, text, url]] of Object.entries(said)) expect(got.reports.find(one => one.who === role)).toMatchObject({ result: `${text} ${url}`, sources: [url] })
-    expect(got.note).toContain('each part under its teammate\'s name')
+    expect(got.note).toBeUndefined()
     const draft = `세 곳 다 이번 주엔 조용했어요.\n\n노션은 지민이 봤는데 10월 19일 업데이트가 가장 최근이에요. [노션](${said.지민[2]})\n슬랙은 서연이 봤는데 11월 9일 보안 업데이트가 마지막이에요. [슬랙](${said.서연[2]})\n리니어는 11월 12일 BYOK가 가장 최근이에요. [리니어](${said.도윤[2]})`
     const shown = (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
     console.log(`[replay C3] posted:\n${shown}`)
     expect(shown).toBe(draft)
     expect(shown).not.toContain('도윤')
-    expect(Object.keys(got)).toEqual(['reports', 'note'])
+    expect(Object.keys(got)).toEqual(['reports'])
   })
 })
 

@@ -64,9 +64,9 @@ describe('stack-16: judge fields reach the writer (c16b → c16a)', () => {
     expect(out.reports.map(m => m.sources)).toEqual(members.map(m => m.sources))
     expect(out.reports.map(m => m.sources?.length)).toEqual([2, 2])
     expect(members.map(m => m.review)).toEqual([{ ok: true, note: AUTO_REVIEW }, { ok: true, note: AUTO_REVIEW }])
-    expect(out.note).toContain('One merged answer')
+    expect(out.note).toBeUndefined()
     expect(quick).toEqual([])
-    expect(Object.keys(out)).toEqual(['reports', 'note'])
+    expect(Object.keys(out)).toEqual(['reports'])
   })
 })
 
@@ -79,7 +79,7 @@ describe('stack-16: missing on the team path (c16c inside c16a)', () => {
     expect(out.reports[2]!.result).toBe(`고성 이번 주말 파도 1m 안팎: 예보, 11월 20일 ${PAGE['고성']}`)
     expect(models.sort()).toEqual(['강릉', '고성', '속초'])
     expect(quick).toEqual([])
-    expect(Object.keys(out)).toEqual(['reports', 'note'])
+    expect(Object.keys(out)).toEqual(['reports'])
   })
 })
 

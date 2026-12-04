@@ -118,7 +118,7 @@ export function memoryLines(memory?: string): string[] {
 }
 
 export const HELPER_PERSONA: Persona = { who: 'You look into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.', rule: '' }
-const HANDED_BACK = 'Your teammates handed back their parts of this job. Write the one result for the person from what they handed back, as its note says.'
+export const HANDED_BACK = 'Your teammates\' parts are back or out of time. Write the one result for the person from the ask card and what was handed back, not how it was made. Send it as one message with no blank line: the answer first in a line or two, then, for two or more parts, one table with a row per part, its teammate\'s name and its source link, and nothing after the table. A part still running gets its row and one plain sentence that it is still coming. Call no tools.'
 const ASK_MAX = 2000
 
 export type PromptRole = 'quick' | 'work' | 'deep'

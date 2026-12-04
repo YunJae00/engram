@@ -42,17 +42,20 @@ it('keeps a repeat every so many minutes and a listing to look at first, only fr
   await expect(kept().tool.run({ action: 'add', what: 'x', every: 15, onlyWhenNew: { tool: 'outlook_mail' } }, { task: '' })).rejects.toThrow('Nothing can be watched')
 })
 
-it('on the person\'s own thread a kept schedule is confirmed by the tool in one Korean line that ends the turn; list and remove go on as before', async () => {
+it('on the person\'s own thread a kept schedule comes back as facts and ends no turn: the lead writes the one confirming line; list and remove go on as before', async () => {
   const tasks: BotTask[] = []
   const tool = scheduleTool({ list: async () => tasks, add: async (input) => { const task = { id: 't1', ...input }; tasks.push(task); return task }, remove: async () => true, duty: true, now: () => new Date(2026, 10, 16, 10, 0) })
-  expect(await tool.run({ action: 'add', what: '지난주 팀이 한 일 요약하기', time: '09:00', days: [1] }, { task: '' })).toBe('매주 월요일 9시에 할게요: "지난주 팀이 한 일 요약하기"')
-  expect(tasks[0]).toMatchObject({ goal: '지난주 팀이 한 일 요약하기', schedule: { days: [1], hour: 9, minute: 0 } })
-  expect(typeof tool.closes === 'function' && [tool.closes({ action: 'add' }), tool.closes({ action: 'list' }), tool.closes({ action: 'remove' })]).toEqual([true, false, false])
-  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0]).toMatchObject({ what: '지난주 팀이 한 일 요약하기', when: '매주 월요일 9시' })
+  const added = JSON.parse(await tool.run({ action: 'add', what: '화분 물 주기 알려줘', time: '07:30', days: [3] }, { task: '' }) as string)
+  expect(added.scheduled).toMatchObject({ id: 't1', what: '화분 물 주기 알려줘' })
+  expect(tasks[0]).toMatchObject({ goal: '화분 물 주기 알려줘', schedule: { days: [3], hour: 7, minute: 30 } })
+  expect(tool.closes).toBeUndefined()
+  expect(kept().tool.closes).toBeUndefined()
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0]).toMatchObject({ what: '화분 물 주기 알려줘', when: '매주 수요일 7시 반' })
   expect(scheduleWordsKo({ days: [1, 2, 3, 4, 5], hour: 8, minute: 30 })).toBe('평일 8시 반')
   expect(scheduleWordsKo({ days: [0, 1, 2, 3, 4, 5, 6], hour: 0, minute: 0, every: 15 })).toBe('매일 밤 12시부터 15분마다')
   expect(scheduleWordsKo({ days: [], hour: 15, minute: 0, on: '2026-11-20' })).toBe('2026-11-20 오후 3시에 한 번')
-  expect(kept().tool.closes).toBeUndefined()
+  expect(tool.description).toBe('Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Returns what is kept.')
+  expect(tool.description).toBe(kept().tool.description)
 })
 
 it('a weekly or daily ask with a time reaches the schedule tool in the model\'s own call however it is worded: no host matcher reads the words and each goal is kept as the call gave it', async () => {
@@ -76,17 +79,12 @@ it('with a fake clock the real schedule tool lists what is kept and removes the 
   expect(tasks.map(task => task.goal)).toEqual(['셔틀 시간 알려줘'])
 })
 
-it('the confirmation is one sentence that promises the job at the time as people say it; an ending that cannot be turned is quoted', async () => {
+it('no host sentence confirms a schedule: every add comes back as the same facts on the person\'s thread and elsewhere, and list says when as people say it', async () => {
   const tasks: BotTask[] = []
   const tool = scheduleTool({ list: async () => tasks, add: async (input) => { const task = { id: `t${tasks.length + 1}`, ...input }; tasks.push(task); return task }, remove: async () => true, duty: true, now: () => new Date(2026, 10, 16, 10, 0) })
-  const add = (what: string, time: string, days: number[]) => tool.run({ action: 'add', what, time, days }, { task: '' })
-  expect(await add('신착 도서 정리해줘', '09:00', [1])).toBe('매주 월요일 9시에 신착 도서 정리해 드릴게요.')
-  expect(await add('가계부 정리해 줘', '15:30', [2])).toBe('매주 화요일 오후 3시 반에 가계부 정리해 드릴게요.')
-  expect(await add('걸음 수 알려줘', '09:15', [0, 1, 2, 3, 4, 5, 6])).toBe('매일 9시 15분에 걸음 수 알려 드릴게요.')
-  expect(await add('셔틀 시간 정리해주세요', '08:00', [1, 2, 3, 4, 5])).toBe('평일 8시에 셔틀 시간 정리해 드릴게요.')
-  expect(await tool.run({ action: 'add', what: '주간 요약', time: '09:00', days: [1] }, { task: '' })).toBe('매주 월요일 9시에 할게요: "주간 요약"')
-  expect(await tool.run({ action: 'add', what: '메일 확인해', time: '21:00', days: [1] }, { task: '' })).toBe('매주 월요일 오후 9시에 할게요: "메일 확인해"')
+  const add = (what: string, time: string, days: number[]) => tool.run({ action: 'add', what, time, days }, { task: '' }).then(out => JSON.parse(out as string) as { scheduled: { what: string } })
+  for (const [what, time, days] of [['신착 도서 정리해줘', '09:00', [1]], ['가계부 정리해 줘', '15:30', [2]], ['걸음 수 알려줘', '09:15', [0, 1, 2, 3, 4, 5, 6]]] as const) expect((await add(what, time, [...days])).scheduled.what).toBe(what)
   expect(tasks[0]).toMatchObject({ goal: '신착 도서 정리해줘', schedule: { days: [1], hour: 9, minute: 0 } })
-  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled.map((one: { when: string }) => one.when).slice(0, 3)).toEqual(['매주 월요일 9시', '매주 화요일 오후 3시 반', '매일 9시 15분'])
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled.map((one: { when: string }) => one.when)).toEqual(['매주 월요일 9시', '매주 화요일 오후 3시 반', '매일 9시 15분'])
   expect(JSON.parse(await tool.run({ action: 'remove', id: 't1' }, { task: '' }) as string)).toEqual({ removed: 't1' })
 })

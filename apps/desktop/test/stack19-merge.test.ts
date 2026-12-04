@@ -114,7 +114,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect((JSON.parse(text) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(['순천', '여수', '광양'].map(own))
     expect(quick).toEqual([])
     expect(assign.closes).toBeUndefined()
-    expect(Object.keys(JSON.parse(text) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(text) as object)).toEqual(['reports'])
   }, 30_000)
 
   it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
@@ -304,8 +304,8 @@ describe('stack-19: Codex-cap decisions', () => {
     const member: TeamMember = { id: 'm', parentId: null, depth: 1, role: '하람', brief: '강원 축제 두 개', botId: 'bot-m', lookup: true, state: 'done', sessionKey: 's', hiredAt: at, result, sources: [page] }
     const got = JSON.parse(handBacks([member])) as { reports: { result: string }[]; note: string }
     expect(got.reports[0]!.result.split('\n')).toEqual(result.split('\n'))
-    expect(got.note).toContain('each part under its teammate\'s name with its source link')
+    expect(got.note).toBeUndefined()
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(got)).toEqual(['reports', 'note'])
+    expect(Object.keys(got)).toEqual(['reports'])
   })
 })

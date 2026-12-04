@@ -237,7 +237,7 @@ it('stack-6: a pre-run search feeds what was read and where: a found-nothing par
   expect(back.reports[0]!.result).toBe(doyun!.result)
   expect(back.reports[0]!.sources).toEqual(doyun!.sources)
   expect(back.reports[1]!.result).toBe(seoyeon!.result)
-  expect(back.note).toContain('say which part is missing.')
+  expect(back.note).toBeUndefined()
   expect(JSON.stringify(back.reports)).not.toContain('이번엔 새로 나온 게 없어요')
 })
 

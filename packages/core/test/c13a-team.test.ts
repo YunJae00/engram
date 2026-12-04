@@ -26,11 +26,11 @@ test('no process sentence → k1: the lead is handed each of two parts with who 
     const out = back(handBacks(parts))
     expect(out.reports.map(r => [r['who'], r['result']])).toEqual([['하람', ferry.result], ['이든', pier.result]])
     for (const r of out.reports) expect(Object.keys(r).filter(key => !['who', 'part', 'state', 'result'].includes(key))).toEqual([])
-    expect(Object.keys(out).sort()).toEqual(['note', 'reports'])
+    expect(Object.keys(out).sort()).toEqual(['reports'])
   }
   const { note } = back(handBacks([ferry, pier]))
-  expect(note).toContain('each part under its teammate\'s name')
-  expect(note).toContain('One merged answer')
+  expect(note).toBeUndefined()
+  expect(note).toBeUndefined()
 })
 
 test('the lead is given who did each part and where it stands as data: a finished part with its words, a part at work as working with none', () => {
@@ -39,9 +39,9 @@ test('the lead is given who did each part and where it stands as data: a finishe
   const lost = member({ id: 'm3', role: '소율', brief: '이번 주 목포 여객선 시간표 변경 조사', topic: '목포', state: 'failed', result: 'Failed: it ended without an answer.', review: { ok: false, note: 'auto: employee report' } })
   const out = back(handBacks([done, still, lost]))
   expect(out.reports[0]).toEqual({ who: '하람', part: '여수', state: 'done', result: done.result })
-  expect(out.reports[1]).toEqual({ who: '이든', part: '통영', state: 'working', result: '', sources: ['https://ferry.example.kr/tongyeong/'] })
-  expect(out.reports[2]).toMatchObject({ who: '소율', state: 'failed' })
-  expect(out.note).toContain('say which part is missing.')
+  expect(out.reports[1]).toEqual({ who: '이든', part: '통영', state: 'still working', result: '', sources: ['https://ferry.example.kr/tongyeong/'] })
+  expect(out.reports[2]).toMatchObject({ who: '소율', state: 'nothing found' })
+  expect(out.note).toBeUndefined()
 })
 
 test('rule 7\'s "still looking" and the rule-12 words are the writer\'s rules now: no check refuses a written answer, and the voice rule names every word', () => {

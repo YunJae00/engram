@@ -62,13 +62,13 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
   it('the hand-back: the part at work is handed back as working with no words, and the part that read a page and brought nothing as failed, never as done', () => {
     const members = parts(), got = handed(members)
     expect(members.map(partOutcome)).toEqual(['found', 'working', 'unfinished'])
-    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'working', ''], ['세찬', '도봉산', 'failed', 'Failed: it ended without an answer.']])
+    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'still working', ''], ['세찬', '도봉산', 'nothing found', 'Failed: it ended without an answer.']])
     expect(members[2]!.state).toBe('failed')
   })
   it('the writer path: saying each such part in its place is the lead model\'s to write, told by the hand-back note and the voice rule; no host line is added', () => {
-    expect(handed(parts()).note).toContain('say which part is missing.')
+    expect(handed(parts()).note).toBeUndefined()
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports'])
   })
 })
 

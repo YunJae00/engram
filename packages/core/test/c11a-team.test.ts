@@ -37,12 +37,10 @@ test('the lead says who has what before it hands work out and adds no round afte
     release: async () => undefined, later: async () => undefined, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
-  const said = tool.description.indexOf('who has what'), before = tool.description.indexOf('before this call')
-  expect(said).toBeGreaterThan(-1)
-  expect(before).toBeGreaterThan(said)
-  expect(tool.description.slice(before)).toMatch(/^before this call and nothing after it unless a part is refused/)
+  expect(tool.description).toContain('The one result comes back here by itself.')
+  expect(tool.description).not.toMatch(/\p{Script=Hangul}|before this call/u)
   expect(tool.closes).toBeUndefined()
-  expect(tool.description.length).toBeLessThanOrEqual(1376)
+  expect(tool.description.length).toBeLessThanOrEqual(220)
   expect(await company.teamContext(paths, 'lead', [task])).toBe('')
   expect(Object.keys(company)).not.toContain('companyNote')
 })
@@ -71,8 +69,8 @@ test('a split research ask: assign starts each part in the background and the re
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
   expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
-  expect(prompt).toContain('Write the one result:')
-  expect(prompt).toContain('each part\'s result as handed back, not how it was made, under its teammate\'s name')
+  expect(prompt).toContain('Write the one result for the person from the ask card')
+  expect(prompt).toContain('what was handed back, not how it was made')
   expect(prompt).not.toMatch(/더라고요|네요|in every sentence/)
 })
 
@@ -84,16 +82,16 @@ test('a two-step chain: the result step gets the second teammate\'s finished tex
   second.state = 'done'
   const prompt = continuationPrompt(job([first, second]), 'report'), { parts } = readCard(prompt)
   expect(parts.map(part => [part.who, part.result])).toEqual([['하린', '반죽은 40분 발효해요.'], ['도경', '40분 발효한 반죽은 실온 25도에 두세요.']])
-  expect(prompt.split('\n')[0]).toMatch(/each part's result as handed back, not how it was made/)
+  expect(prompt.split('\n')[0]).toMatch(/what was handed back, not how it was made/)
   expect(prompt.split('\n')[0]).not.toMatch(/what is below|a table when comparing/)
 })
 
 test('what the structure check refused is now asked of the lead in the hand-back note: no name-and-colon line, every teammate named, each source linked from what was handed back; no check is left to refuse an answer', () => {
   const { note } = back(handBacks(Object.entries(BRANCHES).map(([who, one], i) => member({ id: `m${i + 1}`, role: who, brief: one.topic, topic: one.topic, state: 'done', result: one.answer }))))
-  expect(note).toContain('each part under its teammate\'s name')
-  expect(note).toContain('each part under its teammate\'s name')
-  expect(note).toContain('each part under its teammate\'s name with its source link')
-  expect(note).toContain('say which part is missing.')
+  expect(note).toBeUndefined()
+  expect(note).toBeUndefined()
+  expect(note).toBeUndefined()
+  expect(note).toBeUndefined()
   expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
 })
 
@@ -129,7 +127,7 @@ test('a compare job: both parts reach the lead with their figures and pages, a t
   const out = back(handBacks([a, b]))
   expect(out.reports.flatMap(r => links(r.result))).toEqual(['한일고속', '항만공사', 'ferry-b.example.com'])
   for (const figure of ['3만 2천 원', '오전 9시', '6만 8천 원']) expect(JSON.stringify(out.reports)).toContain(figure)
-  expect(out.note).toContain('One merged answer')
+  expect(out.note).toBeUndefined()
   expect(sourceName('https://unknown-review-site.example/post/1', true)).toBe('unknown-review-site.example')
 })
 
@@ -137,7 +135,7 @@ test('no writer stands in for the lead: a part still at work is handed back as w
   const done = settled(member({ id: 'm4', role: '도윤', brief: '이번 달 마을문고 변경 사항 조사', topic: '마을문고' }), '마을문고는 11월 9일에 토요일 운영을 시작했어요. https://village-lib.example.kr/x', ['https://village-lib.example.kr/x'])
   const still = member({ id: 'm5', role: '서아', brief: '이번 달 책마루 변경 사항 조사', topic: '책마루', state: 'working' })
   const out = back(employeesAnswer(job([done, still])))
-  expect(out.reports.map(r => [r.part, r.who, r.state, r.result])).toEqual([['마을문고', '도윤', 'done', done.result], ['책마루', '서아', 'working', '']])
+  expect(out.reports.map(r => [r.part, r.who, r.state, r.result])).toEqual([['마을문고', '도윤', 'done', done.result], ['책마루', '서아', 'still working', '']])
   expect([done, still].map(partOutcome)).toEqual(['found', 'working'])
   const asking = member({ id: 'm6', role: '온유', brief: '대출 기록 확인', state: 'waiting', result: '어느 지점 기록을 볼까요?' })
   expect(employeesAnswer(job([done, asking]))).toBeUndefined()
@@ -189,8 +187,8 @@ test('r2: a hand-off whose receiver ended with nothing still hands the lead the 
   const out = back(handBacks([giver, receiver]))
   expect(out.reports[0]).toMatchObject({ who: '태오', state: 'done', result: find })
   expect(out.reports[0]!.result).toContain('https://popup.example.kr/seongsu/77')
-  expect(out.reports[1]).toMatchObject({ who: '윤서', state: 'failed' })
-  expect(out.note).toContain('say which part is missing.')
+  expect(out.reports[1]).toMatchObject({ who: '윤서', state: 'nothing found' })
+  expect(out.note).toBeUndefined()
 })
 
 test('r2: nothing judges the kind of what a teammate brought (c19a r2: it drops nothing the teammate brought): each line with its own page stays', () => {

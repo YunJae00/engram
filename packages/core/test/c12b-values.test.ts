@@ -19,7 +19,7 @@ it('c12b: a helper\'s rule has no tier ban and no fixed "미발표" frame; value
   }
   const back = JSON.parse(handBacks([helper('h', '낫싱 폰 4의 가격', '가격: 미발표, 전작 79만 원')])) as { reports: { result: string }[]; note: string }
   expect(back.reports[0]!.result).toBe('가격: 미발표, 전작 79만 원')
-  expect(back.note).not.toMatch(/same tier|another tier|"미발표 \(/)
+  expect(back.note ?? '').not.toMatch(/same tier|another tier|"미발표 \(/)
 })
 
 interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
@@ -41,7 +41,7 @@ it('c12b → k1: the lead is handed every value its helpers reported, labeled, f
   expect(out.members.map(m => [m.role, m.result])).toEqual([['폴드', fold.result], ['레이저', razr.result]])
   const handed = JSON.stringify(out.members)
   for (const figure of ['289만 원', '2027년 7월', '129만 원', '2026년 6월 5일', 'https://news.example.kr/fold8-ultra', 'https://moto.example.com/razr70']) expect(handed).toContain(figure)
-  expect(out.note).toContain('One merged answer')
+  expect(out.note).toBeUndefined()
 })
 
 it('c12b → k1: no host step checks a page or marks a value: a page that no longer opens stays in the helper\'s result and sources exactly as it wrote them', async () => {
@@ -49,6 +49,6 @@ it('c12b → k1: no host step checks a page or marks a value: a page that no lon
   const toaster = helper('토스터', '토스터 7 가격 조사', '가격: 출시가 9만 원 (https://gone.example/toaster7)\n가격: 출시가 9만 원이에요 (https://toast.example/7)', ['https://gone.example/toaster7', 'https://toast.example/7'])
   const out = await hired([kettle, toaster])
   expect(out.members.map(m => [m.result, m.sources])).toEqual([[kettle.result, kettle.sources], [toaster.result, toaster.sources]])
-  expect(out.note).not.toMatch(/no live source/)
+  expect(out.note ?? '').not.toMatch(/no live source/)
   expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['figurePages', 'isSearchPage'])
 })

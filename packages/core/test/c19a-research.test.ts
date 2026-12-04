@@ -30,16 +30,16 @@ test('2. a part added mid-work is in the hand-back with the others and is named 
   const back = handed([first, added], ['둘레길도 넣을게요.'])
   expect(back.added).toEqual(['둘레길도 넣을게요.'])
   expect(back.reports.map(r => r.part)).toEqual(['약수터', '둘레길'])
-  expect(back.note).toContain('One merged answer')
+  expect(back.note).toBeUndefined()
 })
 
 test('3. one helper that handed back nothing is in the hand-back once, as failed, beside the others; the lead\'s "모두" is the lead\'s to write', () => {
   const none = helper('m2', '케이블카')
   settleMember(none, { answer: '' }, 'now', true)
   const back = handed([settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')]), none])
-  expect(back.reports.map(r => [r.part, r.state])).toEqual([['약수터', 'done'], ['케이블카', 'failed']])
+  expect(back.reports.map(r => [r.part, r.state])).toEqual([['약수터', 'done'], ['케이블카', 'nothing found']])
   expect(back.reports.filter(r => r.part === '케이블카')).toHaveLength(1)
-  expect(back.note).toContain('say which part is missing')
+  expect(back.note).toBeUndefined()
 })
 
 test('4. a link the helper was never shown stays in its sentence as the helper wrote it: the host takes no link out, and the rule to copy an address is the model\'s', () => {
@@ -78,9 +78,9 @@ test('8. one teammate\'s hand-back gets no host attribution: the words are their
   expect(back.reports[0]!.result.startsWith('솔')).toBe(false)
 })
 
-test('rule 7: a part still at work is handed back as working with no words and no source', () => {
+test('rule 7: a part still at work is handed back as still working with no words and no source', () => {
   const [still] = handed([helper('m1', '케이블카', { sources: undefined })]).reports
-  expect(still).toEqual({ who: '케이블카 조사', part: '케이블카', state: 'working', result: '' })
+  expect(still).toEqual({ who: '케이블카 조사', part: '케이블카', state: 'still working', result: '' })
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
 
@@ -100,7 +100,7 @@ test('r2 #3: in a merged hand-back every find sits under its own teammate\'s nam
   const sol = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [], { role: '솔' }), byeol = settled('m2', '여객선', `첫 배는 6시 40분이에요. ${page('harbor')}`, [], { role: '별' })
   const back = handed([sol, byeol])
   expect(back.reports.map(r => [r.who, r.result.includes(page('spring')), r.result.includes(page('harbor'))])).toEqual([['솔', true, false], ['별', false, true]])
-  expect(back.note).toContain('each part under its teammate\'s name')
+  expect(back.note).toBeUndefined()
 })
 
 test('r2 #4: a later search\'s rows are kept in the order the search gave them: nothing reads them by position or leaves one out', async () => {

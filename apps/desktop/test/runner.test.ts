@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, type Engine, type TeamMember, type ToolSessionJob } from 'core'
+import { HANDED_BACK, handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { STOP_WORDS } from '../src/main/locale/stop-words.js'
@@ -116,7 +116,7 @@ describe('one world per case', () => {
     const seen: Record<string, string[]> = {}
     const engine = fakeEngine(async (job, call) => {
       const lead = job.tools.some(tool => tool.name === 'assign')
-      if (lead && !job.prompt.includes('Your parts are back or out of time')) {
+      if (lead && !job.prompt.includes(HANDED_BACK.slice(0, 50))) {
         seen[job.prompt.includes('오렌지') ? 'orange' : 'lime'] = job.tools.map(tool => tool.name)
         if (job.prompt.includes('오렌지')) await call('assign', { ask: '오렌지 봐줘', parts: [{ who: '지민', brief: '오렌지 출하 확인', make: true }] })
       }
@@ -227,7 +227,7 @@ describe('jobs reached through the answer path', () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 350)); return '달맞이꽃은 밤에 피어요. http://example.org/flowers' }
       if (job.prompt.includes('몇 시')) return '여덟 시예요.'
-      if (job.prompt.includes('Your parts are back or out of time')) return '달맞이꽃은 밤에 피어요.'
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) return '달맞이꽃은 밤에 피어요.'
       await call('assign', { ask: '달맞이꽃 개화 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '달맞이꽃 개화 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
@@ -246,7 +246,7 @@ describe('jobs reached through the answer path', () => {
         await new Promise(resolve => setTimeout(resolve, 400))
         return '열두 달이에요.'
       }
-      if (job.prompt.includes('Your parts are back or out of time')) return '아홉 시예요.'
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) return '아홉 시예요.'
       await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
@@ -257,7 +257,7 @@ describe('jobs reached through the answer path', () => {
   it('dates a background report when its first text appears', async () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) return '온실은 열 시에 열어요. http://example.org/greenhouse'
-      if (job.prompt.includes('Your parts are back or out of time')) {
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) {
         job.onToken?.('열 시에 열어요.')
         await new Promise(resolve => setTimeout(resolve, 200))
         return '열 시에 열어요.'
@@ -277,7 +277,7 @@ describe('jobs reached through the answer path', () => {
         job.onToken?.('육십 분이에요.')
         return '육십 분이에요.'
       }
-      if (job.prompt.includes('Your parts are back or out of time')) {
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) {
         await new Promise(resolve => setTimeout(resolve, 240))
         job.onToken?.('수국은 오전에 피어요.')
         return '수국은 오전에 피어요.'
@@ -293,7 +293,7 @@ describe('jobs reached through the answer path', () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
-      if (job.prompt.includes('Your parts are back or out of time')) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
       job.onSteerable?.(async () => { job.onToken?.('열두 달이에요.'); return true })
       await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       await new Promise(resolve => setTimeout(resolve, 100))
@@ -312,7 +312,7 @@ describe('jobs reached through the answer path', () => {
   it('does not count an unanswered mid-work aside when only a later report arrives', async () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
-      if (job.prompt.includes('Your parts are back or out of time')) return '토요일 아홉 시예요.'
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) return '토요일 아홉 시예요.'
       if (job.prompt.includes('몇 달')) return ''
       await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       return '맡겼어요.'
@@ -357,7 +357,7 @@ describe('jobs reached through the answer path', () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) return '복숭아는 금요일에 익어요. http://example.org/peach'
-      if (job.prompt.includes('Your parts are back or out of time')) { reportHistory = job.opening ?? ''; return '복숭아는 금요일에 익어요.' }
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { reportHistory = job.opening ?? ''; return '복숭아는 금요일에 익어요.' }
       job.onSteerable?.(async () => true)
       await call('assign', { ask: '복숭아 수확일을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '복숭아 수확일 확인', make: true }] })
       await new Promise(resolve => setTimeout(resolve, 120))
@@ -515,7 +515,7 @@ describe('jobs reached through the answer path', () => {
     const [row] = await runCases([{ id: 'greenhouse-order', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간 지민에게 맡겨줘', second: { afterMs: 500, text: '한 시간은 몇 분이야?' }, grade: run => ({ earlyReport: (run.reports[0]?.ms ?? Infinity) < 500, ordered: run.turns[0]?.final.text === '온실은 열 시에 열어요.' && run.turns[1]?.final.text === '60분이에요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ earlyReport: true, ordered: true })
     expect(followupHistory).toContain('You: 온실은 열 시에 열어요.')
-    expect(followupHistory).not.toContain('Your parts are back or out of time')
+    expect(followupHistory).not.toContain(HANDED_BACK.slice(0, 50))
     expect(followupHistory.match(/^User:/gm)).toHaveLength(1)
   })
 

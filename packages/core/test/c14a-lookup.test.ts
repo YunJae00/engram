@@ -61,7 +61,7 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(reports[0]!.who).toBe('한결')
     expect(reports[0]!.result.split('\n')).toHaveLength(2)
     expect(reports[0]!.sources).toEqual(facts.map(f => f.url))
-    expect(note).toContain('say which part is missing')
+    expect(note).toBeUndefined()
   })
 
   it('every row a search returns is kept for the teammate in the search\'s order, and the results page is noted as read', async () => {

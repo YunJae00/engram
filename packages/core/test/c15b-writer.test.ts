@@ -41,13 +41,13 @@ async function week() {
 test('a team draft that leaves one teammate unnamed is posted as the lead wrote it; naming each one is the hand-back note\'s rule, not a repair', async () => {
   const draft = `세 곳 다 봤어요.\n\n오븐 빵집은 밤식빵을 냈어요. [오븐 소식](${OVEN})\n크러스트는 이번 주 새 메뉴가 없어요. [공지](${CRUST})`
   expect(await posted(draft, ASK)).toBe(draft)
-  expect((JSON.parse(handBacks([])) as Handed).note).toContain('each part under its teammate\'s name')
+  expect((JSON.parse(handBacks([])) as Handed).note).toBeUndefined()
 })
 
 test('there is no host rendering to fall to: what the result step gets is data for the lead\'s next step, and assign never closes the turn', () => {
   const sol = part('m1', '솔', '오븐 빵집 새 메뉴', '오븐', { result: `밤식빵이 새로 나왔어요. ${OVEN}`, sources: [OVEN] })
   const back = JSON.parse(handBacks([sol])) as Handed
-  expect(Object.keys(back)).toEqual(['reports', 'note'])
+  expect(Object.keys(back)).toEqual(['reports'])
   expect(back.reports).toEqual([{ who: '솔', part: '오븐', state: 'done', result: sol.result, sources: [OVEN] }])
   const job: DelegatedTask = { id: 't1', goal: ASK, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ ...sol, background: true }], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
   expect(handedBack(job)).toEqual([{ who: '솔', state: 'done', result: sol.result, sources: [OVEN] }])

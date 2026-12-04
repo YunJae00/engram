@@ -88,7 +88,7 @@ test('a hand-off reaches the lead as the find with its page and the copy made fr
   expect(out.reports[0]!.sources).toEqual([SALE])
   expect(out.reports[1]!.result).not.toContain('http')
   expect(out.reports[1]!.sources).toBeUndefined()
-  expect(out.note).toContain('One merged answer')
+  expect(out.note).toBeUndefined()
 })
 
 test('a writer\'s answer that opens on a sentence about the work, before the items, is handed back as the writer wrote it (c19a: items-first is no longer a check)', () => {
@@ -104,8 +104,8 @@ test('copy that names nobody it was made from still reaches the lead with whose 
   const out = back(handBacks(handOff()))
   expect(out.reports.map(r => r.who)).toEqual(['하은', '준'])
   expect(out.reports[1]!.result).not.toMatch(/하은|준/)
-  expect(out.note).toContain('each part under its teammate\'s name')
-  expect(out.note).toContain('each part under its teammate\'s name')
+  expect(out.note).toBeUndefined()
+  expect(out.note).toBeUndefined()
   expect(JSON.stringify(out.reports)).not.toMatch(/\(준|\(하은/)
 })
 
@@ -124,7 +124,7 @@ test('side by side, each part reaches the lead with its part name and who did it
   const out = back(handBacks([a, b]))
   expect(out.reports.map(r => [r.part, r.who, r.state])).toEqual([['쿠팡', '하은', 'done'], ['마켓컬리', '준', 'done']])
   expect(out.reports.map(r => r.result)).toEqual([a.result, b.result])
-  expect(out.note).toContain('each part under its teammate\'s name')
+  expect(out.note).toBeUndefined()
 })
 
 test('a job whose subject is part of another job\'s word is its own entry in what the lead is given, and an answer naming only the longer one is returned as written', async () => {

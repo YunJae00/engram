@@ -51,7 +51,7 @@ describe('stack-19 replay R2 shape: three found helpers, the writer late', () =>
     expect(out.reports.map(one => one.part)).toEqual(['아이폰 18', '갤럭시 S27', '픽셀 11'])
     for (const [i, text, url] of [[0, '125만 원', S.iphone], [1, '120만 원대', S.galaxy], [2, '799달러', S.pixel]] as const) { expect(out.reports[i]!.result).toContain(text); expect(out.reports[i]!.result).toContain(url); expect(out.reports[i]!.sources).toEqual([url]) }
     expect(JSON.stringify(out.reports)).not.toContain('못 찾았어요')
-    expect(Object.keys(out)).toEqual(['reports', 'note'])
+    expect(Object.keys(out)).toEqual(['reports'])
   })
 })
 

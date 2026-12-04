@@ -1186,14 +1186,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/schedule-tools.ts#keptLine": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "'\\n'"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/search-template.ts#AGO": {
       "hits": 1,
       "class": "parse",
@@ -1989,7 +1981,7 @@
       "owner": "step3-pgen-c"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 1822,
+      "prose": 1099,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
@@ -1997,7 +1989,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/delegated-tasks.ts": {
-      "prose": 3801,
+      "prose": 3444,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
@@ -2105,7 +2097,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/schedule-tools.ts": {
-      "prose": 722,
+      "prose": 165,
       "owner": "step3-pgen-f"
     },
     "packages/core/src/skills.ts": {

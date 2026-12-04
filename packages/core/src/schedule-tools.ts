@@ -32,13 +32,6 @@ export function scheduleWordsKo(schedule: Schedule): string {
   return schedule.every ? `${when} ${time}부터 ${schedule.every}분마다` : `${when} ${time}`
 }
 
-function keptLine(schedule: Schedule, what: string): string {
-  const when = scheduleWordsKo(schedule), asked = /^(.*[가-힣])\s*(?:줘요?|주세요|줄래요?)[.!~\s]*$/u.exec(what.trim())?.[1]
-  const open = asked ? (asked.charCodeAt(asked.length - 1) - 0xac00) % 28 === 0 : false
-  if (schedule.on || schedule.every || !asked || !open || asked.includes('\n')) return `${when}${schedule.on || schedule.every ? '' : '에'} 할게요: "${what}"`
-  return `${when}에 ${asked} 드릴게요.`
-}
-
 function described(task: BotTask, korean = false): Record<string, string> {
   return { id: task.id, what: task.goal, when: task.schedule ? (korean ? scheduleWordsKo : scheduleWords)(task.schedule) : 'not scheduled', ...(task.watch ? { onlyWhenNew: task.watch.tool } : {}), ...(task.lastRunAt ? { lastRun: task.lastRunAt } : {}) }
 }
@@ -61,11 +54,9 @@ export function scheduleFrom(args: Record<string, unknown>, now: Date): Schedule
 
 export function scheduleTool(deps: ScheduleDeps): AgentTool {
   const watchable = deps.watchable ?? []
-  const watchNote = watchable.length ? ` onlyWhenNew {tool, args} (tool one of ${watchable.join(', ')}, args as that tool takes them) makes each run wait until that listing shows items not seen at the last run; the new items come with the request.` : ''
   return {
     name: 'schedule',
-    ...(deps.duty ? { closes: (args: Record<string, unknown>) => args['action'] === 'add' } : {}),
-    description: `Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Each run's result reaches them as a notification.${watchNote}${deps.duty ? ' Recurring work for the team ("매주 월요일 9시에 AI 뉴스 정리해줘") is kept the same way, an ordinary schedule; it runs in this conversation, and the reply to "add" is shown to the person as your answer and ends the turn. When the same sentence also asks for something now ("지금 슬랙에 올리고 매주 월요일 9시에도 올려"), do that first, then add. "내 일정 뭐 있어?" asks for "list".' : ''}`,
+    description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Returns what is kept.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {
@@ -103,7 +94,6 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         watch = { tool, args: toolArgs as Record<string, unknown> }
       }
       const task = await deps.add({ name: what.slice(0, 60), goal: what, schedule, ...(watch ? { watch } : {}) })
-      if (deps.duty) return keptLine(schedule, what)
       return JSON.stringify({ scheduled: described(task), note: 'Say back in one line what will run and when.' })
     },
   }

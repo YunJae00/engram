@@ -107,7 +107,7 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
     expect(handed.reports.map(one => one.result)).toEqual([fold.result, mini.result])
     expect(handed.reports.map(one => one.sources)).toEqual([fold.sources, mini.sources])
     expect(JSON.stringify(handed.reports)).toMatch(/news-a\.example[^]*news-c\.example/)
-    expect(handed.note).toContain('each part under its teammate\'s name with its source link')
+    expect(handed.note).toBeUndefined()
   })
 
   it('through hand_back: the record and what the lead reads are the items as handed back, every address kept; the name of the asked thing is no figure', async () => {
@@ -217,9 +217,9 @@ describe('separate lookups are unnamed parts of one job', () => {
     }
     memberLifecycle.finish(members[2]!, { answer: '', error: 'the page did not open' }, 'now')
     const handed = JSON.parse(handBacks(members)) as { reports: { state: string; result: string; sources?: string[] }[]; note: string }
-    expect(handed.reports.map(one => one.state)).toEqual(['done', 'done', 'failed'])
+    expect(handed.reports.map(one => one.state)).toEqual(['done', 'done', 'nothing found'])
     expect(handed.reports.map(one => one.sources ?? [])).toEqual([['https://lib-1.example/notice'], ['https://lib-2.example/notice'], []])
-    expect(handed.note).toContain('say which part is missing.')
-    expect(handed.note).toContain('with its source link')
+    expect(handed.note).toBeUndefined()
+    expect(handed.note).toBeUndefined()
   })
 })

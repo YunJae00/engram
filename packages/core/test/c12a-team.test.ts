@@ -30,7 +30,7 @@ test('A2: a part that stopped mid-way reaches the lead as its own words with the
   expect([yeosu.review?.ok, tongyeong.review?.ok]).toEqual([true, true])
   expect(count(JSON.stringify(out.reports), '지아')).toBe(1)
   expect(partOutcome({ ...mokpo, unfinished: true })).toBe('unfinished')
-  expect(out.note).toContain('say which part is missing.')
+  expect(out.note).toBeUndefined()
 })
 
 test('B1: a hand-off reaches the lead as who found what and who made what from it, with no job title in it', () => {

@@ -26,9 +26,9 @@ test('c10a R2 (c12b: every value stays, labeled) → k1: the stored helpers reac
   expect(out.members.map(m => m.result)).toEqual(r2.members.map(m => m.result))
   expect(out.members.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
   for (const figure of ['999달러', '187만원', '999유로', '199만 원']) expect(JSON.stringify(out.members)).toContain(figure)
-  expect(out.note).toContain('each part under its teammate\'s name with its source link')
-  expect(out.note).toContain('with its source link')
-  expect(out.note).not.toMatch(/drop|미발표/)
+  expect(out.note).toBeUndefined()
+  expect(out.note).toBeUndefined()
+  expect(out.note ?? '').not.toMatch(/drop|미발표/)
   expect(sourceName('https://www.mt.co.kr/tech/2026/10/20/2026101915464770051', true)).toBe('머니투데이')
   expect(sourceName('https://ko.vidabytes.com/a', true)).toBe('ko.vidabytes.com')
 })
@@ -75,7 +75,7 @@ test('c10a r3 (c12b: no page is dropped for being another model\'s) → k1: a te
   expect(out.reports[0]!.result).toMatch(/oven5[^]*oven-5-steam/)
   expect(out.reports[1]!.result).toMatch(/mixer8-a[^]*mixer8-b/)
   expect(out.reports.map(r => r.sources)).toEqual([oven.sources, mixer.sources])
-  expect(out.note).toContain('each part under its teammate\'s name with its source link')
+  expect(out.note).toBeUndefined()
 })
 
 test('stack-10 (c10a r3; c12b) → k1: a tier bracket and the price it labels stay in the helper\'s line when its answer is settled, so the value says whose it is', () => {

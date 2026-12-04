@@ -43,7 +43,7 @@ describe('stack-18: kept facts reach the sentence fallback (c18a keep → c18b h
     expect(got.reports.map(one => one.sources)).toEqual([[WEATHER.춘천, 'https://search.example/?q=%EC%B6%98%EC%B2%9C'], [WEATHER.원주]])
     expect(got.reports.map(one => one.state)).toEqual(['done', 'done'])
     expect(JSON.stringify(got.reports)).not.toMatch(/\|/)
-    expect(Object.keys(got)).toEqual(['reports', 'note'])
+    expect(Object.keys(got)).toEqual(['reports'])
   })
 })
 
@@ -68,7 +68,7 @@ describe('stack-18: "못 찾았어요" agrees (c18a missing × c18b writer and f
     expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context')
     expect(ipc.split('\n').filter(line => line.includes('handedBack')).every(line => !/broadcast\(|appendBotTurn\(/.test(line))).toBe(true)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(handed(members()).note).toContain('say which part is missing.')
+    expect(handed(members()).note).toBeUndefined()
   })
 })
 

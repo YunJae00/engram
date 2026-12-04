@@ -166,7 +166,7 @@ describe('team hire tools', () => {
     const handed = back(parts)
     expect(handed.reports.map(one => [one.who, one.state])).toEqual([['m1 수온', 'done'], ['m2 수온', 'done'], ['m3 수온', 'done']])
     expect(parts.map(one => one.review?.note)).toEqual([AUTO_REVIEW, AUTO_REVIEW, undefined])
-    expect(handed.note).not.toMatch(/review_member|Review each member/)
+    expect(handed.note ?? '').not.toMatch(/review_member|Review each member/)
   })
 
   it('a message while the parts work adds a part to the same job; the parts already working keep going and the card is rewritten', async () => {
@@ -185,10 +185,10 @@ describe('team hire tools', () => {
   it('c13b: the one result gets no head count and no split line, and is told to say which part is missing', () => {
     const handed = back([part('m1', '목포', { state: 'done', result: '7시 출항이에요.' }), part('m2', '완도', { state: 'failed', result: 'Failed: it was stopped.' }), part('m3', '여수')])
     expect(handed.split).toBeUndefined()
-    expect(handed.note).not.toMatch(/"split"|took part \(|셋이 하나씩/)
-    expect(handed.note).toContain('One merged answer')
-    expect(handed.note).toContain('say which part is missing.')
-    expect(handed.reports.map(one => one.state)).toEqual(['done', 'failed', 'working'])
+    expect(handed.note ?? '').not.toMatch(/"split"|took part \(|셋이 하나씩/)
+    expect(handed.note).toBeUndefined()
+    expect(handed.note).toBeUndefined()
+    expect(handed.reports.map(one => one.state)).toEqual(['done', 'nothing found', 'still working'])
   })
 
   it('assign never waits: it returns while every part is still to start, and counts each part once', async () => {
@@ -387,8 +387,8 @@ describe('team hire tools', () => {
     const members = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 날씨`, { lookup: true }); settleMember(one, { answer: `${id}: 14도, 비`, ...(pages[id] ? { sources: pages[id] } : {}), ...(id === 'm2' ? { timedOut: true } : {}) }, 'now', true); return one })
     const handed = back(members)
     expect(handed.reports.map(one => one.sources)).toEqual([pages['m1'], pages['m2'], undefined])
-    expect(handed.note).toContain('with its source link')
-    expect(handed.note).not.toContain('review_member')
+    expect(handed.note).toBeUndefined()
+    expect(handed.note ?? '').not.toContain('review_member')
   })
 
   it('carries every member\'s page in its own report of the one hand-back, and a member with none carries none', () => {
@@ -396,7 +396,7 @@ describe('team hire tools', () => {
     const members = [part('m1', '빵집', '3월 4일에 열어요.', ['https://bakery.example/open']), part('m2', '둘레길', '2구간이 막혔어요.', ['https://park.example/notice/7']), part('m3', '여객선', '시간표를 못 찾았어요.')]
     const back = JSON.parse(handBacks(members)) as { reports: { who: string; sources?: string[] }[]; note: string }
     expect(back.reports.map(r => [r.who, r.sources])).toEqual([['빵집', ['https://bakery.example/open']], ['둘레길', ['https://park.example/notice/7']], ['여객선', undefined]])
-    expect(back.note).toContain('each part under its teammate\'s name with its source link')
+    expect(back.note).toBeUndefined()
   })
 
   it('an empty lookup part is sent back to keep looking while time is left, and its nothing is accepted once no round fits', async () => {
@@ -469,8 +469,8 @@ describe('team hire tools', () => {
     const asking = part('m1', '조사팀', { state: 'waiting', result: '이 메일 보내도 될까요?' })
     const handed = back([asking])
     expect(handed.reports[0]).toMatchObject({ who: '조사팀', state: 'waiting', id: 'm1', ask: '이 메일 보내도 될까요?' })
-    expect(handed.note).toContain('say which part is missing.')
-    expect(handed.note).not.toContain('review_member')
+    expect(handed.note).toBeUndefined()
+    expect(handed.note ?? '').not.toContain('review_member')
   })
 
   it('returns what the others delivered when one part needs the person, instead of ending on the question alone', () => {
@@ -727,8 +727,8 @@ it('c6: every settled lookup part is accepted by itself, cut short or not, and r
   const members = ['아이폰 18', '갤럭시 S27', '픽셀 11'].map((role, i) => { const one = part(`m${i + 1}`, role, { lookup: true, brief: `${role} 가격` }); settleMember(one, outcomes[i]!, 'now', true); return one })
   const maker = part('m4', '표', { state: 'done', result: '표를 만들었어요' })
   expect(members.map(m => [m.state, m.review?.note])).toEqual([['done', undefined], ['done', AUTO_REVIEW], ['failed', undefined]])
-  expect(back([...members, maker]).reports.map(one => [one.who, one.state])).toEqual([['아이폰 18', 'done'], ['갤럭시 S27', 'done'], ['픽셀 11', 'failed'], ['표', 'done']])
-  expect(back(members).note).toContain('say which part is missing.')
+  expect(back([...members, maker]).reports.map(one => [one.who, one.state])).toEqual([['아이폰 18', 'done'], ['갤럭시 S27', 'done'], ['픽셀 11', 'nothing found'], ['표', 'done']])
+  expect(back(members).note).toBeUndefined()
 })
 
 it('c6: a source has one name wherever it is cited: the publication from its title, the platform for a post, the service for a results page', () => {

@@ -58,7 +58,7 @@ test('c10b fix 2 and 3 → k1: the three stored parts reach the lead in order, e
     expect(out.reports[i]!.result).toMatch(/https:\/\/\S+$/)
     expect(out.reports[i]!.sources).toEqual(c3()[i]!.sources)
   }
-  expect(out.note).toContain('A headline or title a source wrote in another language is given in the person\'s language, not quoted in the original')
+  expect(out.note).toBeUndefined()
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
@@ -70,8 +70,8 @@ test('c10b r1 (Codex) → k1: a lone teammate\'s list reaches the lead with both
   expect(out.reports).toHaveLength(1)
   expect(out.reports[0]!.result).toBe(result)
   expect(out.reports[0]!.result.match(/\]\(https:\/\//g)).toHaveLength(2)
-  expect(out.note).toContain('each part under its teammate\'s name with its source link')
-  expect(out.note).toContain('One merged answer')
+  expect(out.note).toBeUndefined()
+  expect(out.note).toBeUndefined()
 })
 
 test('c10b r2 (Codex): an item that runs over several lines goes or stays whole (c11a: dropped for a search-page-only link, not by kind)', () => {
@@ -89,7 +89,7 @@ test('c10b r2 (Codex) → k1: a part with nothing new in the time asked is hande
   const empty = member({ id: 'h', role: '누리', topic: '자전거 모임', brief: '이번 주 자전거 모임 새 공지 찾아줘', data: { facts: [], nothing: {} }, result: '이번엔 새로 나온 게 없어요.' })
   expect([quiet, busy, empty].map(partOutcome)).toEqual(['found', 'working', 'nothing-in-period'])
   const out = back([quiet, busy, empty])
-  expect(out.reports.map(r => [r.part, r.who, r.state, r.result])).toEqual([['산악회', '하린', 'done', quiet.result], ['걷기 모임', '태오', 'working', ''], ['자전거 모임', '누리', 'done', empty.result]])
+  expect(out.reports.map(r => [r.part, r.who, r.state, r.result])).toEqual([['산악회', '하린', 'done', quiet.result], ['걷기 모임', '태오', 'still working', ''], ['자전거 모임', '누리', 'done', empty.result]])
   expect(out.reports[0]!.result).toContain('11월 3일')
   expect(out.reports[0]!.result).toContain('https://club.example.kr/notice/3')
 })

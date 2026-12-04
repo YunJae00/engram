@@ -141,6 +141,6 @@ describe('C6 (stack17: writer=fallback:items-first>items-first; "서연이 지�
     expect(JSON.stringify(out.reports)).not.toMatch(/만든 거예요/)
     for (const url of [COEX, ZDNET, NCLOUD]) expect(out.reports[0]!.result).toContain(url)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(out)).toEqual(['reports', 'note'])
+    expect(Object.keys(out)).toEqual(['reports'])
   })
 })

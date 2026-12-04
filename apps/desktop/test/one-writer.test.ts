@@ -92,9 +92,9 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(back.reports).toEqual([
       { who: '가람', part: '등대', state: 'done', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] },
       { who: '나래', part: '방파제', state: 'done', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] },
-      { who: '다온', part: '유람선', state: 'working', result: '' },
+      { who: '다온', part: '유람선', state: 'still working', result: '' },
     ])
-    expect(back.note).toContain('source link')
+    expect(back.note).toBeUndefined()
     let seen = ''
     const result = await runComet({ engine: brain(async job => { seen = `${job.system}\n${job.prompt}`; return DRAFT }), workdir: '.', tools: [] }, task.goal, { guided: false, modelHint: 'smart', context: { handedBack } })
     for (const words of ['등대는 토요일 9시에 열어요.', 'https://harbor.example/notice/41', '방파제 산책로는 공사로 닫혀 있어요.', 'https://harbor.example/works', '다온']) expect(seen).toContain(words)

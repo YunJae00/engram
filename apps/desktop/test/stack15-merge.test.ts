@@ -52,7 +52,7 @@ describe('stack-15 merge: one clock', () => {
     expect(Date.now() - T0).toBe(TEAM_ANSWER_MS)
     expect(vi.getTimerCount()).toBe(0)
     expect((JSON.parse(out!) as { reports: Report[] }).reports.map(one => one.result)).toEqual([`여수 바다는 오늘 물결이 1미터로 잔잔해요. ${YEOSU}`, `통영 바다는 오늘 풍랑주의보가 있어요. ${TONGYEONG}`])
-    expect(Object.keys(JSON.parse(out!) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(out!) as object)).toEqual(['reports'])
   })
 })
 
@@ -65,7 +65,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
     expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'done', result: '' })
     expect(got.reports.slice(0, 2).map(one => one.sources)).toEqual([[YEOSU], [TONGYEONG]])
     for (const url of [YEOSU, TONGYEONG]) expect(got.reports.map(one => one.result).join('\n')).toContain(url)
-    expect(got.note).toContain('say which part is missing.')
+    expect(got.note).toBeUndefined()
   })
   it('a draft that leaves the missing part out is posted as written: no host line follows it, and saying the part is the model\'s rule', async () => {
     const draft = `여수는 잔잔하고 통영은 풍랑주의보가 있어요.\n\n여수는 하람이 봤어요. [바다 예보](${YEOSU})\n통영은 보라가 봤어요. [바다 예보](${TONGYEONG})`
@@ -73,7 +73,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
     expect(out).toBe(draft)
     expect(out).not.toContain('거제')
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(JSON.parse(handBacks(members())) as object)).toEqual(['reports', 'note'])
+    expect(Object.keys(JSON.parse(handBacks(members())) as object)).toEqual(['reports'])
   })
 })
 

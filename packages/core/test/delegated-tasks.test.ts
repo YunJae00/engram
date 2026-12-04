@@ -34,7 +34,7 @@ it('continues with the goal verbatim and says why', async () => {
   expect(restart).toContain('The app restarted')
   expect(restart.endsWith('The delegated task, verbatim:\nFile the expense report\nKeep receipts attached.')).toBe(true)
   expect(continuationPrompt(task, 'answer', 'Their answer: use the team card')).toContain('Their answer: use the team card')
-  expect(continuationPrompt(task, 'report')).toContain('under its teammate\'s name, linked to its sources. Call no tools.')
+  expect(continuationPrompt(task, 'report')).toContain('its teammate\'s name and its source link, and nothing after the table. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
   task.verificationIssue = 'The output has an unsupported claim.'
   const verify = continuationPrompt(task, 'verify')
   expect(verify).toContain('report_result_check')

@@ -48,7 +48,7 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
     const { job, assign, models, quick } = await lane('split', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘')
     const members = await job(['도쿄', '오사카', '후쿠오카'].map(city => ({ brief: `${city} 여행 경비에 엔화 환율이 주는 영향` })))
     expect(members.map(m => [m.role, m.state, m.review, m.result])).toEqual(['도쿄', '오사카', '후쿠오카'].map(city => ['helper', 'done', { ok: true, note: AUTO_REVIEW }, SAID(city)]))
-    expect((JSON.parse(handBacks(members)) as Back).note).toContain('One merged answer')
+    expect((JSON.parse(handBacks(members)) as Back).note).toBeUndefined()
     expect(assign.closes).toBeUndefined()
     expect(models).toHaveLength(3)
     expect(quick).toHaveLength(0)
@@ -60,7 +60,7 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
     const text = handBacks(stored)
     expect(quick).toHaveLength(0)
     expect(text.split('\n').filter(line => /^\s*\|.*\|\s*$/.test(line))).toHaveLength(0)
-    expect((JSON.parse(text) as Back).note).toContain('One merged answer:')
+    expect((JSON.parse(text) as Back).note).toBeUndefined()
     expect(stored.map(m => m.result)).toEqual(['도쿄', '오사카', '후쿠오카'].map(SAID))
     for (const m of stored) expect(m.data).toBeUndefined()
   })
@@ -138,7 +138,7 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
     expect(Date.now()).toBe(T0)
     expect(vi.getTimerCount()).toBe(0)
     expect(employeesAnswer).toHaveLength(1)
-    expect((JSON.parse(out!) as Back).note).toContain('One merged answer')
+    expect((JSON.parse(out!) as Back).note).toBeUndefined()
   })
 
   it('c16a r2: a teammate cut at its time limit hands back what it had, marked as stopped, and the lead is told to say what is missing', () => {
@@ -147,7 +147,7 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
     expect(back.reports[0]!.result).toBe(m.result)
     expect(back.reports[0]!.result.startsWith(WORDS)).toBe(true)
     expect(back.reports[0]!.result).toMatch(core.CUT_SHORT)
-    expect(back.note).toContain('say which part is missing.')
+    expect(back.note).toBeUndefined()
   })
 })
 
@@ -161,7 +161,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
     expect(back.reports[0]!.result.split('\n')).toEqual(lines)
     expect(back.reports[0]!.sources).toEqual([GU, BLOG, TICKET])
     expect(JSON.stringify(back.reports)).not.toMatch(/이든이 찾아보니|\(이든\)/)
-    expect(back.note).toContain('each part under its teammate\'s name')
+    expect(back.note).toBeUndefined()
   })
 
   it('how a day is said is the model\'s rule; a teammate\'s dated sentence is handed back untouched', () => {
@@ -232,7 +232,7 @@ describe('c16a r2: review findings', () => {
     expect(lines.find(line => line.includes('119만 9천 원'))).toContain(`](${SAM})`)
     expect(lines.find(line => line.includes('9월 5일'))).toContain(`](${YNA})`)
     expect(JSON.stringify(back.reports).match(/apple\.com/g)).toHaveLength(2)
-    expect(back.note).toContain('each part under its teammate\'s name with its source link')
+    expect(back.note).toBeUndefined()
   })
 
   it('#2: no host writer is left to give a due to: the written-report layer is gone from core and from the runner', () => {
@@ -249,7 +249,7 @@ describe('c16a r2: review findings', () => {
     }
     const task = (lateTold: boolean) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 날씨 찾아봐', createdAt: '2026-01-05T01:00:00.000Z', team: { members: [m()], hires: 1, maxHires: 8, maxDepth: 2, big: false, ...(lateTold ? { lateTold: true as const } : {}) } }) as unknown as Parameters<typeof employeesAnswer>[0]
     const early = JSON.parse(employeesAnswer(task(false))!) as Back, after = JSON.parse(employeesAnswer(task(true))!) as Back
-    expect(early.reports).toEqual([{ who: '하람', part: '강릉', state: 'working', result: '', sources: ['https://weather.example.kr/g'] }])
+    expect(early.reports).toEqual([{ who: '하람', part: '강릉', state: 'still working', result: '', sources: ['https://weather.example.kr/g'] }])
     expect(after.reports[0]).toMatchObject({ who: '하람', state: 'done', result: '강릉은 맑아요. [예보](https://weather.example.kr/g)' })
   })
 

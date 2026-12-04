@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextText, promptFor } from '../src/prompt.js'
+import { contextText, HANDED_BACK, promptFor } from '../src/prompt.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { assignTool, handBacks, steerTool } from '../src/company-tools.js'
 import { scheduleTool } from '../src/schedule-tools.js'
@@ -14,27 +14,35 @@ const task = { id: 't1', goal: '이번 겨울 시립 전시랑 공연 일정 모
 const host = {} as Parameters<typeof assignTool>[1]
 const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false }
 
-describe('the merge turn and the team tools, measured at today\'s state', () => {
-  it('the two merge turns carry two different rule texts, and the hand-back JSON carries a third, as its note', () => {
+describe('the merge turn and the team tools: one result text in both merge turns, facts in the hand-back, final descriptions', () => {
+  it('both merge turns open with the one constant, and the hand-back JSON carries no note and plain states', () => {
     const inContext = contextText({ handedBack: handBacks(parts) }), inReport = continuationPrompt(task, 'report')
-    const contextRule = inContext.split('\n')[0]!, reportRule = inReport.split('\n')[0]!
-    expect(contextRule).toBe('Your teammates handed back their parts of this job. Write the one result for the person from what they handed back, as its note says.')
-    expect(reportRule).not.toBe(contextRule)
-    expect(reportRule.length).toBe(178)
-    const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note: string }
-    expect(back.note.length).toBe(283)
-    expect(back.reports.map(one => one.state)).toEqual(['done', 'working'])
+    expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
+    expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
+    expect(HANDED_BACK.length).toBe(452)
+    const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
+    expect(back.note).toBeUndefined()
+    expect(back.reports.map(one => one.state)).toEqual(['done', 'still working'])
+    expect(JSON.parse(handBacks([part('m3', '소라', { topic: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })])).reports[0].state).toBe('nothing found')
+    expect(inReport).toContain('겨울 시립 전시와 공연 일정, 날짜와 링크')
   })
 
-  it('assign, steer and schedule carry procedure and Korean in their descriptions', () => {
+  it('assign, steer and schedule say what one call does and returns, at most 220, with no Korean and no other tool\'s name; schedule ends no turn', () => {
     const assign = assignTool({} as VaultPaths, host, () => undefined), steer = steerTool({} as VaultPaths, host, () => undefined)
-    expect(assign.description.length).toBe(880)
-    expect(assign.description).toMatch(/\p{Script=Hangul}/u)
-    expect(steer.description.length).toBe(256)
     const duty = scheduleTool({ ...SCHEDULE, duty: true, watchable: ['notifications'] }), plain = scheduleTool(SCHEDULE)
-    expect(duty.description.length).toBeGreaterThan(500)
-    expect(plain.description.length).toBe(193)
-    expect(duty.closes?.({ action: 'add' })).toBe(true)
+    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([218, 194, 165, 165])
+    for (const tool of [assign, steer, duty]) expect(tool.description).not.toMatch(/\p{Script=Hangul}|\b(?:assign|steer|schedule|stop)\b/u)
+    expect(duty.closes).toBeUndefined()
+    const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }
+    expect([args.properties.ask.description, ...['who', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
+      'The ask card: what was asked, count, period and every constraint, in the person\'s words.',
+      'A teammate\'s name exactly as on the team; empty for an unnamed helper.',
+      'This part only, at most 3 lines.',
+      'The count, when the ask counts.',
+      'Dates the items must fall in, from and to as YYYY-MM-DD.',
+      'True only to make or change a file or act on a page.',
+      'Whose part hands over; the first when left out.',
+    ])
   })
 
   it('a message with team words and one without build the same turn around the task: no host reader chooses a team text', () => {

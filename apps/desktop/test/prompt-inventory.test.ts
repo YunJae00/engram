@@ -12,7 +12,7 @@ import { AGENTS_MD_V1 } from '../../../packages/core/src/agents-template.js'
 import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
 import { handoffBrief } from '../../../packages/core/src/company-tools.js'
 import { resolveConflicts } from '../../../packages/core/src/conflict.js'
-import { continuationPrompt, SOURCE_TITLES_RULE, type DelegatedTask, type TeamMember } from '../../../packages/core/src/delegated-tasks.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../../../packages/core/src/delegated-tasks.js'
 import { engineCwd, type Engine, type EngineJobInput, type ToolSessionJob } from '../../../packages/core/src/engine/types.js'
 import { runErrand } from '../../../packages/core/src/errand.js'
 import { habitPrompt, habitRevisePrompt } from '../../../packages/core/src/habit-chains.js'
@@ -209,7 +209,6 @@ async function inventory(): Promise<Record<string, string>> {
   add('helper.persona', HELPER_PERSONA.who)
   add('writer.rule', WRITER_RULE)
   add('writer.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
-  add('team.source-titles', SOURCE_TITLES_RULE)
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'verify', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))
   add('task.playbook', playbookContext({ goal: '{goal}', urls: ['{url}'], method: ['{step}'], at: NOW.toISOString() }))
