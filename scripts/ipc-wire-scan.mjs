@@ -99,12 +99,12 @@ function driven(files, channels) {
       if (channel && channels.has(channel)) {
         const call = node.parent
         const name = ts.isCallExpression(call) && call.arguments[0] === node && (ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : call.expression.getText())
-        if (!REGISTER.includes(name)) calls.push({ where: where(node), channel, args: ts.isCallExpression(call) ? call.arguments.slice(call.arguments.indexOf(node) + 1).map(shape) : [] })
+        if (!REGISTER.includes(name)) calls.push({ path: file.path, where: where(node), channel, args: ts.isCallExpression(call) ? call.arguments.slice(call.arguments.indexOf(node) + 1).map(shape) : [] })
       }
       if (!ts.isCallExpression(node)) return
       const callee = unwrap(node.expression)
       const target = handlerChannel(callee) ?? (ts.isIdentifier(callee) ? aliases.get(callee.text) : undefined)
-      if (target) calls.push({ where: where(node), channel: target, args: node.arguments.slice(1).map(shape) })
+      if (target) calls.push({ path: file.path, where: where(node), channel: target, args: node.arguments.slice(1).map(shape) })
     })
   }
   return calls
@@ -146,12 +146,13 @@ export function ipcWireProblems(files, pinned = []) {
     if (!sites.has(member)) unwired.push([member, `${member} (${channel}): preload exposes it and nothing outside preload calls it`])
     if (!channels.has(channel)) problems.push(`${member} (${channel}): preload sends it and main does not handle it`)
   }
+  const calls = driven(tests, channels)
+  for (const call of calls) if (!byChannel.has(call.channel)) unwired.push([`${call.path} ${call.channel}`, `${call.where}: the test drives ${call.channel}, which no screen calls`])
   problems.push(...unwired.filter(([key]) => !pinned.includes(key)).map(([, text]) => text))
   problems.push(...pinned.filter(key => !unwired.some(([one]) => one === key)).map(key => `${key}: wired or gone now, delete it from ${PINNED}`))
-  for (const call of driven(tests, channels)) {
+  for (const call of calls) {
     const entry = byChannel.get(call.channel)
-    if (!entry) problems.push(`${call.where}: the test drives ${call.channel}, which no screen calls`)
-    else if (call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
+    if (entry && call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
   }
   return [...new Set(problems)]
 }

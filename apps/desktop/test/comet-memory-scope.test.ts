@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, createBot, loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, renderMemory, syncPersonNote, type Engine, type VaultPaths } from 'core'
+import { ipcMain } from 'electron'
+import { appendBotTurn, createBot, loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, recordFacts, renderMemory, syncPersonNote, type Engine, type VaultPaths } from 'core'
 vi.mock('core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('core')>()
   return { ...actual, syncPersonNote: vi.fn(actual.syncPersonNote) }
@@ -9,7 +10,7 @@ vi.mock('core', async (importOriginal) => {
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { rememberTurn } from '../src/main/comet-memory.js'
+import { registerCometMemoryIpc, rememberTurn } from '../src/main/comet-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -60,6 +61,21 @@ it('keep_in_mind shares by default and keeps this bot facts in the bot file', as
   await keep.run({ facts: ['이 봇의 점검 사이트는 status.example 이다'], scope: 'this bot' }, { task: '' })
   expect(await texts(paths, 'atlas')).toEqual(['이 봇의 점검 사이트는 status.example 이다'])
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['결정: 회의록은 금요일에 보낸다'])
+})
+
+it('forgetting a shared fact removes it from both layers and the profile note', async () => {
+  const paths = await tempPaths()
+  vi.mocked(ipcMain.handle).mockClear()
+  registerCometMemoryIpc(paths)
+  const forget = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === 'bots:memoryForget')![1]
+  await remember(paths, `- everyone: ${KOREAN[0]}`)
+  await recordFacts(paths, 'atlas', [KOREAN[0]!])
+  expect(await noteLines(paths)).toContain(KOREAN[0])
+  const id = mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'atlas')).facts.find((f) => f.text === KOREAN[0])!.id
+  await forget({} as never, 'atlas', id)
+  expect(await texts(paths, PERSON_MEMORY)).toEqual([])
+  expect(await texts(paths, 'atlas')).toEqual([])
+  expect(await noteLines(paths)).not.toContain(KOREAN[0])
 })
 
 it('qa146 r2: a line the person never said is not shared as a fact about them', async () => {

@@ -10,7 +10,7 @@ const deps = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandler>(), captureHandler: undefined as CaptureHandler | undefined,
   owner: undefined as { webContents: Sender } | undefined, visible: true, minimized: false,
   bindings: [] as { lane: string; source: string; name: string; readable: boolean }[],
-  flog: vi.fn(), media: vi.fn(), capture: vi.fn(), stop: vi.fn(),
+  flog: vi.fn(), media: vi.fn(), capture: vi.fn(), read: vi.fn(), start: vi.fn(), stop: vi.fn(),
 }))
 vi.mock('../src/main/flog.js', () => ({ flog: deps.flog }))
 vi.mock('electron', () => ({
@@ -25,8 +25,8 @@ vi.mock('../src/main/desktop-access.js', () => ({
   showDesktopApp: vi.fn(), chooseDesktop: vi.fn(), releaseDesktop: vi.fn(), setDesktopReadAccess: vi.fn(),
 }))
 vi.mock('../src/main/desktop-control.js', () => ({
-  desktopControlStatus: () => ({ state: 'idle' }), readControlledDesktop: vi.fn(),
-  startDesktopControl: vi.fn(), stopDesktopFromUi: deps.stop, resumeDesktopControl: vi.fn(),
+  desktopControlStatus: () => ({ state: 'idle' }), readControlledDesktop: deps.read,
+  startDesktopControl: deps.start, stopDesktopFromUi: deps.stop, resumeDesktopControl: vi.fn(),
 }))
 vi.mock('../src/main/desktop-overlay.js', () => ({ overlayWindowIds: () => [], overlayStatus: () => ({ state: 'idle' }) }))
 
@@ -66,6 +66,8 @@ beforeEach(async () => {
   deps.minimized = false
   deps.bindings = [{ lane, source: source.id, name: source.name, readable: false }]
   deps.capture.mockReset().mockResolvedValue(source)
+  deps.read.mockReset().mockResolvedValue({ snapshot: 's' })
+  deps.start.mockReset()
   deps.stop.mockReset()
   ipc = await import('../src/main/desktop-ipc.js')
   ipc.registerDesktopIpc()
@@ -80,10 +82,14 @@ describe('desktop IPC ownership and permissions', () => {
     expect(typeof prepare()).toBe('string')
   })
 
-  it('exposes no direct native action IPC and its stop reaches the desktop stop', () => {
+  it('keeps renderer observation read-only and exposes no direct native action IPC', async () => {
+    await call('desktop:observe', lane)
+    expect(deps.read).toHaveBeenCalledExactlyOnceWith(lane)
     expect(deps.handlers.has('desktop:action')).toBe(false)
     expect(deps.handlers.has('desktop:bind')).toBe(false)
+    call('desktop:controlStart', lane)
     call('desktop:controlStop')
+    expect(deps.start).toHaveBeenCalledExactlyOnceWith(lane)
     expect(deps.stop).toHaveBeenCalledOnce()
   })
 
@@ -267,7 +273,9 @@ it('records stream events and capture denial reasons', async () => {
 
 it('refuses window views while the owner window is minimized and allows them after restore', () => {
   deps.minimized = true
+  expect(call('desktop:visible')).toBe(false)
   expect(() => prepare()).toThrow('Show Engram before starting a window view.')
   deps.minimized = false
+  expect(call('desktop:visible')).toBe(true)
   expect(prepare()).toEqual(expect.any(String))
 })

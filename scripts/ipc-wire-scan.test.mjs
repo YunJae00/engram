@@ -27,6 +27,14 @@ test('a test driving an unwired channel fails even when the channel is pinned, w
   assert.deepEqual(drives(`ipcMain.removeHandler('garden:prune')\nipcMain.handle('garden:prune', () => 2)`), [])
 })
 
+test('a test that drove an unwired channel before is recorded per file and channel, a new file driving it fails, and the record goes when the drive does', () => {
+  const pins = ['garden:audit', 'gardenPrune', 'apps/desktop/test/garden.test.ts garden:prune']
+  const shears = { path: 'apps/desktop/test/shears.test.ts', text: `await host.handlers.get('garden:prune')!({})` }
+  assert.deepEqual(ipcWireProblems([main, preload, screens, testFile(`await host.handlers.get('garden:prune')!({})`)], pins).filter(one => !one.includes('garden:harvest')), [])
+  assert.deepEqual(ipcWireProblems([main, preload, screens, testFile(`await host.handlers.get('garden:prune')!({})`), shears], pins).filter(one => one.includes('the test drives')), ['apps/desktop/test/shears.test.ts:1: the test drives garden:prune, which no screen calls'])
+  assert.deepEqual(ipcWireProblems([main, preload, screens, testFile(`expect(1).toBe(1)`)], pins).filter(one => one.includes('wired or gone')), ['apps/desktop/test/garden.test.ts garden:prune: wired or gone now, delete it from scripts/ipc-unwired.json'])
+})
+
 test('a test payload must match one screen call: an optional key without its partner key fails', () => {
   const run = payload => ipcWireProblems([main, preload, screens, testFile(`await host.handlers.get('garden:water')!({}, ${payload})`)], ['garden:audit', 'gardenPrune']).filter(one => one.includes('payload'))
   assert.deepEqual(run(`{ bed: 'east' }`), [])
