@@ -66,7 +66,6 @@ export function promptParts(flags: SessionFlags, persona?: Persona, self?: Self)
   const abilities = ABILITIES.filter(([test]) => offered(test)).map(([, ability]) => ability)
   const canDo = [
     ...(abilities.length ? [`You can ${abilities.join(', ')}.`] : []),
-    ...(!flags.native && flags.tools?.length !== 0 ? ['Work only through your tools.'] : []),
     ...(native ? work ? [`Your files live in ${native.cwd}; a short script there does what no tool covers.`, COMMANDS[native.commands ?? 'open'], APPROVAL[native.mode ?? 'once']] : [`Your files live in ${native.cwd}.`] : []),
     ...(native?.workspace ? [`Their workspace folder is ${native.workspace}; a relative path they name is under it.`] : []),
   ].filter(Boolean).join(' ')

@@ -23,6 +23,6 @@ it('loads bounded project instructions without interpreting settings or escaping
   await symlink(root, join(other, '.claude'), 'junction')
   await expect(projectFile(other)).rejects.toThrow('outside this workspace')
   await writeFile(join(root, 'CLAUDE.md'), 'Run focused tests.')
-  expect(await devInstructions({ mode: 'plan', cwd: root })).toBe(`Plan and inspect only. Do not modify files, run mutating commands, or request write permissions.\n\n${guidance}`)
+  expect(await devInstructions({ mode: 'plan', cwd: root })).toBe(`Inspect and plan only. Do not modify files or run mutating commands.\n\n${guidance}`)
   expect(await devInstructions({ mode: 'full-access', cwd: other, loadProjectSettings: true })).toBe('')
 })

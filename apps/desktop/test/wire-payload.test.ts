@@ -328,6 +328,14 @@ describe('plan-pinned texts move a size by exactly their own growth', () => {
     expect(unexplained(sizesOf)).toEqual([])
   })
 
+  it('no row sends either engine a longer system or first call than before this cut, beyond a declared text it holds', () => {
+    for (const row of ROWS) for (const engine of ENGINES) {
+      const before = pinned.wireBefore[row.name]![engine], after = sizesOf(engine, row), allowed = allowance(measured[engine][row.name]!.typical.wire)
+      expect(after.system, `${row.name} ${engine}`).toBeLessThanOrEqual(before.system + allowed)
+      expect(after.fixedTypical, `${row.name} ${engine}`).toBeLessThanOrEqual(before.fixedTypical + allowed)
+    }
+  })
+
   it('one more character on a row that holds a declared text, or on one that does not, fails', () => {
     for (const name of ['app-lead-every-tool-computer-use-off', 'teammate-writer']) {
       const planted = (engine: EngineId, row: Row) => { const sizes = sizesOf(engine, row); return row.name === name ? { ...sizes, fixedTypical: pinned.wireBefore[name]![engine].fixedTypical + 1 + allowance(measured[engine][row.name]!.typical.wire) } : sizes }

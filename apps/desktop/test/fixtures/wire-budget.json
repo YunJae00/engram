@@ -67,14 +67,14 @@
         "withAttachments": 214000
       },
       "claude": {
-        "system": 1751,
+        "system": 1721,
         "tools": 29,
         "toolChars": 13234,
         "turn": 408,
         "conversation": 36410,
-        "fixedTypical": 15388,
-        "fixedCap": 51800,
-        "withMessage": 53800,
+        "fixedTypical": 15358,
+        "fixedCap": 51770,
+        "withMessage": 53770,
         "withAttachments": null,
         "layer3": {
           "firstCallInput": null,
@@ -83,14 +83,14 @@
         }
       },
       "codex": {
-        "system": 1751,
+        "system": 1721,
         "tools": 29,
         "toolChars": 12857,
         "turn": 408,
         "conversation": 36410,
-        "fixedTypical": 15013,
-        "fixedCap": 51425,
-        "withMessage": 53425,
+        "fixedTypical": 14983,
+        "fixedCap": 51395,
+        "withMessage": 53395,
         "withAttachments": null,
         "layer3": {
           "firstCallInput": null,
@@ -247,13 +247,13 @@
         "withAttachments": null
       },
       "claude": {
-        "system": 8579,
+        "system": 8549,
         "tools": 74,
         "toolChars": 66620,
         "turn": 3769,
         "conversation": 36410,
-        "fixedTypical": 78968,
-        "fixedCap": 115380,
+        "fixedTypical": 78938,
+        "fixedCap": 115350,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -263,13 +263,13 @@
         }
       },
       "codex": {
-        "system": 8579,
+        "system": 8549,
         "tools": 74,
         "toolChars": 65658,
         "turn": 3769,
         "conversation": 36410,
-        "fixedTypical": 78008,
-        "fixedCap": 114420,
+        "fixedTypical": 77978,
+        "fixedCap": 114390,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -292,13 +292,13 @@
         "withAttachments": null
       },
       "claude": {
-        "system": 772,
+        "system": 742,
         "tools": 11,
         "toolChars": 3395,
         "turn": 423,
         "conversation": 0,
-        "fixedTypical": 4590,
-        "fixedCap": 4590,
+        "fixedTypical": 4560,
+        "fixedCap": 4560,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -308,13 +308,13 @@
         }
       },
       "codex": {
-        "system": 772,
+        "system": 742,
         "tools": 11,
         "toolChars": 3252,
         "turn": 423,
         "conversation": 0,
-        "fixedTypical": 4449,
-        "fixedCap": 4449,
+        "fixedTypical": 4419,
+        "fixedCap": 4419,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -427,13 +427,13 @@
         "withAttachments": null
       },
       "claude": {
-        "system": 445,
+        "system": 415,
         "tools": 9,
         "toolChars": 2472,
         "turn": 97,
         "conversation": 0,
-        "fixedTypical": 3014,
-        "fixedCap": 3014,
+        "fixedTypical": 2984,
+        "fixedCap": 2984,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -443,13 +443,13 @@
         }
       },
       "codex": {
-        "system": 445,
+        "system": 415,
         "tools": 9,
         "toolChars": 2355,
         "turn": 97,
         "conversation": 0,
-        "fixedTypical": 2899,
-        "fixedCap": 2899,
+        "fixedTypical": 2869,
+        "fixedCap": 2869,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -478,29 +478,15 @@
     {
       "row": "runner-lead",
       "engine": "claude",
-      "column": "system",
-      "measured": 1751,
-      "cap": 1730
-    },
-    {
-      "row": "runner-lead",
-      "engine": "claude",
       "column": "fixedTypical",
-      "measured": 15388,
+      "measured": 15358,
       "cap": 14800
     },
     {
       "row": "runner-lead",
       "engine": "codex",
-      "column": "system",
-      "measured": 1751,
-      "cap": 1730
-    },
-    {
-      "row": "runner-lead",
-      "engine": "codex",
       "column": "fixedTypical",
-      "measured": 15013,
+      "measured": 14983,
       "cap": 14800
     },
     {
@@ -619,7 +605,7 @@
       "row": "app-lead-merge",
       "engine": "claude",
       "column": "system",
-      "measured": 8579,
+      "measured": 8549,
       "cap": 2450
     },
     {
@@ -633,14 +619,14 @@
       "row": "app-lead-merge",
       "engine": "claude",
       "column": "fixedTypical",
-      "measured": 78968,
+      "measured": 78938,
       "cap": 53000
     },
     {
       "row": "app-lead-merge",
       "engine": "codex",
       "column": "system",
-      "measured": 8579,
+      "measured": 8549,
       "cap": 2450
     },
     {
@@ -654,7 +640,7 @@
       "row": "app-lead-merge",
       "engine": "codex",
       "column": "fixedTypical",
-      "measured": 78008,
+      "measured": 77978,
       "cap": 53000
     },
     {

@@ -2,7 +2,7 @@ import { open, realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import type { DevSession } from '../shared/developers.js'
 
-const PLAN_LINE = 'Plan and inspect only. Do not modify files, run mutating commands, or request write permissions.'
+const PLAN_LINE = 'Inspect and plan only. Do not modify files or run mutating commands.'
 
 export async function devInstructions(session: Pick<DevSession, 'mode' | 'cwd' | 'loadProjectSettings'>): Promise<string> {
   const ownSettings = session.mode === 'full-access' && session.loadProjectSettings === true

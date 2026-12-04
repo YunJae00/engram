@@ -1,11 +1,6 @@
 {
   "cut": "step3-pf-7a",
-  "texts": [
-    {
-      "text": " Work only through your tools.",
-      "replaces": ""
-    }
-  ],
+  "texts": [],
   "wireBefore": {
     "first-line": {
       "claude": { "system": 837, "tools": 1, "toolChars": 228, "turn": 16, "conversation": 0, "fixedTypical": 1076, "fixedCap": 1257, "withMessage": 3257, "withAttachments": null },

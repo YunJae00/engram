@@ -285,14 +285,16 @@ describe('plan-pinned texts move a ceiling by exactly their own growth', () => {
   })
 
   it('growth the declaration does not explain still fails, on a row that holds the text and on one that does not', () => {
-    const [{ text, replaces }] = pinned.texts as [{ text: string; replaces: string }]
-    const holder = Object.keys(CEILINGS_BEFORE).find(name => texts.claude[name]!.includes(text))!
-    const before = texts.claude[holder]!.length - (text.length - replaces.length)
-    expect(repinned(texts.claude[holder]!, before)).toBe(texts.claude[holder]!.length)
-    expect(repinned(`${texts.claude[holder]}x`, before)).toBeUndefined()
-    if (replaces) expect(repinned(`${texts.claude[holder]}${replaces}`, before)).toBeUndefined()
-    expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
-    expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+    for (const name of Object.keys(CEILINGS_BEFORE)) if (!pinned.texts.some(one => texts.claude[name]!.includes(one.text))) expect(repinned(`${texts.claude[name]}x`, texts.claude[name]!.length), name).toBeUndefined()
+    for (const { text, replaces } of pinned.texts) {
+      const holder = Object.keys(CEILINGS_BEFORE).find(name => texts.claude[name]!.includes(text))!
+      const before = texts.claude[holder]!.length - (text.length - replaces.length)
+      expect(repinned(texts.claude[holder]!, before)).toBe(texts.claude[holder]!.length)
+      expect(repinned(`${texts.claude[holder]}x`, before)).toBeUndefined()
+      if (replaces) expect(repinned(`${texts.claude[holder]}${replaces}`, before)).toBeUndefined()
+      expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+      expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+    }
   })
 })
 
