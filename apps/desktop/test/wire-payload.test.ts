@@ -404,22 +404,21 @@ describe('a picture attached to the message', () => {
   })
 })
 
-describe('a picture attached in the chat with no teammate', () => {
-  it.each(ENGINES)('%s reads the picture through read_attachment in that chat too, and gets no saved path', async engineId => {
+describe('the chat with no teammate', () => {
+  it.each(ENGINES)('%s takes no attachment input: an attached file id, sent now or in an earlier turn, never reaches the model and no tool session starts', async engineId => {
     const world = await appWorld(engineId, join(base, `plain-${engineId}`))
     await mkdir(join(host.home, 'userData'), { recursive: true })
     registerIpc(world.ctx)
-    chosen.engine = world.engine
-    const saved = await saveChatAttachment(world.paths, 'parking.txt', new TextEncoder().encode('x')), [held] = (await readChatAttachments(world.paths, [saved.id])).paths
-    await rename(held!, held!.replace(/\.txt$/, '.png'))
-    await writeFile(held!.replace(/\.txt$/, '.png'), PICTURE)
-    const id = saved.id.replace(/\.txt$/, '.png')
-    await host.handlers.get('chat:send')!({}, { message: '주차 안내판에 몇 시까지라고 적혀 있어?', history: [], attachments: [id] })
-    const job = world.jobs.at(-1)!
-    expect(job.prompt).toContain(`Image "parking.png": it can be read as an attachment by the id "${id}"`)
-    expect(job.tools.map(tool => tool.name)).toEqual(['read_attachment'])
-    await expect(job.tools[0]!.run({ id: 'not-attached.png' })).rejects.toThrow('attached to this message')
-    expect(JSON.stringify(job)).not.toMatch(/parking\.png"\]|imagePaths/)
+    const prompts: string[] = []
+    chosen.engine = { ...world.engine, run: async function* ({ prompt }: { prompt: string }) { prompts.push(prompt); yield { type: 'result', text: '' } } }
+    const now = await saveChatAttachment(world.paths, 'greenhouse.csv', new TextEncoder().encode('bed,tomatoes\nnorth,14'))
+    const earlier = await saveChatAttachment(world.paths, 'seed-order.txt', new TextEncoder().encode('basil 3 packets'))
+    const tools = world.jobs.length
+    await host.handlers.get('chat:send')!({}, { message: '북쪽 화단에 토마토 몇 포기 심었지?', history: [{ role: 'user', text: '씨앗 주문서 봐줘', attachments: [earlier.id] }], attachments: [now.id] })
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('User: 북쪽 화단에 토마토 몇 포기 심었지?')
+    expect(prompts[0]).not.toMatch(/greenhouse|seed-order|tomatoes|basil|attachment/i)
+    expect(world.jobs).toHaveLength(tools)
   })
 })
 

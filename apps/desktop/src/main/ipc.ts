@@ -131,10 +131,6 @@ import {
   type Schedule,
   type GatedAction,
   type EngineEvent,
-  type ToolSessionCall,
-  type ToolSessionJob,
-  type ToolSessionResult,
-  UTILITY_BASE,
   type JobFailure,
   type Note,
   type RoutineStep,
@@ -194,7 +190,6 @@ import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { noteSearch, toolKit } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { chatAttachmentIds, readChatAttachments, registerChatAttachmentIpc } from './chat-attachments.js'
-import { ATTACHMENT_MAX_COUNT } from '../shared/attachments.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { aiSelection, brainName, chatEngine, isLimited, limitedAt, noteLimited, rememberSelections, withModel } from './ai-selection.js'
 import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
@@ -315,15 +310,6 @@ const MESSAGE_CHARS = 2_000
 
 function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
-}
-
-function sessionCalls(tools: AgentTool[], task: string, signal: AbortSignal): ToolSessionCall[] {
-  return tools.map(tool => ({ name: tool.name, description: tool.description, argsSchema: tool.argsSchema, run: args => tool.runRich ? tool.runRich(args, { task, signal }) : tool.run(args, { task, signal }) }))
-}
-
-async function* toolEvents(runTools: (job: ToolSessionJob) => Promise<ToolSessionResult>, job: ToolSessionJob): AsyncIterable<EngineEvent> {
-  const done = await runTools(job)
-  yield done.answer || !done.error ? { type: 'result', text: done.answer } : { type: 'error', message: done.error }
 }
 
 type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
@@ -2079,7 +2065,7 @@ export function registerIpc(ctx: VaultContext): void {
     }
     const begun = bot ? beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments })) }, request.message, { signal, internal: !!turn?.quiet, ack: { channel, korean: threadKorean(request.message, request.history ?? []), interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.verification && !recovery, studying: studying.has(channel), limited: isLimited('claude', channel), secret: secretsIn(request.message).length > 0, engine: () => chatEngine(ctx.engines), said: async () => (await readBotTranscript(paths, bot.id, 12)).filter(one => one.role === 'assistant' && one.progress && !one.error && !one.text.trim().includes('\n')).map(one => one.text.trim()), show: line => broadcast({ type: 'chat:token', channel, text: `${line}\n\n` }), hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true }) } }) : undefined
     if (begun) acks.push(begun)
-    const attachmentIds = chatAttachmentIds(request.attachments, savedHistory)
+    const attachmentIds = bot ? chatAttachmentIds(request.attachments, savedHistory) : []
     const attachments = await readChatAttachments(paths, attachmentIds, signal)
     const earlierOutputs = bot ? await linkedOutputs(artifactDirectory(paths), [...savedHistory, ...(turn?.verification ? [{ role: 'assistant' as const, text: turn.verification.result }] : [])]) : []
     const coldPrompt = async (): Promise<string | null> => {
@@ -2121,8 +2107,7 @@ export function registerIpc(ctx: VaultContext): void {
       const history = request.history
         .slice(-CHAT_HISTORY_TURNS)
         .map((turn) => `${turn.role === 'user' ? 'User' : 'Assistant'}: ${turn.text.slice(0, CHAT_TURN_CHARS)}`)
-      const ask = [attachments.context, `User: ${request.message}`].filter(Boolean).join('\n\n')
-      return [...rules, clock, ...background, ...evidence, ...history, ask].filter(Boolean).join('\n\n')
+      return [...rules, clock, ...background, ...evidence, ...history, `User: ${request.message}`].filter(Boolean).join('\n\n')
     }
 
     const pump = async (events: AsyncIterable<EngineEvent>): Promise<void> => {
@@ -2377,9 +2362,7 @@ export function registerIpc(ctx: VaultContext): void {
     const prompt = await coldPrompt()
     if (prompt === null) return
     try {
-      await pump(attachments.tools.length && engine.runTools
-        ? toolEvents(engine.runTools.bind(engine), { prompt, system: UTILITY_BASE, workdir: engineCwd(paths), tools: sessionCalls(attachments.tools, request.message, signal), maxCalls: ATTACHMENT_MAX_COUNT, signal, onToken: text => broadcast({ type: 'chat:token', channel, text }) })
-        : engine.run({ prompt, workdir: engineCwd(paths), timeoutMs: ENGINE_BUDGETS.chat, signal }))
+      await pump(engine.run({ prompt, workdir: engineCwd(paths), timeoutMs: ENGINE_BUDGETS.chat, signal }))
     } catch (err) {
       if (signal.aborted) return
       const said = err instanceof Error ? err.message : String(err)
