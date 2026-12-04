@@ -3,13 +3,13 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createBot, employeesAnswer, handBacks, initVault, partOutcome, recordFacts, runToolSession, settleMember, TEAM_ANSWER_MS, teamTool, TEAM_MEMORY, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob } from 'core'
+import { STEP_IDLE_MS, createBot, employeesAnswer, handBacks, initVault, partOutcome, recordFacts, runToolSession, settleMember, TEAM_ANSWER_MS, teamTool, TEAM_MEMORY, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { answer, openWorld } from '../src/main/answer.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
-import { SessionPool, STEP_IDLE_MS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import * as firstLine from '../src/main/first-line.js'
@@ -44,7 +44,7 @@ describe('stack-17: a correction after a lookup reaches the model as typed, with
   it('in the turn, no meaning is built by the host and no judge, page read, helpers\' writer or lead check reads the answer after it; the turn keeps the plain words', () => {
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
     expect(own).not.toMatch(/askNow|routeAsk|changedNote|What the person asks for now/)
-    expect(own).toContain("return runComet({ engine, workdir: engineCwd(paths), tools: menu, ...(imagePaths ? { imagePaths } : {}) }, message, {")
+    expect(own).toContain("return runComet({ engine, workdir: engineCwd(paths), tools: menu }, message, {")
     const from = ipc.indexOf('await begun!.run({')
     expect(ipc.slice(from, ipc.indexOf('afterAnswer = async () => {', from)).match(/result\.answer = /g)).toBeNull()
   })

@@ -78,7 +78,7 @@ export { loadArchivedBots } from './bots.js'
 export { addBotTask, appendBotTurn, archiveBotTranscript, createBot, deleteBot, dismissBotSuggestion, loadBots, loadDismissedSuggestions, markBotTaskRun, readBotTranscript, recommendBots, removeBotTask, setBotTaskPaused, renameBot, titleFromMessage, declineStanding, type Bot, type TaskWatch, type BotTurn, type TurnEvidence } from './bots.js'
 export { addRoutine, fillSlots, listRoutines, markRoutineRun, removeRoutine, renameRoutine, routineBlock, runRoutine, type Routine, type RoutineBlock, type RoutineDriver, type RoutineReading, type RoutineRunResult, type RoutineStep, type RoutineStepResult, type RoutineTarget } from './routine.js'
 export { parsePendingCall, type AgentLoopResult, type AgentLoopStep, type AgentTool, type FileCard } from './agent-loop.js'
-export { runComet, runToolSession, ANSWER_NOW } from './agent-session.js'
+export { runComet, runToolSession, ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd } from './agent-session.js'
 export { sessionShape } from './agent-session-shape.js'
 export { promptFor, HANDED_BACK, HELPER_PERSONA, type Persona, MODEL_TIER, QUICK_BASE, UTILITY_BASE, HAND_OFF_TOOL, decision, ESCALATE_TOOL, PLAN_RULE, type PromptContext, type PromptRole, type FirstLine, type QuickInput } from './prompt.js'
 export { RESUME_FIELDS, resumeCheckpoint } from './agent-resume.js'
@@ -93,7 +93,7 @@ export { dueNow, localDay, scheduleOver, type Schedule } from './schedule.js'
 export { scheduleTool, scheduleWords, type ScheduleDeps } from './schedule-tools.js'
 export { teamTool } from './team-tools.js'; export * from './team-hire-tools.js'
 export * from './company-tools.js'
-export { checkedSearch, setJudgeLog } from './teammate-search.js'
+export { checkedSearch } from './teammate-search.js'
 export { backgroundOpen, hireCap } from './delegated-tasks.js'
 export { askKey } from './repeat.js'
 export {
@@ -104,7 +104,6 @@ export {
   loadBotMemory,
   memorableTurn,
   recordFacts,
-  REMEMBER_TOKENS,
   rememberPrompt,
   renderMemory,
   type BotFact,

@@ -3,7 +3,7 @@ import type { DevApproval, DevSession } from '../src/shared/developers.js'
 
 const fake = vi.hoisted(() => ({ ready: vi.fn(async () => {}), options: {} as Record<string, unknown>, messages: [] as Record<string, unknown>[], end: () => {}, interrupt: vi.fn(), usage: vi.fn(async () => ({ rate_limits: { five_hour: { utilization: 25 } } })) }))
 vi.mock('../src/main/process-client.js', () => ({ spawnRuntime: vi.fn() }))
-vi.mock('../src/main/dev-instructions.js', () => ({ devClaudeInstructions: async () => 'Project instructions from CLAUDE.md: fixture guidance' }))
+vi.mock('../src/main/dev-instructions.js', () => ({ devInstructions: async () => 'Project instructions from CLAUDE.md: fixture guidance' }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: fake.ready, claudeSessionStarted: () => {}, installedClaudeBinary: () => 'runtime', loadClaudeSdk: async () => ({
   query: ({ options }: { options: Record<string, unknown> }) => {
     fake.options = options

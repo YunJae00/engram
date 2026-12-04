@@ -137,7 +137,7 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
 })
 
 describe('every librarian job runs tool-free', () => {
-  it('buildJ1..J8 set disallowTools:true', async () => {
+  it('buildJ1..J10 pass no tool option, which no engine reads', async () => {
     const p = {} as VaultPaths
     const note = makeNote('n-1', '# t\n\nbody')
     const corpus = [makeNote('n-2', '# other\n\nx')]
@@ -154,7 +154,7 @@ describe('every librarian job runs tool-free', () => {
       buildJ9(p, '', [note, corpus[0]!], null, NOW),
       buildJ10(p, '', digestInput([note], NOW), NOW),
     ]
-    for (const job of jobs) expect(job.disallowTools, job.kind).toBe(true)
+    for (const job of jobs) expect(Object.keys(job), job.kind).not.toContain('disallowTools')
   })
 
   it('judgment jobs (J3/J4/J7/J8) pin the smart model; mechanical jobs inherit the run hint', () => {

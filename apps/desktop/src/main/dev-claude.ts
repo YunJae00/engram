@@ -9,7 +9,7 @@ import type { DevUpdates } from './dev-codex.js'
 import type { SdkUserMessage } from './engine-claude-session.js'
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
 import { devActivity } from './dev-activity.js'
-import { devClaudeInstructions } from './dev-instructions.js'
+import { devInstructions } from './dev-instructions.js'
 
 type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
@@ -57,8 +57,7 @@ export class DevClaude {
     const sdk = await loadClaudeSdk() as Sdk, binary = installedClaudeBinary()
     if (this.closed) throw new Error('The development session was stopped.')
     if (!binary) throw new Error('Install and connect Claude in AI settings first.')
-    const extensions = this.session.mode === 'full-access' && this.session.loadProjectSettings === true
-    const guidance = extensions ? '' : await devClaudeInstructions(this.session.cwd)
+    const instructions = await devInstructions(this.session)
     if (this.closed) throw new Error('The development session was stopped.')
     this.query = sdk.query({ prompt: this.input(), options: {
       cwd: this.session.cwd, pathToClaudeCodeExecutable: binary, spawnClaudeCodeProcess: (options: Parameters<typeof spawnRuntime>[0]) => {
@@ -68,7 +67,7 @@ export class DevClaude {
       },
       env: accountEnvironment('claude', this.session.accountProfile ?? 'system'),
       abortController: this.abort, includePartialMessages: true, persistSession: true,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: [this.session.mode === 'plan' ? 'Inspect and plan only. Do not modify files or run mutating commands.' : '', guidance].filter(Boolean).join('\n\n') },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions },
       settingSources: this.session.mode === 'full-access' && this.session.loadProjectSettings ? ['user', 'project', 'local'] : [], strictMcpConfig: !(this.session.mode === 'full-access' && this.session.loadProjectSettings), permissionMode: 'default',
       ...(this.session.model ? { model: this.session.model } : {}), ...(this.session.effort ? { effort: this.session.effort } : {}),
       ...(this.session.runtimeId ? { resume: this.session.runtimeId, forkSession: fork } : {}),

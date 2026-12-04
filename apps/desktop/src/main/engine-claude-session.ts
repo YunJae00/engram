@@ -1,6 +1,6 @@
-import { type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
-import { allowedToolNames, shapeOf, TOOL_SERVER } from './engine-claude-tools.js'
+import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { dirname } from 'node:path'
 import { flog } from './flog.js'
 import { spawnRuntime } from './process-client.js'
@@ -28,7 +28,7 @@ export interface SessionSdk {
   tool(
     name: string,
     description: string,
-    shape: Record<string, unknown>,
+    schema: unknown,
     handler: (args: unknown) => Promise<{ content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] }>,
   ): unknown
 }
@@ -43,8 +43,6 @@ interface SessionSpec {
 }
 
 const IDLE_MS = 60 * 60_000
-export const STEP_IDLE_MS = 25_000
-const RETRY_STEP = 'Your last request got no reply in time and was cut. Carry on from exactly where you were: the tool calls already made have their results above, so do not make them again.'
 
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content
@@ -123,7 +121,7 @@ class WarmSession {
       name: TOOL_SERVER,
       alwaysLoad: true,
       tools: job.tools.map((one) =>
-        spec.sdk.tool(one.name, one.description, shapeOf(one.argsSchema), async (args) => {
+        spec.sdk.tool(one.name, one.description, toolSchema(one.argsSchema), async (args) => {
           const tool = this.tools.get(one.name)
           if (this.turn && !this.turn.firstTool) {
             this.turn.firstTool = true
@@ -244,6 +242,7 @@ class WarmSession {
           continue
         }
         if (this.turn?.stalled && (message as { subtype?: string }).subtype !== 'success') {
+          if (this.turn.retried) { this.finish(stalledEnd(this.turn.answer)); continue }
           this.turn.retried = true
           this.resume(this.turn, RETRY_STEP)
           continue
@@ -279,7 +278,7 @@ class WarmSession {
     const turn = this.turn
     if (!turn) return
     clearTimeout(turn.idle)
-    turn.idle = turn.calls.size || turn.retried || turn.stalled ? undefined : setTimeout(() => {
+    turn.idle = turn.calls.size || turn.stalled ? undefined : setTimeout(() => {
       if (this.turn !== turn || turn.calls.size) return
       turn.stalled = true
       flog('engine-stall', JSON.stringify({ idle_ms: STEP_IDLE_MS, turn_ms: Math.round(performance.now() - turn.startedAt) }))

@@ -82,7 +82,6 @@ export function buildJ9(
   const inputKey = digest(`${memberIds.join(',')}|${members.map((n) => n.front.updated).sort().join(',')}`)
   return {
     kind: 'J9',
-    disallowTools: true,
     modelHint: 'default',
     inputKey,
     ...withPrompt(

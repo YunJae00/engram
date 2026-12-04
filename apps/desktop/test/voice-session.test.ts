@@ -111,9 +111,9 @@ describe('a quick voice answers one prompt and nothing that came before it', () 
       const tools: string[] = []
       const heard: string[] = []
       const sdk = {
-        tool: (name: string, description: string, shape: Record<string, ZodTypeAny>) => ({ name, description, shape }),
-        createSdkMcpServer: (server: { name: string; tools: { name: string; description: string; shape: Record<string, ZodTypeAny> }[] }) => {
-          for (const one of server.tools) tools.push(`mcp__${server.name}__${one.name}`, one.description, JSON.stringify(z.toJSONSchema(z.object(one.shape))))
+        tool: (name: string, description: string, shape: ZodTypeAny) => ({ name, description, shape }),
+        createSdkMcpServer: (server: { name: string; tools: { name: string; description: string; shape: ZodTypeAny }[] }) => {
+          for (const one of server.tools) tools.push(`mcp__${server.name}__${one.name}`, one.description, JSON.stringify(z.toJSONSchema(one.shape, { target: 'draft-7', io: 'input' })))
           return server
         },
         query: ({ prompt }: { prompt: AsyncIterable<SdkUserMessage> }) => (async function* () {

@@ -36,12 +36,14 @@ async function instructions(mode: DevSession['mode'], cwd: string): Promise<{ cl
 }
 
 describe('developer mode instructions on each engine', () => {
-  it('today each engine has its own plan line, and only Claude reads the workspace instruction file', async () => {
+  it('both engines get the same bytes from one function: the plan line in plan mode and the workspace instruction file', async () => {
     await mkdir(resolve('tmp'), { recursive: true })
     const cwd = await mkdtemp(resolve('tmp/dev-parity-'))
     await writeFile(join(cwd, 'CLAUDE.md'), 'Keep the changelog in date order.')
     const file = 'Project instructions from CLAUDE.md:\nKeep the changelog in date order.'
-    expect(await instructions('plan', cwd)).toEqual({ claude: `Inspect and plan only. Do not modify files or run mutating commands.\n\n${file}`, codex: 'Plan and inspect only. Do not modify files, run mutating commands, or request write permissions.' })
-    expect(await instructions('review', cwd)).toEqual({ claude: file, codex: undefined })
+    const plan = 'Plan and inspect only. Do not modify files, run mutating commands, or request write permissions.'
+    expect(await instructions('plan', cwd)).toEqual({ claude: `${plan}\n\n${file}`, codex: `${plan}\n\n${file}` })
+    expect(await instructions('review', cwd)).toEqual({ claude: file, codex: file })
+    expect(plan).toHaveLength(96)
   })
 })

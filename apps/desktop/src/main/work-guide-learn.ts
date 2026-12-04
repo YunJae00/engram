@@ -41,7 +41,7 @@ async function ask<T>(ctx: VaultContext, prompt: string, signal: AbortSignal, re
   signal.throwIfAborted()
   const engine = ctx.engines[0]
   if (!engine) throw new Error('Connect an AI first.')
-  const run = (text: string) => collectResult(engine, { prompt: text, jsonSchema: GUIDE_SCHEMA, workdir: engineCwd(ctx.paths), disallowTools: true, timeoutMs: GUIDE_TIMEOUT_MS, signal })
+  const run = (text: string) => collectResult(engine, { prompt: text, jsonSchema: GUIDE_SCHEMA, workdir: engineCwd(ctx.paths), timeoutMs: GUIDE_TIMEOUT_MS, signal })
   const raw = await run(prompt)
   signal.throwIfAborted()
   try { return read(raw) } catch {

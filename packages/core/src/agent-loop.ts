@@ -42,7 +42,6 @@ export interface AgentLoopDeps {
   engine: Engine
   workdir: EngineCwd
   tools: AgentTool[]
-  imagePaths?: string[]
 }
 
 export interface AgentLoopOptions {
@@ -105,7 +104,6 @@ export interface AgentLoopResult {
 
 const MAX_CALLS = 6
 const OPEN_MAX_CALLS = 12
-const OPEN_TOKENS = 1_200
 
 const CALL_TIMEOUT_MS = 180_000
 const SCHEMA_STRIKES = 2
@@ -186,25 +184,15 @@ async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopSte
   return collectResult(deps.engine, {
     prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, deps.tools, contextText(options.context)),
     workdir: deps.workdir,
-    ...(deps.imagePaths?.length ? { imagePaths: deps.imagePaths } : {}),
-    disallowTools: true,
-    ...(deps.tools.some((tool) => isDesktopTool(tool.name)) ? { requireToolIsolation: true } : {}),
     timeoutMs: CALL_TIMEOUT_MS,
     modelHint: 'fast',
-    maxTokens: options.guided === false ? OPEN_TOKENS : ANSWER_TOKENS,
     ...(options.signal ? { signal: options.signal } : {}),
   })
 }
 
 export { carriedSteps, pickTools }
 
-const STEP_TOKENS = 320
 const WRITING_TOOLS = new Set(['run_procedure', 'propose_note', 'propose_edit', 'propose_file'])
-const WRITING_TOKENS = 640
-const ANSWER_TOKENS = 400
-function stepBudget(tools: AgentTool[]): number {
-  return tools.some((t) => WRITING_TOOLS.has(t.name)) ? WRITING_TOKENS : STEP_TOKENS
-}
 const AUTO_READS = 3
 const NOTE_MIN = 80
 
@@ -294,12 +282,8 @@ async function agentLoop(
       raw = await collectResult(deps.engine, {
         prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, deps.tools, contextText(options.context)),
         workdir: deps.workdir,
-        ...(deps.imagePaths?.length ? { imagePaths: deps.imagePaths } : {}),
-        disallowTools: true,
-        ...(deps.tools.some((tool) => isDesktopTool(tool.name)) ? { requireToolIsolation: true } : {}),
         timeoutMs: CALL_TIMEOUT_MS,
         modelHint: 'fast',
-        maxTokens: guided ? stepBudget(tools) : OPEN_TOKENS,
         jsonSchema: guided ? stepSchema(tools) : openStepSchema(tools),
         ...(options.signal ? { signal: options.signal } : {}),
       })

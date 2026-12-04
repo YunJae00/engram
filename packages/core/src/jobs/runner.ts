@@ -10,7 +10,6 @@ export interface JobSpec {
   inputKey: string
   instruction: string
   prompt: string
-  disallowTools?: boolean
   jsonSchema?: unknown
   modelHint?: 'fast' | 'default'
   apply(resultText: string): Promise<string[]>
@@ -138,10 +137,8 @@ export class JobRunner {
     return collectResult(engine, {
       prompt: job.prompt,
       workdir: engineCwd(this.paths),
-      disallowTools: job.disallowTools,
       ...(job.jsonSchema ? { jsonSchema: job.jsonSchema } : {}),
       timeoutMs: this.timeoutMs,
-      idleTimeoutMs: 120_000,
       signal: this.signal,
       modelHint: job.modelHint === 'default' ? 'smart' : (job.modelHint ?? this.modelHint),
     })

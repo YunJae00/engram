@@ -5,6 +5,7 @@ import { DevApprovals } from './dev-approvals.js'
 import { codexTurnUsage, codexUsage } from './dev-usage.js'
 import { accountEnvironment } from './account-profiles.js'
 import { devActivity } from './dev-activity.js'
+import { devInstructions } from './dev-instructions.js'
 
 type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
@@ -36,13 +37,14 @@ export class DevCodex {
 
   async start(fork = false): Promise<void> {
     await this.rpc.initialize()
+    const instructions = await devInstructions(this.session)
     const full = this.session.mode === 'full-access'
     const result = await this.rpc.send(this.session.runtimeId ? (fork ? 'thread/fork' : 'thread/resume') : 'thread/start', {
       ...(this.session.runtimeId ? { threadId: this.session.runtimeId, excludeTurns: true } : {}),
       cwd: this.session.cwd, ...(this.session.model ? { model: this.session.model } : {}),
       approvalPolicy: full ? 'never' : this.session.mode === 'plan' ? 'on-request' : 'untrusted', approvalsReviewer: 'user',
       sandbox: full ? 'danger-full-access' : this.session.mode === 'auto-edit' ? 'workspace-write' : 'read-only',
-      developerInstructions: this.session.mode === 'plan' ? 'Plan and inspect only. Do not modify files, run mutating commands, or request write permissions.' : undefined,
+      developerInstructions: instructions || undefined,
     })
     const thread = object(result['thread'])
     if (!string(thread['id'])) throw new Error('The runtime did not return a development session.')

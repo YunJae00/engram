@@ -70,7 +70,6 @@ export function buildJ11(
 ): JobSpec {
   return {
     kind: 'J11',
-    disallowTools: true,
     modelHint: 'default',
     inputKey: `${project}:${spanDigest(turns)}`,
     ...withPrompt(agentsMd, 'J11', J11_INSTRUCTION + alreadyKeptSection(alreadyKept), {

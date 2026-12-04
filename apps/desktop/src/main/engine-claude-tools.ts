@@ -1,9 +1,10 @@
 import { z, type ZodTypeAny } from 'zod'
 import type { ToolSessionCall } from 'core'
+import { inputSchemaOf } from './codex-tool-server.js'
 
 interface JsonSchema {
   description?: string
-  type?: string
+  type?: string | string[]
   properties?: Record<string, JsonSchema>
   required?: string[]
   items?: JsonSchema
@@ -26,6 +27,7 @@ function fieldOf(schema: JsonSchema): ZodTypeAny {
     return choices.length > 1 ? z.union(choices as [ZodTypeAny, ZodTypeAny, ...ZodTypeAny[]]) : choices[0] ?? z.never()
   }
   if (schema.enum && schema.enum.length > 0) return z.enum(schema.enum.map(String) as [string, ...string[]])
+  if (Array.isArray(schema.type)) return fieldOf({ anyOf: schema.type.map(type => ({ ...schema, type })) })
   switch (schema.type) {
     case 'string': {
       let value = z.string()
@@ -69,6 +71,12 @@ export function shapeOf(schema: object): Record<string, ZodTypeAny> {
     shape[name] = required.includes(name) ? described : described.optional()
   }
   return shape
+}
+
+export function toolSchema(argsSchema: object): ZodTypeAny {
+  const schema = z.object(shapeOf(argsSchema))
+  schema._zod.toJSONSchema = () => ({ $schema: undefined, ...inputSchemaOf(argsSchema) })
+  return schema
 }
 
 export const TOOL_SERVER = 'engram'

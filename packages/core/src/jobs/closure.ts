@@ -66,7 +66,6 @@ export function buildJ13(paths: VaultPaths, agentsMd: string, input: ClosureInpu
     .digest('hex')
   return {
     kind: 'J13',
-    disallowTools: true,
     modelHint: 'default',
     inputKey,
     ...withPrompt(agentsMd, 'J13', INSTRUCTION, {

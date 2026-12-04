@@ -10,7 +10,6 @@ import {
   syncPersonNote,
   loadBotMemory,
   memorableTurn,
-  REMEMBER_TOKENS,
   rememberPrompt,
   recordFacts,
   withoutSecrets,
@@ -123,10 +122,8 @@ export async function rememberTurn(deps: {
         known,
       ),
       workdir: deps.workdir,
-      disallowTools: true,
       timeoutMs: REMEMBER_TIMEOUT_MS,
       modelHint: 'fast',
-      maxTokens: REMEMBER_TOKENS,
       effort: 'low',
       signal,
       }), deps.signal)

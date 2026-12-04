@@ -61,7 +61,7 @@ async function collectResult(engine: Engine, prompt: string, workdir: ReturnType
     for await (const event of engine.run({
       prompt,
       workdir,
-      disallowTools: true, effort: 'low',
+      effort: 'low',
       modelHint: 'smart',
       timeoutMs: ENGINE_BUDGETS.job,
     })) {

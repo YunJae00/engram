@@ -212,7 +212,7 @@ describe('instant first line', () => {
 
   it('asks the first-line voice for its sentence without thinking', () => {
     expect(source('engine-claude-voice.ts')).toContain("thinking: { type: 'disabled' }")
-    expect(source('engine-claude-voice.ts')).toContain('spec.sdk.tool(HAND_OFF_TOOL.name, HAND_OFF_TOOL.description, shapeOf(HAND_OFF_TOOL.argsSchema)')
+    expect(source('engine-claude-voice.ts')).toContain('spec.sdk.tool(HAND_OFF_TOOL.name, HAND_OFF_TOOL.description, toolSchema(HAND_OFF_TOOL.argsSchema)')
     expect(FIRST_LINE_BUDGET_MS).toBe(3000)
   })
 
@@ -676,7 +676,8 @@ describe('Claude command sandbox', () => {
     expect(signatureOf(job(boxed))).not.toBe(signatureOf(job(open)))
     const flags = (native: typeof boxed) => ({ desktop: false, workflow: true, browser: false, planned: true, pageSteps: false, native })
     const rules = (native: typeof boxed): string => sessionRules(flags(native))
-    expect(rules(boxed)).toContain('Commands run sandboxed to that folder with no network; one that needs more asks the person.')
+    expect(rules(boxed)).toContain('Commands run sandboxed to that folder with no network.')
+    expect(rules(boxed)).toBe(rules({ ...boxed, commands: 'sandboxed' }))
     expect(rules(boxed)).not.toContain('Commands are not sandboxed')
     expect(rules(open)).toContain('Commands are not sandboxed: touch only what this request needs.')
     expect(source('engine-claude.ts')).not.toMatch(/system\.replace\(/)

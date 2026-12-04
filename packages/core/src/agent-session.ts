@@ -39,6 +39,11 @@ export function withSteer(text: string, said: string[]): string {
   return `${text ? `${text}\n\n` : ''}The person just wrote, while you work: ${said.map(line => JSON.stringify(line)).join(', then ')}. Answer them in one short line, then go on with it taken into account; if it changes or stops the job, do that.`
 }
 
+export const STEP_IDLE_MS = 25_000
+export const RETRY_STEP = 'Your last step got no reply in time and was cut. Carry on from where you were; the calls already made have their results above, so do not make them again.'
+export const COMMANDS_ALLOWED = 'The person allowed commands here. Continue the task, running the command you were about to run.'
+export const stalledEnd = (answer: string): ToolSessionResult => answer ? { answer } : { answer, error: 'the step got no reply in time' }
+
 export const ANSWER_NOW = 'Call no more tools. Answer now from what you have: what you found with its addresses, and in one plain clause what is not out yet.'
 
 const CLOSE_GRACE_MS = 150

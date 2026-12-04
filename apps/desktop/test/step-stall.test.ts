@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EngineCwd, ToolSessionJob, ToolSessionResult } from 'core'
+import { readFileSync } from 'node:fs'
+import { COMMANDS_ALLOWED, RETRY_STEP, stalledEnd, type EngineCwd, type ToolSessionJob, type ToolSessionResult } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => '/home' } }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
@@ -72,19 +73,28 @@ async function stalled(engine: 'claude' | 'codex', stalls: number): Promise<Seen
   stop.abort()
   await running
   pool.closeAll()
+  closeCodexSessions()
   return outcome
 }
 
 describe('a step that gets no reply in time', () => {
   afterEach(() => { vi.useRealTimers(); closeCodexSessions() })
 
-  it('today only the Claude session resumes it, once, with its own text, and a second stall is never caught', async () => {
+  it('both engines resume it once with the same text, and end the turn the same way when the resumed step stalls too', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const retry = 'Your last request got no reply in time and was cut. Carry on from exactly where you were: the tool calls already made have their results above, so do not make them again.'
     const prompt = job(new AbortController().signal).prompt
-    expect(await stalled('claude', 1)).toEqual({ sent: [prompt, retry], interrupts: 1, result: { answer: ANSWER } })
-    expect(await stalled('claude', 2)).toEqual({ sent: [prompt, retry], interrupts: 1, result: 'still running' })
-    expect(await stalled('codex', 1)).toEqual({ sent: [prompt], interrupts: 0, result: 'still running' })
-    expect(await stalled('codex', 2)).toEqual({ sent: [prompt], interrupts: 0, result: 'still running' })
+    for (const engine of ['claude', 'codex'] as const) {
+      expect(await stalled(engine, 1), engine).toEqual({ sent: [prompt, RETRY_STEP], interrupts: 1, result: { answer: ANSWER } })
+      expect(await stalled(engine, 2), engine).toEqual({ sent: [prompt, RETRY_STEP], interrupts: 2, result: stalledEnd('') })
+    }
+    expect(RETRY_STEP).toHaveLength(154)
+  })
+
+  it('neither carrier file holds a retry or commands-allowed sentence of its own', () => {
+    for (const file of ['engine-claude-session.ts', 'codex-native.ts']) {
+      const source = readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')
+      expect(source, file).not.toMatch(/no reply in time|allowed commands|Carry on from/)
+    }
+    expect(COMMANDS_ALLOWED).toHaveLength(95)
   })
 })

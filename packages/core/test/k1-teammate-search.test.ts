@@ -24,19 +24,20 @@ describe('K1 round 2: a teammate\'s search stays the search it had at base', () 
     expect(read).toHaveLength(2)
   })
 
-  it('looks again with new words when a counted part has too few rows from the asked days, and says the number in hand when time is up', async () => {
+  it('looks once more with the last line of the ask when a counted part has too few rows from the asked days, and says the number in hand when time is up, with no model call of its own', async () => {
     const first = [row('Pottery fair opens', 'https://clay.example/fair', 'this weekend'), row('Kiln history', 'https://clay.example/history', 'a look back')]
     const more = [row('Glaze workshop announced', 'https://clay.example/glaze', 'new'), row('Pottery fair opens', 'https://clay.example/fair', 'this weekend')]
-    const search = searching({ 'pottery news': page('pottery news', first, 1), 'ceramics studio announcements': page('ceramics studio announcements', more, 2) }), asked: string[] = []
-    const write = async (prompt: string): Promise<string> => { asked.push(prompt); return JSON.stringify({ keep: [1], same: [], search: 'ceramics studio announcements' }) }
-    const out = await checkedSearch(search, { ask: () => 'find 2 news items about pottery from this week', due: later, write }).run({ query: 'pottery news' }, { task: '' })
+    const ask = 'find 2 news items about pottery from this week\nceramics studio announcements'
+    const search = searching({ 'pottery news': page('pottery news', first, 1), 'ceramics studio announcements': page('ceramics studio announcements', more, 1) })
+    const out = await checkedSearch(search, { ask: () => ask, due: later }).run({ query: 'pottery news' }, { task: '' })
     expect(search.queries).toEqual(['pottery news', 'ceramics studio announcements'])
-    expect(asked).toHaveLength(1)
-    expect(asked[0]).toContain('"pottery news"')
     expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual([first[0], more[0], first[1]])
     expect(out).not.toContain('there is no time to look further')
+    const same = searching({ 'ceramics studio announcements': page('ceramics studio announcements', first, 1) })
+    await checkedSearch(same, { ask: () => ask, due: later }).run({ query: 'ceramics studio announcements' }, { task: '' })
+    expect(same.queries).toEqual(['ceramics studio announcements'])
     const late = searching({ 'pottery news': page('pottery news', first, 1) })
-    const short = await checkedSearch(late, { ask: () => 'find 2 news items about pottery from this week', due: () => Date.now(), write }).run({ query: 'pottery news' }, { task: '' })
+    const short = await checkedSearch(late, { ask: () => ask, due: () => Date.now() - 1 }).run({ query: 'pottery news' }, { task: '' })
     expect(late.queries).toEqual(['pottery news'])
     expect(short).toContain('1 of these rows are from the period asked, for the 2 asked, and there is no time to look further')
     expect(short.split('\n').filter(line => line.startsWith('- '))).toEqual(first)
@@ -59,6 +60,7 @@ describe('K1 round 3: the item check file is gone and the teammate search keeps 
     for (const gone of ['item-check.ts', 'lead-check.ts', 'written-check.ts']) expect(existsSync(new URL(gone, dir)), gone).toBe(false)
     expect(files.filter(file => /\bfunction checkedSearch\b/.test(readFileSync(new URL(file, dir), 'utf8')))).toEqual(['teammate-search.ts'])
     expect(files.filter(file => readFileSync(new URL(file, dir), 'utf8').includes('item-check'))).toEqual([])
-    expect(readFileSync(new URL('index.ts', dir), 'utf8')).toContain("export { checkedSearch, setJudgeLog } from './teammate-search.js'")
+    expect(readFileSync(new URL('index.ts', dir), 'utf8')).toContain("export { checkedSearch } from './teammate-search.js'")
+    expect(readFileSync(new URL('teammate-search.ts', dir), 'utf8')).not.toMatch(/judge|write\?:|JSON\.parse/)
   })
 })

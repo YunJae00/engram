@@ -250,8 +250,6 @@ export function employeesAnswer(task: DelegatedTask | undefined): string | undef
   return members && handBacks(members)
 }
 
-export const REPORT_WRITER_MS = 4000
-
 const ASSIGN_MAX = 4
 
 const HELPER = 'helper'

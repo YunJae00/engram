@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { allowedToolNames, shapeOf } from '../src/main/engine-claude-tools.js'
+import { allowedToolNames, shapeOf, toolSchema } from '../src/main/engine-claude-tools.js'
+import { inputSchemaOf } from '../src/main/codex-tool-server.js'
 import { fileWorkTools, workbookTool } from 'core'
 
 describe('the comet tools in the runtime\'s shape', () => {
@@ -57,5 +58,14 @@ describe('the comet tools in the runtime\'s shape', () => {
     for (const items of [[], [{ color: '#112233', size: 20 }], [{ color: '112233', size: 7 }], [{ color: '112233', size: 20.5 }], [{ color: '112233', size: 20, script: 'run' }]]) {
       expect(schema.safeParse({ items }).success).toBe(false)
     }
+  })
+
+  it('keeps every type of a union-typed argument, and the carrier sends the same schema the other engine gets, with nothing the serializer adds', () => {
+    const argsSchema = { type: 'object', properties: { value: { type: ['string', 'number', 'null'], description: 'The reading as shown.' }, digits: { type: 'integer', minimum: 0 }, tags: { type: 'object', additionalProperties: { type: 'string' } } }, required: ['value'] }
+    const schema = toolSchema(argsSchema)
+    for (const value of ['12.5 kWh', 12.5, null]) expect(schema.safeParse({ value }).success, String(value)).toBe(true)
+    for (const value of [true, { kwh: 12 }, ['12']]) expect(schema.safeParse({ value }).success, JSON.stringify(value)).toBe(false)
+    expect(z.toJSONSchema(schema, { target: 'draft-7', io: 'input' })).toEqual(inputSchemaOf(argsSchema))
+    expect(JSON.stringify(z.toJSONSchema(schema, { target: 'draft-2020-12' }))).not.toMatch(/\$schema|9007199254740991|propertyNames/)
   })
 })

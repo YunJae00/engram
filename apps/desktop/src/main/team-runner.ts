@@ -5,7 +5,7 @@ import { flog } from './flog.js'
 import { withFiles } from './native-tools.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, setJudgeLog, handedData, teammateOf, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, partOutcome, makerFirst, markLate, REPORT_WRITER_MS } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, handedData, teammateOf, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, partOutcome, makerFirst, markLate } from 'core'
 
 export const WRITER_HARD_MS = 20_000
 const OPENING_LINE_CHARS = 60
@@ -54,7 +54,6 @@ export function teamRunner(deps: {
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
   const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + MIN_PART_MS * scale))
   const reading = new Map<string, Set<string>>()
-  setJudgeLog(line => flog('item-judge', line))
   const live = new Map<string, { control: AbortController; channel: string }>()
   const inflight = new Map<string, number>()
   const screen = new Map<string, string>()
@@ -165,10 +164,9 @@ export function teamRunner(deps: {
         if (me.botId) reserve = setTimeout(answerNow, window - reserveMs)
       }
       const left = (): number => (due - Date.now()) / scale
-      const quick = kit.engine.id === 'claude' && kit.engine.quick ? (prompt: string, ms = REPORT_WRITER_MS) => kit.engine.quick!(prompt, { workdir: kit.workdir, timeoutMs: ms }).then(reply => reply.text) : undefined
       let opener: AgentTool | undefined
       const helperJudged = (tool: AgentTool): AgentTool => tool.name === 'search_web' && me.lookup ? checkedSearch(tool, {
-        ask: () => me.brief, ...(quick ? { write: quick } : {}), due: () => due - reserveMs,
+        ask: () => me.brief, due: () => due - reserveMs,
         ...(opener ? { read: (url: string, signal?: AbortSignal) => opener!.run({ url }, { task: me.brief, ...(signal ? { signal } : {}) }) } : {}),
       }) : tool
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }

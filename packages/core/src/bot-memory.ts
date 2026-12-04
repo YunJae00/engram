@@ -352,7 +352,6 @@ export function renderMemory(file: BotMemoryFile, now = new Date()): string {
   return selectForPrompt(file, now).map(memoryLine).join('\n')
 }
 
-export const REMEMBER_TOKENS = 160
 export function rememberPrompt(exchange: { user: string; answer: string; previous?: string; places?: readonly string[] }, known: readonly string[]): string {
   return [
     'JOB: COMET-REMEMBER',

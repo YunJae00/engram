@@ -42,7 +42,7 @@ it('keeps attached bytes in chat cache, includes their content in context, and l
   expect(await readdir(paths.inbox)).toEqual([])
   expect(await readdir(paths.notes)).toEqual([])
   expect(await readdir(paths.sources)).toEqual([])
-  expect(read.imagePaths).toEqual([])
+  expect(read.tools).toEqual([])
   expect(read.evidencePaths).toEqual(read.paths)
 })
 
@@ -256,18 +256,19 @@ it.skipIf(process.platform === 'win32')('rejects an attachment symlink pointing 
   await expect(readChatAttachments(paths, [file.id.replace('safe.txt', 'alias.txt')])).rejects.toThrow('outside this chat cache')
 })
 
-it('sends only explicitly attached image bytes through rich tools and provides native image paths', async () => {
+it('sends only explicitly attached image bytes through read_attachment and hands no saved path to any engine', async () => {
   const paths = vaultPaths(root)
   const image = await saveChatAttachment(paths, 'chart.png', Buffer.from('valid image'))
   const read = await readChatAttachments(paths, [image.id])
-  expect(read.imagePaths).toEqual(read.paths)
+  expect(Object.keys(read).sort()).toEqual(['context', 'evidencePaths', 'paths', 'tools'])
+  expect(read.tools.map(tool => tool.name)).toEqual(['read_attachment'])
   expect(read.context).toContain(image.id)
   const tool = read.tools[0]!
   expect(await tool.runRich!({ id: image.id }, { task: 'Read the chart' })).toEqual({ text: expect.stringContaining('chart.png'), image: { mimeType: 'image/png', data: Buffer.from('valid image').toString('base64') } })
   await expect(tool.runRich!({ id: 'unattached' }, { task: 'Read the chart' })).rejects.toThrow('attached to this message')
 })
 
-it('keeps attachment context and native images in both normal and fallback model requests', async () => {
+it('keeps attachment context in both normal and fallback model requests, and no request carries an image path', async () => {
   const paths = vaultPaths(root)
   const file = await saveChatAttachment(paths, 'long.txt', Buffer.from(`${'reference '.repeat(1000)}Attachment end: September 22.`))
   const read = await readChatAttachments(paths, [file.id])
@@ -276,15 +277,14 @@ it('keeps attachment context and native images in both normal and fallback model
     jobs.push(job)
     yield { type: 'result', text: '{"answer":"September 22."}' }
   } }
-  const imagePaths = [join(paths.cache, 'chat-attachments', 'approved-image.png')]
   for (const maxCalls of [0, 1]) {
-    await runComet({ engine, workdir: engineCwd(paths), tools: [], imagePaths }, 'What is the delivery date?', { maxCalls, guided: false, context: { attachments: read.context } })
+    await runComet({ engine, workdir: engineCwd(paths), tools: [] }, 'What is the delivery date?', { maxCalls, guided: false, context: { attachments: read.context } })
   }
   expect(jobs.length).toBeGreaterThanOrEqual(2)
   for (const job of jobs) {
     expect(job.prompt).toContain('What is the delivery date?')
     expect(job.prompt).toContain('Attachment end: September 22.')
-    expect(job.imagePaths).toEqual(imagePaths)
+    expect(job).not.toHaveProperty('imagePaths')
   }
 })
 

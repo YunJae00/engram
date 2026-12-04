@@ -47,17 +47,11 @@ export interface EngineJobInput {
   model?: string
   effort?: ReasoningEffort
   prompt: string
-  imagePaths?: string[]
   workdir: EngineCwd
   timeoutMs?: number
-  idleTimeoutMs?: number
   signal?: AbortSignal
-  disallowTools?: boolean
-  requireToolIsolation?: boolean
-  readOnly?: boolean
   modelHint?: 'fast' | 'smart'
   jsonSchema?: object
-  maxTokens?: number
 }
 
 export type EngineEvent =

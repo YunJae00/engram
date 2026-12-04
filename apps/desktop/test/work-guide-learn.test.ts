@@ -24,7 +24,7 @@ it('starts the guide from what the person answers a comet, and every turn reads 
   learnFromAnswer(t.ctx, 'Which recipients need approval?', 'External recipients')
   await guideSettled(t.ctx)
   expect(t.jobs).toHaveLength(1)
-  expect(t.jobs[0]).toMatchObject({ disallowTools: true })
+  expect(t.jobs[0]).not.toHaveProperty('disallowTools')
   expect(await workGuide(t.paths)).toContain('External recipients need approval')
 })
 

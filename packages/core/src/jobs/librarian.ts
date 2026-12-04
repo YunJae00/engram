@@ -198,7 +198,6 @@ export function buildJ1(
 ): JobSpec {
   return {
     kind: 'J1',
-    disallowTools: true,
     inputKey: `${file}:${digest(content)}`,
     ...withPrompt(
       agentsMd,
@@ -309,7 +308,6 @@ export async function buildJ2(paths: VaultPaths, agentsMd: string, target: Note,
   const candidates = (await j2Candidates(target, corpus)).map(candidateSummary)
   return {
     kind: 'J2',
-    disallowTools: true,
     inputKey: `${target.front.id}:${digest(target.body)}`,
     ...withPrompt(
       agentsMd,
@@ -339,7 +337,6 @@ export function buildJ3(paths: VaultPaths, agentsMd: string, delta: Note[], corp
   const deltaIds = delta.map((n) => n.front.id).sort()
   return {
     kind: 'J3',
-    disallowTools: true,
     modelHint: 'default',
     inputKey: digest(deltaIds.join(',')),
     ...withPrompt(
@@ -364,7 +361,6 @@ export function buildJ4(paths: VaultPaths, agentsMd: string, delta: Note[], corp
   const deltaIds = delta.map((n) => n.front.id).sort()
   return {
     kind: 'J4',
-    disallowTools: true,
     modelHint: 'default',
     inputKey: digest(deltaIds.join(',')),
     ...withPrompt(
@@ -381,7 +377,6 @@ export function buildJ5(paths: VaultPaths, agentsMd: string, staleNotes: Note[],
   const ids = staleNotes.map((n) => n.front.id).sort()
   return {
     kind: 'J5',
-    disallowTools: true,
     inputKey: digest(ids.join(',')),
     ...withPrompt(
       agentsMd,
@@ -397,7 +392,6 @@ export function buildJ6(paths: VaultPaths, agentsMd: string, targets: Note[], no
   const ids = targets.map((n) => n.front.id).sort()
   return {
     kind: 'J6',
-    disallowTools: true,
     inputKey: digest(ids.join(',')),
     ...withPrompt(
       agentsMd,
@@ -433,7 +427,6 @@ export function buildJ7(
   const clusterIds = clusters.map((c) => c.map((n) => n.front.id).sort())
   return {
     kind: 'J7',
-    disallowTools: true,
     modelHint: 'default',
     inputKey: digest(clusterIds.map((ids) => ids.join(',')).join(';')),
     ...withPrompt(
@@ -614,7 +607,6 @@ export function buildJ8(paths: VaultPaths, agentsMd: string, summary: unknown, n
   const date = now.toISOString().slice(0, 10)
   return {
     kind: 'J8',
-    disallowTools: true,
     modelHint: 'default',
     inputKey: `${date}:${digest(JSON.stringify(summary))}`,
     ...withPrompt(agentsMd, 'J8', J8_INSTRUCTION, summary),

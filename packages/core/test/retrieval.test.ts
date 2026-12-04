@@ -10,7 +10,7 @@ function stubEngine(reply: string | Error): Engine {
     detect: async () => ({ installed: true, loggedIn: true }),
     async *run(job: EngineJobInput): AsyncIterable<EngineEvent> {
       expect(job.modelHint).toBe('fast')
-      expect(job.disallowTools).toBe(true)
+      expect(Object.keys(job)).not.toContain('disallowTools')
       if (reply instanceof Error) yield { type: 'error', message: reply.message }
       else yield { type: 'result', text: reply }
     },

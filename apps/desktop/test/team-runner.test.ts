@@ -503,7 +503,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
       await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '이번 주 도자기 소식 2개 찾아줘', parts: [{ who: '지민', brief: '이번 주 도자기 소식 2개 찾기', want: 2 }] })
       await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 20_000 })
     }
-    expect(extra).toEqual({ claude: 6, codex: 0 })
+    expect(extra).toEqual({ claude: 0, codex: 0 })
   })
 
   it('an agent works as themselves, hands back what they wrote with where it came from, and the finished job goes on their own record', async () => {

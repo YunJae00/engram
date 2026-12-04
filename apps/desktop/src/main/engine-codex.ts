@@ -24,15 +24,13 @@ export const RUNTIME_TOOLS_OFF = [
   'multi_agent_v2', 'artifact', 'standalone_web_search', 'in_app_local_automation', 'worktrees',
   'code_mode', 'code_mode_only', 'shell_snapshot', 'shell_snapshot_v2', 'request_permissions_tool',
 ].map(feature => `features.${feature}=false`).concat('include_apply_patch_tool=false', 'web_search="disabled"')
-const TOOL_SERVER = 'engram_comet'
-const TOOL_REACH = `Work only through the ${TOOL_SERVER} tools. The read-only sandbox applies to this runtime's own commands, not to those tools: they can read the approved files, save outputs and act in the browser and applications as their descriptions say.`
+const TOOL_SERVER = 'engram_tools'
 const TOKEN_ENV = 'ENGRAM_COMET_TOOL_TOKEN'
 const endpointOf = (server: ToolServer): string => `{url=${JSON.stringify(server.url)},bearer_token_env_var="${TOKEN_ENV}",tool_timeout_sec=900,default_tools_approval_mode="approve"}`
 export const CODEX_TIER: EngineTierMap = { fast: { effort: 'low' }, work: { effort: 'medium' }, smart: { model: 'gpt-6-astra', effort: 'high' } }
 const NATIVE_KEEP = new Set(['shell_tool', 'unified_exec', 'shell_snapshot', 'shell_snapshot_v2'])
 export const NATIVE_TOOLS_OFF = RUNTIME_TOOLS_OFF.filter(entry => entry !== 'include_apply_patch_tool=false' && !NATIVE_KEEP.has(entry.slice('features.'.length, -'=false'.length)))
   .concat('notify=[]')
-const NATIVE_REACH = `Engram's tools are the ${TOOL_SERVER} tools: use them for the web, notes, approvals and every deliverable. Your own shell and file edits work in the task folder; the sandbox keeps writes there and the network off.`
 
 export function disableMcpOverrides(catalog: string, extra: Record<string, string> = {}): string[] {
   const servers: unknown = JSON.parse(catalog)
@@ -212,7 +210,7 @@ export class CodexEngine implements CloudEngine {
     try {
       const reply = this.ask('text', job.workdir, job.prompt, {
         signal: abort.signal, ...(selected.effort ? { effort: selected.effort } : {}), ...(selected.model ? { model: selected.model } : {}),
-        ...(job.imagePaths?.length ? { images: job.imagePaths } : {}), ...(job.jsonSchema ? { outputSchema: strictSchema(job.jsonSchema) } : {}),
+        ...(job.jsonSchema ? { outputSchema: strictSchema(job.jsonSchema) } : {}),
         onText: delta => { metric.token(); said.push(delta); wake?.() },
       })
       const settle = (): void => { done = true; wake?.() }
@@ -263,7 +261,7 @@ export class CodexEngine implements CloudEngine {
         job.signal?.throwIfAborted()
         const warmed = await warmCodexSession({ rpc: appServer(binary), env,
           config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpoint }), ...NATIVE_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)],
-          instructions: [job.system.replaceAll(job.native.cwd, cwd), NATIVE_REACH].join('\n\n'), ...(selected.model ? { model: selected.model } : {}),
+          instructions: job.system.replaceAll(job.native.cwd, cwd), ...(selected.model ? { model: selected.model } : {}),
         }, { ...job.native, cwd, readRoots: job.native.readRoots?.map(root => root === job.native!.cwd ? cwd : root) })
         if (!warmed) { spareServers.delete(cwd); await server.close(); break }
       } catch (error) { spareServers.delete(cwd); await server.close(); throw error }
@@ -307,14 +305,14 @@ export class CodexEngine implements CloudEngine {
       if (native) {
         const result = await runCodexNative({ ...turn, native }, {
           rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...NATIVE_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)],
-          instructions: [job.system, NATIVE_REACH].join('\n\n'), ...(selected.model ? { model: selected.model } : {}),
+          instructions: job.system, ...(selected.model ? { model: selected.model } : {}),
         })
         if (job.signal?.aborted) return { answer: '', error: 'canceled' }
         if (!result.commandsDenied) return result
       }
       const result = await runCodexNative(turn, {
         rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)],
-        instructions: [job.system, TOOL_REACH].join('\n\n'), ...(selected.model ? { model: selected.model } : {}),
+        instructions: job.system, ...(selected.model ? { model: selected.model } : {}),
       }, spare?.session)
       if (job.signal?.aborted) return { answer: '', error: 'canceled' }
       return result

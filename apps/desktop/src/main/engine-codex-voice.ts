@@ -14,7 +14,6 @@ export interface VoiceAsk {
   signal?: AbortSignal
   effort?: ReasoningEffort
   model?: string
-  images?: string[]
   outputSchema?: unknown
   onText?(delta: string): void
   onHandOff?(said: string): void
@@ -80,7 +79,7 @@ export class CodexVoice {
           if (settled) return
           this.asks.set(threadId, asking)
           const started = await this.rpc.send('turn/start', {
-            threadId, input: [{ type: 'text', text: words, text_elements: [] }, ...(options.images ?? []).map(path => ({ type: 'localImage', path }))],
+            threadId, input: [{ type: 'text', text: words, text_elements: [] }],
             approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' },
             ...(options.effort ? { effort: options.effort } : {}), ...(options.model ? { model: options.model } : {}), ...(this.spec.handsOff || options.outputSchema ? { outputSchema: this.spec.handsOff ? decisionSchema() : options.outputSchema } : {}),
           })

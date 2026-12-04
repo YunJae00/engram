@@ -6,7 +6,7 @@ import type { VaultContext } from '../src/main/vault.js'
 
 export type EngineId = 'claude' | 'codex'
 export type HistoryTurn = { role: 'user' | 'assistant'; text: string; at?: string }
-export type Attachments = { context: string; paths: string[]; evidencePaths: string[]; imagePaths: string[]; tools: AgentTool[] }
+export type Attachments = { context: string; paths: string[]; evidencePaths: string[]; tools: AgentTool[] }
 
 export const FROZEN = '2026-11-26T09:00:00+09:00'
 export const GREETING = '안녕하세요'
@@ -170,7 +170,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const report = scene.report
   const message = report ? core.continuationPrompt(report, 'report') : scene.message ?? GREETING
   const history = scene.history ?? []
-  const attachments = scene.attachments ?? { context: '', paths: [], evidencePaths: [], imagePaths: [], tools: [] }
+  const attachments = scene.attachments ?? { context: '', paths: [], evidencePaths: [], tools: [] }
   const computerUse = scene.computerUse === true
   await core.syncPersonNote(paths)
   const botMemory = core.mergeMemory(await core.loadBotMemory(paths, core.PERSON_MEMORY), await core.loadBotMemory(paths, bot.id))
@@ -186,7 +186,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, { internal: !!report, ack: { channel, korean: threadKorean(message, history), interactive: !report, studying: false, limited: false, secret: false, engine: async () => engine, said: async () => [], show: () => undefined, hide: () => undefined } })
   try {
     await begun.run({
-      ...leadJobOptions({ engineId: world.engineId, tools: everyTool, imagePaths: attachments.imagePaths, context: () => ({ handedBack, attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, bot, guided: false, memory, onScreen, native }),
+      ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, bot, guided: false, memory, onScreen, native }),
       onStep: () => undefined,
     })
   } finally { begun.end() }
@@ -204,7 +204,7 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   const created = await core.createTask(paths, ask, bot.id)
   await core.updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
   const native = await cometNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
-  const tools = await world.toolSet({ channel, native, computerUse: false, attachments: { context: '', paths: [], evidencePaths: [], imagePaths: [], tools: [] }, primary: true, named: ask })
+  const tools = await world.toolSet({ channel, native, computerUse: false, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true, named: ask })
   const from = world.jobs.length
   await core.teamTool(paths, () => undefined).run({ add: [{ name: 'Haneul', role: 'research' }, { name: 'Doyun', role: 'spreadsheets' }, { name: 'Bora', role: 'copy' }] }, { task: '' })
   await tools.find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }, { who: 'Doyun', brief: '피그마 새 기능 표를 엑셀 파일로 만들기', make: true }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기', after: 'Haneul' } }, { task: ask })

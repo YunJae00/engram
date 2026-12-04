@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentTool } from '../../../packages/core/src/agent-loop.js'
 import { stepPrompt, wrapUpPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { screenPrompt } from '../../../packages/core/src/agent-screen.js'
-import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
+import { ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, withSteer } from '../../../packages/core/src/agent-session.js'
 import { AGENTS_MD_V1 } from '../../../packages/core/src/agents-template.js'
 import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
 import { handoffBrief } from '../../../packages/core/src/company-tools.js'
@@ -29,7 +29,6 @@ import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
 import { ANSWER_FROM_THIS, MEMBER_RULE, memberPersona, memberTask, PRIOR_PRICE_NOTE, TAKEN_OFF, WRITER_RULE } from '../../../packages/core/src/team-hire-tools.js'
-import { checkedSearch } from '../../../packages/core/src/teammate-search.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
 import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
@@ -70,7 +69,7 @@ import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/comet-memory.js'
 import { titleFor } from '../src/main/comet-title.js'
-import { devClaudeInstructions } from '../src/main/dev-instructions.js'
+import { devInstructions } from '../src/main/dev-instructions.js'
 import { DESKTOP_CONSENT_CONTEXT, PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
 import { emptyRetryNote } from '../src/main/team-runner.js'
@@ -92,7 +91,6 @@ const UNREACHABLE: Record<string, string> = {
   'session.late-steer': 'packages/core/src/agent-session.ts:lateSteer',
   'session.out-of-calls': 'packages/core/src/agent-session.ts:runToolSession',
   'session.not-run': 'packages/core/src/agent-session.ts:runToolSession',
-  'session.retry-step': 'apps/desktop/src/main/engine-claude-session.ts:RETRY_STEP',
   'task.readback': 'apps/desktop/src/main/task-runner.ts:readbackPrompt',
   'task.context.answer': 'apps/desktop/src/main/task-runner.ts:extra',
   'task.context.resumed': 'apps/desktop/src/main/task-runner.ts:extra',
@@ -100,14 +98,10 @@ const UNREACHABLE: Record<string, string> = {
   'team.assign-note': 'packages/core/src/company-tools.ts:ASSIGN_NOTE',
   'team.maker-note': 'packages/core/src/company-tools.ts:MAKER_NOTE',
   'attachments.header': 'apps/desktop/src/main/chat-attachments.ts:readChatAttachments',
-  'codex.tool-reach': 'apps/desktop/src/main/engine-codex.ts:TOOL_REACH',
-  'codex.native-reach': 'apps/desktop/src/main/engine-codex.ts:NATIVE_REACH',
   'connection.key-probe': 'apps/desktop/src/main/brain-connections.ts:checkConnection',
   'decision.quiet-do.rules': 'apps/desktop/src/main/desktop-quiet-do.ts:RULES',
   'decision.quiet-do.ready': 'apps/desktop/src/main/desktop-quiet-do.ts:READY_INSTRUCTIONS',
   'decision.page-do': 'packages/core/src/page-do.ts:INSTRUCTIONS',
-  'dev.claude.plan': 'apps/desktop/src/main/dev-claude.ts:DevClaude',
-  'dev.codex.plan': 'apps/desktop/src/main/dev-codex.ts:DevCodex',
   'mcp.instructions': 'packages/core/src/mcp.ts:startMcpServer',
   'tool.external': 'apps/desktop/src/main/external-connection.ts:BEGIN,FINISH,ROUTINE,KEEP',
   'tool.desk_activity': 'apps/desktop/src/main/ipc.ts:registerIpc',
@@ -206,17 +200,14 @@ async function inventory(): Promise<Record<string, string>> {
   add('teammate.taken-off', TAKEN_OFF)
   add('teammate.empty-retry', emptyRetryNote(['{said}'], ['{other}']))
   add('teammate.answer-now', ANSWER_NOW)
+  add('session.retry-step', RETRY_STEP)
+  add('session.commands-allowed', COMMANDS_ALLOWED)
   add('helper.persona', HELPER_PERSONA.who)
   add('writer.rule', WRITER_RULE)
   add('writer.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'verify', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))
   add('task.playbook', playbookContext({ goal: '{goal}', urls: ['{url}'], method: ['{step}'], at: NOW.toISOString() }))
-
-  const judge = scripted()
-  const search = checkedSearch({ name: 'search_web', description: '', argsSchema: {}, run: async () => 'results for "{query}"\n- {title} — https://a.example/1' } as AgentTool, { ask: () => '{ask} top 3', write: judge.engine.quick as never, due: () => Date.now() + 60_000 })
-  await search.run({ query: '{query}' }, {} as never)
-  add('teammate.search-judge', judge.prompts[0]!)
 
   const title = scripted()
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
@@ -252,7 +243,8 @@ async function inventory(): Promise<Record<string, string>> {
   const dir = await mkdtemp(join(tmpdir(), 'prompt-inventory-'))
   try {
     await writeFile(join(dir, 'CLAUDE.md'), '{file text}')
-    add('dev.claude.project-instructions', await devClaudeInstructions(dir))
+    add('dev.project-instructions', await devInstructions({ mode: 'review', cwd: dir }))
+    add('dev.plan', await devInstructions({ mode: 'plan', cwd: dir }))
     worldMenu = worldTools(await openWorld(dir, scripted().engine), '{message}')
   } finally { await rm(dir, { recursive: true, force: true }) }
 
@@ -307,9 +299,9 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
   'apps/desktop/src/main/comet-memory.ts': ['memory.remember'],
   'apps/desktop/src/main/comet-title.ts': ['title'],
-  'apps/desktop/src/main/codex-native.ts': ['codex.tool-reach', 'codex.native-reach'],
-  'apps/desktop/src/main/dev-claude.ts': ['dev.claude.plan', 'dev.claude.project-instructions'],
-  'apps/desktop/src/main/dev-codex.ts': ['dev.codex.plan'],
+  'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
+  'apps/desktop/src/main/dev-claude.ts': ['dev.plan', 'dev.project-instructions'],
+  'apps/desktop/src/main/dev-codex.ts': ['dev.plan', 'dev.project-instructions'],
   'apps/desktop/src/main/engine-claude-session.ts': ['session.retry-step'],
   'apps/desktop/src/main/engine-claude-voice.ts': ['quick.base', 'tool.hand_off'],
   'apps/desktop/src/main/engine-claude.ts': [],

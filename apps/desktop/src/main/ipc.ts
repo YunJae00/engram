@@ -312,14 +312,13 @@ function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
 }
 
-type LeadJob = Pick<AnswerOptions, 'tools' | 'imagePaths' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
-type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { engineId: string; imagePaths: string[]; reportTurn: boolean; bot: { id: string }; memory: string; onScreen: string }
+type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'role' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
+type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { reportTurn: boolean; bot: { id: string }; memory: string; onScreen: string }
 
 export function leadJobOptions(input: LeadJobInput): LeadJob {
-  const { engineId, tools, imagePaths, context, tokenBudget, skills, reportTurn, resume, bot, guided, memory, onScreen, native } = input
+  const { tools, context, tokenBudget, skills, reportTurn, resume, bot, guided, memory, onScreen, native } = input
   return {
     tools,
-    ...(engineId === 'codex' ? { imagePaths } : {}),
     context,
     tokenBudget,
     skills: async () => reportTurn ? [] : await skills(),
@@ -903,10 +902,8 @@ export function registerIpc(ctx: VaultContext): void {
     const raw = await collectResult(engine, {
       prompt: turnSkillPrompt(goal, lines, scripts),
       workdir: engineCwd(paths),
-      disallowTools: true,
       timeoutMs: 45_000,
       modelHint: 'fast',
-      maxTokens: 900,
     }).catch(() => null)
     const draft = parseSkillDraft(raw)
     if (!draft) { flog('skill-distill', `turn "${name.slice(0, 40)}": engine declined`); return }
@@ -2221,7 +2218,7 @@ export function registerIpc(ctx: VaultContext): void {
         if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)
         const steered: string[] = []
         const ran = await begun!.run({
-          ...leadJobOptions({ engineId: engine.id, tools: everyTool, imagePaths: attachments.imagePaths, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+          ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
           onUsage: tokens => { tokensUsed += tokens },
           waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
           onToolStart: () => { toolStarted = true },
@@ -2369,9 +2366,7 @@ export function registerIpc(ctx: VaultContext): void {
       await pump(
         engine.run({
           prompt,
-          ...(engine.id === 'codex' ? { imagePaths: attachments.imagePaths } : {}),
           workdir: engineCwd(paths),
-          disallowTools: true,
           timeoutMs: ENGINE_BUDGETS.chat,
           signal,
         }),

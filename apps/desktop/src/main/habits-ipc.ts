@@ -80,7 +80,7 @@ export function scanHabits(ctx: VaultContext, force = false): Promise<number> {
     let drafted = 0
     for (const chain of habitsToDraft(chains, ledger).slice(0, DRAFTS_PER_SCAN)) {
       const labels = chain.steps.map(step => step.label)
-      const raw = await habitResult(engine, { prompt: habitPrompt(chain, language), workdir: engineCwd(ctx.paths), timeoutMs: 60_000, modelHint: 'fast', maxTokens: 1200 })
+      const raw = await habitResult(engine, { prompt: habitPrompt(chain, language), workdir: engineCwd(ctx.paths), timeoutMs: 60_000, modelHint: 'fast' })
         .catch((error: unknown) => { flog('habits', `${labels.join(' > ')}: no answer - ${error instanceof Error ? error.message : String(error)}`); return null })
       if (raw === null) continue
       const draft = parseSkillDraft(raw)
@@ -131,7 +131,7 @@ async function revised(ctx: VaultContext, entry: HabitEntry): Promise<SkillDraft
   const answers = (await readBotTranscript(ctx.paths, entry.botId, 40)).filter(turn => turn.role === 'user').map(turn => turn.text)
   if (!answers.length) return draft
   if (!engine) throw new Error('Connect your AI before saving your answers.')
-  const raw = await habitResult(engine, { prompt: habitRevisePrompt(draft, answers), workdir: engineCwd(ctx.paths), timeoutMs: 60_000, modelHint: 'fast', maxTokens: 1500 })
+  const raw = await habitResult(engine, { prompt: habitRevisePrompt(draft, answers), workdir: engineCwd(ctx.paths), timeoutMs: 60_000, modelHint: 'fast' })
   const updated = parseSkillDraft(raw)
   if (!updated) throw new Error('Your answers could not be added yet. Try saving again.')
   return updated

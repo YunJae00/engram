@@ -149,7 +149,6 @@ async function call(deps: ErrandDeps, prompt: string, schema: object | undefined
   return collectResult(deps.engine, {
     prompt,
     workdir: deps.workdir,
-    disallowTools: true,
     modelHint: 'fast',
     timeoutMs: CALL_TIMEOUT_MS,
     ...(schema ? { jsonSchema: schema } : {}),

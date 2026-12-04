@@ -16,7 +16,7 @@ export async function verifySetupConnection(engine: Engine, workdir: EngineCwd, 
   let canceled!: () => void
   const stopped = new Promise<never>((_resolve, reject) => { canceled = () => reject(signal.reason); signal.addEventListener('abort', canceled, { once: true }) })
   try {
-    await Promise.race([collectResult(engine, { prompt: 'Connection check only. Reply with OK. Do not use tools or read files.', workdir, disallowTools: true, requireToolIsolation: true, modelHint: 'fast', maxTokens: 8, timeoutMs: ENGINE_BUDGETS.ping, signal }), stopped])
+    await Promise.race([collectResult(engine, { prompt: 'Connection check only. Reply with OK. Do not use tools or read files.', workdir, modelHint: 'fast', timeoutMs: ENGINE_BUDGETS.ping, signal }), stopped])
     signal.throwIfAborted()
   } catch (error) {
     if (signal.aborted && signal.reason instanceof Error && signal.reason.name === 'AbortError') throw signal.reason

@@ -25,7 +25,6 @@ export async function expandQueries(
     const raw = await collectResult(engine, {
       prompt: expansionPrompt(question),
       workdir,
-      disallowTools: true,
       modelHint: 'fast',
       timeoutMs: EXPANSION_BUDGET_MS,
       ...(signal ? { signal } : {}),

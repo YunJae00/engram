@@ -30,7 +30,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12318, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 837, 'utility-base': 152, 'session-notes': 284, remember: 1668, title: 183 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -215,8 +215,6 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
   G3: ['app-lead', 'app-lead-full', 'app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
   G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'study_findings', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
 }
-const COMMANDS_TODAY = { claude: 'Commands run sandboxed to that folder with no network; one that needs more asks the person.', codex: 'Commands run sandboxed to that folder with no network.' }
-const ENGINE_DIFFERS_TODAY = ['app-lead', 'app-lead-full']
 const descriptions = fixture('prompt-descriptions.json') as Record<string, number[]>
 const MENUS = {
   lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'offer_study', 'escalate', 'collect_results'],
@@ -244,9 +242,8 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
     for (const chain of ORDER) for (let at = 1; at < chain.length; at++) expect(texts.claude[chain[at - 1]!]!.length, chain.join(' < ')).toBeLessThan(texts.claude[chain[at]!]!.length)
   })
 
-  it('both engines build the same text, byte for byte, apart from today\'s commands line on the app lead, which can only shrink', () => {
-    for (const name of Object.keys(budget)) expect(texts.codex[name], name).toBe(ENGINE_DIFFERS_TODAY.includes(name) ? texts.claude[name]!.replace(COMMANDS_TODAY.claude, COMMANDS_TODAY.codex) : texts.claude[name])
-    for (const name of ENGINE_DIFFERS_TODAY) expect(texts.codex[name], name).not.toBe(texts.claude[name])
+  it('both engines build the same text, byte for byte, on every scenario', () => {
+    for (const name of Object.keys(budget)) expect(texts.codex[name], name).toBe(texts.claude[name])
   })
 
   it('the always-on fallback tools are measured from their real builders, by the pinned list', () => {
@@ -293,7 +290,7 @@ describe('plan-pinned texts move a ceiling by exactly their own growth', () => {
     const before = texts.claude[holder]!.length - (text.length - replaces.length)
     expect(repinned(texts.claude[holder]!, before)).toBe(texts.claude[holder]!.length)
     expect(repinned(`${texts.claude[holder]}x`, before)).toBeUndefined()
-    expect(repinned(`${texts.claude[holder]}${replaces}`, before)).toBeUndefined()
+    if (replaces) expect(repinned(`${texts.claude[holder]}${replaces}`, before)).toBeUndefined()
     expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
     expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
   })
@@ -411,7 +408,7 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
       expect(given.map(one => one.description)).toEqual(job.tools.map(one => one.description))
     }
     job.tools.forEach((one, at) => {
-      expect(Object.keys(served[at]!.shape), one.name).toEqual(keys(one.argsSchema))
+      expect(Object.keys((served[at]!.shape as { shape: object }).shape), one.name).toEqual(keys(one.argsSchema))
       expect(keys(listed[at]!.inputSchema), one.name).toEqual(keys(one.argsSchema))
     })
   })

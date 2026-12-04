@@ -720,7 +720,7 @@ test('the results as they were stored reach the lead whole: every teammate\'s wo
 test('no writer pass follows the lead: its merged draft, table and link included, is the answer byte for byte', async () => {
   const draft = `빵집이랑 둘레길 소식 모아 왔어요.\n\n| 항목 | 내용 |\n|---|---|\n| 빵집 | 3월 4일 개점 [밀밭 빵집](${BAKERY}) |\n| 둘레길 | 2구간 통제 [공원 공지](${TRAIL}) |`
   expect(await posted(draft, '빵집 개점일이랑 둘레길 통제 구간 표로 알려줘')).toBe(draft)
-  expect(Object.keys(companyTools).filter(name => /report|answer|hand|summary/i.test(name)).sort()).toEqual(['REPORT_WRITER_MS', 'employeesAnswer', 'handBacks', 'handedFrom', 'handoffBrief', 'writesFromHandover'])
+  expect(Object.keys(companyTools).filter(name => /report|answer|hand|summary/i.test(name)).sort()).toEqual(['employeesAnswer', 'handBacks', 'handedFrom', 'handoffBrief', 'writesFromHandover'])
 })
 
 test('a hand-off in the background: while the receiver works the giver is handed back with the receiver still at work, then both done, and a part that asks the person is left to the lead', () => {
@@ -1171,7 +1171,6 @@ test('a member that named a blog post by its address alone hands back that post 
 })
 
 import stack5 from './fixtures/stack5-team.json' with { type: 'json' }
-import { REPORT_WRITER_MS } from '../src/company-tools.js'
 const s5 = { c3: stack5.c3.members as TeamMember[], c5: stack5.c5.members as TeamMember[], c6: stack5.c6.members as TeamMember[] }
 const NOV17 = new Date(2026, 10, 17, 9)
 
@@ -1181,7 +1180,7 @@ test('the result step gets a teammate\'s own words as they handed them back: no 
   o.finish(o.later.at(-1)!)
   const out = card(o.task)
   expect(out.backs[0]!.result).toBe(`지민 쪽에서 보니 3월 4일에 열어요. ${BAKERY}`)
-  expect(REPORT_WRITER_MS).toBe(4000)
+  expect(Object.keys(await import('../src/company-tools.js'))).not.toContain('REPORT_WRITER_MS')
 })
 
 test('this run\'s stored parts reach the lead as they were written, and the note asks for no sections per agent and no closing offer', () => {

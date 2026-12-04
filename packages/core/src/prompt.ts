@@ -34,7 +34,7 @@ const ACTION_RULE = 'When their request needs something sent, posted, bought or 
 export const COMMAND_DELETE_RULE = 'Ask before a command deletes their file.'
 const COMMANDS: Record<NonNullable<NativeTools['commands']>, string> = {
   sandboxed: 'Commands run sandboxed to that folder with no network.',
-  'sandboxed-ask': 'Commands run sandboxed to that folder with no network; one that needs more asks the person.',
+  'sandboxed-ask': 'Commands run sandboxed to that folder with no network.',
   open: 'Commands are not sandboxed: touch only what this request needs.',
 }
 const APPROVAL: Record<PermissionMode, string> = {
@@ -66,6 +66,7 @@ export function promptParts(flags: SessionFlags, persona?: Persona, self?: Self)
   const abilities = ABILITIES.filter(([test]) => offered(test)).map(([, ability]) => ability)
   const canDo = [
     ...(abilities.length ? [`You can ${abilities.join(', ')}.`] : []),
+    ...(!flags.native && flags.tools?.length !== 0 ? ['Work only through your tools.'] : []),
     ...(native ? work ? [`Your files live in ${native.cwd}; a short script there does what no tool covers.`, COMMANDS[native.commands ?? 'open'], APPROVAL[native.mode ?? 'once']] : [`Your files live in ${native.cwd}.`] : []),
     ...(native?.workspace ? [`Their workspace folder is ${native.workspace}; a relative path they name is under it.`] : []),
   ].filter(Boolean).join(' ')

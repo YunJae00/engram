@@ -64,12 +64,12 @@ it('replaces the coding base prompt with the utility base for a one-shot and the
   expect(voiced.sent.find(one => one.method === 'thread/start')!.params['baseInstructions']).toBe(QUICK_BASE)
   const server = runtime(echo)
   voice = new CodexVoice(spec(server.rpc))
-  await voice.ask('lighthouse hours', { effort: 'low', model: 'picked', images: ['/work/chart.png'], outputSchema: { type: 'object' } })
+  await voice.ask('lighthouse hours', { effort: 'low', model: 'picked', outputSchema: { type: 'object' } })
   const thread = server.sent.find(one => one.method === 'thread/start')!.params, turn = server.sent.find(one => one.method === 'turn/start')!.params
   expect(thread).toEqual({ cwd: '/work', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: UTILITY_BASE })
   expect(thread).not.toHaveProperty('developerInstructions')
   expect(turn).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, effort: 'low', model: 'picked', outputSchema: { type: 'object' } })
-  expect(turn['input']).toEqual([{ type: 'text', text: 'lighthouse hours', text_elements: [] }, { type: 'localImage', path: '/work/chart.png' }])
+  expect(turn['input']).toEqual([{ type: 'text', text: 'lighthouse hours', text_elements: [] }])
   expect(await server.request('item/commandExecution/requestApproval', { threadId: 'thread-1' })).toEqual({ decision: 'decline' })
 })
 

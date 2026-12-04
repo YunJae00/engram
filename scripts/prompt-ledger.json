@@ -1858,14 +1858,6 @@
       "prose": 300,
       "owner": "step3-pgen-g"
     },
-    "apps/desktop/src/main/engine-claude-session.ts": {
-      "prose": 170,
-      "owner": "step3-pgen-d"
-    },
-    "apps/desktop/src/main/engine-codex.ts": {
-      "prose": 424,
-      "owner": "step3-pgen-f"
-    },
     "apps/desktop/src/main/external-connection.ts": {
       "prose": 377,
       "owner": "step3-pgen-f"
@@ -2115,7 +2107,7 @@
       "owner": "step3-pgen-b"
     },
     "packages/core/src/teammate-search.ts": {
-      "prose": 2394,
+      "prose": 190,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/tool-args.ts": {
@@ -2193,7 +2185,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/team-runner.ts#teamRunner": {
-      "calls": 4,
+      "calls": 3,
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/team.ts#registerTeamIpc": {

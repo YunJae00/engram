@@ -1,6 +1,6 @@
 import { decision, HAND_OFF_TOOL, QUICK_BASE, type QuickReply } from 'core'
 import { textOf, type SdkUserMessage, type SessionSdk } from './engine-claude-session.js'
-import { shapeOf } from './engine-claude-tools.js'
+import { toolSchema } from './engine-claude-tools.js'
 import { flog } from './flog.js'
 import { spawnRuntime } from './process-client.js'
 
@@ -28,7 +28,7 @@ export class VoiceSession {
     const server = spec.sdk.createSdkMcpServer({
       name: SERVER,
       alwaysLoad: true,
-      tools: [spec.sdk.tool(HAND_OFF_TOOL.name, HAND_OFF_TOOL.description, shapeOf(HAND_OFF_TOOL.argsSchema), async (args) => {
+      tools: [spec.sdk.tool(HAND_OFF_TOOL.name, HAND_OFF_TOOL.description, toolSchema(HAND_OFF_TOOL.argsSchema), async (args) => {
         const waiting = this.waiting
         this.waiting = undefined
         const reply = decision(this.said, args)

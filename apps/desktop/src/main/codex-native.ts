@@ -1,4 +1,4 @@
-import type { NativeDecision, NativeTools, ToolSessionJob, ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { dirname } from 'node:path'
@@ -50,6 +50,11 @@ interface Turn {
   startedAt: number
   firstAt?: number
   recorded: Set<string>
+  running: Set<string>
+  asking: number
+  idle?: ReturnType<typeof setTimeout>
+  stalled?: boolean
+  retried?: boolean
   changes: Map<string, string[]>
   controller: AbortController
   cancel(): void
@@ -97,7 +102,7 @@ class CodexSession {
     return new Promise<TurnResult>((resolve) => {
       const turn: Turn = {
         job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, restart: false, refused: false, acted: false, fresh, startedAt: Date.now(),
-        recorded: new Set(), changes: new Map(), controller: new AbortController(), resolve,
+        recorded: new Set(), running: new Set(), asking: 0, changes: new Map(), controller: new AbortController(), resolve,
         cancel: () => this.close(),
       }
       this.turn = turn
@@ -129,6 +134,7 @@ class CodexSession {
   private finish(turn: Turn, result: TurnResult): void {
     if (turn.settled) return
     turn.settled = true
+    clearTimeout(turn.idle)
     flog('engine-turn-latency', `first_token_ms=${turn.firstAt === undefined ? 'none' : turn.firstAt - turn.startedAt} reused=${!turn.fresh}`)
     if (turn.turnId) this.completedTurns.add(turn.turnId)
     turn.controller.abort()
@@ -147,6 +153,26 @@ class CodexSession {
     })
     turn.turnId = text(object(started['turn'])['id'])
     if (turn.turnId && !turn.settled) turn.job.onSteerable?.((said) => this.steer(turn, said))
+    this.watch(turn)
+  }
+
+  private watch(turn: Turn): void {
+    clearTimeout(turn.idle)
+    if (turn.settled || turn.stalled || !turn.turnId || turn.running.size || turn.asking) return
+    turn.idle = setTimeout(() => {
+      if (this.turn !== turn || turn.settled || turn.running.size || turn.asking) return
+      turn.stalled = true
+      flog('engine-stall', JSON.stringify({ engine: 'codex', idle_ms: STEP_IDLE_MS, turn_ms: Date.now() - turn.startedAt }))
+      void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
+    }, STEP_IDLE_MS)
+  }
+
+  private next(turn: Turn, words: string): void {
+    if (turn.turnId) this.completedTurns.add(turn.turnId)
+    turn.turnId = ''
+    turn.stalled = false
+    void this.startTurn(turn, words)
+      .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
   }
 
   private async steer(turn: Turn, said: string[]): Promise<boolean> {
@@ -164,6 +190,8 @@ class CodexSession {
       turn.controller.signal.addEventListener('abort', stop, { once: true })
       if (turn.controller.signal.aborted) stop()
     })
+    turn.asking++
+    clearTimeout(turn.idle)
     try {
       if (call.signal.aborted) return await canceled
       if (!turn.job.native) return { behavior: 'deny', message: 'This turn has no commands.' }
@@ -172,7 +200,7 @@ class CodexSession {
       if (result.behavior === 'deny') flog('native-tools', `denied ${name}: ${result.message ?? ''}`)
       return result
     } catch { return { behavior: 'deny', message: 'The permission check failed.' } }
-    finally { turn.controller.signal.removeEventListener('abort', stop) }
+    finally { turn.controller.signal.removeEventListener('abort', stop); turn.asking--; this.watch(turn) }
   }
 
   private notify(method: string, params: Data): void {
@@ -181,6 +209,11 @@ class CodexSession {
     const eventTurn = text(params['turnId']) || text(object(params['turn'])['id'])
     if (eventTurn && (this.completedTurns.has(eventTurn) || turn.turnId && eventTurn !== turn.turnId)) return
     const { job, recorded } = turn
+    const item = object(params['item']), id = text(item['id']), type = text(item['type'])
+    const acting = type !== '' && type !== 'agentMessage' && type !== 'userMessage' && type !== 'reasoning'
+    if (acting && method === 'item/started') turn.running.add(id)
+    if (method === 'item/completed') turn.running.delete(id)
+    this.watch(turn)
     if (method === 'thread/tokenUsage/updated') {
       const usage = object(object(params['tokenUsage'])['total'])
       const input = object(object(params['tokenUsage'])['last'])['inputTokens'] ?? usage['inputTokens']
@@ -196,11 +229,10 @@ class CodexSession {
     }
     job.onProgress?.()
     if (method === 'item/agentMessage/delta') { turn.firstAt ??= Date.now(); job.onToken?.(text(params['delta'])); return }
-    const item = object(params['item']), id = text(item['id']), type = text(item['type'])
     const paths = (): string => (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])).join(', ')
     if (method === 'item/started') {
       if (type === 'agentMessage' && turn.answer) job.onReset?.()
-      if (type && type !== 'agentMessage' && type !== 'userMessage' && type !== 'reasoning') { turn.acted = true; job.onReset?.(undefined, text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
+      if (acting) { turn.acted = true; job.onReset?.(undefined, text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
       if (type === 'fileChange') turn.changes.set(id, (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])))
       if (type === 'commandExecution' || type === 'fileChange') {
         recorded.add(id)
@@ -221,13 +253,16 @@ class CodexSession {
     if (method === 'turn/completed') {
       const status = text(object(params['turn'])['status'])
       if (status === 'interrupted' && turn.restart) {
-        if (turn.turnId) this.completedTurns.add(turn.turnId)
-        turn.turnId = ''
         turn.restart = false
         turn.answer = ''
         job.onReset?.()
-        void this.startTurn(turn, 'The person allowed commands for this comet. Continue the task, running the command you were about to run.')
-          .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
+        this.next(turn, COMMANDS_ALLOWED)
+        return
+      }
+      if (status === 'interrupted' && turn.stalled) {
+        if (turn.retried) { this.finish(turn, stalledEnd(turn.answer)); return }
+        turn.retried = true
+        this.next(turn, RETRY_STEP)
         return
       }
       if (status === 'completed') { this.finish(turn, { answer: turn.answer, ...(!turn.answer && turn.note ? { note: turn.note } : {}) }); return }

@@ -1,7 +1,15 @@
 import { open, realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
+import type { DevSession } from '../shared/developers.js'
 
-export async function devClaudeInstructions(cwd: string): Promise<string> {
+const PLAN_LINE = 'Plan and inspect only. Do not modify files, run mutating commands, or request write permissions.'
+
+export async function devInstructions(session: Pick<DevSession, 'mode' | 'cwd' | 'loadProjectSettings'>): Promise<string> {
+  const ownSettings = session.mode === 'full-access' && session.loadProjectSettings === true
+  return [session.mode === 'plan' ? PLAN_LINE : '', ownSettings ? '' : await projectInstructions(session.cwd)].filter(Boolean).join('\n\n')
+}
+
+async function projectInstructions(cwd: string): Promise<string> {
   const root = await realpath(cwd), guidance: string[] = []
   for (const path of ['CLAUDE.md', '.claude/CLAUDE.md']) {
     let target: string

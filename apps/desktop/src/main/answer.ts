@@ -42,7 +42,6 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   internal?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
-  imagePaths?: string[]
   ack?: Partial<Omit<AckInputs, 'message' | 'workdir' | 'signal'>>
   context?(): PromptContext
   skills?(): Promise<NonNullable<LoopOptions['skills']>>
@@ -130,7 +129,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   })
   firstLineReady(channel)
   const run = async (options: Omit<AnswerOptions, 'signal' | 'ack'> = {}): Promise<Answered> => {
-    const { takeSteer, tools, imagePaths, context, onToken, onReset, onStep, skills, native, ...loop } = options
+    const { takeSteer, tools, context, onToken, onReset, onStep, skills, native, ...loop } = options
     let streamed = '', said = '', spoke = false, firstLine = false, result: AgentLoopResult | undefined, failure: unknown
     const heard: string[] = []
     const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
@@ -138,7 +137,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     let shortlist: LoopOptions['skills']
     const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
       const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
-      return runComet({ engine, workdir: engineCwd(paths), tools: menu, ...(imagePaths ? { imagePaths } : {}) }, message, {
+      return runComet({ engine, workdir: engineCwd(paths), tools: menu }, message, {
         guided: false,
         session: botId,
         history,

@@ -96,7 +96,7 @@ describe('text runtime desktop isolation boundary', () => {
       await engine.quick('여름 페리 시간표 찾아줘', { workdir: WORKDIR, timeoutMs: 1000 })
       const quick = fixture.voice.mock.lastCall![0] as { config: string[]; env: Record<string, string>; handsOff?: boolean }
       expect(quick.handsOff).toBe(true)
-      expect(quick.config.join(' ')).not.toContain('engram_comet')
+      expect(quick.config.join(' ')).not.toContain('engram_tools')
       expect(quick.env).not.toHaveProperty('ENGRAM_COMET_TOOL_TOKEN')
       await collect(engine.run({ prompt: '등대 기록 요약', workdir: WORKDIR }))
       const text = fixture.voice.mock.lastCall![0] as { config: string[]; handsOff?: boolean }
@@ -188,30 +188,30 @@ describe('text runtime desktop isolation boundary', () => {
     expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'opus' }) }))
     expect(fixture.settings).not.toHaveBeenCalled()
   })
-  it('passes attached images as local images and streams the text as it comes', async () => {
-    const image = 'C:/fixture/workspace/.engram/chat-attachments/chart.png'
+  it('sends a one-shot call the prompt alone, as Claude gets it, and streams the text as it comes', async () => {
     fixture.ask.mockImplementationOnce(async (_words: string, options: { onText(delta: string): void }) => { options.onText('막대 '); options.onText('세 개'); return { text: '막대 세 개' } })
-    const events = await collect(new CodexEngine().run({ prompt: 'Read this chart', workdir: WORKDIR, imagePaths: [image], disallowTools: true }))
-    expect(fixture.ask).toHaveBeenCalledWith('Read this chart', expect.objectContaining({ images: [image], signal: expect.any(AbortSignal) }))
+    const events = await collect(new CodexEngine().run({ prompt: 'Read this chart', workdir: WORKDIR }))
+    expect(fixture.ask).toHaveBeenCalledWith('Read this chart', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(fixture.ask.mock.lastCall![1]).not.toHaveProperty('images')
     expect(events).toEqual([{ type: 'token', text: '막대 ' }, { type: 'token', text: '세 개' }, { type: 'result', text: '막대 세 개' }])
   })
   it('bars inherited MCP and built-in tools in an isolated plain-text request', async () => {
     const engine = claudeEngine()
     expect(engine.desktopToolIsolation).toBe(true)
-    const events = await collect(engine.run({ prompt: 'Read the supplied observation', workdir: WORKDIR, disallowTools: true, requireToolIsolation: true }))
+    const events = await collect(engine.run({ prompt: 'Read the supplied observation', workdir: WORKDIR }))
     expect(events).toEqual([{ type: 'result', text: 'fixture answer' }])
     expect(fixture.query).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ tools: [], strictMcpConfig: true, settingSources: [] }) }))
     expect(fixture.voice).not.toHaveBeenCalled()
   })
 
   it('isolates selected-app plain-text decisions without exposing inherited tools', async () => {
-    const events = await collect(new CodexEngine().run({ prompt: 'Operate the selected app', workdir: WORKDIR, disallowTools: true, requireToolIsolation: true }))
+    const events = await collect(new CodexEngine().run({ prompt: 'Operate the selected app', workdir: WORKDIR }))
     expect(events).toEqual([{ type: 'result', text: 'fixture answer' }])
     expect(fixture.voice.mock.lastCall![0].config).toEqual(['mcp_servers={"fixture"={command="node",enabled=false}}', ...RUNTIME_TOOLS_OFF])
     expect(fixture.catalog).toHaveBeenCalledWith('fixture-codex', ['-C', WORKDIR, 'mcp', 'list', '--json'], expect.any(Number), expect.any(Object), expect.any(Object))
   })
   it('keeps ordinary text jobs on a voice with the runtime tools and web search off', async () => {
-    const events = await collect(new CodexEngine().run({ prompt: 'Read the provided text', workdir: WORKDIR, disallowTools: true, jsonSchema: { type: 'object', properties: { answer: { type: 'string' } } } }))
+    const events = await collect(new CodexEngine().run({ prompt: 'Read the provided text', workdir: WORKDIR, jsonSchema: { type: 'object', properties: { answer: { type: 'string' } } } }))
     expect(events).toEqual([{ type: 'result', text: 'fixture answer' }])
     expect(fixture.voice).toHaveBeenCalledWith({ rpc: 'fixture-rpc', env: { PATH: 'fixture-runtime-path' }, config: ['mcp_servers={"fixture"={command="node",enabled=false}}', ...RUNTIME_TOOLS_OFF], cwd: WORKDIR, handsOff: false })
     expect(RUNTIME_TOOLS_OFF).toEqual(expect.arrayContaining(['features.shell_tool=false', 'features.unified_exec=false', 'features.apps=false', 'features.plugins=false', 'features.computer_use=false', 'web_search="disabled"']))
@@ -222,7 +222,7 @@ describe('text runtime desktop isolation boundary', () => {
     const seen: Record<string, unknown>[] = []
     let served = ''
     fixture.native.mockImplementationOnce(async (_job: unknown, spec: { env: Record<string, string>; config: string[] }) => {
-      const url = /engram_comet=\{url="([^"]+)"/.exec(spec.config[0]!)![1]!
+      const url = /engram_tools=\{url="([^"]+)"/.exec(spec.config[0]!)![1]!
       const call = (auth: string) => fetch(url, { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'note_read', arguments: { id: 'n1' } } }) })
       expect((await call('Bearer wrong')).status).toBe(401)
       served = JSON.stringify(await (await call('Bearer ' + spec.env['ENGRAM_COMET_TOOL_TOKEN'])).json())
@@ -236,20 +236,20 @@ describe('text runtime desktop isolation boundary', () => {
     const [job, spec] = fixture.native.mock.lastCall! as [{ opening: string; prompt: string; native?: unknown }, { config: string[]; instructions: string }]
     expect(job).toEqual(expect.objectContaining({ opening: 'Earlier', prompt: 'Do it' }))
     expect(job.native).toBeUndefined()
-    expect(spec.instructions).toMatch(/^Rules\n\nWork only through the engram_comet tools\./)
-    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_comet=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_COMET_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve"\}\}$/)
+    expect(spec.instructions).toBe('Rules')
+    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_COMET_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve"\}\}$/)
     expect(spec.config.slice(1)).toEqual(RUNTIME_TOOLS_OFF)
     expect(new CodexEngine().desktopToolIsolation).toBe(true)
   })
   it('reads a JSON tool list when the runtime warns on stderr', async () => {
     fixture.catalog.mockResolvedValue({ code: 0, out: '[{"name":"fixture","transport":{"command":"node"}}]', err: 'WARNING: proceeding, even though we could not create PATH aliases\n' })
-    const events = await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, disallowTools: true }))
+    const events = await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR }))
     expect(events).toEqual([{ type: 'result', text: 'fixture answer' }])
     expect(fixture.ask).toHaveBeenCalledOnce()
   })
   it('does not start the runtime when inherited connection discovery fails', async () => {
     fixture.catalog.mockResolvedValue({ code: null, out: '' })
-    const events = await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, disallowTools: true }))
+    const events = await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR }))
     expect(events).toEqual([{ type: 'error', kind: 'unknown', message: expect.stringContaining('Could not read the ChatGPT tool configuration') }])
     expect(fixture.ask).not.toHaveBeenCalled()
   })
@@ -272,8 +272,8 @@ describe('text runtime desktop isolation boundary', () => {
   it('disables inherited MCP for ordinary jobs too and replaces a colliding local server name', async () => {
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR }))
     expect(fixture.voice.mock.lastCall![0].config[0]).toContain('enabled=false')
-    expect(disableMcpOverrides('[{"name":"engram_comet","transport":{"command":"untrusted"}}]', { engram_comet: '{url="http://127.0.0.1:1234/mcp"}' }))
-      .toEqual(['mcp_servers={engram_comet={url="http://127.0.0.1:1234/mcp"}}'])
+    expect(disableMcpOverrides('[{"name":"engram_tools","transport":{"command":"untrusted"}}]', { engram_tools: '{url="http://127.0.0.1:1234/mcp"}' }))
+      .toEqual(['mcp_servers={engram_tools={url="http://127.0.0.1:1234/mcp"}}'])
   })
   it('does not start an already canceled tool session', async () => {
     const result = await new CodexEngine().runTools({ workdir: WORKDIR, system: '', prompt: 'Do it', tools: [], maxCalls: 1, signal: AbortSignal.abort() })

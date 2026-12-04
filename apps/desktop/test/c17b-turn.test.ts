@@ -3,14 +3,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentTool, Engine, EngineCwd, ToolSessionJob } from 'core'
+import { STEP_IDLE_MS, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 const logged = vi.hoisted(() => vi.fn())
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: logged }))
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import { turnRunning, yielding } from '../src/main/comet-memory.js'
-import { SessionPool, STEP_IDLE_MS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
 

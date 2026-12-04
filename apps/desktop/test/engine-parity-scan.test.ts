@@ -19,12 +19,8 @@ function oneEngineChoices(read: (file: string) => string = file => readFileSync(
 }
 
 describe('no product file outside the carriers picks a text, a check or a retry for one engine', () => {
-  it('lists every line that tells one engine apart from the other, today three', () => {
-    expect(oneEngineChoices()).toEqual([
-      'apps/desktop/src/main/ipc.ts:322 codex',
-      'apps/desktop/src/main/ipc.ts:2372 codex',
-      'apps/desktop/src/main/team-runner.ts:166 claude',
-    ])
+  it('finds no line that tells one engine apart from the other', () => {
+    expect(oneEngineChoices()).toEqual([])
   })
 
   it('a planted comparison that names one engine is caught, and one that names both is not', () => {
