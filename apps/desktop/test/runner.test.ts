@@ -721,9 +721,10 @@ describe('cases run as a teammate or a helper', () => {
     expect(rows.map(row => [row.id, row.pass, row.end, row.firstMs === row.finalMs])).toEqual([['mate', true, 'done', true], ['look', true, 'done', true]])
     const mate = jobs.find(job => job.prompt.includes('Task: mate'))!, look = jobs.find(job => job.prompt.includes('Task: look'))!
     expect(mate.modelHint).toBe('smart')
-    expect(`${mate.system}\n${mate.prompt}`).toContain(memberPersona({ role: 'Doyun', lookup: true } as TeamMember))
+    expect(mate.system.split('\n')[0]).toBe(memberPersona({ role: 'Doyun', lookup: true } as TeamMember).who)
+    expect(mate.system).toContain(memberPersona({ role: 'Doyun', lookup: true } as TeamMember).rule)
     expect(mate.tools.map(tool => tool.name).every(name => LOOKUP_TOOLS.has(name))).toBe(true)
-    expect(`${look.system}\n${look.prompt}`).toContain(HELPER_PERSONA)
+    expect(look.system.split('\n')[0]).toBe(HELPER_PERSONA.who)
     expect(graded).toEqual({ mate: '찻잎은 4월에 따요. http://tea.example/', look: '찻잎은 3월에 따요. http://tea.example/' })
     const trace = JSON.parse(await readFile(join(out, 'mate.json'), 'utf8'))
     expect(trace.final.text).toBe(graded['mate'])

@@ -63,7 +63,7 @@ it('what a teammate hands back in its report block reaches the lead as that team
   const CLOSED = 'https://library.example.kr/notice/winter', NIGHT = 'https://library.example.kr/night'
   const plain = `야간 개방은 평일 밤 10시까지예요. ${NIGHT}`
   const says = (persona = ''): string => persona.includes('다온') ? block({ facts: [{ text: '겨울 휴관은 1월 첫째 주예요.', url: CLOSED, date: '1월 첫째 주' }], note: '공지에 나와 있었어요.' }) : persona.includes('세린') ? plain : block({ items: ['겨울에도 책은 쉬지 않아요', '밤 10시까지 열려 있어요'] })
-  const run: Run = async (_deps, _prompt, options = {}) => { options.onStart?.(); return { answer: says(options.persona), steps: [], fellBack: false } }
+  const run: Run = async (_deps, _prompt, options = {}) => { options.onStart?.(); return { answer: says(options.persona?.who), steps: [], fellBack: false } }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const cards: HandBack[][] = []

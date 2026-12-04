@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, handBacks, keepRead, keepSources, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, runToolSession, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { ANSWER_FROM_THIS, handBacks, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, runToolSession, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -62,7 +62,7 @@ describe('stack-16 replays', () => {
     console.log(`L2 with time left: queries ${JSON.stringify(queries)}\n${more}`)
     expect(queries).toEqual(['q'])
     expect(more).toBe(news)
-    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
+    expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const late = await looking(make([news]), LOOKUP_ROUND_MS - 1).tool.run({ query: 'q' }, { task: ask })
     console.log(`L2 with no round left:\n${late}`)
     expect(late).toBe(`${news}\n\n${ANSWER_FROM_THIS}`)

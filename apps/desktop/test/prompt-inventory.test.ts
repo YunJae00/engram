@@ -10,7 +10,7 @@ import { screenPrompt } from '../../../packages/core/src/agent-screen.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
 import { AGENTS_MD_V1 } from '../../../packages/core/src/agents-template.js'
 import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
-import { handoffBrief, WRITER_RULE } from '../../../packages/core/src/company-tools.js'
+import { handoffBrief } from '../../../packages/core/src/company-tools.js'
 import { resolveConflicts } from '../../../packages/core/src/conflict.js'
 import { continuationPrompt, SOURCE_TITLES_RULE, type DelegatedTask, type TeamMember } from '../../../packages/core/src/delegated-tasks.js'
 import { engineCwd, type Engine, type EngineJobInput, type ToolSessionJob } from '../../../packages/core/src/engine/types.js'
@@ -28,7 +28,7 @@ import { expandQueries } from '../../../packages/core/src/retrieval.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
-import { ANSWER_FROM_THIS, LOOKUP_RULE, memberPersona, PRIOR_PRICE_NOTE, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, MEMBER_RULE, memberPersona, memberTask, PRIOR_PRICE_NOTE, TAKEN_OFF, WRITER_RULE } from '../../../packages/core/src/team-hire-tools.js'
 import { checkedSearch } from '../../../packages/core/src/teammate-search.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
@@ -197,15 +197,16 @@ async function inventory(): Promise<Record<string, string>> {
   add('quick.bare', promptFor('quick', { message: '{message}' }))
 
   const member = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
-  add('teammate.persona', memberPersona(member))
-  add('teammate.persona.lookup', memberPersona({ ...member, lookup: true }))
-  add('teammate.lookup-rule', LOOKUP_RULE)
+  add('teammate.who', memberPersona(member, { role: '{role on the team}' }).who)
+  add('teammate.rule', MEMBER_RULE)
+  add('writer.who', memberPersona({ ...member, writer: true }, { role: '{role on the team}' }).who)
+  add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { how: '{how}', memory: '{memory}' }))
   add('teammate.answer-from-this', ANSWER_FROM_THIS)
   add('teammate.prior-price', PRIOR_PRICE_NOTE)
   add('teammate.taken-off', TAKEN_OFF)
   add('teammate.empty-retry', emptyRetryNote(['{said}'], ['{other}']))
   add('teammate.answer-now', ANSWER_NOW)
-  add('helper.persona', HELPER_PERSONA)
+  add('helper.persona', HELPER_PERSONA.who)
   add('writer.rule', WRITER_RULE)
   add('writer.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   add('team.source-titles', SOURCE_TITLES_RULE)

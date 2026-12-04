@@ -7,7 +7,7 @@ import * as company from '../src/company-tools.js'
 import { employeeWriteBack, handBacks, partOutcome, teamRecord } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { newsPeriod, periodSince } from '../src/search-template.js'
-import { dateLine, periodSpans } from '../src/team-hire-tools.js'
+import { calendarLine, periodSpans } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -109,19 +109,18 @@ test('a listing page ("부산 전시 일정 모음") is never counted as an item
   expect((await teamRecord(paths)).facts.map(f => f.text)).toEqual([`${brief} → 벡스코 사진전 등 2개 찾았어요 (하람, 2026-11-18)`])
 })
 
-test('the period searched matches the period asked, by date arithmetic, and the host\'s own date line is no period', () => {
+test('the period searched matches the period asked, by date arithmetic, and the host\'s own calendar line is no period', () => {
   const week = periodSpans('이번 주 피그마 업데이트', WED).find(span => span.name === '이번 주')!
   expect(periodSince(week.from, WED)).toBe('week')
   const weekend = periodSpans('이번 주말 대전 공연', SAT).find(span => span.name === '이번 주말')!
   expect(periodSince(weekend.from, SAT)).toBe('week')
   expect(periodSince(periodSpans('이번 달 캔바 소식', WED)[0]!.from, WED)).toBe('month')
-  const task = `${dateLine('이번 주 미로 업데이트 조사', WED)}\nYour part:\n이번 주 미로 업데이트 조사`
+  const task = `${calendarLine(WED)}\n\nYour part:\n이번 주 미로 업데이트 조사`
   expect(newsPeriod(task)).toBe('day')
   expect(newsPeriod(task.replace(HOST_TODAY, ' '))).toBe('week')
   const day = (span: { from: Date; to: Date }, d: Date): boolean => d >= span.from && d <= span.to
   expect([new Date(2026, 10, 20), new Date(2026, 10, 21), new Date(2026, 10, 22), new Date(2026, 10, 23)].map(d => day(weekend, d))).toEqual([false, true, true, false])
   expect([new Date(2026, 10, 15), new Date(2026, 10, 16), new Date(2026, 10, 20), new Date(2026, 10, 23)].map(d => day(week, d))).toEqual([false, true, true, false])
-  expect(dateLine('이번 주말 대전 공연 일정', SAT)).toContain('이번 주말')
 })
 
 test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in the hand-back after it, with the late ones', async () => {

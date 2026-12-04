@@ -5,7 +5,7 @@ import { flog } from './flog.js'
 import { withFiles } from './native-tools.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, setJudgeLog, handedData, employeeNote, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, partOutcome, makerFirst, markLate, REPORT_WRITER_MS, WRITER_RULE } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, setJudgeLog, handedData, teammateOf, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, partOutcome, makerFirst, markLate, REPORT_WRITER_MS } from 'core'
 
 export const WRITER_HARD_MS = 20_000
 const OPENING_LINE_CHARS = 60
@@ -124,7 +124,8 @@ export function teamRunner(deps: {
       deps.memberStarted?.(taskId, id)
       role = me.role; roles.set(key, role)
       if (me.background) charged = false
-      const persona = memberPersona(me) + (me.botId ? await employeeNote(paths, me.botId, undefined, me.writer ? 'writer' : undefined) : '') + (me.writer ? ` ${WRITER_RULE}` : '')
+      const mate = me.botId ? await teammateOf(paths, me.botId) : {}
+      const persona = memberPersona(me, mate)
       let outcome: MemberOutcome
       let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
       let timedOut = false, draft = '', read = false, hardStop: ReturnType<typeof setTimeout> | undefined, whole: MemberOutcome | undefined
@@ -184,7 +185,7 @@ export function teamRunner(deps: {
           handBackRefusal = out
           return out
         } }]
-        let prompt = memberTask(me, goal, redo)
+        let prompt = memberTask(me, goal, redo, undefined, mate)
         const search = me.lookup && me.query && !redo ? tools.find(tool => tool.name === 'search_web') : undefined
         if (search) {
           begun()

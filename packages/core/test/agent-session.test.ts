@@ -305,7 +305,7 @@ it('gives desktop and web work the method rule without a separate discovery tool
 })
 
 describe('a tool session: the brain loops, the turn keeps the loop\'s shape', () => {
-  it('hands the tools over with the persona in the system prompt and records every call as a step', async () => {
+  it('hands the tools over with the persona as the system\'s who line and records every call as a step', async () => {
     const seen: { system: string; prompt: string; opening?: string; key?: string }[] = []
     const engine = sessionBrain(async (job) => {
       seen.push({ system: job.system, prompt: job.prompt, ...(job.opening ? { opening: job.opening } : {}), ...(job.sessionKey ? { key: job.sessionKey } : {}) })
@@ -315,15 +315,16 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
     })
     const lines: string[] = []
     const result = await runToolSession({ engine, workdir: WORKDIR, tools }, 'what did we decide about deploys?', {
-      persona: 'You are "Scout".',
+      persona: { who: 'You are Scout.', rule: 'Hand back what you found.' },
       guided: false,
       session: 'bot-1',
       history: [{ role: 'user', text: 'earlier' }],
       onStep: (line) => lines.push(line),
     })
-    expect(seen[0]!.system).toContain(SPEAK_RULE)
-    expect(seen[0]!.system).not.toContain('Scout')
-    expect(seen[0]!.prompt).toContain('You are "Scout".')
+    expect(seen[0]!.system).not.toContain(SPEAK_RULE)
+    expect(seen[0]!.system.split('\n')[0]).toBe('You are Scout.')
+    expect(seen[0]!.system).toContain('Hand back what you found.')
+    expect(seen[0]!.prompt).not.toContain('Scout')
     expect(seen[0]!.prompt).toContain('Task: what did we decide about deploys?')
     expect(seen[0]!.opening).toContain('User: earlier')
     expect(seen[0]!.key).toBe('bot-1')

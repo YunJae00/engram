@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
-import { employeesAnswer, handBacks, LOOKUP_RULE, memberPersona, settleMember, sourceName, type DelegatedTask, type TeamMember } from '../src/index.js'
+import { employeesAnswer, handBacks, MEMBER_RULE, memberPersona, settleMember, sourceName, type DelegatedTask, type TeamMember } from '../src/index.js'
 
 interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
 type Helper = Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>
@@ -54,7 +54,7 @@ test('c10a r2 (c12b: values of another model stay, labeled, and so does the page
   expect(out.members.map(m => m.result)).toEqual(helpers.map(h => h.result))
   for (const address of ['https://news.example.kr/air9-carbon', 'https://shop.example.kr/item/41', 'https://blog.example.kr/tent/4']) expect(JSON.stringify(out.members)).toContain(address)
   expect(out.members[0]!.sources).toEqual(['https://shop.example.kr/item/41', search])
-  expect(judged(LOOKUP_RULE, memberPersona({ role: '자전거', lookup: true } as TeamMember))).toEqual(JUDGED)
+  expect(judged(MEMBER_RULE, memberPersona({ role: '자전거', lookup: true } as TeamMember))).toEqual(JUDGED)
 })
 
 test('c10a r2 → k1: no page is fetched to rename a link after the answer: an unknown site is named by its host, and naming a source with its link is the writer\'s rule', () => {

@@ -5,7 +5,7 @@ import { firstFound, handBacks, makerFirst } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_ROUND_MS, LOOKUP_RULE, memberPersona, skipWalls, sourceName, timeBoxed } from '../src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, skipWalls, sourceName, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 
 const page = (query: string, rows: string[], words = ''): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...rows, ...(words ? ['', words] : [])].join('\n')
@@ -61,7 +61,7 @@ describe('c16b (a): every row the search returned is the reader\'s', () => {
     const second = page('하늘시 도서관 개관 공식', [row(3, '하늘시청: 별숲도서관 개관 안내', 'city.example'), row(4, '하늘시 바람도서관 문 열어')])
     const out = await looked(ask, [search([first, second])], [Q, { tool: 'search_web', args: { query: '하늘시 도서관 개관 공식' } }], 'x')
     expect(out.got.flatMap(urls)).toEqual(['https://blog.example/1', 'https://news.example/2', 'https://city.example/3', 'https://news.example/4'])
-    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
+    expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   })
 
   it('a counted list with enough rows: no judgment at all, and every row is shown', async () => {

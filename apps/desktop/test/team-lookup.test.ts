@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { AUTO_REVIEW, createTask, handBacks, listTasks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, LOOKUP_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AUTO_REVIEW, createTask, handBacks, listTasks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 
@@ -38,7 +38,7 @@ it('runs a lookup member on the faster tier with reading tools only, no shell an
   expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 4])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
-  expect(lookup!.options.persona).toContain(LOOKUP_RULE)
+  expect(lookup!.options.persona?.rule).toBe(MEMBER_RULE)
   expect(work!.tools).toEqual(expect.arrayContaining(['excel_write', 'file_read', 'page_steps', 'hand_back']))
   expect(work!.tools.filter(name => ['assign', 'steer', 'stop', 'team'].includes(name))).toEqual([])
   expect(work!.options.role).toBeUndefined()
@@ -171,7 +171,7 @@ it('c6: every reading part starts with its own search already run: results in it
   expect(withQuery).toContain('Results of the searches already run for you')
   for (const words of ['아이폰 18 출고가', '아이폰 18 출시일']) expect(withQuery).toContain(`[${words}]\nresults for "${words}" at `)
   expect(withQuery).toContain('- 아이폰 18 프로 179만 원부터 — https://www.apple.com/kr/iphone-18-pro/')
-  expect(withQuery).toMatch(/^Today is \d{4}-\d{2}-\d{2} \(\w+\)\./)
+  expect(withQuery).toMatch(/^\S+ calendar, today first: \d{4}-\d{2}-\d{2} \w+, /)
   expect(out[0]).toMatchObject({ state: 'done', sources: [address('아이폰 18 출고가'), address('아이폰 18 출시일')] })
   for (const words of ['갤럭시 S27 출고가', '갤럭시 S27 출시일']) expect(other).toContain(`[${words}]\nresults for "${words}" at `)
   expect(out[1]).toMatchObject({ state: 'done', sources: [address('갤럭시 S27 출고가'), address('갤럭시 S27 출시일')] })

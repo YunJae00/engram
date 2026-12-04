@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as core from 'core'
-import { AUTO_REVIEW, createBot, createTask, employeeNote, employeesAnswer, handBacks, listTasks, memberPersona, partOutcome, settleMember, TAKEN_OFF, updateTask, type TeamMember, type VaultPaths } from 'core'
+import { AUTO_REVIEW, createBot, createTask, employeesAnswer, handBacks, listTasks, memberPersona, partOutcome, teammateOf, settleMember, TAKEN_OFF, updateTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
@@ -25,7 +25,7 @@ async function lane(tag: string, ask: string, opts: { delay?: number; hang?: boo
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const models: string[] = [], quick: string[] = [], prompts: string[] = [], signals = new Map<string, AbortSignal>()
   const run: Run = async (_deps, prompt, options = {}) => {
-    options.onStart?.(); models.push(prompt.slice(0, 20)); prompts.push(`${options.persona ?? ''}\n${prompt}`)
+    options.onStart?.(); models.push(prompt.slice(0, 20)); prompts.push(`${options.persona ? `${options.persona.who}\n${options.persona.rule}` : ''}\n${prompt}`)
     const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', city = Object.keys(PAGE).find(name => part.includes(name)) ?? '도쿄'
     if (options.signal) signals.set(city, options.signal)
     if (opts.hang) await new Promise((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
@@ -256,10 +256,9 @@ describe('c16a r2: review findings', () => {
   it('#4: a teammate writes a date as its results give it; its own note asks for no report block and the host shows no day of its own', async () => {
     const paths = await vault('rule')
     const bot = await createBot(paths, { name: '하람' })
-    const note = await employeeNote(paths, bot.id)
-    expect(note).toContain('one of the agents on the person\'s team')
-    expect(note).not.toMatch(/report block|"facts"/)
-    const persona = memberPersona({ id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 장날 찾기', lookup: true, state: 'hired', sessionKey: 's', hiredAt: new Date().toISOString() })
-    expect(judged(core.LOOKUP_RULE, persona)).toEqual(JUDGED)
+    const persona = memberPersona({ id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 장날 찾기', lookup: true, state: 'hired', sessionKey: 's', hiredAt: new Date().toISOString() }, await teammateOf(paths, bot.id))
+    expect(persona.who).toContain('You are 하람, on this person\'s team.')
+    expect(`${persona.who}${persona.rule}`).not.toMatch(/report block|"facts"/)
+    expect(judged(core.MEMBER_RULE, persona)).toEqual(JUDGED)
   })
 })

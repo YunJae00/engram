@@ -2,7 +2,7 @@ import type { AgentLoopOptions, AgentLoopStep, AgentTool } from './agent-loop.js
 import { conversation } from './agent-history.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { officeReadEvidence } from './office-verification.js'
-import { DESKTOP_OUTCOME_RULE, DESKTOP_TASK_RULE, personaLines, promptParts, resumeLines, sessionFlags, skillIndexLines } from './prompt.js'
+import { DESKTOP_OUTCOME_RULE, DESKTOP_TASK_RULE, memoryLines, promptParts, resumeLines, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
 
 export const OBSERVATION_CAP = 600
 const CARRIED_OBSERVATIONS = 8
@@ -83,7 +83,7 @@ function sharedLines(
   task: string,
   tools: AgentTool[],
   steps: AgentLoopStep[],
-  persona?: string,
+  persona?: Persona,
   history?: AgentLoopOptions['history'],
   memory?: string,
   skills?: AgentLoopOptions['skills'],
@@ -91,7 +91,7 @@ function sharedLines(
 ): string[] {
   const { who, canDo, speak, gates } = promptParts(sessionFlags(tools), persona)
   return [
-    ...personaLines(persona, memory),
+    ...memoryLines(memory),
     who,
     ...conversation(history),
     canDo,
@@ -109,7 +109,7 @@ export function stepPrompt(
   task: string,
   tools: AgentTool[],
   steps: AgentLoopStep[],
-  persona?: string,
+  persona?: Persona,
   history?: AgentLoopOptions['history'],
   memory?: string,
   guided = true,
@@ -135,7 +135,7 @@ export function wrapUpPrompt(
   task: string,
   tools: AgentTool[],
   steps: AgentLoopStep[],
-  persona?: string,
+  persona?: Persona,
   history?: AgentLoopOptions['history'],
   memory?: string,
   skills?: AgentLoopOptions['skills'],

@@ -900,14 +900,6 @@
       ],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#nextVoice": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "used"
-      ],
-      "owner": "step3-10"
-    },
     "packages/core/src/company-tools.ts#searchWords": {
       "hits": 7,
       "class": "owned",
@@ -943,7 +935,6 @@
       "hits": 1,
       "class": "owned",
       "against": [
-        "packages/core/src/company-tools.ts#employeeNote(bot.purpose)",
         "packages/core/src/team-tools.ts#teamTool(bot.purpose)",
         "purpose"
       ],
@@ -1689,7 +1680,6 @@
       "hits": 1,
       "class": "owned",
       "against": [
-        "packages/core/src/team-hire-tools.ts#dateLine(text)",
         "packages/core/src/team-hire-tools.ts#datedQuery(`${about} ${query}`)",
         "text"
       ],
@@ -1999,7 +1989,7 @@
       "owner": "step3-pgen-c"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 2150,
+      "prose": 1822,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
@@ -2131,7 +2121,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 1349,
+      "prose": 1418,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/teammate-search.ts": {

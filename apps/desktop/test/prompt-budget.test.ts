@@ -10,7 +10,7 @@ import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.
 import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
@@ -30,7 +30,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 2157, 'teammate-live-lookup': 2557, 'teammate-live-writer': 2207, helper: 1807, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 2576, 'app-writer': 2426, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-bare': 1340, 'lead-lookup': 1657, 'lead-full': 2157, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'quick-ko': 1000, 'quick-en': 1000, 'quick-ko-said': 1050, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12020, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 36, 'utility-base': 0, 'session-notes': 284, 'remember': 1668, 'title': 183 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -61,7 +61,7 @@ async function lead(engine: EngineId, task: string, tools: AgentTool[], options:
 const persona = memberPersona({ id: 'member-1', parentId: null, depth: 1, role: 'Haneul', brief: '서울 날씨 찾아줘', lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: '2026-11-26T00:00:00.000Z' })
 const scratch: string[] = []
 const texts: Record<EngineId, Record<string, string>> = { claude: {}, codex: {} }
-const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: string; self?: Self }>> = { claude: {}, codex: {} }
+const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFlags; menu: string[]; persona?: Persona; self?: Self }>> = { claude: {}, codex: {} }
 const held: Record<string, string> = {}
 type MenuTool = { name: string; description: string; argsSchema: object }
 const runner: { names: string[]; dir: string; lead?: ToolSessionJob; menus: Record<string, MenuTool[]> } = { names: [], dir: '', menus: {} }
@@ -69,8 +69,7 @@ const dataOf: string[] = []
 const extraNames: (string | undefined)[] = []
 const NOT_TEXT = ['lead-runner-tools', 'teammate-reads-tools', 'helper-tools', 'fallback-extra-tools']
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
-const APPENDED = { 'teammate-live-lookup': 404, 'teammate-live-writer': 573 }
-const live: Record<EngineId, Record<string, { persona: string; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
+const live: Record<EngineId, Record<string, { persona: Persona; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
 
 async function measureLive(engine: EngineId): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'prompt-budget-team-'))
@@ -84,11 +83,11 @@ async function measureLive(engine: EngineId): Promise<void> {
   const bora = await updateBot(paths, (await createBot(paths, { name: 'Bora', purpose: 'writes short copy' })).id, { label: 'copy' })
   await recordFacts(paths, haneul.id, ['looked up meeting-tool prices last week'])
   await recordFacts(paths, bora.id, ['wrote a price notice last week'])
-  const seen: { persona: string; task: string; job: ToolSessionJob; menu: string[] }[] = []
+  const seen: { persona: Persona; task: string; job: ToolSessionJob; menu: string[] }[] = []
   const run = async (deps: { tools: AgentTool[] }, prompt: string, options: Record<string, unknown> = {}) => {
     const jobs: ToolSessionJob[] = []
     await runComet({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools: deps.tools }, prompt, options as never)
-    seen.push({ persona: String(options['persona']), task: prompt, job: jobs[0]!, menu: deps.tools.map(one => one.name) })
+    seen.push({ persona: options['persona'] as Persona, task: prompt, job: jobs[0]!, menu: deps.tools.map(one => one.name) })
     return { answer: seen.length === 1 ? 'Figma ships auto layout for slides https://figma.example/releases' : 'x', steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
@@ -97,11 +96,10 @@ async function measureLive(engine: EngineId): Promise<void> {
   await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 20_000 })
   for (const [at, name] of LIVE.entries()) {
     const one = seen[at]!
-    const member = { role: at ? 'Bora' : 'Haneul', ...(at ? {} : { lookup: true }) } as TeamMember
+    const member = { role: at ? 'Bora' : 'Haneul', ...(at ? { writer: true } : { lookup: true }) } as TeamMember
     texts[engine][name] = ruleText(one.job, one.task)
     shapes[engine][name] = { system: one.job.system, flags: flagsOf(one.menu, { lookup: !at }), menu: one.menu, persona: one.persona }
     live[engine][name] = { persona: one.persona, member, prompt: one.job.prompt }
-    dataOf.push(...(/Your temperament: ("[^"]+")/.exec(one.persona)?.slice(1) ?? []))
   }
 }
 
@@ -255,26 +253,21 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
     expect(extraNames.slice(0, ALWAYS_ON_MENU.length)).toEqual([...ALWAYS_ON_MENU])
   })
 
-  it('the teammate is measured with its member persona, so a longer persona is over the ceiling', () => {
-    expect(texts.claude['teammate']).toContain(persona)
-    expect(texts.claude['lead-lookup']).not.toContain(persona)
-    expect(texts.claude['teammate']!.length).toBeGreaterThan(texts.claude['lead-lookup']!.length)
-    const plain = memberPersona({ role: 'Haneul' } as TeamMember)
-    expect(persona.length).toBeLessThanOrEqual(1150)
-    expect(plain.length).toBeLessThanOrEqual(550)
-    expect(persona.length).toBeGreaterThan(plain.length)
+  it('the teammate is measured with its member persona as its system\'s who and rule, with no speak block', () => {
+    expect(texts.claude['teammate']!.startsWith(`${persona.who}\n`)).toBe(true)
+    expect(texts.claude['teammate']).toContain(persona.rule)
+    expect(texts.claude['teammate']).not.toContain(SPEAK_RULE)
+    expect(texts.claude['lead-lookup']).not.toContain(persona.who)
+    expect(texts.claude['teammate']!.length).toBeLessThan(texts.claude['lead-lookup']!.length)
   })
 
-  it('a live teammate is measured with the whole persona the team runner gave it, and the text the runner appends keeps its pinned length', () => {
+  it('a live teammate gets exactly the persona built from its member and its role on the team, and the runner appends nothing to it', () => {
     for (const engine of ENGINES) for (const name of LIVE) {
       const { persona: given, member } = live[engine][name]!
-      const own = memberPersona(member)
-      expect(texts[engine][name], `${engine} ${name}`).toContain(given)
-      expect(given.startsWith(own), `${engine} ${name}`).toBe(true)
-      expect(own.length, `${engine} ${name}`).toBeLessThanOrEqual(member.lookup ? 1150 : 550)
-      expect(given.slice(own.length).length, `${engine} ${name}`).toBe(APPENDED[name])
+      expect(given, `${engine} ${name}`).toEqual(memberPersona(member, { role: member.role === 'Bora' ? 'copy' : 'research' }))
+      expect(texts[engine][name]!.startsWith(`${given.who}\n`), `${engine} ${name}`).toBe(true)
     }
-    expect(live.claude['teammate-live-writer']!.persona.endsWith(WRITER_RULE)).toBe(true)
+    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(WRITER_RULE)
   })
 
   it('one extra character in any scenario is over its ceiling only when it sits on it, and always off its fixture size', () => {
@@ -431,21 +424,22 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
       expect(parts.later, `${engine} ${name}`).toEqual([])
       expect(system, `${engine} ${name}`).toBe([parts.who, parts.canDo, parts.speak, parts.gates].filter(Boolean).join('\n'))
       for (const tool of menu) expect(tool === 'team' ? system.replace(parts.who, '') : system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
-      expect(system.split('\n')[0] === parts.who, `${engine} ${name}`).toBe(!own)
+      expect(system.split('\n')[0], `${engine} ${name}`).toBe(parts.who)
+      expect(parts.speak, `${engine} ${name}`).toBe(own ? own.rule : SPEAK_RULE)
     }
   })
 
   it('a teammate persona, as built and as the team runner gives it, names no tool', () => {
     const member = (lookup: boolean) => ({ role: 'Haneul', ...(lookup ? { lookup } : {}) }) as TeamMember
     const banned = ['hand_back', 'ask_person', 'assign', 'steer']
-    for (const text of [memberPersona(member(true)), memberPersona(member(false))]) for (const name of [...banned, ...web.map(one => one.name)]) expect(text).not.toMatch(new RegExp(`(?<![\\w-])${name}(?![\\w-])`))
+    for (const text of [memberPersona(member(true)), memberPersona(member(false))].flatMap(one => [one.who, one.rule])) for (const name of [...banned, ...web.map(one => one.name)]) expect(text).not.toMatch(new RegExp(`(?<![\\w-])${name}(?![\\w-])`))
     for (const engine of ENGINES) for (const name of LIVE) {
-      const { menu, persona: given } = shapes[engine][name]!, { prompt } = live[engine][name]!
-      const parts = promptParts(shapes[engine][name]!.flags, given)
-      expect(parts.who, `${engine} ${name}`).toBe('')
-      expect(prompt.startsWith(given!), `${engine} ${name}`).toBe(true)
+      const { menu, persona: given, system } = shapes[engine][name]!, { prompt } = live[engine][name]!
+      expect(promptParts(shapes[engine][name]!.flags, given).who, `${engine} ${name}`).toBe(given!.who)
+      expect(system.startsWith(given!.who), `${engine} ${name}`).toBe(true)
+      expect(prompt, `${engine} ${name}`).not.toContain(given!.who)
       expect(menu, `${engine} ${name}`).toEqual(name === 'teammate-live-lookup' ? ['search_web', 'open_page', 'read_pages', 'hand_back'] : [])
-      for (const tool of [...menu, ...banned]) expect(`${shapes[engine][name]!.system}\n${given}`, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
+      for (const tool of [...menu, ...banned]) expect(shapes[engine][name]!.system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
     }
   })
 
@@ -538,11 +532,10 @@ describe('the gate sentences and turn notes survive word for word', () => {
 
 describe('G6: language is said once, in the speak block', () => {
   const said = (text: string) => text.split(/\blanguage\b|\bin Korean,/).length - 1
-  it('each lead, teammate, helper and quick scenario says language once, cut 7\'s appended report text aside', () => {
+  it('each lead and quick scenario says language once; a teammate and a helper, who never write to the person, say it only in the writer\'s own rule', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
       if (NOT_TEXT.includes(name) || (APP as readonly string[]).includes(name) || (ONE_SHOT as readonly string[]).includes(name)) continue
-      const appended = (LIVE as readonly string[]).includes(name) ? live[engine][name]!.persona.slice(memberPersona(live[engine][name]!.member).length) : ''
-      expect(said(text.replace(appended, '')), `${engine} ${name}`).toBe(1)
+      expect(said(text), `${engine} ${name}`).toBe(/^(lead|quick)-/.test(name) || name === 'teammate-live-writer' ? 1 : 0)
     }
   })
 

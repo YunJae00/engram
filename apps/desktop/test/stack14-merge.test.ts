@@ -40,7 +40,7 @@ describe('stack-14 merge: one clock', () => {
   it('the hand-back costs no model call of the host: two parts reach the result step in their own words well before 35 s, and assign never closes the turn', async () => {
     const words = { 하람: GEOJE, 이든: '남해 여객선은 오늘 오후 배가 결항이에요. https://ferry.example.kr/namhae' }
     const runs: string[] = []
-    const { assign, quick, report, task } = await crew('clock', async (_deps, _prompt, options = {}) => { options.onStart?.(); const who = whoOf(options.persona); runs.push(who); return { answer: words[who], steps: [], fellBack: false } })
+    const { assign, quick, report, task } = await crew('clock', async (_deps, _prompt, options = {}) => { options.onStart?.(); const who = whoOf(options.persona?.who); runs.push(who); return { answer: words[who], steps: [], fellBack: false } })
     const began = Date.now()
     const raw = await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
     expect((JSON.parse(raw) as { started: { who: string }[] }).started.map(one => one.who)).toEqual(['하람', '이든'])
@@ -59,7 +59,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     const runs: Record<string, number> = { 하람: 0, 이든: 0 }
     const { assign, quick, report, task } = await crew('retry', async (_deps, _prompt, options = {}) => {
       options.onStart?.()
-      const who = whoOf(options.persona)
+      const who = whoOf(options.persona?.who)
       runs[who]!++
       return { answer: who === '하람' ? GEOJE : '', steps: [], fellBack: false }
     })
@@ -97,7 +97,7 @@ describe('stack-14 merge: stop', () => {
     const writing = new Promise<void>(resolve => { started = resolve })
     const { team, assign, quick, id } = await crew('stop-wait', async (_deps, _prompt, options = {}) => {
       options.onStart?.(); runs++
-      if (whoOf(options.persona) === '하람') return { answer: GEOJE, steps: [], fellBack: false }
+      if (whoOf(options.persona?.who) === '하람') return { answer: GEOJE, steps: [], fellBack: false }
       started!()
       return hanging(options.signal)
     })

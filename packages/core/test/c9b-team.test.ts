@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { employeesAnswer, firstFound, firstSearches, handBacks, handedFrom, handoffBrief, makerFirst, makerOf, searchWords, topicOf, WRITER_RULE } from '../src/company-tools.js'
+import { employeesAnswer, firstFound, firstSearches, handBacks, handedFrom, handoffBrief, makerFirst, makerOf, searchWords, topicOf } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
-import { foundNothing, LOOKUP_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
+import { foundNothing, MEMBER_RULE, memberPersona, settleMember, WRITER_RULE } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-17T03:00:00Z') }) })
@@ -57,7 +57,7 @@ test('c9 fix 1 → k1: a lookup that only saw unrelated results is settled as ha
   expect([found.empty, none.empty]).toEqual([undefined, true])
   const out = back(handBacks([found, none]))
   expect(out.reports.map(r => [r.who, r.part, r.result])).toEqual([['지민', '노션', '노션은 11월 12일에 회의 메모 정리 기능을 냈어요. https://www.notion.com/releases'], ['서연', '슬랙', '슬랙은 이번 주에 새로 나온 기능 소식이 없어요.']])
-  expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
+  expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   expect(foundNothing('이번 주 기준으로는 슬랙 신기능 관련 구체적인 소식이 안 잡히더라고요!')).toBe(true)
 })
 
@@ -86,7 +86,7 @@ test('c9 fix 2 → k1: a writer\'s answer is kept whole, its own closing line in
   expect(park.result).toBe(answer)
   expect(park.data).toBeUndefined()
   expect(back(handBacks([park])).reports[0]!.result).toBe(answer)
-  expect(WRITER_RULE).toContain('Write only the finished deliverable')
+  expect(WRITER_RULE).toContain('Write only the finished piece')
   expect(WRITER_RULE).toContain('with no draft, alternative, remark or numbering')
 })
 

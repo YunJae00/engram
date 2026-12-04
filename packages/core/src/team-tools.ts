@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
-import { employees, nextVoice, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
+import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
 import type { VaultPaths } from './vault.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -79,12 +79,10 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         const work = how ?? workOf(bot.purpose), kept = spoken ?? voiceOf(bot)
         await updateBot(paths, bot.id, { ...(name ? { name } : {}), ...(role ? { label: role } : {}), ...(how || spoken ? { purpose: kept ? withVoice(work, kept) : work } : {}) })
       }
-      const given: string[] = []
       for (const { name, role, how, voice: spoken, back } of adding) {
         if (back) await restoreBot(paths, back.id)
-        const kept = spoken ?? (back && voiceOf(back)) ?? nextVoice(team.filter(bot => !removing.includes(bot)), given)
-        given.push(kept)
-        await updateBot(paths, (back ?? await createBot(paths, { name, purpose: how })).id, { label: role, purpose: withVoice(how, kept) })
+        const kept = spoken ?? (back && voiceOf(back))
+        await updateBot(paths, (back ?? await createBot(paths, { name, purpose: how })).id, { label: role, purpose: kept ? withVoice(how, kept) : how })
       }
       changed()
       return JSON.stringify({

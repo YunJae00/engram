@@ -1,9 +1,11 @@
 import type { AgentTool } from './agent-loop.js'
 import { parseAsk } from './ask.js'
+import type { Persona } from './prompt.js'
 import { communityPost } from './search-template.js'
 import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 
-const MEMBER_RULE = 'Do your part only. You never write to the person; your colleague does. Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. When something cannot be done, try another way, then say plainly what is missing.'
+export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
+export const WRITER_RULE = 'Everything this part needs is in the brief; you look nothing up. Write only the finished piece, in the person\'s language and the register it needs, as many pieces as asked, with no draft, alternative, remark or numbering. Facts handed to you stay as they are.'
 export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to|offer_study|study_findings|report_result_check)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
@@ -24,7 +26,6 @@ export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
   const closing = (out: string): string => left() < LOOKUP_ROUND_MS ? `${out}\n\n${ANSWER_FROM_THIS}` : out
   return { ...tool, run: async (args, context) => left() < LOOKUP_CALL_MS ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (left() < LOOKUP_CALL_MS) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
 }
-export const LOOKUP_RULE = 'Your part is reading only and time is short: when the first results hold it, hand back at once only what fits your part; else look once more in other words. A number is one you read; a value only expected, or belonging to something else, is labeled so.'
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool
@@ -322,7 +323,11 @@ export function figurePages(answer: string, read: string): string {
 }
 export const PRIOR_PRICE_NOTE = 'Your price has no figure. Results of a search for the previous model\'s launch price follow. Write your whole answer again, the same lines, with the price line now carrying that figure with its currency, labeled 전작 ("전작 출시가 115만 원"), and the address it came from; change nothing else, and write no word about searching again.'
 
-export const memberPersona = (member: TeamMember): string => `You are "${member.role}", one teammate doing one part of a job for a colleague who writes to the person. ${MEMBER_RULE}${member.lookup ? ` ${LOOKUP_RULE}` : ''}`
+export interface Teammate { role?: string; how?: string; memory?: string }
+export function memberPersona(member: TeamMember, mate: Teammate = {}): Persona {
+  const who = `You are ${member.role}${mate.role ? `, ${mate.role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only`
+  return member.writer ? { who: `${who}. You never write to the person.`, rule: WRITER_RULE } : { who: `${who} and hand it back. You never write to the person.`, rule: MEMBER_RULE }
+}
 
 type Period = [words: RegExp, name: string, means: string, inQuery: boolean, from: Date, to: Date]
 function periods(now: Date): Period[] {
@@ -347,10 +352,6 @@ function periods(now: Date): Period[] {
 }
 export const periodSpans = (text: string, now = new Date()): { name: string; from: Date; to: Date }[] => periods(now).filter(([words]) => words.test(text)).map(([, name, , , from, to]) => ({ name, from, to }))
 export const periodsIn = (text: string, now = new Date()): [string, string][] => periods(now).filter(([words]) => words.test(text)).map(([, name, means]) => [name, means])
-export function dateLine(text: string, now = new Date()): string {
-  const named = periodsIn(text, now)
-  return `Today is ${now.toLocaleDateString('sv-SE')} (${now.toLocaleDateString('en-US', { weekday: 'long' })}).${named.length ? ` Here ${named.map(([name, means]) => `${name} = ${means}`).join('; ')}: search and answer for that period, and say a year that is not this one.` : ''}`
-}
 export function calendarLine(now = new Date()): string {
   const days = Array.from({ length: 14 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))
   const short = (at: Date, i: number): string => `${at.toLocaleDateString('sv-SE').slice(i ? 5 : 0)} ${at.toLocaleDateString('en-US', { weekday: 'short' })}`
@@ -365,15 +366,18 @@ export function datedQuery(query: string, about: string, now = new Date()): stri
   return out
 }
 
-export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date()): string {
+export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}): string {
   return [
-    dateLine(`${member.brief} ${goal}`, now), '',
+    calendarLine(now), '',
     'Your part:', member.brief,
     ...(member.want ? ['', `Count: ${member.want}.`] : []),
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
-    '', 'The overall job (context only; do only your part):', goal.slice(0, 400),
+    '', 'The whole ask (context only; do only your part):', goal.slice(0, 400),
+    ...(mate.how || mate.memory ? [''] : []),
+    ...(mate.how ? [`How you put things: ${mate.how.slice(0, 300)}`] : []),
+    ...(mate.memory ? ['What you remember from your earlier work:', mate.memory.slice(0, 1200)] : []),
   ].join('\n')
 }
 

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, LOOKUP_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -37,7 +37,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     const lease = await pool.lease(options.signal)
     if (!lease) throw new Error('aborted')
     peak.running = Math.max(peak.running, pool.running)
-    const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /"(.+?)"/.exec(options.persona ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
+    const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /^You are (.+?),/.exec(options.persona?.who ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
     seen.push(turn)
     try {
       const out = await withLease(lease, async () => {
@@ -483,7 +483,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     return { ...w, kim, park, reported, assign, steer, stop }
   }
   const personas: string[] = []
-  const persona: Run = async (_deps, _prompt, options = {}) => { personas.push(options.persona ?? ''); return reply('노션이 AI 회의록을 냈다 https://notion.so/releases') }
+  const persona: Run = async (_deps, prompt, options = {}) => { personas.push(`${options.persona?.who}\n${options.persona?.rule}\n${prompt}`); return reply('노션이 AI 회의록을 냈다 https://notion.so/releases') }
 
   it('every bot leading its own room has assign, and a member never does', async () => {
     const w = await staffed(async () => 'ok')
@@ -511,12 +511,13 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const team = teamRunner({ paths: p.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
     await use(team.tools('bot-b1', p.kit, () => undefined), 'assign', { ask: '피그마 새 기능 알려줘', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }] })
     await vi.waitFor(() => expect(personas).toHaveLength(1))
-    expect(personas[0]!.startsWith(memberPersona({ role: '지민', lookup: true } as TeamMember))).toBe(true)
-    expect(personas[0]).toContain('You are 지민, 리서치 담당')
-    expect(personas[0]).toContain('자료를 찾아 출처와 함께 정리한다')
+    expect(personas[0]!.startsWith(memberPersona({ role: '지민', lookup: true } as TeamMember, { role: '리서치 담당' }).who)).toBe(true)
+    expect(personas[0]).toContain('You are 지민, 리서치 담당, on this person\'s team.')
+    expect(personas[0]).toContain('What you remember from your earlier work:\n')
     expect(personas[0]).toContain('지난주에 줌 요금제를 조사했다')
-    expect(personas[0]).toContain(LOOKUP_RULE)
-    expect(personas[0]).toContain('Your temperament: "차분하고 또박또박"')
+    expect(personas[0]).toContain(MEMBER_RULE)
+    expect(personas[0]!.match(/You are /g)).toHaveLength(1)
+    expect(personas[0]).not.toContain('temperament')
     expect(personas[0]).not.toContain('```report')
     expect(personas[0]).not.toContain('in every sentence you write')
     expect(personas[0]).not.toContain('말투:')
@@ -732,7 +733,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const w = await staffed(async () => 'unused')
     let calls = 0
     const run: Run = (deps, prompt, options = {}) => ++calls === 1 ? Promise.resolve(reply(found('피그마 발표 자료 자동 정리', 'https://figma.example/releases')))
-      : new Promise((_resolve, reject) => { options.onStart?.(); expect(deps.tools).toEqual([]); expect(prompt).toContain('피그마 발표 자료 자동 정리'); expect(options.persona).toContain('you look nothing up'); options.onToken?.('발표 준비는 맡겨 두세요\n자료가 알아서 줄을 서요\n회의 전 5분이면 끝'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
+      : new Promise((_resolve, reject) => { options.onStart?.(); expect(deps.tools).toEqual([]); expect(prompt).toContain('피그마 발표 자료 자동 정리'); expect(options.persona?.rule).toContain('you look nothing up'); options.onToken?.('발표 준비는 맡겨 두세요\n자료가 알아서 줄을 서요\n회의 전 5분이면 끝'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const team = teamRunner({ paths: w.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })

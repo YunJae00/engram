@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { createBot, createTask, dateLine, handBacks, keptItems, LATE_CEILING_MS, LOOKUP_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { calendarLine, createBot, createTask, handBacks, keptItems, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
@@ -28,7 +28,7 @@ describe('stack-12 merge: one item judge', () => {
     for (const file of ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/team-runner.ts', '../src/main/ipc.ts']) expect(src(file), file).not.toMatch(/Judge each item by what it is|Keep every item that is the kind of thing/)
     for (const file of ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/ipc.ts']) expect(src(file), file).not.toContain('checkedSearch')
     expect(src('../src/main/team-runner.ts')).toContain("tool.name === 'search_web' && me.lookup ? checkedSearch(tool, {")
-    expect(judged(LOOKUP_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
+    expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const lines = ['진주 남강 유등 전시가 12월 6일에 열려요. https://a.example/lantern', '진주 국악 한마당이 12월 13일에 열려요. https://c.example/gugak'].join('\n')
     const m = settled(member('m1', '라온', '다음 달 진주 공연 일정', '진주 공연'), lines, ['https://a.example/lantern', 'https://c.example/gugak'])
     expect(m.data).toBeUndefined()
@@ -111,12 +111,12 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
 
 describe('stack-12: a find is of the time asked, and a count is of single items', () => {
   const NOW = new Date('2026-11-18T10:00:00+09:00')
-  it('the period asked reaches the teammate as dates in its task, and what it then brings is handed back as written: no host pass drops a dated line', () => {
+  it('the teammate\'s task opens with the same 14-day calendar line as the lead\'s, and what it then brings is handed back as written: no host pass drops a dated line', () => {
     const brief = '이번 주 도서관 앱 새 기능 조사'
-    expect(dateLine(brief, NOW)).toContain('이번 주 = 2026년 11월 16일~11월 22일: search and answer for that period')
-    expect(memberTask(member('m1', '하람', brief, '도서관 앱'), '도서관 앱 소식 봐줘', undefined, NOW).split('\n')[0]).toBe(dateLine(`${brief} 도서관 앱 소식 봐줘`, NOW))
-    expect(dateLine('도서관 앱 새 기능 조사', NOW)).not.toContain('search and answer for that period')
-    expect(dateLine('다음 달 도서관 행사 일정', NOW)).toContain('다음 달 = 2026년 12월')
+    const task = memberTask(member('m1', '하람', brief, '도서관 앱'), '도서관 앱 소식 봐줘', undefined, NOW)
+    expect(task.split('\n')[0]).toBe(calendarLine(NOW))
+    expect(calendarLine(NOW)).toContain('2026-11-18 Wed, 11-19 Thu')
+    expect(task).not.toContain('search and answer for that period')
     const old = '11월 2일에 좌석 예약 화면이 바뀌었어요. https://lib.example/1', fresh = '11월 17일에 반납 알림이 추가됐어요. https://lib.example/3'
     const m = settled(member('m1', '하람', brief, '도서관 앱'), `${old}\n${fresh}`)
     expect(handed([m]).reports[0]!.result).toBe(`${old}\n${fresh}`)

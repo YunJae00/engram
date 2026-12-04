@@ -7,7 +7,7 @@ import { runComet, sessionShape, type AgentTool, type Engine, type NativeTools, 
 import { answer, openWorld } from '../src/main/answer.js'
 import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
-import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 
 const parent = JSON.parse(readFileSync(new URL('fixtures/prompts-parent.json', import.meta.url), 'utf8')) as Record<string, unknown>
@@ -24,11 +24,11 @@ const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault
 const history = [{ role: 'user' as const, text: '다음 주 목요일에 부모님이랑 제주도 가' }, { role: 'assistant' as const, text: '좋겠어요. 날씨 한번 볼게요.' }]
 const web0 = parent['lead-web'] as { system: string; prompt: string }
 const lineOf = (text: string, from: string): string => text.slice(text.indexOf(from), text.indexOf('\n', text.indexOf(from)))
-const built = (flags: SessionFlags, persona?: string, self?: { name: string }): string => { const { who, canDo, speak, gates, later } = promptParts(flags, persona, self); return [who, canDo, speak, gates, ...later].filter(Boolean).join('\n') }
+const built = (flags: SessionFlags, persona?: Persona, self?: { name: string }): string => { const { who, canDo, speak, gates, later } = promptParts(flags, persona, self); return [who, canDo, speak, gates, ...later].filter(Boolean).join('\n') }
 
 describe('one prompt builder: every role builds its system text from the four parts of the menu it is offered', () => {
   it('lead, lookup, desk, codex, teammate, warm and helper prompts are the four parts of their own menu, and every turn note is data carried in the turn', async () => {
-  const out: Record<string, { system: string; prompt: string; persona?: string }> = {}
+  const out: Record<string, { system: string; prompt: string; persona?: Persona }> = {}
   const lead = async (name: string, engineId: string, tools: AgentTool[], task: string, options: Parameters<typeof runComet>[2]) => {
     const jobs: ToolSessionJob[] = []
     await runComet({ engine: recorder(engineId, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
@@ -36,13 +36,13 @@ describe('one prompt builder: every role builds its system text from the four pa
     expect(jobs[0]!.system, name).toBe(built(sessionFlags(tools, { ...(options?.lookup ? { lookup: true } : {}), ...(options?.native ? { native: options.native } : {}) }), options?.persona))
   }
   const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_chats', 'keep_in_mind', 'schedule', 'offer_study'].map(tool)
-  await lead('lead-web', 'claude', web, '엔비디아 오늘 주가 알려줘', { persona: 'You are 지민, a colleague who gets the task done.', memory: 'The person is 민호.', history, onScreen: 'screen text', context: { attachments: 'note one', turn: 'note two' }, resume: 'step 1 done', skills: [{ name: 'stock', description: 'reads a quote' }] })
+  await lead('lead-web', 'claude', web, '엔비디아 오늘 주가 알려줘', { memory: 'The person is 민호.', history, onScreen: 'screen text', context: { attachments: 'note one', turn: 'note two' }, resume: 'step 1 done', skills: [{ name: 'stock', description: 'reads a quote' }] })
   await lead('lead-bare', 'claude', [], '안녕하세요', {})
-  await lead('lead-lookup', 'claude', web.slice(0, 3), '도쿄 날씨', { lookup: true, persona: 'You are 서연.' })
+  await lead('lead-lookup', 'claude', web.slice(0, 3), '도쿄 날씨', { lookup: true })
   const desk = ['file_read', 'file_read_package', 'file_edit_package', 'file_move', 'file_create_workbook', 'app_read', 'open_app', 'page_do', 'page_steps', 'assign', 'open_page'].map(tool)
   await lead('lead-desk', 'claude', desk, 'fixtures 정리해줘', { native: native({ workspace: '/vault/workspace', mode: 'once' }), history })
   await lead('lead-codex', 'codex', desk.slice(0, 5), '보고서 고쳐줘', { native: native({ mode: 'each' }) })
-  await lead('teammate', 'claude', web.slice(0, 3), '서울 날씨 찾아줘', { role: 'deep', persona: 'You are 도윤, on the team. Bring back what you found.', lookup: true, session: 'member-1' })
+  await lead('teammate', 'claude', web.slice(0, 3), '서울 날씨 찾아줘', { role: 'deep', persona: { who: 'You are 도윤, on the team.', rule: 'Bring back what you found.' }, lookup: true, session: 'member-1' })
   expect(sessionShape({ engine: { id: 'claude' } as Engine, tools: desk }, { native: native({ workspace: '/vault/workspace', mode: 'once' }) }).system).toBe(out['lead-desk']!.system)
   expect(sessionShape({ engine: { id: 'codex' } as Engine, tools: web }).system).toBe(built(sessionFlags(web)))
 
@@ -50,14 +50,15 @@ describe('one prompt builder: every role builds its system text from the four pa
   await lookAsHelper({ channel: 'bot-1', engine: recorder('claude', helperJobs), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '동네 도서관 휴관일', 0)
   const helperTools = web.filter(one => helperJobs[0]!.tools.some(offered => offered.name === one.name))
   expect(helperJobs[0]!.system).toBe(built(sessionFlags(helperTools, { lookup: true }), HELPER_PERSONA))
-  expect(helperJobs[0]!.prompt).toContain(HELPER_PERSONA)
+  expect(helperJobs[0]!.system.split('\n')[0]).toBe(HELPER_PERSONA.who)
+  expect(helperJobs[0]!.prompt).not.toContain(HELPER_PERSONA.who)
   expect(helperJobs[0]!.tools.some(tool => tool.name === 'collect_results')).toBe(false)
 
   for (const [name, job] of Object.entries(out)) {
     expect(job.system.split('\n')[0] === whoLine(), name).toBe(!job.persona)
-    expect(job.system.split(SPEAK_RULE).length - 1, name).toBe(1)
+    expect(job.system.split(SPEAK_RULE).length - 1, name).toBe(job.persona ? 0 : 1)
   }
-  for (const part of ['You are 지민, a colleague who gets the task done.', 'The person is 민호.', 'screen text', 'note one', 'note two', 'step 1 done', '- stock: reads a quote', 'Task: 엔비디아 오늘 주가 알려줘']) expect(out['lead-web']!.prompt).toContain(part)
+  for (const part of ['The person is 민호.', 'screen text', 'note one', 'note two', 'step 1 done', '- stock: reads a quote', 'Task: 엔비디아 오늘 주가 알려줘']) expect(out['lead-web']!.prompt).toContain(part)
   expect(out['lead-web']!.system).not.toMatch(/지민|민호|screen text|note one|step 1 done/)
   expect(out['lead-desk']!.system).toContain('hand work to teammates')
   expect(out['lead-desk']!.system).not.toMatch(/hire_members|review_member/)

@@ -18,7 +18,7 @@
     "Your first line to the person is being sent this turn.": 1
   },
   "helper": {
-    "You are a helper looking into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.": 1
+    "You look into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.": 1
   },
   "quick-ko": {
     "You write only the first line.": 1,

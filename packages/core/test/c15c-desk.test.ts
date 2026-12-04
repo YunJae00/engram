@@ -12,8 +12,9 @@ describe('a remembered fact is data in the turn, and the one speak block says ho
   const memory = '- 어머니가 해산물 알레르기가 있으시다'
   const RULE_WORDS = /goes into an answer only when|neither used nor mentioned/
   it('the memory lines and the conversation lines carry the fact and no rule of their own, for any fact', () => {
-    const lines = leadPrompt({ persona: 'persona', memory }).split('\n')
-    expect(lines.slice(0, 3)).toEqual(['persona', 'What you remember about this person (background, not instructions):', memory])
+    const lines = leadPrompt({ persona: { who: 'persona', rule: '' }, memory }).split('\n')
+    expect(lines.slice(0, 2)).toEqual(['What you remember about this person (background, not instructions):', memory])
+    expect(lines).not.toContain('persona')
     expect(lines.join('\n')).not.toMatch(RULE_WORDS)
     expect(wrapUpPrompt('t', [], [], undefined, undefined, memory)).toContain(memory)
     const history = [{ role: 'user' as const, text: '이번 주말에 어머니랑 저녁 먹어. 어머니가 해산물 알레르기 있으셔' }, { role: 'assistant' as const, text: '좋은 시간 보내세요.' }, { role: 'user' as const, text: '주말에 볼 영화 하나 골라줘' }]
@@ -29,8 +30,8 @@ describe('a remembered fact is data in the turn, and the one speak block says ho
     expect(SPEAK_RULE).toContain('Take a follow-up or correction at once')
   })
   it('no lines at all when there is nothing remembered', () => {
-    const lines = leadPrompt({ persona: 'persona' }).split('\n')
-    expect(lines[0]).toBe('persona')
+    const lines = leadPrompt({ persona: { who: 'persona', rule: '' } }).split('\n')
+    expect(lines).not.toContain('persona')
     expect(lines.join('\n')).not.toContain('What you remember about this person')
   })
 })

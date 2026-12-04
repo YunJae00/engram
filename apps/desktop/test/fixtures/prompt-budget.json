@@ -40,20 +40,20 @@
     "ceiling": 1657
   },
   "teammate": {
-    "size": 2109,
-    "ceiling": 2157
+    "size": 780,
+    "ceiling": 780
   },
   "teammate-live-lookup": {
-    "size": 2513,
-    "ceiling": 2557
+    "size": 988,
+    "ceiling": 988
   },
   "teammate-live-writer": {
-    "size": 2190,
-    "ceiling": 2207
+    "size": 880,
+    "ceiling": 880
   },
   "helper": {
-    "size": 1730,
-    "ceiling": 1807
+    "size": 501,
+    "ceiling": 501
   },
   "fallback-extra-tools": {
     "size": 295,
@@ -72,12 +72,12 @@
     "ceiling": 12020
   },
   "app-teammate": {
-    "size": 2576,
-    "ceiling": 2576
+    "size": 1199,
+    "ceiling": 1199
   },
   "app-writer": {
-    "size": 2426,
-    "ceiling": 2426
+    "size": 1062,
+    "ceiling": 1062
   },
   "voice-system": {
     "size": 842,

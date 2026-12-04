@@ -1,18 +1,18 @@
 import { expect, it } from 'vitest'
 import { judged, JUDGED } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
-import { handBacks, LOOKUP_RULE, memberPersona, settleMember, type TeamMember } from '../src/index.js'
+import { handBacks, MEMBER_RULE, memberPersona, settleMember, type TeamMember } from '../src/index.js'
 
 const helper = (role: string, brief: string, result: string, sources: string[] = ['https://search.naver.com/search.naver?query=x']): TeamMember =>
   ({ id: role, parentId: null, depth: 1, role, brief, sessionKey: role, hiredAt: '2026-11-18T00:00:00Z', state: 'released', lookup: true, sources, result })
 
 it('c12b: a helper\'s rule has no tier ban and no fixed "미발표" frame; values are labeled by what and whose they are', () => {
   for (const brief of ['모토로라 레이저 70의 가격과 출시일 조사', '낫싱 폰 4의 가격과 출시일 조사']) {
-    const rule = memberPersona(helper('h', brief, ''))
-    expect(rule).toContain(LOOKUP_RULE)
+    const rule = memberPersona(helper('h', brief, '')).rule
+    expect(rule).toBe(MEMBER_RULE)
     expect(rule).not.toMatch(/프로, 울트라, 플러스|another tier|base model unless|not even in a bracket/)
     expect(rule).not.toMatch(/"미발표[,( ]/)
-    expect(judged(LOOKUP_RULE, rule)).toEqual(JUDGED)
+    expect(judged(MEMBER_RULE, rule)).toEqual(JUDGED)
     expect(rule).not.toMatch(/\p{Script=Hangul}/u)
     expect(hire.priorPriceQuery({ brief }, '가격: 미발표')).not.toBe('')
     expect(hire.sourceName('https://www.etnews.com/phone', true)).toBe('전자신문')

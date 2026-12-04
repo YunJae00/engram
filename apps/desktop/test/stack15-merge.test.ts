@@ -113,7 +113,7 @@ describe('stack-15 merge: stop', () => {
     const writing = new Promise<void>(resolve => { started = resolve })
     const { team, assign, quick, task, waiting } = await crew('stop', ['하람', '이든'], '여수 통영 바다 날씨', async (_deps, _prompt, options = {}) => {
       options.onStart?.(); runs++
-      if ((options.persona ?? '').includes('하람')) return { answer: `여수 바다는 오늘 잔잔해요. ${YEOSU}`, steps: [], fellBack: false }
+      if ((options.persona?.who ?? '').includes('하람')) return { answer: `여수 바다는 오늘 잔잔해요. ${YEOSU}`, steps: [], fellBack: false }
       started!()
       return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     })
@@ -168,7 +168,7 @@ describe('stack-15 merge: call counts', () => {
     const where: Record<string, [string, string]> = { 하람: ['여수', YEOSU], 이든: ['통영', TONGYEONG], 보라: ['거제', 'https://sea.example.kr/geoje'] }
     const three = await crew('c3', ['하람', '이든', '보라'], ask, async (_deps, prompt, options = {}) => {
       options.onStart?.(); models.push(prompt.slice(0, 20))
-      const who = Object.keys(where).find(name => (options.persona ?? '').includes(name))!
+      const who = Object.keys(where).find(name => (options.persona?.who ?? '').includes(name))!
       return { answer: `${where[who]![0]} 바다는 오늘 잔잔해요. ${where[who]![1]}`, steps: [], fellBack: false }
     })
     await three.assign.run({ ask, parts: [{ who: '하람', brief: '여수 오늘 바다 날씨' }, { who: '이든', brief: '통영 오늘 바다 날씨' }, { who: '보라', brief: '거제 오늘 바다 날씨' }] }, { task: ask })

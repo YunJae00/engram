@@ -3,7 +3,8 @@ import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
-import { assignTool, employeeNote, employeesAnswer, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, WRITER_RULE, type AssignHost } from '../src/company-tools.js'
+import { assignTool, employeesAnswer, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
+import { memberPersona, WRITER_RULE } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { keptItems, settleMember, sourceName } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -107,9 +108,9 @@ test('a handoff that makes copy: the copy\'s brief holds the find as written, an
   expect(copy.result).toBe(raw)
   expect(copy.data).toBeUndefined()
   expect(back(handBacks([giver, copy])).reports.map(r => r.result)).toEqual([find, raw])
-  expect(WRITER_RULE).toContain('Write only the finished deliverable')
+  expect(WRITER_RULE).toContain('Write only the finished piece')
   expect(WRITER_RULE).toContain('with no draft, alternative, remark or numbering')
-  expect(WRITER_RULE).toContain('keeps at least one of its facts as it is')
+  expect(WRITER_RULE).toContain('Facts handed to you stay as they are.')
 })
 
 test('a list job: an item whose only link is a search page never reaches the lead; every other item the teammate wrote does, with its own page', () => {
@@ -143,17 +144,18 @@ test('no writer stands in for the lead: a part still at work is handed back as w
   expect(employeesAnswer(job([]))).toBeUndefined()
 })
 
-test('persona: a temperament with no fixed ending, never "in every sentence", none in a writer\'s deliverable prompt, and no teammate is asked for a report block', async () => {
+test('persona: no temperament the host picked, never "in every sentence", and no teammate or writer is asked for a report block', async () => {
   const paths = await initVault(await tmpVaultRoot('c11a-team'), { git: false })
   await createBot(paths, { name: '엔그램' })
   const bot = await createBot(paths, { name: '지아', purpose: '글 담당' })
   await updateBot(paths, bot.id, { label: '글 담당' })
-  const plain = await employeeNote(paths, bot.id, NOW), writer = await employeeNote(paths, bot.id, NOW, 'writer')
-  for (const note of [plain, writer, WRITER_RULE]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니/)
-  for (const note of [plain, writer, WRITER_RULE]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
-  expect(plain).toMatch(/temperament/)
-  expect(writer).not.toMatch(/temperament/)
-  expect(WRITER_RULE).toContain('exactly as many pieces as asked')
+  const mate = await teammateOf(paths, bot.id, NOW)
+  expect(mate).toEqual({ role: '글 담당' })
+  const plain = memberPersona({ role: '지아' } as TeamMember, mate), writer = memberPersona({ role: '지아', writer: true } as TeamMember, mate)
+  for (const one of [plain, writer]) for (const note of [one.who, one.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
+  for (const one of [plain, writer]) for (const note of [one.who, one.rule]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
+  expect(writer.rule).toBe(WRITER_RULE)
+  expect(WRITER_RULE).toContain('as many pieces as asked')
   expect(WRITER_RULE.length).toBeLessThanOrEqual(350)
   expect(WRITER_RULE).not.toMatch(/\p{Script=Hangul}|"|hand_back|search_web/u)
 })

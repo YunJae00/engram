@@ -10,7 +10,7 @@ import { measuredCourier } from './harness-metrics.js'
 import { formatAsk } from './ask.js'
 import { localPageUrl } from './tool-args.js'
 import { periodSpans } from './team-hire-tools.js'
-export const HOST_TODAY = /Today is \d{4}-\d{2}-\d{2} \([A-Za-z]+\)\./g
+export const HOST_TODAY = /^\S+ calendar, today first: .*$/gm
 
 const signInAsk = (task: string | undefined, search = false): string => formatAsk(/[가-힣]/.test(task ?? '')
   ? search ? '열린 검색 페이지에서 로그인을 마치고 다 되면 알려줘.' : '열린 페이지에서 로그인이나 확인을 마치고 다 되면 알려줘.'

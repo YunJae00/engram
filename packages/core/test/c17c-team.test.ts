@@ -2,11 +2,11 @@ import { expect, test } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
-import { employeesAnswer, handBacks, handedFrom, handoffBrief, partOutcome, teamContext, TEAM_MEMORY, WRITER_RULE } from '../src/company-tools.js'
+import { employeesAnswer, handBacks, handedFrom, handoffBrief, partOutcome, teamContext, TEAM_MEMORY } from '../src/company-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
-import { settleMember } from '../src/team-hire-tools.js'
+import { settleMember, WRITER_RULE } from '../src/team-hire-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -97,7 +97,7 @@ test('a writer\'s answer that opens on a sentence about the work, before the ite
   expect(jun!.result).toBe(narrated)
   expect(back(handBacks([haeun!, jun!])).reports[1]!.result).toBe(narrated)
   expect(handedFrom(jun!.brief)).toMatchObject({ from: '하은', result: FIND })
-  expect(WRITER_RULE).toContain('Write only the finished deliverable')
+  expect(WRITER_RULE).toContain('Write only the finished piece')
 })
 
 test('copy that names nobody it was made from still reaches the lead with whose it is and whose find it came from as data; naming each of them is the lead\'s rule', () => {

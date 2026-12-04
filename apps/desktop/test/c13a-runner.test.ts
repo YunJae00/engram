@@ -17,7 +17,7 @@ const handed = (task: DelegatedTask): HandBack[] => readCard(continuationPrompt(
 const of = (task: DelegatedTask, who: string): HandBack | undefined => handed(task).find(r => r.who === who)
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run => async (deps, _prompt, options = {}) => {
-  const who = Object.keys(plan).find(name => (options.persona ?? '').includes(`You are ${name}`))!
+  const who = Object.keys(plan).find(name => (options.persona?.who ?? '').includes(`You are ${name}`))!
   calls.push(who)
   options.onStart?.()
   await deps.tools.find(t => t.name === 'search_web')?.run({ query: who }, { task: '' })
@@ -228,7 +228,7 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   let finished = 0
   const run: Run = async (deps, _prompt, options = {}) => {
     options.onStart?.()
-    const who = (options.persona ?? '').includes('You are 하람') ? '하람' : 'helper'
+    const who = (options.persona?.who ?? '').includes('You are 하람') ? '하람' : 'helper'
     await wait(3 * S)
     const out = JSON.parse(await deps.tools.find(t => t.name === 'hand_back')!.run({ items: items[who], status: 'done' }, { task: '' }))
     expect(out.accepted).toBe(true)

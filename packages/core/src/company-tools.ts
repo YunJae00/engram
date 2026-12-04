@@ -6,7 +6,7 @@ import { SOURCE_TITLES_RULE, type DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
 import { createMember, delivered, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
-import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime } from './team-hire-tools.js'
+import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -27,12 +27,10 @@ const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
 
 const who = { type: 'string' } as const
 
-const VOICES = ['차분하고 또박또박', '밝고 시원시원하게', '담백하고 짧게']
 const VOICE_LINE = /\n?^말투: (.+)$/mu
 export const voiceOf = (bot: Pick<Bot, 'purpose'>): string | undefined => VOICE_LINE.exec(bot.purpose)?.[1]?.trim() || undefined
 export const workOf = (purpose: string): string => purpose.replace(VOICE_LINE, '').trim()
 export const withVoice = (work: string, voice: string): string => `${work.trim().slice(0, 1900)}\n말투: ${voice.replace(/\s+/g, ' ').trim().slice(0, 80)}`.trim()
-export const nextVoice = (team: readonly Pick<Bot, 'purpose'>[], taken: readonly string[] = []): string => { const used = [...team.map(voiceOf), ...taken]; return VOICES.find(voice => !used.includes(voice)) ?? VOICES[used.length % VOICES.length]! }
 
 const clip = (text: string, max: number): string => { const line = text.replace(/\s+/g, ' ').trim(); return Array.from(line).length > max ? `${Array.from(line).slice(0, max).join('')}…` : line }
 const BUSY = ['hired', 'working', 'reviewing']
@@ -177,20 +175,13 @@ export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullab
   return to
 }
 
-export async function employeeNote(paths: VaultPaths, botId: string, now?: Date, kind?: 'writer'): Promise<string> {
-  const bots = await loadBots(paths), bot = bots.find(one => one.id === botId)
-  if (!bot) return ''
-  let voice = voiceOf(bot)
-  if (!voice && bot.label?.trim() && !bot.primary) {
-    voice = VOICES[Math.max(0, employees(bots).indexOf(bot)) % VOICES.length]!
-    await updateBot(paths, bot.id, { purpose: withVoice(bot.purpose, voice) }).catch(() => undefined)
-  }
-  const temper = voice && kind !== 'writer' ? ` Your temperament: ${JSON.stringify(voice)}. Let it show in how you put things; never a fixed catchphrase or ending, and never describe it.` : ''
-  const memory = renderMemory(await loadBotMemory(paths, botId), now)
-  return ` You are ${bot.name}${bot.label?.trim() ? `, ${bot.label.trim()}` : ''}, one of the agents on the person's team; the lead is the one the person talks to and passes your result on. Your role: ${clip(workOf(bot.purpose) || bot.label || bot.name, 600)}${temper}${memory ? `\nWhat you remember from your earlier work:\n${memory}` : ''}`
+export async function teammateOf(paths: VaultPaths, botId: string, now?: Date): Promise<Teammate> {
+  const bot = (await loadBots(paths)).find(one => one.id === botId)
+  if (!bot) return {}
+  const role = bot.label?.trim(), how = voiceOf(bot), memory = renderMemory(await loadBotMemory(paths, botId), now)
+  return { ...(role ? { role } : {}), ...(how ? { how } : {}), ...(memory ? { memory } : {}) }
 }
 
-export const WRITER_RULE = 'Everything this part needs is in the brief; you look nothing up. Write only the finished deliverable, in the person\'s language and the register it needs, exactly as many pieces as asked, a paragraph each, with no draft, alternative, remark or numbering. Work made from a teammate\'s find keeps at least one of its facts as it is.'
 
 export async function employeeWriteBack(paths: VaultPaths, job: { botId: string; brief: string; result: string; title?: string; data?: MemberData | undefined }, now = new Date(), busy: () => boolean = () => false): Promise<void> {
   const bots = await loadBots(paths), bot = bots.find(one => one.id === job.botId)
@@ -386,12 +377,10 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const checked = await on.change(decide(false)) ?? { who, why: NO_JOB }
   if ('why' in checked) return JSON.stringify({ started: [], refused: [{ who: checked.who, reason: checked.why }] })
-  const voices: string[] = []
   for (const [name, title] of hiring) {
     const back = employees(gone).filter(bot => bot.name.trim() === name).at(-1)
     if (back) { staff.set(name, await restoreBot(paths, back.id)); continue }
-    voices.push(nextVoice(employees(active), voices))
-    const bot = await createBot(paths, { name, purpose: withVoice(title, voices.at(-1)!) })
+    const bot = await createBot(paths, { name, purpose: title })
     staff.set(name, await updateBot(paths, bot.id, { label: title }))
   }
   if (hiring.size) changed()

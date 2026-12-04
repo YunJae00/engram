@@ -6,7 +6,7 @@ import stack5 from './fixtures/stack5-team.json' with { type: 'json' }
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { hireRefusal } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
-import { foundNothing, handBackTool, siteName, LOOKUP_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, dateLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree, teamUnverified } from '../src/team-hire-tools.js'
+import { foundNothing, handBackTool, siteName, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, keepTitle, priorPriceQuery, sourceName, timeBoxed, periodsIn, calendarLine, datedQuery, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, answeredLookup, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree, teamUnverified } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { assignTool, handBacks, makerFirst, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
@@ -42,9 +42,9 @@ async function job(goal: string) {
 describe('team hire tools', () => {
   it('keeps a counted dated library search within the base prompt length', () => {
     const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Library', brief: 'Find two library notices', want: 2, period: { from: '2026-11-01', to: '2026-11-30' }, state: 'hired', sessionKey: 's', hiredAt: '' }
-    const prompt = memberPersona(one) + memberTask(one, 'Compare notices', undefined, new Date('2026-11-30T00:00:00Z'))
+    const persona = memberPersona(one), prompt = persona.who + persona.rule + memberTask(one, 'Compare notices', undefined, new Date('2026-11-30T00:00:00Z'))
     expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
-    expect(prompt.length).toBeLessThanOrEqual(682)
+    expect(prompt.length).toBeLessThanOrEqual(909)
   })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
     const state = { task: { id: 't1', goal: 'Compare ferry timetables', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
@@ -121,8 +121,8 @@ describe('team hire tools', () => {
     await w.assign({ ask: '강릉 바다 수온을 표로', parts: [{ brief: '강릉 바다 수온 조사. 가능하면 파고도.' }, { brief: '수온 표 만들기', make: true }] })
     expect(w.members()[0]).toMatchObject({ brief: '강릉 바다 수온 조사. 가능하면 파고도.', lookup: true })
     expect(w.members()[1]!.lookup).toBeUndefined()
-    expect(memberPersona(w.members()[0]!)).toContain(LOOKUP_RULE)
-    expect(memberPersona(w.members()[1]!)).not.toContain(LOOKUP_RULE)
+    expect(memberPersona(w.members()[0]!).rule).toBe(MEMBER_RULE)
+    expect(memberPersona(w.members()[1]!).rule).toBe(MEMBER_RULE)
   })
 
   it('accepts a lookup member that finished on its own with a source; any other member keeps the review', async () => {
@@ -299,26 +299,26 @@ describe('team hire tools', () => {
     const late = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_CALL_MS - 1)
     const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => 0, () => undefined)
     expect(LOOKUP_MAX_CALLS * LOOKUP_CALL_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
-    expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
+    expect(judged(MEMBER_RULE, reader)).toEqual(JUDGED)
     expect(await echo.run({}, { task: '' })).toBe('read')
-    expect(LOOKUP_RULE).not.toMatch(/"[^"]*"/)
-    expect(LOOKUP_RULE).not.toMatch(/\bkind\b/)
+    expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)
+    expect(MEMBER_RULE).not.toMatch(/\bkind\b/)
     expect(await late.run({}, { task: '' })).toBe(ANSWER_FROM_THIS)
-    expect(LOOKUP_RULE.length).toBeLessThanOrEqual(600)
-    expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
+    expect(MEMBER_RULE.length).toBeLessThanOrEqual(600)
+    expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
     expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: [] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
     expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
-    expect(reader.split(LOOKUP_RULE)).toHaveLength(2)
+    expect(reader.rule).toBe(MEMBER_RULE)
     expect(sourceName('https://blog.naver.com/someone/42', true)).toBe('네이버 블로그')
     expect(answeredLookup('부산 15도 흐림 https://weather.example/busan')).toBe(true)
-    expect(judged(LOOKUP_RULE, reader).tool).toBeUndefined()
-    expect(memberPersona({ role: 'r' } as TeamMember)).not.toContain(LOOKUP_RULE)
-    expect(judged(LOOKUP_RULE, reader).quoted).toBeUndefined()
+    expect(judged(MEMBER_RULE, reader).tool).toBeUndefined()
+    expect(memberPersona({ role: 'r', writer: true } as TeamMember).rule).not.toContain(MEMBER_RULE)
+    expect(judged(MEMBER_RULE, reader).quoted).toBeUndefined()
     expect(priorPriceQuery({ brief: '갤럭시 S27의 가격 조사', query: '갤럭시 S27 가격' }, '가격: 미발표')).toBe('갤럭시 S26 출고가')
     expect(makerFirst('- 후기 — https://blog.example/x\n- Linear changelog — https://linear.app/changelog', 'Linear').found.startsWith('- Linear changelog')).toBe(true)
     expect(siteName('https://search.naver.com/search.naver?query=부산 날씨', true)).toBe('네이버 날씨')
     expect(sourceName('https://search.naver.com/search.naver?query=오늘 날씨', true)).toBe('네이버 날씨')
-    expect(judged(LOOKUP_RULE, reader).repeated).toEqual([])
+    expect(judged(MEMBER_RULE, reader).repeated).toEqual([])
   })
 
   it('keeps the pages a lookup member read: a search that ran, a page that opened, the ready pages of a batch', async () => {
@@ -431,9 +431,9 @@ describe('team hire tools', () => {
     expect(outs[0]!.length).toBeLessThanOrEqual(JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' }).length)
   })
 
-  it('a reading part is told to hand back only what fits its part, and the lead names only the new value of a corrected fact', () => {
-    expect(LOOKUP_RULE).toContain('hand back at once only what fits your part')
-    expect(LOOKUP_RULE).not.toMatch(/\breport\b/i)
+  it('a reading part is told to hand back as soon as the results hold its part, and the lead names only the new value of a corrected fact', () => {
+    expect(MEMBER_RULE).toContain('hand back as soon as the results hold your part')
+    expect(MEMBER_RULE).not.toMatch(/\breport\b/i)
     expect(openRuleLines().join('\n')).toContain('as the new value only')
   })
 
@@ -686,10 +686,8 @@ it('c6: a period said relative to today is resolved on a fixed clock: 다음 달
   const yearEnd = new Date(2026, 11, 29, 10, 0)
   expect(periodsIn('다음 달 행사, 이번 주 뉴스, 이번 주말 날씨', yearEnd)).toEqual([['다음 달', '2027년 1월'], ['이번 주말', '2027년 1월 2일(토), 1월 3일(일)'], ['이번 주', '2026년 12월 28일~2027년 1월 3일']])
   expect(periodsIn('이번 주말', new Date(2026, 10, 22, 9, 0))).toEqual([['이번 주말', '2026년 11월 21일(토), 11월 22일(일)']])
-  expect(dateLine('다음 달 서울 IT 행사 일정', tuesday)).toBe('Today is 2026-11-17 (Tuesday). Here 다음 달 = 2026년 12월: search and answer for that period, and say a year that is not this one.')
-  expect(dateLine('서울 날씨', tuesday)).toBe('Today is 2026-11-17 (Tuesday).')
   const task = memberTask({ id: 'm1', parentId: null, depth: 1, role: '행사', brief: '다음 달 서울 IT 행사 일정', state: 'hired', sessionKey: 's', hiredAt: '' }, '지민한테 맡겨: 다음 달 서울 IT 행사 일정 정리', undefined, tuesday)
-  expect(task.split('\n')[0]).toBe('Today is 2026-11-17 (Tuesday). Here 다음 달 = 2026년 12월: search and answer for that period, and say a year that is not this one.')
+  expect(task.split('\n')[0]).toBe(calendarLine(tuesday))
   expect(task).toContain('Your part:\n다음 달 서울 IT 행사 일정')
   expect(datedQuery('다음 달 서울 IT 행사 일정', '', tuesday)).toBe('2026년 12월 서울 IT 행사 일정')
   expect(datedQuery('12월 서울 IT 행사 일정', '다음 달 서울 IT 행사 일정 정리', tuesday)).toBe('2026년 12월 서울 IT 행사 일정')
@@ -760,14 +758,14 @@ it('c6: a lone lookup keeps the address it wrote and the results page it read; n
 })
 
 it('c6: the member rule keeps a row to the thing the person named, and the one result gets each part\'s own words unchanged (c12b: every value says whose it is, none is banned)', () => {
-  expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
-  expect(LOOKUP_RULE).not.toMatch(/\p{Script=Hangul}/u)
-  expect(LOOKUP_RULE).not.toMatch(/"[^"]*"/)
+  expect(judged(MEMBER_RULE, reader)).toEqual(JUDGED)
+  expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
+  expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)
   expect(priorPriceQuery({ brief: '아이폰 18의 가격 조사' }, '가격: 아이폰 17 출시가 129만 원')).toBe('')
   const said = '가격: 미발표, 상위 모델 출시가 199만 원부터 https://phones.example/s27'
   expect(back([part('m1', '갤럭시 S27', { state: 'done', result: said, sources: ['https://phones.example/s27'] })]).reports[0]!.result).toBe(said)
   expect(priorPriceQuery({ brief: '아이폰 18의 가격 조사' }, '가격: 미발표')).toBe('아이폰 17 출고가')
-  expect(reader.split(LOOKUP_RULE)).toHaveLength(2)
+  expect(reader.rule).toBe(MEMBER_RULE)
 })
 
 it('stack-6: a different find under the job\'s own heading, same day and page, is kept; the same find reworded under it is still said once', () => {
@@ -848,6 +846,6 @@ it('c7 R2: a price point with no figure asks for one more search, for the previo
   expect(priorPriceQuery({ brief: '맥북 에어의 가격 조사', query: '맥북 에어 가격' }, '가격: 미발표')).toBe('')
   expect(priorPriceQuery(galaxy, '가격: 출시 예정, 가격은 미정')).toBe('갤럭시 S26 출고가')
   expect(priorPriceQuery({ brief: 'Pixel 11 price', query: 'Pixel 11 price' }, 'price: not announced')).toBe('Pixel 10 launch price')
-  expect(judged(LOOKUP_RULE, reader)).toEqual(JUDGED)
+  expect(judged(MEMBER_RULE, reader)).toEqual(JUDGED)
   expect(sourceName('https://gadgets.example/pixel-11', true)).toBe('gadgets.example')
 })

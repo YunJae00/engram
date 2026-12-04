@@ -52,7 +52,7 @@ describe('runAgentLoop — dispatch', () => {
     const { deps: d } = await deps('loop-dispatch', [search], engine)
     const lines: string[] = []
     const result = await runAgentLoop(d, 'what did we decide about deploys?', {
-      persona: 'You are "Deploy keeper".',
+      persona: { who: 'You are Deploy keeper.', rule: '' },
       onStep: (line) => lines.push(line),
     })
     expect(result.answer).toBe('We deploy on Fridays.')
