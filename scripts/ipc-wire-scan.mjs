@@ -83,21 +83,28 @@ function handlerChannel(node) {
   return literal(target.arguments[0])
 }
 
-function driven(files) {
+const REGISTER = ['handle', 'handleOnce', 'on', 'once', 'removeHandler', 'removeAllListeners']
+
+function driven(files, channels) {
   const calls = []
   for (const file of files) {
     const source = parse(file)
+    const where = node => `${file.path}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`
     const aliases = new Map()
     walk(source, node => {
       if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && handlerChannel(node.initializer)) aliases.set(node.name.text, handlerChannel(node.initializer))
     })
     walk(source, node => {
+      const channel = literal(node)
+      if (channel && channels.has(channel)) {
+        const call = node.parent
+        const name = ts.isCallExpression(call) && call.arguments[0] === node && (ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : call.expression.getText())
+        if (!REGISTER.includes(name)) calls.push({ where: where(node), channel, args: ts.isCallExpression(call) ? call.arguments.slice(call.arguments.indexOf(node) + 1).map(shape) : [] })
+      }
       if (!ts.isCallExpression(node)) return
       const callee = unwrap(node.expression)
-      const channel = handlerChannel(callee) ?? (ts.isIdentifier(callee) ? aliases.get(callee.text) : undefined)
-      if (!channel) return
-      const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1
-      calls.push({ where: `${file.path}:${line}`, channel, args: node.arguments.slice(1).map(shape) })
+      const target = handlerChannel(callee) ?? (ts.isIdentifier(callee) ? aliases.get(callee.text) : undefined)
+      if (target) calls.push({ where: where(node), channel: target, args: node.arguments.slice(1).map(shape) })
     })
   }
   return calls
@@ -141,13 +148,12 @@ export function ipcWireProblems(files, pinned = []) {
   }
   problems.push(...unwired.filter(([key]) => !pinned.includes(key)).map(([, text]) => text))
   problems.push(...pinned.filter(key => !unwired.some(([one]) => one === key)).map(key => `${key}: wired or gone now, delete it from ${PINNED}`))
-  for (const call of driven(tests)) {
+  for (const call of driven(tests, channels)) {
     const entry = byChannel.get(call.channel)
-    const listed = pinned.includes(call.channel) || [...members].some(([member, one]) => one.channel === call.channel && pinned.includes(member))
-    if (!entry && !listed) problems.push(`${call.where}: the test drives ${call.channel}, which no screen calls`)
-    else if (entry?.passthrough && !reachable(call.args, entry.sites)) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
+    if (!entry) problems.push(`${call.where}: the test drives ${call.channel}, which no screen calls`)
+    else if (call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
   }
-  return problems
+  return [...new Set(problems)]
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
