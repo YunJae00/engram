@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -46,7 +46,8 @@ import { CodexVoice } from '../src/main/engine-codex-voice.js'
 import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
 import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { closeCodexSessions as closeNativeSessions, type CodexRpcFactory } from '../src/main/codex-native.js'
-import { registerIpc } from '../src/main/ipc.js'
+import { leadJobOptions, registerIpc } from '../src/main/ipc.js'
+import { readChatAttachments, saveChatAttachment } from '../src/main/chat-attachments.js'
 import { ACK_MAX } from '../src/main/first-line.js'
 import { ATTACHMENT_MAX_COUNT } from '../src/shared/attachments.js'
 import { tIn } from '../src/renderer/src/i18n.js'
@@ -72,7 +73,7 @@ const NATIVE_REACH = 'Engram\'s tools are the engram_comet tools: use them for t
 const COMMANDS_ALLOWED = 'The person allowed commands for this comet. Continue the task, running the command you were about to run.'
 const CLAUDE_PREFIX = /^mcp__(engram|voice)__/
 const CARRIER_KEYS = new Set(['required', 'additionalProperties'])
-const SERIALIZER_ADDS = [/\/propertyNames only on claude: \{"type":"string"\}$/, /^\/\$schema only on claude: "https:\/\/json-schema\.org\/draft\/2020-12\/schema"$/, /\/(maximum|minimum) only on claude: -?9007199254740991$/]
+const SERIALIZER_ADDS = [/\/propertyNames only on claude: \{"type":"string"\}$/, /^\/\$schema only on claude: "http:\/\/json-schema\.org\/draft-07\/schema#"$/, /\/(maximum|minimum) only on claude: -?9007199254740991$/]
 const TYPES_LOST_TODAY = [
   'tool excel_write schema /properties/cells/items/properties/value/type only on codex: ["string","number","boolean"]',
   'tool word_write schema /properties/blocks/items/properties/table/properties/rows/items/items/type only on codex: ["string","number"]',
@@ -102,9 +103,10 @@ function claudeSdk(seen: { options?: Data; turns: string[] }, reply: string): Se
   }
 }
 
+const vendorSchema = (schema: z.ZodType | Record<string, z.ZodType>): unknown => z.toJSONSchema('_zod' in schema ? schema as z.ZodType : z.object(schema as Record<string, z.ZodType>), { target: 'draft-7', io: 'input' })
 function claudeTools(options: Data): WireTool[] {
-  return Object.values(options['mcpServers'] as Record<string, { name: string; tools: { name: string; description: string; shape: Record<string, z.ZodType> }[] }>)
-    .flatMap(server => server.tools.map(one => ({ name: `mcp__${server.name}__${one.name}`, description: one.description, schema: z.toJSONSchema(z.object(one.shape)) })))
+  return Object.values(options['mcpServers'] as Record<string, { name: string; tools: { name: string; description: string; shape: z.ZodType | Record<string, z.ZodType> }[] }>)
+    .flatMap(server => server.tools.map(one => ({ name: `mcp__${server.name}__${one.name}`, description: one.description, schema: vendorSchema(one.shape) })))
 }
 
 async function claudeSession(job: ToolSessionJob): Promise<Wire> {
@@ -206,6 +208,8 @@ type Measured = { wire: Wire; job?: ToolSessionJob; message: string }
 const measured: Record<EngineId, Record<string, { typical: Measured; cap: Measured; message?: Measured; attachments?: Measured }>> = { claude: {}, codex: {} }
 const SAID_AT_CAP = ['오늘 일정부터 확인해 볼게요. '.repeat(4).slice(0, ACK_MAX), '먼저 회의록 파일을 열어 볼게요. '.repeat(4).slice(0, ACK_MAX)]
 let base = ''
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+const pictured: Partial<Record<EngineId, { wire: Wire; paths: string[]; options: Data }>> = {}
 
 async function measureEngine(engineId: EngineId): Promise<void> {
   const root = join(base, engineId)
@@ -238,6 +242,12 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   await wired(ROWS[1]!, async scene => ({ job: (await runnerLeadJob(engineId, fresh('runner'), scene.message, scene.history ?? [])).job }))
   await wired(ROWS[2]!, lead(false))
   await wired(ROWS[3]!, lead(true))
+  const saved = await saveChatAttachment(world.paths, 'receipt.txt', new TextEncoder().encode('x')), [held] = (await readChatAttachments(world.paths, [saved.id])).paths
+  await rename(held!, held!.replace(/\.txt$/, '.png'))
+  await writeFile(held!.replace(/\.txt$/, '.png'), PICTURE)
+  const picture = await readChatAttachments(world.paths, [saved.id.replace(/\.txt$/, '.png')])
+  const options = leadJobOptions({ engineId, tools: [], imagePaths: picture.imagePaths, context: () => ({}), skills: async () => [], guided: false, reportTurn: false, bot: { id: 'b' }, memory: '', onScreen: '' } as unknown as Parameters<typeof leadJobOptions>[0])
+  pictured[engineId] = { wire: await carry({ job: (await appLeadJob(world, { message: '이 영수증 합계가 얼마야?', attachments: picture })).job }), paths: picture.imagePaths, options: options as Data }
   host.desktop = false; host.office = false
   try { await wired(ROWS[4]!, lead(false)) } finally { host.desktop = true; host.office = true }
   const team = await teamJobs(world)
@@ -365,6 +375,19 @@ describe('parity: both engines send the same bytes, apart from a closed list', (
     expect(planted({ tools: [{ ...first!, schema: { ...(first!.schema as Data), properties: { ...((first!.schema as Data)['properties'] as Data), added: { type: 'string', description: 'planted' } } } }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} argument descriptions`, `tool ${first!.name} schema /properties/added only on codex: {"type":"string","description":"planted"}`])
     expect(planted({ system: `${codex.system}\nplanted` })).toEqual(['system'])
     expect(planted({ turns: [`${codex.turns[0]} planted`] })).toEqual(['turns'])
+  })
+})
+
+describe('a picture attached to the message', () => {
+  it('reaches both engines as the same bytes, with read_attachment on both menus; today Codex is also handed its saved path', () => {
+    const { claude, codex } = pictured as Required<typeof pictured>
+    const saved = (wire: Wire): Wire => ({ ...wire, turns: wire.turns.map(turn => turn.replace(/[0-9a-f-]{36}-receipt\.png/g, 'saved-receipt.png')) })
+    expect(unlisted(saved(claude.wire), saved(codex.wire), 'native')).toEqual([])
+    for (const one of [claude, codex]) {
+      expect(one.wire.tools.map(tool => tool.name.replace(CLAUDE_PREFIX, ''))).toContain('read_attachment')
+      expect(one.wire.turns.join('\n')).toContain('Image "receipt.png": it can be read as an attachment by the id')
+    }
+    expect([claude.options['imagePaths'], codex.options['imagePaths']]).toEqual([undefined, codex.paths])
   })
 })
 
