@@ -5,6 +5,7 @@ vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 vi.mock('../src/main/flog.js', () => ({ flog: state.log }))
 import { logSessionTools } from '../src/main/session-diagnostics.js'
 import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 
 type Data = Record<string, unknown>
 const sessionLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data)
@@ -47,4 +48,52 @@ it('a ChatGPT session logs the whole input of its first model call once, cached 
     await runCodexNative(job, { rpc, env: {}, config: [], instructions: 'rules' })
   } finally { closeCodexSessions() }
   expect(sessionLines()).toEqual([{ engine: 'codex', firstCallInput: 9_412 }])
+})
+
+it('each adapter reports a response start and the input of the response last started, from its recorded usage events, with no end event', async () => {
+  const seen: string[] = []
+  const events = { onResponseStart: () => { seen.push('start') }, onCallInput: (tokens: number) => { seen.push(`input ${tokens}`) } }
+  const recorded = [
+    { last: { inputTokens: 11_946, cachedInputTokens: 7_552, outputTokens: 63 }, total: { inputTokens: 11_946, cachedInputTokens: 7_552, outputTokens: 63, totalTokens: 12_009 } },
+    { last: { inputTokens: 12_912, cachedInputTokens: 7_552, outputTokens: 90 }, total: { inputTokens: 24_858, cachedInputTokens: 15_104, outputTokens: 153, totalTokens: 25_011 } },
+    { last: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 }, total: { inputTokens: 24_858, cachedInputTokens: 15_104, outputTokens: 153, totalTokens: 25_011 } },
+  ]
+  const rpc: CodexRpcFactory = (_options, notify) => ({
+    initialize: async () => {},
+    shutdown: async () => {},
+    send: async method => {
+      if (method === 'thread/start') return { thread: { id: 't1' } }
+      if (method !== 'turn/start') return {}
+      setTimeout(() => {
+        for (const tokenUsage of recorded) notify('thread/tokenUsage/updated', { threadId: 't1', turnId: 'u1', tokenUsage })
+        notify('item/completed', { threadId: 't1', turnId: 'u1', item: { id: 'm1', type: 'agentMessage', text: 'The ferry leaves at nine' } })
+        notify('turn/completed', { threadId: 't1', turnId: 'u1', turn: { status: 'completed' } })
+      }, 0)
+      return { turn: { id: 'u1' } }
+    },
+  })
+  const job: ToolSessionJob = { workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'system', prompt: 'When does the ferry leave?', tools: [], maxCalls: 10, sessionKey: 'events', ...events }
+  try { await runCodexNative(job, { rpc, env: {}, config: [], instructions: 'rules' }) } finally { closeCodexSessions() }
+  expect(seen).toEqual(['start', 'input 11946', 'start', 'input 12912', 'start', 'start'])
+
+  seen.length = 0
+  const stream = [
+    { type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: 'a', usage: { input_tokens: 5, cache_creation_input_tokens: 2_100, cache_read_input_tokens: 13_869, output_tokens: 1 } } } },
+    { type: 'stream_event', parent_tool_use_id: 'toolu_1', event: { type: 'message_start', message: { id: 'b', usage: { input_tokens: 900, output_tokens: 1 } } } },
+    { type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_delta', usage: { output_tokens: 40 } } },
+    { type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: 'c', usage: { input_tokens: 0, output_tokens: 1 } } } },
+    { type: 'assistant', message: { content: [{ type: 'text', text: 'The ferry leaves at nine' }] } },
+    { type: 'result', subtype: 'success', result: 'The ferry leaves at nine' },
+  ]
+  const sdk: SessionSdk = {
+    createSdkMcpServer: () => ({}),
+    tool: () => ({}),
+    query: ({ prompt }) => {
+      const run = async function* () { const said = prompt[Symbol.asyncIterator](); await said.next(); yield* stream }
+      return Object.assign(run(), { interrupt: async () => undefined, supportedModels: async () => [] })
+    },
+  }
+  const pool = new SessionPool()
+  try { await pool.run({ ...job, sessionKey: 'events-claude' }, { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }) } finally { pool.closeAll() }
+  expect(seen).toEqual(['start', 'input 15974', 'start'])
 })

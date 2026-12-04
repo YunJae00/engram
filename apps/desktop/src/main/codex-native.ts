@@ -146,6 +146,7 @@ class CodexSession {
   }
 
   private async startTurn(turn: Turn, words: string): Promise<void> {
+    turn.job.onResponseStart?.()
     const started = await this.rpc.send('turn/start', {
       threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready || !this.hands ? 'never' : 'untrusted',
       sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
@@ -218,6 +219,9 @@ class CodexSession {
       const usage = object(object(params['tokenUsage'])['total'])
       const input = object(object(params['tokenUsage'])['last'])['inputTokens'] ?? usage['inputTokens']
       if (!this.firstLogged && typeof input === 'number' && Number.isSafeInteger(input) && input >= 0) { this.firstLogged = true; flog('session-tools', JSON.stringify({ engine: 'codex', firstCallInput: input })) }
+      const last = object(object(params['tokenUsage'])['last'])['inputTokens']
+      if (typeof last === 'number' && Number.isSafeInteger(last) && last > 0) job.onCallInput?.(last)
+      job.onResponseStart?.()
       const total = usage['totalTokens'], cached = usage['cachedInputTokens']
       if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) {
         const fresh = total - (typeof cached === 'number' && Number.isSafeInteger(cached) && cached >= 0 && cached <= total ? cached : 0)

@@ -69,6 +69,8 @@ interface Turn {
   onReset?: (dropDraft?: boolean, tool?: string) => void
   onContextReset?: () => void
   onUsage?: (tokens: number) => void
+  onResponseStart?: () => void
+  onCallInput?: (tokens: number) => void
   calls: Set<string>
   steers: string[]
   unsteer(): void
@@ -205,6 +207,7 @@ class WarmSession {
         if (this.turn) {
           const tokens = this.usage(message)
           if (tokens) this.turn.onUsage?.(tokens)
+          this.report(message)
           this.track(message)
         }
         if (message.type === 'system') {
@@ -264,6 +267,15 @@ class WarmSession {
       this.finish({ answer: this.turn?.answer ?? '', error: 'the session ended' })
       this.onEnd()
     }
+  }
+
+  private report(message: SdkMessage): void {
+    const { event, parent_tool_use_id: parent } = message as { event?: { type?: string; message?: { usage?: Record<string, unknown> } }; parent_tool_use_id?: string | null }
+    if (message.type !== 'stream_event' || event?.type !== 'message_start' || parent) return
+    this.turn?.onResponseStart?.()
+    const usage = event.message?.usage ?? {}
+    const input = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].reduce((sum, field) => sum + (Number.isSafeInteger(usage[field]) && (usage[field] as number) > 0 ? usage[field] as number : 0), 0)
+    if (input > 0) this.turn?.onCallInput?.(input)
   }
 
   private track(message: SdkMessage): void {
@@ -341,6 +353,8 @@ class WarmSession {
       const turn: Turn = { calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
       this.turn = turn
       turn.onUsage = job.onUsage
+      turn.onResponseStart = job.onResponseStart
+      turn.onCallInput = job.onCallInput
       job.onSteerable?.((said) => this.steer(turn, said))
       job.signal?.addEventListener('abort', onAbort, { once: true })
       this.queue.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' })

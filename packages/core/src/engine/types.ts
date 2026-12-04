@@ -98,6 +98,8 @@ export interface NativeTools {
 
 export interface ToolSessionJob {
   onUsage?(tokens: number): void
+  onResponseStart?(): void
+  onCallInput?(tokens: number): void
   onStart?(): void
   native?: NativeTools
   onContextReset?(): void
