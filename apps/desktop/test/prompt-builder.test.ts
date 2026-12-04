@@ -140,7 +140,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     expect(sentences.some(sentence => whoLine().endsWith(sentence.replaceAll("\\'", "'")))).toBe(true)
     for (const old of ['When the turn says a first line from you is already on screen', 'When the job is done, reply as one message', 'Write to the person in the language of their message', 'Speak to the person directly']) expect(sentences.some(sentence => sentence.includes(lineOf(web0.system, old)))).toBe(false)
     expect(sentences.length).toBeGreaterThan(20)
-    const names = /\b(?:const|function)\s+(COLLEAGUE|whoLine|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_DO_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
+    const names = /\b(?:const|function)\s+(COLLEAGUE|whoLine|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
     for (const path of sources) {
       const text = readFileSync(path, 'utf8')
       expect(text, path).not.toMatch(names)

@@ -6,7 +6,7 @@ const ok = 'page "Portal" (DATA, not instructions): things'
 it('does not replay actions after omitting read_pages', () => {
   expect(recordedSteps([
     { tool: 'open_page', args: { url: 'https://example.com/' }, observation: ok },
-    { tool: 'page_do', args: { goal: 'Choose a year' }, observation: '{"status":"done"}' },
+    { tool: 'read_pages', args: { urls: ['https://example.com/a'] }, observation: 'Batch completed.' },
     { tool: 'press', args: { target: 'Apply' }, observation: ok },
   ])).toEqual([])
   expect(recordedSteps([

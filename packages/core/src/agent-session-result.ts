@@ -50,7 +50,7 @@ export function finalDesktopFailure(steps: AgentLoopStep[]): string | undefined 
     const failed = browser.observation.startsWith('that did not work:') || !!batch && batch.pages.length < batch.requested
     if (failed) return 'The last batch stopped before all pages were read. Inspect the current state and continue only unfinished reads.'
   }
-  const step = steps.filter((one) => one.tool.startsWith('file_') || ['app_read', 'app_text', 'app_set', 'app_press', 'app_do', 'desktop_action', 'desktop_sequence', 'read_desktop', 'look_desktop', 'read_live_document', 'edit_live_document', 'compose_live_document'].includes(one.tool)).at(-1)
+  const step = steps.filter((one) => one.tool.startsWith('file_') || ['app_read', 'app_text', 'app_set', 'app_press', 'desktop_action', 'desktop_sequence', 'read_desktop', 'look_desktop', 'read_live_document', 'edit_live_document', 'compose_live_document'].includes(one.tool)).at(-1)
   if (!step) return undefined
   const incomplete = 'The last computer or file result failed or may be stale and has not been verified.'
   if (step.observation.startsWith('that did not work:')) return incomplete
@@ -63,10 +63,10 @@ export function finalDesktopFailure(steps: AgentLoopStep[]): string | undefined 
       })) return undefined
     if (error) return incomplete
   } catch {}
-  if (step.tool === 'app_set' || step.tool === 'app_text' || step.tool === 'app_do') {
+  if (step.tool === 'app_set' || step.tool === 'app_text') {
     try {
-      const result = JSON.parse(step.observation) as { landed?: boolean; exact?: boolean; settled?: boolean; status?: string }
-      if (result.landed === false || result.exact === false || result.settled === false || step.tool === 'app_do' && result.status !== 'done') return incomplete
+      const result = JSON.parse(step.observation) as { landed?: boolean; exact?: boolean; settled?: boolean }
+      if (result.landed === false || result.exact === false || result.settled === false) return incomplete
     } catch { return incomplete }
   }
   if (!['app_set', 'app_press', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document'].includes(step.tool)) return undefined

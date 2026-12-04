@@ -88,7 +88,7 @@ export function recordedSteps(steps: TurnStep[]): RoutineStep[] {
       continue
     }
     if (!worked(step.observation)) continue
-    if (step.tool === 'read_pages' || step.tool === 'page_do') return []
+    if (step.tool === 'read_pages') return []
     if (step.tool === 'open_page') {
       const url = words(step.args, 'url')
       if (/^https?:\/\//i.test(url)) {

@@ -120,16 +120,16 @@ describe('c13c r2: rules follow the turn kind, not just the tools offered', () =
 })
 
 describe('c13c r3: a lookup gets no act rule, whatever flags and tools it has', () => {
-  const every = ['file_read', 'find_files', 'file_create_copy', 'file_move', 'file_create_workbook', 'file_edit_package', 'file_read_package', 'word_write', 'ppt_build', 'excel_write', 'open_page', 'read_open_page', 'read_pages', 'page_steps', 'page_do', 'search_web', 'desktop_sequence']
+  const every = ['file_read', 'find_files', 'file_create_copy', 'file_move', 'file_create_workbook', 'file_edit_package', 'file_read_package', 'word_write', 'ppt_build', 'excel_write', 'open_page', 'read_open_page', 'read_pages', 'page_steps', 'search_web', 'desktop_sequence']
   it('all flags on equals all flags off, and holds no Office, receipt, desktop or download rule', () => {
     for (const kind of ['lookup'] as const) {
-      const on = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, kind, tools: every })
+      const on = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, kind, tools: every })
       const off = sessionRules({ ...base, workflow: false, planned: false, kind, tools: every })
       expect(on).toBe(off)
       for (const rule of [WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(on, rule)).toBe(0)
       expect(count(on, promptParts({ ...base, workflow: false, planned: false, kind, tools: every }).gates)).toBe(1)
     }
-    const work = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, kind: 'work', tools: every })
+    const work = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, kind: 'work', tools: every })
     for (const rule of [WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(work, rule)).toBe(1)
   })
   it('a lookup offered a page tool is opened without the receipt tool or rule', async () => {

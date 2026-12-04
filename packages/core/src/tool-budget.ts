@@ -2,8 +2,6 @@ const DEFAULT_MS = 45_000
 const INPUT_MS = 7 * 60_000
 const BUDGETS: Record<string, number | null> = {
   app_text: 200_000,
-  app_do: 320_000,
-  page_do: 120_000,
   page_each: 600_000,
   ppt_build: 120_000, word_write: 120_000, excel_write: 120_000, compose_live_document: 120_000, edit_live_document: 120_000,
   press: INPUT_MS, press_point: INPUT_MS, app_press: INPUT_MS, page_steps: INPUT_MS,

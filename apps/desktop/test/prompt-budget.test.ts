@@ -10,7 +10,7 @@ import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.
 import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_DO_LINE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
@@ -443,9 +443,9 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
   })
 
   it('the later block holds only the owned texts, in their order, and only on the menus that carry their tools', async () => {
-    const all: SessionFlags = { desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, pageDo: true, native }
+    const all: SessionFlags = { desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, native }
     const parts = promptParts(all)
-    expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_DO_LINE, PAGE_STEPS_LINE])
+    expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_STEPS_LINE])
     expect(promptFor('work', { task: '', flags: all }).system).toBe([parts.who, parts.canDo, parts.speak, parts.gates, ...parts.later].join('\n'))
     expect(promptParts({ desktop: false, workflow: false, browser: true, planned: true, pageSteps: false, tools: ['open_page'] }).later).toEqual([PLANNED_BROWSER_LINE])
     const desk = await lead('claude', '유튜브 앱으로 노래 틀어줘', [tool('search_web'), tool('open_app')], {})

@@ -14,11 +14,11 @@ it('emits no page-step metric for repeated page steps, whatever the menu holds',
   }
 })
 
-it('puts connected decision tools before manual navigation in the session rules', async () => {
+it('session rules name no removed tool and no second deciding model, whatever names the menu holds', async () => {
   const { sessionShape } = await import('../src/agent-session-shape.js')
-  const tools = ['app_do', 'app_read', 'page_do', 'open_page', 'page_steps'].map(name => ({ name, description: name, argsSchema: {}, run: async () => 'Observed' }))
-  const shape = sessionShape({ engine: {} as Engine, tools })
-  expect(shape.system).toContain('use app_do first')
-  expect(shape.system).toContain('Use page_do first')
-  expect(shape.system).not.toContain('use app_read, app_set, app_press and app_text first')
+  for (const names of [['app_read', 'app_set', 'open_app', 'open_page', 'page_steps'], ['app_do', 'page_do', 'app_read', 'open_app', 'open_page', 'page_steps']]) {
+    const system = sessionShape({ engine: {} as Engine, tools: names.map(name => ({ name, description: name, argsSchema: {}, run: async () => 'Observed' })) }).system
+    expect(system).toContain('page_steps')
+    expect(system).not.toMatch(/\b(?:app_do|page_do)\b|decision tool|when offered/)
+  }
 })

@@ -167,7 +167,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('lead.gates.bare', promptParts(flags([])).gates)
   add('lead.gates.work', promptParts(flags(['open_page'], { native: native('open', 'once') })).gates)
   add('lead.gates.lookup-desktop', promptParts(flags(['open_app'], { lookup: true })).gates)
-  add('lead.later.work', promptParts({ ...flags(['open_app', 'open_page', 'page_do', 'page_steps']), browser: true, planned: true, workflow: false }).later.join('\n'))
+  add('lead.later.work', promptParts({ ...flags(['open_app', 'open_page', 'page_steps']), browser: true, planned: true, workflow: false }).later.join('\n'))
   add('lead.work-method', WORK_METHOD_RULE)
   add('lead.turn.full', promptFor('work', {
     task: '{task}', flags: flags(['open_app']), persona: '{persona}', memory: '{memory}', onScreen: '{on screen}', resume: '{resume}',
@@ -280,6 +280,16 @@ describe('every model text is in the inventory', () => {
     const sorted = Object.fromEntries(Object.keys(built).sort().map(key => [key, built[key]!]))
     if (process.env['UPDATE_INVENTORY']) writeFileSync(FIXTURE, `${JSON.stringify(sorted, null, 2)}\n`)
     expect(sorted).toEqual(fixture())
+  })
+
+  it('names in any instruction text only tools that some menu offers', async () => {
+    const texts = await inventory()
+    const tools = new Set(Object.keys(texts).filter(key => key.startsWith('tool.')).map(key => key.slice(5)))
+    const strays = Object.entries(texts)
+      .filter(([key]) => !/^(?:tool|librarian|errand)\./.test(key))
+      .flatMap(([key, text]) => [...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].filter(([word]) => !tools.has(word)).map(([word]) => `${key}: ${word}`))
+    expect(tools.size).toBeGreaterThan(50)
+    expect(strays).toEqual([])
   })
 
   it('pins the known-unreachable texts exactly', () => {
