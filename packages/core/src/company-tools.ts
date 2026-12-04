@@ -276,7 +276,7 @@ const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'objec
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'assign',
-    description: 'Start a job in the background: parts run side by side, each by a named teammate or by an unnamed helper; a new name joins the team. then passes one part\'s result on to another. The one result comes back here by itself.',
+    description: 'Start a job in the background: parts run side by side, each by a named teammate or an unnamed helper; a new name joins the team. then feeds one part\'s result into a later part. The merged result comes back here.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
       properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period and every constraint, in the person\'s words.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; the first when left out.' } } } },

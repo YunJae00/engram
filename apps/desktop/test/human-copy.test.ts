@@ -111,8 +111,8 @@ describe('how the bot is told to talk', () => {
     const prompt = quickPrompt('엔비디아 오늘 주가 알려줘')
     expect(prompt).toMatch(/naming the first concrete step/)
     expect(prompt.replace(JSON.stringify('엔비디아 오늘 주가 알려줘'), '')).not.toMatch(/"[^"]*[가-힣][^"]*"/)
-    expect(prompt).toMatch(/in their language \(in Korean a -요 ending\)/)
-    expect(prompt).toMatch(/no greeting, restating, question, promise or claim that it is done/)
+    expect(prompt).toMatch(/in their language \(in Korean -요, never -습니다\)/)
+    expect(prompt).toMatch(/no greeting, restating, question, promise or claim of done/)
     expect(prompt).not.toMatch(/restates the job/)
   })
 

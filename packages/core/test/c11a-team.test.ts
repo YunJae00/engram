@@ -37,7 +37,7 @@ test('the lead says who has what before it hands work out and adds no round afte
     release: async () => undefined, later: async () => undefined, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
-  expect(tool.description).toContain('The one result comes back here by itself.')
+  expect(tool.description).toContain('The merged result comes back here.')
   expect(tool.description).not.toMatch(/\p{Script=Hangul}|before this call/u)
   expect(tool.closes).toBeUndefined()
   expect(tool.description.length).toBeLessThanOrEqual(220)

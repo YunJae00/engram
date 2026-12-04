@@ -142,7 +142,7 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
     expect(fixture.ask.mock.lastCall![0]).toBe(asked.codex[0])
   })
 
-  it('gives the quick step the request as data in a Korean and an English thread alike, and its one system text says to write in their language with a -요 ending in Korean', async () => {
+  it('gives the quick step the request as data in a Korean and an English thread alike, and its one system text says to write in their language with -요 and never -습니다 in Korean', async () => {
     const asked: string[] = []
     for (const [message, korean] of [['도서관 반납일 하루 미뤄줘', true], ['Push the library return back a day', false]] as const) {
       const turn = beginFirstLine({ channel: 'bot-shelf', message, korean, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id: 'claude', quick: async (prompt: string) => { asked.push(prompt); return { text: '' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
@@ -151,7 +151,7 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
       endFirstLine('bot-shelf')
     }
     expect(asked).toEqual(['Request: "도서관 반납일 하루 미뤄줘"', 'Request: "Push the library return back a day"'])
-    expect(QUICK_BASE).toContain('at most 40 characters in their language (in Korean a -요 ending)')
+    expect(QUICK_BASE).toContain('at most 40 characters in their language (in Korean -요, never -습니다)')
   })
 })
 

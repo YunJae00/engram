@@ -82,7 +82,7 @@ it('agents that reached no page reach the result step as still working at the du
   expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'failed', undefined]))
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its teammate\'s name and its source link, and nothing after the table. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
+  expect(answer).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
   expect(teamCheckDue(await w.task(), answer)).toBe(false)
 })
 

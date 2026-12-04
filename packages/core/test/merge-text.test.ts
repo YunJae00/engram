@@ -19,7 +19,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const inContext = contextText({ handedBack: handBacks(parts) }), inReport = continuationPrompt(task, 'report')
     expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
-    expect(HANDED_BACK.length).toBe(452)
+    expect(HANDED_BACK.length).toBe(451)
     const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
     expect(back.note).toBeUndefined()
     expect(back.reports.map(one => one.state)).toEqual(['done', 'still working'])
@@ -30,7 +30,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('assign, steer and schedule say what one call does and returns, at most 220, with no Korean and no other tool\'s name; schedule ends no turn', () => {
     const assign = assignTool({} as VaultPaths, host, () => undefined), steer = steerTool({} as VaultPaths, host, () => undefined)
     const duty = scheduleTool({ ...SCHEDULE, duty: true, watchable: ['notifications'] }), plain = scheduleTool(SCHEDULE)
-    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([218, 194, 165, 165])
+    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([211, 194, 165, 165])
     for (const tool of [assign, steer, duty]) expect(tool.description).not.toMatch(/\p{Script=Hangul}|\b(?:assign|steer|schedule|stop)\b/u)
     expect(duty.closes).toBeUndefined()
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }

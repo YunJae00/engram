@@ -1,15 +1,15 @@
 {
   "quick-ko": {
-    "size": 1031,
-    "ceiling": 1031
+    "size": 1026,
+    "ceiling": 1026
   },
   "quick-en": {
-    "size": 1043,
-    "ceiling": 1043
+    "size": 1038,
+    "ceiling": 1038
   },
   "quick-ko-said": {
-    "size": 1094,
-    "ceiling": 1094
+    "size": 1089,
+    "ceiling": 1089
   },
   "lead-runner": {
     "size": 1808,
@@ -68,8 +68,8 @@
     "ceiling": 14825
   },
   "app-merge": {
-    "size": 12320,
-    "ceiling": 12320
+    "size": 12318,
+    "ceiling": 12318
   },
   "app-teammate": {
     "size": 1165,
@@ -80,8 +80,8 @@
     "ceiling": 1062
   },
   "voice-system": {
-    "size": 842,
-    "ceiling": 842
+    "size": 837,
+    "ceiling": 837
   },
   "utility-base": {
     "size": 152,

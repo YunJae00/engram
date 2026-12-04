@@ -193,7 +193,7 @@ describe('instant first line', () => {
     for (const ask of ['격주 금요일마다 화분 물 주라고 챙겨줘', 'Remind me to water the plants every other Friday']) {
       const prompt = voiceReads(ask)
       expect(prompt.split('\nRequest:')[0]!.length).toBeLessThanOrEqual(842)
-      expect(prompt).toContain('Only that step: no greeting, restating, question, promise or claim that it is done.')
+      expect(prompt).toContain('Only that step: no greeting, restating, question, promise or claim of done.')
       expect(prompt.indexOf('schedule work')).toBeLessThan(prompt.indexOf('When their message starts work'))
     }
     expect(HAND_OFF_TOOL.description).not.toMatch(/has the tools/)

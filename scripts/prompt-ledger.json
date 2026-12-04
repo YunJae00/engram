@@ -1979,7 +1979,7 @@
       "owner": "step3-pgen-c"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 1099,
+      "prose": 1092,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {

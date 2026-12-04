@@ -70,7 +70,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'failed']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).not.toMatch(/[가-힣]/)
-    expect(continuationPrompt(await task(), 'report')).toContain('its teammate\'s name and its source link, and nothing after the table. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
+    expect(continuationPrompt(await task(), 'report')).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
     expect(quick).toEqual([])
   })
 })

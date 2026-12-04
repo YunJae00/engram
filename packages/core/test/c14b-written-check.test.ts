@@ -67,7 +67,7 @@ test('a question back to the person stays in the draft as written; the hand-back
   expect(jobs).toHaveLength(1)
   const note = (JSON.parse(got[0]!) as HandBack).note
   expect(note).toBeUndefined()
-  expect(HANDED_BACK).toContain('and nothing after the table')
+  expect(HANDED_BACK).toContain('; nothing after it.')
 })
 
 test('no checker is waited for: the turn is over when the one model call is, and the text is unchanged', async () => {
