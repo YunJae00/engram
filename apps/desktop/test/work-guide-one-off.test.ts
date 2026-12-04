@@ -45,11 +45,7 @@ async function answered(goal: string, question: string, answer: string) {
   await chat(answer)
   await settle('done')
   const guide = (): boolean => existsSync(join(paths.notes, 'n-work-guide.md'))
-  const drained = async (): Promise<boolean> => {
-    learnFromAnswer(ctx, 'Which format should the summary use?', 'A short table')
-    await vi.waitFor(() => expect(guide()).toBe(true), { timeout: 5000 })
-    return true
-  }
+  const drained = async (): Promise<boolean> => (await learnFromAnswer(ctx, 'Which format should the summary use?', 'A short table')) && guide()
   return { jobs, guide, drained }
 }
 

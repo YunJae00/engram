@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentLoopResult, TurnStep } from 'core'
 import { checkResult, resultCheckTool } from '../src/main/result-check.js'
-import { canLearnTurn, freshResultReadback, nothingToReadBack } from '../src/main/task-result-state.js'
+import { canLearnTurn, changedResult, freshResultReadback, nothingToReadBack } from '../src/main/task-result-state.js'
 import { commandOnlyReads } from '../src/main/result-check.js'
 import { done, pressed, readback, setup } from './task-runner-fixture.js'
 
@@ -117,4 +117,13 @@ it('has nothing to read back only for words, with no file linked and nothing cha
   expect(nothingToReadBack('[Report](engram-artifact:report.md)', [])).toBe(false)
   expect(nothingToReadBack('Five rules.', [{ tool: 'Bash', args: { command: 'python3 build.py' }, observation: 'that did not work: exit 1' }])).toBe(false)
   expect(nothingToReadBack('Five rules.', [{ tool: 'Bash', args: { command: 'python3 build.py' }, observation: 'Native action completed.', seeded: true }])).toBe(true)
+})
+
+it('treats a successful file move as a changed result that only its own receipt reads back', () => {
+  const sorted = { tool: 'file_move', args: { moves: [{ from: 'scan.png', to: 'Images/scan.png' }] }, observation: '{"moved":1}' }
+  expect(changedResult([sorted])).toBe(true)
+  expect(nothingToReadBack('Sorted.', [sorted])).toBe(false)
+  expect(freshResultReadback([sorted])).toBe(false)
+  expect(freshResultReadback([{ ...sorted, observedAfterAction: true }])).toBe(true)
+  expect(changedResult([{ ...sorted, observation: 'that did not work: no file matched' }])).toBe(false)
 })

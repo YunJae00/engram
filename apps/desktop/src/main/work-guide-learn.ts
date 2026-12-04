@@ -77,8 +77,8 @@ function requestedAsk(goal: string): boolean {
   return goal.split(/[.!?\n。]+/).some((sentence) => ASK_ME.test(sentence) && !ASK_LATER.test(sentence))
 }
 
-export function learnFromAnswer(ctx: VaultContext, question: string, answer: string, goal = ''): void {
-  if (requestedAsk(goal) || !question.trim() || !answer.trim() || question.length > 300 || answer.length > 1200) return
-  void saveGuide(ctx, [{ question, answer }], AbortSignal.timeout(GUIDE_TIMEOUT_MS * 2))
-    .catch(() => flog('work-guide', 'The work guide could not be updated. Existing guidance was kept.'))
+export function learnFromAnswer(ctx: VaultContext, question: string, answer: string, goal = ''): Promise<boolean> {
+  if (requestedAsk(goal) || !question.trim() || !answer.trim() || question.length > 300 || answer.length > 1200) return Promise.resolve(false)
+  return saveGuide(ctx, [{ question, answer }], AbortSignal.timeout(GUIDE_TIMEOUT_MS * 2))
+    .catch(() => { flog('work-guide', 'The work guide could not be updated. Existing guidance was kept.'); return false })
 }

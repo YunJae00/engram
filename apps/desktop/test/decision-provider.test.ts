@@ -9,6 +9,16 @@ const criteria = { done: 'All done', blocked: 'Stuck', 'press c1': 'Press New ch
 
 describe('the decision model', () => {
 
+  it('refuses to call out without a connected endpoint or a model name', async () => {
+    let called = 0
+    const fetchImpl = (async () => { called++; return new Response('{}') }) as unknown as typeof fetch
+    fake.connection = null
+    await expect(decideChoice('Goal: file the receipt', 'next step', criteria, fetchImpl)).rejects.toThrow(/No decision model/)
+    fake.connection = { baseUrl: 'https://decide.example/api', model: '', key: 'secret' }
+    await expect(decideChoice('Goal: file the receipt', 'next step', criteria, fetchImpl)).rejects.toThrow(/model ID/)
+    expect(called).toBe(0)
+  })
+
   it('asks one choice question and reads the typed answer back', async () => {
     fake.connection = { baseUrl: 'https://gateway.example/v1/gateway/decisions/', model: 'jev-latest', key: 'k' }
     const calls: { url: string; init: RequestInit }[] = []

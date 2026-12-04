@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   classifyWall,
+  findChrome,
   installedBrowsers,
+  setAgentBrowser,
   webTwin,
 } from '../src/main/agent-browser.js'
 import { fileURLToPath } from 'node:url'
@@ -63,6 +65,12 @@ describe('the browser is chosen, not assumed', () => {
       expect(browser.name).not.toBe('')
     }
     expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('uses the browser the person picked once one is set', async () => {
+    const picked = installedBrowsers().at(-1)
+    setAgentBrowser(picked?.path ?? null)
+    try { expect(await findChrome()).toBe(picked?.path ?? null) } finally { setAgentBrowser(null) }
   })
 })
 

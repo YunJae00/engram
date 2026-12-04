@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('../src/main/process-client.js', () => ({ ProcessClient: function (command: string, args: string[], options: { cwd: string; env: Record<string, string> }) { return spawn(command, args, { ...options, env: { ...options.env, GIT_CEILING_DIRECTORIES: dirname(options.cwd) } }) } }))
 vi.mock('../src/main/vault.js', () => ({ binaryProvider: () => ({ git: () => 'git', gitExecPath: () => undefined }) }))
-import { runDevGit, statusFiles } from '../src/main/dev-workspace.js'
+import { devCommit, devGitState, devStage, devWorktree, runDevGit, statusFiles } from '../src/main/dev-workspace.js'
 import { devUndoTaskHunk } from '../src/main/dev-review.js'
 import { captureDevBaseline, devTaskChanges, devTaskFileReview } from '../src/main/dev-baseline.js'
 
@@ -62,3 +62,44 @@ it('parses renamed and spaced paths without confusing the old path for another c
     { status: 'R ', path: 'next name.txt', previousPath: 'old name.txt' }, { status: ' M', path: 'other.txt' }, { status: '??', path: 'new.txt' },
   ])
 })
+
+it('works in its own worktree and commits only the files picked, leaving other staged edits staged', async () => {
+  await mkdir(resolve('tmp'), { recursive: true })
+  const root = await mkdtemp(resolve('tmp/dev-pick-')), repo = join(root, 'repo'), hooks = join(root, 'hooks'), managed = join(root, 'worktrees')
+  await mkdir(repo); await mkdir(hooks)
+  const git = (args: string[]) => runDevGit(repo, args, hooks)
+  const bare = join(root, 'bare')
+  await mkdir(bare)
+  await expect(devWorktree({ id: 'bare', name: 'bare', path: bare }, managed, hooks)).rejects.toThrow('needs a Git repository')
+  expect(await readdir(bare)).toEqual([])
+  await git(['init'])
+  await expect(devWorktree({ id: 'repo', name: 'repo', path: repo }, managed, hooks)).rejects.toThrow('at least one commit')
+  await git(['config', 'user.name', 'Tester'])
+  await git(['config', 'user.email', 'tester@example.invalid'])
+  await git(['config', 'commit.gpgsign', 'false'])
+  await writeFile(join(repo, 'menu.txt'), 'soup\n')
+  await writeFile(join(repo, 'prices.txt'), 'soup 5\n')
+  await git(['add', '.']); await git(['commit', '-m', 'Start'])
+  const work = await devWorktree({ id: 'repo', name: 'repo', path: repo }, managed, hooks)
+  await writeFile(join(work.cwd, 'menu.txt'), 'salad\n')
+  expect(await readFile(join(repo, 'menu.txt'), 'utf8')).toBe('soup\n')
+  await writeFile(join(repo, 'menu.txt'), 'noodles\n')
+  const before = await devGitState(repo, hooks)
+  const staged = await devStage(repo, ['menu.txt'], true, before.fingerprint!, hooks)
+  expect(staged.files.find(file => file.path === 'menu.txt')?.status).toBe('M ')
+  await expect(devStage(repo, ['menu.txt'], false, before.fingerprint!, hooks)).rejects.toThrow('Refresh')
+  await devStage(repo, ['menu.txt'], false, staged.fingerprint!, hooks)
+  await writeFile(join(repo, 'prices.txt'), 'soup 6\n')
+  await git(['add', 'prices.txt'])
+  await devCommit(repo, ['menu.txt'], 'Change the menu', hooks)
+  expect(await git(['show', 'HEAD:menu.txt'])).toBe('noodles\n')
+  expect(await git(['show', 'HEAD:prices.txt'])).toBe('soup 5\n')
+  expect(await git(['show', ':prices.txt'])).toBe('soup 6\n')
+  expect((await devGitState(repo, hooks)).files).toEqual([{ path: 'prices.txt', status: 'M ' }])
+  await expect(devCommit(repo, ['../elsewhere'], 'Refused', hooks)).rejects.toThrow()
+  await git(['mv', 'menu.txt', 'dishes.txt'])
+  await devCommit(repo, ['dishes.txt'], 'Rename the menu', hooks)
+  expect(await git(['show', 'HEAD:dishes.txt'])).toBe('noodles\n')
+  await expect(git(['show', 'HEAD:menu.txt'])).rejects.toThrow()
+  expect(await git(['show', ':prices.txt'])).toBe('soup 6\n')
+}, 180_000)
