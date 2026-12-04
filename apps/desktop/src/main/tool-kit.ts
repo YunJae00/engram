@@ -3,7 +3,7 @@ import { availableMemory } from './available-memory.js'
 import { cometFileTools, type FileHost, type ReadConsent } from './file-work.js'
 import { learningTools } from './learning-wiring.js'
 import { ROOM_FOR_EMBEDDER } from './memory-plan.js'
-import { officeBuildTools, type OfficeOutputs, type Proofread } from './office-agent.js'
+import { officeBuildTools, type OfficeOutputs } from './office-agent.js'
 
 export interface ToolKitInputs {
   paths: VaultPaths
@@ -14,7 +14,7 @@ export interface ToolKitInputs {
   web?: Omit<CometToolDeps, 'paths' | 'courier' | 'retrieve' | 'onMetric'>
   bot?: { schedule: ScheduleDeps; changed(): void; said(): string; kept?(added: number): void }
   files?: { readable: string[]; workFolder: string; consent: ReadConsent; host: FileHost }
-  office?: { outputs: OfficeOutputs; personal: string; assertActive(): void; proofread?: Proofread }
+  office?: { outputs: OfficeOutputs; personal: string; assertActive(): void }
 }
 
 export interface ToolKit {
@@ -32,7 +32,7 @@ export function toolKit(inputs: ToolKitInputs): ToolKit {
     team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],
     learning: bot ? learningTools(paths, channel, bot.said, bot.kept) : [],
     files: files ? cometFileTools(paths, channel, files.readable, [files.workFolder], files.consent, files.host) : [],
-    office: office ? officeBuildTools(office.outputs, office.personal, office.assertActive, office.proofread) : [],
+    office: office ? officeBuildTools(office.outputs, office.personal, office.assertActive) : [],
   }
 }
 

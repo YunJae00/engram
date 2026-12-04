@@ -8,7 +8,7 @@ import { updateSettings } from './settings.js'
 
 export function registerConnectionIpc(changed: (provider: BrainConnectionProvider) => Promise<void>): void {
   const providerOf = (value: unknown): BrainConnectionProvider => {
-    if (value !== 'claude' && value !== 'codex' && value !== 'decision') throw new Error('Unknown brain.')
+    if (value !== 'claude' && value !== 'codex') throw new Error('Unknown brain.')
     return value
   }
   const handle = (name: string, action: (...args: never[]) => unknown) => ipcMain.handle(name, (event, ...args) => {
@@ -20,12 +20,10 @@ export function registerConnectionIpc(changed: (provider: BrainConnectionProvide
     const chosen = providerOf(provider)
     if (!input || typeof input !== 'object') throw new Error('Enter the address, the key and the model.')
     const result = await setBrainConnection(chosen, input as BrainConnectionInput)
-    if (chosen !== 'decision') {
-      const settings = await updateSettings(current => ({ ...current, [chosen === 'claude' ? 'claudeModel' : 'codexModel']: result.model, aiSelections: Object.fromEntries(Object.entries(current.aiSelections).map(([scope, selection]) => [scope, selection.engine === chosen ? { ...selection, model: result.model } : selection])) }))
-      engineBackoff.noteOk()
-      markEngineOk(chosen)
-      broadcast({ type: 'settings:changed', settings })
-    }
+    const settings = await updateSettings(current => ({ ...current, [chosen === 'claude' ? 'claudeModel' : 'codexModel']: result.model, aiSelections: Object.fromEntries(Object.entries(current.aiSelections).map(([scope, selection]) => [scope, selection.engine === chosen ? { ...selection, model: result.model } : selection])) }))
+    engineBackoff.noteOk()
+    markEngineOk(chosen)
+    broadcast({ type: 'settings:changed', settings })
     await changed(chosen)
     return result
   })

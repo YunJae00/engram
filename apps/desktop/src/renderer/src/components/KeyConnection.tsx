@@ -5,17 +5,10 @@ import { api } from '../api.js'
 import { t, type StringKey } from '../i18n.js'
 import { SettingsItem } from './SettingsLayout.js'
 
-const label = (provider: BrainConnectionProvider): string => provider === 'claude' ? 'Claude' : provider === 'codex' ? 'ChatGPT' : t('settingsUi.decisionModel')
+const label = (provider: BrainConnectionProvider): string => provider === 'claude' ? 'Claude' : 'ChatGPT'
 const HINT: Record<BrainConnectionProvider, StringKey> = {
   claude: 'settingsUi.hintClaude',
   codex: 'settingsUi.hintCodex',
-  decision: 'settingsUi.hintDecision',
-}
-
-const SHORT: Record<BrainConnectionProvider, StringKey> = {
-  claude: 'settingsUi.shortKey',
-  codex: 'settingsUi.shortKey',
-  decision: 'settingsUi.shortDecision',
 }
 
 export function KeyConnection({ provider, onChanged }: { provider: BrainConnectionProvider; onChanged?: () => void }) {
@@ -45,12 +38,12 @@ export function KeyConnection({ provider, onChanged }: { provider: BrainConnecti
     finally { setBusy(false) }
   }
   if (current === undefined) return null
-  const summary = current ? `${current.usable ? t('settingsUi.keySaved') : t('settingsUi.keyUnavailable')} · ${current.baseUrl}${current.model ? ` · ${current.model}` : ''}${current.keyHint ? ` · ${t('settingsUi.keyHint', { hint: current.keyHint })}` : ''}` : t(SHORT[provider])
-  return <div className="key-connection" data-saved={!!current}><SettingsItem testId={`key-connection-${provider}`} icon={<KeyRound size={18} />} title={provider === 'decision' ? t('settingsUi.decisionModel') : t('settingsUi.apiKey')} description={open ? undefined : summary}
+  const summary = current ? `${current.usable ? t('settingsUi.keySaved') : t('settingsUi.keyUnavailable')} · ${current.baseUrl}${current.model ? ` · ${current.model}` : ''}${current.keyHint ? ` · ${t('settingsUi.keyHint', { hint: current.keyHint })}` : ''}` : t('settingsUi.shortKey')
+  return <div className="key-connection" data-saved={!!current}><SettingsItem testId={`key-connection-${provider}`} icon={<KeyRound size={18} />} title={t('settingsUi.apiKey')} description={open ? undefined : summary}
     below={open && <form className="key-connection-form" onSubmit={(event) => { event.preventDefault(); void save() }} aria-label={t('settingsUi.providerApiKey', { name: label(provider) })}>
       <p className="setting-hint">{t(HINT[provider])}</p>
-      {provider !== 'decision' && <p className="setting-hint">{t('settingsUi.keyAccountOnly')}</p>}
-      <p className="setting-hint">{t('settingsUi.creditsNote')} {provider === 'decision' ? t('settingsUi.decisionSent') : t('settingsUi.convSent')}</p>
+      <p className="setting-hint">{t('settingsUi.keyAccountOnly')}</p>
+      <p className="setting-hint">{t('settingsUi.creditsNote')} {t('settingsUi.convSent')}</p>
       <label>{t('settingsUi.address')}<input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://…" autoComplete="off" spellCheck={false} data-testid={`key-connection-${provider}-url`} /></label>
       <label>{t('settingsUi.apiKey')}<input type="password" value={key} onChange={(event) => setKey(event.target.value)} placeholder={current ? t('settingsUi.enterKeyAgain') : t('settingsUi.pasteKey')} autoComplete="off" data-testid={`key-connection-${provider}-key`} /></label>
       <label>{t('settingsUi.model')}<input value={model} onChange={(event) => setModel(event.target.value)} placeholder={t('settingsUi.modelId')} required autoComplete="off" spellCheck={false} data-testid={`key-connection-${provider}-model`} /></label>

@@ -4,7 +4,7 @@ import { MODEL_TIER, pickEngineTier, type EngineCwd, type EngineEvent } from 'co
 const fixture = vi.hoisted(() => ({
   ready: vi.fn(), ask: vi.fn(), openSpare: vi.fn(), binary: vi.fn(), settings: vi.fn(), query: vi.fn(), catalog: vi.fn(), native: vi.fn(), warmNative: vi.fn(), spareCount: vi.fn(), voice: vi.fn(), providerConfig: vi.fn(), connectionEnv: vi.fn(), connection: vi.fn(),
 }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), decisionConnectionState: () => ({ available: false, reason: 'missing-connection' }), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: fixture.connection, codexProviderOverrides: fixture.providerConfig, connectionEnvironment: fixture.connectionEnv }))
+vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: fixture.connection, codexProviderOverrides: fixture.providerConfig, connectionEnvironment: fixture.connectionEnv }))
 vi.mock('../src/main/codex-native.js', () => ({ appServer: () => 'fixture-rpc', runCodexNative: fixture.native, warmCodexSession: fixture.warmNative, codexSpareCount: fixture.spareCount, codexSpareFolders: () => [], openCodexSpare: fixture.openSpare, closeCodexSession: () => {}, closeCodexSessions: () => {} }))
 vi.mock('../src/main/engine-codex-voice.js', () => ({ VoiceLost: class extends Error {}, CodexVoice: class {
   closed = false

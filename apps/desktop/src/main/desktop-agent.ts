@@ -14,14 +14,15 @@ import { DesktopHost } from './desktop-host.js'
 import { desktopSequence } from './desktop-sequence.js'
 import { quietControlName, quietSnapshot, quietPress, quietScan, quietSet, quietText, quietVerdict } from './desktop-quiet.js'
 import { formatPress, formatScan, formatSet, formatText } from './desktop-quiet-format.js'
-import { formatDo, irreversibleName, quietDo } from './desktop-quiet-do.js'
 import { prepareQuietConfirmation, pressQuietConfirmed, confirmationFailure } from './desktop-quiet-confirm.js'
 import { flog } from './flog.js'
 import { permissionDenied } from './desktop-permission-state.js'
 export { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
-import { brainConnection } from './brain-connections.js'
 import { outcomeChain } from './desktop-outcome.js'
 import { sendsKey, typeArgs, typedReport, typedUnverified, withTypeReceipt, type TypeReceipt } from './desktop-text-insert.js'
+
+const IRREVERSIBLE = /\b(send|submit|post|publish|delete|remove|pay|purchase|buy|save|apply|confirm order|sign out|log out)\b|보내기|전송|제출|게시|삭제|제거|결제|구매|저장|적용|주문|로그아웃/i
+export const irreversibleName = (name: string): boolean => IRREVERSIBLE.test(name)
 
 export function shownDraft(fields: { value?: string | null | undefined; secret: boolean }[] | undefined, typed?: string): string | undefined {
   if (!fields || fields.some(field => field.secret)) return undefined
@@ -117,7 +118,6 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       return readAgain(lane, app, result, context.onObservedAfterAction, context.signal, container ? previous : undefined)
     },
     text: async (app, snapshot, control, settleSeconds, signal) => formatText(await quietText(lane, app, snapshot, control, settleSeconds * 1000, signal)),
-    ...(brainConnection('decision') ? { do: async (app, goal, text, send, maxSteps, context) => formatDo(await quietDo({ lane, app, goal, ...(text ? { text } : {}), ...(send ? { send } : {}), maxSteps, approveSend: (snapshot, scope) => (context as DesktopActionContext).approveAppAction?.(app, 'Send', snapshot, scope, { app: desktopBinding(lane)?.name, sending: shownDraft(quietSnapshot(snapshot)?.controls.map(item => ({ value: item.can.set ? item.value : undefined, secret: !!item.secret })), text) }) ?? Promise.resolve(false), ...(context.signal ? { signal: context.signal } : {}) })) } : {}),
   })
   let handover: Promise<void> | undefined
   const chain = outcomeChain()

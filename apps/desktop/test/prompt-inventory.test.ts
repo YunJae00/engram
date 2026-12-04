@@ -49,7 +49,6 @@ import { liveDocumentCompose } from '../../../packages/core/src/live-document-co
 import { liveDocumentTools } from '../../../packages/core/src/live-document-tools.js'
 import { officeEditTools } from '../../../packages/core/src/office-edit-tools.js'
 import { officeTools } from '../../../packages/core/src/office-tools.js'
-import { pageDoTool } from '../../../packages/core/src/page-do.js'
 import { pageEachTool } from '../../../packages/core/src/page-each.js'
 import { preferences } from '../../../packages/core/src/preferences-tools.js'
 import { offerStudyTool, studyFindingsTool } from '../../../packages/core/src/study.js'
@@ -98,9 +97,6 @@ const UNREACHABLE: Record<string, string> = {
   'team.maker-note': 'packages/core/src/company-tools.ts:MAKER_NOTE',
   'attachments.header': 'apps/desktop/src/main/chat-attachments.ts:readChatAttachments',
   'connection.key-probe': 'apps/desktop/src/main/brain-connections.ts:checkConnection',
-  'decision.quiet-do.rules': 'apps/desktop/src/main/desktop-quiet-do.ts:RULES',
-  'decision.quiet-do.ready': 'apps/desktop/src/main/desktop-quiet-do.ts:READY_INSTRUCTIONS',
-  'decision.page-do': 'packages/core/src/page-do.ts:INSTRUCTIONS',
   'mcp.instructions': 'packages/core/src/mcp.ts:startMcpServer',
   'tool.external': 'apps/desktop/src/main/external-connection.ts:BEGIN,FINISH,ROUTINE,KEEP',
   'tool.desk_activity': 'apps/desktop/src/main/ipc.ts:registerIpc',
@@ -262,7 +258,7 @@ async function inventory(): Promise<Record<string, string>> {
     fileWork: [...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w')], evidence: evidenceTools(stub as never),
     learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never), offerStudyTool(stub as never), studyFindingsTool(stub as never)],
     team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined)],
-    work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageDoTool(stub as never, stub as never)!, pageEachTool(stub as never)! as AgentTool],
+    work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageEachTool(stub as never)! as AgentTool],
     app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
   }
   for (const [label, menu] of Object.entries(menus))
@@ -292,7 +288,7 @@ describe('every model text is in the inventory', () => {
   })
 })
 
-const SWEEP = /engine\.run\(|collectResult\(|\.quick\(|runTools\.call\(|sdk\.query\(|thread\/start|turn\/start/
+const SWEEP = /engine\.run\(|collectResult\(|\.quick!?\(|runTools\.call\(|sdk\.query\(|thread\/start|turn\/start/
 
 const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
@@ -345,7 +341,7 @@ describe('no model call outside the closed list of call-site files', () => {
   })
 
   it('fails on a call site planted in any other file', () => {
-    expect(strays([['apps/desktop/src/main/new-feature.ts', 'const said = await collectResult(engine, { prompt })'], ['apps/desktop/src/main/comet-title.ts', 'engine.run({ prompt })']])).toEqual(['apps/desktop/src/main/new-feature.ts'])
+    expect(strays([['apps/desktop/src/main/new-feature.ts', 'const said = await collectResult(engine, { prompt })'], ['apps/desktop/src/main/comet-title.ts', 'engine.run({ prompt })'], ['apps/desktop/src/main/office-agent.ts', 'const fixed = await engine.quick!(text, { timeoutMs: 5000 })']])).toEqual(['apps/desktop/src/main/new-feature.ts', 'apps/desktop/src/main/office-agent.ts'])
     expect(strays(sources())).toEqual([])
   })
 })

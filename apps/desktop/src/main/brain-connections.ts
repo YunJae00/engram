@@ -35,11 +35,11 @@ export async function loadBrainConnections(): Promise<Store> {
     try {
       const raw = JSON.parse(await readFile(path(), 'utf8')) as Store
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid connection store')
-      for (const provider of ['claude', 'codex', 'decision'] as const) {
+      for (const provider of ['claude', 'codex'] as const) {
         const value = raw[provider]
         if (value !== undefined && (!value || typeof value.baseUrl !== 'string' || typeof value.key !== 'string' || typeof value.model !== 'string' || typeof value.encrypted !== 'boolean' || value.profile !== undefined && typeof value.profile !== 'string')) throw new Error('Invalid saved connection')
       }
-      cache = Object.fromEntries(Object.entries(raw ?? {}).filter(([provider, value]) => ['claude', 'codex', 'decision'].includes(provider) && value && typeof value.baseUrl === 'string' && typeof value.key === 'string'))
+      cache = Object.fromEntries(Object.entries(raw ?? {}).filter(([provider, value]) => ['claude', 'codex'].includes(provider) && value && typeof value.baseUrl === 'string' && typeof value.key === 'string'))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Saved AI connections could not be read. Repair the connection file or reset Engram in Settings.')
       cache = {}
@@ -57,7 +57,7 @@ async function save(store: Store): Promise<void> {
   cache = store
 }
 
-const profileOf = (provider: BrainConnectionProvider, profile?: string): string => provider === 'decision' ? 'system' : profile ?? activeAccountProfile(provider)
+const profileOf = (provider: BrainConnectionProvider, profile?: string): string => profile ?? activeAccountProfile(provider)
 function storedFor(provider: BrainConnectionProvider, profile?: string): StoredConnection | undefined {
   const stored = cache?.[provider]
   return stored && (stored.profile ?? 'system') === profileOf(provider, profile) ? stored : undefined
@@ -68,15 +68,6 @@ export function brainConnection(provider: BrainConnectionProvider, profile?: str
   if (!stored) return null
   const key = open(stored)
   return key ? { baseUrl: stored.baseUrl, model: stored.model, key } : null
-}
-
-export function decisionConnectionState(): { available: boolean; reason: string; model?: string } {
-  if (!cache) return { available: false, reason: loading ? 'loading' : 'not-loaded' }
-  const stored = cache.decision
-  if (!stored) return { available: false, reason: 'missing-connection' }
-  if (!storedFor('decision')) return { available: false, reason: 'profile-mismatch', model: stored.model }
-  if (!open(stored)) return { available: false, reason: 'key-unavailable', model: stored.model }
-  return { available: true, reason: 'ready', model: stored.model }
 }
 
 export function brainConnectionDto(provider: BrainConnectionProvider): BrainConnectionDto | null {
@@ -166,14 +157,14 @@ export async function probeConnection(provider: 'claude' | 'codex', fetchImpl: t
 }
 
 async function checkConnection(provider: BrainConnectionProvider, connection: { baseUrl: string; key: string; model: string }, fetchImpl: typeof fetch = connectionFetch): Promise<{ ok: boolean; status: number; message?: string }> {
-  const url = provider === 'decision' ? connection.baseUrl : `${connection.baseUrl}${provider === 'claude' ? '/v1/messages' : '/responses'}`
+  const url = `${connection.baseUrl}${provider === 'claude' ? '/v1/messages' : '/responses'}`
   const headers: Record<string, string> = provider === 'claude' ? { 'x-api-key': connection.key, authorization: `Bearer ${connection.key}`, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${connection.key}` }
-  const body = provider === 'claude' ? { model: connection.model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply OK.' }] } : provider === 'codex' ? { model: connection.model, input: 'Reply OK.', store: false } : { model: connection.model, state: 'Connection test. Choose ready.', questions: { next: { type: 'choice', instructions: 'Choose ready.', criteria: { ready: 'Ready', blocked: 'Not ready' } } } }
+  const body = provider === 'claude' ? { model: connection.model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply OK.' }] } : { model: connection.model, input: 'Reply OK.', store: false }
   try {
     const response = await fetchImpl(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(30_000) })
     if (!response.ok) return { ok: false, status: response.status, message: response.status === 401 || response.status === 403 ? 'The address did not accept this key.' : `The model answered ${response.status}.` }
-    const result = await response.json() as { type?: string; content?: { type: string; text?: string }[]; status?: string; output?: { content?: { type: string; text?: string }[] }[]; answers?: { next?: { choice?: string } } }
-    const ok = provider === 'decision' ? result.answers?.next?.choice === 'ready' : provider === 'claude' ? result.type === 'message' && result.content?.some(item => item.type === 'text' && !!item.text) : result.status === 'completed' && result.output?.some(item => item.content?.some(part => part.type === 'output_text' && !!part.text))
+    const result = await response.json() as { type?: string; content?: { type: string; text?: string }[]; status?: string; output?: { content?: { type: string; text?: string }[] }[] }
+    const ok = provider === 'claude' ? result.type === 'message' && result.content?.some(item => item.type === 'text' && !!item.text) : result.status === 'completed' && result.output?.some(item => item.content?.some(part => part.type === 'output_text' && !!part.text))
     return ok ? { ok: true, status: response.status } : { ok: false, status: response.status, message: 'The model did not return a completed answer.' }
   } catch { return { ok: false, status: 0, message: 'Could not test the model. Check the address and try again.' } }
 }

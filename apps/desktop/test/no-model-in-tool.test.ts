@@ -47,11 +47,11 @@ async function build(name: string): Promise<{ during: number; menu: string[]; bu
   return { during, menu, built }
 }
 
-it('today a Korean deck build makes one quick model call while the tool runs, and the deck is built', async () => {
+it('a Korean deck build makes no model call while the tool runs, and the deck is built', async () => {
   const { during, menu, built } = await build('deck')
   expect(menu).toContain('ppt_build')
   expect(built).toContain('신입생 환영회 안내')
-  expect(during).toBe(1)
+  expect(during).toBe(0)
 }, 30_000)
 
 const page = { url: 'https://shop.example/', title: '상품', text: '#1 [button] 담기', refs: [] }
@@ -59,15 +59,15 @@ const move = async () => ({ ok: true, page })
 const courier = { fetchPage: async () => page, readOpen: async () => page, press: move, typeText: move, choose: move, pressKey: move, scroll: move } as never
 const menuNames = (deps: object): string[] => navigationTools({ paths: {} as never, retrieve: async () => [], courier, ...deps } as never).map(tool => tool.name)
 
-it('today the page menu holds page_do only when a decision connection is stored', () => {
-  expect(menuNames({ decidePage: async () => ({ choice: 'done', confidence: 1, ms: 1 }) })).toContain('page_do')
+it('no page menu holds page_do, with or without a decision function in the dependencies', () => {
+  expect(menuNames({ decidePage: async () => ({ choice: 'done', confidence: 1, ms: 1 }) })).toEqual(menuNames({}))
   expect(menuNames({})).not.toContain('page_do')
   expect(menuNames({})).toContain('page_steps')
 })
 
-it('today the app menu holds app_do only when the courier can decide', () => {
+it('no app menu holds app_do, whatever the courier offers', () => {
   const quiet = { scan: async () => '', set: async () => '', press: async () => '', text: async () => '' }
-  expect(quietDesktopTools({ ...quiet, do: async () => '{}' }).map(tool => tool.name)).toContain('app_do')
+  expect(quietDesktopTools({ ...quiet, do: async () => '{}' } as never).map(tool => tool.name)).toEqual(quietDesktopTools(quiet).map(tool => tool.name))
   expect(quietDesktopTools(quiet).map(tool => tool.name)).not.toContain('app_do')
 })
 
@@ -75,14 +75,14 @@ const ROOT = new URL('../../../', import.meta.url).pathname
 const product = (): [string, string][] => ['apps/desktop/src', 'packages/core/src'].flatMap(dir => (readdirSync(join(ROOT, dir), { recursive: true }) as string[])
   .filter(file => /\.tsx?$/.test(file)).map(file => [relative(ROOT, join(ROOT, dir, file)), readFileSync(join(ROOT, dir, file), 'utf8')] as [string, string]))
 
-it('today a quick call written with a non-null mark slips past the 4.4 sweep, and one file posts to a decision endpoint', () => {
+it('no product file holds a quick call written with a non-null mark, and none posts to a decision endpoint', () => {
   const sweep = /engine\.run\(|collectResult\(|\.quick\(|runTools\.call\(|sdk\.query\(|thread\/start|turn\/start/
   const marked = product().filter(([, text]) => /\.quick!\(/.test(text) && !sweep.test(text.replace(/\.quick!\(/g, ''))).map(([path]) => path)
-  expect(product().filter(([, text]) => /\.quick!\(/.test(text)).map(([path]) => path)).toEqual(['apps/desktop/src/main/ipc.ts'])
+  expect(product().filter(([, text]) => /\.quick!\(/.test(text)).map(([path]) => path)).toEqual([])
   expect(marked).toEqual([])
-  expect(product().filter(([, text]) => /questions: \{ next: \{ type: 'choice'/.test(text)).map(([path]) => path).sort()).toEqual(['apps/desktop/src/main/brain-connections.ts', 'apps/desktop/src/main/decision-provider.ts'])
+  expect(product().filter(([, text]) => /questions: \{ next: \{ type: 'choice'/.test(text)).map(([path]) => path)).toEqual([])
 })
 
-it('today the connection kinds are three', () => {
-  expect(readFileSync(join(ROOT, 'apps/desktop/src/shared/ipc-types-3.ts'), 'utf8')).toMatch(/BrainConnectionProvider = 'claude' \| 'codex' \| 'decision'/)
+it('the connection kinds are two', () => {
+  expect(readFileSync(join(ROOT, 'apps/desktop/src/shared/ipc-types-3.ts'), 'utf8')).toMatch(/BrainConnectionProvider = 'claude' \| 'codex'\n/)
 })

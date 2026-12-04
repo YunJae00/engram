@@ -17,7 +17,6 @@ const KOREAN_TODAY = [
   'apps/desktop/src/main/desktop-permission-state.ts',
   'apps/desktop/src/main/desktop-permission.ts',
   'apps/desktop/src/main/desktop-quiet-confirm.ts',
-  'apps/desktop/src/main/desktop-quiet-do.ts',
   'apps/desktop/src/main/desktop-quiet.ts',
   'apps/desktop/src/main/desktop-sparse.ts',
   'apps/desktop/src/main/fast-lane.ts',

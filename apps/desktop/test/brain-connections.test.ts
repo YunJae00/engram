@@ -14,13 +14,13 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { brainConnection, brainConnectionDto, decisionConnectionState, clearBrainConnection, codexProviderOverrides, connectionEnvironment, connectionModels, hasBrainConnection, loadBrainConnections, probeConnection, setBrainConnection, validateConnectionInput } from '../src/main/brain-connections.js'
+import { brainConnection, brainConnectionDto, clearBrainConnection, codexProviderOverrides, connectionEnvironment, connectionModels, hasBrainConnection, loadBrainConnections, probeConnection, setBrainConnection, validateConnectionInput } from '../src/main/brain-connections.js'
 
 beforeEach(async () => {
   fake.dir = await mkdtemp(join(process.cwd(), 'tmp', 'engram-connections-')); fake.encryption = true; fake.profile = 'system'; fake.decryptFailure = false
   fake.fetch.mockReset().mockImplementation(async () => new Response(JSON.stringify({ type: 'message', content: [{ type: 'text', text: 'OK' }], status: 'completed', output: [{ content: [{ type: 'output_text', text: 'OK' }] }], answers: { next: { choice: 'ready' } } })))
 })
-afterEach(async () => { fake.profile = 'system'; for (const provider of ['claude', 'codex', 'decision'] as const) await clearBrainConnection(provider); await rm(fake.dir, { recursive: true, force: true }) })
+afterEach(async () => { fake.profile = 'system'; for (const provider of ['claude', 'codex'] as const) await clearBrainConnection(provider); await rm(fake.dir, { recursive: true, force: true }) })
 
 describe('a brain reached by key', () => {
   it('keeps the key sealed on disk and hands the screen only its last letters', async () => {
@@ -74,12 +74,12 @@ describe('a brain reached by key', () => {
   })
 
   it('refuses plaintext fallback without changing an existing connection', async () => {
-    await setBrainConnection('decision', { baseUrl: 'https://gateway.example/decisions', key: 'original', model: 'jev-latest' })
+    await setBrainConnection('claude', { baseUrl: 'https://gateway.example/claude', key: 'original', model: 'claude-sonnet-5' })
     fake.encryption = false
-    expect(() => setBrainConnection('decision', { baseUrl: 'https://gateway.example/decisions', key: 'replacement', model: 'jev-latest' })).toThrow(/Secure key storage/)
+    expect(() => setBrainConnection('claude', { baseUrl: 'https://gateway.example/claude', key: 'replacement', model: 'claude-sonnet-5' })).toThrow(/Secure key storage/)
     const store = await loadBrainConnections()
-    expect(store.decision).toMatchObject({ encrypted: true })
-    expect(brainConnection('decision')?.key).toBe('original')
+    expect(store.claude).toMatchObject({ encrypted: true })
+    expect(brainConnection('claude')?.key).toBe('original')
   })
 
   it('rejects credentials and query tokens in addresses', () => {
@@ -94,8 +94,8 @@ describe('a brain reached by key', () => {
   })
 
   it('serializes saves so different provider connections cannot overwrite each other', async () => {
-    await Promise.all(['claude', 'codex', 'decision'].map(provider => setBrainConnection(provider as 'claude', { baseUrl: 'https://gateway.example/v1', key: 'k', model: 'm' })))
-    expect(Object.keys(JSON.parse(await readFile(join(fake.dir, 'connections.json'), 'utf8'))).sort()).toEqual(['claude', 'codex', 'decision'])
+    await Promise.all(['claude', 'codex'].map(provider => setBrainConnection(provider as 'claude', { baseUrl: 'https://gateway.example/v1', key: 'k', model: 'm' })))
+    expect(Object.keys(JSON.parse(await readFile(join(fake.dir, 'connections.json'), 'utf8'))).sort()).toEqual(['claude', 'codex'])
   })
   it('never hands one account\'s key or endpoint to another account', async () => {
     await setBrainConnection('codex', { baseUrl: 'https://gateway.example/v1', key: 'company-key', model: 'company-model' })
@@ -135,11 +135,15 @@ describe('a brain reached by key', () => {
   })
 })
 
-it('accepts the configured decision model ID and reports missing connections without exposing keys', async () => {
-  await loadBrainConnections()
-  expect(decisionConnectionState()).toMatchObject({ available: false, reason: 'missing-connection' })
-  await setBrainConnection('decision', { baseUrl: 'https://gateway.example/v1', key: 'decision-secret', model: 'jev-1.13.0' })
-  expect(decisionConnectionState()).toEqual({ available: true, reason: 'ready', model: 'jev-1.13.0' })
-  expect(brainConnection('decision')?.model).toBe('jev-1.13.0')
-  expect(JSON.stringify(decisionConnectionState())).not.toContain('decision-secret')
+it('loads a connections file that still holds a decision entry without an error, and never writes the entry back', async () => {
+  const sealed = (key: string) => Buffer.from(`sealed:${key}`).toString('base64')
+  await writeFile(join(fake.dir, 'connections.json'), JSON.stringify({ decision: { baseUrl: 'https://gateway.example/decisions', key: sealed('old-decision-key'), model: 'old-model', encrypted: true }, codex: { baseUrl: 'https://gateway.example/v1', key: sealed('team-key'), model: 'team-model', encrypted: true, profile: 'system' } }))
+  vi.resetModules()
+  const isolated = await import('../src/main/brain-connections.js')
+  expect(Object.keys(await isolated.loadBrainConnections())).toEqual(['codex'])
+  expect(isolated.brainConnection('codex')?.key).toBe('team-key')
+  await isolated.setBrainConnection('claude', { baseUrl: 'https://gateway.example/claude', key: 'new-key', model: 'claude-sonnet-5' })
+  const written = await readFile(join(fake.dir, 'connections.json'), 'utf8')
+  expect(Object.keys(JSON.parse(written)).sort()).toEqual(['claude', 'codex'])
+  expect(written).not.toContain('decision')
 })

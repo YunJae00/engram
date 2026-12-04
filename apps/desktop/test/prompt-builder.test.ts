@@ -39,7 +39,7 @@ describe('one prompt builder: every role builds its system text from the four pa
   await lead('lead-web', 'claude', web, '엔비디아 오늘 주가 알려줘', { memory: 'The person is 민호.', history, onScreen: 'screen text', context: { attachments: 'note one', turn: 'note two' }, resume: 'step 1 done', skills: [{ name: 'stock', description: 'reads a quote' }] })
   await lead('lead-bare', 'claude', [], '안녕하세요', {})
   await lead('lead-lookup', 'claude', web.slice(0, 3), '도쿄 날씨', { lookup: true })
-  const desk = ['file_read', 'file_read_package', 'file_edit_package', 'file_move', 'file_create_workbook', 'app_read', 'open_app', 'page_do', 'page_steps', 'assign', 'open_page'].map(tool)
+  const desk = ['file_read', 'file_read_package', 'file_edit_package', 'file_move', 'file_create_workbook', 'app_read', 'open_app', 'page_steps', 'assign', 'open_page'].map(tool)
   await lead('lead-desk', 'claude', desk, 'fixtures 정리해줘', { native: native({ workspace: '/vault/workspace', mode: 'once' }), history })
   await lead('lead-codex', 'codex', desk.slice(0, 5), '보고서 고쳐줘', { native: native({ mode: 'each' }) })
   await lead('teammate', 'claude', web.slice(0, 3), '서울 날씨 찾아줘', { role: 'deep', persona: { who: 'You are 도윤, on the team.', rule: 'Bring back what you found.' }, lookup: true, session: 'member-1' })

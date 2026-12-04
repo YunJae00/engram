@@ -21,7 +21,7 @@ import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
 export const SESSION_MAX_CALLS = 120
 const CALL_CEILING = 300
 const REPEAT_GUARDED = new Set(['press', 'type_text', 'choose', 'press_point', 'page_steps', 'hover', 'reveal'])
-const RECEIPT_ACTIONS = new Set(['press', 'press_point', 'press_key', 'type_text', 'choose', 'page_steps', 'page_do', 'page_each', 'upload_file'])
+const RECEIPT_ACTIONS = new Set(['press', 'press_point', 'press_key', 'type_text', 'choose', 'page_steps', 'page_each', 'upload_file'])
 const PAGE_MOVES = new Set([...REPEAT_GUARDED, 'press_key', 'scroll', 'open_page', 'search_web', 'read_pages'])
 const CONTENT_TOOLS = new Set(['read_pages', 'file_read', 'file_read_package', 'file_read_workbook', 'read_live_document', 'edit_live_document', 'compose_live_document', 'search_memory', 'read_note', 'open_page', 'read_open_page', 'search_web', 'press', 'type_text', 'choose', 'page_steps', 'scroll', 'hover', 'press_key', 'press_point', 'reveal', 'look', 'page_each'])
 
@@ -111,8 +111,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const closeLines: string[] = []
   let held: (() => void)[] | undefined
   const release = (): void => { const kept = held; held = undefined; for (const show of kept ?? []) show() }
-  let pageStepCalls = 0
-  const decisionAvailable = deps.tools.some(tool => tool.name === 'page_do' || tool.name === 'app_do')
   const calls: ToolSessionCall[] = tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
@@ -145,7 +143,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       }
       if (PAGE_MOVES.has(tool.name) || RECEIPT_ACTIONS.has(tool.name)) collection.invalidate()
       startedCalls += cost
-      if (decisionAvailable && tool.name === 'page_steps' && ++pageStepCalls === 3) options.onMetric?.({ kind: 'host', operation: 'decision-bypass', completed: pageStepCalls, requested: 3 })
       options.onStep?.(`${tool.name}: ${desktopStepSummary(tool.name, args) ?? summarizeArgs(args)}`)
       let observation: string
       let modelObservation: string | undefined

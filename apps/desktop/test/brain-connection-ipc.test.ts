@@ -36,8 +36,7 @@ it('does not change settings or healthy state after a failed model test', async 
   expect(fake.ok).not.toHaveBeenCalled(); expect(fake.update).not.toHaveBeenCalled()
 })
 
-it('does not let a decision model alter the conversation model or health', async () => {
-  await invoke('connectionSet', sender(), 'decision', {})
-  expect(fake.update).not.toHaveBeenCalled(); expect(fake.ok).not.toHaveBeenCalled()
-  expect(changed).toHaveBeenCalledWith('decision')
+it('knows two connection kinds and refuses a third without saving or changing anything', async () => {
+  for (const provider of ['decision', 'gateway']) await expect(invoke('connectionSet', sender(), provider, { baseUrl: 'https://example.com', key: 'k', model: 'm' })).rejects.toThrow(/Unknown brain/)
+  expect(fake.save).not.toHaveBeenCalled(); expect(fake.update).not.toHaveBeenCalled(); expect(fake.ok).not.toHaveBeenCalled(); expect(changed).not.toHaveBeenCalled()
 })

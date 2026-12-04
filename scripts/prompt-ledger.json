@@ -34,10 +34,29 @@
       ],
       "owner": "step3-pgen-e"
     },
+    "apps/desktop/src/main/desktop-agent.ts#IRREVERSIBLE": {
+      "hits": 1,
+      "class": "gate",
+      "against": [],
+      "owner": "none"
+    },
     "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools": {
       "hits": 1,
       "class": "gate",
       "against": [
+        "name"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/desktop-agent.ts#irreversibleName": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(action.target.name)",
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(focused.name ?? '')",
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(name)",
+        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(node.name ?? '')",
+        "apps/desktop/src/main/desktop-agent.ts#mayRetryClick(node.name)",
         "name"
       ],
       "owner": "none"
@@ -125,40 +144,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "apps/desktop/src/main/desktop-quiet-do.ts#IRREVERSIBLE": {
-      "hits": 1,
-      "class": "gate",
-      "against": [],
-      "owner": "none"
-    },
-    "apps/desktop/src/main/desktop-quiet-do.ts#SEND": {
-      "hits": 1,
-      "class": "gate",
-      "against": [],
-      "owner": "none"
-    },
-    "apps/desktop/src/main/desktop-quiet-do.ts#irreversibleName": {
-      "hits": 1,
-      "class": "gate",
-      "against": [
-        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(action.target.name)",
-        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(focused.name ?? '')",
-        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(name)",
-        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(node.name ?? '')",
-        "apps/desktop/src/main/desktop-agent.ts#mayRetryClick(node.name)",
-        "apps/desktop/src/main/desktop-quiet-do.ts#quietDo(control.name)",
-        "name"
-      ],
-      "owner": "none"
-    },
-    "apps/desktop/src/main/desktop-quiet-do.ts#quietDo": {
-      "hits": 1,
-      "class": "gate",
-      "against": [
-        "control.name"
-      ],
-      "owner": "none"
-    },
     "apps/desktop/src/main/desktop-quiet.ts#STOP_CONTROL": {
       "hits": 1,
       "class": "gate",
@@ -239,29 +224,12 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/office-agent.ts#composeOffice": {
-      "hits": 1,
-      "class": "parse",
-      "against": [
-        "text"
-      ],
-      "owner": "none"
-    },
     "apps/desktop/src/main/office-agent.ts#mistypedWords": {
       "hits": 3,
       "class": "parse",
       "against": [
         "one",
         "word"
-      ],
-      "owner": "none"
-    },
-    "apps/desktop/src/main/office-agent.ts#proofFixes": {
-      "hits": 2,
-      "class": "parse",
-      "against": [
-        "right",
-        "wrong"
       ],
       "owner": "none"
     },
@@ -1094,8 +1062,6 @@
       "against": [
         "apps/desktop/src/main/page-actions.ts#commitsFor(control)",
         "label",
-        "packages/core/src/page-do.ts#pageDoTool({ submits: false, words: again.name })",
-        "packages/core/src/page-do.ts#pageDoTool({ submits: false, words: control.name })",
         "target.words",
         "target.words.trim()"
       ],
@@ -1796,10 +1762,6 @@
       "prose": 738,
       "owner": "step3-pgen-f"
     },
-    "apps/desktop/src/main/desktop-quiet-do.ts": {
-      "prose": 1023,
-      "owner": "step3-pgen-f"
-    },
     "apps/desktop/src/main/desktop-quiet-format.ts": {
       "prose": 168,
       "owner": "step3-pgen-f"
@@ -1833,7 +1795,7 @@
       "owner": "step3-pgen-f"
     },
     "apps/desktop/src/main/office-agent.ts": {
-      "prose": 416,
+      "prose": 221,
       "owner": "step3-pgen-f"
     },
     "apps/desktop/src/main/office-document-script.ts": {
@@ -1925,7 +1887,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
-      "prose": 4246,
+      "prose": 3594,
       "owner": "step3-pgen-f"
     },
     "packages/core/src/desktop-read-options.ts": {
@@ -1998,10 +1960,6 @@
     },
     "packages/core/src/office-tools.ts": {
       "prose": 3797,
-      "owner": "step3-pgen-f"
-    },
-    "packages/core/src/page-do.ts": {
-      "prose": 1372,
       "owner": "step3-pgen-f"
     },
     "packages/core/src/page-each.ts": {
@@ -2103,16 +2061,12 @@
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/ipc.ts#registerIpc": {
-      "calls": 3,
+      "calls": 1,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/keeper.ts#collectResult": {
       "calls": 1,
       "owner": "step3-pgen-d"
-    },
-    "apps/desktop/src/main/research-hook.ts#exposeResearch": {
-      "calls": 1,
-      "owner": "step3-pgen-f"
     },
     "apps/desktop/src/main/runner.ts#handBack": {
       "calls": 1,

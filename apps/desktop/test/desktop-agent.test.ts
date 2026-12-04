@@ -413,12 +413,10 @@ it('shows no draft on the app_press send card when the window has a secret field
   expect(fake.quietPress).not.toHaveBeenCalled()
 })
 
-describe('send card on the app_do and foreground paths', () => {
+describe('send card on the app_press and foreground paths', () => {
   const load = async (nodes: unknown[] = []) => {
     const control = { ...await import('../src/main/desktop-control.js') }
     vi.resetModules()
-    vi.doMock('../src/main/brain-connections.js', () => ({ brainConnection: () => ({}) }))
-    vi.doMock('../src/main/desktop-quiet-do.js', async original => ({ ...await original<typeof import('../src/main/desktop-quiet-do.js')>(), formatDo: () => '{}', quietDo: async (request: { approveSend?: (snapshot: string, scope?: string) => Promise<boolean> }) => { await request.approveSend?.('snap', 'scope'); return {} } }))
     vi.doMock('../src/main/desktop-control.js', () => ({ ...control, desktopObservation: () => ({ ...observation(), nodes }) }))
     return (await import('../src/main/desktop-agent.js')).desktopAgentTools('bot-one')
   }
@@ -428,29 +426,31 @@ describe('send card on the app_do and foreground paths', () => {
     return approveAppAction
   }
   const draft = (value: string, password = false) => ({ id: 'e1', name: 'Message', controlType: 'TextArea', value, ...(password ? { password } : {}) })
-  it('names the app and the text app_do is about to send', async () => {
-    fake.quietSnapshot.mockReturnValue({ controls: [{ id: 'c1', type: 'Edit', name: 'Message', value: '', can: { set: true } }], texts: [] })
-    const asked = await run('app_do', { app: 'window:42:0', goal: 'Send the note', text: '내일 3시에 봬요', send: true })
-    expect(asked).toHaveBeenCalledWith('window:42:0', 'Send', 'snap', 'scope', { app: 'Fixture', sending: '내일 3시에 봬요' })
-  })
-  it('shows no text from app_do while a secret field holds a value', async () => {
-    fake.quietSnapshot.mockReturnValue({ controls: [{ id: 'c1', type: 'Edit', name: 'Password', value: '••••', secret: true, can: { set: true } }], texts: [] })
-    const asked = await run('app_do', { app: 'window:42:0', goal: 'Sign in', text: 'hunter2-secret', send: true })
-    expect(asked).toHaveBeenCalledWith('window:42:0', 'Send', 'snap', 'scope', { app: 'Fixture', sending: undefined })
+  const enter = { app: 'window:42:0', snapshot: 'a'.repeat(32), control: 'c1', key: 'Enter' }
+  it('names the app and the text an Enter in the message field is about to send, and sends nothing without the card', async () => {
+    fake.quietSnapshot.mockReturnValue({ controls: [{ id: 'c1', type: 'Edit', name: 'Message', value: '내일 3시에 봬요', can: { set: true } }], texts: [] })
+    const asked = await run('app_press', enter)
+    expect(asked).toHaveBeenCalledWith('window:42:0', 'Send', 'a'.repeat(32), expect.any(String), { app: 'Fixture', sending: '내일 3시에 봬요' })
+    expect(fake.quietPress).not.toHaveBeenCalled()
   })
   it.each([
+    ['holding a value', { value: '••••', can: { set: true } }],
     ['populated but not settable', { value: '••••', can: { set: false } }],
     ['unreadable', { can: { set: false } }],
     ['empty', { value: '', can: { set: true } }],
-  ])('shows no text from app_do when the window has a secret field (%s)', async (_case, secret) => {
-    fake.quietSnapshot.mockReturnValue({ controls: [{ id: 'c1', type: 'Edit', name: 'Message', value: '', can: { set: true } }, { id: 'c2', type: 'Edit', name: 'Password', secret: true, ...secret }], texts: [] })
-    const asked = await run('app_do', { app: 'window:42:0', goal: 'Sign in', text: 'hunter2-secret', send: true })
-    expect(asked).toHaveBeenCalledWith('window:42:0', 'Send', 'snap', 'scope', { app: 'Fixture', sending: undefined })
+  ])('shows no text on the send card when the window has a secret field (%s)', async (_case, secret) => {
+    fake.quietSnapshot.mockReturnValue({ controls: [{ id: 'c1', type: 'Edit', name: 'Message', value: 'hunter2-secret', can: { set: true } }, { id: 'c2', type: 'Edit', name: 'Password', secret: true, ...secret }], texts: [] })
+    const asked = await run('app_press', enter)
+    expect(asked).toHaveBeenCalledWith('window:42:0', 'Send', 'a'.repeat(32), expect.any(String), { app: 'Fixture', sending: undefined })
+    expect(fake.quietPress).not.toHaveBeenCalled()
   })
-  it('shows no text from app_do when the window it sends in cannot be read', async () => {
-    fake.quietSnapshot.mockReturnValue(undefined)
-    const asked = await run('app_do', { app: 'window:42:0', goal: 'Sign in', text: 'hunter2-secret', send: true })
-    expect(asked).toHaveBeenCalledWith('window:42:0', 'Send', 'snap', 'scope', { app: 'Fixture', sending: undefined })
+  it('offers no app_do, whatever connections are stored', async () => {
+    expect((await load()).map(tool => tool.name)).not.toContain('app_do')
+  })
+  it('keeps the names of controls that cannot be taken back', async () => {
+    const { irreversibleName } = await import('../src/main/desktop-agent.js')
+    for (const name of ['Submit form', 'Save changes', 'Apply', '저장', 'Send']) expect(irreversibleName(name), name).toBe(true)
+    expect(irreversibleName('New chat')).toBe(false)
   })
   it('names the app and the draft on a foreground Enter, and never a password field', async () => {
     const enter = { kind: 'key', snapshot: 'fresh', key: 'Enter' }

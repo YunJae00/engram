@@ -1,6 +1,5 @@
 import type { AgentTool } from './agent-loop.js'
 import type { CometToolDeps } from './comet-tools.js'
-import { pageDoTool } from './page-do.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, NEWS_ASK, newsPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
@@ -218,8 +217,6 @@ export function navigationTools(deps: CometToolDeps): AgentTool[] {
       },
     )
     tools.push(...pageTools({ wallMet: deps.wallMet }, courier))
-    const pageDo = deps.decidePage ? pageDoTool(courier, deps.decidePage, { gate: 'on' }) : null
-    if (pageDo) tools.push(pageDo)
   }
 
   return tools

@@ -1,5 +1,4 @@
 import { navigationTools } from './comet-navigation-tools.js'
-import { type DecidePage } from './page-do.js'
 import { createCard } from './cards.js'
 import { readNote } from './notes.js'
 import { noteTitle, type Note } from './schema.js'
@@ -35,7 +34,6 @@ const BLANK_EMPTY = 'the blank is still empty'
 
 export interface CometToolDeps {
   onMetric?(metric: HarnessMetric): void
-  decidePage?: DecidePage
   batchReads?: boolean
   paths: VaultPaths
   skillNotes?(): Note[]

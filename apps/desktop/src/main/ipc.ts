@@ -118,7 +118,6 @@ import { preferencesChat } from './preferences-chat.js'
 import { fetchClaudeModels, forgetClaudeModels, tierPurpose } from './engine-claude.js'
 import { fetchCodexModels, forgetCodexModels } from './codex-account.js'
 import { brainConnection, connectionModels, loadBrainConnections } from './brain-connections.js'
-import { decideChoice } from './decision-provider.js'
 import { registerConnectionIpc } from './brain-connection-ipc.js'
 import { connectEngine, disconnectEngine, engineLogins, cancelEngineLogin, reopenEngineLogin } from './engine-signin.js'
 import { engineStates } from './vault.js'
@@ -145,7 +144,6 @@ import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, closeAgentBrowser, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
 import { desktopAgentTools, desktopContext, forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-agent.js'
 import { desktopOptIn, DESKTOP_CONSENT_CONTEXT } from './desktop-opt-in.js'
-import { PROOF_MS } from './office-agent.js'
 import { officeAgentTools, officeContext } from './office-live.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
 import { appFileHost, registerArtifactIpc } from './file-host.js'
@@ -1590,7 +1588,6 @@ export function registerIpc(ctx: VaultContext): void {
         : null,
       web: {
         batchReads: process.env.ENGRAM_BATCH_READS !== '0',
-        ...(brainConnection('decision') ? { decidePage: (state: string, instructions: string, criteria: Record<string, string>, signal?: AbortSignal) => decideChoice(state, instructions, criteria, undefined, signal) } : {}),
         skillNotes: () => ctx.store.getAll(),
         wallMet: (url) => {
           audit('wall', { url })
@@ -1615,7 +1612,7 @@ export function registerIpc(ctx: VaultContext): void {
         },
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
-      ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel), ...(engine.quick ? { proofread: (prompt: string) => engine.quick!(prompt, { workdir: engineCwd(paths), timeoutMs: PROOF_MS }).then(reply => reply.text) } : {}) } } : {}),
+      ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
       ...(channel.startsWith('bot-') ? { bot: { schedule: cometSchedule(channel.slice('bot-'.length), input.primary === true), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'comet:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => studying.has(channel) ? Promise.resolve('cancel') : team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
     })
@@ -1996,7 +1993,6 @@ export function registerEngineIpc(): void {
     return provider === 'claude' ? fetchClaudeModels(claudeInputs, profile ?? activeAccountProfile('claude')) : fetchCodexModels(profile)
   })
   registerConnectionIpc(async (provider) => {
-    if (provider === 'decision') return
     cloudEngine(provider).forgetStatus?.()
     if (provider === 'claude') forgetClaudeModels(claudeInputs); else forgetCodexModels()
     await onEnginesChanged?.()

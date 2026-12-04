@@ -1,7 +1,7 @@
 import { appendBotTurn, createBot, readBotTranscript } from '../../packages/core/src/index.ts'
 
 export async function run(page, { app, paths, expect, openActivity }) {
-  const work = ['page_do: historical web edit', 'press: historical click Save', '<- historical tool output', 'Edit: historical.txt']
+  const work = ['page_steps: historical web edit', 'press: historical click Save', '<- historical tool output', 'Edit: historical.txt']
   const spoken = ['said: I found the page.', 'you: Keep the heading.']
   const bot = await createBot(paths, { name: 'Activity fixture' })
   const append = turn => appendBotTurn(paths, bot.id, { ...turn, at: new Date().toISOString() })
@@ -42,7 +42,7 @@ export async function run(page, { app, paths, expect, openActivity }) {
       await expect(status).toHaveAttribute('aria-label', /.+/)
       const initialLabel = await status.getAttribute('aria-label')
       const liveWork = []
-      for (const [line, label] of [['page_do: current web edit', 'Working through the page'], ['task_plan: current plan', 'Planning the steps']]) {
+      for (const [line, label] of [['collect_results: current check', 'Checking collected details'], ['task_plan: current plan', 'Planning the steps']]) {
         liveWork.push(line)
         await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0].webContents.send('engram:event', event), { type: 'comet:step', channel: `bot-${bot.id}`, line })
         await expect(status).toHaveCount(1)

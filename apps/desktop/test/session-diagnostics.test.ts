@@ -1,8 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { NativeTools, ToolSessionJob } from 'core'
-const state = vi.hoisted(() => ({ decision: { available: true, reason: 'ready', model: 'jev-1.13.0' }, log: vi.fn() }))
+const state = vi.hoisted(() => ({ log: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
-vi.mock('../src/main/brain-connections.js', () => ({ decisionConnectionState: () => state.decision }))
 vi.mock('../src/main/flog.js', () => ({ flog: state.log }))
 import { logSessionTools } from '../src/main/session-diagnostics.js'
 import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
@@ -10,10 +9,10 @@ import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src
 type Data = Record<string, unknown>
 const sessionLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data)
 
-it('logs the actual session menu and a decision registration gap without prompt contents', () => {
+it('logs the actual session menu without prompt contents or any second-model field', () => {
   logSessionTools('codex', { tools: [{ name: 'page_steps' }], prompt: 'private prompt', system: 'private system' } as ToolSessionJob)
   const result = JSON.parse(state.log.mock.calls.at(-1)![1])
-  expect(result).toMatchObject({ tools: ['page_steps'], decision: { available: true, model: 'jev-1.13.0' }, decisionMenu: 'configured-but-not-offered' })
+  expect(result).toEqual({ engine: 'codex', tools: ['page_steps'], toolCount: 1, promptChars: 'private prompt'.length + 'private system'.length })
   expect(JSON.stringify(result)).not.toContain('private')
 })
 

@@ -13,19 +13,18 @@ const HAYSTACKS = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'has
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken])
 const JOINS = new Set([ts.SyntaxKind.PlusToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken])
 const ENGINE_FILE = 'packages/core/src/engine/types.ts'
-const MODEL_FUNCTIONS = { collectResult: ENGINE_FILE, runComet: 'packages/core/src/agent-session.ts', runToolSession: 'packages/core/src/agent-session.ts', runAgentLoop: 'packages/core/src/agent-loop.ts', decideChoice: 'apps/desktop/src/main/decision-provider.ts' }
+const MODEL_FUNCTIONS = { collectResult: ENGINE_FILE, runComet: 'packages/core/src/agent-session.ts', runToolSession: 'packages/core/src/agent-session.ts', runAgentLoop: 'packages/core/src/agent-loop.ts' }
 const ENGINE_METHODS = new Set(['run', 'runTools', 'quick'])
 
 const OWNERS = ['step3-pgen-b', 'step3-pgen-c', 'step3-pgen-d', 'step3-pgen-e', 'step3-pgen-f', 'step3-pgen-g', 'step3-7', 'step3-9', 'step3-10', 'step3-pf-n1', 'step3-pf-2', 'step3-pf-3', 'step3-pf-3b', 'step3-pf-4a', 'step3-pf-4b', 'step3-pf-4c', 'step3-pf-4d', 'step3-pf-4e', 'step3-pf-5', 'step3-pf-6', 'step3-pf-7a', 'step3-pf-7b', 'step3-pf-7c', 'step3-pf-7d', 'step3-pf-7e', 'step3-pf-7f', 'step3-pf-8a', 'step3-pf-8b', 'step3-pf-8c', 'step3-pf-x1', 'step3-pf-x2a', 'step3-pf-x2b', 'step3-pf-x2c', 'step3-pf-l1', 'step3-pf-l2', 'step3-pf-l3', 'step3-pf-r1', 'step3-pf-r2', 'step3-pf-r3', 'step3-pf-10', 'step3-pf-n2', 'step3-pf-n3a', 'step3-pf-n3b', 'step3-pf-n3c']
 const KEPT_OWNERS = ['step3-9', 'step3-10', 'step3-pgen-e']
 const CLASS_FILES = {
-  gate: ['press-guard.ts', 'desktop-quiet-do.ts', 'desktop-quiet.ts', 'desktop-agent.ts', 'page-wall.ts', 'notification-watch.ts', 'activity-watch.ts', 'web-trail.ts', 'secrets.ts', 'audit-log.ts', 'work-map.ts', 'locale/stop-words.ts'],
+  gate: ['press-guard.ts', 'desktop-quiet.ts', 'desktop-agent.ts', 'page-wall.ts', 'notification-watch.ts', 'activity-watch.ts', 'web-trail.ts', 'secrets.ts', 'audit-log.ts', 'work-map.ts', 'locale/stop-words.ts'],
   parse: ['search.ts', 'aliases.ts', 'parsers.ts', 'import.ts', 'office-theme.ts', 'skills.ts', 'delegated-tasks.ts', 'office-agent.ts', 'page-target.ts', 'desktop-sparse.ts', 'search-template.ts'],
 }
 const LANE = new Set(['takesCompanyLane', 'isStatusAsk', 'isCompanyAsk', 'isAssignAsk', 'isHireAsk', 'namesDuties', 'isDutyAsk', 'isDutyCancel', 'isTeamWorkAsk', 'isOutsideAsk', 'isPartsAsk', 'COMPANY_ASK_CHARS', 'STATUS_ASKS', 'WORK', 'HIRE', 'PERSON', 'ARTIFACT', 'CHANGE', 'ABOUT', 'ROSTER', 'AFTER_NAME', 'TO_STAFF', 'DELEGATE', 'NEW_NAME', 'DUTY', 'PLEASE_ADD', 'ADD_THEN_DUTY', 'DUTY_THEN_ADD', 'NOT_A_NAME', 'ADD_SOME', 'HAS_DUTY', 'REPEATS', 'AT_TIME', 'DUTIES', 'CANCELS', 'FILE_WORK', 'THE_TEAM', 'TEAM_WORK', 'OUTSIDE', 'DOES'])
 const CALL_OWNERS = [
   [/\/(answer|first-line|engine-\w+-voice|team-runner|helper-lanes|agent-loop)\.ts$|^apps\/desktop\/src\/main\/runner\.ts$/, 'step3-pgen-b'],
-  [/\/(research-hook|office-agent|desktop-quiet-do|page-do|decision-provider)\.ts$/, 'step3-pgen-f'],
   [/\/jobs\/|\/(first-filing|conflict|retrieval|ingest|work-map|work-map-job|team|setup-connection|dev-claude)\.ts$/, 'step3-pgen-g'],
   [/\/(ipc|bot-memory|comet-memory|comet-title|errand|routine-task|routine-chat|routine-driver|study|habit-chains|habits-ipc|habit-drafts|skills|keeper|work-guide|work-guide-learn|mcp|chat-attachments|teammate-search|delegated-tasks|task-runner)\.ts$/, 'step3-pgen-d'],
   [/\/engine\/(types|trace)\.ts$|\/(agent-session|ai-selection|model-call-gate|engine-claude[\w-]*|engine-codex[\w-]*|engine-cloud)\.ts$/, 'carrier'],

@@ -60,18 +60,16 @@ describe('local pages', () => {
     const allowed = ['Open the Downloads folder and select form.html', 'Open https://example.com/qa/form.html in a new tab', 'Rename the file: report', 'Open /Users/someone/Documents', '문의 양식에 이름을 입력']
     for (const goal of refused) expect(() => requireNoLocalPage(goal, true), goal).toThrow(/open_page/)
     for (const goal of allowed) expect(() => requireNoLocalPage(goal, true), goal).not.toThrow()
-    const run = vi.fn(async () => '{"status":"done"}')
-    const courier: QuietCourier = { scan: vi.fn(async () => '{}'), set: vi.fn(async () => '{}'), press: vi.fn(async () => '{}'), text: vi.fn(async () => '{}'), do: run }
-    const tool = quietDesktopTools(courier).find(tool => tool.name === 'app_do')!
+    const courier: QuietCourier = { scan: vi.fn(async () => '{}'), set: vi.fn(async () => '{"landed":true}'), press: vi.fn(async () => '{}'), text: vi.fn(async () => '{}') }
+    const set = quietDesktopTools(courier).find(tool => tool.name === 'app_set')!
     for (const env of [{}, { ENGRAM_HIDDEN: '1' }, { ENGRAM_BROWSER_EXTERNAL: '1' }]) {
       for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
-      for (const goal of refused) await expect(tool.run({ app: 'Safari', goal }, { task: 'open the form' }), goal).rejects.toThrow(/external browser/)
-      await expect(tool.run({ app: 'Safari', goal: 'Fill the address bar', text: FORM }, { task: 'open the form' })).rejects.toThrow(/external browser/)
+      for (const text of [FORM, 'file://localhost/tmp/form.html', '/Users/someone/qa/form.html', '~/qa/contact form.htm', 'C:\\qa\\form.html']) await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c1', text }, { task: 'open the form' }), text).rejects.toThrow(/external browser/)
       vi.unstubAllEnvs()
     }
-    expect(run).not.toHaveBeenCalled()
-    await tool.run({ app: 'Safari', goal: allowed[1]! }, { task: 'open the page' })
-    expect(run).toHaveBeenCalledOnce()
+    expect(courier.set).not.toHaveBeenCalled()
+    await set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c1', text: 'https://example.com/qa/form.html' }, { task: 'open the page' })
+    expect(courier.set).toHaveBeenCalledOnce()
   })
 
   it('holds the form\'s own submit for approval', () => {

@@ -91,7 +91,7 @@ export const WORK_KO: Record<string, string | ((arg: string) => string)> = {
   render_file: 'PDF/이미지 만드는 중', file_create_copy: arg => `${name(arg)} 저장하는 중`, file_create_workbook: arg => `${name(arg)} 저장하는 중`, file_edit_package: arg => `${name(arg)} 고치는 중`,
   find_files: arg => `“${arg}” 파일 찾는 중`, file_move: '파일 옮기는 중', open_skill: '배운 방법 읽는 중',
   outage: arg => `${arg} 쪽에서 응답이 없어 잠시 뒤 다시 보내요`,
-  page_do: '페이지에서 하나씩 해보는 중', app_do: '앱에서 하나씩 해보는 중', task_plan: '할 일 순서 정하는 중', report_result_check: '확인 결과 정리하는 중', collect_results: '모은 내용을 확인하는 중',
+  task_plan: '할 일 순서 정하는 중', report_result_check: '확인 결과 정리하는 중', collect_results: '모은 내용을 확인하는 중',
   artifact_read: arg => `${name(arg)} 읽는 중`,
   search_chats: '전에 나눈 얘기 살펴보는 중', keep_in_mind: '적어 두는 중', keep_how_to: '방법 적어 두는 중', desk_activity: '오늘 한 일 살펴보는 중', notifications: '알림 확인하는 중',
   staff: '팀 정리하는 중', new_bot: '팀 정리하는 중', assign: '일 나눠 맡기는 중', hire_members: '일 나눠 맡기는 중', review_member: '가져온 내용 살펴보는 중', team_status: '다들 뭐 하는지 보는 중', company_status: '다들 뭐 하는지 보는 중',

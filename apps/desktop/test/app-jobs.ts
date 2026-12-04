@@ -27,7 +27,7 @@ export const mocks = {
     return stubbed({ app, ipcMain, BrowserWindow, default: module })
   },
   office: (original: object) => ({ ...original, officeSupported: () => host.office, officeApps: () => host.office ? { excel: true, word: true, powerpoint: true, outlook: true } : null }),
-  brain: (original: object) => ({ ...original, loadBrainConnections: async () => ({}), brainConnection: () => null, hasBrainConnection: () => false, codexProviderOverrides: () => [], decisionConnectionState: () => ({ available: false, reason: 'none' }) }),
+  brain: (original: object) => ({ ...original, loadBrainConnections: async () => ({}), brainConnection: () => null, hasBrainConnection: () => false, codexProviderOverrides: () => [] }),
 }
 
 export function freezeDate(): void {
@@ -130,7 +130,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       courier: { ...appCourier({ askBeforePress: async () => 'approve', lane: channel, onLook: () => undefined, onAside: () => undefined }), fetchPage: offline },
       web: { batchReads: true, skillNotes: () => [], wallMet: () => undefined, searchTemplate: async () => null, runProcedure: async () => '', remembered: () => [], guided: false, learnSearch: async () => undefined },
       retrieve: async () => [],
-      office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => undefined, proofread: async () => '' },
+      office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => undefined },
       ...(channel.startsWith('bot-') ? { bot: { schedule: { list: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, watchable: WATCHABLE, ...(input.primary ? { duty: true as const } : {}) }, changed: () => undefined, said: () => '', kept: () => undefined } } : {}),
       files: { readable: [...attachments.paths], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: async () => 'cancel', korean: () => true, made: composed, turn: turnId }, host: appFileHost },
     })

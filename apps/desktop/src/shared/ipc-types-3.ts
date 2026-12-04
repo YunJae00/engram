@@ -199,7 +199,7 @@ export interface ModelChoiceDto {
   efforts?: import('core').ReasoningEffort[]
 }
 
-export type BrainConnectionProvider = 'claude' | 'codex' | 'decision'
+export type BrainConnectionProvider = 'claude' | 'codex'
 
 export interface BrainConnectionInput { baseUrl: string; key: string; model: string }
 

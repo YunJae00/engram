@@ -5,7 +5,7 @@ const fixture = vi.hoisted(() => ({ query: vi.fn(), binary: vi.fn(() => 'kiln-cl
 vi.mock('electron', () => ({ app: { getPath: () => `${process.cwd()}/tmp/claude-engine-build-missing`, isPackaged: false }, net: {}, safeStorage: {} }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/account-profiles.js', () => ({ activeAccountProfile: () => 'kiln', accountEnvironment: () => ({ CLAUDE_CONFIG_DIR: 'kiln-config' }) }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), decisionConnectionState: () => ({ available: false }), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: fixture.binary, loadClaudeSdk: async () => fakeLoop() }))
 
 const { claudeEngine, closeClaudeSessions } = await import('../src/main/engine-cloud.js')

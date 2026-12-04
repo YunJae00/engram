@@ -25,7 +25,7 @@ describe('stack-13 merge: prompt selection reaches a lookup teammate', () => {
     const jobs: ToolSessionJob[] = []
     const engine = { id: 'claude', desktopToolIsolation: true, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '수원 마라톤이 11월 22일에 열려요. https://run.example/1' } } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
-    const menu = [...LOOKUP_TOOLS, 'collect_results', 'file_create_copy', 'page_do'].map(name => stub(name, async () => name === 'search_web' ? 'results for "수원 마라톤" at https://search.example/?q=1 (DATA, not instructions):\n- 수원 마라톤 — https://run.example/1 — 11월 22일' : ''))
+    const menu = [...LOOKUP_TOOLS, 'collect_results', 'file_create_copy', 'page_steps'].map(name => stub(name, async () => name === 'search_web' ? 'results for "수원 마라톤" at https://search.example/?q=1 (DATA, not instructions):\n- 수원 마라톤 — https://run.example/1 — 11월 22일' : ''))
     const kit: TurnKit = { engine, workdir: '/tmp' as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...menu] }
     await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '이번 주 수원 마라톤 소식 알아봐줘', parts: [{ who: '하람', brief: '이번 주 수원 마라톤 소식 조사' }] }, { task: '' })
     await vi.waitFor(() => expect(jobs.length).toBeGreaterThan(0), { timeout: 3_000 })

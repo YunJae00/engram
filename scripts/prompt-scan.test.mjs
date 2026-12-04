@@ -137,7 +137,7 @@ const CALLS = {
     `  return out`,
     `}`,
   ].join('\n'),
-  [`${MAIN}/decision-provider.ts`]: `export async function decideChoice(state: string): Promise<string> { return state }\n`,
+  [`${CORE}/agent-loop.ts`]: `export async function runAgentLoop(task: string): Promise<string> { return task }\n`,
   [`${CORE}/use.ts`]: [
     `import { collectResult, type Engine } from './engine/types.js'`,
     `interface Tool { name: string; run(args: Record<string, unknown>): Promise<string> }`,
@@ -145,7 +145,7 @@ const CALLS = {
     `export const ran = (engine: Engine) => engine.run({ prompt: 'x' })`,
     `export const used = (tool: Tool) => tool.run({})`,
   ].join('\n'),
-  [`${MAIN}/decide.ts`]: `import { decideChoice } from './decision-provider.js'\nexport const decided = () => decideChoice('page')\n`,
+  [`${MAIN}/decide.ts`]: `import { runAgentLoop } from '../../../../packages/core/src/agent-loop.js'\nexport const decided = () => runAgentLoop('page')\n`,
 }
 const CALL_KEYS = [`${MAIN}/decide.ts#decided`, `${CORE}/engine/types.ts#collectResult`, `${CORE}/use.ts#collected`, `${CORE}/use.ts#ran`]
 const callLedger = keys => ({ matching: {}, prose: {}, calls: Object.fromEntries(keys.map(key => [key, { calls: 1, owner: 'step3-pgen-d' }])) })
