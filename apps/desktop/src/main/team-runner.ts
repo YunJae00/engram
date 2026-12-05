@@ -56,7 +56,7 @@ export function teamRunner(deps: {
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
-  const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + MIN_PART_MS * scale))
+  const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + answerMs))
   const reading = new Map<string, Set<string>>()
   const live = new Map<string, { control: AbortController; channel: string }>()
   const inflight = new Map<string, number>()

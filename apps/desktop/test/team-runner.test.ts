@@ -1193,6 +1193,22 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']), { timeout: 3000 })
   })
 
+  it('a job assigned long after the person asked waits out each named part\'s own window, so a part back inside it lands in the one result', async () => {
+    const w = await staffed(async turn => {
+      if (turn.role === '서연') await new Promise(resolve => setTimeout(resolve, 250))
+      return found(`${turn.role}: 시립 도서관은 일요일에도 열어요.`, `https://library.example/${turn.role === '지민' ? 'east' : 'west'}`)
+    }, { answerMs: 400 })
+    await updateTask(w.paths, w.id, t => { t.createdAt = new Date(Date.now() - 60_000).toISOString() })
+    await w.assign({ ask: '동쪽, 서쪽 도서관 일요일 운영', parts: [{ who: '지민', brief: '동쪽 도서관 일요일 운영' }, { who: '서연', brief: '서쪽 도서관 일요일 운영' }] })
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await w.team.turnEnded('bot-b1')
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2000 })
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(w.reported).toHaveLength(1)
+    expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'done', undefined]])
+    expect(handed(await w.task()).map(one => [one.who, one.state])).toEqual([['지민', 'done'], ['서연', 'done']])
+  })
+
   it('a job that passes its due time while the lead is still talking gets one result once the lead is done, and nothing is owed after it', async () => {
     const { lateOwed, lateShown } = await import('core')
     const w = await staffed(async turn => found(`${turn.role}: 한강 수영장은 7월에 열어요.`, `https://pool.example/${turn.role === '지민' ? 'a' : 'b'}`), { answerMs: 20 })
