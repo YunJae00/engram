@@ -12,7 +12,7 @@ import { CodexAccount } from './codex-account.js'
 import { loadSettings } from './settings.js'
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
 import { brainConnection, hasBrainConnection, clearBrainConnection, codexProviderOverrides, loadBrainConnections, probeConnection } from './brain-connections.js'
-import { startToolServer, type ToolServer } from './codex-tool-server.js'
+import { inputSchemaOf, startToolServer, type ToolServer } from './codex-tool-server.js'
 import { CodexVoice, VoiceLost, type VoiceAsk, type VoiceReply } from './engine-codex-voice.js'
 import { appServer, claimCodexWorkFolder, openCodexSpare, type CodexSpare, closeCodexSession as closeCodexNativeSession, closeCodexSessions as closeCodexNativeSessions, codexSpareCount, codexSpareFolders, runCodexNative, warmCodexSession } from './codex-native.js'
 
@@ -269,6 +269,12 @@ export class CodexEngine implements CloudEngine {
   }
   spareReady(): boolean { return codexSpareCount() >= Math.min(4, Math.max(1, Math.floor(availableMemory() / 1_500_000_000))) }
   claimWorkFolder(channel: string, fallback: string): string { return claimCodexWorkFolder(channel, fallback) }
+
+  firstCallBytes(job: ToolSessionJob): number {
+    const tools = job.tools.map(tool => `${tool.name}${tool.description}${JSON.stringify(inputSchemaOf(tool.argsSchema))}`)
+    const words = [job.native ? undefined : job.system, job.opening, job.prompt].filter(Boolean).join('\n\n')
+    return Buffer.byteLength([job.native ? job.system : '', words, ...tools].join(''))
+  }
 
   async runTools(job: ToolSessionJob): Promise<ToolSessionResult> {
     if (job.signal?.aborted) return { answer: '', error: 'canceled' }

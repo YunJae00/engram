@@ -1,6 +1,7 @@
 import { RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
+import { inputSchemaOf } from './codex-tool-server.js'
 import { dirname } from 'node:path'
 import { flog } from './flog.js'
 import { spawnRuntime } from './process-client.js'
@@ -50,6 +51,11 @@ export function textOf(content: unknown): string {
   return content
     .map((block) => (block && typeof block === 'object' && (block as { type?: string }).type === 'text' ? String((block as { text?: unknown }).text ?? '') : ''))
     .join('')
+}
+
+export function claudeFirstCallBytes(job: ToolSessionJob): number {
+  const tools = job.tools.map(tool => `mcp__${TOOL_SERVER}__${tool.name}${tool.description}${JSON.stringify(inputSchemaOf(tool.argsSchema))}`)
+  return Buffer.byteLength([job.system, job.opening ? `${job.opening}\n\n${job.prompt}` : job.prompt, ...tools].join(''))
 }
 
 export function signatureOf(job: ToolSessionJob): string {

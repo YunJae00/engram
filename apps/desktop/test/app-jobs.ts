@@ -35,9 +35,16 @@ export function freezeDate(): void {
   vi.setSystemTime(new Date(FROZEN))
 }
 
+let counters: Record<EngineId, (job: ToolSessionJob) => number> | undefined
+async function loadCounters(): Promise<void> {
+  const [{ claudeFirstCallBytes }, { CodexEngine }] = await Promise.all([import('../src/main/engine-claude-session.js'), import('../src/main/engine-codex.js')])
+  counters ??= { claude: claudeFirstCallBytes, codex: job => CodexEngine.prototype.firstCallBytes(job) }
+}
+
 export function recorder(id: EngineId, jobs: ToolSessionJob[], quick: string[] = []): Engine {
   return {
     id, desktopToolIsolation: true,
+    firstCallBytes: (job: ToolSessionJob) => counters![id](job),
     detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: TEAM_REPLY } },
@@ -89,6 +96,7 @@ export interface AppWorld {
 }
 
 export async function appWorld(engineId: EngineId, root: string): Promise<AppWorld> {
+  await loadCounters()
   const core = await import('core')
   const { updateBot } = await import('../../../packages/core/src/bots.js')
   const { teamRunner } = await import('../src/main/team-runner.js')
@@ -217,6 +225,7 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
 }
 
 export async function runnerLeadJob(engineId: EngineId, root: string, message = GREETING, history: HistoryTurn[] = []): Promise<{ job: ToolSessionJob; quick?: string; paths: VaultPaths }> {
+  await loadCounters()
   const { answer, openWorld } = await import('../src/main/answer.js')
   const jobs: ToolSessionJob[] = [], quick: string[] = []
   const world = await openWorld(root, recorder(engineId, jobs, quick))
@@ -226,6 +235,7 @@ export async function runnerLeadJob(engineId: EngineId, root: string, message = 
 }
 
 export async function helperJob(engineId: EngineId, root: string, question = '부산 날씨'): Promise<ToolSessionJob> {
+  await loadCounters()
   const core = await import('core')
   const { openWorld, worldTools } = await import('../src/main/answer.js')
   const { lookAsHelper } = await import('../src/main/helper-lanes.js')

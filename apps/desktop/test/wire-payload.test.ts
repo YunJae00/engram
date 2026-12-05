@@ -42,7 +42,7 @@ vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original()
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
 import { collectResult, COMMANDS_ALLOWED, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
 import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
-import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { claudeFirstCallBytes, SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { VoiceSession } from '../src/main/engine-claude-voice.js'
 import { CodexVoice } from '../src/main/engine-codex-voice.js'
 import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
@@ -51,7 +51,6 @@ import { closeCodexSessions as closeNativeSessions, type CodexRpcFactory } from 
 import { registerIpc } from '../src/main/ipc.js'
 import { readChatAttachments, saveChatAttachment } from '../src/main/chat-attachments.js'
 import { ACK_MAX } from '../src/main/first-line.js'
-import { ATTACHMENT_MAX_COUNT } from '../src/shared/attachments.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 import { PLAN_RULE } from '../../../packages/core/src/prompt.js'
 import { conversation } from '../../../packages/core/src/agent-history.js'
@@ -303,9 +302,12 @@ describe('layer 2: what each adapter hands the vendor, per path and engine', () 
       expect(messageChars(message!.wire, message!.message), `${row.name} ${engine}`).toBeGreaterThanOrEqual(MESSAGE_BOUND)
     }
     const attached = measured.claude['app-lead-every-tool-computer-use-off']!.attachments!.wire.turns.join('')
-    const kept = attached.match(/회의록 한 줄 요약입니다\. /g)!.join('').length + (attached.match(/회의록 한 줄 요약입니다\.(?! )/g) ?? []).join('').length
+    const kept = (attached.match(/회의록 한 줄 요약입니다\. /g) ?? []).join('').length + (attached.match(/회의록 한 줄 요약입니다\.(?! )/g) ?? []).join('').length
     expect(kept).toBeLessThanOrEqual(ATTACHMENT_BOUND)
-    expect(attached.split('[Partial: text is limited to 0 characters here and 120,000 per turn.]').length - 1).toBe(ATTACHMENT_MAX_COUNT - 2)
+    expect(attached).toMatch(/\[Partial: text is limited to [\d,]+ characters here and 120,000 per turn\.\]/)
+    const job = measured.claude['app-lead-every-tool-computer-use-off']!.attachments!.job!
+    expect(claudeFirstCallBytes(job) + 26_700).toBeLessThanOrEqual(168_000)
+    expect(job.native).toBeUndefined()
   })
 
   it('the first line on the app path is the quick builder\'s text', async () => {
@@ -323,6 +325,21 @@ function unexplained(sizes: (engine: EngineId, row: Row) => Sizes): string[] {
     return over.map(column => `${row.name} ${engine} ${column}`)
   }))
 }
+
+describe('the first call is counted by the engine that sends it (F3b test 8a)', () => {
+  it('firstCallBytes of each engine equals the bytes of the strings its adapter handed over, on every session row, typical, at cap and at the bounds', () => {
+    const wireBytes = (wire: Wire): number => Buffer.byteLength([wire.slot === 'firstMessage' ? '' : wire.system, ...wire.turns, ...wire.tools.map(one => `${one.name}${one.description}${JSON.stringify(one.schema)}`), ...wire.carrier].join(''))
+    const engines = { claude: { firstCallBytes: claudeFirstCallBytes }, codex: new CodexEngine() }
+    const counted: string[] = []
+    for (const engineId of ENGINES) for (const row of ROWS.slice(1)) for (const one of Object.values(measured[engineId][row.name]!)) {
+      if (!one?.job) continue
+      const job = { ...one.job, system: normal(one.job.system), prompt: normal(one.job.prompt), ...(one.job.opening ? { opening: normal(one.job.opening) } : {}), tools: one.job.tools.map(tool => ({ ...tool, description: normal(tool.description), argsSchema: JSON.parse(normal(JSON.stringify(tool.argsSchema))) as object })) }
+      expect(engines[engineId].firstCallBytes(job), `${row.name} ${engineId}`).toBe(wireBytes(one.wire))
+      counted.push(row.name)
+    }
+    expect(new Set(counted).size).toBe(ROWS.length - 1)
+  })
+})
 
 describe('plan-pinned texts move a size by exactly their own growth', () => {
   it('every row grew from the size before this cut only by what the declared texts explain', () => {

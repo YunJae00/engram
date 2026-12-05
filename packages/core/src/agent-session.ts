@@ -76,7 +76,7 @@ const STEP_PICTURES = 4
 const LANDED_CHARS = 6_000
 const WAITING_CHARGE = 303
 const MESSAGE_NOTES = 1_000
-export const LINES = { lead: { stop: 120_000, ceiling: 180_000, vendor: { on: 38_700, off: 26_700 } }, reading: { stop: 40_000, ceiling: 90_000, vendor: { on: 10_600, off: 10_600 } } } as const
+export const LINES = { lead: { stop: 120_000, ceiling: 180_000, vendor: { on: 36_400, off: 26_700 } }, reading: { stop: 40_000, ceiling: 90_000, vendor: { on: 10_600, off: 10_600 } } } as const
 const NATIVE_MARGIN = 48_000
 const PAGED = /\.(pdf|docx?|pptx?|xlsx?|key|pages|numbers)$/i
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
@@ -443,7 +443,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   })
   const sessionCalls = calls.map((call): ToolSessionCall => ({ ...call, run: args => hostCall(call, args) }))
   const tier = MODEL_TIER[options.role ?? 'work']
-  const built = promptFor(options.role ?? 'work', { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills })
+  const promptInput = { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }
+  const built = promptFor(options.role ?? 'work', promptInput)
   let checkedAt = Date.now()
   const watchdog = setInterval(() => {
     const elapsed = Date.now() - checkedAt
@@ -551,7 +552,18 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     ...(options.session && spent.delete(options.session) ? { fresh: true } : {}),
   }
   const firstBytes = (sent: ToolSessionJob): number => deps.engine.firstCallBytes?.(sent) ?? byteSize([sent.system, sent.opening ?? '', sent.prompt, JSON.stringify(sent.tools.map(({ name, description, argsSchema }) => ({ name, description, argsSchema })))].join(''))
-  const firstCallCount = firstBytes(job) + (job.native ? line.vendor.on : line.vendor.off)
+  const counted = (): number => firstBytes(job) + (job.native ? line.vendor.on : line.vendor.off)
+  const rebuild = (made: { system: string; prompt: string; opening?: string }): void => { job.system = made.system; job.prompt = made.prompt; if (made.opening) job.opening = made.opening; else delete job.opening }
+  if (job.native && counted() > line.stop) {
+    delete job.native
+    rebuild(promptFor(options.role ?? 'work', { ...promptInput, flags: sessionFlags(deps.tools, { lookup: options.lookup }) }))
+  }
+  const firstLine = line.ceiling - EXTRA_BYTES
+  const fixed = firstBytes({ ...job, prompt: '', opening: undefined }) + (job.native ? line.vendor.on : line.vendor.off)
+  for (let room = firstLine - fixed; counted() > firstLine && room > 0; room -= counted() - firstLine) {
+    rebuild(promptFor(options.role ?? 'work', { ...promptInput, flags: sessionFlags(deps.tools, { native: job.native, lookup: options.lookup }), room }))
+  }
+  const firstCallCount = counted()
   anchor = { value: firstCallCount, from: 0 }
   gateStopped = firstCallCount > line.stop
   extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)

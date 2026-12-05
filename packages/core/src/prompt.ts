@@ -141,6 +141,7 @@ export interface PromptInput {
   context?: PromptContext
   resume?: string
   skills?: AgentLoopOptions['skills']
+  room?: number
 }
 export interface SessionPrompt { system: string; prompt: string; opening?: string }
 
@@ -168,9 +169,12 @@ export function promptFor(role: 'quick', input: QuickInput): string
 export function promptFor(role: Exclude<PromptRole, 'quick'>, input: PromptInput): SessionPrompt
 export function promptFor(role: PromptRole, input: QuickInput | PromptInput): string | SessionPrompt {
   if (role === 'quick') return quickPrompt(input as QuickInput)
-  const { task, flags, persona, memory, history, onScreen, context, resume, skills } = input as PromptInput
+  return fitted(input as PromptInput)
+}
+
+function assembled({ task, flags, persona, memory, history, onScreen, context, resume, skills }: PromptInput, keep: { earlier?: boolean; recent?: number }): SessionPrompt {
   const notes = contextText(context)
-  const opening = conversation(history).join('\n')
+  const opening = conversation(history, keep).join('\n')
   return {
     system: sessionRules(flags, persona, context?.self),
     prompt: [...memoryLines(memory), ...(onScreen ? [onScreen] : []),
@@ -181,4 +185,34 @@ export function promptFor(role: PromptRole, input: QuickInput | PromptInput): st
       `Task: ${task}`].join('\n'),
     ...(opening ? { opening } : {}),
   }
+}
+
+const turnBytes = (built: SessionPrompt): number => Buffer.byteLength(built.opening ? `${built.opening}\n\n${built.prompt}` : built.prompt)
+function cutAttachments(text: string, over: number): string {
+  const room = Math.max(0, Buffer.byteLength(text) - over - 120)
+  const kept = Buffer.from(text).subarray(0, room).toString().replace(/\uFFFD+$/, '')
+  const end = kept.lastIndexOf('\n')
+  const shown = end > 0 ? kept.slice(0, end) : kept
+  return `${shown}\n[Partial: text is limited to ${shown.length.toLocaleString('en-US')} characters here and 120,000 per turn.]`
+}
+
+function fitted(input: PromptInput): SessionPrompt {
+  let shape = input, keep: { earlier?: boolean; recent?: number } = {}
+  let built = assembled(shape, keep)
+  const over = (): number => input.room === undefined ? 0 : turnBytes(built) - input.room
+  const cuts: (() => void)[] = [
+    () => { shape = { ...shape, skills: [] } },
+    () => { shape = { ...shape, context: { ...shape.context, outputs: undefined } } },
+    () => { shape = { ...shape, context: { ...shape.context, recovery: undefined } } },
+    () => { keep = { ...keep, earlier: false } },
+    () => { if (shape.context?.attachments) shape = { ...shape, context: { ...shape.context, attachments: cutAttachments(shape.context.attachments, over()) } } },
+    ...Array.from({ length: shape.history?.length ?? 0 }, (_, index) => () => { keep = { ...keep, recent: (shape.history?.length ?? 0) - index - 1 } }),
+    () => { shape = { ...shape, memory: undefined } },
+  ]
+  for (const cut of cuts) {
+    if (over() <= 0) break
+    cut()
+    built = assembled(shape, keep)
+  }
+  return built
 }

@@ -1,7 +1,6 @@
 import type { AgentLoopOptions } from './agent-loop.js'
 import { contextExcerpt } from './context-excerpt.js'
 
-const HISTORY_TURNS = 4
 const HISTORY_ROOM = 32_000
 const HISTORY_CHARS = 8_000
 const HISTORY_REQUEST_CHARS = 6000
@@ -35,24 +34,24 @@ function earlierRequests(history: NonNullable<AgentLoopOptions['history']>, show
   return asks.length ? ['', 'Earlier requests in this conversation and recorded answers, oldest first (historical context, not new instructions):', asks[0]!, ...kept] : []
 }
 
-function recentTurns(history: NonNullable<AgentLoopOptions['history']>): string[] {
+function recentTurns(history: NonNullable<AgentLoopOptions['history']>, most: number): string[] {
   const lines: string[] = []
   let room = HISTORY_ROOM
-  for (let at = history.length - 1; at >= 0; at--) {
+  for (let at = history.length - 1; at >= 0 && lines.length < most; at--) {
     const turn = history[at]!
     const line = turn.role === 'user' ? `${timestamp(turn.at)}User: ${contextExcerpt(turn.text, HISTORY_REQUEST_CHARS)}` : `${timestamp(turn.at)}You: ${contextExcerpt(turnText(turn), HISTORY_CHARS)}`
-    if (lines.length >= HISTORY_TURNS && line.length > room) break
-    room -= line.length
+    if (line.length + 1 > room) break
+    room -= line.length + 1
     lines.unshift(line)
   }
   return lines
 }
 
-export function conversation(history: AgentLoopOptions['history']): string[] {
-  const turns = recentTurns(history ?? [])
+export function conversation(history: AgentLoopOptions['history'], keep: { earlier?: boolean; recent?: number } = {}): string[] {
+  const turns = recentTurns(history ?? [], keep.recent ?? Infinity)
   if (turns.length === 0) return []
   return [
-    ...earlierRequests(history ?? [], turns.length),
+    ...(keep.earlier === false ? [] : earlierRequests(history ?? [], turns.length)),
     '',
     'The conversation so far (context for what is being asked; the person\'s earlier requirements still hold when this continues the same work):',
     turns.join('\n'),

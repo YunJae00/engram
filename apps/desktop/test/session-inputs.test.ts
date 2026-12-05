@@ -58,7 +58,7 @@ async function play(engine: (typeof ENGINES)[number], script: Script): Promise<P
     desktopToolIsolation: true,
     detect: async () => ({ installed: true, loggedIn: true }),
     run: () => { throw new Error('not used') },
-    firstCallBytes: () => script.first - (script.lookup ? 10_600 : 38_700),
+    firstCallBytes: () => script.first - (script.lookup ? 10_600 : 36_400),
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       const index = runIndex++
       played.runs++
@@ -401,5 +401,36 @@ describe('the emitter table (test 12)', () => {
       const handed = [...withMessage.answers.values(), ...withMessage.seen.map(text => ({ text }))].filter(one => one.text.includes('부산도')).length
       expect(handed).toBeLessThanOrEqual(withMessage.gives.filter(give => give.row === 'message').length)
     }
+  })
+})
+
+describe('the first call is counted and fitted before it is sent (test 8)', () => {
+  const firstOf = async (engine: (typeof ENGINES)[number], base: number, history = 0): Promise<ToolSessionJob> => {
+    let sent: ToolSessionJob | undefined
+    const fake: Engine = {
+      id: engine, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') },
+      firstCallBytes: job => base + Buffer.byteLength(`${job.opening ?? ''}${job.prompt}`),
+      runTools: async job => { sent = job; return { answer: 'done' } },
+    }
+    const turns = Array.from({ length: history }, (_, at) => ({ role: at % 2 ? 'assistant' as const : 'user' as const, text: `지난 이야기 ${at} ${'가'.repeat(3_000)}` }))
+    await runToolSession({ engine: fake, workdir: '/tmp' as EngineCwd, tools: [] }, '제주 여행 일정 다시 정리해 줘', { guided: false, native: { cwd: '/tmp', readRoots: [], decide: async () => ({ behavior: 'allow' }) }, history: turns })
+    return sent!
+  }
+  const turnOf = (job: ToolSessionJob): number => Buffer.byteLength(`${job.opening ?? ''}${job.prompt}`)
+  it.each(ENGINES)('%s: a count of exactly 120,000 keeps native tools and one byte more starts without them', async engine => {
+    const plain = await firstOf(engine, 0)
+    const at = 120_000 - 36_400 - turnOf(plain)
+    expect((await firstOf(engine, at)).native).toBeDefined()
+    expect((await firstOf(engine, at + 1)).native).toBeUndefined()
+  })
+  it.each(ENGINES)('%s: a count of exactly 168,000 is sent as built, one byte more is fitted, and the message is kept whole', async engine => {
+    const built = await firstOf(engine, 0, 6)
+    const at = 168_000 - 26_700 - turnOf(built)
+    const whole = await firstOf(engine, at, 6)
+    expect(whole.native).toBeUndefined()
+    expect(`${whole.opening}${whole.prompt}`).toBe(`${built.opening}${built.prompt}`)
+    const fitted = await firstOf(engine, at + 1, 6)
+    expect(at + 1 + turnOf(fitted) + 26_700).toBeLessThanOrEqual(168_000)
+    expect(fitted.prompt).toContain('Task: 제주 여행 일정 다시 정리해 줘')
   })
 })
