@@ -8,7 +8,7 @@ vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: 
 vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn() }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: deps.broadcast }))
 vi.mock('../src/main/flog.js', () => ({ flog: deps.flog }))
-let { awaitPersonAway, quietScan, quietSet, quietPress, quietText, quietVerdict } = await import('../src/main/desktop-quiet.js')
+let { awaitPersonAway, endQuietTurn, quietScan, quietSet, quietPress, quietText, quietVerdict } = await import('../src/main/desktop-quiet.js')
 
 function binding(state: { foreground: boolean; idleMs: number }, texts: string[] = ['answer']) {
   let reads = 0
@@ -25,7 +25,7 @@ function binding(state: { foreground: boolean; idleMs: number }, texts: string[]
   return { held, request, state }
 }
 
-beforeEach(async () => { vi.resetModules(); ({ awaitPersonAway, quietScan, quietSet, quietPress, quietText, quietVerdict } = await import('../src/main/desktop-quiet.js')); vi.useFakeTimers(); vi.resetAllMocks(); deps.refresh.mockImplementation(async (binding: DesktopBinding) => binding) })
+beforeEach(async () => { vi.resetModules(); ({ awaitPersonAway, endQuietTurn, quietScan, quietSet, quietPress, quietText, quietVerdict } = await import('../src/main/desktop-quiet.js')); vi.useFakeTimers(); vi.resetAllMocks(); deps.refresh.mockImplementation(async (binding: DesktopBinding) => binding) })
 afterEach(() => { vi.useRealTimers() })
 
 describe('quiet app access', () => {
@@ -49,6 +49,29 @@ describe('quiet app access', () => {
     expect(quietVerdict('bot-one', 'Claude')).toMatchObject({ verdict: 'covered', searched: true })
     await vi.advanceTimersByTimeAsync(15 * 60_000 + 1)
     expect(quietVerdict('bot-one', 'Claude').verdict).toBe('unknown')
+  })
+
+  it('a notes app snapshot from an earlier turn is refused before any input, and a fresh read of this turn is accepted', async () => {
+    const { request } = binding({ foreground: false, idleMs: 9000 })
+    request.mockImplementation(async (method: DesktopMethod) => method === 'quietState' ? { foreground: false, idleMs: 9000, minimized: false }
+      : method === 'quietScan' ? { snapshot: `s${request.mock.calls.length}`, controls: [{ id: 'c1', type: 'Edit', name: 'Note body', can: { set: true, press: true, text: true }, secret: false }], texts: [] } : { landed: true })
+    const old = await quietScan('bot-one', 'Notes', undefined)
+    endQuietTurn('bot-one')
+    await expect(quietSet('bot-one', 'Notes', old.snapshot, 'c1', 'Shopping: milk, eggs', undefined)).rejects.toThrow('from an earlier turn')
+    await expect(quietPress('bot-one', 'Notes', old.snapshot, 'c1')).rejects.toThrow('from an earlier turn')
+    expect(request.mock.calls.map(([method]) => method)).not.toContain('quietSet')
+    expect(request.mock.calls.map(([method]) => method)).not.toContain('quietPress')
+    const fresh = await quietScan('bot-one', 'Notes', undefined)
+    await expect(quietSet('bot-one', 'Notes', fresh.snapshot, 'c1', 'Shopping: milk, eggs', undefined)).resolves.toMatchObject({ landed: true })
+  })
+
+  it('an app password field is refused before any input reaches the app', async () => {
+    const { request } = binding({ foreground: false, idleMs: 9000 })
+    request.mockImplementation(async (method: DesktopMethod) => method === 'quietState' ? { foreground: false, idleMs: 9000, minimized: false }
+      : method === 'quietScan' ? { snapshot: 'p'.repeat(32), controls: [{ id: 'c2', type: 'SecureTextField', name: 'Vault password', can: { set: true, press: false, text: false }, secret: true }], texts: [] } : { landed: true })
+    const read = await quietScan('bot-one', 'Notes', undefined)
+    await expect(quietSet('bot-one', 'Notes', read.snapshot, 'c2', 'hunter2', undefined)).rejects.toThrow('password field')
+    expect(request.mock.calls.map(([method]) => method)).not.toContain('quietSet')
   })
 
   it('cannot bypass a stopped desktop turn', async () => {

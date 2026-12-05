@@ -72,5 +72,12 @@ it('launch binds the lane to the launched window and shows the preview', async (
   expect(fake.bind).toHaveBeenLastCalledWith('bot-launch', { app: 'window:123:0' })
   expect(fake.launched).toHaveBeenCalledWith('bot-launch', 42)
   expect(fake.preview).toHaveBeenCalledWith(binding)
+  expect(result.shown).toBe('preview')
   expect(result.hint).toContain('This app stays open behind the current window (Chrome-family apps do not draw while hidden); the person sees it in the preview card.')
+})
+
+it('an app opened for a notes task tells how it is shown: the preview card when it was bound, nothing when no window was verified', async () => {
+  fake.bind.mockResolvedValueOnce({ window: '9', pid: 7, name: 'Notes' })
+  expect(JSON.parse(await openDesktopApp('bot-launch', 'Notes'))).toMatchObject({ alreadyOpen: true, shown: 'preview' })
+  expect(JSON.parse(await openDesktopApp('bot-launch', 'Notes'))).not.toHaveProperty('shown')
 })

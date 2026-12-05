@@ -97,9 +97,15 @@ export async function awaitPersonAway(binding: DesktopBinding, signal?: AbortSig
 }
 
 const NAMED_SNAPSHOTS = 12
-const named = new Map<string, QuietObservationDto>()
-export function quietSnapshot(snapshot: string): QuietObservationDto | undefined { return named.get(snapshot) }
-export function quietControlName(snapshot: string, control: string): string | undefined { return named.get(snapshot)?.controls.find(item => item.id === control)?.name }
+const named = new Map<string, { lane: string; turn: number; observation: QuietObservationDto }>()
+const turns = new Map<string, number>()
+const issued = (snapshot: string): QuietObservationDto | undefined => { const one = named.get(snapshot); return one && one.turn === (turns.get(one.lane) ?? 0) ? one.observation : undefined }
+export function quietSnapshot(snapshot: string): QuietObservationDto | undefined { return issued(snapshot) }
+export function quietControlName(snapshot: string, control: string): string | undefined { return issued(snapshot)?.controls.find(item => item.id === control)?.name }
+export function endQuietTurn(lane: string): void { turns.set(lane, (turns.get(lane) ?? 0) + 1) }
+function assertThisTurn(snapshot: string): void {
+  if (named.has(snapshot) && !issued(snapshot)) throw new Error('This snapshot is from an earlier turn. Read the app again before acting.')
+}
 
 export async function quietScan(lane: string, app: string, find: string | undefined, signal?: AbortSignal, options: DesktopReadOptions = {}): Promise<QuietObservationDto> {
   const binding = await refreshHiddenApp(await windowFor(lane, app, signal))
@@ -112,12 +118,14 @@ export async function quietScan(lane: string, app: string, find: string | undefi
   if (result.sparseTree) result.hint = SCREEN_HINT
   remember(lane, binding, actionable && !result.sparseTree ? 'covered' : 'bare', result, find, !find && !options.root && options.mode !== 'skeleton')
   result.find = find
-  named.set(result.snapshot, result)
+  named.set(result.snapshot, { lane, turn: turns.get(lane) ?? 0, observation: result })
   while (named.size > NAMED_SNAPSHOTS) named.delete(named.keys().next().value!)
   return result
 }
 
 export async function quietSet(lane: string, app: string, snapshot: string, control: string, text: string, expected: string | undefined, signal?: AbortSignal): Promise<QuietSetResultDto> {
+  assertThisTurn(snapshot)
+  if (issued(snapshot)?.controls.find(item => item.id === control)?.secret) throw new Error('This is a password field. It is never typed into; the person types it.')
   const binding = await windowFor(lane, app, signal)
   await awaitPersonAway(binding, signal)
   const result = await request<QuietSetResultDto>(binding, 'quietSet', { snapshot, control, text, ...(expected !== undefined ? { expected } : {}) }, signal)
@@ -126,6 +134,7 @@ export async function quietSet(lane: string, app: string, snapshot: string, cont
 }
 
 export async function quietPress(lane: string, app: string, snapshot: string, control: string, signal?: AbortSignal, options?: QuietPressOptions): Promise<QuietPressResultDto> {
+  assertThisTurn(snapshot)
   const binding = await windowFor(lane, app, signal)
   await awaitPersonAway(binding, signal)
   const result = await request<QuietPressResultDto>(binding, 'quietPress', { snapshot, control, ...options }, signal)

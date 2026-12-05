@@ -16,6 +16,7 @@ describe('quiet readings for the brain', () => {
       texts: [{ id: 't1', text: 'Only two turns', parent: 'c1', order: 2 }], skippedTexts: 2 }), undefined)
     expect(out).toContain('c2 parent:c1 order:3')
     expect(out).toContain('t1 parent:c1 order:2: Only two turns')
+    expect(JSON.parse(out.split('\n')[0]!)).toMatchObject({ truncated: true })
     expect(out).not.toContain('reads it all')
     expect(out).toContain('root')
     expect(out).toContain('snapshot')
