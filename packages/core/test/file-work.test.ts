@@ -283,3 +283,16 @@ it('file_read opens an output of this chat by the name the person sees, the newe
   await expect(call('file_read', { path: '유약-목록.csv' })).rejects.toThrow('Supply an absolute path to a supported saved file.')
   expect((await call('file_read', { path: first.path })).content).toBe('이름,출석\n다온,O\n')
 })
+
+it('a bare name opens only this chat\'s outputs, never a same-named file another chat saved in the shared folder', async () => {
+  const directory = join(root, 'outputs')
+  const earlier = await saveArtifact(directory, '등산-준비물.txt', Buffer.from('물, 장갑\n'))
+  await new Promise(done => setTimeout(done, 20))
+  await saveArtifact(directory, '등산-준비물.txt', Buffer.from('스틱, 모자\n'))
+  const asked: string[] = []
+  const read = fileWorkTools({ directory, approveRead: async (path) => { asked.push(path); return path === earlier.path }, outputs: () => [earlier.path] }).find((tool) => tool.name === 'file_read')!
+  expect(JSON.parse(await read.run({ path: '등산-준비물.txt' }, context)).content).toBe('물, 장갑\n')
+  expect(asked).toEqual([earlier.path])
+  const stranger = fileWorkTools({ directory, approveRead: async () => true }).find((tool) => tool.name === 'file_read')!
+  await expect(stranger.run({ path: '등산-준비물.txt' }, context)).rejects.toThrow('Supply an absolute path to a supported saved file.')
+})

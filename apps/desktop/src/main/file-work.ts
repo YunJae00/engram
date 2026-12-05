@@ -290,6 +290,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
   return [...fileWorkTools({
     directory: artifactDirectory(paths),
     handInRoots: ownRoots,
+    outputs: () => approved,
     assertActive: active,
     assertReadable,
     findFiles: (query, signal) => findLocalFiles(USER_FOLDERS.map((dir) => app.getPath(dir)), paths.privateDir, query, signal),

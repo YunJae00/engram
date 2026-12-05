@@ -460,3 +460,17 @@ it('a file this chat made lands at the place in the person\'s folder it was aske
   expect(await readFile(join(paths.workspace, '메모', '김장-재료.md'), 'utf8')).toBe('배추 3포기\n무 2개\n')
   for (const from of ['tasks', join(paths.cache, 'x.md')]) await expect(move.run({ moves: [{ from, to: '메모/x.md' }] }, { task: '' })).rejects.toThrow()
 })
+
+it('a room reopens its own file by name even when another room later saved a file with that name, without asking', async () => {
+  const paths = vaultPaths(root)
+  const run = async (tools: ReturnType<typeof botFileTools>, name: string, args: Record<string, unknown>) => JSON.parse(await tools.find((tool) => tool.name === name)!.run(args, { task: 'Keep the garden notes.' }))
+  const mine = await run(botFileTools(paths, 'garden'), 'file_create_copy', { name: '텃밭-물주기.md', content: '토마토 매일\n' })
+  await new Promise(done => setTimeout(done, 20))
+  const theirs = await run(botFileTools(paths, 'aquarium'), 'file_create_copy', { name: '텃밭-물주기.md', content: '수초 주 1회\n' })
+  expect(theirs.path).not.toBe(mine.path)
+  const reopened = await run(botFileTools(paths, 'garden', [mine.path]), 'file_read', { path: '텃밭-물주기.md' })
+  expect(reopened.path).toBe(mine.path)
+  expect(reopened.content).toBe('토마토 매일\n')
+  await expect(run(botFileTools(paths, 'bakery'), 'file_read', { path: '텃밭-물주기.md' })).rejects.toThrow('Supply an absolute path')
+  expect(state.confirm).not.toHaveBeenCalled()
+})
