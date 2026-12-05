@@ -266,7 +266,7 @@ const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'objec
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'assign',
-    description: 'Start a job in the background: parts run side by side, each by a named teammate or an unnamed helper; a new name joins the team. then feeds one part\'s result into a later part. The merged result comes back here.',
+    description: 'Start a background job and leave its parts to it: they run side by side, each by a teammate or a helper; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
       properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period and every constraint, in the person\'s words.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; the first when left out.' } } } },
@@ -311,6 +311,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const active = await loadBots(paths), gone = await loadArchivedBots(paths)
   const staff = new Map(employees(active).map(bot => [bot.name.trim(), bot]))
   if (then) then.after ||= parts.find(part => part.who)!.who
+  if (then && then.after === then.who) throw new Error('then goes to another teammate; the merged result comes back here by itself.')
   const source = then && !parts.some(part => part.who === then.after) ? then.after : undefined
   const refusals: { who: string; reason: string }[] = [], hiring = new Map<string, string>()
   for (const one of [...parts.filter(part => part.who), ...(then ? [then] : [])]) {

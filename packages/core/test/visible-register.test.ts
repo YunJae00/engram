@@ -19,9 +19,10 @@ describe('every text that writes what the person sees sets one register, and the
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('assign says a hand-over feeds a later part and the merged result comes back by itself, so no part is spent on merging', () => {
+  it('assign says the lead leaves the parts alone, a hand-over goes to another teammate and the merged result comes back by itself, so no part is spent on merging', () => {
     const { description } = assignTool({} as VaultPaths, host, () => undefined)
-    expect(description).toMatch(/then feeds one part's result into a later part/)
-    expect(description).toMatch(/The merged result comes back here\./)
+    expect(description).toMatch(/leave its parts to it/)
+    expect(description).toMatch(/then hands a part's result to another teammate/)
+    expect(description).toMatch(/One merged result comes here\./)
   })
 })

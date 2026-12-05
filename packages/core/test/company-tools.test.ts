@@ -1452,7 +1452,7 @@ test('the job menu with steer and stop sends the model no more text than assign 
 
 test('assign says who it is for, that it never waits and where a handed-on result goes, so a named-teammate or two-step ask is not done by the lead or the waiting hire menu', () => {
   const said = assignTool({} as never, {} as AssignHost, () => {}).description
-  expect(said).toBe('Start a job in the background: parts run side by side, each by a named teammate or an unnamed helper; a new name joins the team. then feeds one part\'s result into a later part. The merged result comes back here.')
+  expect(said).toBe('Start a background job and leave its parts to it: they run side by side, each by a teammate or a helper; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.')
 })
 
 test('a chained ask with the names as they are on the team goes to the team as it is with nobody added, and assign\'s description holds no Korean', async () => {
@@ -1462,6 +1462,14 @@ test('a chained ask with the names as they are on the team goes to the team as i
   expect(out.addedToTeam).toBeUndefined()
   expect(out.started).toEqual([{ who: '서연', part: expect.any(String) as string, thenTo: '지민' }])
   expect(o.task.team!.members.map(m => m.role)).toEqual(['서연'])
+})
+
+test('a hand-over back to the same teammate is refused before anything starts, whether the giver is a part of this call or named in after', async () => {
+  const o = await office()
+  await expect(o.assign({ ask: '도서관 세 곳 열람실 좌석 수를 모아 한 줄로', parts: [{ who: '서연', brief: '시립 도서관 좌석 수' }, { who: '지민', brief: '구립 도서관 좌석 수' }], then: { who: '서연', brief: '두 결과를 한 줄로 묶기' } })).rejects.toThrow('then goes to another teammate')
+  await expect(o.assign({ ask: '전시 목록으로 감상 한 줄', parts: [{ who: '지민', brief: '전시 목록 찾기' }], then: { who: '지민', brief: '감상 한 줄', after: '지민' } })).rejects.toThrow('then goes to another teammate')
+  expect(o.task.team?.members ?? []).toEqual([])
+  expect(facts(await o.assign({ ask: '전시 목록으로 감상 한 줄', parts: [{ who: '지민', brief: '전시 목록 찾기' }], then: { who: '서연', brief: '감상 한 줄', after: '지민' } })).started).toEqual([{ who: '지민', part: expect.any(String) as string, thenTo: '서연' }])
 })
 
 test('assigning to the name of an ordinary chat refuses it as a chat and neither works in it nor adds a teammate under that name', async () => {
