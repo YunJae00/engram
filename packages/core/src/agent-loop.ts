@@ -1,7 +1,6 @@
 import { OBSERVATION_CAP, pickTools, stepPrompt, stepSchema, suggestedMove, wrapUpPrompt, openStepSchema } from './agent-prompt.js'
 import type { NativeTools } from './engine/types.js'
-import { choiceQuestion, parseAsk } from './ask.js'
-import { asksForNote, noteTitleFor } from './search-template.js'
+import { parseAsk } from './ask.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
 import { screenPrompt, textStepTools } from './agent-screen.js'
@@ -192,21 +191,7 @@ async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopSte
 
 export { pickTools }
 
-const WRITING_TOOLS = new Set(['run_procedure', 'propose_note', 'propose_edit', 'propose_file'])
 const AUTO_READS = 3
-const NOTE_MIN = 80
-
-async function writeDown(deps: AgentLoopDeps, task: string, text: string, steps: AgentLoopStep[], options: AgentLoopOptions): Promise<void> {
-  const tool = deps.tools.find((t) => t.name === 'propose_note')
-  if (!tool) return
-  const args = { title: noteTitleFor(task), body: text.trim() }
-  options.onStep?.(`${tool.name}: ${summarizeArgs(args)}`)
-  const observation = await tool
-    .run(args, { task, read: readSoFar(steps, options.history), ...(options.signal ? { signal: options.signal } : {}) })
-    .catch((err: unknown) => `that did not work: ${err instanceof Error ? err.message : String(err)}`)
-  options.onObservation?.(tool.name, observation)
-  steps.push({ tool: tool.name, args, observation: observation.slice(0, OBSERVATION_CAP) })
-}
 
 async function followRead(
   deps: AgentLoopDeps,
@@ -304,25 +289,18 @@ async function agentLoop(
     if (parsed.tool === 'answer') {
       const pending = suggestedMove(steps)
       if (await followRead(deps, task, steps, options, followed)) continue
-      const unwritten =
-        guided && asksForNote(task) && !steps.some((s) => WRITING_TOOLS.has(s.tool)) && deps.tools.some((t) => t.name === 'propose_note')
-      if (guided && (pending || unwritten) && !nudged) {
+      if (guided && pending && !nudged) {
         nudged = true
         steps.push({
           tool: 'note-to-self',
           args: {},
-          observation: pending
-            ? `The work is not done yet — ${pending}. Fill any blanks from what you gathered above, and make that call now.`
-            : 'The person asked for this written down, and nothing has been yet — call propose_note with {"title": "...", "body": "..."} carrying what you gathered above.',
+          observation: `The work is not done yet — ${pending}. Fill any blanks from what you gathered above, and make that call now.`,
         })
         continue
       }
       const text = parsed.args['text']
       const unfinished = pending ? { pending } : {}
       if (typeof text === 'string' && text.trim()) {
-        if (unwritten && text.trim().length >= NOTE_MIN) await writeDown(deps, task, text, steps, options)
-        const choice = choiceQuestion(text)
-        if (choice) return { answer: withoutSecrets(text, task), steps, fellBack: false, asked: true, options: choice.options }
         return { answer: withoutSecrets(text, task), steps, fellBack: false, ...unfinished }
       }
       return wrapUp()

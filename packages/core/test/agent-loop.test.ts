@@ -87,6 +87,17 @@ describe('runAgentLoop — dispatch', () => {
     expect(prompts[0]).not.toContain('Suggested next move')
   })
 
+  it('an answer that asks between two things is the model\'s words as written: no options are read out of it, and nothing is written down for it', async () => {
+    const propose = tool('propose_note')
+    const engine = new MockEngine({ 'BOT-STEP': () => '{"tool": "answer", "args": {"text": "가마 일정표가 두 개 있어요. 봄 학기 걸로 볼까요, 아니면 여름 학기 걸로 볼까요?"}}' })
+    const { deps: d } = await deps('loop-choice', [propose, tool('search_memory')], engine)
+    const result = await runAgentLoop(d, '가마 일정 노트로 적어줘', { guided: true })
+    expect(result).toMatchObject({ answer: '가마 일정표가 두 개 있어요. 봄 학기 걸로 볼까요, 아니면 여름 학기 걸로 볼까요?', fellBack: false })
+    expect(result.options).toBeUndefined()
+    expect(result.asked).toBeUndefined()
+    expect(propose.calls).toEqual([])
+  })
+
   it('shows the model at most five tools — a longer menu costs accuracy', async () => {
     const tools = Array.from({ length: 7 }, (_, i) => tool(`t${i}`))
     let seen = ''

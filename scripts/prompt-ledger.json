@@ -335,34 +335,6 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/ask.ts#ALTERNATIVES": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/ask.ts#NOT_FORWARD": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/ask.ts#choiceQuestion": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "':'"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/ask.ts#cleanOptions": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "label"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/audit-log.ts#SECRET": {
       "hits": 1,
       "class": "gate",
@@ -830,12 +802,6 @@
       "against": [],
       "owner": "none"
     },
-    "packages/core/src/search-template.ts#ASK_TAIL": {
-      "hits": 1,
-      "class": "parse",
-      "against": [],
-      "owner": "none"
-    },
     "packages/core/src/search-template.ts#NEWS_ASK": {
       "hits": 1,
       "class": "parse",
@@ -872,12 +838,6 @@
       "against": [],
       "owner": "none"
     },
-    "packages/core/src/search-template.ts#WRITE_WORDS": {
-      "hits": 1,
-      "class": "parse",
-      "against": [],
-      "owner": "none"
-    },
     "packages/core/src/search-template.ts#amounts": {
       "hits": 1,
       "class": "parse",
@@ -895,15 +855,6 @@
         "/^\\d/",
         "EN_COUNT",
         "word"
-      ],
-      "owner": "none"
-    },
-    "packages/core/src/search-template.ts#asksForNote": {
-      "hits": 1,
-      "class": "parse",
-      "against": [
-        "packages/core/src/agent-loop.ts#agentLoop(task)",
-        "text"
       ],
       "owner": "none"
     },
@@ -953,16 +904,6 @@
       "against": [
         "ask",
         "packages/core/src/bot-navigation-tools.ts#navigationTools(asked)"
-      ],
-      "owner": "none"
-    },
-    "packages/core/src/search-template.ts#noteTitleFor": {
-      "hits": 2,
-      "class": "parse",
-      "against": [
-        "packages/core/src/agent-loop.ts#writeDown(task)",
-        "task",
-        "task.replace(ASK_TAIL, ' ').replace(/\\s+/g, ' ').trim()"
       ],
       "owner": "none"
     },

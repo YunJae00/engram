@@ -242,17 +242,6 @@ export function contentWords(text: string): string[] {
     .filter((word) => word.length > 1)
 }
 
-const WRITE_WORDS = /노트로|노트에|메모로|메모해|적어|저장해|기록해|남겨|write (it |this |that )?down|save (it|this|that)|jot|make a note|as a note/i
-export function asksForNote(text: string): boolean {
-  return WRITE_WORDS.test(text)
-}
-
-const ASK_TAIL = /s*(노트로|노트에|메모로|메모해|적어|저장해|기록해|남겨)[^s]*s*(만들어s*줘|만들어s*주세요|줘|주세요|둬|두세요)?s*[.!]*$|^s*(pleases+)?(write (it |this |that )?down|make a note of|save|jot down)s*|s*(as a note|,? ?please)s*[.!]*$/giu
-export function noteTitleFor(task: string): string {
-  const title = task.replace(ASK_TAIL, ' ').replace(/\s+/g, ' ').trim().replace(/[을를]$/u, '')
-  return (title || task).slice(0, 60)
-}
-
 export function answersTheQuestion(found: string, query: string): boolean {
   const hay = found.toLowerCase()
   const tokens = new Set(contentWords(found))

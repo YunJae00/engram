@@ -184,3 +184,8 @@ test('no ask is keyed by a word list: repeat.ts is gone with the card it served'
   const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/repeat.ts#')), [])
 })
+
+test('options come only from ask_person and the model writes its own note: ask.ts and the note host step read no words', () => {
+  const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/ask.ts#') || /search-template\.ts#(asksForNote|noteTitleFor|WRITE_WORDS|ASK_TAIL)$/.test(key)), [])
+})

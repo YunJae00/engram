@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { askText, choiceQuestion, cleanOptions, formatAsk, parseAsk } from '../src/ask.js'
+import { askText, cleanOptions, formatAsk, parseAsk } from '../src/ask.js'
 
 describe('cleanOptions', () => {
   it('keeps short distinct ways forward, at most four', () => {
     expect(cleanOptions(['Staging', 'Production', 'staging ', 'Both', 'Neither', 'Extra'])).toEqual(['Staging', 'Production', 'Both', 'Neither'])
   })
-  it('drops off-ramps and junk, and gives up below two', () => {
-    expect(cleanOptions(['Cancel', 'Do it yourself', 'Staging'])).toEqual([])
-    expect(cleanOptions(['취소', '나중에', '포털', '메일'])).toEqual(['포털', '메일'])
+  it('keeps every short option the model gave, whatever its words, drops junk, and gives up below two', () => {
+    expect(cleanOptions(['Cancel', 'Do it yourself', 'Staging'])).toEqual(['Cancel', 'Do it yourself', 'Staging'])
+    expect(cleanOptions(['취소', '나중에', '포털', '메일'])).toEqual(['취소', '나중에', '포털', '메일'])
     expect(cleanOptions('Staging')).toEqual([])
     expect(cleanOptions([42, 'a'.repeat(41), 'Fine', 'Also fine'])).toEqual(['Fine', 'Also fine'])
   })
@@ -34,27 +34,6 @@ describe('formatAsk / parseAsk', () => {
     const expected = { question: 'Today is empty.\n\n1) Draft items\n\nWhich option?', options: [] }
     expect(parseAsk(formatAsk(question, []))).toEqual(expected)
     expect(parseAsk(`ASK: ${question}`)).toEqual(expected)
-  })
-})
-
-describe('choiceQuestion', () => {
-  it('turns "A or B?" prose into choices', () => {
-    expect(choiceQuestion('I found two notes. Do you mean the staging server or the production server?')).toEqual({
-      question: 'Do you mean the staging server or the production server?',
-      options: ['the staging server', 'the production server'],
-    })
-    expect(choiceQuestion('포털 공지 아니면 메일 공지?')).toEqual({ question: '포털 공지 아니면 메일 공지?', options: ['포털 공지', '메일 공지'] })
-  })
-  it('reads a comma list ending in or', () => {
-    expect(choiceQuestion('Which form: the daily, the weekly, or the monthly?')).toEqual({
-      question: 'Which form: the daily, the weekly, or the monthly?',
-      options: ['the daily', 'the weekly', 'the monthly'],
-    })
-  })
-  it('leaves ordinary questions and statements alone', () => {
-    expect(choiceQuestion('The deploy is on Thursday.')).toBeNull()
-    expect(choiceQuestion('What would you like me to check?')).toBeNull()
-    expect(choiceQuestion('Shall I go ahead or not?')).toBeNull()
   })
 })
 

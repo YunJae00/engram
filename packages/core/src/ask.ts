@@ -9,9 +9,6 @@ const OPTIONS_MIN = 2
 const OPTIONS_MAX = 4
 const OPTION_CHARS = 40
 
-const NOT_FORWARD =
-  /^(cancel|never ?mind|forget it|skip( it)?|stop|no|not|none|nothing|do it (myself|yourself)|i('ll| will) do it( myself)?|later|취소|그만|됐어요?|나중에|직접 할게요?|아니요?|없음|몰라요?)[.!]?$/i
-
 export function cleanOptions(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
@@ -19,7 +16,7 @@ export function cleanOptions(raw: unknown): string[] {
   for (const one of raw) {
     if (typeof one !== 'string') continue
     const label = one.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')
-    if (!label || label.length > OPTION_CHARS || NOT_FORWARD.test(label)) continue
+    if (!label || label.length > OPTION_CHARS) continue
     const key = label.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
@@ -58,24 +55,6 @@ export function parseAsk(observation: string): Ask | null {
     }
   }
   return { question, options }
-}
-
-const ALTERNATIVES = /^(.{1,120}?)\s*(?:,|:)?\s*(?:or|아니면)\s+(.{1,60}?)\?$/i
-
-export function choiceQuestion(text: string): Ask | null {
-  const trimmed = text.trim()
-  if (!trimmed.endsWith('?')) return null
-  const sentences = trimmed.split(/(?<=[.!?])\s+/)
-  const last = sentences[sentences.length - 1] ?? ''
-  const match = ALTERNATIVES.exec(last)
-  if (!match) return null
-  const head = match[1]!
-  const parts = head.split(/,\s*/)
-  const opener = parts[0]!
-  const lead = opener.includes(':') ? opener.slice(opener.lastIndexOf(':') + 1).trim() : opener.split(/\s+/).slice(-3).join(' ')
-  const options = cleanOptions([lead, ...parts.slice(1), match[2]!])
-  if (options.length < OPTIONS_MIN) return null
-  return { question: last, options }
 }
 
 export function askText(question: string, options: string[] = []): string {
