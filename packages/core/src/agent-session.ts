@@ -1,6 +1,6 @@
 import { outputCards, finalDesktopFailure } from './agent-session-result.js'
 import { collectionProgress } from './collection-progress.js'
-import type { ToolSessionJob, ToolSessionResult } from './engine/types.js'
+import type { EmitterRow, ToolSessionJob, ToolSessionResult } from './engine/types.js'
 import type { AgentLoopDeps, AgentLoopOptions, AgentLoopResult, AgentLoopStep } from './agent-loop.js'
 import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
@@ -16,6 +16,8 @@ import { officeArithmeticFault } from './office-arithmetic.js'
 import { evidenceFault } from './work-evidence.js'
 import { pageDelta } from './page-delta.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
+import { ANSWER_FROM_THIS } from './team-hire-tools.js'
+import { statSync } from 'node:fs'
 
 
 export const SESSION_MAX_CALLS = 120
@@ -36,7 +38,7 @@ function summarizeArgs(args: Record<string, unknown>): string {
 
 export function withSteer(text: string, said: string[]): string {
   if (!said.length) return text
-  return `${text ? `${text}\n\n` : ''}The person just wrote, while you work: ${said.map(line => JSON.stringify(line)).join(', then ')}. Answer them in one short line, then go on with it taken into account; if it changes or stops the job, do that.`
+  return `${text ? `${text}\n\n` : ''}${STEER_HEAD}${said.map(line => JSON.stringify(line)).join(', then ')}${STEER_TAIL}`
 }
 
 export const STEP_IDLE_MS = 25_000
@@ -51,7 +53,50 @@ const CLOSE_TAIL_MS = 15_000
 const LATE_STEER_ROUNDS = 3
 const UNSAID_NOTE = 'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.'
 const STILL_RUNNING = 'That call is still running; its result will be given to you when it is ready, so do not call it again.'
-const landedResult = (name: string, text: string): string => `The ${name} call that was still running has finished:\n${text}`
+const LANDED_HEAD = ' call that was still running has finished:\n'
+const landedResult = (name: string, text: string): string => `The ${name}${LANDED_HEAD}${text}`
+const NOT_RUN = 'That call was not run.'
+const OUT_OF_CALLS = 'No more calls. Say what is done and what is not, and claim nothing unfinished as done.'
+const BUDGET_WARNING = 'Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'
+const STEER_HEAD = 'The person just wrote, while you work: '
+const STEER_TAIL = '. Answer them in one short line, then go on with it taken into account; if it changes or stops the job, do that.'
+export const LENGTH_LINE = '(Cut here for length. Read a narrower part for the rest.)'
+export const PICTURE_LINE = '(The picture was not attached: too large or too many at once.)'
+export const REPORT_WAIT_MS = 2_000
+export const RESPONSE_CALLS = 19
+export const STOPPED_CALLS = 10
+export const EXTRA_BYTES = 12_000
+export const NATIVE_OUTPUT_BYTES = 24_000
+export const RESULT_BYTES = 36_000
+export const STEP_BYTES = 72_000
+export const PICTURE_COUNT = 6_000
+const PICTURE_CHARS = 1_400_000
+const PICTURE_FILE_BYTES = 1_050_000
+const STEP_PICTURES = 4
+const LANDED_CHARS = 6_000
+const WAITING_CHARGE = 303
+const MESSAGE_NOTES = 1_000
+export const LINES = { lead: { stop: 120_000, ceiling: 180_000, vendor: { on: 38_700, off: 26_700 } }, reading: { stop: 40_000, ceiling: 90_000, vendor: { on: 10_600, off: 10_600 } } } as const
+const NATIVE_MARGIN = 48_000
+const PAGED = /\.(pdf|docx?|pptx?|xlsx?|key|pages|numbers)$/i
+const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
+export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
+  { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW], charge: 'class' },
+  { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW], charge: 'bytes' },
+  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN], charge: 'message' },
+  { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
+  { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
+  { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
+  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, ANSWER_FROM_THIS, 'That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.', 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
+]
+const spent = new Set<string>()
+const byteSize = (text: string): number => Buffer.byteLength(text)
+function cutBytes(text: string, room: number): string {
+  if (byteSize(text) <= room) return text
+  const kept = Buffer.from(text).subarray(0, Math.max(0, room)).toString().replace(/\uFFFD+$/, '')
+  const end = kept.lastIndexOf('\n')
+  return end > kept.length / 2 ? kept.slice(0, end) : kept
+}
 function lateSteer(draft: string, said: string[], back: string[]): string {
   return withSteer(`You had just written this answer; the person has not been given it as final:\n${draft.trim()}\n\n${back.map(line => `${line}\n\n`).join('')}Write ONE answer that replaces it: keep what still holds without redoing that work, do only the extra work their words need, and leave out what they replaced.`, said)
 }
@@ -71,7 +116,91 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const steps: AgentLoopStep[] = []
   let liveSteer: ((said: string[]) => Promise<boolean>) | null = null
   const unread: string[] = []
-  const takeSteer = (): string[] => [...unread.splice(0), ...(options.takeSteer?.() ?? [])]
+  const line = options.lookup ? LINES.reading : LINES.lead
+  type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; undecided: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
+  const responses: Response[] = []
+  const reports: { response: Response; tokens: number }[] = []
+  const heldMessages: string[] = []
+  const decidedNatives: string[] = []
+  let anchor = { value: 0, from: 0 }, crossed = 0, gateStopped = false, refusals = 0, extra = 0, maxCallInput = 0, gateClosed = false
+  let reopen: () => void = () => {}
+  const reopened = new Promise<ToolSessionResult>(go => { reopen = () => go({ answer: '' }) })
+  let sequence: Promise<void> = Promise.resolve()
+  const estimate = (): number => anchor.value + crossed - anchor.from
+  const openResponse = (started: boolean, applied = 0): Response => { const response: Response = { calls: 0, waiting: false, started, applied, ownAt: 0, late: false, from: crossed, bytes: 0, pictures: 0, undecided: 0, wakes: [], turned: new Set() }; responses.push(response); return response }
+  const current = (): Response => responses.at(-1) ?? openResponse(true)
+  const inSequence = (step: () => Promise<void> | void): Promise<void> => { sequence = sequence.then(step).catch(() => undefined); return sequence }
+  const wake = (response: Response): void => { clearTimeout(response.timer); for (const go of response.wakes.splice(0)) go() }
+  const closeGate = (): void => {
+    if (gateClosed) return
+    gateClosed = true
+    for (const response of responses) wake(response)
+    reopen()
+  }
+  const give = (row: EmitterRow, text: string, prepaid = false): string | undefined => {
+    const rule = EMITTERS.find(one => one.row === row)!.charge
+    const charge = prepaid || rule === 'start' ? 0 : rule === 'class' ? WAITING_CHARGE : rule === 'message' ? byteSize(text) + MESSAGE_NOTES : byteSize(text)
+    if (gateClosed) return undefined
+    if (extra + charge > EXTRA_BYTES) { closeGate(); return undefined }
+    extra += charge
+    options.onMetric?.({ kind: 'host', operation: 'give', counts: { [row]: charge, extra } })
+    return text
+  }
+  const refuse = (): boolean => {
+    gateStopped = true
+    if (++refusals > STOPPED_CALLS) { closeGate(); return false }
+    return true
+  }
+  const settle = (response: Response, at: number): Promise<void> => {
+    const deadline = at + REPORT_WAIT_MS
+    if (!response.late && response.own !== undefined && response.ownAt >= deadline) { response.own = undefined; response.late = true }
+    if (response.late || response.own !== undefined || gateClosed) return Promise.resolve()
+    if (Date.now() >= deadline) { response.late = true; return Promise.resolve() }
+    return new Promise(go => {
+      response.wakes.push(go)
+      if (response.timer) return
+      options.onMetric?.({ kind: 'host', operation: 'report-wait', counts: { response: responses.indexOf(response), until: deadline } })
+      response.timer = setTimeout(() => { response.late = true; wake(response) }, deadline - Date.now())
+    })
+  }
+  const pay = (said: string[]): string[] => {
+    const paid: string[] = []
+    for (const [index, words] of said.entries()) {
+      if (give('message', words) === undefined) { heldMessages.push(...said.slice(index)); break }
+      paid.push(words)
+    }
+    return paid
+  }
+  const takeSteer = (): string[] => [...unread.splice(0), ...pay(options.takeSteer?.() ?? [])]
+  type Outcome = Awaited<ReturnType<ToolSessionCall['run']>>
+  const textOf = (outcome: Outcome): string => typeof outcome === 'string' ? outcome : outcome.text
+  const sized = (response: Response, outcome: Outcome): number => Math.min(byteSize(textOf(outcome)), RESULT_BYTES, STEP_BYTES - response.bytes) + (typeof outcome !== 'string' && outcome.image ? PICTURE_COUNT : 0)
+  const cross = (response: Response, outcome: Outcome, room: number): { outcome: Outcome; cut: boolean } => {
+    const text = textOf(outcome), limit = Math.max(0, Math.min(RESULT_BYTES, STEP_BYTES - response.bytes, room))
+    let image = typeof outcome === 'string' ? undefined : outcome.image, tail = ''
+    if (image && (image.data.length > PICTURE_CHARS || response.pictures >= STEP_PICTURES || byteSize(text) + PICTURE_COUNT > limit)) { image = undefined; tail = `\n${give('tool', PICTURE_LINE) ?? ''}` }
+    const kept = cutBytes(text, limit - (image ? PICTURE_COUNT : 0)), cut = kept !== text
+    if (cut) tail = `\n${give('tool', LENGTH_LINE) ?? ''}${tail}`
+    response.bytes += byteSize(kept)
+    crossed += byteSize(kept) + (image ? PICTURE_COUNT : 0)
+    if (image) response.pictures++
+    const shown = tail.trim() ? `${kept}${tail}` : kept
+    return { outcome: image ? { text: shown, image } : shown, cut }
+  }
+  const nativeCost = (name: string, input: Record<string, unknown>): number | string | undefined => {
+    const response = current(), file = name === 'Read' && typeof input['file_path'] === 'string' ? input['file_path'] : ''
+    if (gateClosed) return undefined
+    const picture = PICTURE.test(file)
+    if (PAGED.test(file) || picture && (response.pictures >= STEP_PICTURES || (() => { try { return statSync(file).size > PICTURE_FILE_BYTES } catch { return false } })())) return give('tool', PICTURE_LINE)
+    const cost = picture ? PICTURE_COUNT : NATIVE_OUTPUT_BYTES
+    if (response.waiting || gateStopped || estimate() + cost > line.stop) return refuse() ? give('refusal', OUT_OF_CALLS) : undefined
+    return cost
+  }
+  const countNative = (name: string, input: Record<string, unknown>, cost: number): void => {
+    crossed += cost
+    if (name === 'Read' && PICTURE.test(String(input['file_path'] ?? ''))) current().pictures++
+    if (estimate() > line.stop + NATIVE_MARGIN) closeGate()
+  }
   let nudge: (() => void) | undefined
   const ready = (): void => { const go = nudge; nudge = undefined; go?.() }
   const finished: string[] = []
@@ -86,6 +215,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const started = Date.now()
   let working = started
   const lifetime = new AbortController()
+  const runEnd = new AbortController()
   const signal = options.signal ? AbortSignal.any([options.signal, lifetime.signal]) : lifetime.signal
   let tokensUsed = 0, budgetExhausted = false
   let budgetWarning: string | undefined
@@ -117,19 +247,19 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     argsSchema: tool.argsSchema,
     run: async (args) => {
       signal.throwIfAborted()
-      if (asked) return 'The question is already with the person. Reply with that question and nothing else.'
-      if (carded) return 'A card is already with the person. End your answer now, in one line.'
-      if (closed !== undefined) return 'The turn already ended with your last reply to the person. Call nothing more.'
+      if (asked) return give('tool', 'The question is already with the person. Reply with that question and nothing else.') ?? ''
+      if (carded) return give('tool', 'A card is already with the person. End your answer now, in one line.') ?? ''
+      if (closed !== undefined) return give('tool', 'The turn already ended with your last reply to the person. Call nothing more.') ?? ''
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
       if (!closing) { composing = true; release() }
       const late = !tool.finishes && options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs
       if (options.lookup && !renewed && !tool.finishes && (late || startedCalls + 1 > allowance())) {
         const waiting = takeSteer()
-        if (waiting.length) { renew(); return withSteer('That call was not run.', waiting) }
+        if (waiting.length) { renew(); return withSteer(NOT_RUN, waiting) }
       }
       if (late) {
         exhausted = true
-        return ANSWER_NOW
+        return give('refusal', ANSWER_NOW) ?? ''
       }
       const budget = allowance()
       const cost = tool.finishes ? 0 : tool.name === 'read_pages' && Array.isArray(args['pages']) ? Math.min(4, Math.max(1, args['pages'].length)) : 1
@@ -139,7 +269,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       if (startedCalls + cost > budget && finding) extended = true
       if (startedCalls + cost > budget && !checkpoint && !finding) {
         exhausted = true
-        return options.lookup ? ANSWER_NOW : 'No more calls. Say what is done and what is not, and claim nothing unfinished as done.'
+        return give('refusal', options.lookup ? ANSWER_NOW : OUT_OF_CALLS) ?? ''
       }
       if (PAGE_MOVES.has(tool.name) || RECEIPT_ACTIONS.has(tool.name)) collection.invalidate()
       startedCalls += cost
@@ -184,7 +314,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       const ask = parseAsk(observation)
       if (ask) {
         asked = ask
-        return 'The question is with the person. Reply with exactly that question and nothing else.'
+        return give('tool', 'The question is with the person. Reply with exactly that question and nothing else.') ?? ''
       }
       const warning = budgetWarning
       budgetWarning = undefined
@@ -222,12 +352,13 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
     return undefined
   }
-  const withFinished = (outcome: Awaited<ReturnType<ToolSessionCall['run']>>): Awaited<ReturnType<ToolSessionCall['run']>> => {
+  const withFinished = (outcome: Outcome): Outcome => {
     if (!finished.length) return outcome
     const back = finished.splice(0).join('\n\n')
     return typeof outcome === 'string' ? `${outcome}\n\n${back}` : { ...outcome, text: `${outcome.text}\n\n${back}` }
   }
-  const sessionCalls = calls.map((call): ToolSessionCall => ({ ...call, run: async (args) => {
+  const land = (text: string): void => { finished.push(text); fresh = true; landed() }
+  const runCall = async (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => {
     queued++
     let open = true
     const shut = (): void => { if (!open) return; open = false; queued = Math.max(0, queued - 1); if (!queued) ready() }
@@ -241,14 +372,76 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const settled = outcome.finally(shut)
     if (planned) toolTail = settled.then(() => undefined, () => undefined)
     const said = await heardWhile(settled)
-    if (!said) return withFinished(await settled)
+    if (!said) return await settled
     shut()
     const back = settled.then(result => typeof result === 'string' ? result : result.text, (err: unknown) => `that did not work: ${err instanceof Error ? err.message : String(err)}`)
-      .then(text => { finished.push(landedResult(call.name, text)); fresh = true; landed() })
+      .then(text => {
+        const cut = text.length > LANDED_CHARS, kept = cut ? text.slice(0, LANDED_CHARS) : text
+        if (gateClosed || give('landed', `The ${call.name}${LANDED_HEAD}`) === undefined) return
+        crossed += byteSize(kept)
+        land(landedResult(call.name, cut ? `${kept}\n${give('tool', LENGTH_LINE) ?? ''}` : kept))
+      })
     detached.add(back)
     void back.finally(() => detached.delete(back))
     return withSteer(STILL_RUNNING, said)
-  } }))
+  }
+  const hostCall = (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => new Promise((answer, fail) => {
+    const response = current(), at = Date.now()
+    if (signal.aborted) { fail(signal.reason); return }
+    if (gateClosed) { answer(''); return }
+    if (++response.calls > RESPONSE_CALLS) { answer(give('refusal', OUT_OF_CALLS) ?? ''); return }
+    let answered = false, waiting = false
+    const drop = (error: unknown = signal.reason): void => { if (signal.aborted && !answered) { answered = true; fail(error) } else reply('') }
+    const reply = (outcome: Outcome): void => {
+      if (!answered) { answered = true; answer(outcome); if (waiting) { detached.add(decided); void decided.finally(() => detached.delete(decided)) } }
+      else if (!gateClosed && textOf(outcome)) land(landedResult(call.name, textOf(outcome)))
+    }
+    const turnWaiting = (): Promise<void> => {
+      response.turned.delete(turnLater)
+      if (!waiting) {
+        waiting = true
+        give('waiting', '')
+        if (!response.waiting) { response.waiting = true; for (const go of [...response.turned]) go() }
+      }
+      const settled = settle(response, at)
+      if (!answered && response.own === undefined && !response.late && !gateClosed) reply(give('waiting', STILL_RUNNING, true) ?? '')
+      return settled
+    }
+    const turnLater = (): void => { void turnWaiting() }
+    const undecided = responses.reduce((sum, one) => sum + one.undecided, 0)
+    const early = !response.waiting && !gateStopped && responses.every(one => one.started || !one.applied) && estimate() + RESULT_BYTES * (undecided + 1) <= line.stop ? runCall(call, args) : undefined
+    void early?.catch(() => undefined)
+    response.undecided++
+    const decided = inSequence(async () => {
+      try {
+        response.turned.delete(turnLater)
+        if (gateClosed || signal.aborted) return drop()
+        if (!waiting && (gateStopped || estimate() >= line.stop)) await turnWaiting()
+        let ran: Outcome | undefined
+        if (!waiting) {
+          ran = await (early ?? runCall(call, args))
+          if (gateClosed || signal.aborted) return drop()
+          if (estimate() + sized(response, ran) <= line.stop) return reply(withFinished(cross(response, ran, line.stop - estimate()).outcome))
+          await turnWaiting()
+        } else await settle(response, at)
+        if (gateClosed || signal.aborted) return drop()
+        const lowered = response.own !== undefined
+        const value = lowered ? Math.min(estimate(), response.own! + crossed - response.from) : estimate()
+        if (value >= line.stop || !lowered && gateStopped) return reply(refuse() ? give('waiting', OUT_OF_CALLS, true) ?? '' : '')
+        const outcome = ran ?? await runCall(call, args)
+        if (gateClosed || signal.aborted) return drop()
+        const result = cross(response, outcome, line.stop - value)
+        if (result.cut) gateStopped = true
+        reply(result.outcome)
+      } catch (err) {
+        if (!signal.aborted) reply(`that did not work: ${err instanceof Error ? err.message : String(err)}`)
+        else drop(err)
+      } finally { response.undecided-- }
+    })
+    if (response.waiting) void turnWaiting()
+    else response.turned.add(turnLater)
+  })
+  const sessionCalls = calls.map((call): ToolSessionCall => ({ ...call, run: args => hostCall(call, args) }))
   const tier = MODEL_TIER[options.role ?? 'work']
   const built = promptFor(options.role ?? 'work', { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills })
   let checkedAt = Date.now()
@@ -276,7 +469,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       options.onUsage?.(tokens)
       if (!budgetWarned && tokensUsed >= tokenBudget * 0.8 && tokensUsed < tokenBudget) {
         budgetWarned = true
-        const warning = 'Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'
+        const warning = give('once', BUDGET_WARNING)
+        if (!warning) return
         budgetWarning = warning
         if (liveSteer) {
           budgetWarning = undefined
@@ -298,16 +492,30 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     ...(options.native ? { native: {
       ...options.native,
       decide: async (name, input, signal) => {
+        const cost = nativeCost(name, input)
+        if (typeof cost !== 'number') return { behavior: 'deny', ...(cost ? { message: cost } : {}) }
         queued++; deciding++
-        try { return await options.native!.decide(name, input, signal) } finally { deciding--; queued = Math.max(0, queued - 1); if (!queued) ready() }
+        try {
+          const decision = await options.native!.decide(name, input, signal)
+          if (decision.behavior === 'allow') { countNative(name, input, cost); decidedNatives.push(name) }
+          return decision
+        } finally { deciding--; queued = Math.max(0, queued - 1); if (!queued) ready() }
       },
       onCall: (name, input) => {
         if (signal.aborted) return
+        const asked = decidedNatives.indexOf(name)
+        if (asked >= 0) decidedNatives.splice(asked, 1)
+        else {
+          const cost = nativeCost(name, input)
+          countNative(name, input, NATIVE_OUTPUT_BYTES)
+          if (typeof cost !== 'number') return cost
+        }
         const step: AgentLoopStep | undefined = ['Bash', 'PowerShell', 'Shell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name)
           ? { tool: name, args: { ...input }, observation: 'that did not work: Dispatched; completion is unconfirmed. Do not repeat this action.', committed: true } : undefined
         if (step) steps.push(step)
         running.add({ name, at: Date.now(), native: true, step }); queued++
         options.native!.onCall?.(name, input)
+        return undefined
       },
       onResult: (name, ok) => {
         const active = [...running].find(call => call.native && call.name === name)
@@ -317,13 +525,40 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       },
     } } : {}),
     tools: sessionCalls,
+    onResponseStart: () => {
+      const applied = reports.splice(0), response = openResponse(false, applied.length)
+      inSequence(() => {
+        response.from = crossed
+        response.started = true
+        for (const report of applied) { anchor = { value: report.tokens, from: report.response.from }; gateStopped = estimate() >= line.stop }
+        options.onMetric?.({ kind: 'host', operation: 'response-start', counts: { estimate: estimate(), stopped: gateStopped ? 1 : 0 } })
+      })
+    },
+    onCallInput: tokens => {
+      const response = current()
+      reports.push({ response, tokens })
+      maxCallInput = Math.max(maxCallInput, tokens)
+      if (!response.late && response.own === undefined) { response.own = tokens; response.ownAt = Date.now(); wake(response) }
+    },
+    give: (row, text) => give(row, text),
     onContextReset: () => { compactPage() },
     onStart: () => { working = Date.now(); options.onStart?.() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
     onToken: (text: string) => { if (!text || closed !== undefined) return; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (steer) => { liveSteer = steer; if (steer) ready(); options.onSteerable?.(steer) },
     ...(options.onReset ? { onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { if (closed !== undefined) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset!(...args) } } : {}),
-    signal,
+    signal: AbortSignal.any([signal, runEnd.signal]),
+    ...(options.session && spent.delete(options.session) ? { fresh: true } : {}),
+  }
+  const firstBytes = (sent: ToolSessionJob): number => deps.engine.firstCallBytes?.(sent) ?? byteSize([sent.system, sent.opening ?? '', sent.prompt, JSON.stringify(sent.tools.map(({ name, description, argsSchema }) => ({ name, description, argsSchema })))].join(''))
+  const firstCallCount = firstBytes(job) + (job.native ? line.vendor.on : line.vendor.off)
+  anchor = { value: firstCallCount, from: 0 }
+  gateStopped = firstCallCount > line.stop
+  extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)
+  const freshJob = (): ToolSessionJob => {
+    const message = heldMessages.at(-1)
+    const rebuilt = message ? promptFor(options.role ?? 'work', { task: message, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: [...options.history ?? [], { role: 'user', text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }) : built
+    return { ...job, native: undefined, onResponseStart: undefined, onCallInput: undefined, system: rebuilt.system, prompt: rebuilt.prompt, tools: [], signal, fresh: true }
   }
   let session: ToolSessionResult
   let end!: () => void
@@ -348,12 +583,17 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   try {
     signal.throwIfAborted()
     const run = runTools.call(deps.engine, job)
-    session = await Promise.race([run, ended, new Promise<ToolSessionResult>(resolve => { close = resolve })])
+    session = await Promise.race([run, ended, reopened, new Promise<ToolSessionResult>(resolve => { close = resolve })])
+    if (gateClosed && closed === undefined && !signal.aborted) {
+      runEnd.abort(new Error('The tool session has ended.'))
+      void run.catch(() => undefined)
+      session = await Promise.race([runTools.call(deps.engine, freshJob()), ended])
+    }
     if (closed !== undefined) { const stop = () => lifetime.abort(new Error('The tool session has ended.')), limit = setTimeout(stop, CLOSE_TAIL_MS); void run.catch(() => undefined).finally(() => { clearTimeout(limit); stop() }) }
     let lateLeft = LATE_STEER_ROUNDS
     const takeLate = async (): Promise<boolean> => {
       let took = false
-      while ((lateLeft > 0 || detached.size || finished.length) && closed === undefined && !signal.aborted && !session.error && !asked) {
+      while ((lateLeft > 0 || detached.size || finished.length) && closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked) {
         const quiet = new AbortController()
         await Promise.race([Promise.all(detached), ended, ...(lateLeft > 0 && detached.size && options.steered ? [options.steered(AbortSignal.any([listening, quiet.signal]))] : [])]).finally(() => quiet.abort())
         const late = takeSteer(), back = finished.splice(0)
@@ -366,13 +606,16 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       return took
     }
     await takeLate()
-    if (closed === undefined && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
+    if (closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
       working = Date.now()
       session = await Promise.race([runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\n\n${UNSAID_NOTE}` }), ended])
       await takeLate()
     }
   } finally {
     heard.abort()
+    if (closed === undefined) closeGate()
+    if (options.session && (gateStopped || refusals)) spent.add(options.session)
+    options.onMetric?.({ kind: 'host', operation: 'session-inputs', counts: { firstCallCount, maxCallInput, extra } })
     options.onSteerable?.(null)
     clearInterval(watchdog)
     unfinishedCalls = queued > 0

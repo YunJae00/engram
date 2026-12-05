@@ -4,8 +4,9 @@ import { runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'C:/tmp' as EngineCwd
+const eachCallItsOwnResponse = (job: ToolSessionJob): ToolSessionJob => ({ ...job, tools: job.tools.map(tool => ({ ...tool, run: args => { job.onResponseStart?.(); return tool.run(args) } })) })
 function engine(run: (job: ToolSessionJob) => Promise<void>, desktop = true, answer = 'Observed'): Engine {
-  return { desktopToolIsolation: desktop, runTools: async (job: ToolSessionJob) => { await run(job); return { answer } } } as Engine
+  return { desktopToolIsolation: desktop, runTools: async (job: ToolSessionJob) => { await run(eachCallItsOwnResponse(job)); return { answer } } } as Engine
 }
 function read(run: AgentTool['run'], desktop = true): AgentTool {
   return { name: desktop ? 'read_desktop' : 'search_memory', description: 'Read', argsSchema: {}, run }

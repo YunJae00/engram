@@ -71,6 +71,7 @@ interface Turn {
   onUsage?: (tokens: number) => void
   onResponseStart?: () => void
   onCallInput?: (tokens: number) => void
+  give?: ToolSessionJob['give']
   calls: Set<string>
   steers: string[]
   unsteer(): void
@@ -247,7 +248,7 @@ class WarmSession {
         if (this.turn?.stalled && (message as { subtype?: string }).subtype !== 'success') {
           if (this.turn.retried) { this.finish(stalledEnd(this.turn.answer)); continue }
           this.turn.retried = true
-          this.resume(this.turn, RETRY_STEP)
+          this.resume(this.turn, this.turn.give?.('step', RETRY_STEP) ?? RETRY_STEP)
           continue
         }
         const result = message as Extract<SdkMessage, { type: 'result' }>
@@ -355,6 +356,7 @@ class WarmSession {
       turn.onUsage = job.onUsage
       turn.onResponseStart = job.onResponseStart
       turn.onCallInput = job.onCallInput
+      turn.give = job.give
       job.onSteerable?.((said) => this.steer(turn, said))
       job.signal?.addEventListener('abort', onAbort, { once: true })
       this.queue.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' })
@@ -414,7 +416,7 @@ export class SessionPool {
       session.close()
       session = undefined
     }
-    if (session && (session.stale || session.signature !== signatureOf(job))) {
+    if (session && (job.fresh || session.stale || session.signature !== signatureOf(job))) {
       session.close()
       session = undefined
     }

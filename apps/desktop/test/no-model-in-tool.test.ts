@@ -30,6 +30,8 @@ async function build(name: string): Promise<{ during: number; menu: string[]; bu
     run: async function* () { yield { type: 'result', text: '{"queries":[]}' } },
     runTools: async (job: ToolSessionJob) => {
       world.jobs.push(job)
+      job.onResponseStart?.()
+      job.onCallInput?.(20_000)
       menu = job.tools.map(tool => tool.name.replace(/^mcp__\w+__/, ''))
       const tool = job.tools.find(one => one.name.endsWith('ppt_build'))
       if (tool) {

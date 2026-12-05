@@ -7,6 +7,7 @@ import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../sr
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 
+const eachCallItsOwnResponse = (job: ToolSessionJob): ToolSessionJob => ({ ...job, tools: job.tools.map(tool => ({ ...tool, run: args => { job.onResponseStart?.(); return tool.run(args) } })) })
 function sessionBrain(script: (job: ToolSessionJob) => Promise<ToolSessionResult>): Engine {
   return {
     id: 'mock',
@@ -14,7 +15,7 @@ function sessionBrain(script: (job: ToolSessionJob) => Promise<ToolSessionResult
     run: async function* () {
       yield { type: 'result', text: 'step loop answer' }
     },
-    runTools: script,
+    runTools: (job: ToolSessionJob) => script(eachCallItsOwnResponse(job)),
   } as unknown as Engine
 }
 

@@ -73,6 +73,7 @@ export interface Engine {
   detect(): Promise<EngineDetection>
   run(job: EngineJobInput): AsyncIterable<EngineEvent>
   runTools?(job: ToolSessionJob): Promise<ToolSessionResult>
+  firstCallBytes?(job: ToolSessionJob): number
 }
 
 export interface ToolSessionCall {
@@ -92,14 +93,18 @@ export interface NativeTools {
   commands?: 'sandboxed' | 'sandboxed-ask' | 'open'
   ready?(): boolean
   decide(name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<NativeDecision>
-  onCall?(name: string, input: Record<string, unknown>): void
+  onCall?(name: string, input: Record<string, unknown>): string | void
   onResult?(name: string, ok: boolean): void
 }
+
+export type EmitterRow = 'waiting' | 'refusal' | 'message' | 'landed' | 'step' | 'once' | 'tool'
 
 export interface ToolSessionJob {
   onUsage?(tokens: number): void
   onResponseStart?(): void
   onCallInput?(tokens: number): void
+  give?(row: EmitterRow, text: string): string | undefined
+  fresh?: boolean
   onStart?(): void
   native?: NativeTools
   onContextReset?(): void

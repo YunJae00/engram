@@ -43,7 +43,7 @@ interface Turn {
   turnId: string
   settled: boolean
   ready: boolean
-  restart: boolean
+  restart?: string
   refused: boolean
   acted: boolean
   fresh: boolean
@@ -101,7 +101,7 @@ class CodexSession {
     if (this.closed || job.signal?.aborted) return Promise.resolve({ answer: '', error: job.signal?.aborted ? 'canceled' : 'the session was closed' })
     return new Promise<TurnResult>((resolve) => {
       const turn: Turn = {
-        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, restart: false, refused: false, acted: false, fresh, startedAt: Date.now(),
+        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, refused: false, acted: false, fresh, startedAt: Date.now(),
         recorded: new Set(), running: new Set(), asking: 0, changes: new Map(), controller: new AbortController(), resolve,
         cancel: () => this.close(),
       }
@@ -240,7 +240,8 @@ class CodexSession {
       if (type === 'fileChange') turn.changes.set(id, (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])))
       if (type === 'commandExecution' || type === 'fileChange') {
         recorded.add(id)
-        job.native?.onCall?.(type === 'commandExecution' ? 'Bash' : 'Write', type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
+        const refused = job.native?.onCall?.(type === 'commandExecution' ? 'Bash' : 'Write', type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
+        if (refused && turn.restart === undefined) { turn.restart = refused; void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined) }
       }
       return
     }
@@ -256,17 +257,18 @@ class CodexSession {
     }
     if (method === 'turn/completed') {
       const status = text(object(params['turn'])['status'])
-      if (status === 'interrupted' && turn.restart) {
-        turn.restart = false
+      if (status === 'interrupted' && turn.restart !== undefined) {
+        const words = turn.restart
+        turn.restart = undefined
         turn.answer = ''
         job.onReset?.()
-        this.next(turn, COMMANDS_ALLOWED)
+        this.next(turn, words)
         return
       }
       if (status === 'interrupted' && turn.stalled) {
         if (turn.retried) { this.finish(turn, stalledEnd(turn.answer)); return }
         turn.retried = true
-        this.next(turn, RETRY_STEP)
+        this.next(turn, job.give?.('step', RETRY_STEP) ?? RETRY_STEP)
         return
       }
       if (status === 'completed') { this.finish(turn, { answer: turn.answer, ...(!turn.answer && turn.note ? { note: turn.note } : {}) }); return }
@@ -288,9 +290,10 @@ class CodexSession {
     if (!this.hands && method.endsWith('/requestApproval')) return { decision: 'decline' }
     if (method === 'item/commandExecution/requestApproval') {
       const command = commandOf(params)
-      if (turn.ready || turn.restart || turn.refused || params['kind'] !== 'command' || params['reason'] || params['networkApprovalContext'] || !command) return { decision: 'decline' }
+      if (turn.ready || turn.restart !== undefined || turn.refused || params['kind'] !== 'command' || params['reason'] || params['networkApprovalContext'] || !command) return { decision: 'decline' }
       if ((await this.decide(turn, 'Bash', { command })).behavior !== 'allow' || turn.settled) { turn.refused = true; return { decision: 'decline' } }
-      turn.ready = turn.restart = true
+      turn.ready = true
+      turn.restart = turn.job.give?.('step', COMMANDS_ALLOWED) ?? COMMANDS_ALLOWED
       void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
       return { decision: 'decline' }
     }
@@ -365,7 +368,7 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
   const signature = native ? signatureOf(native, spec) : JSON.stringify([cwd, spec.config, spec.instructions, spec.model, spec.env])
   sweep()
   let session = key ? sessions.get(key) : undefined
-  if (session && (session.stale || session.busy || session.signature !== signature)) { session.close(); session = undefined }
+  if (session && (job.fresh || session.stale || session.busy || session.signature !== signature)) { session.close(); session = undefined }
   const fresh = !session
   let opened = !!session
   let opening: Promise<boolean> | undefined

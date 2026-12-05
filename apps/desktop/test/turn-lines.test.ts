@@ -27,7 +27,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 const outOfCalls = async (): Promise<string> => {
   let said = ''
-  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { const read = job.tools.find(tool => tool.name === 'read_open_page')!; for (let i = 0; i <= 300; i++) said = String(await read.run({})); return { answer: '' } } }
+  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { const read = job.tools.find(tool => tool.name === 'read_open_page')!; for (let i = 0; i <= 300 && !said.startsWith('No more'); i++) { job.onResponseStart?.(); said = String(await read.run({})) } return { answer: '' } } }
   const tools = ['open_page', 'read_open_page'].map(name => ({ name, description: name, argsSchema: {}, run: async () => '수목원 휴관일 안내 페이지' }))
   await runToolSession({ engine: engine as never, workdir: 'C:/tmp' as EngineCwd, tools }, '수목원 휴관일 확인해줘')
   return said
