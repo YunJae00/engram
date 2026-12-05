@@ -552,6 +552,18 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.team.tools(memberLane('bot-b1', 'm1'), w.kit, () => undefined).map(tool => tool.name)).not.toContain('assign')
   })
 
+  it('with no rule between teammates, a named teammate gets the menu and the task it gets today on both engines', async () => {
+    for (const id of ['claude', 'codex']) {
+      const w = await staffed(async () => found('빵집은 아침 7시에 문을 연다', 'https://bakery.example/hours'))
+      const kit: TurnKit = { ...w.kit, engine: { id } as unknown as TurnKit['engine'] }
+      await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '빵집 여는 시간 알려줘', parts: [{ who: '지민', brief: '동네 빵집 여는 시간 찾기' }] })
+      await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+      expect(w.seen.map(turn => turn.tools.map(tool => tool.name))).toEqual([['hand_back']])
+      expect(w.seen[0]!.prompt).not.toMatch(/ask_teammate|You may ask/)
+      expect((await w.members()).map(m => [m.role, m.parentId, m.state])).toEqual([['지민', null, 'done']])
+    }
+  })
+
   it('a teammate looking up a counted part makes the same model calls on both engines: only its own', async () => {
     const extra: Record<string, number> = {}
     for (const id of ['claude', 'codex']) {
