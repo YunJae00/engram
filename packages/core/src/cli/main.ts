@@ -185,7 +185,7 @@ export async function runCli(argv: string[], io: CliIO = defaultIO): Promise<num
       }
       if (sub === 'reject') {
         const card = await rejectCard(paths, id, values.reason ?? 'no reason given')
-        io.out(`rejected: ${card.id} — recorded in the AGENTS.md counterexamples.`)
+        io.out(`rejected: ${card.id}`)
         return 0
       }
       io.err(`unknown subcommand: ${sub}`)

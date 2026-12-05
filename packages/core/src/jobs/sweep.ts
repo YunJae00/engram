@@ -22,6 +22,9 @@ import {
   buildJ6,
   buildJ7,
   buildJ8,
+  changedParts,
+  clusterParts,
+  datingParts,
   imminentOrStale,
   listInbox,
   newCardsForBrief,
@@ -103,11 +106,11 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
     jobs.push(buildJ1(paths, agentsMd, file, await readInboxFile(paths, file), now, options.autonomy))
   }
   const deltaJudged = delta.filter((n) => n.front.status === 'current' || n.front.status === 'disputed')
-  const deltaCurrent = deltaJudged.filter((n) => n.front.status === 'current')
-  if (deltaJudged.length > 0) {
-    const candidates = await boundedCandidatesAsync(deltaJudged, corpus, 60)
-    jobs.push(buildJ3(paths, agentsMd, deltaJudged, corpus, now, candidates))
-    if (deltaCurrent.length > 0) jobs.push(buildJ4(paths, agentsMd, deltaCurrent, corpus, now, candidates))
+  for (const part of changedParts(deltaJudged)) {
+    const candidates = await boundedCandidatesAsync(part, corpus, 60)
+    jobs.push(buildJ3(paths, agentsMd, part, corpus, now, candidates))
+    const current = part.filter((n) => n.front.status === 'current')
+    if (current.length > 0) jobs.push(buildJ4(paths, agentsMd, current, corpus, now, candidates))
   }
   const auditDue = !options.full && (!state.last_audit || now.getTime() - Date.parse(state.last_audit) >= DAY_MS)
   let auditStamp: string | undefined
@@ -124,8 +127,7 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
   const stale = imminentOrStale(notes, now)
   const staleBatch = oldestStale(stale, J5_CAP)
   if (staleBatch.length > 0) jobs.push(buildJ5(paths, agentsMd, staleBatch, now))
-  const undetermined = undeterminedForJ6(delta)
-  if (undetermined.length > 0) jobs.push(buildJ6(paths, agentsMd, undetermined, now))
+  for (const part of datingParts(undeterminedForJ6(delta))) jobs.push(buildJ6(paths, agentsMd, part, now))
   const j7Due = options.full || !state.last_j7 || now.getTime() - Date.parse(state.last_j7) >= WEEK_MS
   const aliasGroups = j7Due ? await loadAliasGroups(paths) : []
   const j7Seeds =
@@ -134,7 +136,7 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
       : corpus.filter((n) => Date.parse(n.front.updated) > Date.parse(state.last_j7!))
   const j7Clusters =
     j7Due && corpus.length > 1 && j7Seeds.length > 0 ? await findMergeClusters(corpus, aliasGroups, j7Seeds) : []
-  if (j7Clusters.length > 0) jobs.push(buildJ7(paths, agentsMd, j7Clusters, now, aliasGroups))
+  for (const part of clusterParts(j7Clusters)) jobs.push(buildJ7(paths, agentsMd, part, now, aliasGroups))
 
   const cardsBefore = new Set((await listCards(paths)).map((card) => card.id))
 

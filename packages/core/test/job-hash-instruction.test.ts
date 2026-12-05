@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildJ8, J8_INSTRUCTION } from '../src/jobs/librarian.js'
+import { buildJ8 } from '../src/jobs/librarian.js'
+import { JOB_TEXT } from '../src/jobs/prompts.js'
 import { jobHash } from '../src/jobs/runner.js'
 import type { VaultPaths } from '../src/vault.js'
 
@@ -26,7 +27,7 @@ describe('the journal key follows the instruction, not just the data', () => {
   it('stamps the brief job with the instruction it is about to send', () => {
     const paths = { views: '/v', notes: '/n', inbox: '/i', cache: '/c' } as unknown as VaultPaths
     const spec = buildJ8(paths, '# AGENTS', { loops: [] }, new Date('2026-07-27T00:00:00Z'))
-    expect(spec.instruction).toBe(J8_INSTRUCTION)
-    expect(spec.prompt).toContain(J8_INSTRUCTION)
+    expect(spec.instruction).toBe(JOB_TEXT.J8)
+    expect(spec.prompt).toContain(JOB_TEXT.J8)
   })
 })

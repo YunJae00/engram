@@ -371,28 +371,6 @@ export async function rejectCard(
   await snapshotTargetDigests(paths, card)
   await writeCard(paths, card)
   if (card.cardType === 'conflict') await releaseDispute(paths, card, now)
-  await appendCounterexample(paths, `[${card.cardType}] ${reason}`, now)
   void recordVerdict(paths, { cardId: card.id, cardType: card.cardType, job: card.job, verdict: 'rejected', actor, reason }, now)
   return card
-}
-
-const COUNTEREXAMPLE_LIMIT = 20
-
-export async function appendCounterexample(paths: VaultPaths, entry: string, now: Date): Promise<void> {
-  const agentsPath = join(paths.workspace, 'AGENTS.md')
-  const content = await readFile(agentsPath, 'utf8')
-  const marker = '## Counterexamples'
-  const at = content.indexOf(marker)
-  if (at === -1) throw new Error('AGENTS.md has no ## Counterexamples section')
-  const head = content.slice(0, at + marker.length)
-  const tail = content.slice(at + marker.length)
-  const commentMatch = tail.match(/^\s*<!--[\s\S]*?-->/)
-  const comment = commentMatch ? commentMatch[0] : ''
-  const rest = tail.slice(comment.length)
-  const items = rest
-    .split('\n')
-    .filter((line) => line.startsWith('- '))
-    .slice(-(COUNTEREXAMPLE_LIMIT - 1))
-  items.push(`- ${entry} (${now.toISOString().slice(0, 10)})`)
-  await writeFile(agentsPath, `${head}${comment}\n\n${items.join('\n')}\n`)
 }

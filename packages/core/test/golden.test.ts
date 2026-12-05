@@ -2,7 +2,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { appendCounterexample, approveCard, listCards, rejectCard } from '../src/cards.js'
+import { approveCard, createCard, listCards, rejectCard } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { createNote, loadNotes, readNote } from '../src/notes.js'
 import { processCapture, sweep } from '../src/jobs/sweep.js'
@@ -75,25 +75,25 @@ describe('MockEngine golden scenarios (M2 acceptance)', () => {
     expect(current?.body).toContain('금요일')
   })
 
-  it('거절 → AGENTS.md 반례 추가 (교정 루프)', async () => {
+  it('거절 → 카드는 rejected, AGENTS.md는 그대로 (교정은 카드 기록으로)', async () => {
     const { paths } = await generateSampleVault(await tmpVaultRoot('golden-reject'))
     await sweep(paths, [engine])
+    const before = await readFile(join(paths.workspace, 'AGENTS.md'), 'utf8')
     const card = (await listCards(paths, 'proposed'))[0]!
     await rejectCard(paths, card.id, '두 가격은 플랜이 달라 모순이 아니다')
-    const agents = await readFile(join(paths.workspace, 'AGENTS.md'), 'utf8')
-    expect(agents).toContain('두 가격은 플랜이 달라 모순이 아니다')
+    expect(await readFile(join(paths.workspace, 'AGENTS.md'), 'utf8')).toBe(before)
     expect((await listCards(paths)).find((c) => c.id === card.id)?.status).toBe('rejected')
   })
 
-  it('반례는 롤링 20개까지만 유지된다', async () => {
+  it('거절이 25번 쌓여도 AGENTS.md는 한 글자도 바뀌지 않는다', async () => {
     const paths = await initVault(await tmpVaultRoot('golden-rolling'), { git: false })
     const now = new Date('2026-07-01T00:00:00Z')
-    for (let i = 1; i <= 25; i++) await appendCounterexample(paths, `[conflict] 반례 ${i}`, now)
-    const agents = await readFile(join(paths.workspace, 'AGENTS.md'), 'utf8')
-    const items = agents.slice(agents.indexOf('## Counterexamples')).split('\n').filter((l) => l.startsWith('- '))
-    expect(items).toHaveLength(20)
-    expect(items[0]).toContain('반례 6')
-    expect(items[19]).toContain('반례 25')
+    const before = await readFile(join(paths.workspace, 'AGENTS.md'), 'utf8')
+    for (let i = 1; i <= 25; i++) {
+      const card = await createCard(paths, { cardType: 'stale', targets: [`n-r${i}`], rationale: `반례 ${i}` }, now)
+      await rejectCard(paths, card.id, `반례 ${i}`, now)
+    }
+    expect(await readFile(join(paths.workspace, 'AGENTS.md'), 'utf8')).toBe(before)
   })
 
   it('J6 연대 추정이 pinned를 건드리지 않고 미정 노트만 채운다', async () => {

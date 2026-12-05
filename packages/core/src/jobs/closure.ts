@@ -34,25 +34,6 @@ export function closureCandidates(
   return { loops, conclusions }
 }
 
-const INSTRUCTION = [
-  "Below, `loops` are pieces of work that are not finished, and `conclusions` are new findings just harvested from a work session.",
-  "Decide which conclusion closes which loop.",
-  "",
-  "CLOSES = the conclusion states that the very thing the loop was waiting for has happened:",
-  "- the completion, release, merge or resolution the loop waited for is recorded in the conclusion",
-  "- the decision the loop waited for was made, and the conclusion records that decision",
-  "",
-  "DOES NOT CLOSE (the common traps):",
-  "- in progress, partially done, a plan was made — it moved, it did not finish",
-  "- it merely touches the same topic without mentioning the thing the loop demands",
-  "- only part of the loop is done — while the other half still wants something, the loop lives",
-  "",
-  "Close only when certain. When unsure, not closing is the right answer — a wrongly closed loop becomes a forgotten promise.",
-  "",
-  "Output only JSON: {\"closures\":[{\"loop\":\"<loop id>\",\"closed_by\":\"<conclusion id>\",\"reason\":\"<one line>\"}]}",
-  "When nothing closes, {\"closures\":[]}.",
-].join('\n')
-
 interface Verdict {
   closures?: { loop?: string; closed_by?: string; reason?: string }[]
 }
@@ -68,7 +49,7 @@ export function buildJ13(paths: VaultPaths, agentsMd: string, input: ClosureInpu
     kind: 'J13',
     modelHint: 'default',
     inputKey,
-    ...withPrompt(agentsMd, 'J13', INSTRUCTION, {
+    ...withPrompt(agentsMd, 'J13', {
       loops: loops.map((n) => ({
         id: n.front.id,
         created: n.front.created,

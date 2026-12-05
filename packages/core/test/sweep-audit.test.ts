@@ -28,10 +28,7 @@ async function seedStandingCorpus(paths: VaultPaths): Promise<void> {
 function j4Recorder(cards: string) {
   const payloads: { changed: string[]; corpus: string[] }[] = []
   const respond = (prompt: string) => {
-    const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)]
-    const last = blocks[blocks.length - 1]
-    if (!last) throw new Error('no json payload in the J4 prompt')
-    const parsed = JSON.parse(last[1]!) as { changed?: { id: string }[]; corpus?: { id: string }[] }
+    const parsed = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as { changed?: { id: string }[]; corpus?: { id: string }[] }
     payloads.push({
       changed: (parsed.changed ?? []).map((n) => n.id),
       corpus: (parsed.corpus ?? []).map((n) => n.id),

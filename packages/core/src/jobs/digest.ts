@@ -51,33 +51,13 @@ export function digestInput(notes: Note[], now: Date) {
   return { week_of: now.toISOString().slice(0, 10), recent: recent.map(summary), cooling, orphans, hubs }
 }
 
-const J10_INSTRUCTION = [
-  "Summarize the past week of vault activity as a weekly digest. The digest is markdown, 200 words or fewer.",
-  "Write in the language of the vault notes — follow the language of the input note titles.",
-  "Use exactly this shape (drop any section whose input is empty):",
-  "",
-  "# Weekly digest",
-  "",
-  "## What accumulated",
-  "<3-6 bullets synthesizing the recent notes BY TOPIC, not as a list of titles. Say what moved and how far it got.>",
-  "",
-  "## Cooling off",
-  "- **<title>** — <one line on why it needs a check>",
-  "",
-  "## Never connected",
-  "<one line per orphan note: - **<title>** — <which existing topic or hub it could attach to, or whether it really is its own subject>>",
-  "",
-  "Translate the four headings into the notes’ language when the notes are not English; keep them as written when they are.",
-  "Forbidden: tables, apologies, any mention of the input/tools/file saving, sections other than the headings above, code fences.",
-].join('\n')
-
 export function buildJ10(paths: VaultPaths, agentsMd: string, input: ReturnType<typeof digestInput>, now: Date): JobSpec {
   const date = now.toISOString().slice(0, 10)
   return {
     kind: 'J10',
     modelHint: 'default',
     inputKey: `${date}:${digestHash(JSON.stringify(input))}`,
-    ...withPrompt(agentsMd, 'J10', J10_INSTRUCTION, input),
+    ...withPrompt(agentsMd, 'J10', input),
     jsonSchema: BRIEF_SCHEMA,
     async apply(result) {
       const body = briefBody(result)

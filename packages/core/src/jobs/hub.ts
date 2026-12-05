@@ -84,25 +84,11 @@ export function buildJ9(
     kind: 'J9',
     modelHint: 'default',
     inputKey,
-    ...withPrompt(
-      agentsMd,
-      'J9',
-      [
-        'Below is a cluster of notes connected into one topic. Write the body of this topic\u2019s hub note in markdown, in the language of the notes.',
-        'Line 1 is "# <topic name>" — a short 2-5 word name for the whole subject. No colons, no subtitle, no summary sentence; the detail belongs in the bullets.',
-        'Name the topic from the notes actually in this cluster right now. When no existing_hub is given, the cluster boundary has moved and any previous name is void.',
-        'When `subject` is given, it is the thread running through the whole cluster — reflect it in the name.',
-        'Then synthesize what the cluster as a whole says in 3-6 bullets: the conclusions, the current state, the open questions. Never a list of titles.',
-        'End with a "## Notes" section listing each note as "- <title> (<id>)".',
-        'Output only JSON {"body":"..."}.',
-      ].join('\n'),
-      {
-        notes: recent.map((n) => ({ id: n.front.id, title: noteTitle(n), excerpt: n.body.slice(0, 300) })),
-        subject: subject ?? undefined,
-        existing_hub:
-          sameTopic && existingHub ? { id: existingHub.front.id, body: existingHub.body.slice(0, 600) } : undefined,
-      },
-    ),
+    ...withPrompt(agentsMd, 'J9', {
+      notes: recent.map((n) => ({ id: n.front.id, title: noteTitle(n), excerpt: n.body.slice(0, 300) })),
+      subject: subject ?? undefined,
+      existing_hub: sameTopic && existingHub ? { id: existingHub.front.id, body: existingHub.body.slice(0, 600) } : undefined,
+    }),
     async apply(result) {
       const parsed = extractJson(result) as { body?: string }
       if (!isHubBody(parsed.body)) return ['ignored: hub body too thin']

@@ -11,6 +11,7 @@ export interface JobSpec {
   instruction: string
   prompt: string
   jsonSchema?: unknown
+  reply?: string
   modelHint?: 'fast' | 'default'
   apply(resultText: string): Promise<string[]>
 }
@@ -164,7 +165,7 @@ export class JobRunner {
           return
         }
         try {
-          const result = await this.runJob(engine, job)
+          const result = job.reply ?? await this.runJob(engine, job)
           this.signal?.throwIfAborted()
           const effects = await job.apply(result)
           journal[hash] = { kind: job.kind, at: this.now().toISOString() }

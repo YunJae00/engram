@@ -35,37 +35,6 @@ export async function resolvableCards(paths: VaultPaths): Promise<ResolvableCard
   return out
 }
 
-const INSTRUCTION = [
-  "Below are notes from the vault and a question the librarian raised between them.",
-  "Asking the person is the last resort — decide whether the two bodies alone let you settle it.",
-  "(Notes the person wrote themselves are protected structurally by the system — you only judge the content.)",
-  "",
-  "**SETTLEABLE** (most cases land here):",
-  "- the same thing written twice in different words → fold into one",
-  "- one is later and more detailed → the later one wins",
-  "- one is the state after the other progressed → the later one wins",
-  "- one has an obvious mistake and the other is right → the right one wins",
-  "",
-  "**NOT SETTLEABLE** (only a person knows — escalate only here):",
-  "- the same thing measured with different numbers (the bodies do not say which measurement was wrong)",
-  "- the same symptom blamed on different causes or environments (the bodies do not say which was meant)",
-  "- each is right alone but applying both breaks something (what to give up is the person’s call)",
-  "",
-  "**BOTH BEING RIGHT IS COMMON.** When they measure different things, or one complements or explains the other, neither may be discarded — it simply was not a contradiction, and only the question needs to go away.",
-  "",
-  "Start from exactly one test: **is the older note’s claim still true?**",
-  "- already false (fixed, adopted, changed) → **resolve**, the later one wins. Leaving a note that became false is not thrift; it misleads every future session that reads it. Detail that lived only in the loser is either already in the winner or no longer worth keeping.",
-  "- both true and harmless side by side → **keep-both**",
-  "- the bodies cannot decide which is true → **escalate**",
-  "",
-  "**Both being true can still be an escalate**: when each is right alone but applying both breaks something. keep-both means \"both true AND nothing happens when they sit side by side\". If side by side causes an accident, the person decides what to give up — quietly keeping both would hide that accident from everyone.",
-  "",
-  "Output only JSON: {\"verdict\":\"resolve\"|\"keep-both\"|\"escalate\",\"winner\":\"<note id>\",\"reason\":\"<one line>\"}",
-  "- resolve: the older note is no longer true. `winner` is the id of the note to keep.",
-  "- keep-both: never a contradiction, harmless together. Omit `winner`.",
-  "- escalate: only a person can answer. Omit `winner`.",
-].join('\n')
-
 interface Verdict {
   verdict?: string
   winner?: string
@@ -83,7 +52,7 @@ export function buildJ12(
     kind: 'J12',
     modelHint: 'default',
     inputKey: card.id,
-    ...withPrompt(agentsMd, 'J12', INSTRUCTION, {
+    ...withPrompt(agentsMd, 'J12', {
       question: { type: card.cardType, rationale: card.rationale },
       notes: notes.map((n) => ({ id: n.front.id, created: n.front.created, body: n.body.slice(0, 2400) })),
     }),

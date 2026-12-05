@@ -1498,20 +1498,12 @@
       "prose": 191,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/jobs/librarian.ts": {
-      "prose": 5543,
-      "owner": "step3-pgen-g"
-    },
     "packages/core/src/jobs/prompts.ts": {
-      "prose": 758,
-      "owner": "step3-pgen-g"
-    },
-    "packages/core/src/jobs/resolve.ts": {
-      "prose": 795,
+      "prose": 14274,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/jobs/session-harvest.ts": {
-      "prose": 757,
+      "prose": 350,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/learning-tools.ts": {

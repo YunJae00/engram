@@ -14,6 +14,7 @@ import {
 import { findMergeClusters } from '../src/jobs/cluster.js'
 import { buildJ9 } from '../src/jobs/hub.js'
 import { buildJ10, digestInput } from '../src/jobs/digest.js'
+import { jobKindOf } from '../src/jobs/prompts.js'
 import { sweep, loadState } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
 import type { Note } from '../src/schema.js'
@@ -42,10 +43,7 @@ function makeNote(id: string, body: string, verified_until?: string): Note {
 }
 
 function payloadOf(prompt: string): Record<string, unknown> {
-  const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)]
-  const last = blocks[blocks.length - 1]
-  if (!last) throw new Error('no json payload in prompt')
-  return JSON.parse(last[1]!) as Record<string, unknown>
+  return JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as Record<string, unknown>
 }
 
 describe('J5 per-sweep cap (oldest verified_until first)', () => {
@@ -115,7 +113,7 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
 
     const invoked: string[] = []
     const record = (out: string) => (prompt: string) => {
-      invoked.push(/^JOB: (\S+)/m.exec(prompt)?.[1] ?? '?')
+      invoked.push(jobKindOf(prompt) ?? '?')
       return out
     }
     const engine = new MockEngine({

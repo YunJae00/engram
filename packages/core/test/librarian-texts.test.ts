@@ -5,6 +5,7 @@ import { buildJ10, digestInput } from '../src/jobs/digest.js'
 import { buildJ11 } from '../src/jobs/session-harvest.js'
 import { buildJ12 } from '../src/jobs/resolve.js'
 import { buildJ13 } from '../src/jobs/closure.js'
+import { AGENTS_MD_V1 } from '../src/agents-template.js'
 import { buildJobPrompt } from '../src/jobs/prompts.js'
 import type { Note } from '../src/schema.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -42,10 +43,24 @@ describe('the texts a filing model reads', () => {
   })
 
   it('the frame around one job with no rules and an empty payload is at its measured size', () => {
-    expect(buildJobPrompt('', 'J2', '', {}).length).toBe(948)
+    expect(buildJobPrompt('', 'J2', '', {}).length).toBe(276)
   })
 
   it('the kept-titles suffix of a session harvest is at its measured size for one title', () => {
     expect(buildJ11(PATHS, '', 'p', [], ['T']).instruction.length - buildJ11(PATHS, '', 'p', []).instruction.length).toBe(518)
+  })
+
+  it('quotes from the rule file only the decay table for note making and the style lines, cut at a line to 1,500', () => {
+    const making = buildJobPrompt(AGENTS_MD_V1, 'J1', 'x', {})
+    expect(making).toContain('## 4. Decay assignment')
+    expect(making).toContain('## 5.5 Style')
+    for (const absent of ['## 3. When to supersede', '## 6. Prohibitions', '## 2. Job procedures', '## Counterexamples', '## 5. Card JSON format']) expect(making).not.toContain(absent)
+    expect(buildJobPrompt(AGENTS_MD_V1, 'J2', 'x', {})).not.toContain('How they want it done')
+    const long = `## 5.5 Style\n${Array.from({ length: 80 }, (_, at) => `Keep pantry labels short, rule ${at}.`).join('\n')}`
+    const rules = buildJobPrompt(long, 'J9', 'x', {}).split('How they want it done:\n')[1]!.split('\n\nThe job:')[0]!
+    expect(rules.length).toBeLessThanOrEqual(1500)
+    expect(rules.length).toBeGreaterThan(1400)
+    expect(long.startsWith(rules)).toBe(true)
+    expect(long[rules.length]).toBe('\n')
   })
 })

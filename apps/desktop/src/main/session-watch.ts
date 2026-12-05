@@ -1,4 +1,4 @@
-import { buildJ11, JobRunner, parseCodexSpan, parseSessionSpan, projectOfTranscript, readAgentsMd, type SessionTurn } from 'core'
+import { buildJ11, harvestSpan, JobRunner, parseCodexSpan, parseSessionSpan, projectOfTranscript, readAgentsMd, type SessionTurn } from 'core'
 import { app, ipcMain } from 'electron'
 import { open, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -195,20 +195,21 @@ export async function readNewSpan(
   }
 }
 
-async function harvest(ctx: VaultContext, project: string, cursor: Cursor): Promise<boolean> {
-  if (ctx.engines.length === 0 || isLibrarianBusy()) return false
+async function harvest(ctx: VaultContext, project: string, cursor: Cursor): Promise<number> {
+  if (ctx.engines.length === 0 || isLibrarianBusy()) return 0
   const runEngine = ctx.engines[0]
   const runner = new JobRunner(ctx.paths, ctx.engines, LIBRARIAN_RUN_OPTS)
+  const span = harvestSpan(cursor.held.slice(0, MAX_TURNS_HELD))
   const report = await runExclusiveFiling(ctx, async () => runner.runAll([
-    buildJ11(ctx.paths, await readAgentsMd(ctx.paths), project, cursor.held.slice(0, MAX_TURNS_HELD), cursor.kept, (title) => {
+    buildJ11(ctx.paths, await readAgentsMd(ctx.paths), project, span, cursor.kept, (title) => {
       cursor.kept.push(title)
       if (cursor.kept.length > MAX_KEPT_TITLES) cursor.kept = cursor.kept.slice(-MAX_KEPT_TITLES)
     }),
   ]))
   noteRunOutcome(ctx, report, runEngine)
-  if (report.haltReason || report.failed.length > 0 || report.deferred > 0) return false
+  if (report.haltReason || report.failed.length > 0 || report.deferred > 0) return 0
   if (report.executed > 0) runPipelineAsync(ctx, 'librarian: session harvest')
-  return true
+  return span.length
 }
 
 const MAX_HARVESTS_PER_SCAN = 2
@@ -255,13 +256,11 @@ export async function scanSessions(ctx: VaultContext): Promise<void> {
         if (ctx.engines.length > 0 && harvested < MAX_HARVESTS_PER_SCAN && cursor.held.length > 0 && (settled || overflowing)) {
           await saveCursors(ctx)
           harvested += 1
-          const ok = await harvest(ctx, entry.project, cursor).catch((err) => {
+          const used = await harvest(ctx, entry.project, cursor).catch((err) => {
             console.error('session harvest failed (non-fatal):', err)
-            return false
+            return 0
           })
-          if (ok) {
-            cursor.held.splice(0, MAX_TURNS_HELD)
-          }
+          cursor.held.splice(0, used)
           await saveCursors(ctx)
         }
       }

@@ -23,10 +23,7 @@ function makeNote(id: string, body: string): Note {
 }
 
 function corpusOf(prompt: string): { id: string }[] {
-  const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)]
-  const last = blocks[blocks.length - 1]
-  if (!last) throw new Error('no json payload in prompt')
-  return (JSON.parse(last[1]!) as { corpus: { id: string }[] }).corpus
+  return (JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as { corpus: { id: string }[] }).corpus
 }
 
 describe('librarian prompt context is retrieval-bounded', () => {

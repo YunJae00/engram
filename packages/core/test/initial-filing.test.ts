@@ -6,6 +6,7 @@ import { listCards } from '../src/cards.js'
 import type { Engine, EngineJobInput } from '../src/engine/types.js'
 import { loadAbsorbState, saveAbsorbState } from '../src/import.js'
 import { prepareInitialFiling, type InitialFilingStage } from '../src/jobs/initial-filing.js'
+import { jobKindOf } from '../src/jobs/prompts.js'
 import { loadState } from '../src/jobs/sweep.js'
 import { createNote, loadNotes, readNote, writeNote } from '../src/notes.js'
 import { serializeNote } from '../src/schema.js'
@@ -15,7 +16,7 @@ import { INITIAL_FILING_SCHEMAS } from '../src/jobs/initial-filing-schema.js'
 
 let paths: VaultPaths
 const prompts: string[] = []
-const kind = (prompt: string) => /^JOB: (\w+)/.exec(prompt)![1]!
+const kind = (prompt: string) => jobKindOf(prompt)!
 function engine(handle?: (job: EngineJobInput) => Promise<string | undefined>): Engine {
   return {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
@@ -40,7 +41,7 @@ it('constrains organization output at the runtime and retries only unfinished li
   const runtime = engine(async job => {
     calls.push(job)
     expect(job.jsonSchema).toEqual(INITIAL_FILING_SCHEMAS[kind(job.prompt) as keyof typeof INITIAL_FILING_SCHEMAS])
-    if (broken && kind(job.prompt) === 'J2' && /"note":\s*\{\s*"id": "n-first-0001"/.test(job.prompt)) return '{"links":['
+    if (broken && kind(job.prompt) === 'J2' && /"note":\{"id":"n-first-0001"/.test(job.prompt)) return '{"links":['
     return undefined
   })
   const failed = await prepareInitialFiling(paths, [runtime], { retryDelayMs: 0 })
@@ -230,7 +231,7 @@ it('bounds reconciliation batches and candidate context without expanding the sn
   const reconciliations = prompts.filter(prompt => ['J3', 'J4'].includes(kind(prompt)))
   expect(reconciliations).toHaveLength(8)
   for (const prompt of reconciliations) {
-    const input = JSON.parse(prompt.split('--- INPUT ---').at(-1)!.replace(/^\s*```json\s*/, '').replace(/\s*```\s*$/, ''))
+    const input = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1))
     expect(input.changed.length).toBeLessThanOrEqual(20)
     expect(input.corpus.length).toBeLessThanOrEqual(60)
     expect(input.corpus.length).toBeGreaterThan(0)

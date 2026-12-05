@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createCard } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
-import { BRIEF_SCHEMA, briefBody, buildJ8, J8_INSTRUCTION, newCardsForBrief } from '../src/jobs/librarian.js'
+import { BRIEF_SCHEMA, briefBody, buildJ8, newCardsForBrief } from '../src/jobs/librarian.js'
+import { JOB_TEXT } from '../src/jobs/prompts.js'
 import { sweep } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
@@ -28,10 +29,7 @@ async function briefFiles(paths: VaultPaths): Promise<string[]> {
 }
 
 function payloadOf(prompt: string): Record<string, unknown> {
-  const blocks = [...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)]
-  const last = blocks[blocks.length - 1]
-  if (!last) throw new Error('no json payload in prompt')
-  return JSON.parse(last[1]!) as Record<string, unknown>
+  return JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as Record<string, unknown>
 }
 
 describe('sweep skipBrief token diet', () => {
@@ -126,13 +124,13 @@ describe('J8 brief input + format contract', () => {
     expect(report.briefWritten).toBe(true)
 
     expect(j8prompt).toContain('"cards"')
-    expect(j8prompt).toContain('"cardType": "supersede"')
-    expect(j8prompt).toContain('"title": "예산 계획"')
-    expect(j8prompt).toContain(J8_INSTRUCTION)
+    expect(j8prompt).toContain('"cardType":"supersede"')
+    expect(j8prompt).toContain('"title":"예산 계획"')
+    expect(j8prompt).toContain(JOB_TEXT.J8)
     for (const heading of ["## Today’s briefing", "## Coming up", "## To review"]) {
       expect(j8prompt).toContain(heading)
     }
-    expect(J8_INSTRUCTION).not.toContain('사서가 이번에 한 일')
+    expect(JOB_TEXT.J8).not.toContain('사서가 이번에 한 일')
   }, 60_000)
 
   it('carries the vault open loops into the J8 input: urgent ones in loops, the rolling week in upcoming', async () => {

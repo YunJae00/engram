@@ -16,7 +16,6 @@ import {
   withoutSecrets,
   noteActivation,
   appendBotTurn,
-  appendCounterexample,
   approveCard,
   badgeOf,
   buildLineage,
@@ -1032,12 +1031,6 @@ export function registerIpc(ctx: VaultContext): void {
 
   ipcMain.handle('notes:unlink', async (_e, fromId: string, toId: string) => {
     const note = await unlinkNotes(paths, fromId, toId)
-    const other = ctx.store.get(toId)
-    await appendCounterexample(
-      paths,
-      `[link] "${noteTitle(note)}" ↮ "${other ? noteTitle(other) : toId}" — unlinked by the user (not related)`,
-      new Date(),
-    )
     void autoCommit(ctx, `note: unlink ${fromId} -x- ${toId}`)
     broadcast({ type: 'vault:changed' })
     return toDto(note)

@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { jobKindOf } from '../jobs/prompts.js'
 import type { Engine, EngineDetection, EngineEvent, EngineJobInput } from './types.js'
 
 type MockResponse = string | ((prompt: string) => string)
@@ -48,7 +49,7 @@ export class MockEngine implements Engine {
       yield { type: 'error', message: `[engram] timed out after ${budget}ms` }
       return
     }
-    const kind = /^JOB: (\S+)/m.exec(job.prompt)?.[1] ?? 'default'
+    const kind = jobKindOf(job.prompt) ?? /^JOB: (\S+)/m.exec(job.prompt)?.[1] ?? 'default'
     const canned = this.responses[kind] ?? this.responses['default']
     if (canned === undefined) {
       yield { type: 'error', message: `mock: no canned response for job kind "${kind}"` }
