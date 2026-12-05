@@ -350,29 +350,6 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/bot-memory.ts#NOT_BUT": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#RESIDUE": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#withoutResidue": {
-      "hits": 4,
-      "class": "debt",
-      "against": [
-        "clause.trim()",
-        "kept.join(', ')",
-        "part.trim()",
-        "raw"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/bot-navigation-tools.ts#navigationTools": {
       "hits": 1,
       "class": "debt",

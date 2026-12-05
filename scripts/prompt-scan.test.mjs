@@ -169,9 +169,9 @@ test('the stop line has one language rule beside the stop catalog, and no caller
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('apps/desktop/src/main/aside-ipc.ts#') || key.startsWith('apps/desktop/src/main/runner.ts#')), [])
 })
 
-test('memory and the title read no words: bot-memory.ts keeps only the chat-search excerpt patterns, and the title has no entry', () => {
+test('memory and the title read no words: bot-memory.ts and the title have no matching entry', () => {
   const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
-  assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/bot-memory.ts#')).sort(), ['packages/core/src/bot-memory.ts#NOT_BUT', 'packages/core/src/bot-memory.ts#RESIDUE', 'packages/core/src/bot-memory.ts#withoutResidue'])
+  assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/bot-memory.ts#')), [])
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('apps/desktop/src/main/bot-title.ts#') || key.endsWith('#saysSubject')), [])
 })
 

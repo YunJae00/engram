@@ -74,21 +74,7 @@ export function normalizeFact(text: string): string {
     .slice(0, FACT_CHARS)
 }
 
-const RESIDUE = /오타\s*(이|임|였|라|입니)|읽기\s*오류|(예전|이전|옛)\s*(\S+\s+)?(값|목표|마감|코드명|날짜|표기)|이전(에|\s*\S+에)\s*(쓰던|써\s?둔|적힌|적어\s?둔|사용하던)|더\s*이상\s*(쓰지|사용하지|유효하지)\s*않|[을를]\s*대체(함|됨|했\S*|합니다|한다)?$|\b(typo|misspell\w*|misread|(old|previous) value|no longer (used|valid|correct)|supersed\w+)\b/i
-const NOT_BUT = /((?:\d+월\s*)?\S+)[이가]\s+아니라,?\s+/g
 const loose = (text: string) => normalizeFact(text).replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
-
-export function withoutResidue(raw: string): { text: string; gone: string[] } {
-  const gone: string[] = []
-  let text = raw.replace(NOT_BUT, (_whole, value: string) => { gone.push(/\d/.test(value) ? value : `"${value.replace(/["“”‘’']/g, '')}"`); return '' })
-  const tail = /^(.*?)\s*\(([^()]*)\)$/.exec(text)
-  const tailResidue = tail?.[2]?.split(/,\s*/).filter((part) => RESIDUE.test(part.trim())) ?? []
-  if (tail && tailResidue.length) { gone.push(...tailResidue); text = tail[1] ?? '' }
-  const clauses = text.split(/[,;]\s+/)
-  const kept = clauses.filter((clause) => !RESIDUE.test(clause.trim()))
-  if (kept.length < clauses.length) { gone.push(...clauses.filter((clause) => !kept.includes(clause))); text = kept.join(', ').replace(/이(고|며)$/, '이다') }
-  return { text: text.trim(), gone }
-}
 
 export function replacedLines(known: readonly string[], facts: readonly string[], replaces: readonly string[]): string[] {
   const fresh = new Set(facts.map(loose))
