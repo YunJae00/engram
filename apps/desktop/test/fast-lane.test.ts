@@ -38,7 +38,7 @@ it('gives a lookup the shell and the full menu like any turn, and hands mid-turn
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain('...(native ? { native } : {}),')
   expect(ipc).toContain('takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal)')
   expect(ipc).not.toMatch(/steerReplied|voice: \(\) => chatEngine/)
-  expect(ipc).toContain('await acknowledgeHanded(paths, bot.id, [...stored.pending, ...steered], resumeCheckpoint(request.message, result))')
+  expect(ipc).toContain('await record.end(result, [...stored.unread, ...steered])')
   expect(readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')).toContain('playbook ? { context: playbookContext(playbook), learned: true } : undefined')
   expect(ipc).not.toContain('steered: followUpSaid,')
   expect(ipc).toContain('stop: stopChat,')

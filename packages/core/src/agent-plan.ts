@@ -1,5 +1,6 @@
 import { parseReadBatch } from './browser-read-batch.js'
 import type { AgentLoopStep, AgentTool } from './agent-loop.js'
+import type { JobPlan } from './job-record.js'
 import { officeReadEvidence } from './office-verification.js'
 
 const READS = new Set(['app_read', 'app_text', 'read_desktop', 'look_desktop', 'read_open_page', 'read_note', 'look', 'open_page', 'search_web', 'search_memory', 'outlook_mail', 'outlook_read', 'outlook_calendar', 'find_files', 'schedule', 'desk_activity', 'notifications', 'search_chats'])
@@ -30,9 +31,9 @@ function latestWork(steps: AgentLoopStep[]): number {
   for (let at = steps.length; at > 0; at--) if (steps[at - 1]!.tool !== 'task_plan') return at
   return 0
 }
-export function taskPlan(steps: AgentLoopStep[]): { tool: AgentTool; completed: () => number; pending: () => string | undefined } {
-  let phases: string[] = []
-  let completed = 0
+export function taskPlan(steps: AgentLoopStep[], stored?: JobPlan, save?: (plan: JobPlan, finding?: string) => void): { tool: AgentTool; completed: () => number; pending: () => string | undefined } {
+  let phases: string[] = [...stored?.phases ?? []]
+  let completed = stored?.completed ?? 0
   let boundary = 0
   return {
     completed: () => completed,
@@ -71,6 +72,7 @@ export function taskPlan(steps: AgentLoopStep[]): { tool: AgentTool; completed: 
           } else completed++
           boundary = steps.length
         }
+        save?.({ phases: [...phases], completed }, typeof args['finding'] === 'string' ? args['finding'] : undefined)
         return JSON.stringify({ completed, total: phases.length, current: phases[completed] ?? null, remaining: phases.slice(completed), verification: 'model-assessed from cited observation' })
       },
     },

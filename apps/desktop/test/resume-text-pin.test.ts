@@ -2,40 +2,46 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { resumeCheckpoint, type AgentLoopResult, type VaultPaths } from 'core'
-import { acknowledgeHanded, changeCheckpoint, checkpointResume, readCheckpoint } from '../src/main/bot-checkpoint.js'
+import { createTask, listTasks, updateTask, type AgentLoopResult, type VaultPaths } from 'core'
+import { readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 type History = { role: string; text: string }[]
 interface Io {
   resume(history: History): Promise<string>
-  start(request: string): Promise<void>
+  start(request: string, sameJob: boolean): Promise<void>
   observe(request: string, observed: { tool: string; args: Record<string, unknown>; observation: string }[]): Promise<void>
   say(text: string): Promise<void>
   end(request: string, result: AgentLoopResult, handed: string[]): Promise<void>
   unread(): Promise<string[]>
 }
 
-function todayIo(paths: VaultPaths, bot: string): Io {
+function recordIo(paths: VaultPaths, bot: string): Io {
+  let job: string | undefined, record: ReturnType<typeof turnRecord> | undefined, observing = false
   return {
-    resume: async history => checkpointResume(await readCheckpoint(paths, bot), history),
-    start: request => changeCheckpoint(paths, bot, state => ({ ...state, context: resumeCheckpoint(request, { answer: '', steps: [], fellBack: false, incomplete: 'Turn started; inspect current state before resuming.' }) })),
-    observe: async (request, observed) => { const context = resumeCheckpoint(request, { answer: '', steps: observed, fellBack: false, incomplete: 'Interrupted work may have changed the app. Verify before repeating any action.' }); await changeCheckpoint(paths, bot, state => ({ ...state, context })) },
-    say: text => changeCheckpoint(paths, bot, state => ({ ...state, pending: [...new Set([...state.pending, text])] })),
-    end: (request, result, handed) => acknowledgeHanded(paths, bot, handed, resumeCheckpoint(request, result)),
-    unread: async () => (await readCheckpoint(paths, bot)).pending,
+    resume: async history => { if (observing) await new Promise(done => setTimeout(done, 700)); return (await readResume(paths, bot, history)).text },
+    start: async (request, sameJob) => {
+      if (!sameJob || !job) { job = (await createTask(paths, request, bot)).id }
+      await updateTask(paths, job, t => { t.state = 'running' })
+      record = turnRecord(paths, bot, request)
+      await record.start()
+    },
+    observe: async (_request, observed) => { observing = true; const last = observed.at(-1)!; await record!.observe(last.tool, last.observation) },
+    say: async text => { await saveUnread(paths, bot, text, () => false) },
+    end: async (_request, result, handed) => { observing = false; await record!.end(result, handed); await updateTask(paths, job!, t => { t.state = result.asked ? 'waiting' : 'done' }) },
+    unread: async () => (await readResume(paths, bot, [])).unread,
   }
 }
 
 async function scriptedTurns(io: Io): Promise<string[]> {
   const out: string[] = []
   const history: History = []
-  const turn = async (request: string, result: AgentLoopResult | undefined, observed: { tool: string; observation: string }[] = [], said: string[] = []) => {
+  const turn = async (request: string, result: AgentLoopResult | undefined, observed: { tool: string; observation: string }[] = [], said: string[] = [], sameJob = false) => {
     out.push(await io.resume(history))
     const handed = await io.unread()
     history.push({ role: 'user', text: request })
-    await io.start(request)
+    await io.start(request, sameJob)
     const seen: { tool: string; args: Record<string, unknown>; observation: string }[] = []
     for (const one of observed) { seen.push({ ...one, args: {} }); if (seen.length > 8) seen.shift(); await io.observe(request, seen) }
     for (const text of said) await io.say(text)
@@ -51,7 +57,7 @@ async function scriptedTurns(io: Io): Promise<string[]> {
     steps: [{ tool: 'collect_results', args: {}, observation: '{"results":{"north":"9-18","west":"10-19"},"missing":["east"]}' }, { tool: 'press', args: { target: 'Save list' }, observation: 'saved', committed: true }, ...reads],
   }, reads.slice(0, 3), ['Include the Saturday hours as well'])
   await turn('Keep going with the east branch', { answer: 'Which east branch do you mean, the old one or the new annex?', fellBack: false, asked: true, steps: [{ tool: 'search_web', args: { q: 'east branch library' }, observation: 'two results' }] })
-  await turn('The new annex, my library pin: 4471 is on the card', { answer: 'The annex opens 8 to 20 on weekdays.', fellBack: false, steps: [{ tool: 'open_page', args: { url: 'https://library.example/annex' }, observation: 'Annex: 8 to 20, pin 4471 accepted' }] })
+  await turn('The new annex, my library pin: 4471 is on the card', { answer: 'The annex opens 8 to 20 on weekdays.', fellBack: false, steps: [{ tool: 'open_page', args: { url: 'https://library.example/annex' }, observation: 'Annex: 8 to 20, pin 4471 accepted' }] }, [], [], true)
   await turn('Now draft a short note with all three', undefined, [{ tool: 'read_note', observation: 'Draft started for the hours note' }, { tool: 'file_read', observation: '{"sha256":"0","text":"hours"}' }])
   out.push(await io.resume(history))
   return out
@@ -63,5 +69,6 @@ afterEach(async () => { vi.useRealTimers(); await rm(paths.cache, { recursive: t
 
 it('gives every scripted turn the resume text pinned before step 4', async () => {
   const pinned = JSON.parse(await readFile(new URL('./fixtures/resume-text-pin.json', import.meta.url), 'utf8')) as string[]
-  expect(await scriptedTurns(todayIo(paths, 'river'))).toEqual(pinned)
+  expect(await scriptedTurns(recordIo(paths, 'river'))).toEqual(pinned)
+  expect(JSON.stringify(await listTasks(paths))).not.toContain('4471')
 })

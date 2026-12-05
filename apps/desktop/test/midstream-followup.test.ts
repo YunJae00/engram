@@ -2,19 +2,20 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { appendBotTurn, readBotTranscript, type VaultPaths } from 'core'
+import { appendBotTurn, createTask, readBotTranscript, updateTask, type VaultPaths } from 'core'
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<unknown>>())
 vi.mock('electron', () => ({ ipcMain: { removeHandler: vi.fn(), handle: (name: string, fn: (...args: unknown[]) => Promise<unknown>) => handlers.set(name, fn) } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn(), tapBroadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/task-notify.js', () => ({ taskQueued: vi.fn(), clientTaskQueued: vi.fn(), clearClientTaskQueues: vi.fn() }))
-import { acknowledgeHanded, checkpointResume, readCheckpoint } from '../src/main/bot-checkpoint.js'
+import { readResume, turnRecord } from '../src/main/record-store.js'
 
 let paths: VaultPaths
 beforeAll(async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   paths = { cache: await mkdtemp(join(temporary, 'midstream-followup-')) } as VaultPaths
+  for (const id of ['one', 'two', 'order', 'three', 'four', 'five']) { const task = await createTask(paths, `work for ${id}`, id); await updateTask(paths, task.id, t => { t.state = 'running' }) }
 })
 afterAll(() => rm(paths.cache, { recursive: true, force: true }))
 
@@ -40,9 +41,9 @@ async function harness() {
         await Promise.race([follow.followUpSaid(channel, quiet.signal), new Promise(resolve => setTimeout(resolve, 50))]).finally(() => quiet.abort())
         read.push(...follow.takeFollowUps(channel))
       }
-      const stored = await readCheckpoint(paths, id)
+      const stored = await readResume(paths, id, [])
       await appendBotTurn(paths, id, { role: 'assistant', text: [message, ...read].join(' + '), at: new Date().toISOString() })
-      await acknowledgeHanded(paths, id, stored.pending)
+      await turnRecord(paths, id, message).end({ answer: '', steps: [], fellBack: false }, stored.unread)
     } finally { running.delete(channel); follow.closeFollowUps(channel) }
   }
   aside.registerAsideIpc({ paths, busy: channel => running.has(channel), reading: follow.readingFollowUps, followUp: follow.followUp, setOffersAside: async () => {}, stop: async channel => follow.dropFollowUps(channel) })
@@ -73,7 +74,7 @@ it('lands two messages said during the turn in the same one result', async () =>
   expect(h.turns).toEqual(['청주 공항 주차 요금 알아봐'])
   const all = await rows('two')
   expect(all.filter(row => row.startsWith('assistant'))).toEqual(['assistant 청주 공항 주차 요금 알아봐 + 장기 주차 기준으로요 + 사흘 세워 둘 거예요'])
-  expect((await readCheckpoint(paths, 'two')).pending).toEqual([])
+  expect((await readResume(paths, 'two', [])).unread).toEqual([])
 })
 
 it('hands messages said quickly one after another to the lead in the order they were said', async () => {
@@ -121,9 +122,9 @@ it('leaves nothing to answer again after relaunch once the turn read the message
   h.step.open()
   await said
   await turn
-  const stored = await readCheckpoint(paths, 'five')
-  expect(stored.pending).toEqual([])
-  expect(checkpointResume(stored, await readBotTranscript(paths, 'five'))).not.toContain('User messages saved')
+  const stored = await readResume(paths, 'five', await readBotTranscript(paths, 'five'))
+  expect(stored.unread).toEqual([])
+  expect(stored.text).not.toContain('User messages saved')
 })
 
 it('wakes a lead waiting for words said to it and gives them to it once', async () => {

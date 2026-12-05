@@ -12,7 +12,12 @@ import { registerAsideIpc } from '../src/main/aside-ipc.js'
 import { takeAsides, turnGoals } from '../src/main/turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 import { runToolSession, type AgentLoopDeps, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
-import { acknowledgeHanded, readCheckpoint } from '../src/main/bot-checkpoint.js'
+import { checkpointsMoved, turnRecord } from '../src/main/record-store.js'
+import { createTask, listTasks, updateTask } from 'core'
+
+const working = async (paths: VaultPaths, botId: string) => { const task = await createTask(paths, 'Compare the riverside cafes', botId); await updateTask(paths, task.id, t => { t.state = 'running' }); return task }
+const unread = async (paths: VaultPaths, botId: string) => (await listTasks(paths)).filter(t => t.botId === botId).flatMap(t => t.record?.unread ?? [])
+const acknowledge = (paths: VaultPaths, botId: string, read: string[]) => turnRecord(paths, botId, '').end({ answer: '', steps: [], fellBack: false }, read)
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSaw, firstLineSpoke } from '../src/main/first-line.js'
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
@@ -27,13 +32,13 @@ it('hands a message said as the turn completes to the running turn once', async 
   registerAsideIpc({ paths, busy: () => ++calls === 1, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
   expect(handlers.has('chat:steer')).toBe(false)
   try {
+    await working(paths, 'late')
     expect(await handlers.get('chat:say')!({}, 'bot-late', 'Do not submit')).toEqual({ ok: true })
     expect(held).toEqual(['Do not submit'])
     expect((await readBotTranscript(paths, 'late')).map(turn => [turn.role, turn.text, !!turn.aside, !!turn.progress])).toEqual([['user', 'Do not submit', true, false]])
-    const next = await readCheckpoint(paths, 'late')
-    expect(next.pending).toEqual(['Do not submit'])
-    await acknowledgeHanded(paths, 'late', next.pending)
-    expect((await readCheckpoint(paths, 'late')).pending).toEqual([])
+    expect(await unread(paths, 'late')).toEqual(['Do not submit'])
+    await acknowledge(paths, 'late', ['Do not submit'])
+    expect(await unread(paths, 'late')).toEqual([])
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
@@ -45,9 +50,11 @@ it('migrates an old returned instruction into pending input exactly once', async
   try {
     await mkdir(join(cache, 'checkpoints'))
     await writeFile(join(cache, 'checkpoints/one.json'), JSON.stringify({ pending: [], returned: ['Only read'], replayed: ['Old instruction'] }))
-    expect((await readCheckpoint(paths, 'one')).pending).toEqual(['Only read'])
-    await acknowledgeHanded(paths, 'one', ['Only read'])
-    expect((await readCheckpoint(paths, 'one')).pending).toEqual([])
+    await working(paths, 'one')
+    await checkpointsMoved(paths)
+    expect(await unread(paths, 'one')).toEqual(['Only read'])
+    await acknowledge(paths, 'one', ['Only read'])
+    expect(await unread(paths, 'one')).toEqual([])
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
@@ -56,8 +63,8 @@ it('acknowledges a persisted user row even when checkpoint storage fails afterwa
   await mkdir(temporary, { recursive: true })
   const cache = await mkdtemp(join(temporary, 'aside-write-failure-'))
   const paths = { cache } as VaultPaths
-  const checkpoint = await import('../src/main/bot-checkpoint.js')
-  const change = vi.spyOn(checkpoint, 'changeCheckpoint').mockRejectedValueOnce(new Error('disk unavailable'))
+  const store = await import('../src/main/record-store.js')
+  const change = vi.spyOn(store, 'saveUnread').mockRejectedValueOnce(new Error('disk unavailable'))
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
   try {
     await expect(handlers.get('chat:say')!({}, 'bot-persisted', 'Only Claude Desktop')).resolves.toMatchObject({ ok: true })
@@ -130,7 +137,7 @@ it('stops the conversation at once when the whole message is a stop word, and le
     expect(stopped).toEqual([['bot-team', '멈췄어요.'], ['bot-team', '멈췄어요.'], ['bot-en', 'Stopped.'], ['bot-fresh', '멈췄어요.']])
     expect(held).toEqual([])
     expect((await readBotTranscript(paths, 'team')).map(turn => [turn.role, turn.text, turn.aside])).toEqual([['user', '멈춰', true], ['user', 'stop', true]])
-    expect((await readCheckpoint(paths, 'team')).pending).toEqual([])
+    expect(await unread(paths, 'team')).toEqual([])
     busy = false
     expect(await handlers.get('chat:say')!({}, 'bot-team', '멈춰')).toEqual({ ok: false })
     expect(stopped).toHaveLength(4)
@@ -143,24 +150,26 @@ it('drops a message still being saved when a stop word lands meanwhile, so the s
   const cache = await mkdtemp(join(temporary, 'aside-stop-race-'))
   const paths = { cache } as VaultPaths
   const held: string[] = []
-  const checkpoint = await import('../src/main/bot-checkpoint.js')
-  const real = checkpoint.changeCheckpoint.bind(checkpoint)
-  const gated: { args: Parameters<typeof real>; release(): void }[] = []
-  const change = vi.spyOn(checkpoint, 'changeCheckpoint').mockImplementation((...args) => new Promise<void>(done => { gated.push({ args, release: () => { void real(...args).then(done) } }) }))
+  const store = await import('../src/main/record-store.js')
+  const realSave = store.saveUnread.bind(store), realClear = store.clearUnread.bind(store)
+  const gated: { clears: boolean; release(): void }[] = []
+  const save = vi.spyOn(store, 'saveUnread').mockImplementation((...args) => new Promise<boolean>(done => { gated.push({ clears: false, release: () => { void realSave(...args).then(done) } }) }))
+  const clear = vi.spyOn(store, 'clearUnread').mockImplementation((...args) => new Promise<void>(done => { gated.push({ clears: true, release: () => { void realClear(...args).then(done) } }) }))
+  await working(paths, 'race')
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async () => {} })
   try {
     const saying = handlers.get('chat:say')!({}, 'bot-race', '광주 숙소도 같이 봐줘')
     const stopping = handlers.get('chat:say')!({}, 'bot-race', '그만')
     await vi.waitFor(() => expect(gated).toHaveLength(2))
-    const clears = (one: typeof gated[number]) => one.args[2]({ pending: ['earlier'] }).pending.length === 0
+    const clears = (one: typeof gated[number]) => one.clears
     gated.filter(clears).forEach(one => one.release())
     expect(await stopping).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
     gated.filter(one => !clears(one)).forEach(one => one.release())
     expect(await saying).toEqual({ ok: true })
     expect(held).toEqual([])
     expect(takeAsides('bot-race')).toEqual([])
-    expect((await readCheckpoint(paths, 'race')).pending).toEqual([])
-  } finally { change.mockRestore(); await rm(cache, { recursive: true, force: true }) }
+    expect(await unread(paths, 'race')).toEqual([])
+  } finally { save.mockRestore(); clear.mockRestore(); await rm(cache, { recursive: true, force: true }) }
 })
 
 it('writes no assistant line for a message said mid-work: the person\'s words are stored and handed to the running work, and nothing else', async () => {
@@ -173,9 +182,10 @@ it('writes no assistant line for a message said mid-work: the person\'s words ar
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
   const words = ['주차 되는 곳만 남겨', '언제쯤 끝나요?', '1인치는 몇 센티야?', '역시 빠르네 고마워']
   try {
+    await working(paths, 'quiet')
     for (const one of words) expect(await handlers.get('chat:say')!({}, 'bot-quiet', one)).toEqual({ ok: true })
     expect(held).toEqual(words)
-    expect((await readCheckpoint(paths, 'quiet')).pending).toEqual(words)
+    expect(await unread(paths, 'quiet')).toEqual(words)
     expect((await readBotTranscript(paths, 'quiet')).filter(turn => turn.role === 'assistant')).toEqual([])
   } finally { turnGoals.delete('bot-quiet'); await rm(cache, { recursive: true, force: true }) }
 })
@@ -455,15 +465,16 @@ it('hands a change and a remark to the running turn the same way, and leaves sto
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async (_channel, said) => { stopped.push(said) } })
   const say = (text: string) => handlers.get('chat:say')!({}, 'bot-paths', text)
   try {
+    await working(paths, 'paths')
     expect(await say('속초 쪽 코스도 하나 넣어줘')).toEqual({ ok: true })
     expect(await say('생각보다 오래 걸리네요')).toEqual({ ok: true })
     expect(held).toEqual(['속초 쪽 코스도 하나 넣어줘', '생각보다 오래 걸리네요'])
-    expect((await readCheckpoint(paths, 'paths')).pending).toEqual(held)
+    expect(await unread(paths, 'paths')).toEqual(held)
     expect(await say('그만')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
     await new Promise(go => setImmediate(go))
     expect(stopped).toEqual(['멈췄어요.'])
     expect(held).toHaveLength(2)
-    expect((await readCheckpoint(paths, 'paths')).pending).toEqual([])
+    expect(await unread(paths, 'paths')).toEqual([])
     expect((await readBotTranscript(paths, 'paths')).map(turn => turn.role)).toEqual(['user', 'user', 'user'])
   } finally { await done() }
 })
@@ -506,11 +517,12 @@ it('c11b r2: no verdict is taken on words said mid-work; each reaches the runnin
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
   const words = ['아 너무 답답하다', '해외 건도 하나 넣어', '그냥 의료기기로 바꿔', '천천히 해도 돼요']
   try {
+    await working(paths, 'verdict')
     for (const one of words) expect(await handlers.get('chat:say')!({}, 'bot-verdict', one)).toEqual({ ok: true })
     expect(held).toEqual(words)
-    expect((await readCheckpoint(paths, 'verdict')).pending).toEqual(words)
-    await acknowledgeHanded(paths, 'verdict', words.slice(0, 2))
-    expect((await readCheckpoint(paths, 'verdict')).pending).toEqual(words.slice(2))
+    expect(await unread(paths, 'verdict')).toEqual(words)
+    await acknowledge(paths, 'verdict', words.slice(0, 2))
+    expect(await unread(paths, 'verdict')).toEqual(words.slice(2))
   } finally { turnGoals.delete('bot-verdict'); await done() }
 })
 

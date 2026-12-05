@@ -1,0 +1,82 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as Core from 'core'
+
+const writes = vi.hoisted(() => ({ count: 0 }))
+vi.mock('core', async importOriginal => {
+  const real = await importOriginal<typeof Core>()
+  return { ...real, changeTasks: (...args: Parameters<typeof real.changeTasks>) => { writes.count++; return real.changeTasks(...args) } }
+})
+vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
+import { createTask, listTasks, updateTask, type VaultPaths } from 'core'
+import { checkpointsMoved, clearUnread, readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
+
+let paths: VaultPaths
+beforeEach(async () => { paths = { cache: await mkdtemp(join(tmpdir(), 'engram-record-store-')) } as VaultPaths; writes.count = 0 })
+afterEach(() => rm(paths.cache, { recursive: true, force: true }))
+const running = async (bot: string, goal = 'Find a quiet campsite by the lake') => { const task = await createTask(paths, goal, bot); await updateTask(paths, task.id, t => { t.state = 'running' }); return task }
+const recordOf = async (id: string) => (await listTasks(paths)).find(t => t.id === id)!.record
+
+it('coalesces fifty tool results in 100 ms into at most two writes', async () => {
+  const task = await running('camp')
+  const record = turnRecord(paths, 'camp', 'Find a quiet campsite by the lake')
+  await record.start()
+  writes.count = 0
+  for (let i = 0; i < 50; i++) { record.observe('open_page', `Campsite ${i}: 12 pitches`); await new Promise(done => setTimeout(done, 2)) }
+  await vi.waitFor(async () => expect((await recordOf(task.id))!.recent?.at(-1)?.observation).toBe('Campsite 49: 12 pitches'), { timeout: 2000 })
+  expect(writes.count).toBeLessThanOrEqual(2)
+  expect((await recordOf(task.id))!.recent).toHaveLength(8)
+})
+
+it('puts a committed action on disk before the step returns', async () => {
+  const task = await running('camp')
+  const record = turnRecord(paths, 'camp', 'Book the lakeside pitch')
+  await record.start()
+  await record.observe('press', 'Booking sent', { target: 'Reserve pitch 4' })
+  expect((await recordOf(task.id))!.actions).toEqual([{ tool: 'press', args: { target: 'Reserve pitch 4' } }])
+  await record.end({ answer: 'Pitch 4 is booked.', fellBack: false, steps: [{ tool: 'press', args: { target: 'Reserve pitch 4' }, observation: 'Booking sent', committed: true }, { tool: 'press', args: { target: 'Pay deposit' }, observation: 'Paid', committed: true }] }, [])
+  expect((await recordOf(task.id))!.actions).toEqual([{ tool: 'press', args: { target: 'Reserve pitch 4' } }, { tool: 'press', args: { target: 'Pay deposit' } }])
+})
+
+it('keeps a mid-work message unread until the turn that read it ends, and stop empties it', async () => {
+  const task = await running('camp')
+  await saveUnread(paths, 'camp', 'Only sites with showers', () => false)
+  const resume = await readResume(paths, 'camp', [])
+  expect(resume.unread).toEqual(['Only sites with showers'])
+  await saveUnread(paths, 'camp', 'Under 30,000 won', () => false)
+  await turnRecord(paths, 'camp', 'x').end({ answer: '', fellBack: false, steps: [] }, resume.unread)
+  expect((await recordOf(task.id))!.unread).toEqual(['Under 30,000 won'])
+  await clearUnread(paths, 'camp')
+  expect((await recordOf(task.id))!.unread).toBeUndefined()
+  await saveUnread(paths, 'camp', 'Never mind', () => true)
+  expect((await recordOf(task.id))!.unread).toBeUndefined()
+})
+
+it('moves each bot checkpoint into its job once, renaming the folder first and keeping it', async () => {
+  const job = (id: string, botId: string, goal: string, state: string) => ({ id, goal, botId, state, turns: 1, createdAt: '2026-11-30T07:00:00.000Z', updatedAt: '2026-11-30T07:00:00.000Z', approvals: [], log: [] })
+  const before = JSON.stringify({ tasks: [job('t-open', 'alpha', 'Sort the seed catalogue', 'waiting'), job('t-done', 'beta', 'Label the jars', 'done')] }, null, 2)
+  await writeFile(join(paths.cache, 'tasks.json'), before)
+  const open = { id: 't-open' }, finished = { id: 't-done' }
+  const context = (request: string) => JSON.stringify({ at: '2026-11-30T08:00:00.000Z', request, remaining: 'Two shelves left.', lastResponse: 'Half sorted.', committedActions: [{ tool: 'press', args: { target: 'Save' } }], recentResults: [{ tool: 'open_page', observation: 'Shelf 3' }] })
+  await mkdir(join(paths.cache, 'checkpoints'))
+  await writeFile(join(paths.cache, 'checkpoints/alpha.json'), JSON.stringify({ context: context('Sort the seed catalogue'), pending: ['Tomatoes first'] }))
+  await writeFile(join(paths.cache, 'checkpoints/beta.json'), JSON.stringify({ context: context('Label the jars'), pending: ['Use red labels'] }))
+  await writeFile(join(paths.cache, 'checkpoints/gamma.json'), JSON.stringify({ context: context('Nothing here'), pending: [] }))
+  await writeFile(join(paths.cache, 'checkpoints/delta.json'), '{"context": broken')
+  await checkpointsMoved(paths)
+  await expect(stat(join(paths.cache, 'checkpoints'))).rejects.toMatchObject({ code: 'ENOENT' })
+  expect((await readdir(join(paths.cache, 'checkpoints.pre-step4'))).sort()).toEqual(['.moved', 'alpha.json', 'beta.json', 'delta.json', 'gamma.json'])
+  expect(await readFile(join(paths.cache, 'tasks.pre-step4.json'), 'utf8')).toBe(before)
+  expect(await recordOf(open.id)).toMatchObject({ next: 'Two shelves left.', last: 'Half sorted.', actions: [{ tool: 'press', args: { target: 'Save' } }], unread: ['Tomatoes first'] })
+  expect(await recordOf(finished.id)).toMatchObject({ next: 'Two shelves left.', request: 'Label the jars', unread: ['Use red labels'] })
+  expect((await listTasks(paths)).some(t => t.botId === 'gamma')).toBe(false)
+  expect((await readResume(paths, 'alpha', [])).text).toContain('"remaining":"Two shelves left."')
+  const after = await readFile(join(paths.cache, 'tasks.json'), 'utf8')
+  await mkdir(join(paths.cache, 'checkpoints'))
+  vi.resetModules()
+  const again = await import('../src/main/record-store.js')
+  await again.checkpointsMoved(paths)
+  expect(await readFile(join(paths.cache, 'tasks.json'), 'utf8')).toBe(after)
+})

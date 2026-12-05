@@ -1,7 +1,7 @@
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot } from './worker-pool.js'
 import { EMPLOYEES_REPORT_LOG } from '../shared/task-waits.js'
-import { readCheckpoint } from './bot-checkpoint.js'
+import { hasUnread } from './record-store.js'
 import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
@@ -14,6 +14,7 @@ import {
   listTasks,
   localDay,
   logTask,
+  noteDone,
   playbookContext,
   readBotTranscript,
   recordPlaybook,
@@ -88,7 +89,6 @@ export function taskRunner(deps: {
   const alwaysFor = new Map<string, Set<string>>()
   const declined = new Map<string, Set<string>>()
   const refusedThisTurn = new Set<string>()
-  const routine = new Set<string>()
   const trails = new Map<string, TurnStep[]>()
   const continuations = new Map<string, { count: number; reason: string }>()
   const answered = new Set<string>()
@@ -139,6 +139,7 @@ export function taskRunner(deps: {
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
       const before = t.result
       if (outcome) t.result = outcome.answer
+      if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
       if (answered.has(id) && before?.trim() && (!outcome || !!outcome.errored || (!outcome.answer.trim() && !outcome.unfinished))) { t.result = before; t.state = 'done'; continuations.delete(id); logTask(t, 'Done; a later turn ended without a new answer after the answer.') }
@@ -185,12 +186,11 @@ export function taskRunner(deps: {
 
   async function finished(task: DelegatedTask | undefined): Promise<void> {
     if (!task) return
-    if (['done', 'failed', 'stopped'].includes(task.state)) { approvalScopes.delete(task.id); alwaysFor.delete(task.id); routine.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); answered.delete(task.id) }
+    if (['done', 'failed', 'stopped'].includes(task.state)) { approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); answered.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task)) {
-      const checkpoint = await readCheckpoint(paths, task.botId)
-      taskQueued(task.botId, !!(checkpoint.pending.length))
+      taskQueued(task.botId, await hasUnread(paths, task.botId))
       try { deps.notify(task) } catch (error) { flog('task-notify', error) }
     }
     if (task.state !== 'done' || !task.result) return
@@ -267,9 +267,9 @@ export function taskRunner(deps: {
         const asked = active.find((t) => t.question)
         const resumed = asked ?? active.find(t => t.approvals.every(a => a.answer))
         if (asked?.question) deps.learn?.(asked.question, request.message, asked.goal)
-        for (const t of active) if (t !== resumed) await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); routine.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); x.state = 'stopped'; logTask(x, 'Replaced by a new message') })
+        for (const t of active) if (t !== resumed) await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); x.state = 'stopped'; logTask(x, 'Replaced by a new message') })
         task ??= resumed ?? await createTask(paths, request.message, botId)
-        if (task !== resumed && request.scheduled === true) routine.add(task.id)
+        if (task !== resumed && request.scheduled === true) task = await edit(task.id, t => { t.scheduled = true }) ?? task
         owners.set(channel, task.id)
         thisRun.add(task.id)
         const playbook = asked ? undefined : await findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined })
@@ -293,8 +293,7 @@ export function taskRunner(deps: {
         throw error
       } finally {
         try {
-          const checkpoint = await readCheckpoint(paths, botId)
-          taskQueued(botId, !!(checkpoint.pending.length))
+          taskQueued(botId, await hasUnread(paths, botId))
         } finally { release(channel) }
       }
     },
@@ -302,7 +301,7 @@ export function taskRunner(deps: {
       stopped.add(channel)
       deps.abort(channel)
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && ['queued', 'running', 'waiting'].includes(t.state))) {
-        approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); routine.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
+        approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) { t.state = 'stopped'; logTask(t, 'Stopped by you') } })
       }
     },
@@ -355,7 +354,7 @@ export function taskRunner(deps: {
                 if (allowedByRule(rules, url)) return confirm({ words, url })
               }
             }
-            if (own && !own.answer && routine.has(id) && routineCardExpired(own.at, (deps.now ?? Date.now)())) {
+            if (own && !own.answer && live.scheduled && routineCardExpired(own.at, (deps.now ?? Date.now)())) {
               let expired = false
               await edit(id, t => {
                 const card = t.approvals.find(a => a.id === own.id && !a.answer && !a.settled)

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { ToolSessionJob } from 'core'
 import { conversation } from '../../../packages/core/src/agent-history.js'
-import { checkpointResume } from '../src/main/bot-checkpoint.js'
+import { resumeText } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'tmp/replay' } }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
@@ -32,11 +32,11 @@ it.each(['claude', 'codex'])('replays corrections once after images and a %s ses
     },
   })
   const history: { role: 'user'; text: string; at: string; attachments?: string[] }[] = []
-  const stored = { pending: ['Not Codex, Claude Desktop'] }
+  const unread = ['Not Codex, Claude Desktop']
   const run = async (prompt: string, image = false) => {
     const job: ToolSessionJob = {
       workdir: 'tmp/replay' as ToolSessionJob['workdir'], system: 'Rules', sessionKey: 'replay', prompt,
-      opening: [...conversation(history), checkpointResume(stored, history)].join('\n'), maxCalls: 3,
+      opening: [...conversation(history), resumeText(undefined, unread, history)].join('\n'), maxCalls: 3,
       tools: image ? [{ name: 'read_image', description: 'Read attached image', argsSchema: { type: 'object' }, run: async () => 'Image' }] : [],
     }
     if (engine === 'claude') await pool.run(job, { sdk, binary: 'fixture', workdir: 'tmp/replay' })

@@ -8,6 +8,7 @@ import { collectResult, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, type Engine
 import { checkOfficeResult } from './office-verification.js'
 import type { WebPage } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
+import type { JobPlan } from './job-record.js'
 import { contextText, type FirstLine, type Persona, type PromptContext, type PromptRole } from './prompt.js'
 
 export interface AgentToolContext {
@@ -67,7 +68,9 @@ export interface AgentLoopOptions {
   onScreen?: string
   native?: NativeTools
   onStep?(line: string): void
-  onObservation?(tool: string, observation: string): void
+  onObservation?(tool: string, observation: string, committed?: Record<string, unknown>): void | Promise<void>
+  plan?: JobPlan
+  onPlan?(plan: JobPlan, finding?: string): void
   onToken?(text: string): void
   onReset?(tool?: string): void
   maxCalls?: number
@@ -327,7 +330,7 @@ async function agentLoop(
       observation = `that did not work: ${err instanceof Error ? err.message : String(err)}`.slice(0, OBSERVATION_CAP)
     }
     options.onMetric?.({ kind: 'tool', operation: tool.name, ms: Math.round(performance.now() - toolStarted) })
-    options.onObservation?.(parsed.tool, observation)
+    await options.onObservation?.(parsed.tool, observation, committed ? desktopStepArgs(parsed.tool, parsed.args) : undefined)
     steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) })
     await followRead(deps, task, steps, options, followed)
   }

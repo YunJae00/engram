@@ -128,7 +128,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(turn).toContain('result.files,')
     const before = turn.slice(0, turn.indexOf('afterAnswer = async () => {')), after = turn.slice(turn.indexOf('afterAnswer = async () => {'))
     expect(before).toContain('await deliverAnswer(')
-    for (const step of ['recordSkillUse(', 'markRoutineRun(', 'acknowledgeHanded(', 'recordBotSites(', 'rememberTurn(']) {
+    for (const step of ['recordSkillUse(', 'markRoutineRun(', 'record.end(', 'recordBotSites(', 'rememberTurn(']) {
       expect(after).toContain(step)
       expect(before).not.toContain(step)
     }

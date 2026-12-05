@@ -1,15 +1,18 @@
 import { expect, it } from 'vitest'
 import { done, setup } from './task-runner-fixture.js'
-import { acknowledgeHanded, changeCheckpoint, readCheckpoint } from '../src/main/bot-checkpoint.js'
+import { readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
+import { createTask, updateTask } from 'core'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 it('preserves an input arriving after the turn snapshot for the next model call', async () => {
   const t = await setup(async () => done('Done'))
-  await changeCheckpoint(t.paths, 'one', state => ({ ...state, pending: ['First instruction'] }))
-  const delivered = await readCheckpoint(t.paths, 'one')
-  await changeCheckpoint(t.paths, 'one', state => ({ ...state, pending: [...state.pending, 'Late instruction'] }))
-  await acknowledgeHanded(t.paths, 'one', delivered.pending, 'First instruction recorded')
-  expect((await readCheckpoint(t.paths, 'one')).pending).toEqual(['Late instruction'])
+  const job = await createTask(t.paths, 'Sort the receipts', 'one')
+  await updateTask(t.paths, job.id, x => { x.state = 'running' })
+  await saveUnread(t.paths, 'one', 'First instruction', () => false)
+  const delivered = await readResume(t.paths, 'one', [])
+  await saveUnread(t.paths, 'one', 'Late instruction', () => false)
+  await turnRecord(t.paths, 'one', 'Sort the receipts').end({ answer: 'First instruction recorded', steps: [], fellBack: false }, delivered.unread)
+  expect((await readResume(t.paths, 'one', [])).unread).toEqual(['Late instruction'])
 })
 
 it('does not queue or judge instructions from retired resend events', () => {

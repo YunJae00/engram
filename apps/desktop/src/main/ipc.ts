@@ -1,7 +1,7 @@
 import { finishProgress, progressWork, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
 import { quickPrimary } from './quick-bot.js'
-import { checkpointResume, acknowledgeHanded, changeCheckpoint, readCheckpoint } from './bot-checkpoint.js'
+import { checkpointsMoved, clearUnread, readResume, turnRecord } from './record-store.js'
 import { registerBrowserTabs } from './browser-tabs.js'
 import { standingApprovalsTool } from './approval-tools.js'
 import { teammateSettingsTool } from './teammate-tools.js'
@@ -61,7 +61,6 @@ import {
   annotateStaleCards,
   recordSkillUse,
   readSkillsLedger,
-  resumeCheckpoint,
   readSidebarLayout,
   changeSidebarLayout,
   successfulTurnSteps,
@@ -624,7 +623,7 @@ export function registerIpc(ctx: VaultContext): void {
     goal: channel => turnGoals.get(channel),
     abort: abortAllChat,
     halt: async channel => {
-      if (channel) { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await changeCheckpoint(paths, channel.slice(4), () => ({ pending: [] })) }
+      if (channel) { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await clearUnread(paths, channel.slice(4)) }
       else for (const task of await listTasks(paths)) await tasks.stopChannel(`bot-${task.botId}`)
     },
   })
@@ -997,6 +996,7 @@ export function registerIpc(ctx: VaultContext): void {
   const warmInterval = setInterval(() => void warmSpares().catch(error => flog('spare', error)), 60_000).unref()
   app.once('before-quit', () => { warmAbort.abort(); clearTimeout(warmTimer); clearInterval(warmInterval) })
 
+  void checkpointsMoved(paths)
   setTimeout(() => void tasks.resume().then(() => team.resume()).catch((error) => flog('tasks', error)), 15_000).unref()
 
   ipcMain.handle('routines:wallDone', (_e, routineId: string, verdict: 'resolved' | 'skip') => {
@@ -1384,8 +1384,9 @@ export function registerIpc(ctx: VaultContext): void {
     let afterAnswer: (() => Promise<void>) | undefined
     try {
       assertDesktopChatEngine(channel, engine)
-      const stored = await readCheckpoint(paths, bot.id)
-      const resume = checkpointResume(stored, savedHistory)
+      const stored = await readResume(paths, bot.id, savedHistory)
+      const resume = stored.text
+      const record = turnRecord(paths, bot.id, request.message)
       const skillLedger = await readSkillsLedger(paths)
       const permission = 'auto' as PermissionMode
       const workFolder = settings.nativeTools !== false ? engine.claimWorkFolder?.(channel, await workFolderFor(paths, channel)) ?? await workFolderFor(paths, channel) : await workFolderFor(paths, channel)
@@ -1396,8 +1397,7 @@ export function registerIpc(ctx: VaultContext): void {
         ? await botNativeTools({ paths, channel, cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'bot:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
         : undefined
       const nativeSince = Date.now()
-      const observedProgress: { tool: string; args: Record<string, unknown>; observation: string }[] = []
-      await changeCheckpoint(paths, bot.id, state => ({ ...state, context: resumeCheckpoint(request.message, { answer: '', steps: [], fellBack: false, incomplete: 'Turn started; inspect current state before resuming.' }) }))
+      await record.start()
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
@@ -1422,15 +1422,15 @@ export function registerIpc(ctx: VaultContext): void {
         },
         onToken: (text, held) => { if (firstToken) { firstToken = false; flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
         onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
-        onObservation: (tool: string, observation: string) => {
-          observedProgress.push({ tool, args: {}, observation })
-          if (observedProgress.length > 8) observedProgress.shift()
-          const context = resumeCheckpoint(request.message, { answer: '', steps: observedProgress, fellBack: false, incomplete: 'Interrupted work may have changed the app. Verify before repeating any action.' })
-          void changeCheckpoint(paths, bot.id, state => ({ ...state, context })).catch(error => flog('checkpoint', error))
+        ...(stored.plan ? { plan: stored.plan } : {}),
+        onPlan: (plan, finding) => record.plan(plan, finding),
+        onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {
+          const written = record.observe(tool, observation, committed)
           if (process.env['ENGRAM_STEP_DETAIL'] === '1')
             broadcast({ type: 'bot:step', channel, line: `  <- ${tool}: ${observation.slice(0, 300).replace(/\n/g, ' ')}` })
           broadcast({ type: 'bot:observed', channel })
           audit('result', { tool, detail: observation })
+          return written
         },
       })
       if (!ran.result) throw ran.failure
@@ -1465,7 +1465,7 @@ export function registerIpc(ctx: VaultContext): void {
           await markRoutineRun(paths, savedRoutine.id, finished ? 'done' : 'failed')
           broadcast({ type: 'vault:changed' })
         }
-        await acknowledgeHanded(paths, bot.id, [...stored.pending, ...steered], resumeCheckpoint(request.message, result))
+        await record.end(result, [...stored.unread, ...steered])
         const visited = successfulTurnSteps(result.steps).filter(step => step.tool === 'open_page' && typeof step.args['url'] === 'string').map(step => String(step.args['url']))
         if (visited.length) {
           await recordBotSites(paths, bot.id, visited).catch(error => flog('site-history', error))

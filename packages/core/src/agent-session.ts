@@ -207,7 +207,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const finished: string[] = []
   const detached = new Set<Promise<void>>()
   const compactPage = pageDelta()
-  const plan = taskPlan(steps)
+  const plan = taskPlan(steps, options.plan, options.onPlan)
   const collection = collectionProgress(steps)
   const tools = [...deps.tools, ...(browser ? [collection.tool] : []), ...(planned && desktop ? [plan.tool] : [])]
   const allowance = () => Math.min(options.maxCalls ?? 120, 120, baseCalls + plan.completed() * 20)
@@ -303,7 +303,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       options.onMetric?.({ kind: 'tool', operation: tool.name, ms: Math.round(duration) })
       options.onMetric?.({ kind: 'observation', fullChars: observation.length, sentChars: (modelObservation ?? observation).length })
       signal.throwIfAborted()
-      options.onObservation?.(tool.name, observation)
+      await options.onObservation?.(tool.name, observation, committed ? desktopStepArgs(tool.name, args) : undefined)
       const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
       if (committedStep) Object.assign(committedStep, completedStep)
       else steps.push(completedStep)

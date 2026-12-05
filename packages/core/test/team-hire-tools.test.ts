@@ -416,7 +416,7 @@ describe('team hire tools', () => {
     expect(task.team!.members[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
   })
 
-  it('persists the team on the task, loads old tasks unchanged and rejects a bad team', async () => {
+  it('persists the team on the task, loads old tasks unchanged and keeps a task with a bad team out of the list but in the file', async () => {
     const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
     await mkdir(temporary, { recursive: true })
     const root = await mkdtemp(join(temporary, 'engram-team-core-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
@@ -432,7 +432,10 @@ describe('team hire tools', () => {
     const file = join(paths.cache, 'tasks.json'), raw = JSON.parse(await readFile(file, 'utf8'))
     raw.tasks[1].team.members[0].depth = 4
     await writeFile(file, JSON.stringify(raw))
-    await expect(listTasks(paths)).rejects.toThrow('Invalid saved tasks; the file was preserved.')
+    const after = await listTasks(paths)
+    expect(after.map(t => t.id)).toEqual([old.id])
+    await updateTask(paths, old.id, t => { t.turns = 1 })
+    expect(JSON.parse(await readFile(file, 'utf8')).unreadable).toEqual([raw.tasks[1]])
   })
 
   it('no host step checks an address: a hand-back keeps every source it was given, also one that no longer answers', async () => {

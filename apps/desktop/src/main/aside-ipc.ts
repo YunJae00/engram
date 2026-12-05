@@ -2,7 +2,7 @@ import { conversationProgress } from './conversation-progress.js'
 import { taskQueued, clientTaskQueued, clearClientTaskQueues } from './task-notify.js'
 import { ipcMain } from 'electron'
 import { appendBotTurn, readBotTranscript, withoutSecrets, type VaultPaths } from 'core'
-import { changeCheckpoint, readCheckpoint } from './bot-checkpoint.js'
+import { clearUnread, saveUnread } from './record-store.js'
 import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, workSoFar } from './turn-state.js'
@@ -47,7 +47,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     if (busy && deps.stop && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, channel.slice('bot-'.length), 6).catch(() => [])).map(turn => turn.text)])
-      await changeCheckpoint(deps.paths, channel.slice('bot-'.length), state => state.pending.length ? { ...state, pending: [] } : state).catch(() => flog('aside', 'checkpoint-write-failed'))
+      await clearUnread(deps.paths, channel.slice('bot-'.length)).catch(() => flog('aside', 'record-write-failed'))
       taskQueued(channel.slice('bot-'.length), false)
       await appendBotTurn(deps.paths, channel.slice('bot-'.length), { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
@@ -64,11 +64,10 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   })
   const store = async (channel: string, botId: string, said: string, stopped: () => boolean): Promise<{ read: Promise<boolean> }> => {
     await appendBotTurn(deps.paths, botId, { role: 'user', text: withoutSecrets(said, said), at: new Date().toISOString(), aside: true })
-    await changeCheckpoint(deps.paths, botId, state => stopped() ? state : { ...state, pending: [...new Set([...state.pending, said])] }).catch(() => flog('aside', 'checkpoint-write-failed'))
+    const queued = await saveUnread(deps.paths, botId, said, stopped).catch(() => { flog('aside', 'record-write-failed'); return true })
     if (stopped()) return { read: Promise.resolve(true) }
     asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: said }])
-    const pending = await readCheckpoint(deps.paths, botId).catch(() => ({ pending: [said] }))
-    taskQueued(botId, pending.pending.length > 0)
+    taskQueued(botId, queued)
     return { read: deps.followUp(channel, said) }
   }
 }

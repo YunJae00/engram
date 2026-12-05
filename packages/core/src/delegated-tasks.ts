@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { constants, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { HANDED_BACK } from './prompt.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
+import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -92,6 +93,8 @@ export interface DelegatedTask {
   unshown?: string
   team?: TaskTeam
   awaitingEmployees?: boolean
+  record?: JobRecord
+  scheduled?: true
 }
 
 export const TASK_MAX_TURNS = 50
@@ -115,39 +118,64 @@ const KEEP_FINISHED = 100
 
 const file = (paths: VaultPaths) => join(paths.cache, 'tasks.json')
 
-async function readTasks(paths: VaultPaths): Promise<DelegatedTask[]> {
-  try {
-    const raw = JSON.parse(await readFile(file(paths), 'utf8')) as { tasks?: unknown }
-    if (!Array.isArray(raw.tasks) || raw.tasks.some(t => typeof t?.id !== 'string' || typeof t?.goal !== 'string' || typeof t?.botId !== 'string' || !['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state) || !Number.isInteger(t.turns) || t.turns < 0 || t.tokensUsed !== undefined && (!Number.isSafeInteger(t.tokensUsed) || t.tokensUsed < 0) || !Number.isFinite(Date.parse(t.createdAt)) || !Number.isFinite(Date.parse(t.updatedAt)) || !Array.isArray(t.approvals) || !Array.isArray(t.log) || t.team !== undefined && !validTeam(t.team))) throw new Error('Invalid saved tasks; the file was preserved.')
-    return raw.tasks as DelegatedTask[]
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
+
+interface TaskFile { tasks: DelegatedTask[]; unreadable: unknown[] }
+async function readTasks(paths: VaultPaths): Promise<TaskFile> {
+  let raw: { tasks?: unknown; unreadable?: unknown }
+  try { raw = JSON.parse(await readFile(file(paths), 'utf8')) as typeof raw } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { tasks: [], unreadable: [] }
     throw error
   }
+  if (!raw || !Array.isArray(raw.tasks)) throw new Error('Invalid saved tasks; the file was preserved.')
+  const tasks: DelegatedTask[] = [], unreadable = Array.isArray(raw.unreadable) ? [...raw.unreadable] : []
+  for (const one of raw.tasks as (Partial<DelegatedTask> | null)[]) {
+    if (!readable(one)) { unreadable.push(one); continue }
+    if (one.record !== undefined) { const record = readableRecord(one.record); if (record) one.record = record; else delete one.record }
+    if (one.scheduled !== undefined && one.scheduled !== true) delete one.scheduled
+    tasks.push(one)
+  }
+  return { tasks, unreadable }
 }
 
-async function writeTasks(paths: VaultPaths, tasks: DelegatedTask[]): Promise<void> {
+const copied = new Set<string>()
+async function keepFirstCopy(target: string): Promise<void> {
+  if (copied.has(target)) return
+  try { await copyFile(target, join(target, '..', 'tasks.pre-step4.json'), constants.COPYFILE_EXCL) } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'EEXIST' && code !== 'ENOENT') throw error
+  }
+  copied.add(target)
+}
+
+async function writeTasks(paths: VaultPaths, { tasks, unreadable }: TaskFile): Promise<void> {
   await mkdir(paths.cache, { recursive: true })
   const target = file(paths), scratch = `${target}.${process.pid}.tmp`
-  await writeFile(scratch, JSON.stringify({ tasks }, null, 2))
+  await writeFile(scratch, JSON.stringify({ tasks, ...(unreadable.length ? { unreadable } : {}) }, null, 2))
   await renameWithRetry(scratch, target)
 }
 
 let queue: Promise<unknown> = Promise.resolve()
 function mutate<T>(paths: VaultPaths, work: (tasks: DelegatedTask[]) => T): Promise<T> {
   const next = queue.then(async () => {
-    const tasks = await readTasks(paths)
+    await keepFirstCopy(file(paths))
+    const { tasks, unreadable } = await readTasks(paths)
     const out = work(tasks)
+    trimSuperseded(tasks)
     const finished = tasks.filter((t) => ['done', 'failed', 'stopped'].includes(t.state))
     const drop = new Set(finished.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(KEEP_FINISHED).map((t) => t.id))
-    await writeTasks(paths, tasks.filter((t) => !drop.has(t.id)))
+    await writeTasks(paths, { tasks: tasks.filter((t) => !drop.has(t.id)), unreadable })
     return out
   })
   queue = next.catch(() => undefined)
   return next
 }
 
-export const listTasks = (paths: VaultPaths): Promise<DelegatedTask[]> => readTasks(paths)
+export const listTasks = async (paths: VaultPaths): Promise<DelegatedTask[]> => (await readTasks(paths)).tasks
+
+export function changeTasks<T>(paths: VaultPaths, work: (tasks: DelegatedTask[]) => T): Promise<T> {
+  return mutate(paths, work)
+}
 
 export async function createTask(paths: VaultPaths, goal: string, botId: string, now = new Date()): Promise<DelegatedTask> {
   const text = goal.trim()
