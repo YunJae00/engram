@@ -29,7 +29,7 @@ const member = (id: string, role: string, brief: string, data: MemberData): Team
 describe('c14a: a counted lookup looks further only by the reader\'s own choice, on the one deadline', () => {
   it('4 rows seen for 4 asked: one search, and every row, a plain deal or a row that only touches the topic, goes to the reader', async () => {
     const { tool, fetched } = finder(four)
-    const out = await tool.run({ query: ASK }, { task: ASK })
+    const out = await tool.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(fetched).toHaveLength(1)
     expect(addresses(out).sort()).toEqual(four.map(one => one.url).sort())
     expect(out).toContain('They asked for 4')
@@ -41,15 +41,15 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     const due = TEAM_ANSWER_MS
     const { tool, fetched } = finder(four.slice(0, 2))
     const boxed = timeBoxed(tool, () => due - now)
-    const first = await boxed.run({ query: ASK }, { task: ASK })
+    const first = await boxed.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(first).toContain('When fewer than 4 are here, search once more in other words before you answer.')
     expect(first).not.toContain(ANSWER_FROM_THIS)
     now = due - LOOKUP_ROUND_MS + 1
-    const second = await boxed.run({ query: '로봇 기업 합병 뉴스' }, { task: ASK })
+    const second = await boxed.run({ query: '로봇 기업 합병 뉴스', kind: 'news' }, { task: ASK })
     expect(addresses(second)).toHaveLength(2)
     expect(second.endsWith(ANSWER_FROM_THIS)).toBe(true)
     now = due - LOOKUP_CALL_MS + 1
-    expect(await boxed.run({ query: '로봇 벤처 매각 뉴스' }, { task: ASK })).toBe(ANSWER_FROM_THIS)
+    expect(await boxed.run({ query: '로봇 벤처 매각 뉴스', kind: 'news' }, { task: ASK })).toBe(ANSWER_FROM_THIS)
     expect(fetched).toHaveLength(2)
   })
 
@@ -67,7 +67,7 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
   it('every row a search returns is kept for the teammate in the search\'s order, and the results page is noted as read', async () => {
     const rows = [row(1, '로봇 스타트업 인수 동향 정리'), row(2, '로봇 스타트업 알파봇 인수'), row(3, '로봇 스타트업 베타암 인수'), row(4, '로봇 스타트업 감마휠 인수'), row(5, '로봇 스타트업 델타핸드 인수')]
     const read: string[] = [], seen = new Set<string>()
-    const out = await keepSources(keepRead(finder(rows).tool, read), seen).run({ query: ASK }, { task: '로봇 스타트업 인수 뉴스 3개' })
+    const out = await keepSources(keepRead(finder(rows).tool, read), seen).run({ query: ASK, kind: 'news' }, { task: '로봇 스타트업 인수 뉴스 3개' })
     const shown = addresses(out)
     expect([...shown].sort()).toEqual(rows.map(one => one.url).sort())
     expect(read).toHaveLength(1)
@@ -78,7 +78,7 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
   it('the deadline is the one clock: a call made 15 s into the turn still runs whole, with no closing line', async () => {
     const { tool, fetched } = finder(four)
     const began = 0, now = 15_000
-    const out = await timeBoxed(tool, () => began + TEAM_ANSWER_MS - now).run({ query: ASK }, { task: ASK })
+    const out = await timeBoxed(tool, () => began + TEAM_ANSWER_MS - now).run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(TEAM_ANSWER_MS - now).toBeGreaterThanOrEqual(LOOKUP_ROUND_MS)
     expect(fetched).toHaveLength(1)
     expect(out).not.toContain(ANSWER_FROM_THIS)
@@ -89,12 +89,12 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     const stop = new AbortController()
     const { tool, fetched } = finder(four)
     stop.abort()
-    await expect(tool.run({ query: ASK }, { task: ASK, signal: stop.signal })).rejects.toThrow('stopped')
+    await expect(tool.run({ query: ASK, kind: 'news' }, { task: ASK, signal: stop.signal })).rejects.toThrow('stopped')
     expect(fetched).toHaveLength(1)
   })
 
   it('a row whose title does not say enough is the reader\'s to open: the search says so in its own lines and the lookup rule opens a page only for what no row shows', async () => {
-    const out = await finder(four).tool.run({ query: ASK }, { task: ASK })
+    const out = await finder(four).tool.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(out).toContain('When a title does not say enough, open the article (read_pages).')
     expect(out).toContain('open one (read_pages for several) only for a number none of them shows')
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember)).tool).toBeUndefined()

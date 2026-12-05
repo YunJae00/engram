@@ -29,7 +29,7 @@ describe('c15a: a counted lookup hands on every row; which ones count is the rea
 
   it('4 rows for 4 asked: the search writes its count line once and no line about a shortfall or an older period', async () => {
     const { tool, fetched } = finder(four)
-    const out = await tool.run({ query: ASK }, { task: ASK })
+    const out = await tool.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(fetched).toHaveLength(1)
     expect(addresses(out)).toHaveLength(4)
     expect(out.split('They asked for 4')).toHaveLength(2)
@@ -39,7 +39,7 @@ describe('c15a: a counted lookup hands on every row; which ones count is the rea
   it('more rows than asked: every row is shown; the search counts only news-style counters, and a teammate\'s part counts 2 to 10 of its own', async () => {
     for (const [ask, n] of [['주말 야시장 먹거리 뉴스 2개', 2], ['야시장 축제 뉴스 5건 알려줘', 5]] as const) {
       const rows = Array.from({ length: n + 1 }, (_, i) => row(i + 1, `야시장 먹거리 축제 뉴스 ${i + 1}탄`))
-      const out = await finder(rows).tool.run({ query: ask }, { task: ask })
+      const out = await finder(rows).tool.run({ query: ask, kind: 'news' }, { task: ask })
       expect(addresses(out), ask).toHaveLength(n + 1)
       expect(out, ask).toContain(`They asked for ${n}: list the ${n} rows`)
     }
@@ -76,7 +76,7 @@ describe('c15a: a counted lookup hands on every row; which ones count is the rea
     const stop = new AbortController()
     const { tool, fetched } = finder(four, (_url, signal) => new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => reject(new Error('stopped')), { once: true }); setTimeout(() => stop.abort(), 50) }))
     const started = Date.now()
-    await expect(tool.run({ query: ASK }, { task: ASK, signal: stop.signal })).rejects.toThrow('stopped')
+    await expect(tool.run({ query: ASK, kind: 'news' }, { task: ASK, signal: stop.signal })).rejects.toThrow('stopped')
     expect(Date.now() - started).toBeLessThan(500)
     expect(fetched).toHaveLength(1)
   })
@@ -86,12 +86,12 @@ describe('c15a: a counted lookup hands on every row; which ones count is the rea
     let now = 1_000
     const { tool, fetched } = finder(four)
     const boxed = timeBoxed(tool, () => due - now)
-    const out = await boxed.run({ query: ASK }, { task: ASK })
+    const out = await boxed.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(due - now).toBeLessThan(LOOKUP_ROUND_MS)
     expect(addresses(out)).toHaveLength(4)
     expect(out.endsWith(ANSWER_FROM_THIS)).toBe(true)
     now = due - LOOKUP_CALL_MS + 1
-    expect(await boxed.run({ query: ASK }, { task: ASK })).toBe(ANSWER_FROM_THIS)
+    expect(await boxed.run({ query: ASK, kind: 'news' }, { task: ASK })).toBe(ANSWER_FROM_THIS)
     expect(fetched).toHaveLength(1)
   })
 })
