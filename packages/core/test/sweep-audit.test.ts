@@ -50,9 +50,9 @@ function engineWith(j4: (prompt: string) => string): MockEngine {
     J5: '{"cards":[]}',
     J6: '{"estimates":[]}',
     J7: '{"cards":[]}',
-    J8: '# 브리핑\n\n요약.',
+    J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
     J9: '{"body":"# 허브\\n\\n종합."}',
-    J10: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 정리함.',
+    J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 정리함.' }),
   })
 }
 

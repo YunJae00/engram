@@ -125,8 +125,8 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
       J5: record('{"cards":[]}'),
       J6: record('{"estimates":[]}'),
       J7: record('{"cards":[]}'),
-      J8: record('# Brief\n\n.'),
-      J10: record('# Weekly digest\n\n## What accumulated\n\n- notes.'),
+      J8: record(JSON.stringify({ written: true, markdown: '# Brief\n\n.' })),
+      J10: record(JSON.stringify({ written: true, markdown: '# Weekly digest\n\n## What accumulated\n\n- notes.' })),
     })
 
     await sweep(paths, [engine], { now: () => NOW })

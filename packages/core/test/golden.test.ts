@@ -61,8 +61,8 @@ describe('MockEngine golden scenarios (M2 acceptance)', () => {
       J5: '{"cards":[]}',
       J6: '{"estimates":[]}',
       J7: '{"cards":[]}',
-      J8: '# 브리핑\n\nsupersede 1건 제안.',
-      J10: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 요일 갱신.',
+      J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\nsupersede 1건 제안.' }),
+      J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 요일 갱신.' }),
     })
     await sweep(paths, [scripted])
     const card = (await listCards(paths, 'proposed')).find((c) => c.cardType === 'supersede')

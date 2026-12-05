@@ -146,8 +146,8 @@ describe('J9 topic hub synthesis', () => {
       J5: '{"cards":[]}',
       J6: '{"estimates":[]}',
       J7: '{"cards":[]}',
-      J8: '# 브리핑\n\n요약.',
-      J10: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 정리.',
+      J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
+      J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 정리.' }),
     }
 
     const conservative = await linkedVault('j9-sweep-conservative')

@@ -39,13 +39,14 @@ it('keeps the places a person returns to, with the page they land on and the hou
 it('names places with one labelled call and gives bots a short list of work places only', () => {
   const map = buildWorkMap([...on('https://time.example/r', 'Time Report', weekdays, 17), ...on('https://video.example/w', 'Fireplace sounds', weekdays, 21)], [{ title: 'Learning', url: 'https://learn.example/', folder: 'Company', managed: true }], NOW)
   expect(labelPrompt(map)).toContain('1. time.example | bookmarks: - | pages: Time Report')
-  const labelled = applyLabels(map, 'Here: [{"n": 1, "purpose": "Log working hours", "work": true}, {"n": 2, "purpose": "Videos", "work": false}, {"n": 9, "purpose": "ignored"}]')
+  const labelled = applyLabels(map, '{"labels": [{"n": 1, "purpose": "Log working hours", "work": true}, {"n": 2, "purpose": "Videos", "work": false}, {"n": 9, "purpose": "ignored"}]}')
   const shortcuts = workShortcuts(labelled)
   expect(shortcuts).toContain('- Log working hours: https://time.example/r (weekdays, around 17:00)')
   expect(shortcuts).not.toContain('video.example')
   expect(shortcuts).not.toContain('learn.example')
   expect(workShortcuts(null)).toBe('')
   expect(() => applyLabels(map, '{"n": 1}')).toThrow('not a list')
+  expect(() => applyLabels(map, '[{"n": 1, "purpose": "Log working hours", "work": true}]')).toThrow('not a list')
 })
 
 it('refreshes a place note without losing what the person wrote under their own heading', () => {
@@ -93,8 +94,9 @@ it('labels the places through one fast call and reads the purposes back', async 
   const visits = [...on('https://hr.saebyeok.example/attendance', '근태 기록 - 새벽상회', [1, 2, 3, 4, 5], 9), ...on('https://video.example/watch', 'Rain sounds 10 hours', [1, 2, 3, 4, 5], 22)]
   const map = buildWorkMap(visits, [], NOW)
   const jobs: EngineJobInput[] = []
-  const engine = { id: 'scripted', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result' as const, text: '[{"n": 1, "purpose": "근태 기록", "work": true}, {"n": 2, "purpose": "Rain sounds", "work": false}]' } } } as unknown as Engine
+  const engine = { id: 'scripted', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result' as const, text: '{"labels": [{"n": 1, "purpose": "근태 기록", "work": true}, {"n": 2, "purpose": "Rain sounds", "work": false}]}' } } } as unknown as Engine
   const labelled = await labelWorkMap(engine, process.cwd() as EngineCwd, map, 1_000, new AbortController().signal)
-  expect(jobs[0]).toMatchObject({ effort: 'low', modelHint: 'fast', prompt: labelPrompt(map) })
+  expect(jobs[0]).toMatchObject({ effort: 'low', modelHint: 'fast', prompt: labelPrompt(map), jsonSchema: { type: 'object', properties: { labels: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, purpose: { type: 'string' }, work: { type: 'boolean' } }, required: ['n', 'purpose', 'work'], additionalProperties: false } } }, required: ['labels'], additionalProperties: false } })
+  expect(jobs[0]!.prompt).not.toContain('Reply with JSON')
   expect(labelled.places.map(place => [place.host, place.purpose, place.work])).toEqual([['hr.saebyeok.example', '근태 기록', true], ['video.example', 'Rain sounds', false]])
 })

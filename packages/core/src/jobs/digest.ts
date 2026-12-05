@@ -5,7 +5,7 @@ import { freshnessOf } from '../freshness.js'
 import type { Note } from '../schema.js'
 import { noteTitle } from '../schema.js'
 import type { VaultPaths } from '../vault.js'
-import { looksLikeBriefRefusal, stripBriefBody } from './librarian.js'
+import { BRIEF_SCHEMA, briefBody } from './librarian.js'
 import { withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
 
@@ -52,7 +52,7 @@ export function digestInput(notes: Note[], now: Date) {
 }
 
 const J10_INSTRUCTION = [
-  "Summarize the past week of vault activity as a weekly digest. Output markdown only, 200 words or fewer.",
+  "Summarize the past week of vault activity as a weekly digest. The digest is markdown, 200 words or fewer.",
   "Write in the language of the vault notes — follow the language of the input note titles.",
   "Use exactly this shape (drop any section whose input is empty):",
   "",
@@ -78,9 +78,10 @@ export function buildJ10(paths: VaultPaths, agentsMd: string, input: ReturnType<
     modelHint: 'default',
     inputKey: `${date}:${digestHash(JSON.stringify(input))}`,
     ...withPrompt(agentsMd, 'J10', J10_INSTRUCTION, input),
+    jsonSchema: BRIEF_SCHEMA,
     async apply(result) {
-      const body = stripBriefBody(result)
-      if (!body || looksLikeBriefRefusal(body)) throw new Error('J10: engine returned a refusal instead of digest markdown')
+      const body = briefBody(result)
+      if (!body) throw new Error('J10: engine returned a refusal instead of digest markdown')
       const file = join(paths.views, `digest-${date}.md`)
       await writeFile(file, body + '\n')
       return [`weekly digest written: _views/digest-${date}.md`]

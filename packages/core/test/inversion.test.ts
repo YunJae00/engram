@@ -13,8 +13,8 @@ const engine = new MockEngine({
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
   J7: '{"cards":[]}',
-  J8: '# Brief\n\nnothing new.',
-  J10: '# Weekly digest\n\n## What accumulated\n\n- pricing notes.',
+  J8: JSON.stringify({ written: true, markdown: '# Brief\n\nnothing new.' }),
+  J10: JSON.stringify({ written: true, markdown: '# Weekly digest\n\n## What accumulated\n\n- pricing notes.' }),
 })
 
 describe('supersede/chronology inversion → card ⑥ (M5)', () => {

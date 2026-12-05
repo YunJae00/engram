@@ -7,7 +7,8 @@ import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-27T09:00:00Z')
-const BRIEF = '# 브리핑\n\n## Today’s briefing\n\n- **세금 신고** — 기한 지남'
+const BODY = '# 브리핑\n\n## Today’s briefing\n\n- **세금 신고** — 기한 지남'
+const BRIEF = JSON.stringify({ written: true, markdown: BODY })
 
 describe('refreshBrief', () => {
   async function vaultWithLoop(prefix: string) {

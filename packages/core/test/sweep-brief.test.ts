@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createCard } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
-import { J8_INSTRUCTION, looksLikeBriefRefusal, newCardsForBrief } from '../src/jobs/librarian.js'
+import { BRIEF_SCHEMA, briefBody, buildJ8, J8_INSTRUCTION, newCardsForBrief } from '../src/jobs/librarian.js'
 import { sweep } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
@@ -18,10 +18,10 @@ const otherJobs = {
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
   J7: '{"cards":[]}',
-  J10: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 메모 정리.',
+  J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 메모 정리.' }),
 } as const
 
-const engine = new MockEngine({ ...otherJobs, J8: '# 브리핑\n\n요약.' })
+const engine = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }) })
 
 async function briefFiles(paths: VaultPaths): Promise<string[]> {
   return (await readdir(paths.views)).filter((f) => f.startsWith('brief-'))
@@ -55,7 +55,7 @@ describe('sweep skipBrief token diet', () => {
 describe('J8 content-only apply', () => {
   it('writes the engine markdown verbatim to the _views brief path (no file-writing by the engine)', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-content'), { git: false })
-    const scripted = new MockEngine({ ...otherJobs, J8: '# 오늘의 브리핑\n\n- supersede 1건 제안\n- stale 2건' })
+    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: true, markdown: '# 오늘의 브리핑\n\n- supersede 1건 제안\n- stale 2건' }) })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
 
     const report = await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
@@ -66,7 +66,7 @@ describe('J8 content-only apply', () => {
 
   it('unwraps a ```markdown fenced brief instead of saving the fence', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-fenced'), { git: false })
-    const scripted = new MockEngine({ ...otherJobs, J8: '```markdown\n# 브리핑\n\n요약.\n```' })
+    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: true, markdown: '```markdown\n# 브리핑\n\n요약.\n```' }) })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
 
     await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
@@ -77,7 +77,7 @@ describe('J8 content-only apply', () => {
 
   it('treats a disabled-tool apology as a failed job — no brief file, no garbage', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-refusal'), { git: false })
-    const scripted = new MockEngine({ ...otherJobs, J8: '죄송합니다. 파일 쓰기 도구가 비활성화되어 브리핑을 저장할 수 없습니다.' })
+    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: false, markdown: '' }) })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
 
     const report = await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
@@ -87,11 +87,23 @@ describe('J8 content-only apply', () => {
     expect(await briefFiles(paths)).toEqual([])
   }, 60_000)
 
-  it('refusal heuristic flags ko/en apologies but not real briefs', () => {
-    expect(looksLikeBriefRefusal('파일 쓰기 도구가 비활성화되어 저장할 수 없습니다.')).toBe(true)
-    expect(looksLikeBriefRefusal('I cannot write files because the tool is disabled.')).toBe(true)
-    expect(looksLikeBriefRefusal('# 브리핑\n\n오늘 supersede 1건, stale 2건을 리뷰하세요.')).toBe(false)
-    expect(looksLikeBriefRefusal('# Brief\n\nNothing new to review today.')).toBe(false)
+  it('a reply that is not JSON fails the job and writes no file', async () => {
+    const paths = await initVault(await tmpVaultRoot('brief-not-json'), { git: false })
+    const scripted = new MockEngine({ ...otherJobs, J8: '# 오늘의 브리핑\n\n- 가마 예약 회신' })
+    await writeFile(join(paths.inbox, 'memo.md'), '캡처')
+    const report = await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
+    expect(report.briefWritten).toBe(false)
+    expect(report.failed.some((f) => f.kind === 'J8')).toBe(true)
+    expect(await briefFiles(paths)).toEqual([])
+  }, 60_000)
+
+  it('the brief body is the markdown field when written is true, whatever the words, in any language', () => {
+    for (const markdown of ['# 브리핑\n\n가마 예약 회신을 먼저 보내세요.', '# Brief\n\nReply about the kiln first.', '# 今日\n\n窯の予約に返信する。']) expect(briefBody(JSON.stringify({ written: true, markdown }))).toBe(markdown)
+    expect(briefBody(JSON.stringify({ written: false, markdown: '# 브리핑' }))).toBe('')
+    expect(briefBody(JSON.stringify({ written: true, markdown: '' }))).toBe('')
+    expect(briefBody(JSON.stringify({ written: true, markdown: 7 }))).toBe('')
+    expect(briefBody(JSON.stringify({ written: true, markdown: 'I cannot write files because the tool is disabled.' }))).toBe('I cannot write files because the tool is disabled.')
+    expect(buildJ8({ views: '/v' } as VaultPaths, '', {}, new Date('2026-07-06T00:00:00Z')).jsonSchema).toBe(BRIEF_SCHEMA)
   })
 })
 
@@ -107,7 +119,7 @@ describe('J8 brief input + format contract', () => {
       J4: '{"cards":[{"cardType":"supersede","targets":["n-budget"],"rationale":"갱신","proposed":"# 예산 계획 v2\\n\\n확정."}]}',
       J8: (prompt: string) => {
         j8prompt = prompt
-        return '## 확인할 것\n\n- **예산 계획** — 갱신본으로 대체 제안됨'
+        return JSON.stringify({ written: true, markdown: '## 확인할 것\n\n- **예산 계획** — 갱신본으로 대체 제안됨' })
       },
     })
     const report = await sweep(paths, [capture], { now: () => new Date('2026-07-06T00:00:00Z') })
@@ -140,7 +152,7 @@ describe('J8 brief input + format contract', () => {
       ...otherJobs,
       J8: (prompt: string) => {
         j8prompt = prompt
-        return "## Today’s briefing\n\n- **세금 신고** — 사흘 지남"
+        return JSON.stringify({ written: true, markdown: "## Today’s briefing\n\n- **세금 신고** — 사흘 지남" })
       },
     })
     await sweep(paths, [capture], { now: () => new Date('2026-07-06T00:00:00Z') })

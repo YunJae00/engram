@@ -174,3 +174,8 @@ test('memory and the title read no words: bot-memory.ts keeps only the chat-sear
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/bot-memory.ts#')).sort(), ['packages/core/src/bot-memory.ts#NOT_BUT', 'packages/core/src/bot-memory.ts#RESIDUE', 'packages/core/src/bot-memory.ts#withoutResidue'])
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('apps/desktop/src/main/bot-title.ts#') || key.endsWith('#saysSubject')), [])
 })
+
+test('the brief and the digest read a written field, not a phrase list', () => {
+  const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/jobs/')), [])
+})

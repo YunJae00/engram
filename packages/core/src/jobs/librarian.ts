@@ -452,14 +452,16 @@ export function buildJ7(
   }
 }
 
-export function looksLikeBriefRefusal(text: string): boolean {
-  const lower = text.toLowerCase()
-  const ko = /(도구|툴)[^\n]{0,8}비활성화|비활성화[^\n]{0,8}(도구|툴)|파일[^\n]{0,8}(쓰기|저장|생성|작성)[^\n]{0,12}(비활성화|없|불가|못|안\s?됩)/
-  const en = /(tool|tools|file[- ]?writing)[^\n]{0,24}(disabled|not enabled|unavailable|turned off)|(disabled|not enabled)[^\n]{0,24}(tool|file)|(can(?:not|['’]?t)|unable to|couldn['’]?t)\s+(write|save|create|generate)[^\n]{0,24}file/
-  return ko.test(text) || en.test(lower)
+export const BRIEF_SCHEMA = { type: 'object', properties: { written: { type: 'boolean', description: 'false when you could not write it' }, markdown: { type: 'string' } }, required: ['written', 'markdown'], additionalProperties: false }
+
+export function briefBody(result: string): string {
+  let parsed: unknown
+  try { parsed = JSON.parse(result) } catch { return '' }
+  const { written, markdown } = (parsed ?? {}) as { written?: unknown; markdown?: unknown }
+  return written === true && typeof markdown === 'string' ? stripBriefBody(markdown) : ''
 }
 
-export function stripBriefBody(result: string): string {
+function stripBriefBody(result: string): string {
   const body = result.trim()
   const fenced = body.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/)
   return (fenced ? fenced[1]! : body).trim()
@@ -576,7 +578,7 @@ export function openLoopsForBrief(notes: Note[], now: Date): { loops: BriefLoop[
 }
 
 export const J8_INSTRUCTION = [
-  "This is the first thing the user reads in the morning. Write what THEY have to do, not what the librarian did. Output markdown only, 220 words or fewer.",
+  "This is the first thing the user reads in the morning. Write what THEY have to do, not what the librarian did. The brief is markdown, 220 words or fewer.",
   "Keep the three section headings in English exactly as written below — the app chrome is English and these headings are part of the screen. Do not translate them. Write the CONTENT in the language of the vault notes.",
   "Use only these three sections, in this order. When the matching input array is empty, drop that section entirely, heading included — never leave a bare heading.",
   "",
@@ -610,9 +612,10 @@ export function buildJ8(paths: VaultPaths, agentsMd: string, summary: unknown, n
     modelHint: 'default',
     inputKey: `${date}:${digest(JSON.stringify(summary))}`,
     ...withPrompt(agentsMd, 'J8', J8_INSTRUCTION, summary),
+    jsonSchema: BRIEF_SCHEMA,
     async apply(result) {
-      const body = stripBriefBody(result)
-      if (!body || looksLikeBriefRefusal(body)) throw new Error('J8: engine returned a refusal instead of brief markdown')
+      const body = briefBody(result)
+      if (!body) throw new Error('J8: engine returned a refusal instead of brief markdown')
       const file = join(paths.views, `brief-${date}.md`)
       await writeFile(file, body + '\n')
       return [`brief written: _views/brief-${date}.md`]

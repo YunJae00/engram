@@ -683,16 +683,6 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/jobs/librarian.ts#looksLikeBriefRefusal": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "packages/core/src/jobs/digest.ts#buildJ10(body)",
-        "packages/core/src/jobs/librarian.ts#buildJ8(body)",
-        "text"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/office-theme.ts#CARRIES_KOREAN": {
       "hits": 1,
       "class": "parse",
@@ -1704,7 +1694,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 1139,
+      "prose": 1129,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/teammate-search.ts": {

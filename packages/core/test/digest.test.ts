@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MockEngine } from '../src/engine/mock.js'
 import { buildJ10, digestInput } from '../src/jobs/digest.js'
+import { BRIEF_SCHEMA } from '../src/jobs/librarian.js'
 import { sweep, loadState } from '../src/jobs/sweep.js'
 import { createNote, loadNotes } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
@@ -17,8 +18,8 @@ const CANNED = {
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
   J7: '{"cards":[]}',
-  J8: '# 브리핑\n\n요약.',
-  J10: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 이사 준비가 진행됐다.',
+  J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
+  J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 이사 준비가 진행됐다.' }),
 }
 
 describe('J10 weekly digest', () => {
@@ -44,10 +45,12 @@ describe('J10 weekly digest', () => {
     const input = digestInput(await loadNotes(paths), NOW)
 
     const bad = buildJ10(paths, '', input, NOW)
-    await expect(bad.apply('죄송합니다. 파일 쓰기 도구가 비활성화되어 저장할 수 없습니다.')).rejects.toThrow()
+    await expect(bad.apply(JSON.stringify({ written: false, markdown: '' }))).rejects.toThrow()
+    await expect(bad.apply('# 주간 다이제스트\n\n- A가 생겼다.')).rejects.toThrow()
+    expect(bad.jsonSchema).toBe(BRIEF_SCHEMA)
 
     const good = buildJ10(paths, '', input, NOW)
-    await good.apply('# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- A가 생겼다.')
+    await good.apply(JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- A가 생겼다.' }))
     const body = await readFile(join(paths.views, 'digest-2026-07-12.md'), 'utf8')
     expect(body).toContain('쌓인 것')
   })
