@@ -260,6 +260,28 @@ describe('jobs reached through the answer path', () => {
     expect(row!.checks).toEqual({ ack: true, bubbles: true })
   })
 
+  it('counts a mid-answer bubble only when a tool step follows text the person sees, as the thread does', async () => {
+    const extra = '물탱크 용량도 같이 봐줘'
+    const engine = { ...fakeEngine(async job => {
+      let cut = (): void => {}
+      const taken = new Promise<void>(go => { cut = go })
+      job.onSteerable?.(async () => { cut(); return true })
+      job.onResponseStart?.()
+      job.onToken?.('옥상 높이는 ')
+      await taken
+      await new Promise(resolve => setTimeout(resolve, 400))
+      job.onResponseStart?.()
+      job.onToken?.('물탱크도 확인할게요.')
+      job.onReset?.('open_page')
+      job.onReset?.('open_page')
+      job.onReset?.('read_pages')
+      job.onToken?.('옥상은 15미터, 물탱크는 2톤이에요.')
+      return '옥상은 15미터, 물탱크는 2톤이에요.'
+    }), id: 'scripted', quick: async (prompt: string) => ({ text: prompt.includes(extra) ? '물탱크도 볼게요.' : '옥상부터 볼게요.', handOff: 'count' }) } as unknown as Engine
+    const [row] = await runCases([{ id: 'roof-tank', ask: () => '옥상 높이 알아봐줘', second: { afterMs: 20, text: extra, from: 'token' }, grade: run => ({ bubbles: run.bubbles === 3 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
+    expect(row!.checks).toEqual({ bubbles: true })
+  })
+
   it('does not call an aside live when no background report arrives', async () => {
     const engine = fakeEngine(async job => job.prompt.includes('몇 개') ? '일곱 개예요.' : '살펴볼게요.')
     const [row] = await runCases([{ id: 'inventory-aside', ask: () => '창고 재고를 살펴봐줘', second: { afterMs: 20, text: '상자 몇 개야?' }, grade: run => ({ answered: /일곱/.test(run.turns[0]?.final.text ?? ''), live: run.inputReady }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
