@@ -95,6 +95,7 @@ export interface DelegatedTask {
   awaitingEmployees?: boolean
   record?: JobRecord
   scheduled?: true
+  answered?: true
 }
 
 export const TASK_MAX_TURNS = 50
@@ -133,6 +134,7 @@ async function readTasks(paths: VaultPaths): Promise<TaskFile> {
     if (!readable(one)) { unreadable.push(one); continue }
     if (one.record !== undefined) { const record = readableRecord(one.record); if (record) one.record = record; else delete one.record }
     if (one.scheduled !== undefined && one.scheduled !== true) delete one.scheduled
+    if (one.answered !== undefined && one.answered !== true) delete one.answered
     tasks.push(one)
   }
   return { tasks, unreadable }

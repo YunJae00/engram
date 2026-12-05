@@ -130,6 +130,33 @@ for (const row of failures) {
   })
 }
 
+for (const row of failures) {
+  it(`${row.id} after a restart: the job read back from disk still knows whether its answer was delivered`, async () => {
+    const sale = '중고 자전거 판매글 올릴 문구 다듬고 가격도 한 번 비교해줘'
+    const draft = '판매글 문구를 다듬었어요. 가격은 비슷한 매물 기준으로 28만 원이 적당해요.'
+    const before = await setup(async (_request, turn) => {
+      if (turn > 1) return new Promise<undefined>(() => undefined)
+      if (!row.after) return { ...done('', 1), unfinished: true, unfinishedReason: 'Price check not started' }
+      await appendBotTurn(before.paths, BOT, { role: 'assistant', text: draft, at: new Date().toISOString() })
+      return { ...done(draft, 1), unfinished: true, unfinishedReason: 'Price check half done' }
+    })
+    await appendBotTurn(before.paths, BOT, { role: 'user', text: sale, at: new Date().toISOString() })
+    void before.chat(sale)
+    await vi.waitFor(() => expect(before.sent).toHaveLength(2))
+    const reopened = await setup(async () => row.fail(), undefined, before.paths)
+    await reopened.runner.resume()
+    const task = await reopened.settle(row.after ? 'done' : 'failed')
+    const stored = (await readBotTranscript(reopened.paths, BOT)).map(turn => turn.text)
+    if (row.after) {
+      expect(task.result).toBe(draft)
+      expect(reopened.events.filter(e => e.type === 'chat:error')).toEqual([])
+      expect(stored).toEqual([sale, draft])
+    } else {
+      expect(stored).toEqual([sale, row.line])
+    }
+  })
+}
+
 it('F9: when the person\'s own turn already wrote its failure line, the task adds no second line', async () => {
   const said = signInMessage(true)
   const r = await room(ask, async ({ say }) => { await say(said); return { answer: '', asked: false, unfinished: true, steps: 0, errored: said } })
