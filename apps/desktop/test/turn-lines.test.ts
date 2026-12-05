@@ -64,7 +64,9 @@ it('a turn with attachments carries the new header and per-file lines, and no to
   expect(context).toContain('Attachment "산책로.csv":\n구간,거리\n숲길,1.2km\n')
   expect(context).toContain('Rows include the header.]')
   expect(context).toContain('Attachment "빈파일.pdf": no readable text was extracted. Say so if the task needs its contents; do not invent them.')
-  expect(context).not.toMatch(/Cosmos|saved copy|read_attachment/)
+  expect(context).not.toMatch(/saved copy|read_attachment/)
+  const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; pinned: Record<string, unknown> }
+  expect(context).not.toMatch(new RegExp([...listed.hard, ...Object.keys(listed.pinned)].join('|'), 'i'))
   expect(context).not.toContain(root)
 })
 

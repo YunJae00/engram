@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,6 +11,9 @@ import { ko3 } from '../src/renderer/src/i18n-ko-3'
 import { ko4 } from '../src/renderer/src/i18n-ko-4'
 import { threadT } from '../src/renderer/src/lib/threadLang'
 import { KO } from '../src/renderer/src/lib/threadLangKo'
+
+const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; pinned: Record<string, unknown> }
+const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)].join('|'), 'i')
 
 const fixture = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.root } }))
@@ -43,22 +47,24 @@ describe('i18n', () => {
     expect(ko['help.shortcutsTitle']).not.toBe(en['help.shortcutsTitle'])
   })
 
-  it('the tour speaks the product language: bots, not comets, cosmos or a librarian', () => {
+  it('the tour speaks the product language: bots, with no listed product name or a librarian', () => {
     const tour = (Object.keys(en) as (keyof typeof en)[]).filter(key => key.startsWith('tour.'))
     expect(tour.length).toBeGreaterThan(8)
     for (const key of tour) {
       expect(ko[key], key).not.toMatch(/혜성|코멧|코스모스|사서|두뇌/)
-      expect(en[key], key).not.toMatch(/comet|cosmos|librarian|brain/i)
+      expect(en[key], key).not.toMatch(PRODUCT_NAMES)
+      expect(en[key], key).not.toMatch(/librarian|brain/i)
     }
     expect(ko['tour.cometsTitle']).toContain('봇')
     expect(en['tour.cometsTitle']).toContain('Bots')
   })
 
-  it('copy in use says bot and memory, not comet, cosmos or librarian', () => {
+  it('copy in use says bot and memory, with no listed product name or librarian', () => {
     const live = ['bots.new', 'bots.untitled', 'settingsUi.newComet', 'settingsUi.theComet', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineComet', 'sidebar.cometsMode', 'sky.empty', 'sky.emptyHint', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
     for (const key of live) {
       expect(ko[key], key).not.toMatch(/혜성|코멧|코스모스|사서/)
-      expect(en[key], key).not.toMatch(/comet|cosmos|librarian/i)
+      expect(en[key], key).not.toMatch(PRODUCT_NAMES)
+      expect(en[key], key).not.toMatch(/librarian/i)
     }
     expect(ko['bots.untitled']).toBe('새 봇')
     expect(en['bots.untitled']).toBe('New bot')
@@ -66,9 +72,9 @@ describe('i18n', () => {
     expect(ko['settingsUi.filingHint']).toBe('보관한 내용을 기억으로 정리해요.')
   })
 
-  it('Korean settings name the cosmos the way its Korean tab does', () => {
+  it('Korean settings name the notes view the way its Korean tab does', () => {
     expect(ko['topbar.tabSky']).toBe('코스모스')
-    for (const key of (Object.keys(en) as (keyof typeof en)[]).filter(key => key.startsWith('settingsUi.'))) expect(ko[key], key).not.toContain('Cosmos')
+    for (const key of (Object.keys(en) as (keyof typeof en)[]).filter(key => key.startsWith('settingsUi.'))) expect(ko[key], key).not.toMatch(PRODUCT_NAMES)
   })
 
   it('system ko-KR→ko, en-US→en, ja-JP→ko, default is system', () => {

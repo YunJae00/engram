@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,6 +26,8 @@ vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron()
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
+const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; pinned: Record<string, unknown> }
+const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)].join('|'), 'i')
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
@@ -229,6 +231,10 @@ const argTexts = (schema: unknown): string[] => !schema || typeof schema !== 'ob
 describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
   it('every scenario is measured and equals its fixture number', () => {
     expect(Object.keys(texts.claude).sort()).toEqual(Object.keys(budget).sort())
+    if (process.env['UPDATE_BUDGET']) {
+      for (const [name, size] of Object.entries(sizes('claude'))) budget[name]!.size = size
+      writeFileSync(new URL('fixtures/prompt-budget.json', import.meta.url), `${JSON.stringify(budget, null, 2)}\n`)
+    }
     expect(sizes('claude')).toEqual(Object.fromEntries(Object.entries(budget).map(([name, { size }]) => [name, size])))
   })
 
@@ -474,7 +480,8 @@ describe('one identity on every lead path', () => {
       const { system, prompt } = identity[name]!
       expect(system.split('\n')[0], name).toBe(line)
       expect(system.split('You are ').length, name).toBe(2)
-      expect(prompt, name).not.toMatch(/You are |comets/)
+      expect(prompt, name).not.toMatch(/You are /)
+      expect(prompt, name).not.toMatch(PRODUCT_NAMES)
     }
     expect(identity['app-mate-renamed']!.system).not.toContain('보람')
   })
@@ -488,7 +495,8 @@ describe('one identity on every lead path', () => {
   it('no assembled system holds the charter or an internal word', () => {
     const systems = [...ENGINES.flatMap(engine => Object.values(shapes[engine]).map(one => one.system)), ...Object.values(identity).map(one => one.system)]
     expect(systems.length).toBeGreaterThan(10)
-    for (const system of systems) expect(system).not.toMatch(/\b(?:charter|comets?|persona)\b/i)
+    for (const system of systems) expect(system).not.toMatch(/\b(?:charter|persona)\b/i)
+    for (const system of systems) expect(system).not.toMatch(PRODUCT_NAMES)
   })
 })
 
