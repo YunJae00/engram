@@ -102,6 +102,7 @@ export {
   memorableTurn,
   recordFacts,
   rememberPrompt,
+  REMEMBER_SCHEMA,
   renderMemory,
   type BotFact,
 } from './bot-memory.js'

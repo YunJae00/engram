@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, createBot, loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, renderMemory, syncPersonNote, type Engine, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, REMEMBER_SCHEMA, renderMemory, syncPersonNote, type Engine, type EngineJobInput, type VaultPaths } from 'core'
 vi.mock('core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('core')>()
   return { ...actual, syncPersonNote: vi.fn(actual.syncPersonNote) }
@@ -19,8 +19,20 @@ async function tempPaths(): Promise<VaultPaths> {
   await mkdir(paths.notes, { recursive: true })
   return paths
 }
-const engineSaying = (text: string) => ({ id: 'claude', async *run() { yield { type: 'result', text } } }) as unknown as Engine
-const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ engine: engineSaying(text), workdir: paths.workspace as never, paths, botId: 'atlas', channel: 'bot-atlas', message, answer: '목요일 오후입니다.' })
+const jobs: EngineJobInput[] = []
+const engineSaying = (text: string) => ({ id: 'claude', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result', text } } }) as unknown as Engine
+const factsReply = (notation: string): string => {
+  const facts: { scope: string; text: string }[] = [], outdated: string[] = []
+  for (const line of notation.split('\n')) {
+    const mark = /^\s*(?:[-*•]\s*)?(everyone|this bot|outdated)\s*:\s*/i.exec(line)
+    if (!mark) continue
+    const kind = mark[1]!.toLowerCase(), text = line.slice(mark[0].length)
+    if (kind === 'outdated') outdated.push(text)
+    else facts.push({ scope: kind === 'everyone' ? 'everyone' : 'own', text })
+  }
+  return JSON.stringify({ facts, outdated })
+}
+const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ engine: engineSaying(factsReply(text)), workdir: paths.workspace as never, paths, botId: 'atlas', channel: 'bot-atlas', message, answer: '목요일 오후입니다.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
 const noteLines = async (paths: VaultPaths) => profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8'))
 const KOREAN = ['보고서는 표로 받는 걸 좋아한다', '결정: 배포는 목요일 오후에만 한다', '진행 중인 프로젝트: Falcon 이전, 12월 말 완료 목표']
@@ -42,13 +54,25 @@ it('this bot facts stay per-bot', async () => {
   expect(await texts(paths, 'atlas')).toEqual(['사내 포털 주소는 https://portal.example/ 이다'])
   expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(syncPersonNote).not.toHaveBeenCalled()
+  expect(jobs.at(-1)!.jsonSchema).toEqual(REMEMBER_SCHEMA)
 })
 
-it('an unmarked Korean identity fact is shared through the fallback', async () => {
+it('a fact the model gave no scope is not kept', async () => {
   const paths = await tempPaths()
-  await remember(paths, '- 이름은 윤재라고 불러 달라고 했다')
-  expect(await texts(paths, PERSON_MEMORY)).toEqual(['이름은 윤재라고 불러 달라고 했다'])
+  await rememberTurn({ engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', channel: 'bot-atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
+  expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(await texts(paths, 'atlas')).toEqual([])
+})
+
+it('a correction in words no harness has replaces the kept line, and one reply can hold both scopes', async () => {
+  const paths = await tempPaths()
+  await remember(paths, '- everyone: 견적서는 부가세 별도 금액으로 적는다', '견적서는 부가세 별도 금액으로 적는다고 기억해 줘')
+  await remember(paths, '- everyone: 견적서는 부가세 포함 금액으로만 적는다\n- outdated: 견적서는 부가세 별도 금액으로 적는다', '앞으로 견적서는 부가세 포함 금액으로만 적어줘')
+  expect(await texts(paths, PERSON_MEMORY)).toEqual(['견적서는 부가세 포함 금액으로만 적는다'])
+  expect(await texts(paths, 'atlas')).toEqual([])
+  await remember(paths, '- everyone: 치과 예약은 12월 9일 오전 11시다\n- this bot: 화분 물 주는 날은 매주 화요일이다', '치과 예약은 12월 9일 오전 11시야. 그리고 화분 물 주는 날은 매주 화요일이야')
+  expect(await texts(paths, PERSON_MEMORY)).toContain('치과 예약은 12월 9일 오전 11시다')
+  expect(await texts(paths, 'atlas')).toEqual(['화분 물 주는 날은 매주 화요일이다'])
 })
 
 it('keep_in_mind shares by default and keeps this bot facts in the bot file', async () => {

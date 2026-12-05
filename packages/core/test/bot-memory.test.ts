@@ -109,7 +109,8 @@ describe('ranking and rendering', () => {
 
   it('the prompt carries the kept facts and the exchange, nothing more', () => {
     const prompt = rememberPrompt({ user: '내 자리는 4층이야', answer: '알겠습니다' }, ['Prefers short answers'])
-    expect(prompt).toContain('JOB: BOT-REMEMBER')
+    expect(prompt.split('\n\nAlready kept:')[0]).toHaveLength(806)
+    expect(prompt.split('\n\nAlready kept:')[0]).not.toMatch(/[가-힣]|JOB:|NONE|Begin each line|- outdated:/)
     expect(prompt).toContain('- Prefers short answers')
     expect(prompt).toContain('Person: 내 자리는 4층이야')
     expect(prompt.length).toBeLessThan(1_800)
@@ -119,7 +120,7 @@ describe('ranking and rendering', () => {
     expect(prompt).toContain('You answered: 기억했어요.')
     expect(prompt).not.toContain('코드명도 문서에 넣어줘')
     expect(prompt).not.toContain('스프린트 마감 바뀌면 알려줄게')
-    expect(prompt).toContain('- outdated: ')
+    expect(prompt).toContain('copy the kept line into outdated')
   })
   it('qa146 r2: a later deadline replaces the older one, and junk already on disk is not read back', async () => {
     const paths = await tempPaths()
@@ -170,7 +171,7 @@ describe('the profile every bot shares', () => {
   it('shows the previous answer so a correction can become a rule', () => {
     const prompt = rememberPrompt({ user: 'No, always round to whole euros', answer: 'Understood.', previous: 'The total is 1,234.56 EUR' }, [])
     expect(prompt).toContain('Your previous answer: The total is 1,234.56 EUR')
-    expect(prompt).toContain('keep the rule they gave')
+    expect(prompt).toContain('When they change a kept fact')
     expect(rememberPrompt({ user: 'Hi there, my team is Ops', answer: 'Noted.' }, [])).not.toContain('Your previous answer')
   })
 })

@@ -473,14 +473,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/bot-memory.ts#isIdentityFact": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "lower"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/bot-memory.ts#loose": {
       "hits": 1,
       "class": "debt",
@@ -1805,7 +1797,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-memory.ts": {
-      "prose": 1318,
+      "prose": 665,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/bot-navigation-tools.ts": {

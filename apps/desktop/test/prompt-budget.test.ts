@@ -32,7 +32,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12318, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 837, 'utility-base': 152, 'session-notes': 284, remember: 1668, title: 183 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2150, 'helper-tools': 2400, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12318, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 837, 'utility-base': 152, 'session-notes': 284, remember: 860, title: 183 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -213,7 +213,7 @@ const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
-  G2: ['app-lead', 'app-lead-full', 'app-merge', 'remember'],
+  G2: ['app-lead', 'app-lead-full', 'app-merge'],
   G3: ['app-lead', 'app-lead-full', 'app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
   G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
 }
