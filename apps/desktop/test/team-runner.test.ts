@@ -474,16 +474,14 @@ describe('team runner', () => {
     expect(w.reported).toEqual([])
   })
 
-  it('a job left waiting at a restart has its working members failed, their sessions closed and the lead told; the team survives reload', async () => {
+  it('a job left waiting for the person at a restart keeps the asking member and its question, puts the working member back on the job, and closes the old sessions', async () => {
     const w = await world(1, async () => 'ok')
-    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team = teamOf(member('m1', 'working'), member('m2', 'waiting'), member('m3', 'done', { result: 'kept' })) })
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team = teamOf(member('m1', 'working'), member('m2', 'waiting', { result: 'Which branch office?' }), member('m3', 'done', { result: 'kept' })) })
     await updateTask(w.paths, w.id, t => { expect(restartJob(t, new Date())).toBe('leave') })
     await w.team.resume()
     const members = await w.members()
-    expect(members.map(m => m.state)).toEqual(['failed', 'failed', 'done'])
-    expect(members[0]!.result).toBe('Failed: the app restarted while this member was working.')
+    expect(members.map(m => [m.state, m.result])).toEqual([['hired', undefined], ['waiting', 'Which branch office?'], ['done', 'kept']])
     expect(w.closed).toEqual(['team-x-m1', 'team-x-m2', 'team-x-m3'])
-    expect(w.team.note('bot-b1')).toContain('Members marked failed were lost; finish with what exists.')
     expect(w.team.note('bot-b1')).toContain('role m3 (m3) [done] — kept')
   })
 

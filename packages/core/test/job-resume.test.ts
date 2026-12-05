@@ -28,8 +28,22 @@ it('leaves a job that waits for the person: a question, an unanswered card, a pa
   for (const more of [{ state: 'waiting' as const, question: 'Which neighbourhood?' }, { state: 'waiting' as const, approvals: [{ id: 'a1', words: 'Send the list', host: 'mail', url: 'mailto:x', at: EARLIER }] }, { team: team(part('m1', 'waiting')) }, { state: 'waiting' as const }]) {
     const task = job(more)
     expect(restartJob(task, NOW)).toBe('leave')
-    expect(task.state).toBe(more.state ?? 'running')
+    expect(task.state).toBe('waiting')
     expect(task.record?.resumes).toBeUndefined()
+  }
+})
+
+it('a job left for the person keeps every part continuable: an asking mate keeps its question, a running mate goes back to work when the job does', () => {
+  const asking = part('m1', 'waiting', { result: 'Should I count the stall inside the station?' })
+  const card = { id: 'a1', words: 'Message the café owner', host: 'chat', url: 'https://chat.example', at: EARLIER }
+  for (const more of [{ team: team(structuredClone(asking), part('m2', 'working')) }, { approvals: [card], team: team(part('m2', 'reviewing')) }, { question: 'Weekdays only?', team: team(part('m2', 'hired', { background: undefined })) }]) {
+    const task = job(more)
+    const kept = structuredClone(task.team!.members.filter(m => m.state === 'waiting'))
+    expect(restartJob(task, NOW)).toBe('leave')
+    expect(task.team!.members.filter(m => m.state === 'waiting')).toEqual(kept)
+    expect(task.team!.members.find(m => m.id === 'm2')).toMatchObject({ state: 'hired', background: true, hiredAt: NOW.toISOString() })
+    expect(task.team!.members.some(m => m.state === 'failed')).toBe(false)
+    expect(task.state).toBe('waiting')
   }
 })
 

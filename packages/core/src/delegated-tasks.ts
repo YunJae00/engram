@@ -221,13 +221,16 @@ export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
   record.resumedAt = at
   for (const a of task.approvals) if (a.answer) a.settled = true
   for (const m of task.team?.members ?? []) {
-    if (!OPEN_PART.includes(m.state) && m.state !== 'waiting') continue
-    if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
+    if (!OPEN_PART.includes(m.state)) continue
+    if (decision === 'resume' || decision === 'leave') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
     else Object.assign(m, { state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
   }
   if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; task.state = 'queued'; delete task.awaitingEmployees }
-  else if (decision === 'report') { task.state = 'waiting'; task.awaitingEmployees = true }
-  else if (decision === 'park') { task.state = 'waiting'; delete task.awaitingEmployees }
+  else {
+    task.state = 'waiting'
+    if (decision === 'report') task.awaitingEmployees = true
+    else if (decision === 'park') delete task.awaitingEmployees
+  }
   return decision
 }
 
