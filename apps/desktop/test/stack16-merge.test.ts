@@ -188,7 +188,7 @@ describe('stack-16: the person reads only a helper\'s own words', () => {
 
 describe('stack-16: a listing page taken apart keeps the person\'s language', () => {
   it('no items round is left; the reply rule itself asks for the person\'s language whatever the page\'s (an English conference page, a Korean thread)', () => {
-    const work = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false } }).system
+    const work = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false } }).system
     expect(work).toContain(SPEAK_RULE)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)

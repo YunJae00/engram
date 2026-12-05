@@ -10,7 +10,7 @@ import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.
 import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
-import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { botTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
@@ -21,11 +21,11 @@ import { desktopTools } from '../../../packages/core/src/desktop-tools.js'
 import { quietDesktopTools } from '../../../packages/core/src/desktop-quiet-tools.js'
 import { officeTools } from '../../../packages/core/src/office-tools.js'
 import { pageTools } from '../../../packages/core/src/bot-page-tools.js'
-import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
 import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
 import { appLeadJob, appWorld, scratchRoot, teamJobs } from './app-jobs.js'
+import { screenLine } from '../src/main/ipc.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
@@ -36,7 +36,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2179, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 10265, 'app-lead-full': 14825, 'app-merge': 12318, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 837, 'utility-base': 152, 'session-notes': 284, remember: 860, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2179, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 2574, 'app-lead-full': 2574, 'app-merge': 4755, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 837, 'utility-base': 152, 'session-notes': 284, remember: 860, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -195,7 +195,7 @@ async function measure(engine: EngineId): Promise<void> {
   out['fallback-extra-tools'] = stepPrompt('x', menu, []).split('\n').filter(line => !five.includes(line)).join('\n')
   extraNames.push(...always.map(one => one?.name))
   if (engine === 'claude') {
-    held['lead-turn'] = promptFor('work', { task: '', flags: { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
+    held['lead-turn'] = promptFor('work', { task: '', flags: { desktop: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
     held['lead-lookup-desktop'] = (await lead(engine, '도쿄 날씨', [tool('search_web'), tool('open_app')], { lookup: true })).system
   }
 }
@@ -217,8 +217,8 @@ const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
-  G2: ['app-lead', 'app-lead-full', 'app-merge'],
-  G3: ['app-lead', 'app-lead-full', 'app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
+  G2: ['app-merge'],
+  G3: ['app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
   G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
 }
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string> }
@@ -332,8 +332,7 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
     expect(singleCase(`${text}\nAs in ${caseIds[0]}.`)).toBe(caseIds[0])
     expect(singleCase(`${text}\n${caseRuns[0]}`)).toBe(caseRuns[0])
     expect(caseIds.length).toBeGreaterThan(20)
-    expect(quotedHangul(DESKTOP_TASK_RULE)).toBeDefined()
-    for (const [name, scenario] of Object.entries(texts.claude)) if (!PINNED_EXEMPT.G2.includes(name)) expect(scenario, name).not.toContain(DESKTOP_TASK_RULE)
+    expect(quotedHangul('When they name an app (for example, ‘메모 앱으로’), open it.')).toBeDefined()
     for (const name of LIVE) expect(singleCase(`${texts.claude[name]}\nSay it like "알겠어요".`), name).toBeDefined()
     expect(quotedHangul(WRITER_RULE)).toBeUndefined()
   })
@@ -449,7 +448,7 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
   it('on every budget menu and both engines, system is who, can-do, speak and gates, with no later block and no tool name (the identity line\'s own word "team" aside); a teammate or helper is who by its own persona', () => {
     for (const engine of ENGINES) for (const [name, { system, flags, menu, persona: own, self }] of Object.entries(shapes[engine])) {
       const parts = promptParts(flags, own, self)
-      expect(parts.later, `${engine} ${name}`).toEqual([])
+      expect(Object.keys(parts), `${engine} ${name}`).toEqual(['who', 'canDo', 'speak', 'gates'])
       expect(system, `${engine} ${name}`).toBe([parts.who, parts.canDo, parts.speak, parts.gates].filter(Boolean).join('\n'))
       for (const tool of menu) expect(tool === 'team' ? system.replace(parts.who, '') : system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
       expect(system.split('\n')[0], `${engine} ${name}`).toBe(parts.who)
@@ -471,17 +470,21 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
     }
   })
 
-  it('the later block holds only the owned texts, in their order, and only on the menus that carry their tools', async () => {
-    const all: SessionFlags = { desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, native }
-    const parts = promptParts(all)
-    expect(parts.later).toEqual([WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE, PAGE_STEPS_LINE])
-    expect(promptFor('work', { task: '', flags: all }).system).toBe([parts.who, parts.canDo, parts.speak, parts.gates, ...parts.later].join('\n'))
-    expect(promptParts({ desktop: false, workflow: false, browser: true, planned: true, pageSteps: false, tools: ['open_page'] }).later).toEqual([PLANNED_BROWSER_LINE])
-    const desk = await lead('claude', '유튜브 앱으로 노래 틀어줘', [tool('search_web'), tool('open_app')], {})
-    for (const text of [WORK_METHOD_RULE, DESKTOP_TASK_RULE, DESKTOP_SEQUENCE_LINE, TASK_PLAN_LINE]) expect(desk.system.split(text).length - 1).toBe(1)
-    expect(desk.system).not.toMatch(/hire_members|review_member/)
-    const files = await lead('claude', '안녕하세요', [...runner.names, 'file_create_copy'].map(tool), {})
-    expect(files.system).not.toContain(WORK_METHOD_RULE)
+  it('there is no later block: a menu with desktop, team, page and native tools gets the four parts, at most 2,400 characters, byte-identical on both engine ids, and the browser fact on screen is at most 300', async () => {
+    const menu = ['search_web', 'open_page', 'read_open_page', 'page_steps', 'page_each', 'press', 'type_text', 'choose', 'press_point', 'app_read', 'app_set', 'open_app', 'desktop_sequence', 'edit_live_document', 'assign', 'collect_results', 'file_read', 'word_write'].map(tool)
+    const systems = await Promise.all(ENGINES.map(async engine => (await lead(engine, '메모 앱 열어서 장보기 적어줘', menu, { native })).system))
+    const parts = promptParts(flagsOf(menu.map(one => one.name), { native }))
+    expect(systems[0]).toBe([parts.who, parts.canDo, parts.speak, parts.gates].join('\n'))
+    expect(systems[1]).toBe(systems[0])
+    expect(systems[0]!.length).toBeLessThanOrEqual(2400)
+    for (const name of menu.map(one => one.name).filter(one => one.includes('_'))) expect(systems[0], name).not.toMatch(new RegExp(`(?<![\\w-])${name}(?![\\w-])`))
+    for (const row of ['fill in and press through web pages', 'work in the apps on this computer, in the background while they keep using it', 'edit the document they have open']) expect(parts.canDo.split(row)).toHaveLength(2)
+    const open = screenLine({ on: true, url: 'https://museum.example/visit/opening-hours?lang=en' }, undefined)
+    const closed = screenLine({ on: false }, 'https://museum.example/visit/opening-hours?lang=en')
+    expect(open).toBe('On screen right now: the browser is open at https://museum.example/visit/opening-hours?lang=en, the same window as last turn.')
+    expect(closed).toBe('The browser for this conversation has closed; its last address was "https://museum.example/visit/opening-hours?lang=en".')
+    for (const line of [open, closed]) expect(line.length).toBeLessThanOrEqual(300)
+    expect(screenLine({ on: true, url: 'about:blank' }, 'file:///notes.html')).toBe('')
   })
 
   it('no prompt code reads an engine id', () => {

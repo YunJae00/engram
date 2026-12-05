@@ -63,7 +63,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
     expect(own).not.toMatch(/changedNote|askNow|routeAsk|What the person asks for now/)
     expect(own).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
     expect(own).toContain('context: notes,')
-    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })).toContain(SPEAK_RULE)
+    expect(sessionRules({ engineId: 'claude', desktop: false })).toContain(SPEAK_RULE)
   })
   it('a correction naming a new part reaches the model beside the ask it changes, and the rules for one part and one offer are the model\'s', async () => {
     const before: Turn[] = [{ role: 'user', text: '팀 일정표 week-plan.md에서 대전 출장 건만 골라줘' }, { role: 'assistant', text: '- 대전 출장: 12월 3일' }]

@@ -15,7 +15,7 @@ vi.mock('../src/main/desktop-access.js', () => ({ catalogHost: () => ({ request:
 vi.mock('../src/main/desktop-control.js', () => ({ setDesktopHandoverReset: (_lane: string, reset: () => void) => { fake.resetHandover = reset }, startDesktopControl: fake.start, openDesktopApp: fake.open, assertDesktopTurnNotStopped: fake.assertNotStopped, readControlledDesktop: fake.read, actOnDesktop: fake.act, desktopControlStatus: () => fake.controlReason ? { lane: 'bot-one', state: 'paused', reason: fake.controlReason } : fake.handedOver ? { lane: 'bot-one', state: 'running' } : { state: 'idle' }, withDesktopActivity: (_lane: string, run: () => Promise<unknown>) => run() }))
 vi.mock('../src/main/desktop-host.js', () => ({ DesktopHost: { available: () => fake.available } }))
 vi.mock('../src/main/desktop-quiet.js', () => ({ quietVerdict: (_lane: string, app?: string) => fake.covered ? (!app || app === 'Fixture' ? { verdict: 'covered', title: 'Fixture' } : { verdict: 'bare', title: app }) : { verdict: 'bare', title: app ?? 'Fixture', truncated: fake.truncatedQuiet, searched: fake.searchedQuiet }, quietScan: fake.quietScan, quietSnapshot: fake.quietSnapshot, quietSet: fake.quietSet, quietPress: fake.quietPress, quietText: vi.fn(), quietControlName: (_snapshot: string, control: string) => control === 'c404' ? undefined : control === 'c9' ? 'Send' : 'New chat' }))
-let { desktopAgentTools, desktopContext } = await import('../src/main/desktop-agent.js')
+let { desktopAgentTools } = await import('../src/main/desktop-agent.js')
 
 const observation = (snapshot = 'fresh'): DesktopObservationDto => ({
   snapshot, truncated: false, nodes: [], bounds: { x: -10, y: 20, width: 40, height: 40 },
@@ -27,7 +27,7 @@ function look(signal?: AbortSignal) {
 }
 beforeEach(async () => {
   vi.resetModules()
-  ;({ desktopAgentTools, desktopContext } = await import('../src/main/desktop-agent.js'))
+  ;({ desktopAgentTools } = await import('../src/main/desktop-agent.js'))
   vi.clearAllMocks()
   fake.binding = { lane: 'bot-one', source: 'window:42:0', name: 'Fixture', window: '42', pid: 55, readable: true, revision: 0, host: { request: vi.fn().mockResolvedValue(captured()) } }
   fake.lookup.mockImplementation(() => fake.binding)
@@ -46,10 +46,8 @@ beforeEach(async () => {
   fake.image.mockReturnValue({ toJPEG: () => Buffer.from('fixture-image') })
 })
 describe('desktop image consent and capture validation', () => {
-  it('keeps task context aligned with observation reuse and guarded batches', () => {
-    expect(desktopContext()).toContain('desktop_sequence')
-    expect(desktopContext()).toContain('returned observation')
-    expect(desktopContext()).not.toContain('After every action, observe')
+  it('keeps task context out of the turn: the module writes no screen text, what an action did comes back in its result', async () => {
+    expect(Object.keys(await import('../src/main/desktop-agent.js'))).not.toContain('desktopContext')
   })
   it('always reads after a replacement and does not retry when readback fails', async () => {
     const tool = desktopAgentTools('bot-one').find((one) => one.name === 'desktop_action')!
@@ -95,11 +93,9 @@ describe('desktop image consent and capture validation', () => {
   it('offers the computer whenever this build can drive it, and never without the helper', async () => {
     fake.available = false
     expect(desktopAgentTools('bot-one')).toEqual([])
-    expect(desktopContext()).toBe('')
     fake.available = true
     const tools = desktopAgentTools('bot-one')
     expect(tools.map((tool) => tool.name)).toEqual(['app_read', 'app_set', 'app_press', 'app_text', 'list_apps', 'open_app', 'list_windows', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document'])
-    expect(desktopContext()).toContain('control approval card')
     expect(await tools.find((tool) => tool.name === 'list_windows')!.run({}, { task: 'Inspect the fixture' })).toBe('- window:42:0 Fixture (in front)' + String.fromCharCode(10) + '- window:43:0 Notes')
     expect(fake.binding.host.request).not.toHaveBeenCalled()
   })

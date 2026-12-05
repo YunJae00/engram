@@ -28,7 +28,6 @@ import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
 import { ANSWER_FROM_THIS, MEMBER_RULE, memberPersona, memberTask, PRIOR_PRICE_NOTE, TAKEN_OFF, WRITER_RULE } from '../../../packages/core/src/team-hire-tools.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
-import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { collectionProgress } from '../../../packages/core/src/collection-progress.js'
 import { browserReadBatch } from '../../../packages/core/src/browser-read-batch.js'
@@ -64,7 +63,7 @@ import { openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
 import { devInstructions } from '../src/main/dev-instructions.js'
-import { DESKTOP_CONSENT_CONTEXT, PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
+import { PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
 import { emptyRetryNote } from '../src/main/team-runner.js'
 
@@ -152,15 +151,13 @@ async function inventory(): Promise<Record<string, string>> {
   add('lead.who.named', whoLine({ name: '{name}' }))
   add('lead.who.teammate', whoLine({ name: '{name}', role: '{role}' }))
   add('lead.speak', SPEAK_RULE)
-  add('lead.can-do.all', promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }).canDo)
+  add('lead.can-do.all', promptParts({ desktop: false }).canDo)
   for (const commands of ['sandboxed', 'sandboxed-ask', 'open'] as const)
     for (const mode of ['once', 'each', 'auto'] as const) add(`lead.can-do.native.${commands}.${mode}`, promptParts(flags([], { native: native(commands, mode) })).canDo)
   add('lead.can-do.native.lookup', promptParts(flags([], { native: native('open', 'once'), lookup: true })).canDo)
   add('lead.gates.bare', promptParts(flags([])).gates)
   add('lead.gates.work', promptParts(flags(['open_page'], { native: native('open', 'once') })).gates)
   add('lead.gates.lookup-desktop', promptParts(flags(['open_app'], { lookup: true })).gates)
-  add('lead.later.work', promptParts({ ...flags(['open_app', 'open_page', 'page_steps']), browser: true, planned: true, workflow: false }).later.join('\n'))
-  add('lead.work-method', WORK_METHOD_RULE)
   add('lead.turn.full', promptFor('work', {
     task: '{task}', flags: flags(['open_app']), persona: '{persona}', memory: '{memory}', onScreen: '{on screen}', resume: '{resume}',
     skills: [{ name: '{skill}', description: '{skill description}' }],
@@ -170,7 +167,6 @@ async function inventory(): Promise<Record<string, string>> {
   add('lead.turn.opening', promptFor('work', { task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
   add('lead.turn.bare', promptFor('work', { task: '{task}', flags: flags([]), context: { firstLine: { pending: true }, escalated: { why: '{why}', heard: [] } } }).prompt)
   add('lead.steer', withSteer('{text}', ['{said}']))
-  add('lead.desktop-consent', DESKTOP_CONSENT_CONTEXT)
 
   add('quick.base', QUICK_BASE)
   add('utility.base', UTILITY_BASE)
@@ -230,7 +226,7 @@ async function inventory(): Promise<Record<string, string>> {
   const guidedTools = [{ name: 'search_web', description: '{description}', argsSchema: {}, run: async () => '' }] as AgentTool[]
   add('guided.step', stepPrompt('{task}', guidedTools, step as never))
   add('guided.answer', wrapUpPrompt('{task}', guidedTools, step as never))
-  add('guided.screen', screenPrompt('{prompt}', '{on screen}', [{ name: 'open_app', description: '', argsSchema: {}, run: async () => '' }] as AgentTool[], '{attachments}'))
+  add('guided.screen', screenPrompt('{prompt}', '{on screen}', '{attachments}'))
 
   const member1 = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
   const menus: Record<string, AgentTool[]> = {

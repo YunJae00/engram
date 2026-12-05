@@ -4,8 +4,8 @@ import { conversation, withoutReplies } from '../src/agent-history.js'
 import { sessionRules } from './rules.js'
 
 const flagSets = [
-  { engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false },
-  { engineId: 'mock', desktop: true, workflow: true, browser: true, planned: true, pageSteps: true },
+  { engineId: 'mock', desktop: false },
+  { engineId: 'mock', desktop: true },
 ]
 const OLD_LINE = 'fenced block whose language is replies'
 const chips = (...lines: string[]): string => `박민수 기한은 아직 미정이에요.\n\n\`\`\`replies\n${lines.join('\n')}\n\`\`\``

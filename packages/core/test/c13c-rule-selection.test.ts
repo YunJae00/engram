@@ -2,28 +2,28 @@ import { describe, expect, it } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
 import { sessionShape } from '../src/agent-session-shape.js'
 import { judged, JUDGED, sessionRules } from './rules.js'
-import { DESKTOP_TASK_RULE, promptParts, SPEAK_RULE, type SessionFlags } from '../src/prompt.js'
-import { WORK_METHOD_RULE } from '../src/work-capabilities.js'
+import { promptParts, SPEAK_RULE, type SessionFlags } from '../src/prompt.js'
 import { LOOKUP_TOOLS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, NativeTools, ToolSessionJob } from '../src/engine/types.js'
 import { pageTools } from '../src/bot-page-tools.js'
 import type { WebPage } from '../src/web-types.js'
 
 const native = { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as NativeTools
-const base = { desktop: false, browser: false, pageSteps: false, native }
+const base = { desktop: false, native }
 const NOTE_MENU = ['keep_in_mind', 'search_memory', 'read_note', 'search_chats', 'file_read', 'find_files', 'ask_person', 'report_result_check']
 const LANE_MENU = ['assign', 'steer', 'stop', 'team_status', 'search_web', 'read_pages', 'open_page', 'read_open_page', 'search_memory', 'read_note', 'search_chats', 'ask_person']
 const DECK_MENU = ['ppt_build', 'word_write', 'file_read', 'file_read_package', 'file_edit_package', 'file_read_workbook', 'file_create_workbook', 'file_create_copy', 'find_files', 'render_file', 'search_web', 'read_pages', 'search_memory', 'read_note', 'report_result_check']
 const count = (text: string, rule: string): number => text.split(rule).length - 1
-const WORK_ONLY = [WORK_METHOD_RULE, DESKTOP_TASK_RULE, 'short script', 'Commands are not sandboxed']
+const DESK = 'work in the apps on this computer, in the background while they keep using it'
+const WORK_ONLY = ['short script', 'Commands are not sandboxed']
 const replies = /replies|button/i
 const TEAMMATES = 'hand work to teammates'
 
 describe('c13c: a session is sent the rules for its tools and its turn kind', () => {
-  const teammate = sessionRules({ ...base, workflow: false, planned: true, kind: 'lookup', tools: [...LOOKUP_TOOLS] })
-  const lone = sessionRules({ ...base, native: undefined, workflow: false, planned: true, kind: 'lookup', tools: LANE_MENU })
-  const note = sessionRules({ ...base, workflow: true, planned: true, kind: 'work', tools: NOTE_MENU })
-  const deck = sessionRules({ ...base, workflow: true, planned: true, kind: 'work', tools: DECK_MENU })
+  const teammate = sessionRules({ ...base, kind: 'lookup', tools: [...LOOKUP_TOOLS] })
+  const lone = sessionRules({ ...base, native: undefined, kind: 'lookup', tools: LANE_MENU })
+  const note = sessionRules({ ...base, kind: 'work', tools: NOTE_MENU })
+  const deck = sessionRules({ ...base, kind: 'work', tools: DECK_MENU })
 
   it('a lookup gets no receipt, file, Office, desktop or work-reply rule', () => {
     for (const rules of [teammate, lone]) {
@@ -44,7 +44,7 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
       expect(rules).not.toContain('Before the final answer after browser work')
     }
     expect(note).not.toMatch(/Word, Excel, PowerPoint/)
-    expect(deck).toContain(promptParts({ ...base, workflow: true, planned: true, kind: 'work', tools: DECK_MENU }).canDo)
+    expect(deck).toContain(promptParts({ ...base, kind: 'work', tools: DECK_MENU }).canDo)
   })
 
   it('fits a char budget per kind (before c13c: lookup teammate 28.7k, lone lookup 25.9k, desk note 30.0k)', () => {
@@ -54,7 +54,7 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
   })
 
   it('with no tool list or kind it is the full work set, so a session warmed ahead matches a default bot', () => {
-    const full = sessionRules({ ...base, workflow: true, planned: true })
+    const full = sessionRules({ ...base })
     for (const rule of [SPEAK_RULE, TEAMMATES, 'short script', 'Word, Excel, PowerPoint']) expect(count(full, rule)).toBe(1)
     expect(full).toMatch(/search the web/)
   })
@@ -70,10 +70,10 @@ describe('c13c: the turn kind reaches the session from its options', () => {
   }
   it('a lookup has none of them either; a plain turn has each once', async () => {
     const lookup = await run({ lookup: true }, LANE_MENU)
-    for (const rule of [WORK_METHOD_RULE, 'short script', 'Commands are not sandboxed']) expect(count(`${lookup.system}\n${lookup.prompt}`, rule)).toBe(0)
+    for (const rule of ['short script', 'Commands are not sandboxed']) expect(count(`${lookup.system}\n${lookup.prompt}`, rule)).toBe(0)
     const work = await run({})
     expect(count(work.system, SPEAK_RULE)).toBe(1)
-    expect(work.system).toContain(promptParts({ ...base, native: undefined, workflow: true, planned: true, kind: 'work', tools: work.tools.map(tool => tool.name) }).canDo)
+    expect(work.system).toContain(promptParts({ ...base, native: undefined, kind: 'work', tools: work.tools.map(tool => tool.name) }).canDo)
     expect(`${work.system}\n${work.prompt}`).not.toMatch(replies)
     expect(count(work.prompt, 'replies they did not pick')).toBe(0)
   })
@@ -88,11 +88,11 @@ describe('c13c: the turn kind reaches the session from its options', () => {
 describe('c13c r2: rules follow the turn kind, not just the tools offered', () => {
   const fileTools = ['file_read', 'find_files', 'file_create_copy', 'file_move', 'file_create_workbook', 'file_edit_package', 'open_page', 'read_open_page']
   it('a lookup with every file tool gets no make, hand-in, move, command or Office rule, only where a named file is', () => {
-    const work = sessionRules({ ...base, workflow: true, planned: true, kind: 'work', tools: fileTools })
+    const work = sessionRules({ ...base, kind: 'work', tools: fileTools })
     const make = (text: string): boolean => /file_create_copy|file_move|Commands are not|short script/.test(text)
     expect(make(work)).toBe(true)
     for (const kind of ['lookup'] as const) {
-      const rules = sessionRules({ ...base, workflow: true, planned: true, kind, tools: fileTools })
+      const rules = sessionRules({ ...base, kind, tools: fileTools })
       expect(make(rules)).toBe(false)
       for (const rule of ['short script', 'Commands are not sandboxed']) expect(count(rules, rule)).toBe(0)
       expect(rules).toContain(`workspace folder is ${native.workspace}`)
@@ -123,14 +123,13 @@ describe('c13c r3: a lookup gets no act rule, whatever flags and tools it has', 
   const every = ['file_read', 'find_files', 'file_create_copy', 'file_move', 'file_create_workbook', 'file_edit_package', 'file_read_package', 'word_write', 'ppt_build', 'excel_write', 'open_page', 'read_open_page', 'read_pages', 'page_steps', 'search_web', 'desktop_sequence']
   it('all flags on equals all flags off, and holds no Office, receipt, desktop or download rule', () => {
     for (const kind of ['lookup'] as const) {
-      const on = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, kind, tools: every })
-      const off = sessionRules({ ...base, workflow: false, planned: false, kind, tools: every })
+      const on = sessionRules({ ...base, desktop: true, kind, tools: every })
+      const off = sessionRules({ ...base, kind, tools: every })
       expect(on).toBe(off)
-      for (const rule of [WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(on, rule)).toBe(0)
-      expect(count(on, promptParts({ ...base, workflow: false, planned: false, kind, tools: every }).gates)).toBe(1)
+      expect(count(on, promptParts({ ...base, kind, tools: every }).gates)).toBe(1)
     }
-    const work = sessionRules({ ...base, desktop: true, workflow: true, browser: true, planned: true, pageSteps: true, kind: 'work', tools: every })
-    for (const rule of [WORK_METHOD_RULE, DESKTOP_TASK_RULE]) expect(count(work, rule)).toBe(1)
+    const work = sessionRules({ ...base, desktop: true, kind: 'work', tools: every })
+    expect(work).toBe(sessionRules({ ...base, kind: 'work', tools: every }))
   })
   it('a lookup offered a page tool is opened without the receipt tool or rule', async () => {
     const jobs: ToolSessionJob[] = []
@@ -145,24 +144,21 @@ describe('c13c r3: a lookup gets no act rule, whatever flags and tools it has', 
 describe('stack-13: a gate follows the tools a session holds, never the turn kind', () => {
   const every = ['file_read', 'file_create_copy', 'file_move', 'open_page', 'app_press', 'app_set', 'desktop_sequence', 'search_web']
   it('a lookup session holding files and desktop tools keeps their gates; one holding neither gets none', async () => {
-    const { DESKTOP_GATE_RULE } = await import('../src/prompt.js')
     for (const kind of ['lookup'] as const) {
-      const holds = sessionRules({ ...base, workflow: false, planned: false, kind, tools: every })
-      expect(count(holds, DESKTOP_GATE_RULE), kind).toBe(1)
-      expect(holds).toContain('the app asks them first')
+      const holds = sessionRules({ ...base, kind, tools: every })
+      expect(count(holds, 'the app asks them first'), kind).toBe(1)
       expect(holds).toContain(`Your files live in ${native.cwd}`)
-      expect(count(holds, DESKTOP_TASK_RULE)).toBe(0)
+      expect(holds).not.toMatch(/approval card|Foreground control/)
       expect(holds).not.toContain('file_create_copy (name plus fromPath)')
-      const bare = sessionRules({ desktop: false, browser: false, pageSteps: false, workflow: false, planned: false, kind, tools: ['search_web', 'read_pages'] })
-      expect(count(bare, DESKTOP_GATE_RULE)).toBe(0)
+      const bare = sessionRules({ desktop: false, kind, tools: ['search_web', 'read_pages'] })
+      expect(bare).not.toContain('the app asks them first')
       expect(bare).not.toContain('Deleting a file of theirs')
     }
-    for (const sentence of DESKTOP_GATE_RULE.split(/(?<=\.) /)) expect(DESKTOP_TASK_RULE.toLowerCase()).toContain(sentence.replace(/;.*$/, '').toLowerCase().replace(/\.$/, ''))
   })
 })
 
 describe('pgen: abilities are named only for the tool groups on the menu', () => {
-  const flags = (tools: readonly string[]): SessionFlags => ({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools })
+  const flags = (tools: readonly string[]): SessionFlags => ({ desktop: false, tools })
   it('a menu without web tools names no web ability, file_move names work on their files, an empty menu adds no clause', () => {
     const files = promptParts(flags(['file_read', 'find_files'])).canDo
     expect(files).not.toMatch(/web|page/i)
@@ -176,5 +172,17 @@ describe('pgen: abilities are named only for the tool groups on the menu', () =>
     const canDo = promptParts(flags(menu)).canDo
     for (const name of menu) expect(canDo, name).not.toContain(name)
     expect(canDo.match(/their files/g)).toHaveLength(1)
+  })
+  it('the desktop, page and open-document tools each add one ability row and nothing else to the system, on a lookup and on work alike', () => {
+    const rows = { [DESK]: ['app_read', 'open_app', 'desktop_sequence'], 'fill in and press through web pages': ['page_steps', 'press_point', 'choose'], 'edit the document they have open': ['edit_live_document'] }
+    for (const [row, tools] of Object.entries(rows)) for (const kind of ['work', 'lookup'] as const) {
+      const without = sessionRules({ desktop: false, kind, tools: ['search_web'] })
+      const withTools = sessionRules({ desktop: false, kind, tools: ['search_web', ...tools] })
+      expect(count(withTools, row), `${row} ${kind}`).toBe(1)
+      expect(count(without, row)).toBe(0)
+      const added = withTools.split('\n').filter(line => !without.split('\n').includes(line))
+      expect(added.filter(line => !line.startsWith('You can ') && !line.startsWith('When their request needs something sent')), `${row} ${kind}`).toEqual([])
+      for (const name of tools) expect(withTools, name).not.toContain(name)
+    }
   })
 })

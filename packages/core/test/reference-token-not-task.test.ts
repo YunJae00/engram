@@ -28,7 +28,7 @@ describe('reference identifiers are not action items', () => {
   })
 
   it('reaches native session rules', () => {
-    const rules = sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
+    const rules = sessionRules({ desktop: false })
     expect(rules).toContain(SPEAK_RULE)
   })
 })

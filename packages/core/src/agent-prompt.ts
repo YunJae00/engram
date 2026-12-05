@@ -2,7 +2,7 @@ import type { AgentLoopOptions, AgentLoopStep, AgentTool } from './agent-loop.js
 import { conversation } from './agent-history.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { officeReadEvidence } from './office-verification.js'
-import { DESKTOP_OUTCOME_RULE, DESKTOP_TASK_RULE, memoryLines, promptParts, resumeLines, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
+import { memoryLines, promptParts, resumeLines, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
 
 export const OBSERVATION_CAP = 600
 const CARRIED_OBSERVATIONS = 8
@@ -117,10 +117,8 @@ export function stepPrompt(
   resume?: string,
 ): string {
   const suggested = guided ? suggestedMove(steps) : null
-  const desktop = tools.some((tool) => isDesktopTool(tool.name))
   return [
     ...sharedLines(task, tools, steps, persona, history, memory, skills, resume),
-    ...(desktop ? [DESKTOP_TASK_RULE] : []),
     '',
     'JOB: BOT-STEP',
     'Pick one tool for the next move, or answer when the work is done or only the person can supply what is missing.',
@@ -146,7 +144,6 @@ export function wrapUpPrompt(
     '',
     'JOB: BOT-ANSWER',
     'The work is over. Answer from what is under "Done so far"; say plainly what is missing.',
-    ...(tools.some((tool) => isDesktopTool(tool.name)) ? [DESKTOP_OUTCOME_RULE] : []),
   ].join('\n')
 }
 

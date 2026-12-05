@@ -182,7 +182,7 @@ async function plainAnswer(deps: AgentLoopDeps, task: string, steps: AgentLoopSt
 
 async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopStep[], options: AgentLoopOptions): Promise<string> {
   return collectResult(deps.engine, {
-    prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, deps.tools, contextText(options.context)),
+    prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, contextText(options.context)),
     workdir: deps.workdir,
     timeoutMs: CALL_TIMEOUT_MS,
     modelHint: 'fast',
@@ -266,7 +266,7 @@ async function agentLoop(
     const modelStarted = performance.now()
     try {
       raw = await collectResult(deps.engine, {
-        prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, deps.tools, contextText(options.context)),
+        prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, contextText(options.context)),
         workdir: deps.workdir,
         timeoutMs: CALL_TIMEOUT_MS,
         modelHint: 'fast',

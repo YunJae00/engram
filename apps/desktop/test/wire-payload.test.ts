@@ -211,7 +211,7 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   const fresh = (name: string) => join(root, `${name}-${++count}`)
   const wired = async (row: Row, build: (scene: Scene) => Promise<Built>) => {
     const one = async (scene: Scene): Promise<Measured> => { const built = await build(scene); return { wire: await carry(built), ...(built.job ? { job: built.job } : {}), message: scene.message } }
-    const history = row.history ? historyAtCap() : undefined
+    const history = row.history ? historyAtCap(13) : undefined
     const typical = await one({ message: GREETING })
     measured[engineId][row.name] = {
       typical,

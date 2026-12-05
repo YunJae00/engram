@@ -46,7 +46,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
   })
 
   it('a message with team words and one without build the same turn around the task: no host reader chooses a team text', () => {
-    const turn = (task: string) => promptFor('work', { task, flags: { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false } }).prompt.replace(`Task: ${task}`, '')
+    const turn = (task: string) => promptFor('work', { task, flags: { desktop: false } }).prompt.replace(`Task: ${task}`, '')
     expect(turn('도윤이랑 하람한테 나눠서 동네 도서관 휴관일 알아봐 줘')).toBe(turn('동네 도서관 휴관일 알아봐 줘'))
   })
 })

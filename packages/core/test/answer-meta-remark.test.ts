@@ -4,8 +4,8 @@ import { promptParts, SPEAK_RULE } from '../src/prompt.js'
 import { withoutReplies } from '../src/agent-history.js'
 
 const flagSets = [
-  { engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false },
-  { engineId: 'mock', desktop: true, workflow: true, browser: true, planned: true, pageSteps: true },
+  { engineId: 'mock', desktop: false },
+  { engineId: 'mock', desktop: true },
 ]
 
 describe('answers never remark on their own rules', () => {

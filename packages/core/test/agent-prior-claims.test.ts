@@ -7,7 +7,7 @@ import { openRuleLines } from './rules.js'
 describe('a bot claims the person did something before only after reading it this turn', () => {
   it('the open rules tie any claim about earlier requests, records or work to a search or read this turn', () => {
     expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
-    expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }).speak).toBe(SPEAK_RULE)
+    expect(promptParts({ desktop: false }).speak).toBe(SPEAK_RULE)
     expect(openRuleLines().join('\n')).not.toMatch(/asked, did or saved something before/)
     expect(openRuleLines().join('\n')).not.toMatch(/a search or read this turn returned it/)
     expect(openRuleLines().join('\n')).not.toContain('메모와 대화 기록을 확인해볼게요.')
@@ -27,7 +27,7 @@ describe('a bot claims the person did something before only after reading it thi
       stepPrompt('organise meeting notes', [], [], undefined, undefined, undefined, false),
       wrapUpPrompt('organise meeting notes', [], [], undefined, undefined, undefined),
     ]
-    prompts.push(sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }))
+    prompts.push(sessionRules({ desktop: false }))
     for (const prompt of prompts) expect(prompt).toContain(SPEAK_RULE)
   })
 })

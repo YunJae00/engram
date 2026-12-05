@@ -7,7 +7,7 @@ import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const KINDS: NonNullable<SessionFlags['kind']>[] = ['lookup', 'work']
 const OLD_ONE_BUBBLE = 'an empty line cuts the reply into a separate chat bubble'
-const FLAGS = { engineId: 'mock', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }
+const FLAGS = { engineId: 'mock', desktop: false }
 
 describe('the model is told that a blank line is a bubble break, in every kind of turn', () => {
   it.each(KINDS)('a %s turn asks for one bubble with the body right under the lead', kind => {

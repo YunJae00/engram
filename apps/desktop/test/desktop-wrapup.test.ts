@@ -25,7 +25,7 @@ const view = (value: string, name = 'Message'): DesktopObservationDto => ({
   nodes: [{ id: 'e1', runtimeId: 'f1', controlType: 'AXTextArea', name, value, bounds: { x: 0, y: 0, width: 100, height: 20 } },
     { id: 'e2', runtimeId: 'b1', controlType: 'AXButton', name: 'New chat', bounds: { x: 0, y: 40, width: 20, height: 20 } }],
 })
-type Json = Record<string, unknown> & { outcome?: { done: boolean; stillMoving: boolean; reason?: string; summary: string } }
+type Json = Record<string, unknown> & { outcome?: { done: boolean; stillMoving: boolean; reason?: string } }
 const approveAppAction = vi.fn(async () => true)
 const turn = (task = TASK) => {
   const tools = desktopAgentTools('bot-one')
@@ -52,48 +52,46 @@ describe('desktop wrap-up', () => {
     const typed = await run('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
     expect(typed['typed']).toMatchObject({ verified: true })
     expect(Object.keys(typed)[0]).toBe('outcome')
-    expect(typed.outcome).toMatchObject({ done: true, stillMoving: false })
-    expect(typed.outcome!.summary).toBe('ChatGPT 열고 입력창에 hello 써 뒀어. 보내진 않았어.')
+    expect(typed.outcome).toEqual({ done: true, stillMoving: false })
     expect(pressed()).toEqual([])
     expect(approveAppAction).not.toHaveBeenCalled()
   })
 
-  it('says not done with the reason', async () => {
+  it('says not done with the reason, as facts in English whatever the ask\'s language', async () => {
     const missing = await turn()('open_app', { app: 'NoSuchApp' })
-    expect(missing.outcome).toMatchObject({ done: false })
-    expect(missing.outcome!.summary).toMatch(/^못 했어\. NoSuchApp 앱을 열지 못했어/)
+    expect(missing.outcome).toMatchObject({ done: false, stillMoving: false, reason: expect.stringMatching(/^could not open NoSuchApp/) })
+    expect(Object.keys(missing.outcome!).sort()).toEqual(['done', 'reason', 'stillMoving'])
     fake.read.mockResolvedValue(view('hell'))
     const differs = await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
-    expect(differs.outcome).toMatchObject({ done: false, stillMoving: false, reason: '입력창에 "hell"가 들어가 있어' })
-    expect(differs.outcome!.summary).toContain('못 했어')
+    expect(differs.outcome).toEqual({ done: false, stillMoving: false, reason: 'the field holds "hell"' })
     fake.read.mockResolvedValue(view('draft hello'))
     const draft = await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
     expect(draft['typed']).toMatchObject({ verified: false })
-    expect(draft.outcome).toMatchObject({ done: false, reason: '입력창에 "draft hello"가 들어가 있어' })
+    expect(draft.outcome).toMatchObject({ done: false, reason: 'the field holds "draft hello"' })
     fake.read.mockResolvedValue(view('hello', 'Search chats'))
-    expect((await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })).outcome).toMatchObject({ done: false, reason: '입력창을 찾지 못했어' })
+    expect((await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
     fake.read.mockResolvedValue(view('hello'))
     const english = await turn('open ChatGPT and type hello')('open_app', { app: 'NoSuchApp' })
-    expect(english.outcome!.summary).toMatch(/^Not done: could not open NoSuchApp/)
+    expect(english.outcome).toEqual(missing.outcome)
 
-    const add = (chain: ReturnType<typeof outcomeChain>, tool: string, args: Record<string, unknown>, result: object) => JSON.parse(chain.add(tool, args, JSON.stringify(result), TASK, 'ChatGPT')) as Json
+    const add = (chain: ReturnType<typeof outcomeChain>, tool: string, args: Record<string, unknown>, result: object) => JSON.parse(chain.add(tool, args, JSON.stringify(result), TASK)) as Json
     const chain = outcomeChain()
     expect(add(chain, 'open_app', { app: 'ChatGPT' }, { opened: true, title: 'ChatGPT' }).outcome).toBeUndefined()
     expect(add(chain, 'desktop_action', { kind: 'click' }, { dispatched: true }).outcome).toBeUndefined()
     expect(add(chain, 'desktop_action', { kind: 'type', text: 'hello' }, { typed: { verified: false, landed: 'hell' } }).outcome).toMatchObject({ done: false })
-    expect(add(chain, 'app_press', {}, { dispatched: true }).outcome).toMatchObject({ done: false, reason: '입력창에 "hell"가 들어가 있어' })
+    expect(add(chain, 'app_press', {}, { dispatched: true }).outcome).toMatchObject({ done: false, reason: 'the field holds "hell"' })
     expect(add(chain, 'app_set', { text: 'hello' }, { landed: true, exact: false, value: 'hell' }).outcome).toMatchObject({ done: false })
     expect(add(chain, 'app_press', {}, { landed: true }).outcome).toMatchObject({ done: false })
-    expect(add(chain, 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'priorhello' }).outcome).toMatchObject({ done: false, reason: '입력창에 "priorhello"가 들어가 있어' })
-    expect(add(chain, 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello' }).outcome).toMatchObject({ done: true, summary: 'ChatGPT 열고 입력창에 hello 써 뒀어. 보내진 않았어.' })
-    expect(add(chain, 'app_press', {}, { landed: true }).outcome).toMatchObject({ done: true, summary: '했어.' })
-    expect(add(outcomeChain(), 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello', appNow: 'Message=hell', valueNow: 'hell' }).outcome).toMatchObject({ done: false, reason: '입력창에 "hell"가 들어가 있어' })
-    expect(add(outcomeChain(), 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello', appNow: '', valueNow: null }).outcome).toMatchObject({ done: false, reason: '입력창 내용을 다시 읽지 못했어' })
-    expect(add(outcomeChain(), 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello', appNow: '', valueNow: 'hello', setField: { name: 'Search chats', type: 'Edit' } }).outcome).toMatchObject({ done: false, reason: '입력창을 찾지 못했어' })
+    expect(add(chain, 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'priorhello' }).outcome).toMatchObject({ done: false, reason: 'the field holds "priorhello"' })
+    expect(add(chain, 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello' }).outcome).toEqual({ done: true, stillMoving: false })
+    expect(add(chain, 'app_press', {}, { landed: true }).outcome).toEqual({ done: true, stillMoving: false })
+    expect(add(outcomeChain(), 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello', appNow: 'Message=hell', valueNow: 'hell' }).outcome).toMatchObject({ done: false, reason: 'the field holds "hell"' })
+    expect(add(outcomeChain(), 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello', appNow: '', valueNow: null }).outcome).toMatchObject({ done: false, reason: 'the field could not be read back' })
+    expect(add(outcomeChain(), 'app_set', { text: 'hello' }, { landed: true, exact: true, value: 'hello', appNow: '', valueNow: 'hello', setField: { name: 'Search chats', type: 'Edit' } }).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
     const long = 'a'.repeat(700)
     expect(add(outcomeChain(), 'app_set', { text: long }, { landed: true, exact: true, value: long, appNow: '', valueNow: long.slice(0, 600), setField: { name: 'Message', type: 'Edit' } }).outcome).toMatchObject({ done: true })
-    expect(add(chain, 'desktop_action', { kind: 'key' }, { error: 'accessibility_denied', permission: 'accessibility' }).outcome!.reason).toContain('손쉬운 사용')
-    expect(add(outcomeChain(), 'desktop_sequence', { actions: [{ kind: 'type', text: 'hello' }] }, { completed: 1, error: 'element_not_found' }).outcome).toMatchObject({ done: false, reason: '입력창을 찾지 못했어' })
+    expect(add(chain, 'desktop_action', { kind: 'key' }, { error: 'accessibility_denied', permission: 'accessibility' }).outcome!.reason).toBe('Accessibility permission is off')
+    expect(add(outcomeChain(), 'desktop_sequence', { actions: [{ kind: 'type', text: 'hello' }] }, { completed: 1, error: 'element_not_found' }).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
   })
 
   it('retries a missed click once after a fresh read', async () => {
@@ -108,17 +106,14 @@ describe('desktop wrap-up', () => {
     const between = fake.read.mock.invocationCallOrder.slice(reads).filter(order => order > fake.act.mock.invocationCallOrder[0]! && order < fake.act.mock.invocationCallOrder[1]!)
     expect(between.length).toBeGreaterThan(0)
     expect(result).toMatchObject({ retried: 1, noEffect: expect.any(String) })
-    expect(result.outcome).toMatchObject({ done: false })
-    expect(result.outcome!.summary).toContain('못 했어')
+    expect(result.outcome).toEqual({ done: false, stillMoving: false, reason: 'the click had no visible effect' })
   })
 
   it('never claims done while the window is moving', async () => {
     const chain = outcomeChain()
-    const moving = JSON.parse(chain.add('desktop_action', { kind: 'type', text: 'hello' }, JSON.stringify({ typed: { verified: true }, observation: view('hello'), stillChanging: STILL_CHANGING }), TASK, 'ChatGPT')) as Json
-    expect(moving.outcome).toMatchObject({ done: false, stillMoving: true })
-    expect(moving.outcome!.summary).toContain('못 했어')
-    expect(moving.outcome!.summary).not.toContain('써 뒀어')
-    const sequence = JSON.parse(outcomeChain().add('desktop_sequence', { actions: [{ kind: 'type', text: 'hello' }] }, JSON.stringify({ completed: 1, error: STILL_CHANGING }), TASK, 'ChatGPT')) as Json
+    const moving = JSON.parse(chain.add('desktop_action', { kind: 'type', text: 'hello' }, JSON.stringify({ typed: { verified: true }, observation: view('hello'), stillChanging: STILL_CHANGING }), TASK)) as Json
+    expect(moving.outcome).toEqual({ done: false, stillMoving: true, reason: 'the window was still changing, so it is not confirmed' })
+    const sequence = JSON.parse(outcomeChain().add('desktop_sequence', { actions: [{ kind: 'type', text: 'hello' }] }, JSON.stringify({ completed: 1, error: STILL_CHANGING }), TASK)) as Json
     expect(sequence.outcome).toMatchObject({ done: false, stillMoving: true })
     let count = 0
     fake.read.mockImplementation(async () => view('hello', `Message ${count++}`))

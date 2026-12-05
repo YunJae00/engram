@@ -168,7 +168,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
     const said = '판교 리액트 밋업이 12월 9일에 열려요. [밋업](https://meetup.example.kr/react)\n판교 개발자 모임은 12월 16일 저녁이에요. [밋업](https://meetup.example.kr/notice)'
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '판교 코딩 모임 알아보기', botId: 'bot-m1', lookup: true, state: 'done', sessionKey: 's1', hiredAt: new Date().toISOString(), result: said }
     expect((JSON.parse(handBacks([m])) as Back).reports[0]!.result).toBe(said)
-    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })).toContain(SPEAK_RULE)
+    expect(sessionRules({ engineId: 'claude', desktop: false, tools: ['assign', 'steer', 'stop'] })).toContain(SPEAK_RULE)
   })
 
   it('c15b r3 #1: three parts with nothing new each hand back their own sentence; saying it plainly once is the lead\'s rule', () => {
@@ -181,7 +181,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
     const back = JSON.parse(handBacks(quiet)) as Back
     expect(back.reports.map(one => [one.who, one.part, one.sources])).toEqual([['하은', '피그마', ['https://example.com/0']], ['준', '미로', ['https://example.com/1']], ['소윤', '캔바', ['https://example.com/2']]])
     for (const [i, topic] of ['피그마', '미로', '캔바'].entries()) expect(back.reports[i]!.result).toContain(`${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`)
-    expect(sessionRules({ engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })).toContain(SPEAK_RULE)
+    expect(sessionRules({ engineId: 'claude', desktop: false, tools: ['assign', 'steer', 'stop'] })).toContain(SPEAK_RULE)
   })
 })
 

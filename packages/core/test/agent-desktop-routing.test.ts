@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentLoopStep, AgentTool } from '../src/agent-loop.js'
 import { pickTools, stepPrompt } from '../src/agent-prompt.js'
-import { DESKTOP_TASK_RULE } from '../src/prompt.js'
 import { runToolSession } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
@@ -70,7 +69,7 @@ describe('selected desktop routing in a bounded tool menu', () => {
   it('uses the selected app as the opening subject without requiring a notebook or search detour', () => {
     const tools = pickTools(supplied(), [])
     const prompt = stepPrompt('do it', tools, [])
-    expect(prompt).toContain(DESKTOP_TASK_RULE)
+    expect(prompt).not.toMatch(/approval card|Foreground control/)
     expect(prompt).not.toContain('Suggested next move')
     expect(prompt).not.toContain('Suggested next move: the notebook first')
     expect(prompt).not.toContain('the request names nothing to work on')
@@ -83,7 +82,7 @@ describe('selected desktop routing in a bounded tool menu', () => {
     expect(tools[0]?.name).toBe('look_desktop')
     expect(stepPrompt('Inspect the chart', tools, [])).toContain('- look_desktop:')
     expect(tools.some((one) => one.name === 'read_desktop')).toBe(false)
-    expect(stepPrompt('Inspect the chart', supplied([]), [])).not.toContain(DESKTOP_TASK_RULE)
+    expect(stepPrompt('Inspect the chart', supplied([]), [])).not.toMatch(/approval card|Foreground control/)
   })
 })
 
@@ -92,7 +91,7 @@ describe('desktop consent questions in a tool session', () => {
     let searches = 0
     let actions = 0
     const engine = sessionBrain(async (job) => {
-      expect(job.system).toContain(DESKTOP_TASK_RULE)
+      expect(job.system).toContain('work in the apps on this computer')
       await job.tools.find((one) => one.name === 'read_desktop')!.run({})
       const answer = await job.tools.find((one) => one.name === 'ask_person')!.run({ question: 'May I submit this change in the selected app?' })
       expect(answer).toContain('The question is with the person')
@@ -134,7 +133,7 @@ describe('desktop consent questions in a tool session', () => {
 
   it('does not infer desktop capabilities from text or replace a requested clarification with a search', async () => {
     const engine = sessionBrain(async (job) => {
-      expect(job.system).not.toContain(DESKTOP_TASK_RULE)
+      expect(job.system).not.toContain('work in the apps on this computer')
       const heard = await job.tools.find((one) => one.name === 'ask_person')!.run({ question: 'Which report?' })
       expect(heard).toContain('The question is with the person')
       return { answer: 'More context is needed.' }

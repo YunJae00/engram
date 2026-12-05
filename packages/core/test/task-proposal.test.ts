@@ -10,7 +10,7 @@ describe('the button a finished job proposes', () => {
 describe('which language the answer comes back in', () => {
   it('is set by the speak block, not by a line that names the ask\'s script', () => {
     for (const task of ['오늘 뉴스 세 개만 읽어줘', 'read me the top three stories', '今日のニュースを三つ読んで'])
-      expect(promptFor('work', { task, flags: { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false } }).prompt).not.toMatch(/Write your answer in/)
+      expect(promptFor('work', { task, flags: { desktop: false } }).prompt).not.toMatch(/Write your answer in/)
     expect(SPEAK_RULE.startsWith('Speak in their language')).toBe(true)
   })
 })

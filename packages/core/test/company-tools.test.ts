@@ -713,8 +713,8 @@ test('the results as they were stored reach the lead whole: every teammate\'s wo
   expect(out.reports.map(r => r.sources ?? [])).toEqual(c3.map(m => m.sources ?? []))
   expect(handed(c5).reports[0]!.result).toBe(c5[0]!.result)
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
-  expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }).speak).toBe(SPEAK_RULE)
-  expect(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }, { who: 'You are 하늘.', rule: '' }).speak).toBe('')
+  expect(promptParts({ desktop: false }).speak).toBe(SPEAK_RULE)
+  expect(promptParts({ desktop: false }, { who: 'You are 하늘.', rule: '' }).speak).toBe('')
 })
 
 test('no writer pass follows the lead: its merged draft, table and link included, is the answer byte for byte', async () => {

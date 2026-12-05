@@ -294,11 +294,12 @@ it.each(['new','none','both'])('respects artifact revision selection (%s) withou
   expect(result.files).toContainEqual({name:'memo.md',href:otherId})
 })
 
-it('gives desktop and web work the method rule without a separate discovery tool', async () => {
+it('gives desktop and web work their ability rows and no method rule or separate discovery tool', async () => {
   const read = vi.fn(async () => 'Unneeded observation')
   const available: AgentTool[] = ['read_desktop', 'desktop_sequence', 'open_page'].map(name => ({ name, description: name, argsSchema: {}, run: read }))
   const engine = sessionBrain(async job => {
-    expect(job.system).toContain('not a fixed application recipe')
+    expect(job.system).not.toContain('not a fixed application recipe')
+    expect(job.system).toContain('work in the apps on this computer, in the background while they keep using it')
     expect(job.tools.map(tool => tool.name)).toEqual(['read_desktop', 'desktop_sequence', 'open_page', 'collect_results', 'task_plan'])
     return { answer: 'Available methods inspected; no actions taken' }
   })

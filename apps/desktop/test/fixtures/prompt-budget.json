@@ -60,16 +60,16 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 9518,
-    "ceiling": 10265
+    "size": 2574,
+    "ceiling": 2574
   },
   "app-lead-full": {
-    "size": 14078,
-    "ceiling": 14825
+    "size": 2574,
+    "ceiling": 2574
   },
   "app-merge": {
-    "size": 11699,
-    "ceiling": 12318
+    "size": 4755,
+    "ceiling": 4755
   },
   "app-teammate": {
     "size": 1165,

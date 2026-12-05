@@ -8,7 +8,7 @@ it('tells a bot with its own tools where the workspace is and how files there an
   const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault/workspace/tasks/bot-1', readRoots: [], decide: async () => ({ behavior: 'allow' }), ...more })
   const rules = (options: Parameters<typeof sessionShape>[1]) => sessionShape({ engine: { id: 'claude' } as Engine, tools: DOC_TOOLS }, options).system
   const inside = rules({ native: native({ workspace: '/vault/workspace' }) })
-  const flags: SessionFlags = { desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, native: native({ workspace: '/vault/workspace' }), tools: DOC_TOOLS.map(tool => tool.name) }
+  const flags: SessionFlags = { desktop: false, native: native({ workspace: '/vault/workspace' }), tools: DOC_TOOLS.map(tool => tool.name) }
   const parts = promptParts(flags)
   expect(inside).toContain(parts.canDo)
   expect(parts.canDo).not.toBe(promptParts({ ...flags, native: native() }).canDo)

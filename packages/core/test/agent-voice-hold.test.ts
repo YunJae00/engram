@@ -7,7 +7,7 @@ describe('a bot answers a hold in its own voice', () => {
 
   it('applies the direct-voice rule to every reply, final answers and hold acknowledgements included', () => {
     expect(rule).toBeDefined()
-    expect(rule).toBe(promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }).speak)
+    expect(rule).toBe(promptParts({ desktop: false }).speak)
     expect(openRuleLines().join('\n')).not.toMatch(/in every reply and progress line/)
     expect(openRuleLines().join('\n')).not.toMatch(/also when they put something off/)
     expect(rule).not.toContain('알겠어요, 지금은 여기까지 할게요.')

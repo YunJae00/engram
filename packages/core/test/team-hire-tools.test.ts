@@ -95,9 +95,9 @@ describe('team hire tools', () => {
   })
 
   it('the lead is offered teammates through assign alone, with no separate hiring rule; a task without a team has no team', async () => {
-    const parts = promptParts({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false, tools: ['assign', 'steer', 'stop'] })
+    const parts = promptParts({ desktop: false, tools: ['assign', 'steer', 'stop'] })
     expect(parts.canDo).toContain('hand work to teammates')
-    expect(parts.later).toEqual([])
+    expect(Object.keys(parts)).toEqual(['who', 'canDo', 'speak', 'gates'])
     expect(JSON.stringify(parts)).not.toMatch(/hire_members|review_member|never hire/)
     const w = await job('목포 첫 배 시간')
     expect(w.task.team).toBeUndefined()

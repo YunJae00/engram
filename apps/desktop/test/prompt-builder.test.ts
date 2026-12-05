@@ -24,7 +24,7 @@ const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault
 const history = [{ role: 'user' as const, text: '다음 주 목요일에 부모님이랑 제주도 가' }, { role: 'assistant' as const, text: '좋겠어요. 날씨 한번 볼게요.' }]
 const web0 = parent['lead-web'] as { system: string; prompt: string }
 const lineOf = (text: string, from: string): string => text.slice(text.indexOf(from), text.indexOf('\n', text.indexOf(from)))
-const built = (flags: SessionFlags, persona?: Persona, self?: { name: string }): string => { const { who, canDo, speak, gates, later } = promptParts(flags, persona, self); return [who, canDo, speak, gates, ...later].filter(Boolean).join('\n') }
+const built = (flags: SessionFlags, persona?: Persona, self?: { name: string }): string => { const { who, canDo, speak, gates } = promptParts(flags, persona, self); return [who, canDo, speak, gates].filter(Boolean).join('\n') }
 
 describe('one prompt builder: every role builds its system text from the four parts of the menu it is offered', () => {
   it('lead, lookup, desk, codex, teammate, warm and helper prompts are the four parts of their own menu, and every turn note is data carried in the turn', async () => {
@@ -139,7 +139,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     expect(SPEAK_RULE.split('\n').every(clause => readFileSync(home, 'utf8').includes(clause))).toBe(true)
     expect(sentences.some(sentence => whoLine().endsWith(sentence.replaceAll("\\'", "'")))).toBe(true)
     for (const old of ['When the turn says a first line from you is already on screen', 'When the job is done, reply as one message', 'Write to the person in the language of their message', 'Speak to the person directly']) expect(sentences.some(sentence => sentence.includes(lineOf(web0.system, old)))).toBe(false)
-    expect(sentences.length).toBeGreaterThan(20)
+    expect(sentences.length).toBeGreaterThan(15)
     const names = /\b(?:const|function)\s+(COLLEAGUE|whoLine|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
     for (const path of sources) {
       const text = readFileSync(path, 'utf8')

@@ -160,13 +160,10 @@ export interface LeadScene { message?: string; computerUse?: boolean; history?: 
 
 export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promise<{ job: ToolSessionJob; quick?: string }> {
   const core = await import('core')
-  const { leadJobOptions } = await import('../src/main/ipc.js')
+  const { leadJobOptions, screenLine } = await import('../src/main/ipc.js')
   const { beginAnswer } = await import('../src/main/answer.js')
   const { botNativeTools, commandSandbox, workFolderFor } = await import('../src/main/native-tools.js')
   const { linkedOutputs, artifactDirectory } = await import('../src/main/file-work.js')
-  const { officeContext } = await import('../src/main/office-live.js')
-  const { desktopContext } = await import('../src/main/desktop-agent.js')
-  const { DESKTOP_CONSENT_CONTEXT } = await import('../src/main/desktop-opt-in.js')
   const { checkpointResume, readCheckpoint } = await import('../src/main/bot-checkpoint.js')
   const { taskRecall } = await import('../src/main/bot-memory.js')
   const { workMapShortcuts } = await import('../src/main/work-map-job.js')
@@ -182,7 +179,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   await core.syncPersonNote(paths)
   const botMemory = core.mergeMemory(await core.loadBotMemory(paths, core.PERSON_MEMORY), await core.loadBotMemory(paths, bot.id))
   const memory = [await workGuide(paths), core.renderMemory(botMemory), await workMapShortcuts(ctx), taskRecall(ctx.store, message)].filter(Boolean).join('\n\n')
-  const onScreen = [computerUse ? officeContext() : '', computerUse ? desktopContext() : DESKTOP_CONSENT_CONTEXT].filter(Boolean).join('\n')
+  const onScreen = screenLine({ on: false }, undefined)
   const resume = checkpointResume(await readCheckpoint(paths, bot.id), history)
   const named = [message, ...history.filter(one => one.role === 'user').map(one => one.text)].join('\n')
   const native = await botNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })

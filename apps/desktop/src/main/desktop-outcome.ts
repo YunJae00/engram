@@ -2,30 +2,29 @@ import type { DesktopObservationDto } from '../shared/desktop.js'
 import { STILL_CHANGING } from './desktop-guarded-sequence.js'
 import { TARGET_MOVING } from './desktop-settle.js'
 
-interface DesktopOutcome { done: boolean; stillMoving: boolean; reason?: string; summary: string }
+interface DesktopOutcome { done: boolean; stillMoving: boolean; reason?: string }
 type Result = Record<string, unknown>
-type Words = [ko: string, en: string]
 
-const PERMISSIONS: Record<string, Words> = {
-  accessibility_denied: ['손쉬운 사용', 'Accessibility'],
-  screen_recording_denied: ['화면 기록', 'Screen Recording'],
-  input_monitoring_denied: ['입력 모니터링', 'Input Monitoring'],
+const PERMISSIONS: Record<string, string> = {
+  accessibility_denied: 'Accessibility',
+  screen_recording_denied: 'Screen Recording',
+  input_monitoring_denied: 'Input Monitoring',
 }
-const MOVING: Words = ['화면이 아직 바뀌는 중이라 확인하지 못했어', 'the window was still changing, so it is not confirmed']
-const UNREAD: Words = ['입력창 내용을 다시 읽지 못했어', 'the field could not be read back']
-const NOT_FOUND: Words = ['입력창을 찾지 못했어', 'the text field was not found']
+const MOVING = 'the window was still changing, so it is not confirmed'
+const UNREAD = 'the field could not be read back'
+const NOT_FOUND = 'the text field was not found'
 const line = (value: unknown, cap: number) => String(value).replace(/\s+/g, ' ').trim().slice(0, cap)
-const holds = (value: string): Words => [`입력창에 "${line(value, 60)}"가 들어가 있어`, `the field holds "${line(value, 60)}"`]
+const holds = (value: string) => `the field holds "${line(value, 60)}"`
 
-function stepFailure(step: Result): { reason: Words; stillMoving?: true } | undefined {
+function stepFailure(step: Result): { reason: string; stillMoving?: true } | undefined {
   const error = typeof step['error'] === 'string' ? step['error'] : undefined
   const permission = error && PERMISSIONS[error]
-  if (permission) return { reason: [`${permission[0]} 권한이 꺼져 있어`, `${permission[1]} permission is off`] }
+  if (permission) return { reason: `${permission} permission is off` }
   if (step['stillChanging'] !== undefined || [STILL_CHANGING, TARGET_MOVING].includes(String(error ?? step['reason'] ?? ''))) return { reason: MOVING, stillMoving: true }
-  if (step['noEffect'] !== undefined) return { reason: ['눌렀는데 화면이 바뀌지 않았어', 'the click had no visible effect'] }
-  if (error === 'policy_denied') return { reason: ['허락이 없어서 하지 않았어', 'not approved, nothing was sent'] }
+  if (step['noEffect'] !== undefined) return { reason: 'the click had no visible effect' }
+  if (error === 'policy_denied') return { reason: 'not approved, nothing was sent' }
   if (error === 'element_not_found') return { reason: NOT_FOUND }
-  if (error) return { reason: [line(step['reason'] ?? error, 120), line(step['reason'] ?? error, 120)] }
+  if (error) return { reason: line(step['reason'] ?? error, 120) }
   if (step['observationMayBeStale']) return { reason: UNREAD }
   return undefined
 }
@@ -40,7 +39,7 @@ function focusedField(view: unknown): { value?: string; composer: boolean } {
   return { composer, ...(typeof field.value === 'string' && !field.valueTruncated ? { value: field.value } : {}) }
 }
 
-function textCheck(tool: string, result: Result, text: string): Words | undefined {
+function textCheck(tool: string, result: Result, text: string): string | undefined {
   const wanted = text.normalize('NFC')
   const receipt = typeof result['value'] === 'string' ? result['value'] : undefined
   const settled = typeof result['valueNow'] === 'string' && result['valueNow'].length >= 600 && result['valueNow'].length < wanted.length && wanted.startsWith(result['valueNow'].normalize('NFC')) ? receipt ?? null : result['valueNow']
@@ -58,22 +57,14 @@ function textCheck(tool: string, result: Result, text: string): Words | undefine
   return undefined
 }
 
-interface OutcomeState { korean: boolean; app?: string; openFailed?: Words; opened?: boolean; text?: string; textFailure?: Words }
+interface OutcomeState { openFailed?: string; opened?: boolean; text?: string; textFailure?: string }
 
-function desktopOutcome(state: OutcomeState, last: Result, inserted: boolean): DesktopOutcome | undefined {
-  const pick = ([ko, en]: Words) => state.korean ? ko : en
+function desktopOutcome(state: OutcomeState, last: Result): DesktopOutcome | undefined {
   if (state.opened === undefined && state.text === undefined) return undefined
   const failed = state.openFailed ? { reason: state.openFailed } : stepFailure(last) ?? (state.textFailure ? { reason: state.textFailure } : undefined)
-  if (failed) {
-    const reason = pick(failed.reason)
-    return { done: false, stillMoving: !!failed.stillMoving, reason, summary: state.korean ? `못 했어. ${reason}.` : `Not done: ${reason}.` }
-  }
+  if (failed) return { done: false, stillMoving: !!failed.stillMoving, reason: failed.reason }
   if (state.text === undefined) return undefined
-  const app = state.app && state.opened ? line(state.app, 40) : undefined
-  const summary = !inserted ? pick(['했어.', 'Done.'])
-    : state.korean ? `${app ? `${app} 열고 ` : ''}입력창에 ${line(state.text, 60)} 써 뒀어. 보내진 않았어.`
-    : `${app ? `Opened ${app} and put` : 'Put'} "${line(state.text, 60)}" in the message box. Not sent.`
-  return { done: true, stillMoving: false, summary }
+  return { done: true, stillMoving: false }
 }
 
 function insertedText(tool: string, args: Result): string | undefined {
@@ -83,26 +74,24 @@ function insertedText(tool: string, args: Result): string | undefined {
   return typeof typed === 'string' ? typed : undefined
 }
 
-export function outcomeChain(): { add(tool: string, args: Result, raw: string, task: string | undefined, boundApp: string | undefined): string } {
+export function outcomeChain(): { add(tool: string, args: Result, raw: string, task: string | undefined): string } {
   let task: string | undefined
-  let state: OutcomeState = { korean: false }
+  let state: OutcomeState = {}
   return {
-    add(tool, args, raw, nextTask, boundApp) {
+    add(tool, args, raw, nextTask) {
       let result: Result
       try { result = JSON.parse(raw) as Result } catch { return raw }
       if (!result || typeof result !== 'object' || Array.isArray(result)) return raw
-      if (nextTask !== task || tool === 'open_app') { task = nextTask; state = { korean: /[가-힣]/.test(nextTask ?? '') } }
+      if (nextTask !== task || tool === 'open_app') { task = nextTask; state = {} }
       if (tool === 'open_app') {
-        state.app = typeof result['title'] === 'string' ? result['title'] : String(args['app'] ?? '')
         state.opened = !result['error'] && (result['opened'] !== false || result['alreadyOpen'] === true)
         if (state.opened) return raw
         const why = line(result['reason'] ?? result['error'] ?? '', 80)
-        state.openFailed = [`${line(args['app'] ?? state.app, 40)} 앱을 열지 못했어${why ? ` (${why})` : ''}`, `could not open ${line(args['app'] ?? state.app, 40)}${why ? ` (${why})` : ''}`]
+        state.openFailed = `could not open ${line(args['app'] ?? result['title'] ?? '', 40)}${why ? ` (${why})` : ''}`
       }
-      state.app ??= boundApp
       const text = insertedText(tool, args)
       if (text !== undefined) { state.text = text; state.textFailure = textCheck(tool, result, text) }
-      const outcome = desktopOutcome(state, result, text !== undefined)
+      const outcome = desktopOutcome(state, result)
       return outcome ? JSON.stringify({ outcome, ...result }) : raw
     },
   }

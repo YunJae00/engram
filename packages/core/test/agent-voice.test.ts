@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { botTools } from '../src/bot-tools.js'
 import { stepPrompt, wrapUpPrompt } from '../src/agent-prompt.js'
-import { PAGE_STEPS_LINE, promptFor, promptParts, skillIndexLines, SPEAK_RULE } from '../src/prompt.js'
+import { promptFor, promptParts, skillIndexLines, SPEAK_RULE } from '../src/prompt.js'
 
-const BASE = { engineId: 'claude', desktop: false, workflow: false, browser: false, planned: false, pageSteps: false }
+const BASE = { engineId: 'claude', desktop: false }
 import { openRuleLines } from './rules.js'
 import { sessionRules } from './rules.js'
 
@@ -51,7 +51,7 @@ describe('a bot describes its work in plain words of the thread language', () =>
 })
 
 describe('a bot sounds like a coworker who commits to the job', () => {
-  const system = sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
+  const system = sessionRules({ desktop: false })
   const prompts = [system, openRuleLines().join('\n'), stepPrompt('t', [], [], undefined, undefined, undefined, false), wrapUpPrompt('t', [], [])]
 
   it('carries every voice rule into the session system prompt and open prompts', () => {
@@ -88,10 +88,11 @@ describe('a bot sounds like a coworker who commits to the job', () => {
   })
 
   it('uses a record selector as navigation when an inventory has no detail links', () => {
-    const job = promptFor('work', { task: '창고 페이지에서 품목별 재고 수량을 모아줘', flags: { desktop: false, workflow: false, browser: true, planned: false, pageSteps: true, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] } })
+    const job = promptFor('work', { task: '창고 페이지에서 품목별 재고 수량을 모아줘', flags: { desktop: false, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] } })
     expect(job.prompt).toContain('창고 페이지에서 품목별 재고 수량을 모아줘')
-    expect(job.system).toContain(PAGE_STEPS_LINE)
-    expect(job.system).toContain(promptParts({ ...BASE, browser: true, pageSteps: true, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] }).canDo)
+    expect(job.system).toContain('fill in and press through web pages')
+    expect(job.system).not.toMatch(/page_steps|page_each/)
+    expect(job.system).toContain(promptParts({ ...BASE, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] }).canDo)
   })
 
   it('leads the final answer with the result, guided path included', () => {
