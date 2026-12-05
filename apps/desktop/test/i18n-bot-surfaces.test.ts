@@ -41,8 +41,6 @@ const ENGLISH: Record<string, string> = {
   'answer.copy': 'Copy answer',
   'answer.copyFailed': 'Could not copy. Select the text and copy it manually.',
   'answer.badLink': 'This output link is invalid.',
-  'answer.memorySourcesOne': '{n} memory source',
-  'answer.memorySources': '{n} memory sources',
   'answer.sites': 'Websites in this answer',
   'composer.attachedFiles': 'Attached files',
   'composer.appsNamed': 'Apps named',

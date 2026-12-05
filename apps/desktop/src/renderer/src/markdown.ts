@@ -41,14 +41,6 @@ class DoubleTildeTokenizer extends marked.Tokenizer {
 const PARTICLE_AFTER_CLOSER = /([^\s*\p{L}\p{N}]\*{2,})\p{Script=Hangul}/gu
 export const markdownTokenizer = (): InstanceType<typeof marked.Tokenizer> => new DoubleTildeTokenizer()
 
-export function memorySources(text: string): { url: string; label: string }[] {
-  const sources = new Map<string, string>()
-  marked.walkTokens(marked.lexer(text), token => {
-    if (token.type === 'link' && /^note:\/\/[\w-]+$/.test(token.href) && !sources.has(token.href)) sources.set(token.href, token.text)
-  })
-  return [...sources].map(([url, label]) => ({ url, label }))
-}
-
 const REPLIES_OPEN = /^[ \t]*```[ \t]*replies[ \t]*$/im
 
 function withoutReplies(text: string): string {
@@ -157,15 +149,14 @@ export function restatedAnswers(messages: readonly (Filed & { role: string; evid
   return out
 }
 
-export function answerHtml(text: string, sourceUrls: string[] = [], notes: string[] = []): string {
+export function answerHtml(text: string, sourceUrls: string[] = []): string {
   const visible = answerText(text)
   const renderer = new marked.Renderer()
   const link = renderer.link.bind(renderer)
   renderer.link = token => {
     if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent)$/.test(token.href))
       return link(token).replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
-    const index = notes.indexOf(token.href)
-    return index >= 0 && /^note:\/\/[\w-]+$/.test(token.href) ? `<a class="answer-reference" href="${token.href}" aria-label="Memory source ${index + 1}">${index + 1}</a>` : link(token)
+    return link(token)
   }
   const paragraph = renderer.paragraph.bind(renderer)
   renderer.paragraph = token => {

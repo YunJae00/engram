@@ -128,7 +128,7 @@ function SessionModelPicker({ variant = 'composer', scope, controlled, showAccou
       if (!box.current || !menu.current) return
       const anchor = trigger.current?.getBoundingClientRect() ?? box.current.getBoundingClientRect()
       if (!anchor.width) { setOpen(false); return }
-      const host = box.current.closest('.dev-pane, .mini-chat, .bots-chat, .cosmos-chat, .bots-main')?.getBoundingClientRect()
+      const host = box.current.closest('.dev-pane, .mini-chat, .bots-chat, .bots-main')?.getBoundingClientRect()
       const left = Math.max(0, host?.left ?? 0) + 8
       const right = Math.min(innerWidth, host?.right ?? innerWidth) - 8
       const width = Math.max(0, Math.min(264, right - left))

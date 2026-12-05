@@ -2,7 +2,7 @@ import { expect, test, _electron as electron, type Page } from '@playwright/test
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity, openWelcome } from './navigation.js'
+import { closeTestApp, openWelcome } from './navigation.js'
 import { CHAT_ID, seedVisualVault } from './visual/seed.js'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -129,11 +129,6 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('.comet-welcome .chat-write')).toHaveCSS('border-radius', '22px')
       const welcomeSend = await box(page, '.comet-welcome .chat-send-btn')
       expect([Math.round(welcomeSend.width), Math.round(welcomeSend.height)]).toEqual([32, 32])
-
-      await openActivity(page, 'sky')
-      await expect(page.locator('.cosmos-chat .chat-write')).toHaveCSS('border-radius', '22px')
-      const cosmosSend = await box(page, '.cosmos-chat .chat-send-btn')
-      expect([Math.round(cosmosSend.width), Math.round(cosmosSend.height)]).toEqual([32, 32])
     } finally {
       await closeTestApp(app)
       for (const dir of [vault, profile]) await rm(dir, { recursive: true, force: true })

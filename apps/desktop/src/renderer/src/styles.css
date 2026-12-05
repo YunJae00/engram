@@ -266,7 +266,6 @@ input::placeholder, textarea::placeholder { color: var(--fg-faint); }
 }
 .sky-empty-title { font-size: var(--fs-title); font-weight: 600; color: var(--fg-strong); }
 .sky-empty-hint { font-size: var(--fs-small); color: var(--fg-dim); max-width: 380px; line-height: 1.5; }
-.sky-try { margin-top: 10px; justify-content: center; }
 .sky-legend {
   position: absolute; top: var(--panel-gutter); left: var(--page-gutter);
   display: flex; gap: 14px; align-items: center;
@@ -879,19 +878,6 @@ body.bubble-host { background: transparent; }
 .fresh-amber { background: var(--gild); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gild) 62%, #000); }
 .fresh-red { background: var(--clay); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clay) 62%, #000); }
 
-.starter-try {
-  margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  pointer-events: auto;
-}
-.starter-try-label { font-size: var(--fs-small); color: var(--fg-dim); flex-basis: 100%; }
-.starter-chip {
-  padding: 3px 10px; font-size: var(--fs-small); color: var(--fg);
-  background: var(--hover-bg); border: 1px solid var(--border); border-radius: 999px;
-  cursor: pointer;
-}
-.starter-chip:hover { border-color: var(--fg-faint); background: var(--card-top); }
-
 .view-filter-bar { display: flex; align-items: center; gap: var(--space-2); min-height: var(--section-height); padding: var(--space-2) var(--page-gutter); flex-shrink: 0; border-bottom: 1px solid var(--border-soft); background: var(--panel-bg); }
 .view-filter {
   width: 100%; min-width: 0; max-width: 420px;
@@ -1302,46 +1288,6 @@ button.onboard-skip:disabled { opacity: 0.45; cursor: default; }
 .dialog-actions .link-button + .link-button { margin-right: auto; margin-left: -4px; }
 .brief-box input:not([type='checkbox']) { width: 100%; }
 .brief-box code { font-family: var(--mono); font-size: var(--fs-small); }
-
-.cosmos-chat {
-  position: absolute; top: var(--panel-gutter); right: var(--panel-gutter); bottom: var(--panel-gutter); z-index: 4;
-  width: min(420px, calc(100% - 2 * var(--panel-gutter)));
-  display: flex; flex-direction: column; overflow: hidden;
-  border-radius: var(--radius-panel);
-  background: var(--panel-bg);
-  border: 1px solid var(--border-soft);
-  box-shadow: var(--shadow-card);
-  animation: cosmos-panel-in 180ms var(--ease-out);
-}
-.cosmos-chat.closing { animation: cosmos-panel-out 160ms ease-in forwards; }
-@keyframes cosmos-panel-in {
-  from { opacity: 0; transform: translateX(12px) scale(0.992); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes cosmos-panel-out {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateX(10px) scale(0.994); }
-}
-.cosmos-chat-launcher {
-  position: absolute; top: var(--panel-gutter); right: var(--panel-gutter); z-index: 4;
-  animation: view-in 160ms var(--ease-out);
-}
-.cosmos-chat-launch {
-  display: inline-flex; align-items: center; justify-content: center;
-  gap: 7px; height: 36px; padding: 0 13px; border-radius: 999px;
-  border: 1px solid var(--border-soft); background: var(--panel-bg); color: var(--fg-dim); cursor: pointer;
-  box-shadow: 0 8px 24px -18px rgba(18, 18, 24, 0.5);
-  font-size: var(--fs-small); font-weight: 550;
-  transition: background 120ms ease, color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
-}
-.cosmos-chat-launch:hover { background: color-mix(in srgb, var(--panel-bg) 94%, var(--ink)); color: var(--fg); box-shadow: var(--shadow-float); }
-.cosmos-chat-launch:active { transform: scale(0.96); }
-.cosmos-chat-head {
-  min-height: var(--toolbar-height); flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
-  padding: var(--space-2) var(--panel-gutter);
-  border-bottom: 0;
-}
-.cosmos-chat-name { font-size: var(--fs-body); font-weight: 650; color: var(--fg); }
 .rail-toggle {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; border-radius: 999px; border: none; background: transparent;
@@ -1349,9 +1295,6 @@ button.onboard-skip:disabled { opacity: 0.45; cursor: default; }
   transition: background 120ms ease, color 120ms ease;
 }
 .rail-toggle:hover { background: var(--hover-bg); color: var(--fg); }
-.cosmos-chat-thread { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--panel-gutter); display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--fs-chat); }
-.cosmos-chat-hint { margin: auto; text-align: center; max-width: 300px; font-size: var(--fs-body); line-height: 1.55; color: var(--fg-dim); padding: 0; }
-.cosmos-chat-write { margin: var(--space-2) var(--panel-gutter) var(--panel-gutter); }
 .bots-view { position: relative; flex: 1; min-height: 0; display: flex; }
 .canvas-slot { flex: 1; min-width: 0; min-height: 0; display: flex; }
 .canvas-slot[hidden] { display: none; }
@@ -1527,10 +1470,6 @@ input.comet-keep-name { border: 0; background: var(--panel-bg); box-shadow: inse
 .bots-empty-title { font-size: var(--fs-title); color: var(--fg-faint); }
 .bots-empty-hint { font-size: var(--fs-micro); letter-spacing: 0.02em; line-height: 1.6; color: var(--fg-faint); }
 @keyframes errand-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .cosmos-chat, .cosmos-chat.closing, .cosmos-chat-launcher { animation: none; }
-  .cosmos-chat-launch { transition: none; }
-}
 
 .routines-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .routine-row { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: var(--radius-s); transition: background 100ms ease; }
@@ -1647,7 +1586,6 @@ input.comet-keep-name { border: 0; background: var(--panel-bg); box-shadow: inse
   :root { --page-gutter: var(--space-3); --panel-gutter: var(--space-2); --dialog-gutter: var(--space-4); }
   .bots-chat { min-width: 0; }
   .bots-memory { bottom: calc(100% + 8px); padding: 12px 13px; border-radius: 15px; }
-  .cosmos-chat { width: auto; left: var(--panel-gutter); }
   .web-pane { width: calc(100% - 16px); border-left: 0; box-shadow: none; }
   .web-pane .routine-submit, .web-pane .press-gate { margin-left: var(--panel-gutter); margin-right: var(--panel-gutter); }
   .settings-box, .brief-box.settings-box { width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
@@ -1778,7 +1716,7 @@ input.comet-keep-name { border: 0; background: var(--panel-bg); box-shadow: inse
 
 @media (prefers-reduced-motion: reduce) {
   .spin, .absorb-ring, .chat-warming-dot { animation: none; }
-  .cosmos-chat, .cosmos-chat.closing, .app-sidebar, .sidebar-nav-row, .sidebar-item { transition: none; animation: none; }
+  .app-sidebar, .sidebar-nav-row, .sidebar-item { transition: none; animation: none; }
   .bots-chat, .canvas-slot:not([hidden]), .comet-work-line, .model-picker-menu, .web-pane-tab-label { animation: none; }
   .bots-memory, .comet-keep, .routine-submit, .bots-offer, .note-sheet, .review-sheet, .digest-sheet, .brief-box { animation: none; }
   .web-pane, .web-pane.closing, .bots-working, .settings-loaded, .topbar-status.live { animation: none; }

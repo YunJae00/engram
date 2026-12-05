@@ -37,8 +37,6 @@ export const ko4 = {
   'answer.copy': '답변 복사',
   'answer.copyFailed': '복사하지 못했어요. 글을 선택해서 직접 복사해 주세요.',
   'answer.badLink': '이 결과 링크는 열 수 없어요.',
-  'answer.memorySourcesOne': '기억 출처 {n}개',
-  'answer.memorySources': '기억 출처 {n}개',
   'answer.sites': '이 답변에 나온 웹사이트',
   'onboard.botTitle': '첫 봇의 이름을 정해 주세요',
   'onboard.botLabel': '레이블 (선택)',

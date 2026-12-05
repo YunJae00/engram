@@ -61,7 +61,7 @@ async function readSettings(): Promise<AppSettings> {
     merged.nativeTools = merged.nativeTools !== false
     merged.appsOff = appsOffOf(merged.appsOff)
     merged.aiSelections = Object.fromEntries(Object.entries(merged.aiSelections ?? {}).filter(([scope, value]) =>
-      /^(filing|cosmos|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope) && value && ['claude', 'codex'].includes(value.engine) && typeof value.model === 'string' && value.model.length <= 200))
+      /^(filing|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope) && value && ['claude', 'codex'].includes(value.engine) && typeof value.model === 'string' && value.model.length <= 200))
     if (!['system', 'light', 'dark'].includes(merged.theme)) merged.theme = 'system'
     if (!['system', 'ko', 'en'].includes(merged.uiLanguage)) merged.uiLanguage = 'system'
     for (const selection of Object.values(merged.aiSelections)) { selection.engine = 'claude'; delete selection.effort }

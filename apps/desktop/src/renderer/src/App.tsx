@@ -16,7 +16,6 @@ import { ArtifactSheet } from './components/ArtifactSheet.js'
 import type { FirstSetupDto, UpdateCheckDto } from '../../shared/types.js'
 import { FirstSetup } from './components/FirstSetup.js'
 
-const CosmosChat = lazy(() => import('./components/CosmosChat.js').then((m) => ({ default: m.CosmosChat })))
 const ControlOverlay = lazy(() => import('./views/ControlOverlay.js').then((m) => ({ default: m.ControlOverlay })))
 const ControlPill = lazy(() => import('./views/ControlPill.js').then((m) => ({ default: m.ControlPill })))
 const DiagnosticsView = lazy(() => import('./views/DiagnosticsView.js').then((m) => ({ default: m.DiagnosticsView })))
@@ -120,9 +119,6 @@ function Shell() {
 
   useEffect(() => {
     const openDiag = () => setDiagOpen(true)
-    const focusCapture = () => {
-      setActivity('sky')
-    }
     const focusSky = (event: Event) => {
       const ids = (event as CustomEvent<{ ids?: string[] }>).detail?.ids
       if (ids && ids.length > 0) setSkyFocus({ ids })
@@ -138,14 +134,12 @@ function Shell() {
       else void window.engram.artifactOpen(id).catch(() => setArtifactId(id))
     }
     window.addEventListener('engram:open-artifact', openArtifact)
-    window.addEventListener('engram:focus-capture', focusCapture)
     window.addEventListener('engram:sky-focus', focusSky)
     return () => {
       window.removeEventListener('engram:open-brain-setup', openBrainSetup)
       window.removeEventListener('engram:open-help', openHelp)
       window.removeEventListener('engram:open-diagnostics', openDiag)
       window.removeEventListener('engram:open-artifact', openArtifact)
-      window.removeEventListener('engram:focus-capture', focusCapture)
       window.removeEventListener('engram:sky-focus', focusSky)
     }
   }, [])
@@ -207,7 +201,6 @@ function Shell() {
             <div className="canvas-slot" hidden={activity !== 'list'}>
               <Suspense fallback={<div className="empty-view" />}>{listSeen && <ListView />}</Suspense>
             </div>
-            <Suspense fallback={null}>{activity === 'sky' && <CosmosChat />}</Suspense>
           </>
         )}
         </div>

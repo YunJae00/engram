@@ -86,7 +86,6 @@ test('boots into the minimal shell on a temp vault', async () => {
   await openActivity(page, 'sky')
   await expect(page.getByTestId('sky-view')).toBeVisible()
   await expect(page.getByTestId('brain-graph')).toBeVisible()
-  await expect(page.getByTestId('cosmos-chat')).toBeVisible()
 })
 
 test('no engine → connect banner shows', async () => {
@@ -133,17 +132,12 @@ test('help lives in Settings without duplicate quick actions', async () => {
 })
 
 
-test('the cosmos chat collapses and comes back', async () => {
+test('the notes screen has no chat panel and no message box; typing happens in a bot room', async () => {
   await openActivity(page, 'sky')
-  await expect(page.getByTestId('cosmos-chat')).toBeVisible()
-  const openSkyWidth = (await page.getByTestId('sky-view').boundingBox())!.width
-  await page.getByTitle('Hide', { exact: true }).click()
-  await expect(page.getByTestId('cosmos-chat')).toHaveCount(0)
-  await expect(page.getByTestId('cosmos-chat-open')).toContainText('Ask your memory')
-  const foldedSkyWidth = (await page.getByTestId('sky-view').boundingBox())!.width
-  expect(Math.abs(openSkyWidth - foldedSkyWidth)).toBeLessThanOrEqual(1)
-  await page.getByTestId('cosmos-chat-open').click()
-  await expect(page.getByTestId('cosmos-chat-input')).toBeVisible()
+  await expect(page.getByTestId('sky-view')).toBeVisible()
+  await expect(page.locator('main textarea')).toHaveCount(0)
+  await openActivity(page, 'bots')
+  await expect(page.locator('main textarea')).not.toHaveCount(0)
 })
 
 test('the app sidebar lists chats only, shows a rename made through the app, has no routines library, and folds away', async () => {
@@ -317,16 +311,13 @@ test('Ctrl+L opens nothing; the comets tab is reached from the workspace menu', 
   await expect(page.getByTestId('bots-view')).not.toBeVisible()
   await openActivity(page, 'bots')
   await expect(page.getByTestId('bots-view')).toBeVisible()
-  await expect(page.getByTestId('cosmos-chat')).toHaveCount(0)
   await openActivity(page, 'sky')
-  await expect(page.getByTestId('cosmos-chat')).toBeVisible()
+  await expect(page.getByTestId('sky-view')).toBeVisible()
 })
 
 test('clicking a star in the cosmos opens the note sheet with editor and meta bar', async () => {
   await openActivity(page, 'sky')
   await expect(page.getByTestId('sky-view')).toBeVisible()
-  await page.getByTestId('cosmos-chat-collapse').click()
-  await expect(page.getByTestId('cosmos-chat')).toHaveCount(0)
   await page.locator('[data-node-id="n-hello-0001"]').click()
   await expect(page.getByTestId('note-sheet')).toBeVisible()
   await expect(page.getByTestId('note-editor')).toBeVisible()

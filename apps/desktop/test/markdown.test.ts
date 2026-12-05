@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as markdown from '../src/renderer/src/markdown.js'
-import { answerBubbles, BUBBLES_AT_MOST, drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerText, memorySources } from '../src/renderer/src/markdown.js'
+import { answerBubbles, BUBBLES_AT_MOST, drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerText } from '../src/renderer/src/markdown.js'
 import { displayTaskAnswer, type ThreadLang } from '../src/renderer/src/lib/threadLang.js'
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -17,15 +17,6 @@ describe('answerHtml', () => {
     expect(answerHtml('```markdown\n' + text + '\n```')).not.toContain(String.raw`\n`)
     expect(answerText('```markdown\n' + text + '\n```')).toBe('Today is empty.\n\n1) Draft items\n2) Enter actual hours\n\nWhich option?')
     expect(answerHtml('```js\n' + String.raw`const text = 'first\n\nsecond'` + '\n```')).toContain(String.raw`first\n\nsecond`)
-  })
-  it('numbers unique memory references without changing ordinary links or code', () => {
-    const text = 'First [Decision](note://n-one), again [same](note://n-one). [Website](https://example.com).\n\n`[not a source](note://n-code)`'
-    const sources = memorySources(text)
-    expect(sources).toEqual([{ url: 'note://n-one', label: 'Decision' }])
-    const html = answerHtml(text, [], sources.map(source => source.url))
-    expect(html).toContain('aria-label="Memory source 1">1</a>')
-    expect(html).toContain('>Website</a>')
-    expect(html).toContain('<code>')
   })
   it('removes only bare source links represented by a clickable source chip', () => {
     const urls = ['https://example.com/']

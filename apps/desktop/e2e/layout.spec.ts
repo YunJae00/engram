@@ -147,8 +147,7 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
     await expect(pane).toHaveCount(0)
     await input.fill('')
     await navigate('sky')
-    await expect(page.locator('.cosmos-chat-head')).toHaveCSS('min-height', '44px')
-    await expect(page.locator('.cosmos-chat .chat-write')).toHaveCSS('border-radius', '22px')
+    await expect(page.getByTestId('sky-view')).toBeVisible()
     await navigate('list')
     await expect(page.locator('.view-filter-bar')).toHaveCSS('min-height', '56px')
   }

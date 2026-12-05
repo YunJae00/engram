@@ -151,6 +151,7 @@ import { noteSearch, toolKit } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { chatAttachmentIds, readChatAttachments, registerChatAttachmentIpc } from './chat-attachments.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
+import { botChatRequest } from './chat-request.js'
 import { aiSelection, brainName, chatEngine, isLimited, limitedAt, noteLimited, rememberSelections, withModel } from './ai-selection.js'
 import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
 import { withModelCallContext } from './model-call-metrics.js'
@@ -1496,10 +1497,11 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
-  ipcMain.handle('chat:send', async (_e, request: ChatRequestDto) => {
+  ipcMain.handle('chat:send', async (_e, asked: unknown) => {
+    const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
-    if (request.botId) void setOffersAside(request.botId).catch(error => flog('study', error))
-    return request.botId && !request.message.trim().startsWith('/') ? tasks.chat(request) : sendChat(request)
+    void setOffersAside(request.botId).catch(error => flog('study', error))
+    return request.message.trim().startsWith('/') ? sendChat(request) : tasks.chat(request)
   })
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {

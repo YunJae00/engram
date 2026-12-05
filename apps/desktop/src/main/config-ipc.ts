@@ -26,7 +26,7 @@ export function registerSettingsIpc(): void {
     await onBrainChoice?.()
   })
   ipcMain.handle('ai:selection', async (_event, scope: unknown, selection: unknown) => {
-    if (typeof scope !== 'string' || !/^(filing|cosmos|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope)) throw new Error('Invalid AI scope')
+    if (typeof scope !== 'string' || !/^(filing|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope)) throw new Error('Invalid AI scope')
     const value = selection as { engine?: unknown; model?: unknown; effort?: unknown } | null
     if (!value || !['claude', 'codex'].includes(String(value.engine)) || typeof value.model !== 'string' || value.model.length > 200) throw new Error('Invalid AI selection')
     if (value.effort !== undefined && !REASONING_EFFORTS.includes(value.effort as ReasoningEffort)) throw new Error('Invalid reasoning effort')

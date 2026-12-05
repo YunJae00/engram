@@ -2,12 +2,6 @@ import { useMemo } from 'react'
 import { BrainGraph } from '../components/TopicGraph.js'
 import { useApp } from '../state.js'
 
-const STARTER_EXAMPLES = [
-  { label: 'starter.ex1', seed: 'starter.ex1Seed' },
-  { label: 'starter.ex2', seed: 'starter.ex2Seed' },
-  { label: 'starter.ex3', seed: 'starter.ex3Seed' },
-] as const
-
 export function SkyView({
   focus,
   onFocusConsumed,
@@ -30,21 +24,6 @@ export function SkyView({
         <div className="sky-empty" data-testid="sky-starter">
           <div className="sky-empty-title">{t('sky.empty')}</div>
           <div className="sky-empty-hint">{t('sky.emptyHint')}</div>
-          <div className="starter-try sky-try">
-            <span className="starter-try-label">{t('starter.try')}</span>
-            {STARTER_EXAMPLES.map(({ label, seed }) => (
-              <button
-                key={label}
-                className="starter-chip"
-                data-testid={`sky-chip-${label.slice(-3)}`}
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent('engram:focus-capture', { detail: { seed: t(seed) } }))
-                }
-              >
-                {t(label)}
-              </button>
-            ))}
-          </div>
         </div>
       )}
       {live.length > 0 && (

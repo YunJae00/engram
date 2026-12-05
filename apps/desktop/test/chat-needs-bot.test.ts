@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { botChatRequest } from '../src/main/chat-request.js'
 
 const SRC = resolve(import.meta.dirname, '../src/renderer/src')
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? files(join(dir, one.name)) : /\.tsx?$/.test(one.name) ? [join(dir, one.name)] : [])
@@ -10,6 +11,18 @@ const chatRequests = (): { file: string; botId: boolean }[] => files(SRC).flatMa
 describe('every chat request the renderer sends', () => {
   it('names the bot it is for', () => {
     expect(chatRequests().length).toBeGreaterThan(0)
-    expect(chatRequests().filter(one => !one.botId).map(one => one.file)).toEqual(['components/CosmosChat.tsx'])
+    expect(chatRequests().filter(one => !one.botId).map(one => one.file)).toEqual([])
+  })
+})
+
+describe('a chat request main is handed', () => {
+  it('is refused when it names no bot, whatever it says', () => {
+    for (const asked of [{ engineId: '', message: '지난 분기 회의록에서 예산 얘기만 뽑아줘', history: [] }, { engineId: '', message: 'hello', history: [], botId: '' }, { engineId: '', message: 'x', history: [], botId: 7 }, null, 'just text'])
+      expect(() => botChatRequest(asked)).toThrow()
+  })
+
+  it('passes a request for a bot through as it is', () => {
+    const asked = { engineId: '', message: '이번 주 날씨 정리해 줄래?', history: [], botId: 'b-1', channel: 'bot-b-1' }
+    expect(botChatRequest(asked)).toBe(asked)
   })
 })

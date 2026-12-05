@@ -1,7 +1,6 @@
 export async function run(page, { expect, openActivity }) {
   await openActivity(page, 'sky')
   await expect(page.getByTestId('sky-view')).toBeVisible()
-  await page.getByTestId('cosmos-chat-collapse').click()
   await page.locator('[data-node-id="n-hello-0001"]').click()
   await expect(page.getByTestId('note-sheet')).toBeVisible()
   await expect(page.getByTestId('cm-host')).toContainText('The very first note')

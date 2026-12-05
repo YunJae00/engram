@@ -178,7 +178,7 @@ export interface ChatRequestDto {
   attachments?: string[]
   noteId?: string
   channel?: string
-  botId?: string
+  botId: string
   scheduled?: boolean
 }
 

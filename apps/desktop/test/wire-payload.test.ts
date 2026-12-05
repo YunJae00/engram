@@ -421,8 +421,8 @@ describe('a picture attached to the message', () => {
   })
 })
 
-describe('the chat with no teammate', () => {
-  it.each(ENGINES)('%s takes no attachment input: an earlier turn that carries a file id never reaches the model and no tool session starts', async engineId => {
+describe('a chat request that names no bot', () => {
+  it.each(ENGINES)('%s refuses it before any model call or tool session', async engineId => {
     const world = await appWorld(engineId, join(base, `plain-${engineId}`))
     await mkdir(join(host.home, 'userData'), { recursive: true })
     registerIpc(world.ctx)
@@ -430,10 +430,8 @@ describe('the chat with no teammate', () => {
     chosen.engine = { ...world.engine, run: async function* ({ prompt }: { prompt: string }) { prompts.push(prompt); yield { type: 'result', text: '' } } }
     const earlier = await saveChatAttachment(world.paths, 'seed-order.txt', new TextEncoder().encode('basil 3 packets'))
     const tools = world.jobs.length
-    await host.handlers.get('chat:send')!({}, { engineId: '', message: '북쪽 화단에 토마토 몇 포기 심었지?', history: [{ role: 'user', text: '씨앗 주문서 봐줘', attachments: [earlier.id] }], channel: 'cosmos' })
-    expect(prompts).toHaveLength(1)
-    expect(prompts[0]).toContain('User: 북쪽 화단에 토마토 몇 포기 심었지?')
-    expect(prompts[0]).not.toMatch(/seed-order|basil|attachment/i)
+    await expect(host.handlers.get('chat:send')!({}, { engineId: '', message: '북쪽 화단에 토마토 몇 포기 심었지?', history: [{ role: 'user', text: '씨앗 주문서 봐줘', attachments: [earlier.id] }], channel: 'garden' })).rejects.toThrow()
+    expect(prompts).toEqual([])
     expect(world.jobs).toHaveLength(tools)
   })
 })
@@ -461,8 +459,8 @@ describe('chat:send refuses a message over the bound', () => {
   it('a 2,001-character message is refused in the thread\'s language with the catalog line', async () => {
     registerIpc((await appWorld('claude', join(base, 'ipc'))).ctx)
     const send = host.handlers.get('chat:send')!
-    await expect(send({}, { message: '가'.repeat(MESSAGE_BOUND + 1), history: [] })).rejects.toThrow(tIn('ko', 'chat.tooLong'))
-    await expect(send({}, { message: 'a'.repeat(MESSAGE_BOUND + 1), history: [] })).rejects.toThrow(tIn('en', 'chat.tooLong'))
+    await expect(send({}, { message: '가'.repeat(MESSAGE_BOUND + 1), history: [], botId: 'b-1' })).rejects.toThrow(tIn('ko', 'chat.tooLong'))
+    await expect(send({}, { message: 'a'.repeat(MESSAGE_BOUND + 1), history: [], botId: 'b-1' })).rejects.toThrow(tIn('en', 'chat.tooLong'))
   })
 })
 

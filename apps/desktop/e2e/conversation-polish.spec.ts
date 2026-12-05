@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { openActivity, openWelcome } from './navigation.js'
 
 test.describe.configure({ mode: 'serial' })
-let app: ElectronApplication, page: Page
+let app: ElectronApplication, page: Page, botId = ''
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 test.beforeAll(async () => {
   await mkdir(tmp, { recursive: true })
@@ -14,6 +14,7 @@ test.beforeAll(async () => {
   const paths = await initVault(vault, { git: false })
   await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: '한국어 대화' })
+  botId = bot.id
   await appendBotTurn(paths, bot.id, { role: 'user', text: '한국어 입력은 유지', at: '2020-09-11T12:00:00Z' })
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-polish-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_DEVELOPER_FIXTURE: '1' } })
   page = await app.firstWindow()
@@ -31,7 +32,7 @@ async function screenshot(file: string) {
   await writeFile(join(tmp, file), Buffer.from(png, 'base64'))
 }
 
-test('Cosmos reads as a conversation with compact citations and no premature copy action', async () => {
+test('a bot room reads as a conversation with no premature copy action', async () => {
   await expect(page.getByTestId('sidebar-earlier')).toHaveCount(0)
   const row = page.locator('.bots-row', { hasText: '한국어 대화' })
   await expect(row).toBeVisible()
@@ -40,26 +41,20 @@ test('Cosmos reads as a conversation with compact citations and no premature cop
   await app.evaluate(({ ipcMain, BrowserWindow }) => {
     ipcMain.removeHandler('chat:send')
     ipcMain.handle('chat:send', (_event, request) => {
-      for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'chat:token', channel: request.channel, text: 'Today we settled the release plan. [Release decision](note://n-release)\n\nThe next step is to verify the build.' })
+      for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'chat:token', channel: request.channel, text: 'Today we settled the release plan.\n\nThe next step is to verify the build.' })
     })
   })
-  await openActivity(page, 'sky')
-  const chat = page.getByTestId('cosmos-chat')
-  await chat.getByTestId('cosmos-chat-input').fill('What did we decide today?')
-  await chat.getByTestId('cosmos-chat-input').press('Enter')
-  await expect(chat.locator('.cosmos-chat-heading [role="status"]')).toContainText('Replying')
-  await expect(chat.locator('.answer-reference')).toHaveText('1')
-  await expect(chat.getByRole('button', { name: 'Copy answer', exact: true })).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'chat:done', channel: 'cosmos', text: 'Today we settled the release plan. [Release decision](note://n-release)\n\nThe next step is to verify the build.' })
-  })
-  await expect(chat.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible()
-  await chat.locator('.answer-memory-sources summary').click()
-  await expect(chat.locator('.answer-memory-sources a')).toHaveText('Release decision')
-  await screenshot('release-111-cosmos.png')
-  await chat.getByRole('button', { name: 'Reset memory conversation' }).click()
-  await expect(chat.locator('.bubble-msg')).toHaveCount(0)
-  await expect(chat.getByTestId('cosmos-chat-input')).toBeFocused()
+  await row.click()
+  await page.getByTestId('bots-input').fill('What did we decide today?')
+  await page.getByTestId('bots-input').press('Enter')
+  const thread = page.locator('.bots-thread')
+  await expect(thread).toContainText('Today we settled the release plan.')
+  await expect(thread.getByRole('button', { name: 'Copy answer', exact: true })).toHaveCount(0)
+  await app.evaluate(({ BrowserWindow }, channel) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'chat:done', channel, text: 'Today we settled the release plan.\n\nThe next step is to verify the build.' })
+  }, `bot-${botId}`)
+  await expect(thread.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible()
+  await screenshot('release-111-bot-room.png')
 })
 
 test('external connections are explicitly enabled and can be disabled without altering clients', async () => {
