@@ -337,6 +337,8 @@ async function assignApply(host: AssignHost, plan: AssignPlan): Promise<string> 
   })
 }
 
+export const RUNNING_JOB_TOOLS: readonly string[] = ['steer', 'stop']
+
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
     name: 'steer',

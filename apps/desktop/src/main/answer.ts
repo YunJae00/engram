@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, removeBotTask, runBot, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, backgroundOpen, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -38,6 +38,7 @@ export interface AnswerTrace {
 export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' | 'onToken' | 'onReset' | 'onStep' | 'context' | 'skills'> {
   signal?: AbortSignal
   internal?: boolean
+  result?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
   ack?: Partial<Omit<AckInputs, 'message' | 'workdir' | 'signal'>>
@@ -98,15 +99,15 @@ const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !t
 const replyRow = (trace: AnswerTrace, result?: boolean): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
-  const { signal, ack, internal, ...rest } = options
-  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}), ...(internal ? { internal } : {}) })
+  const { signal, ack, internal, result, ...rest } = options
+  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}), ...(internal ? { internal } : {}), ...(result ? { result } : {}) })
   try { return await answering.run(rest) } finally { answering.end() }
 }
 
-export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal'> = {}): Answering {
+export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal' | 'result'> = {}): Answering {
   const { paths, botId } = world
   const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
-  const { signal, ack: asked = {}, internal } = options
+  const { signal, ack: asked = {}, internal, result: resultRow } = options
   const history = world.history.filter(one => !one.progress && !one.error)
   if (!internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
@@ -129,11 +130,11 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   }
   const quick = ack(message)
   const run = async (options: Omit<AnswerOptions, 'signal' | 'ack'> = {}): Promise<Answered> => {
-    const { takeSteer, tools, context, onToken, onReset, onStep, skills, native, ...loop } = options
+    const { takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
     let streamed = '', said = '', spoke = false, firstLine = false, result: AgentLoopResult | undefined, failure: unknown
     const heard: string[] = []
     const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) void ack(words.at(-1)!, undefined); return words })
-    const everyTool = tools ?? worldTools(world, message, signal)
+    let everyTool = tools ?? worldTools(world, message, signal), native = offered
     let shortlist: LoopOptions['skills']
     const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
       const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
@@ -173,7 +174,9 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       if (decided) trace.brief = decided.brief
       shortlist = skills ? await skills() : undefined
       const up = firstLineState(channel)
-      const roster = await teamContext(paths, botId, await listTasks(paths))
+      const jobs = await listTasks(paths)
+      if (internal && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
+      const roster = await teamContext(paths, botId, jobs)
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
       const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
@@ -196,8 +199,8 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     if (signal?.aborted) trace.end = 'stop'
     const apart = firstApart(trace)
     if (firstRow && apart) firstRow.text = apart
-    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, internal))
-    else world.history.push(replyRow(trace, internal))
+    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow))
+    else world.history.push(replyRow(trace, resultRow))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }

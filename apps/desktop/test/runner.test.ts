@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HANDED_BACK, handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, type Engine, type TeamMember, type ToolSessionJob } from 'core'
+import { continuationPrompt, createTask, HANDED_BACK, handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, updateTask, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { STOP_WORDS } from '../src/main/locale/stop-words.js'
@@ -46,6 +46,32 @@ describe('case loading', () => {
     const reached = await loadCases(join(__dirname, '../scripts/step3-cases.mts'))
     expect(reached.slice(0, earlier.length).map(one => one.id)).toEqual(earlier.map(one => one.id))
     expect(reached.map(one => one.id)).toContain('mid-replace')
+  })
+})
+
+describe('a lead step while its teammates are at work', () => {
+  it('a step the host starts on a job whose teammates still work gets only the tools that change that job and writes no result, while the person keeps the whole menu', async () => {
+    const seen: { tools: string[]; native: boolean }[] = []
+    const engine = fakeEngine(async job => {
+      seen.push({ tools: job.tools.map(tool => tool.name).sort(), native: !!job.native })
+      return job.tools.some(tool => tool.name === 'open_page') ? '| 빵집 | 여는 시간 |\n|---|---|\n| 밀밭 | 6:30 |' : '계속 알아보는 중이에요.'
+    })
+    const world = await openWorld(await temp(), engine)
+    const tools = ['open_page', 'search_web', 'search_chats', 'assign', 'steer', 'stop'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
+    const native = { cwd: world.paths.workspace } as NativeTools
+    const task = await createTask(world.paths, '새벽에 여는 빵집 두 곳 알아봐줘', world.botId)
+    const mate = (role: string, state: TeamMember['state']): TeamMember => ({ id: role, parentId: null, depth: 1, role, brief: '새벽 빵집 조사', background: true, state, sessionKey: `team-${role}`, hiredAt: new Date().toISOString() })
+    const setTeam = (one: TeamMember['state']) => updateTask(world.paths, task.id, t => { t.state = 'running'; t.team = { members: [mate('지민', one), mate('서연', 'done')], hires: 2, maxHires: 6, maxDepth: 2, big: false } })
+    await setTeam('working')
+    await answer(world, continuationPrompt((await listTasks(world.paths))[0]!, 'limit'), { internal: true, tools, native })
+    await answer(world, '빵은 몇 시에 다 구워져?', { tools, native })
+    await setTeam('done')
+    await answer(world, continuationPrompt((await listTasks(world.paths))[0]!, 'limit'), { internal: true, tools, native })
+    expect(seen[0]).toEqual({ tools: ['escalate', 'steer', 'stop'], native: false })
+    for (const whole of seen.slice(1)) expect(whole).toEqual({ tools: expect.arrayContaining(tools.map(tool => tool.name)), native: true })
+    expect(seen).toHaveLength(3)
+    expect(world.history.filter(one => one.result)).toEqual([])
+    expect(world.history.find(one => one.role === 'assistant')?.text).toBe('계속 알아보는 중이에요.')
   })
 })
 
@@ -320,8 +346,12 @@ describe('jobs reached through the answer path', () => {
   })
 
   it('after a restart mid-job the parts still open run again and hand back into one result, while a part that finished before is kept', async () => {
-    let tideRuns = 0
+    let tideRuns = 0, restartMenu: string[] = []
     const engine = fakeEngine(async (job, call) => {
+      if (job.prompt.includes('The app restarted')) {
+        restartMenu = job.tools.map(tool => tool.name)
+        return restartMenu.some(name => name === 'open_page') ? '| 물때 | 시간 |\n|---|---|\n| 밀물 | 열 시 |' : '이어서 할게요.'
+      }
       if (!job.tools.some(tool => tool.name === 'assign')) {
         if (job.prompt.includes('썰물')) {
           if (++tideRuns === 1) await new Promise(resolve => job.signal?.addEventListener('abort', resolve, { once: true }))
@@ -330,12 +360,12 @@ describe('jobs reached through the answer path', () => {
         return '밀물은 오전 열 시예요. http://example.org/flood'
       }
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) return '밀물은 오전 열 시, 썰물은 오후 네 시예요.'
-      if (job.prompt.startsWith('The app restarted')) return '이어서 할게요.'
       await call('assign', { ask: '갯벌 물때를 나눠 알아봐줘', parts: [{ who: '지민', brief: '밀물 시간 조사', make: true }, { who: '서연', brief: '썰물 시간 조사', make: true }] })
       return '나눠 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'tide-restart', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], restart: { afterMs: 0, from: 'part' }, ask: () => '갯벌 물때를 지민, 서연한테 나눠 알아봐줘', grade: run => ({ restarted: !!run.restarted, tideAgain: run.members.find(member => member.name === '서연')?.runs.length === 2, floodKept: run.members.find(member => member.name === '지민')?.runs.length === 1, oneResult: run.reports.length === 1 && run.reports[0]!.text.includes('네 시') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
-    expect(row.checks).toEqual({ restarted: true, tideAgain: true, floodKept: true, oneResult: true })
+    const [row] = await runCases([{ id: 'tide-restart', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], restart: { afterMs: 0, from: 'part' }, ask: () => '갯벌 물때를 지민, 서연한테 나눠 알아봐줘', grade: run => ({ restarted: !!run.restarted, tideAgain: run.members.find(member => member.name === '서연')?.runs.length === 2, floodKept: run.members.find(member => member.name === '지민')?.runs.length === 1, oneResult: run.reports.length === 1 && run.reports[0]!.text.includes('네 시'), oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === run.reports[0]?.text, backLineShown: run.thread.some(one => one.text === '이어서 할게요.' && !one.result) }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ restarted: true, tideAgain: true, floodKept: true, oneResult: true, oneResultRow: true, backLineShown: true })
+    expect(restartMenu.sort()).toEqual(['escalate', 'steer'])
     expect(row.end).toBe('done')
   })
 
@@ -350,8 +380,8 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '온실 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '온실 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'greenhouse-report-time', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
-    expect(row.checks).toEqual({ report: true, visibleBeforeCompletion: true })
+    const [row] = await runCases([{ id: 'greenhouse-report-time', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150, oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === '열 시에 열어요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ report: true, visibleBeforeCompletion: true, oneResultRow: true })
   })
 
   it('keeps live input when the reply appears after report notice but before report text', async () => {

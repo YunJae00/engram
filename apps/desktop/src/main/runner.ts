@@ -308,7 +308,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         if (current) {
           const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
           const reportStartedAt = performance.now()
-          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
+          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, result: true, ack: { interactive: false } })).trace
           turns.push(result)
           if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
           deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
