@@ -15,7 +15,7 @@ const end = { type: 'string', description: 'Who asks, a teammate name or a role;
 export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
   return {
     name: 'team',
-    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs done; link, unlink who may ask whom; links reads them.',
+    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -24,7 +24,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
         done: { type: 'array', items: text },
-        link: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', additionalProperties: false, properties: { from: { type: 'integer' }, to: { type: 'integer' } }, description: 'Local hours allowed.' }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
+        link: { type: 'array', description: 'Who may ask whom.', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', additionalProperties: false, properties: { from: { type: 'integer' }, to: { type: 'integer' } }, description: 'Local hours allowed.' }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
         unlink: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } },
         links: { type: 'boolean' },
       },
