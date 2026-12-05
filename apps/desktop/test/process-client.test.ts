@@ -169,8 +169,14 @@ async function builtClient(): Promise<string> {
   return outdir
 }
 
-it.skipIf(process.platform === 'win32')('leaves no frozen runtime behind when the owning app exits or is killed while it is ending the runtime commands', async () => {
+it('leaves no frozen runtime behind when the owning app exits or is killed while it is ending the runtime commands, and on Windows freezes nothing', async () => {
   const outdir = await builtClient()
+  if (process.platform === 'win32') {
+    const { ProcessClient, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
+    const runtime = new ProcessClient(process.execPath, ['-e', BEATING], { cwd: outdir, killTree: true })
+    try { expect(await runtime.endCommands()).toBe(false) } finally { await stopRuntimeProcesses() }
+    return
+  }
   for (const ending of ['exit', 'killed'] as const) {
     const owner = spawn(process.execPath, ['owner.mjs', ending, BEATING], { cwd: outdir, stdio: ['ignore', 'pipe', 'inherit'] })
     const [line] = await once(owner.stdout, 'data')
@@ -183,7 +189,7 @@ it.skipIf(process.platform === 'win32')('leaves no frozen runtime behind when th
   }
 }, 30000)
 
-it.skipIf(process.platform === 'win32')('keeps the runtime running after overlapping command endings and ends its whole group when closed in the middle of one', async () => {
+it('keeps the runtime running after overlapping command endings and ends its whole group when closed in the middle of one, and on Windows says it could not', async () => {
   const outdir = await builtClient()
   const { ProcessClient, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
   const runtime = new ProcessClient(process.execPath, ['-e', BEATING], { cwd: outdir, killTree: true })
@@ -191,6 +197,7 @@ it.skipIf(process.platform === 'win32')('keeps the runtime running after overlap
   const kid = Number(String((await once(runtime.stdout, 'data'))[0]).trim())
   try {
     await runtime.recordBaseline()
+    if (process.platform === 'win32') { expect(await runtime.endCommands()).toBe(false); return }
     expect(await Promise.all([runtime.endCommands(), runtime.endCommands(), runtime.endCommands()])).toEqual([true, true, true])
     const at = beats(outdir)
     await vi.waitFor(() => expect(beats(outdir).every((size, index) => size > at[index]!)).toBe(true), { timeout: 3000 })
