@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
@@ -144,5 +144,65 @@ it('ends a command and everything it started, its own-session child and an orpha
     expect(alive(runtime.pid!)).toBe(true)
     expect(alive(before!)).toBe(true)
     expect(await runtime.endCommands()).toBe(true)
+  } finally { await stopRuntimeProcesses() }
+}, 30000)
+
+const BEATING = "const {spawn}=require('node:child_process');const {appendFileSync}=require('node:fs');const kid=spawn(process.execPath,['-e',\"setInterval(()=>require('node:fs').appendFileSync('kid.beat','x'),50)\"],{stdio:'ignore'});setInterval(()=>appendFileSync('root.beat','x'),50);setTimeout(()=>process.stdout.write(kid.pid+'\\\\n'),300);setInterval(()=>{},1000)"
+const OWNER = `import { ProcessClient } from './process-client.js'
+const runtime = new ProcessClient(process.execPath, ['-e', process.argv[3]], { cwd: process.cwd(), killTree: true })
+runtime.stderr.resume()
+runtime.stdout.once('data', data => {
+  void runtime.endCommands()
+  process.stdout.write(JSON.stringify([runtime.pid, Number(String(data).trim())]) + '\\n')
+  if (process.argv[2] === 'exit') process.exit(0)
+})
+setInterval(() => {}, 1000)
+`
+const beats = (dir: string): number[] => ['root.beat', 'kid.beat'].map(name => { try { return statSync(join(dir, name)).size } catch { return 0 } })
+
+async function builtClient(): Promise<string> {
+  await mkdir(resolve('tmp'), { recursive: true })
+  const outdir = await mkdtemp(resolve('tmp/process-test-'))
+  await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
+  await writeFile(join(outdir, 'owner.mjs'), OWNER)
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  return outdir
+}
+
+it.skipIf(process.platform === 'win32')('leaves no frozen runtime behind when the owning app exits or is killed while it is ending the runtime commands', async () => {
+  const outdir = await builtClient()
+  for (const ending of ['exit', 'killed'] as const) {
+    const owner = spawn(process.execPath, ['owner.mjs', ending, BEATING], { cwd: outdir, stdio: ['ignore', 'pipe', 'inherit'] })
+    const [line] = await once(owner.stdout, 'data')
+    const pids = JSON.parse(String(line)) as number[]
+    if (ending === 'killed') owner.kill('SIGKILL')
+    try {
+      await vi.waitFor(() => expect(owner.exitCode !== null || owner.signalCode !== null).toBe(true))
+      await vi.waitFor(() => expect(pids.filter(alive)).toEqual([]), { timeout: 6000, interval: 100 })
+    } finally { for (const pid of pids) { try { process.kill(pid, 'SIGKILL') } catch { continue } } }
+  }
+}, 30000)
+
+it.skipIf(process.platform === 'win32')('keeps the runtime running after overlapping command endings and ends its whole group when closed in the middle of one', async () => {
+  const outdir = await builtClient()
+  const { ProcessClient, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
+  const runtime = new ProcessClient(process.execPath, ['-e', BEATING], { cwd: outdir, killTree: true })
+  runtime.stderr.resume()
+  const kid = Number(String((await once(runtime.stdout, 'data'))[0]).trim())
+  try {
+    await runtime.recordBaseline()
+    expect(await Promise.all([runtime.endCommands(), runtime.endCommands(), runtime.endCommands()])).toEqual([true, true, true])
+    const at = beats(outdir)
+    await vi.waitFor(() => expect(beats(outdir).every((size, index) => size > at[index]!)).toBe(true), { timeout: 3000 })
+    const ending = runtime.endCommands()
+    runtime.kill('SIGKILL')
+    await Promise.all([ending, runtime.waitForClose(5000)])
+    await vi.waitFor(() => expect([runtime.pid!, kid].filter(alive)).toEqual([]), { timeout: 5000 })
+    expect(await runtime.endCommands()).toBe(true)
+    const again = new ProcessClient(process.execPath, ['-e', BEATING], { cwd: outdir, killTree: true })
+    again.stderr.resume()
+    const second = Number(String((await once(again.stdout, 'data'))[0]).trim())
+    await Promise.all([again.endCommands(), stopRuntimeProcesses()])
+    await vi.waitFor(() => expect([again.pid!, second].filter(alive)).toEqual([]), { timeout: 5000 })
   } finally { await stopRuntimeProcesses() }
 }, 30000)

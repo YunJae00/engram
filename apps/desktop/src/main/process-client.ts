@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { Readable, Writable } from 'node:stream'
 import { Worker } from 'node:worker_threads'
@@ -10,6 +10,11 @@ export const runtimeProcessesRunning = () => !closing && owned.size > 0
 const pgrep = (args: string[]): Promise<number[]> => new Promise(done => execFile('pgrep', args, (_error, out) => done(String(out ?? '').split(/\s+/).filter(Boolean).map(Number))))
 const signal = (pid: number, name: NodeJS.Signals): boolean => { try { return process.kill(pid, name) } catch { return false } }
 const pause = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
+const guard = (group: number): number | undefined => {
+  const watchdog = spawn('/bin/sh', ['-c', 'sleep 2; kill -0 "$1" 2>/dev/null || kill -s KILL -- "$2"; kill -s CONT -- "$2"', 'guard', String(process.pid), String(group)], { detached: true, stdio: 'ignore' })
+  watchdog.on('error', () => undefined).unref()
+  return watchdog.pid
+}
 export async function stopRuntimeProcesses(): Promise<void> {
   closing = true
   await Promise.allSettled([...owned].map(child => { child.kill(); return child.waitForClose() }))
@@ -118,7 +123,8 @@ export class ProcessClient extends EventEmitter {
   async endCommands(): Promise<boolean> {
     if (!this.pid || process.platform === 'win32') return false
     const until = Date.now() + 500, groups = new Set([this.pid]), group = -this.pid
-    const held = signal(group, 'SIGSTOP')
+    const watchdog = guard(group)
+    const held = watchdog !== undefined && signal(group, 'SIGSTOP')
     try {
       for (;;) {
         const left = await this.family(groups)
@@ -127,7 +133,10 @@ export class ProcessClient extends EventEmitter {
         if (Date.now() >= until) return false
         await pause(50)
       }
-    } finally { if (held) signal(group, 'SIGCONT') }
+    } finally {
+      if (held) signal(group, 'SIGCONT')
+      if (watchdog) signal(-watchdog, 'SIGKILL')
+    }
   }
 
   kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {
