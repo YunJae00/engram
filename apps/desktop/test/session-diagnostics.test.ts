@@ -10,10 +10,20 @@ import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.
 type Data = Record<string, unknown>
 const sessionLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data).filter(line => !('maxCallInput' in line))
 
-it('logs the actual session menu without prompt contents or any second-model field', () => {
-  logSessionTools('codex', { tools: [{ name: 'page_steps' }], prompt: 'private prompt', system: 'private system' } as ToolSessionJob)
+it('logs the actual session menu and its sizes without prompt contents or any second-model field', () => {
+  const tools = [
+    { name: 'page_steps', description: 'Make moves on the open timetable page.', argsSchema: { type: 'object', properties: { steps: { type: 'array' } } } },
+    { name: 'app_set', description: 'Put text into a notes app field.', argsSchema: { type: 'object' } },
+  ]
+  logSessionTools('codex', { tools, prompt: 'private prompt', system: 'private system' } as unknown as ToolSessionJob)
   const result = JSON.parse(state.log.mock.calls.at(-1)![1])
-  expect(result).toEqual({ engine: 'codex', tools: ['page_steps'], toolCount: 1, promptChars: 'private prompt'.length + 'private system'.length })
+  expect(result).toEqual({
+    engine: 'codex', tools: ['page_steps', 'app_set'], toolCount: 2, promptChars: 'private prompt'.length + 'private system'.length,
+    systemChars: 'private system'.length,
+    toolChars: tools.reduce((sum, one) => sum + one.name.length + one.description.length + JSON.stringify(one.argsSchema).length, 0),
+    toolDescChars: [38, 32],
+  })
+  expect(result.toolChars).toBe(10 + 38 + 57 + 7 + 32 + 17)
   expect(JSON.stringify(result)).not.toContain('private')
 })
 

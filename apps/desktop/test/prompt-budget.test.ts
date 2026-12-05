@@ -17,6 +17,10 @@ import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { permissionStateTool } from '../src/main/desktop-permission-state.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { renderTool } from '../src/main/render-file.js'
+import { desktopTools } from '../../../packages/core/src/desktop-tools.js'
+import { quietDesktopTools } from '../../../packages/core/src/desktop-quiet-tools.js'
+import { officeTools } from '../../../packages/core/src/office-tools.js'
+import { pageTools } from '../../../packages/core/src/bot-page-tools.js'
 import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
 import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
@@ -217,7 +221,8 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
   G3: ['app-lead', 'app-lead-full', 'app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
   G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
 }
-const descriptions = fixture('prompt-descriptions.json') as Record<string, number[]>
+const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string> }
+const descriptions = described.sizes
 const MENUS = {
   lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'escalate', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
@@ -419,6 +424,24 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
       expect(Object.keys((served[at]!.shape as { shape: object }).shape), one.name).toEqual(keys(one.argsSchema))
       expect(keys(listed[at]!.inputSchema), one.name).toEqual(keys(one.argsSchema))
     })
+  })
+})
+
+describe('desk and page families, built from their real builders', () => {
+  const stub = new Proxy({}, { get: (_t, key) => key === 'then' ? undefined : async () => '' }) as never
+  const families = { desk: [...desktopTools(stub), ...quietDesktopTools(stub), ...officeTools(stub)], page: pageTools({}, stub) }
+  const FAMILY = { desk: { tools: 24, chars: 25536 }, page: { tools: 11, chars: 3386 } }
+  const all = [...families.desk, ...families.page]
+
+  it('each tool left as it is equals its kept text', () => {
+    for (const [name, text] of Object.entries(described.kept)) expect(all.find(one => one.name === name)?.description, name).toBe(text)
+  })
+
+  it('each family sums to its pinned size, which is never raised', () => {
+    for (const [family, tools] of Object.entries(families)) {
+      expect(tools.length, family).toBe(FAMILY[family as keyof typeof FAMILY].tools)
+      expect(tools.reduce((sum, one) => sum + one.description.length, 0), family).toBe(FAMILY[family as keyof typeof FAMILY].chars)
+    }
   })
 })
 

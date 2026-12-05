@@ -1,252 +1,260 @@
 {
-  "search_memory": [
-    81
-  ],
-  "read_note": [
-    32
-  ],
-  "find_procedure": [
-    105
-  ],
-  "open_skill": [
-    125
-  ],
-  "propose_note": [
-    112
-  ],
-  "propose_edit": [
-    51
-  ],
-  "find_skills": [
-    94
-  ],
-  "read_pages": [
-    158
-  ],
-  "open_page": [
-    160
-  ],
-  "search_web": [
-    186
-  ],
-  "read_open_page": [
-    186
-  ],
-  "ask_person": [
-    86
-  ],
-  "work_calculate": [
-    126
-  ],
-  "file_read": [
-    198
-  ],
-  "file_create_copy": [
-    150
-  ],
-  "file_read_workbook": [
-    159
-  ],
-  "file_read_package": [
-    169
-  ],
-  "file_edit_package": [
-    177
-  ],
-  "find_files": [
-    128
-  ],
-  "file_create_workbook": [
-    191,
-    52,
-    74
-  ],
-  "file_move": [
-    180
-  ],
-  "schedule": [
-    165,
-    59,
-    15,
-    23,
-    21,
-    41
-  ],
-  "team": [
-    150,
-    24,
-    24
-  ],
-  "keep_in_mind": [
-    199
-  ],
-  "keep_how_to": [
-    181
-  ],
-  "search_chats": [
-    87
-  ],
-  "escalate": [
-    82
-  ],
-  "collect_results": [
-    168
-  ],
-  "reveal": [
-    254
-  ],
-  "press_point": [
-    315
-  ],
-  "page_steps": [
-    1170
-  ],
-  "page_each": [
-    572
-  ],
-  "look": [
-    143
-  ],
-  "run_procedure": [
-    167
-  ],
-  "verify": [
-    177,
-    35,
-    76,
-    105
-  ],
-  "capture_evidence": [
-    161,
-    51,
-    76,
-    119
-  ],
-  "upload_file": [
-    162,
-    112,
-    76
-  ],
-  "assign": [
-    209,
-    88,
-    70,
-    32,
-    31,
-    56,
-    52,
-    47
-  ],
-  "steer": [
-    194
-  ],
-  "stop": [
-    44
-  ],
-  "desk_activity": [
-    117
-  ],
-  "notifications": [
-    177
-  ],
-  "standing_approvals": [
-    143
-  ],
-  "teammate_settings": [
-    187
-  ],
-  "preferences": [
-    196
-  ],
-  "render_file": [
-    193
-  ],
-  "excel_read": [
-    261
-  ],
-  "excel_write": [
-    875
-  ],
-  "outlook_mail": [
-    347
-  ],
-  "outlook_read": [
-    178
-  ],
-  "outlook_draft": [
-    415
-  ],
-  "outlook_calendar": [
-    223
-  ],
-  "word_write": [
-    950
-  ],
-  "ppt_build": [
-    1137
-  ],
-  "ppt_read": [
-    523
-  ],
-  "ppt_edit": [
-    810
-  ],
-  "word_read": [
-    523
-  ],
-  "word_edit": [
-    811
-  ],
-  "app_read": [
-    1981
-  ],
-  "app_set": [
-    1943
-  ],
-  "app_press": [
-    2305
-  ],
-  "app_text": [
-    1881
-  ],
-  "open_app": [
-    1579
-  ],
-  "read_desktop": [
-    1577
-  ],
-  "look_desktop": [
-    1255
-  ],
-  "desktop_action": [
-    2164,
-    78
-  ],
-  "desktop_sequence": [
-    3483,
-    57,
-    64
-  ],
-  "read_live_document": [
-    180
-  ],
-  "edit_live_document": [
-    192
-  ],
-  "compose_live_document": [
-    192
-  ],
-  "system_volume": [
-    103,
-    68
-  ],
-  "permission_state": [
-    109
-  ],
-  "task_plan": [
-    190
-  ],
-  "hand_back": [
-    207
-  ]
+  "sizes": {
+    "search_memory": [
+      81
+    ],
+    "read_note": [
+      32
+    ],
+    "find_procedure": [
+      105
+    ],
+    "open_skill": [
+      125
+    ],
+    "propose_note": [
+      112
+    ],
+    "propose_edit": [
+      51
+    ],
+    "find_skills": [
+      94
+    ],
+    "read_pages": [
+      158
+    ],
+    "open_page": [
+      160
+    ],
+    "search_web": [
+      186
+    ],
+    "read_open_page": [
+      186
+    ],
+    "ask_person": [
+      86
+    ],
+    "work_calculate": [
+      126
+    ],
+    "file_read": [
+      198
+    ],
+    "file_create_copy": [
+      150
+    ],
+    "file_read_workbook": [
+      159
+    ],
+    "file_read_package": [
+      169
+    ],
+    "file_edit_package": [
+      177
+    ],
+    "find_files": [
+      128
+    ],
+    "file_create_workbook": [
+      191,
+      52,
+      74
+    ],
+    "file_move": [
+      180
+    ],
+    "schedule": [
+      165,
+      59,
+      15,
+      23,
+      21,
+      41
+    ],
+    "team": [
+      150,
+      24,
+      24
+    ],
+    "keep_in_mind": [
+      199
+    ],
+    "keep_how_to": [
+      181
+    ],
+    "search_chats": [
+      87
+    ],
+    "escalate": [
+      82
+    ],
+    "collect_results": [
+      168
+    ],
+    "reveal": [
+      254
+    ],
+    "press_point": [
+      315
+    ],
+    "page_steps": [
+      1170
+    ],
+    "page_each": [
+      572
+    ],
+    "look": [
+      143
+    ],
+    "run_procedure": [
+      167
+    ],
+    "verify": [
+      177,
+      35,
+      76,
+      105
+    ],
+    "capture_evidence": [
+      161,
+      51,
+      76,
+      119
+    ],
+    "upload_file": [
+      162,
+      112,
+      76
+    ],
+    "assign": [
+      209,
+      88,
+      70,
+      32,
+      31,
+      56,
+      52,
+      47
+    ],
+    "steer": [
+      194
+    ],
+    "stop": [
+      44
+    ],
+    "desk_activity": [
+      117
+    ],
+    "notifications": [
+      177
+    ],
+    "standing_approvals": [
+      143
+    ],
+    "teammate_settings": [
+      187
+    ],
+    "preferences": [
+      196
+    ],
+    "render_file": [
+      193
+    ],
+    "excel_read": [
+      261
+    ],
+    "excel_write": [
+      875
+    ],
+    "outlook_mail": [
+      347
+    ],
+    "outlook_read": [
+      178
+    ],
+    "outlook_draft": [
+      415
+    ],
+    "outlook_calendar": [
+      223
+    ],
+    "word_write": [
+      950
+    ],
+    "ppt_build": [
+      1137
+    ],
+    "ppt_read": [
+      523
+    ],
+    "ppt_edit": [
+      810
+    ],
+    "word_read": [
+      523
+    ],
+    "word_edit": [
+      811
+    ],
+    "app_read": [
+      1981
+    ],
+    "app_set": [
+      1943
+    ],
+    "app_press": [
+      2305
+    ],
+    "app_text": [
+      1881
+    ],
+    "open_app": [
+      1579
+    ],
+    "read_desktop": [
+      1577
+    ],
+    "look_desktop": [
+      1255
+    ],
+    "desktop_action": [
+      2164,
+      78
+    ],
+    "desktop_sequence": [
+      3483,
+      57,
+      64
+    ],
+    "read_live_document": [
+      180
+    ],
+    "edit_live_document": [
+      192
+    ],
+    "compose_live_document": [
+      192
+    ],
+    "system_volume": [
+      103,
+      68
+    ],
+    "permission_state": [
+      109
+    ],
+    "task_plan": [
+      190
+    ],
+    "hand_back": [
+      207
+    ]
+  },
+  "kept": {
+    "list_apps": "List the apps that can be opened on this computer, each with its ID. System, security and terminal apps are left out.",
+    "press": "Press a link, tab or button on the open page, by its words or its number in the control list. Anything that would submit, save, send or buy asks the person first. Returns the page after the press.",
+    "type_text": "Type into a text field on the open page, by its words or number; enter presses Enter after it and is refused in posting forms. Never a password. Returns the page after it.",
+    "scroll": "Scroll the open page or its open dialog: down, up, left, right, top, bottom, or to given words or a control number. Returns what is then in view."
+  }
 }

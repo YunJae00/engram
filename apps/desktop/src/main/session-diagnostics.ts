@@ -3,7 +3,8 @@ import { flog } from './flog.js'
 
 export function logSessionTools(engine: string, job: ToolSessionJob): void {
   const tools = job.tools.map(tool => tool.name)
-  flog('session-tools', JSON.stringify({ engine, session: job.sessionKey, tools, toolCount: tools.length, promptChars: job.prompt.length + job.system.length, ...(job.firstCallCount ? { firstCallCount: job.firstCallCount } : {}) }))
+  const toolChars = job.tools.reduce((sum, tool) => sum + tool.name.length + tool.description.length + JSON.stringify(tool.argsSchema).length, 0)
+  flog('session-tools', JSON.stringify({ engine, session: job.sessionKey, tools, toolCount: tools.length, promptChars: job.prompt.length + job.system.length, systemChars: job.system.length, toolChars, toolDescChars: job.tools.map(tool => tool.description.length), ...(job.firstCallCount ? { firstCallCount: job.firstCallCount } : {}) }))
 }
 
 const callInputs: { maxCallInput: number; ceiling: number }[] = []
