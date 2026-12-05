@@ -121,7 +121,7 @@ test('r2/r3 B3: in the team record a page that lists many, or the rest of one, i
   const one = { text: '1월 9일 태화강에서 저녁 러닝이 있어요.', url: 'https://run.example.kr/ulsan/0109', site: '런크루', date: '1월 9일', name: '태화강 저녁 러닝' }
   await employeeWriteBack(paths, { botId: bot.id, brief: '울산 러닝 모임', result: one.text, title: '울산 러닝 모임', data: { facts: [one, page, other] } }, NOW)
   await employeeWriteBack(paths, { botId: bot.id, brief: '포항 러닝 모임', result: page.text, title: '포항 러닝 모임', data: { facts: [page] } }, NOW)
-  expect((await teamRecord(paths)).facts.map(f => f.text)).toEqual(['울산 러닝 모임 → 태화강 저녁 러닝을 찾았어요 (나래, 2026-11-18)', '포항 러닝 모임 → 찾았어요 (나래, 2026-11-18)'])
+  expect((await teamRecord(paths)).facts.map(f => f.text)).toEqual(['울산 러닝 모임 → 태화강 저녁 러닝 찾았어요 (나래, 2026-11-18)', '포항 러닝 모임 → 찾았어요 (나래, 2026-11-18)'])
 })
 
 test('r3 B2: a date is matched as a date: a clock time, a word about now or a month/day swap does not hide it', () => {
