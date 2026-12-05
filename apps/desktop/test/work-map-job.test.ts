@@ -58,7 +58,7 @@ it('maps the places in the browser history, names them once, and writes a note p
   for (let back = 1; back <= 8; back++) for (const id of [1, 2]) db.run('INSERT INTO visits (url, visit_time) VALUES (?, ?)', [id, (Date.now() - back * 86_400_000 - WEBKIT_EPOCH_MS) * 1000])
   await writeFile(fake.history, Buffer.from(db.export()))
   const paths = await initVault(join(root, 'vault'), { git: false })
-  const labels = JSON.stringify([{ n: 1, purpose: 'Bug tracker', work: true }, { n: 2, purpose: 'Log working hours', work: true }])
+  const labels = JSON.stringify({ labels: [{ n: 1, purpose: 'Bug tracker', work: true }, { n: 2, purpose: 'Log working hours', work: true }] })
   const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), async *run() { yield { type: 'result', text: labels } } } as unknown as Engine
   const ctx = { paths, engines: [engine], store: await NoteStore.open(paths) } as unknown as Parameters<typeof refreshWorkMap>[0]
   const map = (await refreshWorkMap(ctx))!
@@ -82,7 +82,7 @@ it('cancels the labelling call and discards its late result when learning is swi
   let signal: AbortSignal | undefined
   const engine = { id: 'mock', async *run(job: { signal?: AbortSignal }) {
     signal = job.signal; started(); await waiting
-    yield { type: 'result', text: '[{"n":1,"purpose":"Tracker","work":true}]' }
+    yield { type: 'result', text: '{"labels":[{"n":1,"purpose":"Tracker","work":true}]}' }
   } } as unknown as Engine
   const ctx = { paths, engines: [engine], store: await NoteStore.open(paths) } as unknown as Parameters<typeof refreshWorkMap>[0]
   const pending = refreshWorkMap(ctx)
@@ -100,7 +100,7 @@ it('never reads browser sources from an isolated app profile, including manual r
   expect(await refreshWorkMap({} as Parameters<typeof refreshWorkMap>[0])).toBeNull()
 })
 
-async function setupPrime(reply: (job: EngineJobInput) => string | Promise<string> = () => '[{"n":1,"purpose":"Tracker","work":true}]') {
+async function setupPrime(reply: (job: EngineJobInput) => string | Promise<string> = () => '{"labels":[{"n":1,"purpose":"Tracker","work":true}]}') {
   const root = await mkdtemp(resolve('tmp/work-map-prime-'))
   fake.data = join(root, 'app'); fake.history = join(root, 'missing-history')
   const paths = await initVault(join(root, 'vault'), { git: false })
@@ -174,7 +174,7 @@ it('coalesces initial preparation and manual refresh into one model call and fil
   const waiting = new Promise<void>(resolve => { finish = resolve })
   const { ctx, jobs, filed } = await setupPrime(async () => {
     started(); await waiting
-    return '[{"n":1,"purpose":"Tracker","work":true}]'
+    return '{"labels":[{"n":1,"purpose":"Tracker","work":true}]}'
   })
   const first = primeWorkMap(ctx)
   await ready
@@ -188,7 +188,7 @@ it('coalesces initial preparation and manual refresh into one model call and fil
 })
 
 it('does not wake filing when the map produces no work notes', async () => {
-  const { ctx, filed } = await setupPrime(() => '[{"n":1,"work":false}]')
+  const { ctx, filed } = await setupPrime(() => '{"labels":[{"n":1,"purpose":"Videos","work":false}]}')
   await primeWorkMap(ctx)
   expect((await readWorkMap(ctx.paths))?.places[0]?.work).toBe(false)
   expect(ctx.store.getAll()).toEqual([])
