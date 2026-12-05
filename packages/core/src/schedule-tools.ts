@@ -8,7 +8,6 @@ export interface ScheduleDeps {
   remove(id: string): Promise<boolean>
   watchable?: string[]
   now?(): Date
-  duty?: true
 }
 
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/
@@ -22,18 +21,8 @@ export function scheduleWords(schedule: Schedule): string {
   return schedule.every ? `${when} every ${schedule.every} min from ${time}` : `${when} ${time}`
 }
 
-const DAY_KO = ['일', '월', '화', '수', '목', '금', '토']
-const timeKo = (hour: number, minute: number): string => `${hour === 0 ? '밤 12' : hour < 6 ? `새벽 ${hour}` : hour < 12 ? hour : hour === 12 ? '낮 12' : `오후 ${hour - 12}`}시${minute === 30 ? ' 반' : minute ? ` ${minute}분` : ''}`
-export function scheduleWordsKo(schedule: Schedule): string {
-  const time = timeKo(schedule.hour, schedule.minute)
-  if (schedule.on) return `${schedule.on} ${time}에 한 번`
-  const days = [...schedule.days].sort((a, b) => a - b)
-  const when = days.length === 7 ? '매일' : days.length === 5 && days.every(d => d >= 1 && d <= 5) ? '평일' : `매주 ${days.map(d => DAY_KO[d]).join('·')}요일`
-  return schedule.every ? `${when} ${time}부터 ${schedule.every}분마다` : `${when} ${time}`
-}
-
-function described(task: BotTask, korean = false): Record<string, string> {
-  return { id: task.id, what: task.goal, when: task.schedule ? (korean ? scheduleWordsKo : scheduleWords)(task.schedule) : 'not scheduled', ...(task.watch ? { onlyWhenNew: task.watch.tool } : {}), ...(task.lastRunAt ? { lastRun: task.lastRunAt } : {}) }
+function described(task: BotTask): Record<string, string> {
+  return { id: task.id, what: task.goal, when: task.schedule ? scheduleWords(task.schedule) : 'not scheduled', ...(task.watch ? { onlyWhenNew: task.watch.tool } : {}), ...(task.lastRunAt ? { lastRun: task.lastRunAt } : {}) }
 }
 
 export function scheduleFrom(args: Record<string, unknown>, now: Date): Schedule {
@@ -72,7 +61,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
       const action = args['action']
       if (action === 'list') {
         const kept = (await deps.list()).filter(task => task.schedule && !task.routineId)
-        return JSON.stringify({ scheduled: kept.map(task => described(task, deps.duty)) })
+        return JSON.stringify({ scheduled: kept.map(task => described(task)) })
       }
       if (action === 'remove') {
         const id = typeof args['id'] === 'string' ? args['id'] : ''

@@ -1224,7 +1224,6 @@ export function registerIpc(ctx: VaultContext): void {
     add: async (input) => { const task = await addBotTask(paths, botId, primary ? { ...input, chat: botId } : input); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
     watchable: WATCHABLE,
-    ...(primary ? { duty: true as const } : {}),
   })
 
   const botToolSet = async (input: {

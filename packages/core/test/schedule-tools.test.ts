@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { scheduleTool, scheduleWordsKo, type ScheduleDeps } from '../src/schedule-tools.js'
+import { scheduleTool, type ScheduleDeps } from '../src/schedule-tools.js'
 import * as scheduleTools from '../src/schedule-tools.js'
 import type { BotTask } from '../src/bots.js'
 
@@ -44,16 +44,13 @@ it('keeps a repeat every so many minutes and a listing to look at first, only fr
 
 it('on the person\'s own thread a kept schedule comes back as facts and ends no turn: the lead writes the one confirming line; list and remove go on as before', async () => {
   const tasks: BotTask[] = []
-  const tool = scheduleTool({ list: async () => tasks, add: async (input) => { const task = { id: 't1', ...input }; tasks.push(task); return task }, remove: async () => true, duty: true, now: () => new Date(2026, 10, 16, 10, 0) })
+  const tool = scheduleTool({ list: async () => tasks, add: async (input) => { const task = { id: 't1', ...input }; tasks.push(task); return task }, remove: async () => true, now: () => new Date(2026, 10, 16, 10, 0) })
   const added = JSON.parse(await tool.run({ action: 'add', what: '화분 물 주기 알려줘', time: '07:30', days: [3] }, { task: '' }) as string)
   expect(added.scheduled).toMatchObject({ id: 't1', what: '화분 물 주기 알려줘' })
   expect(tasks[0]).toMatchObject({ goal: '화분 물 주기 알려줘', schedule: { days: [3], hour: 7, minute: 30 } })
   expect(tool.closes).toBeUndefined()
   expect(kept().tool.closes).toBeUndefined()
-  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0]).toMatchObject({ what: '화분 물 주기 알려줘', when: '매주 수요일 7시 반' })
-  expect(scheduleWordsKo({ days: [1, 2, 3, 4, 5], hour: 8, minute: 30 })).toBe('평일 8시 반')
-  expect(scheduleWordsKo({ days: [0, 1, 2, 3, 4, 5, 6], hour: 0, minute: 0, every: 15 })).toBe('매일 밤 12시부터 15분마다')
-  expect(scheduleWordsKo({ days: [], hour: 15, minute: 0, on: '2026-11-20' })).toBe('2026-11-20 오후 3시에 한 번')
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0]).toMatchObject({ what: '화분 물 주기 알려줘', when: 'Wed 07:30' })
   expect(tool.description).toBe('Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Returns what is kept.')
   expect(tool.description).toBe(kept().tool.description)
 })
@@ -79,12 +76,12 @@ it('with a fake clock the real schedule tool lists what is kept and removes the 
   expect(tasks.map(task => task.goal)).toEqual(['셔틀 시간 알려줘'])
 })
 
-it('no host sentence confirms a schedule: every add comes back as the same facts on the person\'s thread and elsewhere, and list says when as people say it', async () => {
+it('no host sentence confirms a schedule: every add and every list comes back as the same facts for every caller, with no Korean the host wrote', async () => {
   const tasks: BotTask[] = []
-  const tool = scheduleTool({ list: async () => tasks, add: async (input) => { const task = { id: `t${tasks.length + 1}`, ...input }; tasks.push(task); return task }, remove: async () => true, duty: true, now: () => new Date(2026, 10, 16, 10, 0) })
+  const tool = scheduleTool({ list: async () => tasks, add: async (input) => { const task = { id: `t${tasks.length + 1}`, ...input }; tasks.push(task); return task }, remove: async () => true, now: () => new Date(2026, 10, 16, 10, 0) })
   const add = (what: string, time: string, days: number[]) => tool.run({ action: 'add', what, time, days }, { task: '' }).then(out => JSON.parse(out as string) as { scheduled: { what: string } })
   for (const [what, time, days] of [['신착 도서 정리해줘', '09:00', [1]], ['가계부 정리해 줘', '15:30', [2]], ['걸음 수 알려줘', '09:15', [0, 1, 2, 3, 4, 5, 6]]] as const) expect((await add(what, time, [...days])).scheduled.what).toBe(what)
   expect(tasks[0]).toMatchObject({ goal: '신착 도서 정리해줘', schedule: { days: [1], hour: 9, minute: 0 } })
-  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled.map((one: { when: string }) => one.when)).toEqual(['매주 월요일 9시', '매주 화요일 오후 3시 반', '매일 9시 15분'])
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled.map((one: { when: string }) => one.when)).toEqual(['Mon 09:00', 'Tue 15:30', 'every day 09:15'])
   expect(JSON.parse(await tool.run({ action: 'remove', id: 't1' }, { task: '' }) as string)).toEqual({ removed: 't1' })
 })
