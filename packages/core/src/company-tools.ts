@@ -12,16 +12,6 @@ export { handedFrom }
 
 export const employees = (bots: readonly Bot[]): Bot[] => bots.filter(bot => bot.primary !== true && !!bot.label?.trim())
 
-const tail = (word: string): number => { const code = word.trim().charCodeAt(word.trim().length - 1) - 0xac00; return code >= 0 && code <= 11171 ? code % 28 : 0 }
-const josa = (word: string, closed: string, open: string): string => `${word}${tail(word) ? closed : open}`
-
-const NAME_TAIL = /^이?\s*(님|씨)?(이?(한테|에게|랑|는|가|도|의)|은|는|이|가|과|와|을|를|야|아|하고)?$/u
-export function teamName(word: string, known: readonly string[]): string | undefined {
-  const said = word.trim()
-  return known.map(name => name.trim()).filter(name => name && said.startsWith(name) && NAME_TAIL.test(said.slice(name.length))).sort((a, b) => b.length - a.length)[0]
-}
-const bareName = (word: string): string => { const name = word.trim().replace(/\s*(님|씨)$/u, ''); return Array.from(name).length >= 3 && name.endsWith('이') && tail(name.slice(0, -1)) ? name.slice(0, -1) : name }
-
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
 
@@ -135,16 +125,18 @@ export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
   return { facts: all.facts, turns: all.turns }
 }
 
+export const TEAM_LINES_CHARS = 2_400
 export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[]): Promise<string> {
   const team = employees(await loadBots(paths)).filter(bot => bot.id !== self)
   if (!team.length) return ''
-  return [
-    'Your team now, from live state:',
-    ...team.map(bot => {
-      const live = liveWork(bot, tasks), role = bot.label?.trim()
-      return `- ${live.name}${role ? ` (${role})` : ''}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
-    }),
-  ].join('\n')
+  const lines = ['Your team now, from live state:'], rest: string[] = []
+  for (const bot of team) {
+    const live = liveWork(bot, tasks), role = bot.label?.trim()
+    const line = `- ${live.name}${role ? ` (${role})` : ''}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
+    if (rest.length || [...lines, line].join('\n').length > TEAM_LINES_CHARS) rest.push(live.name)
+    else lines.push(line)
+  }
+  return [...lines, ...(rest.length ? [`Also on the team: ${rest.join(', ')}.`] : [])].join('\n')
 }
 
 export async function teamDone(paths: VaultPaths, from: string, to: string): Promise<{ done: string[] }> {
@@ -204,7 +196,7 @@ const brought = (d: MemberData): string => {
   const items = d.facts.filter(f => !f.listing && !f.rest), first = items[0]?.name?.trim()
   if (d.items?.length) return `${d.items.length}개 써 왔어요`
   if (d.nothing || !d.facts.length) return d.nothing ? NOTHING_NEW : '못 찾았어요'
-  return items.length > 1 ? `${first ? `${first} 등 ` : ''}${items.length}개 찾았어요` : first ? `${josa(first, '을', '를')} 찾았어요` : '찾았어요'
+  return items.length > 1 ? `${first ? `${first} 등 ` : ''}${items.length}개 찾았어요` : first ? `${first} 찾았어요` : '찾았어요'
 }
 
 const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
@@ -318,10 +310,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (then && !then.after && !parts.some(part => part.who)) throw new Error('then needs after: the teammate whose result goes over.')
   const active = await loadBots(paths), gone = await loadArchivedBots(paths)
   const staff = new Map(employees(active).map(bot => [bot.name.trim(), bot]))
-  const known = [...active, ...employees(gone)].map(bot => bot.name.trim())
-  const resolve = (name: string): string => name && (teamName(name, known) ?? bareName(name))
-  for (const part of parts) part.who = resolve(part.who)
-  if (then) { then.who = resolve(then.who); then.after = resolve(then.after) || parts.find(part => part.who)!.who }
+  if (then) then.after ||= parts.find(part => part.who)!.who
   const source = then && !parts.some(part => part.who === then.after) ? then.after : undefined
   const refusals: { who: string; reason: string }[] = [], hiring = new Map<string, string>()
   for (const one of [...parts.filter(part => part.who), ...(then ? [then] : [])]) {

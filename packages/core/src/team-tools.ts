@@ -71,7 +71,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
       if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) {
         return JSON.stringify({ team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(bot.formerNames?.length ? { was: bot.formerNames } : {}), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
       }
-      if (refused.length) return JSON.stringify({ changed: false, refused, ...record })
+      if (refused.length) return JSON.stringify({ changed: false, refused, onTeam: team.map(bot => bot.name.trim()), ...record })
 
       for (const bot of removing) await archiveBot(paths, bot.id)
       for (const bot of returning) await restoreBot(paths, bot.id)

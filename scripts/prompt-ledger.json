@@ -679,12 +679,6 @@
       "against": [],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#NAME_TAIL": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
     "packages/core/src/company-tools.ts#OTHER_WORDS": {
       "hits": 6,
       "class": "owned",
@@ -731,16 +725,6 @@
       "hits": 1,
       "class": "owned",
       "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#bareName": {
-      "hits": 2,
-      "class": "owned",
-      "against": [
-        "'이'",
-        "packages/core/src/company-tools.ts#assignPlan(name)",
-        "word.trim()"
-      ],
       "owner": "step3-10"
     },
     "packages/core/src/company-tools.ts#employeeWriteBack": {
@@ -812,14 +796,6 @@
         "what",
         "words",
         "words.replace(new RegExp(UPDATES.source, 'gu'), ' ')"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#teamName": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "said.slice(name.length)"
       ],
       "owner": "step3-10"
     },
