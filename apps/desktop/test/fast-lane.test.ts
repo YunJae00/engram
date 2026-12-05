@@ -80,8 +80,8 @@ it('streams a lookup turn\'s words as they come, like any turn with no ack on sc
   } finally { await rm(root, { recursive: true, force: true }) }
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
   expect(ipc).toContain("if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text })")
-  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("const now = firstLineState(channel), hold = !!now && 'pending' in now")
-  expect(ipc).toContain('onReset: (drop, tool) => { broadcast(')
+  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now")
+  expect(ipc).toContain('onReset: tool => { broadcast(')
 })
 
 it('posts a lookup\'s answer as written, a failure report included, and no host line is put after it', async () => {

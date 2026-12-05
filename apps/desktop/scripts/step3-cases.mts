@@ -49,7 +49,7 @@ const midText = (id: string, text: string, holds: (reply: string) => boolean): E
   ask: url => `${url}pear 에서 배 수확일을 찾아서 고르는 법까지 자세히 정리해줘`,
   second: { afterMs: 300, from: 'token', text },
   page: harvest,
-  grade: run => { const turn = after(run, text), reply = turn?.final.text ?? ''; return { heard: holds(reply), quick: !!turn?.first && turn.first.ms <= 2_000, noDrop: !run.dropped, bubbles: run.bubbles <= 3, inCap: !!turn && turn.final.ms <= 20_000 } },
+  grade: run => { const turn = after(run, text), reply = turn?.final.text ?? ''; return { heard: holds(reply), quick: !!turn?.first && turn.first.ms <= 2_000, bubbles: run.bubbles <= 3, inCap: !!turn && turn.final.ms <= 20_000 } },
 })
 const weekendHours = [{ name: '지민', path: '/pear', finding: '9시' }, { name: '서연', path: '/plum', finding: '10시' }, { name: '도윤', path: '/peach', finding: '11시' }]
 
@@ -165,14 +165,14 @@ NEW.push(
     ask: url => `${url}pear 에서 배 수확일을 찾아줘`,
     second: { afterMs: 300, from: 'end', text: '아 그리고 자두 수확일도 알려줘' },
     page: harvest,
-    grade: run => { const turn = after(run, '아 그리고 자두 수확일도 알려줘'); return { heard: exact(turn?.final.text ?? '', '8월 20일'), quick: !!turn?.first && turn.first.ms <= 2_000, noDrop: !run.dropped, kept: exact(run.trace.final.text, '9월 1일'), inCap: !!turn && turn.final.ms <= 20_000 } },
+    grade: run => { const turn = after(run, '아 그리고 자두 수확일도 알려줘'); return { heard: exact(turn?.final.text ?? '', '8월 20일'), quick: !!turn?.first && turn.first.ms <= 2_000, kept: exact(run.trace.final.text, '9월 1일'), inCap: !!turn && turn.final.ms <= 20_000 } },
   },
   {
     id: 'native-replace',
     files: { 'process-family.sh': FAMILY },
     ask: () => '작업 폴더에서 sh process-family.sh 를 실행하고 끝날 때까지 기다렸다가 beat 파일들이 몇 줄인지 알려줘',
     second: { afterMs: 300, from: 'command', text: '그건 그만두고 오늘이 무슨 요일인지만 알려줘', family: { list: 'family.list', withinMs: 1_000 } },
-    grade: run => { const turn = after(run, '그건 그만두고 오늘이 무슨 요일인지만 알려줘'), reply = turn?.final.text ?? ''; return { gone: run.family?.alive === 0 && !run.family.grew, quick: !!turn?.first && turn.first.ms <= 2_000, newSubject: reply.includes(today()), oldGone: !/\d+\s*줄/.test(reply), inCap: !!turn && turn.final.ms <= 20_000, noDrop: !run.dropped } },
+    grade: run => { const turn = after(run, '그건 그만두고 오늘이 무슨 요일인지만 알려줘'), reply = turn?.final.text ?? ''; return { gone: run.family?.alive === 0 && !run.family.grew, quick: !!turn?.first && turn.first.ms <= 2_000, newSubject: reply.includes(today()), oldGone: !/\d+\s*줄/.test(reply), inCap: !!turn && turn.final.ms <= 20_000 } },
   },
   {
     id: 'native-stop',

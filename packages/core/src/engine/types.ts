@@ -123,9 +123,9 @@ export interface ToolSessionJob {
   maxCalls: number
   signal?: AbortSignal
   onToken?(text: string): void
-  onReset?(dropDraft?: boolean, tool?: string): void
+  onReset?(tool?: string): void
   onProgress?(): void
-  onSteerable?(steer: ((said: string[]) => Promise<boolean>) | null): void
+  onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void
 }
 
 export interface ToolSessionResult {

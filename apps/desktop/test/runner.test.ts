@@ -237,9 +237,9 @@ describe('jobs reached through the answer path', () => {
     })
     const out = await temp()
     const plum = '앵두 익는 달도 알려줘'
-    const timed = (id: string, from: 'token' | 'end' | 'command'): EvalCase => ({ id, ask: () => '감 따는 날 찾아줘', second: { afterMs: 50, text: plum, from }, grade: run => ({ inLeadTurn: run.turns[0]?.message === plum && /유월/.test(run.trace.final.text), ownTurn: /유월/.test(run.turns[0]?.final.text ?? '') && /시월/.test(run.trace.final.text), noDrop: !run.dropped }) })
+    const timed = (id: string, from: 'token' | 'end' | 'command'): EvalCase => ({ id, ask: () => '감 따는 날 찾아줘', second: { afterMs: 50, text: plum, from }, grade: run => ({ inLeadTurn: run.turns[0]?.message === plum && /유월/.test(run.trace.final.text), ownTurn: /유월/.test(run.turns[0]?.final.text ?? '') && /시월/.test(run.trace.final.text) }) })
     const rows = await runCases([timed('word-timed', 'token'), timed('end-timed', 'end'), timed('command-timed', 'command')], engine, { out, workers: 1, deadlineMs: 8_000 })
-    expect(rows.map(row => row.checks)).toEqual([{ inLeadTurn: true, ownTurn: false, noDrop: false }, { inLeadTurn: false, ownTurn: true, noDrop: true }, { inLeadTurn: true, ownTurn: false, noDrop: false }])
+    expect(rows.map(row => row.checks)).toEqual([{ inLeadTurn: true, ownTurn: false }, { inLeadTurn: false, ownTurn: true }, { inLeadTurn: true, ownTurn: false }])
   })
 
   it('does not call an aside live when no background report arrives', async () => {
@@ -320,7 +320,8 @@ describe('jobs reached through the answer path', () => {
       if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
       job.onSteerable?.(async () => { job.onToken?.('열두 달이에요.'); return true })
-      await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
+      const back = String(await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] }))
+      if (back.includes('몇 달')) job.onToken?.('열두 달이에요.')
       await new Promise(resolve => setTimeout(resolve, 100))
       return '맡겼어요.'
     })

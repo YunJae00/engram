@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { Readable, Writable } from 'node:stream'
 import { Worker } from 'node:worker_threads'
@@ -6,6 +7,9 @@ interface Options { cwd?: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal;
 const owned = new Set<ProcessClient>()
 let closing = false
 export const runtimeProcessesRunning = () => !closing && owned.size > 0
+const pgrep = (args: string[]): Promise<number[]> => new Promise(done => execFile('pgrep', args, (_error, out) => done(String(out ?? '').split(/\s+/).filter(Boolean).map(Number))))
+const signal = (pid: number, name: NodeJS.Signals): boolean => { try { return process.kill(pid, name) } catch { return false } }
+const pause = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 export async function stopRuntimeProcesses(): Promise<void> {
   closing = true
   await Promise.allSettled([...owned].map(child => { child.kill(); return child.waitForClose() }))
@@ -23,6 +27,7 @@ export class ProcessClient extends EventEmitter {
   private exited = false
   private writing?: (error?: Error | null) => void
   private readonly worker: Worker
+  private baseline = new Set<number>()
 
   constructor(command: string, args: string[], options: Options = {}) {
     super()
@@ -91,6 +96,38 @@ export class ProcessClient extends EventEmitter {
     this.writing = undefined
     callback?.(new Error('Process closed before accepting input'))
     this.emit('close', code, signal)
+  }
+
+  private async family(groups: Set<number>): Promise<number[]> {
+    const root = this.pid!, found = new Set<number>()
+    for (let frontier = [root]; frontier.length;) {
+      frontier = (await pgrep(['-P', frontier.join(',')])).filter(pid => pid !== root && !found.has(pid))
+      for (const pid of frontier) { found.add(pid); groups.add(pid) }
+      if (!frontier.length) frontier = (await pgrep(['-g', [...groups].join(',')])).filter(pid => pid !== root && !found.has(pid))
+      for (const pid of frontier) found.add(pid)
+    }
+    return [...found].filter(pid => !this.baseline.has(pid))
+  }
+
+  async recordBaseline(): Promise<void> {
+    if (!this.pid || process.platform === 'win32') return
+    this.baseline = new Set()
+    this.baseline = new Set(await this.family(new Set([this.pid])))
+  }
+
+  async endCommands(): Promise<boolean> {
+    if (!this.pid || process.platform === 'win32') return false
+    const until = Date.now() + 500, groups = new Set([this.pid]), group = -this.pid
+    const held = signal(group, 'SIGSTOP')
+    try {
+      for (;;) {
+        const left = await this.family(groups)
+        if (!left.length) return true
+        for (const pid of left) signal(pid, 'SIGKILL')
+        if (Date.now() >= until) return false
+        await pause(50)
+      }
+    } finally { if (held) signal(group, 'SIGCONT') }
   }
 
   kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {

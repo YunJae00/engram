@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync, statSync } from 'node:fs'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -98,3 +100,49 @@ it('streams through a worker, preserves exit/errors, and cancels during startup'
   expect(background.killed).toBe(true)
   expect(() => new ProcessClient(process.execPath, [])).toThrow('closing')
 }, 120000)
+
+const FAMILY = `import { spawn } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+const role = process.argv[2] ?? 'command', me = process.argv[1]
+if (role === 'parent') { spawn(process.execPath, [me, 'orphan'], { stdio: 'ignore' }).unref(); process.exit(0) }
+appendFileSync('family.list', process.pid + '\\n')
+if (role === 'command') for (const [next, detached] of [['child', false], ['session', true], ['parent', false]]) spawn(process.execPath, [me, next], { stdio: 'ignore', detached })
+setInterval(() => appendFileSync(role + '.beat', 'x\\n'), 100)
+setTimeout(() => process.exit(0), 60000)
+`
+const STAND_IN = "const {spawn}=require('node:child_process');spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});process.stdout.write('ready\\n');process.stdin.on('data',()=>spawn(process.execPath,['family.mjs'],{stdio:'ignore'}));setInterval(()=>{},1000)"
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
+const children = (pid: number): number[] => { try { return execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
+
+it('ends a command and everything it started, its own-session child and an orphan in its group included, and leaves the runtime and what it had before alone, and on Windows says it could not so the caller closes the runtime', async () => {
+  await mkdir(resolve('tmp'), { recursive: true })
+  const outdir = await mkdtemp(resolve('tmp/process-test-'))
+  await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
+  await writeFile(join(outdir, 'family.mjs'), FAMILY)
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  const { ProcessClient, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
+  const runtime = new ProcessClient(process.execPath, ['-e', STAND_IN], { cwd: outdir, killTree: true })
+  runtime.stderr.resume()
+  try {
+    await once(runtime.stdout, 'data')
+    if (process.platform !== 'win32') await vi.waitFor(() => expect(children(runtime.pid!)).toHaveLength(1))
+    const [before] = children(runtime.pid!)
+    await runtime.recordBaseline()
+    if (process.platform === 'win32') { expect(await runtime.endCommands()).toBe(false); return }
+    runtime.stdin.write('go\n')
+    const listed = (): number[] => { try { return readFileSync(join(outdir, 'family.list'), 'utf8').split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
+    await vi.waitFor(() => expect(listed()).toHaveLength(4), { timeout: 5000 })
+    await new Promise(go => setTimeout(go, 300))
+    const started = performance.now()
+    expect(await runtime.endCommands()).toBe(true)
+    expect(performance.now() - started).toBeLessThanOrEqual(500)
+    expect(listed().filter(alive)).toEqual([])
+    const sizes = (): number[] => ['command', 'child', 'session', 'orphan'].map(role => statSync(join(outdir, `${role}.beat`)).size)
+    const at = sizes()
+    await new Promise(go => setTimeout(go, 1000))
+    expect(sizes()).toEqual(at)
+    expect(alive(runtime.pid!)).toBe(true)
+    expect(alive(before!)).toBe(true)
+    expect(await runtime.endCommands()).toBe(true)
+  } finally { await stopRuntimeProcesses() }
+}, 30000)

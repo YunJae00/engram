@@ -29,39 +29,38 @@ it('stops at reported token usage even when the engine ignores cancellation', as
   expect(result.tokensUsed).toBe(100)
 })
 
-it('exposes engine input delivery without waiting for an Engram tool call', async () => {
-  const delivered: string[][] = []
-  let receive: ((messages: string[]) => Promise<boolean>) | null = null
+it('exposes the engine cut without waiting for an Engram tool call', async () => {
+  const delivered: string[] = []
+  let receive: ((text: string) => Promise<boolean>) | null = null
   const engine = { runTools: async (job: ToolSessionJob) => {
-    job.onSteerable?.(async messages => { delivered.push(messages); return true })
-    expect(await receive?.(['Only read'])).toBe(true)
+    job.onSteerable?.(async text => { delivered.push(text); return true })
+    expect(await receive?.('Only read')).toBe(true)
     return { answer: 'Read only' }
   } } as unknown as Engine
-  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [] }, 'Inspect', { onSteerable: steer => { receive = steer } })
+  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [] }, 'Inspect', { onSteerable: cut => { receive = cut } })
   expect(result.answer).toBe('Read only')
-  expect(delivered).toEqual([['Only read']])
+  expect(delivered).toEqual(['Only read'])
   expect(receive).toBeNull()
 })
 
-it('warns once through steering at 80 percent and keeps the hard stop', async () => {
-  const warnings: string[][] = []
+it('warns once at 80 percent without cutting the model call and keeps the hard stop', async () => {
+  const cuts: string[] = []
   const engine = { runTools: async (job: ToolSessionJob) => {
-    job.onSteerable?.(async messages => { warnings.push(messages); return true })
+    job.onSteerable?.(async text => { cuts.push(text); return true })
     job.onUsage?.(79)
-    expect(warnings).toHaveLength(0)
     job.onUsage?.(1)
     job.onUsage?.(10)
     await Promise.resolve()
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toEqual(['Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'])
+    expect(await job.tools[0]!.run({})).toContain('Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.')
+    expect(cuts).toEqual([])
     job.onUsage?.(10)
     return { answer: '' }
   } } as unknown as Engine
-  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [] }, 'Work', { tokenBudget: 100 })
+  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => 'Read' }] }, 'Work', { tokenBudget: 100 })
   expect(result.budgetExhausted).toBe(true)
 })
 
-it('delivers the warning in the next tool observation when live steering is unavailable', async () => {
+it('delivers the warning in the next tool observation and only there', async () => {
   const engine = { runTools: async (job: ToolSessionJob) => {
     job.onUsage?.(80)
     expect(await job.tools[0]!.run({})).toContain('Little is left of this job\'s budget.')

@@ -44,7 +44,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   context?(): PromptContext
   skills?(): Promise<NonNullable<LoopOptions['skills']>>
   onToken?(text: string, held: boolean): void
-  onReset?(drop?: boolean, tool?: string): void
+  onReset?(tool?: string): void
   onStep?(line: string): void
 }
 
@@ -117,18 +117,22 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   const turn = signal ?? new AbortController().signal
   let firstRow: World['history'][number] | undefined
   const shownFirst = () => { if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true }) }
-  const quick = beginFirstLine({
-    interactive: true, limited: false, secret: false, engine: async () => engine,
-    ...asked,
-    channel, message, korean, workdir: engineCwd(paths), signal: turn,
-    show: line => { shownFirst(); trace.first ??= { text: line, ms: ms() }; asked.show?.(line) },
-  })
-  firstLineReady(channel)
+  const ack = (said: string, hide = asked.hide): ReturnType<typeof beginFirstLine> => {
+    const begun = beginFirstLine({
+      interactive: true, limited: false, secret: false, engine: async () => engine,
+      ...asked, hide,
+      channel, message: said, korean, workdir: engineCwd(paths), signal: turn,
+      show: line => { shownFirst(); trace.first ??= { text: line, ms: ms() }; asked.show?.(line) },
+    })
+    firstLineReady(channel)
+    return begun
+  }
+  const quick = ack(message)
   const run = async (options: Omit<AnswerOptions, 'signal' | 'ack'> = {}): Promise<Answered> => {
     const { takeSteer, tools, context, onToken, onReset, onStep, skills, native, ...loop } = options
     let streamed = '', said = '', spoke = false, firstLine = false, result: AgentLoopResult | undefined, failure: unknown
     const heard: string[] = []
-    const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
+    const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) void ack(words.at(-1)!, undefined); return words })
     const everyTool = tools ?? worldTools(world, message, signal)
     let shortlist: LoopOptions['skills']
     const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
@@ -143,11 +147,11 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
         ...(role === 'deep' ? { session: `${loop.session ?? botId}:deep` } : {}),
         ...(native ? { native } : {}),
         ...(ended ? { signal: ended } : {}),
-        ...(steer ? { takeSteer: steer } : {}),
+        ...(steer ? { takeSteer: steer, firstLine: () => firstLineState(channel) } : {}),
         context: notes,
         onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
         onToken: text => {
-          const now = firstLineState(channel), hold = !!now && 'pending' in now
+          const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now
           if (!hold) {
             firstLineSpoke(channel)
             streamed += text
@@ -161,7 +165,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
           }
           onToken?.(text, hold)
         },
-        onReset: (drop, tool) => { said = streamed.trim() || said; streamed = ''; onReset?.(drop, tool) },
+        onReset: tool => { said = streamed.trim() || said; streamed = ''; onReset?.(tool) },
       })
     }
     try {

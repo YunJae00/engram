@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { ANSWER_NOW, runBot, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
+import { ANSWER_NOW, runBot, runToolSession, SESSION_MAX_CALLS, withSteer } from '../src/agent-session.js'
 import { SPEAK_RULE, whoLine } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
 import { pageTools } from '../src/bot-page-tools.js'
@@ -103,7 +103,7 @@ it('opens a fresh session with the person\'s earlier request whole and its own r
   await runToolSession({ engine, workdir: WORKDIR, tools: [] }, 'Update it with the new fare', { history: [{ role: 'user', text: request }, { role: 'assistant', text: 'x'.repeat(3_000) }] })
 })
 
-it('rewrites the answer with words said after the last tool result, in the same turn', async () => {
+it('takes words said after the last tool result as the next input of the same session, with neither the written answer nor the job prompt in it', async () => {
   const waiting: string[] = []
   const prompts: string[] = []
   const resets: unknown[] = []
@@ -118,12 +118,13 @@ it('rewrites the answer with words said after the last tool result, in the same 
     }
     return { answer: '애플로 바꿨어요. 애플은 230달러예요.' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { takeSteer: () => waiting.splice(0), onReset: drop => resets.push(drop) })
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { takeSteer: () => waiting.splice(0), onReset: tool => resets.push(tool) })
   expect(result.answer).toBe('애플로 바꿨어요. 애플은 230달러예요.')
   expect(prompts).toHaveLength(2)
-  expect(prompts[1]).toContain('엔비디아는 189달러예요.')
-  expect(prompts[1]).toContain('"그냥 애플로 바꿔"')
-  expect(resets).toEqual([true])
+  expect(prompts[1]).not.toContain('엔비디아는 189달러예요.')
+  expect(prompts[1]).not.toContain(prompts[0]!)
+  expect(prompts[1]).toBe(withSteer('', ['그냥 애플로 바꿔']))
+  expect(resets).toEqual([])
   expect(waiting).toEqual([])
 })
 
@@ -478,7 +479,7 @@ it.each([
   expect(result.answer).not.toContain(note)
 })
 
-it('the extra round after a hidden note costs the same few words whatever the note says or how long it is', async () => {
+it('the extra round after a hidden note sends the same few words and never the job prompt again, whatever the note says or how long it is', async () => {
   const added: string[] = []
   for (const note of ['Looking.', 'Comparing the three rental listings by deposit, monthly rent and distance to the station. '.repeat(40)]) {
     let runs = 0
@@ -486,8 +487,8 @@ it('the extra round after a hidden note costs the same few words whatever the no
     const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: '보증금이 가장 낮은 곳은 2번이에요.' } } } as unknown as Engine
     const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
     await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '원룸 세 곳 비교해 줘', {})
-    expect(prompts[1]!.startsWith(prompts[0]!)).toBe(true)
-    added.push(prompts[1]!.slice(prompts[0]!.length))
+    expect(prompts[1]).not.toContain(prompts[0]!)
+    added.push(prompts[1]!)
   }
   expect(added[0]).toBe(added[1])
   expect(added[0]!.length).toBeLessThan(150)

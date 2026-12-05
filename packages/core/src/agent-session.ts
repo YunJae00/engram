@@ -7,7 +7,7 @@ import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
-import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
+import { firstLineNote, MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
 import { taskPlan } from './agent-plan.js'
@@ -61,6 +61,9 @@ const OUT_OF_CALLS = 'No more calls. Say what is done and what is not, and claim
 const BUDGET_WARNING = 'Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'
 const STEER_HEAD = 'The person just wrote, while you work: '
 const STEER_TAIL = '. Answer them in one short line, then go on with it taken into account; if it changes or stops the job, do that.'
+const CUT_SHOWN = 'Your answer was cut at their message, and the part already shown stays on screen. After your one line, write the whole result once with their words taken in, not only what is new.'
+const CUT_COMMAND = 'The command that was running was stopped at their message and may have run partly. Check what it left before running anything again.'
+const NATIVE_PARTIAL = 'that did not work: Native action did not report success; it may have partly happened. Inspect the current state and do not repeat it.'
 export const LENGTH_LINE = '(Cut here for length. Read a narrower part for the rest.)'
 export const PICTURE_LINE = '(The picture was not attached: too large or too many at once.)'
 export const REPORT_WAIT_MS = 2_000
@@ -83,7 +86,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
 export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
   { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW], charge: 'class' },
   { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW], charge: 'bytes' },
-  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN], charge: 'message' },
+  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND, firstLineNote({ pending: true }), firstLineNote({ shown: '' })], charge: 'message' },
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
@@ -96,9 +99,6 @@ function cutBytes(text: string, room: number): string {
   const kept = Buffer.from(text).subarray(0, Math.max(0, room)).toString().replace(/\uFFFD+$/, '')
   const end = kept.lastIndexOf('\n')
   return end > kept.length / 2 ? kept.slice(0, end) : kept
-}
-function lateSteer(draft: string, said: string[], back: string[]): string {
-  return withSteer(`You had just written this answer; the person has not been given it as final:\n${draft.trim()}\n\n${back.map(line => `${line}\n\n`).join('')}Write ONE answer that replaces it: keep what still holds without redoing that work, do only the extra work their words need, and leave out what they replaced.`, said)
 }
 
 export async function runToolSession(deps: AgentLoopDeps, task: string, options: AgentLoopOptions = {}): Promise<AgentLoopResult> {
@@ -114,7 +114,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const runTools = deps.engine.runTools
   if (!runTools) throw new Error('this brain has no tool session')
   const steps: AgentLoopStep[] = []
-  let liveSteer: ((said: string[]) => Promise<boolean>) | null = null
+  let cutCall: ((text: string) => Promise<boolean>) | null = null
+  let shown = false, hosts = 0
   const unread: string[] = []
   const line = options.lookup ? LINES.reading : LINES.lead
   type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; undecided: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
@@ -205,8 +206,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const ready = (): void => { const go = nudge; nudge = undefined; go?.() }
   const finished: string[] = []
   const detached = new Set<Promise<void>>()
-  let landed = (): void => {}
-  let fresh = false
   const compactPage = pageDelta()
   const plan = taskPlan(steps)
   const collection = collectionProgress(steps)
@@ -330,7 +329,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         const mark = startedCalls
         setTimeout(() => { if (startedCalls === mark && queued === 0 && !composing && !asked && !signal.aborted) { closed = closeLines.join('\n'); close?.({ answer: closed }) } }, CLOSE_GRACE_MS)
       } else release()
-      const text = said.length && liveSteer && await liveSteer(said).catch(() => false) ? result : withSteer(result, said)
+      const text = withSteer(result, said)
       return image ? { text, image } : text
     },
   }))
@@ -354,7 +353,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const back = finished.splice(0).join('\n\n')
     return typeof outcome === 'string' ? `${outcome}\n\n${back}` : { ...outcome, text: `${outcome.text}\n\n${back}` }
   }
-  const land = (text: string): void => { finished.push(text); fresh = true; landed() }
+  const land = (text: string): void => { finished.push(text) }
   const runCall = async (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => {
     queued++
     let open = true
@@ -382,7 +381,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     void back.finally(() => detached.delete(back))
     return withSteer(STILL_RUNNING, said)
   }
-  const hostCall = (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => new Promise((answer, fail) => {
+  const hostCall = (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => { hosts++; return new Promise<Outcome>((answer, fail) => {
     const response = current(), at = Date.now()
     if (signal.aborted) { fail(signal.reason); return }
     if (gateClosed) { answer(''); return }
@@ -437,7 +436,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     })
     if (response.waiting) void turnWaiting()
     else response.turned.add(turnLater)
-  })
+  }).finally(() => { hosts--; ready() }) }
   const sessionCalls = calls.map((call): ToolSessionCall => ({ ...call, run: args => hostCall(call, args) }))
   const tier = MODEL_TIER[options.role ?? 'work']
   const promptInput = { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }
@@ -467,13 +466,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       options.onUsage?.(tokens)
       if (!budgetWarned && tokensUsed >= tokenBudget * 0.8 && tokensUsed < tokenBudget) {
         budgetWarned = true
-        const warning = give('once', BUDGET_WARNING)
-        if (!warning) return
-        budgetWarning = warning
-        if (liveSteer) {
-          budgetWarning = undefined
-          void liveSteer([warning]).then(delivered => { if (!delivered) budgetWarning = warning }).catch(() => { budgetWarning = warning })
-        }
+        budgetWarning = give('once', BUDGET_WARNING)
       }
       if (tokensUsed >= tokenBudget) {
         budgetExhausted = true
@@ -518,12 +511,13 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       onResult: (name, ok) => {
         const active = [...running].find(call => call.native && call.name === name)
         if (!active) return
-        if (active.step) active.step.observation = ok ? 'Native action completed.' : 'that did not work: Native action did not report success; it may have partly happened. Inspect the current state and do not repeat it.'
+        if (active.step) active.step.observation = ok ? 'Native action completed.' : NATIVE_PARTIAL
         running.delete(active); queued = Math.max(0, queued - 1); if (!queued) ready(); options.native!.onResult?.(name, ok)
       },
     } } : {}),
     tools: sessionCalls,
     onResponseStart: () => {
+      shown = false
       const applied = reports.splice(0), response = openResponse(false, applied.length)
       inSequence(() => {
         response.from = crossed
@@ -542,8 +536,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     onContextReset: () => { compactPage() },
     onStart: () => { working = Date.now(); options.onStart?.() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
-    onToken: (text: string) => { if (!text || closed !== undefined) return; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
-    onSteerable: (steer) => { liveSteer = steer; if (steer) ready(); options.onSteerable?.(steer) },
+    onToken: (text: string) => { if (!text || closed !== undefined) return; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
+    onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
     ...(options.onReset ? { onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { if (closed !== undefined) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset!(...args) } } : {}),
     signal: AbortSignal.any([signal, runEnd.signal]),
     ...(options.session && spent.delete(options.session) ? { fresh: true } : {}),
@@ -578,15 +572,23 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     signal.addEventListener('abort', end, { once: true })
     if (signal.aborted) end()
   })
+  const cutText = (said: string[], back: string[]): string => {
+    const natives = [...running].filter(one => one.native), line = options.firstLine?.()
+    for (const one of natives) { if (one.step) one.step.observation = NATIVE_PARTIAL; running.delete(one); queued = Math.max(0, queued - 1) }
+    const notes = [line ? firstLineNote(line) : '', shown ? CUT_SHOWN : '', natives.length ? CUT_COMMAND : ''].filter(Boolean).map(note => give('message', note, true) ?? '')
+    if (shown) job.onReset?.()
+    shown = false
+    return withSteer([...back, ...notes].filter(Boolean).join('\n\n'), said)
+  }
   const hear = async (): Promise<void> => {
     while (options.steered && !listening.aborted) {
-      if (!fresh) await Promise.race([options.steered(listening), new Promise<void>(go => { landed = go })])
-      fresh = false
-      while (!listening.aborted && (!liveSteer || queued > 0)) await new Promise<void>(go => { nudge = go; listening.addEventListener('abort', () => go(), { once: true }) })
+      await options.steered(listening)
+      while (!listening.aborted && (!cutCall || hosts > 0)) await new Promise<void>(go => { nudge = go; listening.addEventListener('abort', () => go(), { once: true }) })
       if (listening.aborted) return
-      const said = takeSteer(), back = finished.splice(0)
-      if (!said.length && !back.length) continue
-      if (await liveSteer!([...back, ...(said.length ? [withSteer('', said)] : [])]).catch(() => false)) { if (said.length) renew() }
+      const said = takeSteer()
+      if (!said.length) continue
+      const back = finished.splice(0)
+      if (await cutCall!(cutText(said, back)).catch(() => false)) renew()
       else { unread.push(...said); finished.unshift(...back) }
     }
   }
@@ -610,16 +612,15 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         const late = takeSteer(), back = finished.splice(0)
         if (!late.length && !back.length) { if (detached.size && !listening.aborted) continue; break }
         lateLeft--; took = true
-        options.onReset?.(true)
         exhausted = false; extended = false; startedCalls = 0; working = Date.now()
-        session = await Promise.race([runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\n\n${lateSteer(session.answer, late, back)}` }), ended])
+        session = await Promise.race([runTools.call(deps.engine, { ...job, fresh: false, prompt: [...back, ...(late.length ? [withSteer('', late)] : [])].join('\n\n') }), ended])
       }
       return took
     }
     await takeLate()
     if (closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
       working = Date.now()
-      session = await Promise.race([runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\n\n${UNSAID_NOTE}` }), ended])
+      session = await Promise.race([runTools.call(deps.engine, { ...job, fresh: false, prompt: UNSAID_NOTE }), ended])
       await takeLate()
     }
   } finally {

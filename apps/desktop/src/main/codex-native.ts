@@ -14,6 +14,9 @@ export interface CodexRpc {
   initialize(): Promise<void>
   send(method: string, params: Data, timeout?: number): Promise<Data>
   shutdown(): Promise<void>
+  recordBaseline?(): Promise<void>
+  endCommands?(): Promise<boolean>
+  kill?(): void
 }
 export type CodexRpcFactory = (
   options: { cwd: string; env: NodeJS.ProcessEnv; config: string[] },
@@ -34,7 +37,7 @@ interface CodexNativeSpec {
 }
 
 type NativeResult = ToolSessionResult & { commandsDenied?: true }
-type TurnResult = ToolSessionResult & { resend?: true }
+type TurnResult = ToolSessionResult & { resend?: true; reopen?: string }
 export interface CodexSpare { readonly stale: boolean; close(): void }
 
 interface Turn {
@@ -45,6 +48,8 @@ interface Turn {
   settled: boolean
   ready: boolean
   restart?: string
+  reopen?: string
+  reported?: () => void
   refused: boolean
   acted: boolean
   fresh: boolean
@@ -97,6 +102,7 @@ class CodexSession {
     const thread = await this.rpc.send('thread/start', { cwd: this.cwd, ...rules, ephemeral: true, ...(this.spec.model ? { model: this.spec.model } : {}) })
     this.threadId = text(object(thread['thread'])['id'])
     if (!this.threadId) throw new Error('The ChatGPT runtime did not open a session.')
+    await this.rpc.recordBaseline?.()
   }
 
   run(job: ToolSessionJob, fresh: boolean): Promise<TurnResult> {
@@ -129,7 +135,7 @@ class CodexSession {
   }
 
   private end(error: Error): void {
-    if (this.turn) this.finish(this.turn, { answer: this.turn.answer, error: error.message, ...(!this.hands && !this.turn.acted ? { resend: true as const } : {}) })
+    if (this.turn) this.finish(this.turn, { answer: this.turn.answer, error: error.message, ...(!this.hands && !this.turn.acted && this.turn.firstAt === undefined ? { resend: true as const } : {}) })
     this.close()
   }
 
@@ -156,7 +162,7 @@ class CodexSession {
       ...(turn.job.effort ? { effort: turn.job.effort } : {}),
     })
     turn.turnId = text(object(started['turn'])['id'])
-    if (turn.turnId && !turn.settled) turn.job.onSteerable?.((said) => this.steer(turn, said))
+    if (turn.turnId && !turn.settled) turn.job.onSteerable?.((words) => this.cut(turn, words))
     this.watch(turn)
   }
 
@@ -179,10 +185,22 @@ class CodexSession {
       .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
   }
 
-  private async steer(turn: Turn, said: string[]): Promise<boolean> {
+  private async cut(turn: Turn, words: string): Promise<boolean> {
     if (turn.settled || this.turn !== turn || !turn.turnId) return false
-    await this.rpc.send('turn/steer', { threadId: this.threadId, expectedTurnId: turn.turnId, input: said.map((words) => ({ type: 'text', text: words, text_elements: [] })) }, 5_000)
-    flog('input-delivery', JSON.stringify({ engine: 'codex', messages: said.length, accepted: true }))
+    const first = turn.reported === undefined
+    turn.restart = turn.restart === undefined ? words : `${turn.restart}\n\n${words}`
+    turn.reopen = turn.reopen === undefined ? words : `${turn.reopen}\n\n${words}`
+    flog('input-delivery', JSON.stringify({ engine: 'codex', accepted: true }))
+    if (!first) return true
+    void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
+    const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
+    void Promise.all([this.rpc.endCommands?.() ?? true, reported]).then(async ([clean, ok]) => {
+      if (clean && ok || turn.settled) return
+      await this.rpc.endCommands?.()
+      this.rpc.kill?.()
+      this.finish(turn, { answer: turn.answer, error: 'the session ended', reopen: turn.reopen ?? '' })
+      this.close()
+    })
     return true
   }
 
@@ -239,7 +257,7 @@ class CodexSession {
     const paths = (): string => (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])).join(', ')
     if (method === 'item/started') {
       if (type === 'agentMessage' && turn.answer) job.onReset?.()
-      if (acting) { turn.acted = true; job.onReset?.(undefined, text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
+      if (acting) { turn.acted = true; job.onReset?.(text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
       if (type === 'fileChange') turn.changes.set(id, (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])))
       if (type === 'commandExecution' || type === 'fileChange') {
         recorded.add(id)
@@ -260,10 +278,11 @@ class CodexSession {
     }
     if (method === 'turn/completed') {
       const status = text(object(params['turn'])['status'])
-      if (status === 'interrupted' && turn.restart !== undefined) {
+      if ((status === 'interrupted' || status === 'completed' && turn.reported) && turn.restart !== undefined) {
         const words = turn.restart
         turn.restart = undefined
-        turn.answer = ''
+        turn.reported?.()
+        turn.reported = undefined
         job.onReset?.()
         this.next(turn, words)
         return
@@ -409,11 +428,11 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
       flog('engine-codex', `${key} takes the spare session`)
     }
     if (!opened) await current.open(native?.ready?.() ?? false)
-    const { resend, ...result } = await current.run(job, fresh)
+    const { resend, reopen, ...result } = await current.run(job, fresh)
     if (!key) current.close()
+    if (reopen !== undefined && !job.signal?.aborted) return runCodexNative({ ...job, fresh: true, prompt: `${job.prompt}\n\n${reopen}` }, spec)
     if (resend && !resent && !job.signal?.aborted) {
       flog('engine-codex', `the runtime ended before a tool ran; ${key ?? 'one turn'} is sent again on a fresh session`)
-      job.onReset?.(true)
       return runCodexNative(job, spec, undefined, true)
     }
     return result

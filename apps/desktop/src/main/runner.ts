@@ -31,7 +31,6 @@ export interface CaseRun {
   inputReady: boolean
   stopMs?: number
   doneMs: number
-  dropped: boolean
   bubbles: number
   spokeAfterStop: boolean
   family?: { alive: number; grew: boolean }
@@ -165,8 +164,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   const memberStarts = new Map<string, string>()
   let wakeReport: (() => void) | undefined
   let inputReady = false, replyAt = Infinity, reportVisibleAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
-  let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midReset = false
-  let dropped = false, bubbles = 0, spokeAfterStop = false, family: CaseRun['family'], watched: Promise<void> | undefined, armToken: (() => void) | undefined, armEnd: (() => void) | undefined
+  let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = ''
+  let bubbles = 0, spokeAfterStop = false, family: CaseRun['family'], watched: Promise<void> | undefined, armToken: (() => void) | undefined, armEnd: (() => void) | undefined
   let leadRunning = false
   let thread: World['history'] = []
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined, parts: CaseRun['members'] = []
@@ -237,11 +236,11 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     }
     leadRunning = !one.as
     const native = one.second?.from === 'command' ? { cwd: world.paths.workspace, readRoots: [world.paths.workspace], workspace: world.paths.workspace, mode: 'auto' as const, commands: 'open' as const, ready: () => true, decide: async () => ({ behavior: 'allow' as const }), onCall: () => { const arm = armSecond; armSecond = undefined; arm?.() } } : undefined
-    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, ...(native ? { native } : {}), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text } }, onReset: (drop) => { dropped ||= drop === true; if (midTurnTaken && midReply.trim()) bubbles++; if (midTurnTaken && drop) { midReset = true; midFirstAt = Infinity; midReply = '' } } })).trace
+    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, ...(native ? { native } : {}), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text } }, onReset: () => { if (midTurnTaken && midReply.trim()) bubbles++ } })).trace
     leadRunning = false
     if (armEnd) { const arm = armEnd; armEnd = undefined; arm() }
     if (armToken) { armToken = undefined; skipSecond?.() }
-    const reply = midReply.trim() || (midReset ? trace.final.text.trim() : '')
+    const reply = midReply.trim()
     if (midTurn && reply) {
       const finishedAt = performance.now()
       replyAt = Math.min(midFirstAt, finishedAt)
@@ -281,7 +280,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
     thread = world.history.slice(from)
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs, dropped, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

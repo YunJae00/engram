@@ -8,7 +8,7 @@ import { collectResult, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, type Engine
 import { checkOfficeResult } from './office-verification.js'
 import type { WebPage } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
-import { contextText, type Persona, type PromptContext, type PromptRole } from './prompt.js'
+import { contextText, type FirstLine, type Persona, type PromptContext, type PromptRole } from './prompt.js'
 
 export interface AgentToolContext {
   task: string
@@ -50,7 +50,8 @@ export interface AgentLoopOptions {
   onToolStart?(name: string): void
   takeSteer?(): string[]
   steered?(signal: AbortSignal): Promise<void>
-  onSteerable?(steer: ((messages: string[]) => Promise<boolean>) | null): void
+  onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void
+  firstLine?(): FirstLine | undefined
   compactObservations?: boolean
   onMetric?(metric: HarnessMetric): void
   signal?: AbortSignal
@@ -68,7 +69,7 @@ export interface AgentLoopOptions {
   onStep?(line: string): void
   onObservation?(tool: string, observation: string): void
   onToken?(text: string): void
-  onReset?(dropDraft?: boolean, tool?: string): void
+  onReset?(tool?: string): void
   maxCalls?: number
   lookup?: boolean
   light?: boolean

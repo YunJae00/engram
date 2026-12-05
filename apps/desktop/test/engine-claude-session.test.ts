@@ -358,7 +358,7 @@ describe('the reply streams as it is written', () => {
     const spec = { sdk: streamingSdk(), binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }
     const pieces: string[] = []
     const resetTools: unknown[] = []
-    const result = await pool.run(job('Task: anything', { sessionKey: 'k', onToken: (text) => pieces.push(text), onReset: (_drop, tool) => resetTools.push(tool) }), spec)
+    const result = await pool.run(job('Task: anything', { sessionKey: 'k', onToken: (text) => pieces.push(text), onReset: tool => resetTools.push(tool) }), spec)
     expect(result.answer).toBe('The answer is 42.')
     expect(pieces).toEqual(['Let me look. ', 'The ', 'answer ', 'is 42.'])
     expect(resetTools).toEqual(['mcp__engram__keep_in_mind'])
@@ -468,13 +468,13 @@ describe('a message said while the model is writing', () => {
       },
     }
     const pool = new SessionPool(), resets: unknown[] = []
-    let steer: ((said: string[]) => Promise<boolean>) | null = null
+    let steer: ((text: string) => Promise<boolean>) | null = null
     try {
-      const result = pool.run(job('거제 캠핑장 찾아줘', { onToken: () => { void steer?.(['"통영도 같이"']) }, onSteerable: live => { steer = live }, onReset: drop => resets.push(drop) }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      const result = pool.run(job('거제 캠핑장 찾아줘', { onToken: () => { void steer?.('"통영도 같이"') }, onSteerable: live => { steer = live }, onReset: tool => resets.push(tool) }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
       expect(await result).toEqual({ answer: '통영도 넣었어요.' })
       expect(interrupts).toBe(1)
       expect(users).toEqual(['거제 캠핑장 찾아줘', '"통영도 같이"'])
-      expect(resets).toEqual([true])
+      expect(resets).toEqual([])
       expect(steer).toBeNull()
     } finally { pool.closeAll() }
   })
@@ -514,7 +514,7 @@ describe('a message said while the model is writing', () => {
     const pool = new SessionPool()
     let said = false
     try {
-      const result = pool.run(job('여수 야경 명소 골라줘', { onSteerable: live => { if (live && !said) { said = true; void live(['"순천만도 넣어 줘"']) } } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      const result = pool.run(job('여수 야경 명소 골라줘', { onSteerable: live => { if (live && !said) { said = true; void live('"순천만도 넣어 줘"') } } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
       expect(await result).toEqual({ answer: '순천만도 함께 골랐어요.' })
       expect({ cutLive, early }).toEqual({ cutLive: 1, early: 0 })
       expect(written).toEqual(['순천만도 함께 골랐어요.'])
@@ -523,7 +523,7 @@ describe('a message said while the model is writing', () => {
   })
 
   it('a second change said after a cut call returns but before the next call starts still cuts that next call, so the lead answers only the newest scope', async () => {
-    let live = false, cutLive = 0, early = 0, steer: ((said: string[]) => Promise<boolean>) | null = null
+    let live = false, cutLive = 0, early = 0, steer: ((text: string) => Promise<boolean>) | null = null
     const users: string[] = [], written: string[] = []
     const sdk: SessionSdk = {
       createSdkMcpServer: (options) => options,
@@ -541,12 +541,12 @@ describe('a message said while the model is writing', () => {
               continue
             }
             if (users.length === 2) {
-              void steer?.(['"아니 강릉 빵집으로 바꿔"'])
+              void steer?.('"아니 강릉 빵집으로 바꿔"')
               await new Promise(go => setTimeout(go, 5))
             }
             live = true
             yield { type: 'stream_event', event: { type: 'message_start' } }
-            if (users.length === 1) void steer?.(['"속초 카페도 봐 줘"'])
+            if (users.length === 1) void steer?.('"속초 카페도 봐 줘"')
             await new Promise(go => setTimeout(go, 5))
             live = false
             if (cut) { yield { type: 'result', subtype: 'error_during_execution', result: '' }; continue }
@@ -599,23 +599,26 @@ describe('a message said while the model is writing', () => {
       },
     }
     const pool = new SessionPool()
-    let steer: ((said: string[]) => Promise<boolean>) | null = null
+    let steer: ((text: string) => Promise<boolean>) | null = null
     try {
-      const result = pool.run(job('세종 도서관 찾아줘', { onToken: () => { void steer?.(['"주말에 여는 곳만"']).then(() => steer?.(['"대전도 봐 줘"'])).then(() => interrupted()) }, onSteerable: live => { steer = live } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      const result = pool.run(job('세종 도서관 찾아줘', { onToken: () => { void steer?.('"주말에 여는 곳만"').then(() => steer?.('"대전도 봐 줘"')).then(() => interrupted()) }, onSteerable: live => { steer = live } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
       expect(await result).toEqual({ answer: '"주말에 여는 곳만"\n\n"대전도 봐 줘"' })
       expect(interrupts).toBe(1)
       expect(users).toEqual(['세종 도서관 찾아줘', '"주말에 여는 곳만"\n\n"대전도 봐 줘"'])
     } finally { pool.closeAll() }
   })
 
-  it('leaves a running tool call alone and says the message was not taken live', async () => {
-    let steer: ((said: string[]) => Promise<boolean>) | null = null
+  it('cuts at any moment it is asked to, a running tool call included, because the session loop is the one that keeps a message for a running call', async () => {
+    let steer: ((text: string) => Promise<boolean>) | null = null
     let answer: Promise<boolean> | undefined
     const pool = new SessionPool()
-    const tools = [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => { answer = steer!(['"그만 찾아도 돼"']); return 'found' } }]
+    const log: string[] = []
+    const fake = fakeSdk(log)
+    const tools = [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => { answer ??= steer!('"그만 찾아도 돼"'); return 'found' } }]
     try {
-      const result = await pool.run(job('Task', { tools, onSteerable: live => { steer = live } }), { sdk: fakeSdk([]).sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
-      expect(await answer).toBe(false)
+      const result = await pool.run(job('Task', { tools, onSteerable: live => { steer = live } }), { sdk: fake.sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      expect(await answer).toBe(true)
+      expect(log).toEqual(['user: Task', 'user: "그만 찾아도 돼"'])
       expect(result.answer).toBe('the tool said found')
     } finally { pool.closeAll() }
   })

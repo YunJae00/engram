@@ -72,5 +72,8 @@ export class DevRpc {
     this.child.kill()
     this.ended(error)
   }
-  async shutdown(): Promise<void> { this.close(); await this.child.waitForClose() }
+  recordBaseline(): Promise<void> { return this.child.recordBaseline() }
+  endCommands(): Promise<boolean> { return this.child.endCommands() }
+  kill(): void { this.child.kill('SIGKILL') }
+  async shutdown(): Promise<void> { await this.child.endCommands().catch(() => false); this.kill(); this.close(); await this.child.waitForClose() }
 }

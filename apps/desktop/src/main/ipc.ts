@@ -1420,7 +1420,7 @@ export function registerIpc(ctx: VaultContext): void {
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
         onToken: (text, held) => { if (firstToken) { firstToken = false; flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
-        onReset: (drop, tool) => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(drop ? { drop: true } : {}), ...(tool ? { tool } : {}) }) },
+        onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
         onObservation: (tool: string, observation: string) => {
           observedProgress.push({ tool, args: {}, observation })
           if (observedProgress.length > 8) observedProgress.shift()

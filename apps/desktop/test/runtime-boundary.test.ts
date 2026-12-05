@@ -1,14 +1,25 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
-import { NATIVE_OUTPUT_BYTES } from 'core'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NATIVE_OUTPUT_BYTES, type ToolSessionJob } from 'core'
 import { codexBinary } from '../src/main/engine-cloud.js'
 import { RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
 import { modelEndpoint, toolServer, type Endpoint, type Reply } from './helpers/model-endpoint.js'
+
+vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
+vi.mock('../src/main/process-client.js', async () => {
+  const { build } = await import('esbuild')
+  const { mkdir, mkdtemp, writeFile } = await import('node:fs/promises')
+  await mkdir(resolve('tmp'), { recursive: true })
+  const outdir = await mkdtemp(resolve('tmp/rb-process-'))
+  await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  return import(pathToFileURL(join(outdir, 'process-client.js')).href)
+})
 
 const CLAUDE_HOME = process.env['ENGRAM_CLAUDE_RUNTIME_HOME'] ?? resolve(__dirname, '../../../../../../local-testers/seed/runtimes/claude/0.3.272')
 const open: { close(): unknown }[] = []
@@ -239,4 +250,129 @@ describe('what each runtime has started when its session is ready (the baseline)
     }
     expect(ready).toEqual([])
   })
+})
+
+const FAMILY_SCRIPT = `import { spawn } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+const role = process.argv[2] ?? 'command', me = process.argv[1]
+if (role === 'parent') { spawn(process.execPath, [me, 'orphan'], { stdio: 'ignore' }).unref(); process.exit(0) }
+appendFileSync('family.list', process.pid + '\\n')
+if (role === 'command') { console.log('family-output-line'); for (const [next, detached] of [['child', false], ['session', true], ['parent', false]]) spawn(process.execPath, [me, next], { stdio: 'ignore', detached }) }
+setInterval(() => appendFileSync(role + '.beat', 'x\\n'), 100)
+setTimeout(() => process.exit(0), 60000)
+`
+const living = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
+const ownChildren = (): number[] => pgrep(['-P', String(process.pid)]).map(one => one.pid)
+const wait = (ms: number): Promise<void> => new Promise(go => setTimeout(go, ms))
+
+interface CutRun { bodies: string[]; requestAt: number[]; messageAt: number; gone: boolean; grew: boolean; runtimesBefore: number[]; runtimesAtCommand: number[]; runtimesAfter: number[]; answer?: string; error?: string }
+
+async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' | 'stop', failFirstEnd = false): Promise<CutRun> {
+  if (engine === 'codex') expect(codexCommands, 'the Codex runtime runs a native command under sandbox-exec, and this machine refuses sandbox-exec').toBe(true)
+  const { runToolSession } = await import('../../../packages/core/src/agent-session.js')
+  const { ProcessClient } = await import('../src/main/process-client.js')
+  const realEnd = ProcessClient.prototype.endCommands
+  let failed = !failFirstEnd
+  ProcessClient.prototype.endCommands = async function (this: InstanceType<typeof ProcessClient>) { const clean = await realEnd.call(this); if (failed) return clean; failed = true; return false }
+  const cwd = mkdtempSync(join(resolve('tmp'), `rb-cut-${engine}-`))
+  writeFileSync(join(cwd, 'family.mjs'), FAMILY_SCRIPT)
+  const started = Date.now()
+  const run: CutRun = { bodies: [], requestAt: [], messageAt: 0, gone: false, grew: true, runtimesBefore: ownChildren(), runtimesAtCommand: [], runtimesAfter: [] }
+  const command = `${JSON.stringify(process.execPath)} family.mjs`
+  const endpoint = await modelEndpoint(engine === 'claude' ? 'anthropic' : 'openai', (index, body) => {
+    run.bodies.push(JSON.stringify(body)); run.requestAt.push(Date.now() - started)
+    if (index === 0) return engine === 'claude' ? { calls: [{ name: 'Bash', args: { command, description: 'run the family' } }], input: 1_000 } : { calls: [{ name: 'exec_command', args: { cmd: command, yield_time_ms: 30_000 } }], input: 1_000 }
+    return { text: '바꾼 주제로 답했어요.', input: 2_000 }
+  })
+  open.push(endpoint)
+  const waiting: string[] = [], wakes = new Set<() => void>()
+  const stop = new AbortController()
+  const listed = (): number[] => { try { return readFileSync(join(cwd, 'family.list'), 'utf8').split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
+  const sizes = (): number[] => ['command', 'child', 'session', 'orphan'].map(role => { try { return statSync(join(cwd, `${role}.beat`)).size } catch { return -1 } })
+  let checked: Promise<void> = Promise.resolve()
+  const act = (): void => {
+    run.messageAt = Date.now() - started
+    run.runtimesAtCommand = ownChildren()
+    if (kind === 'stop') stop.abort()
+    else { waiting.push('그거 말고 다른 걸로 해 줘'); for (const go of [...wakes]) go() }
+    checked = wait(kind === 'stop' ? 3_000 : 1_000).then(async () => {
+      run.gone = listed().length === 4 && listed().every(pid => !living(pid))
+      run.runtimesAfter = ownChildren()
+      const at = sizes()
+      await wait(5_000)
+      run.grew = sizes().some((size, index) => size !== at[index])
+    })
+  }
+  const native = { cwd, readRoots: [cwd], workspace: cwd, mode: 'auto' as const, commands: 'open' as const, ready: () => true, decide: async () => ({ behavior: 'allow' as const }), onCall: () => { void vi.waitFor(() => expect(listed()).toHaveLength(4), { timeout: 10_000, interval: 20 }).then(() => wait(300)).then(act, () => undefined) } }
+  const home = mkdtempSync(join(resolve('tmp'), 'rb-home-'))
+  let runTools: (job: ToolSessionJob) => Promise<{ answer: string; error?: string }>
+  if (engine === 'claude') {
+    const { SessionPool } = await import('../src/main/engine-claude-session.js')
+    const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href)
+    const pool = new SessionPool()
+    open.push({ close: async () => { const mine = ownChildren(); pool.closeAll(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([]), { timeout: 5_000 }).catch(() => undefined) } })
+    runTools = job => pool.run(job, { sdk, binary: join(CLAUDE_HOME, 'runtime', 'claude'), workdir: cwd, model: 'claude-sonnet-4-5', env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } })
+  } else {
+    const { appServer, closeCodexSessions, runCodexNative } = await import('../src/main/codex-native.js')
+    open.push({ close: async () => { const mine = ownChildren(); closeCodexSessions(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([]), { timeout: 5_000 }).catch(() => undefined) } })
+    const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="gpt-5"']
+    runTools = job => runCodexNative(job, { rpc: appServer(codexBinary()!), env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' }, config, instructions: 'rules' })
+  }
+  const deps = { engine: { id: engine, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') }, runTools } as never, workdir: cwd as never, tools: [{ name: 'read_note', description: 'Read a note.', argsSchema: { type: 'object', properties: {} }, run: async () => 'note' }] }
+  try {
+    const result = await runToolSession(deps, '작업 폴더의 스크립트를 돌려 줘', {
+      guided: false, session: `rb-${engine}-${kind}-${failFirstEnd}`, native, signal: stop.signal,
+      takeSteer: () => waiting.splice(0),
+      steered: signal => new Promise<void>(go => { if (waiting.length) { go(); return } const done = (): void => { wakes.delete(done); go() }; wakes.add(done); signal.addEventListener('abort', done, { once: true }) }),
+    }).catch((error: unknown) => ({ answer: '', error: String(error) }))
+    run.answer = result.answer
+    if ('error' in result) run.error = result.error as string
+    await checked
+    return run
+  } finally {
+    ProcessClient.prototype.endCommands = realEnd
+    for (const pid of listed()) if (living(pid)) process.kill(pid, 'SIGKILL')
+  }
+}
+
+const codexCommands = ((): boolean => { try { execFileSync('sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']); return true } catch { return process.platform !== 'darwin' } })()
+
+describe('a native command is ended with the cut, on the real runtimes', () => {
+  for (const engine of ['claude', 'codex'] as const) {
+    it(`${engine}: a message 300 ms after the command started ends all four of its processes within a second and is the next input`, async () => {
+      const run = await cutWhileCommandRuns(engine, 'message')
+      expect(run.gone).toBe(true)
+      expect(run.grew).toBe(false)
+      const next = run.requestAt.findIndex(at => at > run.messageAt)
+      expect(next).toBeGreaterThan(0)
+      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(1_500)
+      expect(run.bodies[next]).toContain('The command that was running was stopped at their message')
+      expect(run.bodies[next]).toContain('그거 말고 다른 걸로 해 줘')
+      expect(run.bodies.join('\n')).not.toContain('family-output-line')
+      expect(run.answer).toBe('바꾼 주제로 답했어요.')
+    }, 60_000)
+
+    it(`${engine}: a stop 300 ms after the command started ends its processes and the runtime within three seconds and nothing follows`, async () => {
+      const run = await cutWhileCommandRuns(engine, 'stop')
+      expect(run.gone).toBe(true)
+      expect(run.grew).toBe(false)
+      expect(run.runtimesAfter.filter(pid => !run.runtimesBefore.includes(pid))).toEqual([])
+      expect(run.requestAt.filter(at => at > run.messageAt)).toEqual([])
+    }, 60_000)
+
+    it(`${engine}: when the first end of the commands fails, the runtime is killed and the message goes to a new one`, async () => {
+      const run = await cutWhileCommandRuns(engine, 'message', true)
+      const old = run.runtimesAtCommand.filter(pid => !run.runtimesBefore.includes(pid))
+      expect(old).toHaveLength(1)
+      expect(run.runtimesAfter).not.toContain(old[0])
+      expect(run.runtimesAfter.filter(pid => !run.runtimesBefore.includes(pid))).toHaveLength(1)
+      expect(run.gone).toBe(true)
+      expect(run.grew).toBe(false)
+      const next = run.requestAt.findIndex(at => at > run.messageAt)
+      expect(next).toBeGreaterThan(0)
+      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(1_500)
+      expect(run.bodies[next]).toContain('그거 말고 다른 걸로 해 줘')
+      expect(run.answer).toBe('바꾼 주제로 답했어요.')
+    }, 60_000)
+  }
 })

@@ -42,7 +42,7 @@ it('c11b r3: a note is never the answer in any language, even when both rounds s
   expect(en.answer).toBe('')
 })
 
-it('c12b r3 → k1: words said while the answer is being written rewrite it, and the rewrite is delivered exactly as the model wrote it, with nothing put after it', async () => {
+it('c12b r3 → k1: words said while the answer is being written are the next input without the written answer, and the new answer is delivered exactly as the model wrote it, with nothing put after it', async () => {
   const waiting: string[] = [], prompts: string[] = []
   const first = '1. 망원동 호두 식빵집 [m](https://m.example/1)', second = '1. 연남동 소금빵집 [y](https://y.example/1)\n\n줄이 길어서 오전에 가는 게 좋아요.'
   const engine = brain(async job => {
@@ -53,7 +53,7 @@ it('c12b r3 → k1: words said while the answer is being written rewrite it, and
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '망원동 빵집 하나 알려줘', { lookup: true, takeSteer: () => waiting.splice(0) })
   expect(prompts).toHaveLength(2)
   expect(prompts[1]).toContain('망원 말고 연남동 빵집으로 찾아줘')
-  expect(prompts[1]).toContain(first)
+  expect(prompts[1]).not.toContain(first)
   expect(result.answer).toBe(second)
   expect(result.files).toEqual([])
   expect(waiting).toEqual([])

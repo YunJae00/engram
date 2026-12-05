@@ -78,7 +78,7 @@ const UNREACHABLE: Record<string, string> = {
   'session.unsaid': 'packages/core/src/agent-session.ts:UNSAID_NOTE',
   'session.still-running': 'packages/core/src/agent-session.ts:STILL_RUNNING',
   'session.landed': 'packages/core/src/agent-session.ts:landedResult',
-  'session.late-steer': 'packages/core/src/agent-session.ts:lateSteer',
+  'session.cut': 'packages/core/src/agent-session.ts:cutText',
   'session.out-of-calls': 'packages/core/src/agent-session.ts:runToolSession',
   'session.not-run': 'packages/core/src/agent-session.ts:runToolSession',
   'task.readback': 'apps/desktop/src/main/task-runner.ts:readbackPrompt',
@@ -300,7 +300,7 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/team.ts': ['team.brief'],
   'apps/desktop/src/main/work-guide-learn.ts': ['work-guide', 'work-guide.retry'],
   'packages/core/src/agent-loop.ts': ['guided.step', 'guided.answer', 'guided.screen'],
-  'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.late-steer', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],
+  'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.cut', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],
   'packages/core/src/conflict.ts': ['sync.merge'],
   'packages/core/src/engine/types.ts': [],
   'packages/core/src/work-map.ts': ['work-map.labels'],
@@ -317,6 +317,15 @@ function sources(): [string, string][] {
 
 const callSiteFiles = (files: [string, string][]): string[] => files.filter(([, text]) => SWEEP.test(text)).map(([path]) => path).sort()
 const strays = (files: [string, string][]): string[] => callSiteFiles(files).filter(path => !(path in CALL_SITES))
+
+const ANSWER_INTO_PROMPT = /runTools\.call\([^\n]*(?:\.answer\b|\$\{job\.prompt\})/
+
+describe('a session never sends its own answer or its job prompt again', () => {
+  it('finds no session call whose prompt is built from a written answer or from the job prompt', () => {
+    expect(sources().filter(([, text]) => ANSWER_INTO_PROMPT.test(text)).map(([path]) => path)).toEqual([])
+    expect(ANSWER_INTO_PROMPT.test('runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\\n\\n${note(session.answer)}` })')).toBe(true)
+  })
+})
 
 describe('no model call outside the closed list of call-site files', () => {
   it('finds a model call site only in the pinned files, each mapped to inventory keys', () => {

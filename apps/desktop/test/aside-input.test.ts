@@ -188,20 +188,20 @@ const tempPaths = async (name: string): Promise<{ paths: VaultPaths; done(): Pro
 }
 const sessionDeps = (runTools: (job: ToolSessionJob) => Promise<{ answer: string }>, tools: AgentLoopDeps['tools'] = []): AgentLoopDeps => ({ engine: { id: 'claude', runTools } as unknown as Engine, workdir: '/w' as EngineCwd, tools })
 
-it('puts a message said mid-work into the running model call at once when the engine can take it live', async () => {
+it('cuts the running model call at once for a message said mid-work and gives the message as its next input', async () => {
   const { paths, done } = await tempPaths('aside-live-')
   const channel = 'bot-live'
   openFollowUps(channel)
   registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
-  const heard: string[][] = []
+  const heard: string[] = []
   let started = (): void => {}
   const calling = new Promise<void>(go => { started = go })
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
-    const delivered = new Promise<string[]>(take => job.onSteerable?.(async said => { heard.push(said); take(said); return true }))
+    const delivered = new Promise<string>(take => job.onSteerable?.(async text => { heard.push(text); take(text); return true }))
     started()
     const said = await delivered
     job.onSteerable?.(null)
-    return { answer: `받았어요: ${said.join(' ')}` }
+    return { answer: `받았어요: ${said}` }
   }
   try {
     const run = runToolSession(sessionDeps(runTools), '광주 맛집 다섯 곳 찾아줘', { takeSteer: () => takeFollowUps(channel), steered: signal => followUpSaid(channel, signal) })
@@ -209,8 +209,8 @@ it('puts a message said mid-work into the running model call at once when the en
     expect(await handlers.get('chat:say')!({}, channel, '아 순천도 끼워 줘')).toEqual({ ok: true })
     const result = await run
     expect(heard).toHaveLength(1)
-    expect(heard[0]!.join(' ')).toContain('"아 순천도 끼워 줘"')
-    expect(heard[0]!.join(' ')).toContain('Answer them in one short line')
+    expect(heard[0]).toContain('"아 순천도 끼워 줘"')
+    expect(heard[0]).toContain('Answer them in one short line')
     expect(result.answer).toContain('순천')
     expect(takeFollowUps(channel)).toEqual([])
     expect((await readBotTranscript(paths, 'live')).map(turn => turn.role)).toEqual(['user'])
@@ -252,25 +252,27 @@ it('hands a message said while a slow tool runs to the model at once, keeps the 
     const result = await run
     expect(prompts).toHaveLength(2)
     expect(prompts[1]).toContain('렌터카 세 곳, 하루 4만 원부터')
-    expect(prompts[1]).toContain('조금만 기다려 주세요.')
+    expect(prompts[1]).not.toContain('조금만 기다려 주세요.')
+    expect(prompts[1]).not.toContain(prompts[0]!)
     expect(result.answer).toBe('제주 렌터카는 하루 4만 원부터예요.')
   } finally { closeFollowUps(channel); await done() }
 })
 
-it('gives a slow tool\'s result to the model live when it lands after the person\'s message was already answered', async () => {
+it('gives a slow tool\'s result that lands after the person\'s message was answered as a step whose prompt is that result alone, without cutting the model', async () => {
   const { paths, done } = await tempPaths('aside-slow-live-')
   const channel = 'bot-slow-live'
   openFollowUps(channel)
   registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
-  const live: string[][] = []
-  const returned: string[] = []
+  const live: string[] = []
+  const returned: string[] = [], prompts: string[] = []
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
-    const landed = new Promise<void>(go => job.onSteerable?.(async said => { live.push(said); go(); return true }))
+    prompts.push(job.prompt)
+    if (prompts.length > 1) return { answer: '하루 4만 원부터예요.' }
+    job.onSteerable?.(async text => { live.push(text); return true })
     returned.push(String(await job.tools[0]!.run({})))
-    await landed
     job.onSteerable?.(null)
-    return { answer: '하루 4만 원부터예요.' }
+    return { answer: '경차로 볼게요.' }
   }
   try {
     const run = runToolSession(sessionDeps(runTools, [search.tool]), '제주 렌터카 가격 알아봐줘', { takeSteer: () => takeFollowUps(channel), steered: signal => followUpSaid(channel, signal) })
@@ -281,8 +283,8 @@ it('gives a slow tool\'s result to the model live when it lands after the person
     expect(live).toEqual([])
     search.release()
     expect((await run).answer).toBe('하루 4만 원부터예요.')
-    expect(live).toHaveLength(1)
-    expect(live[0]!.join('\n')).toContain('렌터카 세 곳, 하루 4만 원부터')
+    expect(live).toEqual([])
+    expect(prompts[1]).toBe('The search_web call that was still running has finished:\n렌터카 세 곳, 하루 4만 원부터')
   } finally { closeFollowUps(channel); await done() }
 })
 
@@ -428,9 +430,9 @@ it('answers words said mid-work in one short line written by the running model, 
   let open = (): void => {}
   const opened = new Promise<void>(go => { open = go })
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
-    const said = new Promise<string[]>(take => job.onSteerable?.(async words => { take(words); return true }))
+    const said = new Promise<string>(take => job.onSteerable?.(async words => { take(words); return true }))
     open()
-    const words = (await said).join('\n')
+    const words = await said
     job.onSteerable?.(null)
     const line = words.includes('Answer them in one short line') ? '네 명 기준으로 다시 볼게요.' : ''
     job.onToken?.(line)

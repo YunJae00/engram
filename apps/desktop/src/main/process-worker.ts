@@ -8,7 +8,7 @@ const child = spawn(workerData.command, workerData.args, {
 let stopping = false
 let exited = false
 function stop(signal: NodeJS.Signals = 'SIGTERM'): void {
-  if (stopping || child.exitCode !== null || child.signalCode !== null) return
+  if (stopping && signal !== 'SIGKILL' || child.exitCode !== null || child.signalCode !== null) return
   stopping = true
   if (workerData.killTree && process.platform === 'win32' && child.pid) {
     const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })

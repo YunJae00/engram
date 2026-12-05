@@ -96,7 +96,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
       vi.useRealTimers()
       await vi.waitFor(async () => expect((await readBotTranscript(paths, '1')).at(-1)).toMatchObject({ role: 'assistant', text: `${SAFETY_LINE.ko}\n\n`, progress: true }))
-      expect(source('ipc.ts')).toContain('onReset: (drop, tool) => { broadcast(')
+      expect(source('ipc.ts')).toContain('onReset: tool => { broadcast(')
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
 
@@ -234,7 +234,7 @@ describe('nothing is said before or between tool calls once the host has spoken'
       }
       expect((await streamed([narration, '3번 슬라이드 제목을 "핵심 지표"로 바꿨어요.'], { ack: '' })).map(one => one.held), narration).toEqual([true, true])
     }
-    expect(source('answer.ts')).toContain("const now = firstLineState(channel), hold = !!now && 'pending' in now")
+    expect(source('answer.ts')).toContain("const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now")
   })
 
   it('holds a long round of words of any language while no line is up yet, and shows a plain answer with no line on its way as it comes', async () => {

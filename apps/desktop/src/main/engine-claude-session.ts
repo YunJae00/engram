@@ -4,7 +4,7 @@ import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools
 import { inputSchemaOf } from './codex-tool-server.js'
 import { dirname } from 'node:path'
 import { flog } from './flog.js'
-import { spawnRuntime } from './process-client.js'
+import { spawnRuntime, type ProcessClient } from './process-client.js'
 import { claudeTokenUsage } from './claude-token-usage.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { currentLease, idleBeyond, inTurnSlot, type Lease } from './worker-pool.js'
@@ -67,13 +67,13 @@ interface Turn {
   startedAt: number; lease?: Lease
   lastToolEnd: number
   firstTool: boolean
-  resolve(result: ToolSessionResult): void
+  resolve(result: Ended): void
   answer: string
   note?: string
   detachAbort(): void
   onToken?: (text: string) => void
   onProgress?: () => void
-  onReset?: (dropDraft?: boolean, tool?: string) => void
+  onReset?: (tool?: string) => void
   onContextReset?: () => void
   onUsage?: (tokens: number) => void
   onResponseStart?: () => void
@@ -89,7 +89,10 @@ interface Turn {
   retried?: boolean
   streaming?: boolean
   cut?: boolean
+  reopen?: string
+  reported?: () => void
 }
+type Ended = ToolSessionResult & { reopen?: string }
 
 interface PartialEvent {
   type?: string
@@ -116,6 +119,7 @@ class WarmSession {
   private tools = new Map<string, ToolSessionCall>()
   private native: NativeTools | undefined
   private query: { interrupt(): Promise<unknown> } | null = null
+  private child: ProcessClient | undefined
   private readonly abort = new AbortController()
   private readonly usage = claudeTokenUsage((raw, freshDelta) => {
     const message = raw as { type?: string; usage?: unknown; modelUsage?: unknown; message?: { usage?: unknown }; event?: { usage?: unknown; message?: { usage?: unknown } } }
@@ -171,7 +175,7 @@ class WarmSession {
         cwd: job.native?.cwd ?? spec.workdir,
         env: job.native ? { ...spec.env, BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } : spec.env,
         pathToClaudeCodeExecutable: spec.binary,
-        spawnClaudeCodeProcess: spawnRuntime,
+        spawnClaudeCodeProcess: (options: Parameters<typeof spawnRuntime>[0]) => (this.child = spawnRuntime({ ...options, killTree: true })),
         abortController: this.abort,
         systemPrompt: job.system,
         ...(job.native ? { additionalDirectories: job.native.readRoots, ...native, ...('sandbox' in job.native ? { sandbox: job.native.sandbox } : {}) } : { tools: [], permissionMode: 'dontAsk' }),
@@ -226,7 +230,7 @@ class WarmSession {
           if (system.subtype === 'thinking_tokens' && typeof system.estimated_tokens_delta === 'number' && Number.isFinite(system.estimated_tokens_delta) && system.estimated_tokens_delta > 0) this.turn?.onProgress?.()
         }
         if (message.type === 'stream_event') {
-          if (this.turn && !this.turn.streaming) { this.turn.streaming = true; if (this.turn.cut) { this.turn.cut = false; void this.query?.interrupt().catch(() => undefined) } }
+          if (this.turn && !this.turn.streaming) { this.turn.streaming = true; if (this.turn.cut) { this.turn.cut = false; this.interrupt(this.turn) } }
           const event = (message as { event?: PartialEvent }).event
           if (event?.type === 'content_block_delta') {
             const delta = event.delta
@@ -234,7 +238,7 @@ class WarmSession {
             if (typeof progress === 'string' && progress.length > 0) this.turn?.onProgress?.()
           }
           if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) this.turn?.onToken?.(event.delta.text)
-          else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(undefined, event.content_block.name); this.noteBeforeCall() }
+          else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(event.content_block.name); this.noteBeforeCall() }
           continue
         }
         if (message.type === 'assistant') {
@@ -245,11 +249,13 @@ class WarmSession {
         }
         if (message.type === 'system' && (message as { subtype?: string }).subtype === 'init') {
           this.spec.started?.()
+          void this.child?.recordBaseline()
           flog('engine-claude', `session running on ${(message as { model?: string }).model ?? 'an unnamed model'}; startup_ms=${Math.round(performance.now() - this.startedAt)}`)
           continue
         }
         if (message.type !== 'result') continue
         if (this.turn?.steers.length) {
+          this.turn.reported?.()
           this.turn.calls.clear()
           this.resume(this.turn, this.turn.steers.splice(0).join('\n\n'))
           continue
@@ -317,21 +323,31 @@ class WarmSession {
     this.watch()
   }
 
-  private steer(turn: Turn, said: string[]): Promise<boolean> {
-    if (this.turn !== turn || turn.calls.size) return Promise.resolve(false)
+  private cut(turn: Turn, text: string): Promise<boolean> {
+    if (this.turn !== turn) return Promise.resolve(false)
     const first = !turn.steers.length
-    turn.steers.push(...said)
+    turn.steers.push(text)
+    turn.reopen = turn.reopen ? `${turn.reopen}\n\n${text}` : text
     if (!first) return Promise.resolve(true)
-    turn.answer = ''
-    turn.onReset?.(true)
-    if (turn.streaming) void this.query?.interrupt().catch(() => undefined)
+    if (turn.streaming) this.interrupt(turn)
     else turn.cut = true
-    flog('input-delivery', JSON.stringify({ engine: 'claude', messages: said.length, accepted: true }))
+    flog('input-delivery', JSON.stringify({ engine: 'claude', accepted: true }))
     return Promise.resolve(true)
   }
 
+  private interrupt(turn: Turn): void {
+    void this.query?.interrupt().catch(() => undefined)
+    const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
+    void Promise.all([this.child?.endCommands() ?? true, reported]).then(async ([clean, ok]) => {
+      if (clean && ok || this.turn !== turn) return
+      await this.child?.endCommands()
+      this.child?.kill('SIGKILL')
+      this.finish({ answer: turn.answer, error: 'the session ended', reopen: turn.reopen ?? '' })
+    })
+  }
+
   private noteBeforeCall(): void { if (this.turn?.answer) { this.turn.note = this.turn.answer; this.turn.answer = '' } }
-  private finish(result: ToolSessionResult): void {
+  private finish(result: Ended): void {
     const turn = this.turn
     if (!turn) return
     this.turn = null
@@ -344,7 +360,7 @@ class WarmSession {
     turn.resolve(result)
   }
 
-  run(job: ToolSessionJob): Promise<ToolSessionResult> {
+  run(job: ToolSessionJob): Promise<Ended> {
     if (job.signal?.aborted) return Promise.resolve({ answer: '', error: 'canceled' })
     if (this.closed) return Promise.resolve({ answer: '', error: 'the session ended' })
     this.tools = new Map(job.tools.map((tool) => [tool.name, tool]))
@@ -352,14 +368,13 @@ class WarmSession {
     this.turns++
     this.lastUsed = Date.now()
     const content = this.turns === 1 && job.opening ? `${job.opening}\n\n${job.prompt}` : job.prompt
-    return new Promise<ToolSessionResult>((resolve) => {
-      const cut = (error: string): void => {
+    return new Promise<Ended>((resolve) => {
+      const onAbort = (): void => {
         if (this.turn !== turn) return
         void this.query?.interrupt().catch(() => undefined)
-        this.finish({ answer: turn.answer, error })
+        this.finish({ answer: turn.answer, error: 'canceled' })
         this.close()
       }
-      const onAbort = (): void => cut('canceled')
       const now = performance.now()
       const turn: Turn = { job, maxInput: 0, calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
       this.turn = turn
@@ -367,7 +382,7 @@ class WarmSession {
       turn.onResponseStart = job.onResponseStart
       turn.onCallInput = job.onCallInput
       turn.give = job.give
-      job.onSteerable?.((said) => this.steer(turn, said))
+      job.onSteerable?.((text) => this.cut(turn, text))
       job.signal?.addEventListener('abort', onAbort, { once: true })
       this.queue.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' })
       this.wake?.()
@@ -380,7 +395,8 @@ class WarmSession {
     this.closed = true
     this.wake?.()
     this.wake = null
-    this.abort.abort()
+    const child = this.child
+    void (child ? child.endCommands().catch(() => false).then(() => { child.kill('SIGKILL') }) : Promise.resolve()).finally(() => this.abort.abort())
     this.finish({ answer: '', error: 'the session was closed' })
   }
 }
@@ -445,7 +461,7 @@ export class SessionPool {
       session = opened
       this.sessions.set(key, session)
     }
-    return session.run(job)
+    return session.run(job).then(({ reopen, ...result }) => reopen !== undefined && !job.signal?.aborted ? this.run({ ...job, fresh: true, prompt: `${job.prompt}\n\n${reopen}` }, spec) : result)
   }
 
   closeOne(key: string): void {

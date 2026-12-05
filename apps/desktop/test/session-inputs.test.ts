@@ -32,7 +32,7 @@ interface Played {
 
 function crossedFor(played: Played, id: string): string {
   const answer = played.answers.get(id)?.text ?? ''
-  const all = [answer, ...played.seen, ...played.lateTexts].join('\n\n')
+  const all = [answer, ...[...played.answers.values()].map(one => one.text), ...played.seen, ...played.lateTexts].join('\n\n')
   const marker = new RegExp(`${id}:\\n(가*)`).exec(all)
   if (marker) return `ran ${sizeOf(marker[1]!)}${all.includes(LENGTH_LINE) && answer.includes(id) && answer.includes(LENGTH_LINE) ? ' cut' : ''}`
   if (answer === OUT_OF_CALLS || all.includes(`The read_${id.split('c')[1]} call that was still running has finished:\n${OUT_OF_CALLS}`)) return 'refused'
@@ -68,9 +68,9 @@ async function play(engine: (typeof ENGINES)[number], script: Script): Promise<P
       if (index > 0) {
         played.lateTexts.push(job.prompt)
         if (script.lateStart && Date.now() - t0 < script.lateStart) await new Promise(go => setTimeout(go, script.lateStart! - (Date.now() - t0)))
-        if (index > 1 || split === script.responses.length) { job.onResponseStart?.(); return { answer: 'done' } }
+        if (index > 1 || split === script.responses.length) { job.onResponseStart?.(); played.events.push({ kind: 'start', at: Date.now() }); return { answer: 'done' } }
       }
-      job.onSteerable?.(async said => { played.seen.push(...said); return true })
+      job.onSteerable?.(async text => { played.seen.push(text); return true })
       for (const [k, response] of script.responses.entries()) {
         if (index === 0 ? k >= split : k < split) continue
         if (job.signal?.aborted) break
@@ -365,8 +365,6 @@ const NOT_GIVEN = [
   'The session ended before all requested tool results were verified.',
   'the step got no reply in time',
   'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.',
-  'You had just written this answer; the person has not been given it as final:\n',
-  'Write ONE answer that replaces it: keep what still holds without redoing that work, do only the extra work their words need, and leave out what they replaced.',
   ' new tokens available for this turn) was reached.',
   'The task token budget (',
 ]

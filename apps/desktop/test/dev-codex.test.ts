@@ -22,17 +22,30 @@ function setup(mode: DevSession['mode'] = 'review') {
   return { driver, gate, session, updates, approvals: () => approvals }
 }
 
-it('steers only the identified active turn and ignores stale completion and approval events', async () => {
+it('cuts only the identified active turn for a steer and starts the next turn of the thread with the words, never with turn/steer', async () => {
   const test = setup()
   await test.driver.start()
   await expect(test.driver.steer('Too early')).rejects.toThrow('active turn')
   await test.driver.send('Start')
   await expect(test.driver.steer('Belongs to an earlier turn', 'old')).rejects.toThrow('active turn')
   await test.driver.steer('Focus on tests')
-  expect(fake.calls.at(-1)).toMatchObject({ method: 'turn/steer', params: { threadId: 'owned', expectedTurnId: 'turn', input: [{ type: 'text', text: 'Focus on tests' }] } })
+  expect(fake.calls.at(-1)).toMatchObject({ method: 'turn/interrupt', params: { threadId: 'owned', turnId: 'turn' } })
   fake.notify('turn/completed', { threadId: 'owned', turn: { id: 'old', status: 'completed' } })
   expect(test.updates.finished).not.toHaveBeenCalled()
   await expect(fake.request('item/commandExecution/requestApproval', { threadId: 'owned', turnId: 'old', command: 'wrong turn' })).rejects.toThrow('active turn')
+  fake.notify('turn/completed', { threadId: 'owned', turn: { id: 'turn', status: 'interrupted' } })
+  await vi.waitFor(() => expect(fake.calls.at(-1)).toMatchObject({ method: 'turn/start', params: { threadId: 'owned', input: [{ type: 'text', text: 'Focus on tests' }] } }))
+  expect(test.updates.finished).not.toHaveBeenCalled()
+  expect(fake.calls.some(call => call.method === 'turn/steer')).toBe(false)
+  await test.driver.stop()
+})
+
+it('ignores stale completion and late events once its turn finished', async () => {
+  const test = setup()
+  await test.driver.start()
+  await test.driver.send('Start')
+  fake.notify('turn/completed', { threadId: 'owned', turn: { id: 'old', status: 'completed' } })
+  expect(test.updates.finished).not.toHaveBeenCalled()
   fake.notify('turn/completed', { threadId: 'owned', turn: { id: 'turn', status: 'completed' } })
   fake.notify('turn/completed', { threadId: 'owned', turn: { id: 'turn', status: 'completed' } })
   expect(test.updates.finished).toHaveBeenCalledTimes(1)

@@ -22,6 +22,7 @@ export class DevCodex {
   private readonly abort = new AbortController()
   private turnId?: string
   private completedTurnId?: string
+  private next: string[] = []
   private closed = false
   private readonly items = new Map<string, Data>()
 
@@ -63,7 +64,8 @@ export class DevCodex {
   get activeTurnId(): string | undefined { return this.turnId }
   async steer(text: string, expectedTurnId = this.turnId): Promise<void> {
     if (this.closed || !expectedTurnId || expectedTurnId !== this.turnId || !this.session.runtimeId) throw new Error('There is no matching active turn to steer. Queue this message for the next turn instead.')
-    await this.rpc.send('turn/steer', { threadId: this.session.runtimeId, expectedTurnId, input: [{ type: 'text', text, text_elements: [] }] })
+    this.next.push(text)
+    if (this.next.length === 1) await this.rpc.send('turn/interrupt', { threadId: this.session.runtimeId, turnId: expectedTurnId })
   }
   async commands(): Promise<import('../shared/developers.js').DevCommand[]> {
     const result = await this.rpc.send('skills/list', { cwds: [this.session.cwd] }, 15_000)
@@ -86,6 +88,7 @@ export class DevCodex {
       if (id && (id === this.completedTurnId || (this.turnId && id !== this.turnId))) return
       this.completedTurnId = id || this.turnId
       this.turnId = undefined
+      if (this.next.length) { void this.send(this.next.splice(0).join('\n\n')).catch(error => this.updates.finished(error instanceof Error ? error.message : String(error))); return }
       const turn = object(params['turn']), error = object(turn['error'])
       this.updates.finished(string(error['message']) || (turn['status'] === 'failed' ? 'The runtime could not complete this turn.' : turn['status'] === 'interrupted' ? 'This turn was interrupted. Review any partial changes before continuing.' : undefined))
     } else if (method === 'thread/tokenUsage/updated') this.updates.usage(codexTurnUsage(params))

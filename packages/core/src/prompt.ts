@@ -156,7 +156,7 @@ function escalateLine(escalated?: PromptContext['escalated']): string {
   return escalated ? `This job was passed to you because it needs more thought: ${JSON.stringify(escalated.why)}.${escalated.heard.length ? ` While it ran they also wrote ${escalated.heard.map(line => JSON.stringify(line)).join(', then ')}; the job is what these make of it.` : ''} Do all of it yourself with your tools, from the start.` : ''
 }
 
-function firstLineNote(line?: FirstLine): string {
+export function firstLineNote(line?: FirstLine): string {
   if (!line) return ''
   return 'shown' in line ? `Your first line, already sent to the person this turn: ${JSON.stringify(line.shown)}` : 'Your first line to the person is being sent this turn.'
 }

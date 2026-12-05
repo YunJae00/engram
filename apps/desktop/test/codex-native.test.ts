@@ -46,19 +46,27 @@ describe('ChatGPT with its own tools', () => {
     expect(turn).toMatchObject({ approvalPolicy: 'untrusted' })
     expect(turn['sandboxPolicy']).toEqual({ type: 'workspaceWrite', writableRoots: ['C:/work/bot-1'], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true })
   })
-  it('puts words sent mid-turn into that turn as the person own message, and stops offering once it ends', async () => {
+  it('cuts the turn for words sent mid-turn and starts the next turn of the same thread with them, keeping what was written, and stops offering once it ends', async () => {
     const sent: { method: string; params: Data }[] = []
-    let steer: ((said: string[]) => Promise<boolean>) | null = null
-    const offered: (typeof steer)[] = []
-    let taken = false
-    const result = await runCodexNative({ ...job(native(async () => ({ behavior: 'allow' }))), onSteerable: (one) => { steer = one; offered.push(one) } }, spec(fakeServer(async (server) => {
-      taken = await steer!(['Only tomorrow'])
+    let cut: ((text: string) => Promise<boolean>) | null = null
+    const offered: (typeof cut)[] = [], tokens: string[] = []
+    let taken = false, turns = 0
+    const result = await runCodexNative({ ...job(native(async () => ({ behavior: 'allow' }))), onToken: text => tokens.push(text), onSteerable: (one) => { cut = one; offered.push(one) } }, spec(fakeServer(async (server) => {
+      if (++turns === 1) {
+        server.notify('item/agentMessage/delta', { delta: 'This week: ' })
+        taken = await cut!('Only tomorrow')
+        server.notify('turn/completed', { turn: { status: 'interrupted' } })
+        return
+      }
       server.notify(...completed({ id: 'm1', type: 'agentMessage', text: 'Tomorrow: clear' }))
       server.notify('turn/completed', { turn: { status: 'completed' } })
     }, sent)))
     expect(result).toEqual({ answer: 'Tomorrow: clear' })
     expect(taken).toBe(true)
-    expect(sent.find(one => one.method === 'turn/steer')!.params).toEqual({ threadId: 't1', expectedTurnId: 'u1', input: [{ type: 'text', text: 'Only tomorrow', text_elements: [] }] })
+    expect(tokens).toEqual(['This week: '])
+    expect(sent.map(one => one.method)).toEqual(['thread/start', 'turn/start', 'turn/interrupt', 'turn/start'])
+    expect(sent.at(-1)!.params).toMatchObject({ threadId: 't1', input: [{ type: 'text', text: 'Only tomorrow', text_elements: [] }] })
+    expect(sent.some(one => one.method === 'turn/steer')).toBe(false)
     expect(offered.at(-1)).toBeNull()
   })
   it('puts the first wanted command to the person, then restarts where approval is never widened', async () => {
@@ -473,7 +481,7 @@ describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
       notify('turn/completed', { turn: { status: 'completed' } })
     })
     try {
-      const result = await runCodexNative(plain('tide', 'Tide?', { onToken: text => order.push(`token ${text}`), onReset: (_drop, tool) => order.push(`reset ${tool}`) }), rules(server.rpc))
+      const result = await runCodexNative(plain('tide', 'Tide?', { onToken: text => order.push(`token ${text}`), onReset: tool => order.push(`reset ${tool}`) }), rules(server.rpc))
       expect(result).toEqual({ answer: 'High tide at 6.' })
       expect(order).toEqual(['token Looking up the tide.', 'before-tool', 'reset search_web', 'token High tide at 6.'])
     } finally { closeCodexSessions() }
@@ -510,16 +518,19 @@ describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
     } finally { closeCodexSessions() }
   })
 
-  it('sends a turn once more on a fresh runtime when it died before any tool ran, and never after one did', async () => {
+  it('sends a turn once more on a fresh runtime when it died before any word or tool, and never after a word was shown or a tool ran', async () => {
     const before = kept(({ proc, notify }) => {
-      if (proc.id === 1) { notify('item/agentMessage/delta', { delta: 'The ferry' }); setTimeout(() => proc.crash(new Error('runtime exited')), 0); return }
+      if (proc.id === 1) { setTimeout(() => proc.crash(new Error('runtime exited')), 0); return }
       answers('The ferry leaves at nine.')({ notify })
     })
-    const resets: (boolean | undefined)[] = []
+    const resets: (string | undefined)[] = []
     try {
-      expect(await runCodexNative(plain('ferry', 'When?', { onReset: drop => resets.push(drop) }), rules(before.rpc))).toEqual({ answer: 'The ferry leaves at nine.' })
+      expect(await runCodexNative(plain('ferry', 'When?', { onReset: tool => resets.push(tool) }), rules(before.rpc))).toEqual({ answer: 'The ferry leaves at nine.' })
       expect(before.procs).toHaveLength(2)
-      expect(resets).toEqual([true])
+      expect(resets).toEqual([])
+      const spoken = kept(({ proc, notify }) => { notify('item/agentMessage/delta', { delta: 'The ferry' }); setTimeout(() => proc.crash(new Error('runtime exited')), 0) })
+      expect(await runCodexNative(plain('dock', 'Which dock?'), rules(spoken.rpc))).toEqual({ answer: '', error: 'runtime exited' })
+      expect(spoken.procs).toHaveLength(1)
       const after = kept(({ proc, notify }) => {
         notify('item/started', { item: { id: 'c', type: 'mcpToolCall', tool: 'file_write' } })
         setTimeout(() => proc.crash(new Error('runtime exited')), 0)
