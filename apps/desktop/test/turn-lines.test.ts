@@ -70,8 +70,8 @@ it('a turn with attachments carries the new header and per-file lines, and no to
   expect(context).not.toContain(root)
 })
 
-it('an earlier output is not opened by its display name: file_read takes only an absolute path today, so the earlier-outputs line keeps its paths', async () => {
+it('the earlier-outputs line names each file with no path, and a name no output of this chat has is refused', async () => {
   const read = fileWorkTools({ directory: root, approveRead: async () => true }).find(tool => tool.name === 'file_read')!
   await expect(read.run({ path: '수목원-정리.docx' }, { task: '' })).rejects.toThrow('Supply an absolute path to a supported saved file.')
-  expect(priorOutputLines([{ name: '수목원-정리.docx', path: '/w/out/수목원-정리.docx' }])).toBe('Files you saved earlier in this conversation (your own outputs; reopen them with file_read when the work continues):\n- 수목원-정리.docx: /w/out/수목원-정리.docx')
+  expect(priorOutputLines([{ name: '수목원-정리.docx', path: '/w/out/수목원-정리.docx' }])).toBe('Files you saved earlier in this conversation (your own outputs; reopen one when the work continues):\n- 수목원-정리.docx')
 })

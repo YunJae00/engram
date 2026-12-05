@@ -19,7 +19,8 @@ it('finds the latest saved revision of each file linked in earlier answers, skip
     { role: 'assistant', text: `Revised [tracker.json](engram-artifact:${id(2, 'tracker.json')}); [gone.md](engram-artifact:${id(4, 'gone.md')}); [escape](engram-artifact:..%2F..%2Fsecret.txt)` },
   ])
   expect(outputs.map((o) => [o.name, o.path])).toEqual([['note.md', join(root, id(3, 'note.md'))], ['tracker.json', join(root, id(2, 'tracker.json'))]])
-  expect(priorOutputLines(outputs)).toContain(`- tracker.json: ${join(root, id(2, 'tracker.json'))}`)
+  expect(priorOutputLines(outputs)).toBe('Files you saved earlier in this conversation (your own outputs; reopen one when the work continues):\n- note.md\n- tracker.json')
+  expect(priorOutputLines(outputs)).not.toContain(root)
   expect(priorOutputLines([])).toBe('')
 })
 
@@ -32,4 +33,13 @@ it('opens a later session with the first and recent earlier requests, not only t
   await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, 'Thursday: update the tracker with the same rules.', { history })
   expect(opening).toContain('User: Monday: use fixed rates EUR 1.10')
   expect(opening.indexOf('Monday')).toBeLessThan(opening.indexOf('Tuesday'))
+})
+
+it('the earlier-outputs line keeps the newest twenty names within its cap', () => {
+  const many = Array.from({ length: 30 }, (_, n) => ({ name: `견적서-${String(n).padStart(2, '0')}-${'가'.repeat(60)}.md`, path: `/x/${n}` }))
+  const lines = priorOutputLines(many).split('\n')
+  expect(lines.join('\n').length).toBeLessThanOrEqual(1_500)
+  expect(lines.at(-1)).toBe(`- ${many[29]!.name}`)
+  expect(lines.length - 1).toBeLessThan(20)
+  expect(priorOutputLines(many.slice(0, 3).map(o => ({ ...o, name: o.name.slice(0, 12) }))).split('\n')).toHaveLength(4)
 })

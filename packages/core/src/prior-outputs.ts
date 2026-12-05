@@ -1,9 +1,11 @@
-import { resolveArtifact } from './file-work.js'
+import { displayName, resolveArtifact } from './file-work.js'
 
 interface PriorOutput { name: string; path: string }
 
 const LINK = /\]\(engram-artifact:([A-Za-z0-9%_.-]+)\)/g
 const MAX_OUTPUTS = 40
+const OUTPUT_LINES = 20
+const OUTPUT_LINE_CHARS = 1_500
 
 export async function priorOutputs(directory: string, history: { role: string; text: string }[] | undefined): Promise<PriorOutput[]> {
   const latest = new Map<string, string>()
@@ -12,7 +14,7 @@ export async function priorOutputs(directory: string, history: { role: string; t
     for (const match of turn.text.matchAll(LINK)) {
       let id: string
       try { id = decodeURIComponent(match[1]!) } catch { continue }
-      const name = id.replace(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i, '')
+      const name = displayName(id)
       latest.delete(name)
       latest.set(name, id)
     }
@@ -26,5 +28,7 @@ export async function priorOutputs(directory: string, history: { role: string; t
 
 export function priorOutputLines(outputs: PriorOutput[]): string {
   if (!outputs.length) return ''
-  return ['Files you saved earlier in this conversation (your own outputs; reopen them with file_read when the work continues):', ...outputs.map((o) => `- ${o.name}: ${o.path}`)].join('\n')
+  const lines = ['Files you saved earlier in this conversation (your own outputs; reopen one when the work continues):']
+  for (const o of outputs.slice(-OUTPUT_LINES).reverse()) if ([...lines, `- ${o.name}`].join('\n').length <= OUTPUT_LINE_CHARS) lines.splice(1, 0, `- ${o.name}`)
+  return lines.join('\n')
 }
