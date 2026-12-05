@@ -4,6 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const timingLog = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/flog.js', () => ({ flog: timingLog }))
+const runtime = vi.hoisted(() => ({ order: [] as string[] }))
+vi.mock('../src/main/process-client.js', () => ({
+  spawnRuntime: () => ({
+    recordBaseline: async () => {},
+    endCommands: async () => { runtime.order.push('ending'); await new Promise(go => setTimeout(go, 40)); runtime.order.push('ended'); return true },
+    kill: () => { runtime.order.push('kill'); return true },
+  }),
+}))
 import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 
 function fakeSdk(log: string[], compact = false) {
@@ -568,6 +576,40 @@ describe('a message said while the model is writing', () => {
       expect({ cutLive, early }).toEqual({ cutLive: 2, early: 0 })
       expect(written).toEqual(['강릉 빵집만 골랐어요.'])
       expect(users).toEqual(['속초 맛집 골라줘', '"속초 카페도 봐 줘"', '"아니 강릉 빵집으로 바꿔"'])
+    } finally { pool.closeAll() }
+  })
+
+  it('passes the cut message on only once the cut call\'s commands are gone, so a command the next call runs is never ended with them', async () => {
+    runtime.order.length = 0
+    let steer: ((text: string) => Promise<boolean>) | null = null
+    const sdk: SessionSdk = {
+      createSdkMcpServer: (options) => options,
+      tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+      query: ({ prompt, options }) => {
+        (options?.['spawnClaudeCodeProcess'] as (spawn: unknown) => unknown)({})
+        let calls = 0
+        async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+          for await (const message of prompt) {
+            runtime.order.push(`call: ${String(message.message.content)}`)
+            if (++calls === 1) {
+              yield { type: 'stream_event', event: { type: 'message_start' } }
+              await steer!('"only the ones near the river"')
+              yield { type: 'result', subtype: 'error_during_execution', result: '' }
+              continue
+            }
+            yield { type: 'assistant', message: { content: [{ type: 'text', text: 'Two riverside gardens.' }] } }
+            yield { type: 'result', subtype: 'success', result: 'Two riverside gardens.' }
+          }
+        }
+        const stream = run() as AsyncGenerator<{ type: string }> & { interrupt(): Promise<unknown> }
+        stream.interrupt = async () => { runtime.order.push('interrupt') }
+        return stream
+      },
+    }
+    const pool = new SessionPool()
+    try {
+      expect(await pool.run(job('Find public gardens', { onSteerable: next => { steer = next } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })).toEqual({ answer: 'Two riverside gardens.' })
+      expect(runtime.order).toEqual(['call: Find public gardens', 'interrupt', 'ending', 'ended', 'call: "only the ones near the river"'])
     } finally { pool.closeAll() }
   })
 

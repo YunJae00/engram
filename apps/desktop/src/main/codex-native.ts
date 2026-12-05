@@ -50,6 +50,7 @@ interface Turn {
   restart?: string
   reopen?: string
   reported?: () => void
+  ending?: Promise<boolean>
   refused: boolean
   acted: boolean
   fresh: boolean
@@ -177,11 +178,11 @@ class CodexSession {
     }, STEP_IDLE_MS)
   }
 
-  private next(turn: Turn, words: string): void {
+  private next(turn: Turn, words: string, ending: Promise<boolean> = Promise.resolve(true)): void {
     if (turn.turnId) this.completedTurns.add(turn.turnId)
     turn.turnId = ''
     turn.stalled = false
-    void this.startTurn(turn, words)
+    void ending.then(go => go ? this.startTurn(turn, words) : undefined)
       .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
   }
 
@@ -193,14 +194,15 @@ class CodexSession {
     flog('input-delivery', JSON.stringify({ engine: 'codex', accepted: true }))
     if (!first) return true
     void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
-    const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
-    void reported.then(async ok => {
+    turn.ending = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) }).then(async ok => {
       const clean = await (this.rpc.endCommands?.() ?? true)
-      if (clean && ok || turn.settled) return
+      if (turn.settled) return false
+      if (clean && ok) return true
       await this.rpc.endCommands?.()
       this.rpc.kill?.()
       this.finish(turn, { answer: turn.answer, error: 'the session ended', reopen: turn.reopen ?? '' })
       this.close()
+      return false
     })
     return true
   }
@@ -280,12 +282,12 @@ class CodexSession {
     if (method === 'turn/completed') {
       const status = text(object(params['turn'])['status'])
       if ((status === 'interrupted' || status === 'completed' && turn.reported) && turn.restart !== undefined) {
-        const words = turn.restart
-        turn.restart = undefined
+        const words = turn.restart, ending = turn.ending
+        turn.restart = turn.ending = undefined
         turn.reported?.()
         turn.reported = undefined
         job.onReset?.()
-        this.next(turn, words)
+        this.next(turn, words, ending)
         return
       }
       if (status === 'interrupted' && turn.stalled) {

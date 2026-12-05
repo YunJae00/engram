@@ -95,6 +95,33 @@ describe('ChatGPT with its own tools', () => {
     expect(order.indexOf('turn/interrupt')).toBeLessThan(order.indexOf('reported'))
     expect(order).not.toContain('kill')
   })
+  it('starts the follow-up turn of a cut only once the cut turn\'s commands are gone, so a command the follow-up runs is never ended with them', async () => {
+    const order: string[] = []
+    let cut: ((text: string) => Promise<boolean>) | null = null
+    let turns = 0
+    const hands = { ...native(async () => ({ behavior: 'allow' })), onCall: () => undefined }
+    const server = fakeServer(async (one) => {
+      if (++turns === 1) {
+        one.notify('item/started', { item: { id: 'x1', type: 'commandExecution', command: 'python tally.py --all' } })
+        await cut!('Leave out the archived invoices')
+        one.notify('turn/completed', { turn: { status: 'interrupted' } })
+        return
+      }
+      order.push('follow-up command')
+      one.notify('item/started', { item: { id: 'x2', type: 'commandExecution', command: 'python tally.py --live' } })
+      one.notify(...completed({ id: 'x2', type: 'commandExecution', command: 'python tally.py --live', status: 'completed', exitCode: 0 }))
+      one.notify(...completed({ id: 'm3', type: 'agentMessage', text: 'Live invoices: 9' }))
+      one.notify('turn/completed', { turn: { status: 'completed' } })
+    })
+    const rpc: CodexRpcFactory = (...args) => {
+      const base = server(...args)
+      return { ...base, send: async (method, params, timeout) => { order.push(method); return base.send(method, params, timeout) }, endCommands: async () => { order.push('ending'); await new Promise(go => setTimeout(go, 40)); order.push('ended'); return true }, kill: () => order.push('kill') }
+    }
+    const result = await runCodexNative({ ...job(hands), onSteerable: (one) => { cut = one } }, spec(rpc))
+    expect(result).toEqual({ answer: 'Live invoices: 9' })
+    expect(order).toEqual(['thread/start', 'turn/start', 'turn/interrupt', 'ending', 'ended', 'turn/start', 'follow-up command'])
+    expect(hands.results).toEqual(['Bash true'])
+  })
   it('puts the first wanted command to the person, then restarts where approval is never widened', async () => {
     const answers: unknown[] = [], sent: { method: string; params: Data }[] = []
     const decide = vi.fn<NativeTools['decide']>(async () => ({ behavior: 'allow' }))

@@ -91,6 +91,7 @@ interface Turn {
   cut?: boolean
   reopen?: string
   reported?: () => void
+  ending?: Promise<boolean>
 }
 type Ended = ToolSessionResult & { reopen?: string }
 
@@ -255,9 +256,15 @@ class WarmSession {
         }
         if (message.type !== 'result') continue
         if (this.turn?.steers.length) {
-          this.turn.reported?.()
-          this.turn.calls.clear()
-          this.resume(this.turn, this.turn.steers.splice(0).join('\n\n'))
+          const turn = this.turn
+          turn.reported?.()
+          turn.reported = undefined
+          turn.calls.clear()
+          void (turn.ending ?? Promise.resolve(true)).then(go => {
+            if (!go || this.turn !== turn) return
+            turn.ending = undefined
+            this.resume(turn, turn.steers.splice(0).join('\n\n'))
+          })
           continue
         }
         if (this.turn?.stalled && (message as { subtype?: string }).subtype !== 'success') {
@@ -338,11 +345,13 @@ class WarmSession {
   private interrupt(turn: Turn): void {
     void this.query?.interrupt().catch(() => undefined)
     const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
-    void Promise.all([this.child?.endCommands() ?? true, reported]).then(async ([clean, ok]) => {
-      if (clean && ok || this.turn !== turn) return
+    turn.ending = Promise.all([this.child?.endCommands() ?? true, reported]).then(async ([clean, ok]) => {
+      if (this.turn !== turn) return false
+      if (clean && ok) return true
       await this.child?.endCommands()
       this.child?.kill('SIGKILL')
       this.finish({ answer: turn.answer, error: 'the session ended', reopen: turn.reopen ?? '' })
+      return false
     })
   }
 
