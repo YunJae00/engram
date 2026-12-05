@@ -7,7 +7,7 @@ import { flog } from './flog.js'
 import type { renderTool } from './render-file.js'
 import type { Ask } from './page-actions.js'
 import { READ_CARD } from './read-card.js'
-import { fileMoveTool } from './file-move.js'
+import { assertFreeTarget, fileMoveTool } from './file-move.js'
 
 const within = (root: string, path: string) => {
   const tail = relative(root, path)
@@ -336,6 +336,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
     assertDesktopTurnNotStopped(lane)
     const place = typeof args.name === 'string' ? args.name : ''
     if (!mover || !MAKES.test(tool.name) || !place.includes('/')) return make(tool, args, context)
+    await assertFreeTarget(paths, place)
     const out = await make(tool, { ...args, name: basename(place) }, context), made = JSON.parse(out) as { taskPath?: unknown }
     if (typeof made.taskPath !== 'string') return out
     const placed = JSON.parse(await mover.run({ moves: [{ from: made.taskPath, to: place }] }, context))

@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({ stopped: false, confirm: vi.fn(), dialog: vi.f
 vi.mock('electron', () => ({ app: { getPath: state.getPath }, dialog: { showMessageBox: state.dialog }, ipcMain: { removeHandler: vi.fn(), handle: vi.fn() }, shell: { showItemInFolder: vi.fn() } }))
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: () => { if (state.stopped) throw new Error('Stopped for this turn') } }))
 import { pathToFileURL } from 'node:url'
-import { botFileTools as fileTools, linkedOutputs, placeInTask, previousVersions, taskOutputs, twinsFile } from '../src/main/file-work.js'
+import { artifactDirectory, botFileTools as fileTools, linkedOutputs, placeInTask, previousVersions, taskOutputs, twinsFile } from '../src/main/file-work.js'
 import { appFileHost, registerArtifactIpc } from '../src/main/file-host.js'
 
 const hostFileTools = (paths: Parameters<typeof fileTools>[0], lane: string, attached?: string[], handIn?: string[], consent?: Parameters<typeof fileTools>[4]) => fileTools(paths, lane, attached, handIn, consent, appFileHost)
@@ -481,6 +481,25 @@ it('a name with folders puts the made file at that place in the person\'s folder
   const render = fileTools(paths, 'lane', [], [task], {}, { ...appFileHost, renderTool }).find(tool => tool.name === 'render_file')!
   expect(JSON.parse(await render.run({ name: '자전거/정비표.pdf', markdown: '# 정비' }, { task: '' })).placed).toMatchObject({ moved: 1, folders: [{ folder: '자전거', files: ['정비표.pdf'] }] })
   expect(await readFile(join(paths.workspace, '자전거', '정비표.pdf'), 'utf8')).toBe('%PDF-1.4\n')
+})
+
+it('a save refused because its place is taken leaves no file behind, so reading by name gives what sits at that place', async () => {
+  const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-11')
+  const tools = botFileTools(paths, 'lane', [], [task])
+  const run = async (name: string, args: Record<string, unknown>) => JSON.parse(await tools.find(tool => tool.name === name)!.run(args, { task: 'Track the plant food.' }))
+  const kept = await run('file_create_copy', { name: '화분/비료-일지.csv', content: '날짜,양\n3월,10g\n' })
+  const before = await readdir(artifactDirectory(paths))
+  const twins = await readdir(task)
+  await expect(run('file_create_copy', { name: '화분/비료-일지.csv', content: '날짜,양\n4월,99g\n' })).rejects.toThrow(/already exists/)
+  await expect(run('file_create_workbook', { name: '화분/비료-일지.xlsx', sheet: 'S', rows: [['g'], [1]] })).resolves.toMatchObject({ placed: { moved: 1 } })
+  await writeFile(join(paths.workspace, '화분', '분갈이.md'), '봄에 한 번\n')
+  await expect(run('file_create_copy', { name: '화분/분갈이.md', content: '가을에 두 번\n' })).rejects.toThrow(/already exists/)
+  expect((await readdir(artifactDirectory(paths))).filter(file => !before.includes(file)).every(file => file.endsWith('.xlsx'))).toBe(true)
+  expect((await readdir(task)).filter(file => !twins.includes(file)).every(file => file.endsWith('.xlsx'))).toBe(true)
+  const read = await run('file_read', { path: '비료-일지.csv' })
+  expect(read.path).toBe(kept.path)
+  expect(read.content).toBe('날짜,양\n3월,10g\n')
+  await expect(run('file_read', { path: '분갈이.md' })).rejects.toThrow('Supply an absolute path')
 })
 
 it('a room reopens its own file by name even when another room later saved a file with that name, without asking', async () => {

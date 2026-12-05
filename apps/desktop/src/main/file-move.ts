@@ -14,6 +14,24 @@ async function actual(path: string): Promise<string> {
   }
 }
 
+async function placer(paths: VaultPaths) {
+  const root = await actual(paths.workspace)
+  const own = await Promise.all([paths.cache, paths.notes, paths.inbox, paths.sources, paths.views].map(actual)), tasks = await actual(resolve(paths.workspace, 'tasks'))
+  const place = async (value: unknown): Promise<string> => {
+    if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error('Each move needs a from and a to path.')
+    const path = resolve(root, value)
+    const real = resolve(await actual(dirname(path)), path.slice(dirname(path).length + 1))
+    if (real === root || !within(root, real) || own.some(folder => within(folder, real) || within(real, folder)) || within(real, tasks)) throw new Error(`Only the person's own files inside ${paths.workspace} can be moved, not Engram's folders: ${value}`)
+    return real
+  }
+  return { root, place }
+}
+
+export async function assertFreeTarget(paths: VaultPaths, value: string): Promise<void> {
+  const { root, place } = await placer(paths), to = await place(value)
+  if (await lstat(to).catch(() => null)) throw new Error(`Nothing was moved: ${relative(root, to)} already exists. Choose another name.`)
+}
+
 export function fileMoveTool(paths: VaultPaths, assertActive: () => void): AgentTool {
   return {
     name: 'file_move',
@@ -26,15 +44,7 @@ export function fileMoveTool(paths: VaultPaths, assertActive: () => void): Agent
       assertActive()
       const moves = args['moves']
       if (!Array.isArray(moves) || !moves.length || moves.length > 500) throw new Error('Supply 1 to 500 moves.')
-      const root = await realpath(paths.workspace)
-      const own = await Promise.all([paths.cache, paths.notes, paths.inbox, paths.sources, paths.views].map(actual)), tasks = await actual(resolve(paths.workspace, 'tasks'))
-      const place = async (value: unknown): Promise<string> => {
-        if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error('Each move needs a from and a to path.')
-        const path = resolve(root, value)
-        const real = resolve(await actual(dirname(path)), path.slice(dirname(path).length + 1))
-        if (real === root || !within(root, real) || own.some(folder => within(folder, real) || within(real, folder)) || within(real, tasks)) throw new Error(`Only the person's own files inside ${paths.workspace} can be moved, not Engram's folders: ${value}`)
-        return real
-      }
+      const { root, place } = await placer(paths)
       const plan: { from: string; to: string; folder: boolean }[] = []
       for (const move of moves) {
         if (!move || typeof move !== 'object') throw new Error('Each move needs a from and a to path.')
