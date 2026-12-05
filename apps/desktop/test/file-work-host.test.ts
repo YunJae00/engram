@@ -461,6 +461,28 @@ it('a file this chat made lands at the place in the person\'s folder it was aske
   for (const from of ['tasks', join(paths.cache, 'x.md')]) await expect(move.run({ moves: [{ from, to: '메모/x.md' }] }, { task: '' })).rejects.toThrow()
 })
 
+it('a name with folders puts the made file at that place in the person\'s folder in the same call, for text and workbooks alike, and never over a file or into Engram\'s folders', async () => {
+  const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-9')
+  const tools = botFileTools(paths, 'lane', [], [task])
+  const run = async (name: string, args: Record<string, unknown>) => JSON.parse(await tools.find(tool => tool.name === name)!.run(args, { task: 'Keep the bike log.' }))
+  const text = await run('file_create_copy', { name: '자전거/정비-기록.md', content: '체인 오일 11월\n' })
+  expect(text).toMatchObject({ placed: { moved: 1, folders: [{ folder: '자전거', files: ['정비-기록.md'] }] } })
+  expect(text.taskPath).toBeUndefined()
+  expect(text.markdownLink).toMatch(/^\[정비-기록\.md\]\(engram-artifact:/)
+  expect(await readFile(join(paths.workspace, '자전거', '정비-기록.md'), 'utf8')).toBe('체인 오일 11월\n')
+  const sheet = await run('file_create_workbook', { name: '자전거/연비/주행.xlsx', sheet: 'S', rows: [['km'], [42]] })
+  expect(sheet.placed).toMatchObject({ moved: 1, folders: [{ folder: '자전거/연비', files: ['주행.xlsx'] }] })
+  expect((await readFile(join(paths.workspace, '자전거', '연비', '주행.xlsx'))).length).toBeGreaterThan(0)
+  await expect(run('file_create_copy', { name: '자전거/정비-기록.md', content: '다른 내용\n' })).rejects.toThrow(/already exists/)
+  expect(await readFile(join(paths.workspace, '자전거', '정비-기록.md'), 'utf8')).toBe('체인 오일 11월\n')
+  await expect(run('file_create_copy', { name: join(paths.cache, '몰래.md'), content: 'x\n' })).rejects.toThrow(/Engram's folders/)
+  expect(JSON.parse(await tools.find(tool => tool.name === 'file_create_copy')!.run({ name: '그냥-메모.md', content: 'y\n' }, { task: '' })).taskPath).toEqual(expect.any(String))
+  const renderTool = ((options: { save(name: string, data: Buffer, args: Record<string, unknown>): Promise<Record<string, unknown>> }) => ({ name: 'render_file', description: '', argsSchema: {}, run: async (args: Record<string, unknown>) => JSON.stringify(await options.save(String(args.name), Buffer.from('%PDF-1.4\n'), args)) })) as unknown as NonNullable<Parameters<typeof fileTools>[5]['renderTool']>
+  const render = fileTools(paths, 'lane', [], [task], {}, { ...appFileHost, renderTool }).find(tool => tool.name === 'render_file')!
+  expect(JSON.parse(await render.run({ name: '자전거/정비표.pdf', markdown: '# 정비' }, { task: '' })).placed).toMatchObject({ moved: 1, folders: [{ folder: '자전거', files: ['정비표.pdf'] }] })
+  expect(await readFile(join(paths.workspace, '자전거', '정비표.pdf'), 'utf8')).toBe('%PDF-1.4\n')
+})
+
 it('a room reopens its own file by name even when another room later saved a file with that name, without asking', async () => {
   const paths = vaultPaths(root)
   const run = async (tools: ReturnType<typeof botFileTools>, name: string, args: Record<string, unknown>) => JSON.parse(await tools.find((tool) => tool.name === name)!.run(args, { task: 'Keep the garden notes.' }))

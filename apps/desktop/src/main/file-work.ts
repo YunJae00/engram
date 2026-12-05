@@ -35,6 +35,7 @@ const REVISION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i
 
 export const taskRoot = (paths: VaultPaths) => join(paths.workspace, 'tasks')
 export const OUTPUT_BYTES = 50_000_000
+const SAVES = /^file_(create_copy|create_workbook|edit_package)$/
 export const OUTPUT_EXTENSIONS: ReadonlySet<string> = new Set('.pdf .docx .xlsx .pptx .csv .tsv .md .txt .json .html .png .jpg .jpeg .svg .gif .py .js .ts .sh .ps1 .zip'.split(' '))
 export const CORE_OUTPUTS: ReadonlySet<string> = new Set(['.txt', '.md', '.json', '.csv', '.tsv', '.docx', '.pptx', '.xlsx'])
 const TEXT_OUTPUTS = new Set(['.html', '.svg', '.py', '.js', '.ts', '.sh', '.ps1'])
@@ -287,6 +288,18 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
   const assertReadable = async (path: string) => {
     if (within(await realpath(paths.privateDir), path)) throw new Error('Private vault files are not available to the agent.')
   }
+  const mover = folder ? fileMoveTool(paths, active) : undefined
+  const make = async (tool: AgentTool, args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string> => {
+    if (tool.name === 'file_create_copy' && folder && typeof args.name === 'string' && OUTPUT_EXTENSIONS.has(kindOf(args.name)) && !CORE_OUTPUTS.has(kindOf(args.name))) return createWide(args)
+    const result = await tool.run(args, context)
+    if (!SAVES.test(tool.name)) return result
+    const output = JSON.parse(result)
+    if (output.completeReadback !== true || typeof output.path !== 'string') return result
+    approved.add(output.path)
+    if (!folder) return result
+    try { return JSON.stringify({ ...output, taskPath: await placeTwin(paths, folder, basename(output.path).replace(REVISION, ''), await readFile(output.path), { ...placement(tool.name, args), artifact: basename(output.path) }) }) }
+    catch (error) { flog('file-work', `no task copy: ${error instanceof Error ? error.message : String(error)}`); return result }
+  }
   return [...fileWorkTools({
     directory: artifactDirectory(paths),
     handInRoots: ownRoots,
@@ -315,20 +328,17 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
       approved.add(path)
       return true
     },
-  }), workbookTool(directory, active), ...(folder ? [fileMoveTool(paths, active), ...(renderTool ? [renderTool({ folder: () => ensureTaskFolder(paths, folder), source: async (path) => taskFile(paths, await ensureTaskFolder(paths, folder), path), save: (name, data, args) => save(name, data, placement('render_file', args)), assertActive: active })] : [])] : [])].map((tool): AgentTool => ({ ...tool, ...(tool.runRich ? { runRich: async (args, context) => {
+  }), workbookTool(directory, active), ...(folder && mover ? [mover, ...(renderTool ? [renderTool({ folder: () => ensureTaskFolder(paths, folder), source: async (path) => taskFile(paths, await ensureTaskFolder(paths, folder), path), save: (name, data, args) => save(name, data, placement('render_file', args)), assertActive: active })] : [])] : [])].map((tool): AgentTool => ({ ...tool, ...(tool.runRich ? { runRich: async (args, context) => {
     assertDesktopTurnNotStopped(lane)
     const outcome = await tool.runRich!(args, context)
     return outcome.image && fitImage ? { ...outcome, image: fitImage(outcome.image) } : outcome
   } } : {}), run: async (args, context) => {
     assertDesktopTurnNotStopped(lane)
-    if (tool.name === 'file_create_copy' && folder && typeof args.name === 'string' && OUTPUT_EXTENSIONS.has(kindOf(args.name)) && !CORE_OUTPUTS.has(kindOf(args.name))) return createWide(args)
-    const result = await tool.run(args, context)
-    if (!/^file_(create_copy|create_workbook|edit_package)$/.test(tool.name)) return result
-    const output = JSON.parse(result)
-    if (output.completeReadback !== true || typeof output.path !== 'string') return result
-    approved.add(output.path)
-    if (!folder) return result
-    try { return JSON.stringify({ ...output, taskPath: await placeTwin(paths, folder, basename(output.path).replace(REVISION, ''), await readFile(output.path), { ...placement(tool.name, args), artifact: basename(output.path) }) }) }
-    catch (error) { flog('file-work', `no task copy: ${error instanceof Error ? error.message : String(error)}`); return result }
+    const place = typeof args.name === 'string' ? args.name : ''
+    if (!mover || !MAKES.test(tool.name) || !place.includes('/')) return make(tool, args, context)
+    const out = await make(tool, { ...args, name: basename(place) }, context), made = JSON.parse(out) as { taskPath?: unknown }
+    if (typeof made.taskPath !== 'string') return out
+    const placed = JSON.parse(await mover.run({ moves: [{ from: made.taskPath, to: place }] }, context))
+    return JSON.stringify({ ...made, taskPath: undefined, placed })
   } }))
 }
