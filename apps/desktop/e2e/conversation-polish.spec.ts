@@ -53,7 +53,7 @@ test('a bot room reads as a conversation with no premature copy action', async (
   await app.evaluate(({ BrowserWindow }, channel) => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'chat:done', channel, text: 'Today we settled the release plan.\n\nThe next step is to verify the build.' })
   }, `bot-${botId}`)
-  await expect(thread.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible()
+  await expect(thread.getByRole('button', { name: 'Copy answer', exact: true })).toHaveCount(2)
   await screenshot('release-111-bot-room.png')
 })
 

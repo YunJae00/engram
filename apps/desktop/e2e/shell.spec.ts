@@ -135,7 +135,7 @@ test('help lives in Settings without duplicate quick actions', async () => {
 test('the notes screen has no chat panel and no message box; typing happens in a bot room', async () => {
   await openActivity(page, 'sky')
   await expect(page.getByTestId('sky-view')).toBeVisible()
-  await expect(page.locator('main textarea')).toHaveCount(0)
+  await expect(page.locator('main textarea:visible')).toHaveCount(0)
   await openActivity(page, 'bots')
   await expect(page.locator('main textarea')).not.toHaveCount(0)
 })

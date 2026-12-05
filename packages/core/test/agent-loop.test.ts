@@ -37,6 +37,22 @@ async function deps(prefix: string, tools: AgentTool[], engine: MockEngine) {
 }
 
 describe('runAgentLoop — dispatch', () => {
+  it('runs a tool the model names that is available but left out of the bounded menu', async () => {
+    let call = 0
+    const engine = new MockEngine({
+      'BOT-STEP': () => (++call === 1 ? '{"tool": "note_preference", "args": {"line": "Invoices go out on the 3rd"}}' : '{"tool": "answer", "args": {"text": "Noted."}}'),
+      'BOT-ANSWER': 'unused',
+    })
+    const crowd = ['list_apps', 'open_app', 'list_windows', 'app_read', 'app_text', 'read_desktop', 'look_desktop', 'desktop_action'].map((name) => tool(name))
+    const kept = tool('note_preference')
+    const { deps: d } = await deps('loop-off-menu', [...crowd, kept], engine)
+    expect(pickTools([...crowd, kept], []).map((one) => one.name)).not.toContain('note_preference')
+    const result = await runAgentLoop(d, 'billing day changed')
+    expect(kept.calls).toEqual([{ line: 'Invoices go out on the 3rd' }])
+    expect(result.fellBack).toBe(false)
+    expect(result.answer).toBe('Noted.')
+  })
+
   it('runs the chosen tool, feeds the observation back, and returns the answer', async () => {
     const search = tool('search_memory')
     const prompts: string[] = []

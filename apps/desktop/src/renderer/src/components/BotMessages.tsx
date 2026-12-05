@@ -27,8 +27,8 @@ const MessageTurn = memo(function MessageTurn({ message: m, live, divider: label
     <BotWork busy={live} lines={[...work]} lang={lang} />
     {failed(m)
       ? <div className="bubble-msg assistant error"><ErrorAnswer text={m.text} kind={m.errorKind} provider={m.provider} lang={lang} /></div>
-      : !restated ? drawnBubbles(m, lang).map((bubble, index, all) => <div key={index} className={`bubble-msg assistant${m.checking ? ' checking' : ''}`} style={{ '--copy-anchor': `${anchor}-${index}` } as CSSProperties}>
-          <StreamingAnswer text={bubble} done={!m.streaming || index < all.length - 1} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
+      : !restated ? drawnBubbles(m, lang).map((bubble, index) => <div key={index} className={`bubble-msg assistant${m.checking ? ' checking' : ''}`} style={{ '--copy-anchor': `${anchor}-${index}` } as CSSProperties}>
+          <StreamingAnswer text={bubble} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
         </div>) : null}
   </div>
 }, sameTurn)

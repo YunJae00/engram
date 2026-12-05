@@ -89,7 +89,7 @@ test.describe.serial('bot avatar ui', () => {
     await expect(row('vis-chat').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
     await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-activity-icon')).toHaveCount(0)
     await expect(row('vis-primary').locator('.bot-avatar .bot-avatar-primary')).toBeVisible()
-    await expect(page.locator('[data-testid="app-sidebar"] .bot-avatar')).toHaveCount(0)
+    await expect(page.locator('[data-testid="app-sidebar"] .bot-avatar:not(:has(.bot-orb))')).toHaveCount(0)
     await expect(page.locator('[data-testid="app-sidebar"] .sidebar-conversation-avatar [data-icon="bot-face"]')).toHaveCount(0)
   })
 

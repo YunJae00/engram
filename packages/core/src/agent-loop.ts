@@ -280,7 +280,7 @@ async function agentLoop(
       return { ...result, incomplete: `The model could not continue: ${reason}`, answer: `${result.answer}\n\nStopped: ${reason}` }
     }
     options.onMetric?.({ kind: 'model', operation: 'step', ms: Math.round(performance.now() - modelStarted) })
-    const parsed = parseStep(raw, tools)
+    const parsed = parseStep(raw, available)
     if (!parsed) {
       strikes++
       if (strikes >= SCHEMA_STRIKES) return wrapUp(undefined, true)
@@ -309,7 +309,7 @@ async function agentLoop(
     keys.push(callKey(parsed))
     const looped = detectLoop(keys)
     if (looped) return wrapUp(looped)
-    const tool = tools.find((t) => t.name === parsed.tool)!
+    const tool = available.find((t) => t.name === parsed.tool)!
     options.onStep?.(`${tool.name}: ${desktopStepSummary(tool.name, parsed.args) ?? summarizeArgs(parsed.args)}`)
     let observation: string
     let observedAfterAction = false, committed = false
