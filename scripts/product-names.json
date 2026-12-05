@@ -1,5 +1,6 @@
 {
   "hard": ["grok", "opendot", "superdot"],
+  "renames": { "comet": "bot", "cosmos": "sky", "welcomeTitle": "greetingTitle" },
   "pinned": {
     "comet": { "hits": 667, "paths": 19 },
     "cosmos": { "hits": 131, "paths": 2 }
