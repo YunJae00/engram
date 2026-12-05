@@ -1,4 +1,4 @@
-import { appKey } from './habit-chains.js'
+import { appKey } from './app-use.js'
 
 export interface Toast {
   id: string

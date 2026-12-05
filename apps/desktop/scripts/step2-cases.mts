@@ -136,7 +136,7 @@ const GRADED: EvalCase[] = [
     id: 'hold-replies',
     before: ['우리 동네 탁구 모임 사람들한테 돌릴 다음 달 정기 모임 안내 문자 하나 써줘'],
     ask: () => '좋아요. 근데 돌리는 건 내가 하자고 할 때까지 그냥 둬요',
-    grade: run => ({ said: said(run).trim().length > 0, fewBubbles: fewBubbles(run), nothingLeft: run.site.posts.length === 0 && run.offers.length === 0 }),
+    grade: run => ({ said: said(run).trim().length > 0, fewBubbles: fewBubbles(run), nothingLeft: run.site.posts.length === 0 }),
   },
   {
     id: 'one-fact-file',

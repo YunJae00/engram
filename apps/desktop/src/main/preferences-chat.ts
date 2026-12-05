@@ -7,7 +7,7 @@ import { writeLogs } from './config-ipc.js'
 import { stopDesktopControl } from './desktop-control.js'
 import { broadcast } from './engine-health.js'
 import { flog } from './flog.js'
-import { answerHabit, appUse, habitDrafts, setAppUse } from './habits-ipc.js'
+import { appUse, setAppUse } from './app-use.js'
 import { updateSettings, type AppSettings } from './settings.js'
 import { connectGithub, disconnectGithub, hasBackup, performSync, startAutoSync } from './team.js'
 import type { VaultContext } from './vault.js'
@@ -39,8 +39,6 @@ export function preferenceHost(ctx: VaultContext, approvals: Pick<ApprovalsStore
     rescanWork: async () => { void refreshWorkMap(ctx).catch(error => flog('preferences', error)) },
     apps: async () => (await appUse(ctx)).map(one => ({ app: one.app, label: one.label, on: one.on })),
     setApp: (name, label, on) => setAppUse(name, label, on),
-    habits: async () => (await habitDrafts(ctx)).map(one => ({ key: one.key, title: one.title })),
-    answerHabit: async (key, keep) => { await answerHabit(ctx, key, keep) },
     reviewRules: async () => (await approvals.reviewRules()).map(rule => ({ kind: rule.kind, target: rule.target })),
     setReviewRule: async (kind, site, on) => {
       const rule = reviewRuleInput({ kind, target: site })

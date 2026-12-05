@@ -2,7 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import type { AuditEntry } from './audit-log.js'
 
 export const PREFERENCE_ACTIONS = [
-  'auto_start', 'app_activity', 'learn_places', 'learn_files', 'learn_apps', 'rescan_work', 'app', 'habits', 'habit',
+  'auto_start', 'app_activity', 'learn_places', 'learn_files', 'learn_apps', 'rescan_work', 'app',
   'review_rules', 'ask_first', 'auto_allow', 'activity_log', 'export_logs',
   'backup_connect', 'backup_disconnect', 'backup_now', 'backup_auto', 'computer_control', 'theme',
 ] as const
@@ -15,8 +15,6 @@ export interface PreferenceHost {
   rescanWork(): Promise<void>
   apps(): Promise<{ app: string; label: string; on: boolean }[]>
   setApp(app: string, label: string, on: boolean): Promise<void>
-  habits(): Promise<{ key: string; title: string }[]>
-  answerHabit(key: string, keep: boolean): Promise<void>
   reviewRules(): Promise<{ kind: 'ask-first' | 'allow'; target: string }[]>
   setReviewRule(kind: 'ask-first' | 'allow', site: string, on: boolean): Promise<void>
   audit(day: string): Promise<AuditEntry[]>
@@ -107,18 +105,6 @@ async function apply(host: PreferenceHost, ask: PreferenceAsk, now: Date): Promi
       await host.setApp(known?.app ?? name.toLowerCase(), known?.label ?? name, on)
       return on ? `${josa(known?.label ?? name, '을', '를')} 다시 쓸게요.` : `${josa(known?.label ?? name, '은', '는')} 이제 쓰지 않을게요.`
     }
-    case 'habits': {
-      const list = await host.habits()
-      return list.length ? `알아챈 업무 습관은 ${list.length}가지예요.\n${list.map(one => `- ${one.title}`).join('\n')}` : '아직 알아챈 업무 습관이 없어요.'
-    }
-    case 'habit': {
-      const list = await host.habits()
-      const found = list.filter(one => name && one.title.toLowerCase().includes(name.toLowerCase()))
-      const one = found.length === 1 ? found[0] : !name && list.length === 1 ? list[0] : undefined
-      if (!one) return list.length ? `어떤 습관인지 알려 주세요.\n${list.map(item => `- ${item.title}`).join('\n')}` : '아직 알아챈 업무 습관이 없어요.'
-      await host.answerHabit(one.key, on)
-      return on ? `"${one.title}" 방식을 기억해 둘게요.` : `"${one.title}"${tail(one.title) ? '은' : '는'} 잊었어요.`
-    }
     case 'review_rules': {
       const rules = await host.reviewRules()
       const of = (kind: string) => rules.filter(rule => rule.kind === kind).map(rule => rule.target).join(', ')
@@ -184,7 +170,7 @@ export function preferences(host: PreferenceHost, clock: () => Date = () => new 
   return {
     tool: confirm => ({
       name: 'preferences',
-      description: 'Show or change one of the person\'s app preferences: start at login, what the app may learn from, which apps it may use, noticed habits, review rules. do names it; on turns it on or off. Returns the value now set.',
+      description: 'Show or change one of the person\'s app preferences: start at login, what the app may learn from, which apps it may use, review rules. do names it; on turns it on or off. Returns the value now set.',
       argsSchema: { type: 'object', additionalProperties: false, required: ['do'], properties: { do: { type: 'string', enum: [...PREFERENCE_ACTIONS] }, on: { type: 'boolean' }, name: { type: 'string' } } },
       async run(args) {
         const action = PREFERENCE_ACTIONS.find(one => one === args['do'])

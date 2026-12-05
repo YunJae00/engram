@@ -151,8 +151,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       ...(channel.startsWith('bot-') && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), () => undefined)] : []),
       ...(channel.startsWith('bot-') && !channel.includes('~') ? [preferencesChat(ctx, approvals).tool(async () => false)] : []),
       ...kit.learning,
-      ...(channel.startsWith('bot-') ? [core.offerStudyTool({ offer: async () => undefined }), core.studyFindingsTool({ found: async () => false })] : []),
-      ...kit.files, ...appTools].map(tool => core.studyGuard(tool, () => false))
+      ...kit.files, ...appTools]
   }
   return { engineId, root, paths, ctx, bot, channel: `bot-${bot.id}`, engine, jobs, quick, team, toolSet }
 }
@@ -191,7 +190,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const everyTool = await world.toolSet({ channel, native, computerUse, attachments, primary: bot.primary === true, named })
   const handedBack = core.employeesAnswer(report)
   const from = world.jobs.length, asked = world.quick.length
-  const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, { internal: !!report, ack: { channel, korean: threadKorean(message, history), interactive: !report, studying: false, limited: false, secret: false, engine: async () => engine, said: async () => [], show: () => undefined, hide: () => undefined } })
+  const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, { internal: !!report, ack: { channel, korean: threadKorean(message, history), interactive: !report, limited: false, secret: false, engine: async () => engine, said: async () => [], show: () => undefined, hide: () => undefined } })
   try {
     await begun.run({
       ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, bot, guided: false, memory, onScreen, native }),

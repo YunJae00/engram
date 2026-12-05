@@ -74,7 +74,7 @@
     "args": {}
   },
   "preferences": {
-    "description": "Show or change one of the person's app preferences: start at login, what the app may learn from, which apps it may use, noticed habits, review rules. do names it; on turns it on or off. Returns the value now set.",
+    "description": "Show or change one of the person's app preferences: start at login, what the app may learn from, which apps it may use, review rules. do names it; on turns it on or off. Returns the value now set.",
     "args": {}
   },
   "task_plan": {

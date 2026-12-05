@@ -213,11 +213,11 @@ const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => ne
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
   G2: ['app-lead', 'app-lead-full', 'app-merge', 'remember'],
   G3: ['app-lead', 'app-lead-full', 'app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
-  G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'study_findings', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
+  G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
 }
 const descriptions = fixture('prompt-descriptions.json') as Record<string, number[]>
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'offer_study', 'escalate', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'escalate', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }

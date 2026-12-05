@@ -59,7 +59,6 @@ export function taskRunner(deps: {
   deliver(channel: string, text: string, asked?: string): Promise<void>
   learn?(question: string, answer: string, goal: string): void
   notify(task: DelegatedTask): void
-  offered?(channel: string): boolean
   meaning?: MeaningScores
   reviewRules?: () => Promise<readonly ReviewRule[]>
   now?: () => number
@@ -91,7 +90,6 @@ export function taskRunner(deps: {
   const refusedThisTurn = new Set<string>()
   const routine = new Set<string>()
   const trails = new Map<string, TurnStep[]>()
-  const handedBack = new Set<string>()
   const continuations = new Map<string, { count: number; reason: string }>()
   const answered = new Set<string>()
   const held = new Map<string, Map<string, { url: string; words: string }[]>>()
@@ -150,7 +148,6 @@ export function taskRunner(deps: {
       else if (outcome.budgetExhausted) { t.state = 'failed'; logTask(t, 'Stopped at the task token budget.') }
       else if (outcome.asked) { t.state = 'waiting'; t.question = outcome.answer; logTask(t, 'Waiting for your answer') }
       else if (refused && outcome.unfinished) { t.state = 'waiting'; logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
-      else if (deps.offered?.(channelOf(t)) && !outcome.unfinished && !pending.length) { handedBack.add(t.id); t.state = 'done'; logTask(t, 'Handed back with another way offered') }
       else if (pending.length) { t.state = 'waiting'; logTask(t, `Waiting for your approval (${pending.length})`) }
       else if (t.approvals.some(a => a.answer && !a.settled)) { logTask(t, 'Continuing with your approval decisions') }
       else if (outcome.unfinished && !delivered) {
@@ -196,7 +193,7 @@ export function taskRunner(deps: {
       taskQueued(task.botId, !!(checkpoint.pending.length))
       try { deps.notify(task) } catch (error) { flog('task-notify', error) }
     }
-    if (handedBack.delete(task.id) || task.state !== 'done' || !task.result) return
+    if (task.state !== 'done' || !task.result) return
     await recordPlaybook(paths, task.goal, trail).catch((error) => flog('tasks', error))
     if ((task.work ?? 0) < WORTH_KEEPING_STEPS && !savedFile(task.result)) return
     await deps.remember([`Task finished ${localDay(new Date(task.updatedAt))}: ${withoutSecrets(task.goal, task.goal).slice(0, 400)}`, '', 'Result:', withoutSecrets(withoutReplies(task.result), task.goal).slice(0, 2000)].join('\n'))

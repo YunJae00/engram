@@ -1,6 +1,4 @@
 import { cometChannel } from '../lib/cometThreads.js'
-import { HabitAsk } from './HabitAsk.js'
-import { StudyAsk } from './StudyAsk.js'
 import { PressGate } from './PressGate.js'
 import { RoutineProgress } from './RoutineProgress.js'
 import { SubmitGate } from './SubmitGate.js'
@@ -19,7 +17,5 @@ export function ThreadAsks({ botId, questionShown, failureShown }: { botId: stri
     <PressGate channel={channel} />
     <TeamSummary key={team?.taskId ?? 'none'} team={team} lang={lang} />
     <TaskApprovals botId={botId} questionShown={questionShown} failureShown={failureShown} />
-    <HabitAsk key={botId} botId={botId} />
-    <StudyAsk key={`study-${botId}`} botId={botId} />
   </>
 }

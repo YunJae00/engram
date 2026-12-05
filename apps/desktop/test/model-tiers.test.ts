@@ -98,7 +98,7 @@ describe('three tiers', () => {
 })
 
 describe('instant first line', () => {
-  const ask = (patch: Partial<FirstLineAsk> = {}): FirstLineAsk => ({ channel: 'bot-1', message: '지난 분기 매출 보고서를 표로 정리해줘', korean: true, interactive: true, studying: false, limited: false, secret: false, ...patch })
+  const ask = (patch: Partial<FirstLineAsk> = {}): FirstLineAsk => ({ channel: 'bot-1', message: '지난 분기 매출 보고서를 표로 정리해줘', korean: true, interactive: true, limited: false, secret: false, ...patch })
   const voice = (answer: () => Promise<QuickReply>) => ({ id: 'claude' as const, quick: vi.fn(answer) })
   const later = (reply: QuickReply, ms: number) => () => new Promise<QuickReply>(done => setTimeout(() => done(reply), ms))
   const handing = (text: string, ms: number) => later({ text, handOff: '맡길 일' }, ms)
@@ -352,7 +352,7 @@ describe('instant first line', () => {
   })
 
   it('a mid-work change or a team question gets the quick first line like any ask; no host steer is decided before it', async () => {
-    const ask = { channel: 'bot-1', message: '아 포항도 같이 넣어 줘', korean: true, interactive: true, studying: false, limited: false, secret: false }
+    const ask = { channel: 'bot-1', message: '아 포항도 같이 넣어 줘', korean: true, interactive: true, limited: false, secret: false }
     expect(wantsFirstLine(ask)).toBeNull()
     expect(wantsFirstLine({ ...ask, message: '하린이는 무슨 일 맡고 있어?' })).toBeNull()
     const ipc = source('ipc.ts')
@@ -390,7 +390,7 @@ describe('instant first line', () => {
   })
 
   it('skips ineligible turns without resolving the engine, and leaves every short or chatty message to the voice', async () => {
-    const skipped: Partial<FirstLineAsk>[] = [{ studying: true }, { limited: true }, { interactive: false }, { secret: true }, { message: '/tidy the inbox now please' }, { channel: 'panel' }, { channel: 'new-comet' }]
+    const skipped: Partial<FirstLineAsk>[] = [{ limited: true }, { interactive: false }, { secret: true }, { message: '/tidy the inbox now please' }, { channel: 'panel' }, { channel: 'new-comet' }]
     for (const patch of skipped) {
       expect(wantsFirstLine(ask(patch)), JSON.stringify(patch)).not.toBeNull()
       const live = voice(async () => ({ text: '줄', handOff: '줄' }))
@@ -721,7 +721,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
     expect(ipc).toContain(team)
     expect(team).not.toMatch(/request|message|routed|ask/)
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
-    expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length && !studying.has(channel)\n")
+    expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length\n")
     expect(chat).not.toMatch(/bot\.label\)|chief/)
   })
 })

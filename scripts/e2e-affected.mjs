@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const e2e = join(root, 'apps/desktop/e2e')
 const SMOKE = ['shell.spec.ts']
 const AREAS = [
-  [/habit|Habit|notices|Notices|schedule/, ['tasks.spec.ts', 'routines.spec.ts', 'layout.spec.ts']],
+  [/notices|Notices|schedule/, ['tasks.spec.ts', 'routines.spec.ts', 'layout.spec.ts']],
   [/session-menu|work-capabilities|office-tools/, ['chat.spec.ts', 'work-evidence.spec.ts', 'page-hands.spec.ts']],
   [/native\/desktop\/|desktop-quiet|desktop-agent|desktop-control|desktop-host|desktop-access|desktop-sequence|desktop-overlay|application-work|desktop-tools|desktop-quiet-tools/, ['computer-control.spec.ts', 'work-evidence.spec.ts', 'developers.spec.ts']],
   [/engine-|brain-connections|KeyConnection|account-profiles|codex-|claude-runtime|engine-signin|EngineSettings|ModelPicker|ai-selection/, ['engine-settings.spec.ts', 'key-connections.spec.ts', 'ai-card-layout.spec.ts', 'ai-recovery.spec.ts', 'connection-state.spec.ts', 'developers.spec.ts']],

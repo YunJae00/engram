@@ -43,8 +43,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   brainFabric(): Promise<BrainFabricDto>
   chatAbort(channel?: string, said?: string): Promise<void>
   chatActive(): Promise<string[]>
-  studyList(botId: string): Promise<StudyDto[]>
-  studyAnswer(id: string, answer: 'go' | 'later' | 'keep' | 'wrong'): Promise<{ ask?: string }>
   chatSay(channel: string, text: string): Promise<{ ok: boolean; reply?: string; action?: 'stop' }>
   chatQueued(botId: string, pending: boolean): Promise<void>
   botsList(): Promise<BotDto[]>
@@ -59,8 +57,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   tasksList(): Promise<DelegatedTaskDto[]>
   firstSetupStatus(): Promise<FirstSetupDto>
   firstSetupSkip(): Promise<void>
-  habitsList(): Promise<HabitDraftDto[]>
-  habitsAnswer(key: string, keep: boolean): Promise<HabitDraftDto[]>
   taskDecide(id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void>
   routineRun(
     id: string,
@@ -182,11 +178,7 @@ export interface FirstSetupDto {
 
 export interface ScheduledDto { id: string; botId: string; name: string; goal: string; when: string; lastRunAt?: string }
 
-export interface StudyDto { id: string; botId: string; what: string; where: string[]; ask: string; state: 'offered' | 'studying' | 'review'; findings?: { title: string; description: string; body: string } }
-
 export interface AppUseDto { app: string; label: string; hours: number; days: number; notes: number; on: boolean; icon?: string }
-
-export interface HabitDraftDto { key: string; labels: string[]; times: number; title: string; description: string; body: string; botId?: string }
 
 export interface ArtifactViewDto { name: string; text: string | null }
 

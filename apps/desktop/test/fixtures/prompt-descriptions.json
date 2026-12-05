@@ -86,9 +86,6 @@
   "search_chats": [
     87
   ],
-  "offer_study": [
-    128
-  ],
   "escalate": [
     82
   ],
@@ -159,10 +156,7 @@
     187
   ],
   "preferences": [
-    212
-  ],
-  "study_findings": [
-    808
+    196
   ],
   "render_file": [
     193

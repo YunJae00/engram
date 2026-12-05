@@ -29,7 +29,7 @@ import { keepWindowState, loadWindowState, placeWindow } from './window-state.js
 import { registerActivityIpc, startActivityWatch, stopActivityWatch } from './activity-watch.js'
 import { registerMemoryFabricIpc, startMemoryFabric } from './memory-fabric.js'
 import { startKeeper, stopKeeper } from './keeper.js'
-import { registerHabitsIpc } from './habits-ipc.js'
+import { keepAppsOff } from './app-use.js'
 import { stopStanding } from './standing.js'
 import { closeClaudeSessions, installCloudEngines } from './engine-cloud.js'
 import { runtimeProcessesRunning, stopRuntimeProcesses } from './process-client.js'
@@ -465,7 +465,7 @@ async function bootVault(root: string): Promise<VaultContext> {
     registerIpc(ctx)
     registerTeamIpc(ctx)
     registerConfigIpc(ctx)
-    registerHabitsIpc(ctx)
+    keepAppsOff()
     await startResidency(ctx).catch((err) => console.error('residency setup failed (non-fatal):', err))
     void revalidateEngines(ctx).then(() => {
       enginesDetected = true

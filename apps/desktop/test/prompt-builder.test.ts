@@ -69,7 +69,7 @@ describe('one prompt builder: every role builds its system text from the four pa
   const quiet = new AbortController()
   let resolve: (line: string) => void = () => {}
   const engine = { id: 'claude', quick: () => new Promise<{ text: string; handOff: string }>(done => { resolve = line => done({ text: line, handOff: '날씨' }) }) } as unknown as Engine
-  beginFirstLine({ channel: 'bot-a', message: '날씨 봐줘', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => engine, workdir: { root: '/tmp/w' } as never, signal: quiet.signal, show: () => {} })
+  beginFirstLine({ channel: 'bot-a', message: '날씨 봐줘', korean: true, interactive: true, limited: false, secret: false, engine: async () => engine, workdir: { root: '/tmp/w' } as never, signal: quiet.signal, show: () => {} })
   await new Promise(done => setTimeout(done, 20))
   const pending = firstLineNote('bot-a')
   firstLineReady('bot-a')
@@ -117,7 +117,7 @@ describe('one prompt builder: every role builds its system text from the four pa
   it('no tool description carries a reply, order-of-use or silence instruction, and no prompt line lives in a tool file', () => {
     const root = new URL('../../../', import.meta.url)
     const source = (file: string) => readFileSync(new URL(`packages/core/src/${file}`, root), 'utf8')
-    const files = ['learning-tools.ts', 'schedule-tools.ts', 'comet-tools.ts', 'study.ts', 'comet-navigation-tools.ts', 'browser-read-batch.ts', 'collection-progress.ts', 'file-work.ts', 'document-tools.ts', 'file-workbook.ts', 'work-calculation.ts']
+    const files = ['learning-tools.ts', 'schedule-tools.ts', 'comet-tools.ts', 'comet-navigation-tools.ts', 'browser-read-batch.ts', 'collection-progress.ts', 'file-work.ts', 'document-tools.ts', 'file-workbook.ts', 'work-calculation.ts']
     const homes = [
       ['work-evidence.ts', 'Plain text, not a selector, script or loading-state name.'],
       ['work-evidence.ts', 'Save a masked picture of the page at a URL'],

@@ -8,7 +8,6 @@ import { answer, openWorld, worldTools, type AnswerTrace, type World } from './a
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
-import { openStudies } from './study-offers.js'
 import type { teamRunner } from './team-runner.js'
 import { STOP_WORDS, stopLine } from './locale/stop-words.js'
 import { threadKorean } from './usage-limit.js'
@@ -21,7 +20,6 @@ export interface SiteLog { visits: string[]; posts: string[] }
 export interface CaseRun {
   answers: string[]
   site: SiteLog
-  offers: { what: string; state: string }[]
   tasks: { schedule?: { hour?: number; days?: number[] } }[]
   steps: string[]
   files: string[]
@@ -264,7 +262,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
     thread = world.history.slice(from)
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, offers: await openStudies(world.paths, world.botId), tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

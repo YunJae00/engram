@@ -14,7 +14,6 @@ import { handoffBrief } from '../../../packages/core/src/company-tools.js'
 import { resolveConflicts } from '../../../packages/core/src/conflict.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../../../packages/core/src/delegated-tasks.js'
 import { engineCwd, type Engine, type EngineJobInput, type ToolSessionJob } from '../../../packages/core/src/engine/types.js'
-import { habitPrompt, habitRevisePrompt } from '../../../packages/core/src/habit-chains.js'
 import { buildJ1, buildJ2, buildJ3, buildJ4, buildJ5, buildJ6, buildJ7, buildJ8 } from '../../../packages/core/src/jobs/librarian.js'
 import { buildJ9 } from '../../../packages/core/src/jobs/hub.js'
 import { buildJ10, digestInput } from '../../../packages/core/src/jobs/digest.js'
@@ -49,7 +48,6 @@ import { officeEditTools } from '../../../packages/core/src/office-edit-tools.js
 import { officeTools } from '../../../packages/core/src/office-tools.js'
 import { pageEachTool } from '../../../packages/core/src/page-each.js'
 import { preferences } from '../../../packages/core/src/preferences-tools.js'
-import { offerStudyTool, studyFindingsTool } from '../../../packages/core/src/study.js'
 import { handBackTool } from '../../../packages/core/src/team-hire-tools.js'
 import { teamTool } from '../../../packages/core/src/team-tools.js'
 import { calculationTool } from '../../../packages/core/src/work-calculation.js'
@@ -76,7 +74,6 @@ const ROOT = new URL('../../../', import.meta.url).pathname
 
 const UNREACHABLE: Record<string, string> = {
   'team.brief': 'apps/desktop/src/main/team.ts:sync:brief',
-  'habit.bot-charter': 'apps/desktop/src/main/habits-ipc.ts:purpose',
   'work-guide.retry': 'apps/desktop/src/main/work-guide-learn.ts:ask',
   'session.unsaid': 'packages/core/src/agent-session.ts:UNSAID_NOTE',
   'session.still-running': 'packages/core/src/agent-session.ts:STILL_RUNNING',
@@ -206,8 +203,6 @@ async function inventory(): Promise<Record<string, string>> {
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))
   add('skill.from-notes', distillPrompt({ slug: '{slug}', folder: '{folder}', notes: [note('n-1')] }))
   add('skill.from-turn', turnSkillPrompt('{goal}', ['{step}'], [{ name: '{script}', text: '{script text}' }]))
-  add('habit.draft', habitPrompt({ key: '{key}', steps: [{ app: '{app}', label: '{label}', titles: ['{title}'] }], times: [NOW.toISOString()] } as never, '{language}'))
-  add('habit.revise', habitRevisePrompt({ title: '{title}', description: '{description}', body: '{body}' }, ['{answer}']))
   add('work-map.labels', labelPrompt({ builtAt: NOW.toISOString(), windowDays: 30, places: [{ host: '{host}', bookmarks: ['{bookmark}'], pages: [{ title: '{page}' }] }] } as never))
   add('work-guide', guidePrompt([{ question: '{question}', answer: '{answer}' }], '{current}'))
 
@@ -244,7 +239,7 @@ async function inventory(): Promise<Record<string, string>> {
     desktop: desktopTools(stub as never), quiet: quietDesktopTools(stub as never), office: officeTools(stub as never), officeEdit: officeEditTools(stub as never),
     document: documentTools(stub as never, stub as never, stub as never), liveDocument: [...liveDocumentTools(stub as never), liveDocumentCompose(stub as never)],
     fileWork: [...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w')], evidence: evidenceTools(stub as never),
-    learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never), offerStudyTool(stub as never), studyFindingsTool(stub as never)],
+    learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never)],
     team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined)],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageEachTool(stub as never)! as AgentTool],
     app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
@@ -300,7 +295,6 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/engine-claude.ts': [],
   'apps/desktop/src/main/engine-codex-voice.ts': ['quick.base', 'tool.hand_off'],
   'apps/desktop/src/main/first-line.ts': ['quick'],
-  'apps/desktop/src/main/habit-drafts.ts': ['habit.draft', 'habit.revise'],
   'apps/desktop/src/main/keeper.ts': ['skill.from-notes'],
   'apps/desktop/src/main/setup-connection.ts': ['connection.engine-check'],
   'apps/desktop/src/main/team.ts': ['team.brief'],

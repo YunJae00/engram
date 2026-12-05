@@ -12,7 +12,6 @@ export interface FirstLineAsk {
   message: string
   korean: boolean
   interactive: boolean
-  studying: boolean
   limited: boolean
   secret: boolean
 }
@@ -25,7 +24,6 @@ const log = (fields: Record<string, unknown>): void => flog('first-line', JSON.s
 export function wantsFirstLine(ask: FirstLineAsk): string | null {
   if (!ask.channel.startsWith('bot-')) return 'channel'
   if (!ask.interactive) return 'background'
-  if (ask.studying) return 'study'
   if (ask.limited) return 'limited'
   if (ask.secret) return 'secret'
   if (ask.message.trim().startsWith('/')) return 'command'

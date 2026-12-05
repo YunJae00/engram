@@ -1,9 +1,8 @@
 import { join } from 'node:path'
-import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, offerStudyTool, removeBotTask, runComet, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, removeBotTask, runComet, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
-import { addStudyOffer } from './study-offers.js'
 import { toolKit } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
 import type { teamRunner } from './team-runner.js'
@@ -83,7 +82,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
     },
     files: { readable: [], workFolder: join(taskRoot(paths), `bot-${botId}`), consent: {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
   })
-  const base = [...kit.web, ...kit.files, ...kit.team, ...kit.learning, offerStudyTool({ offer: input => addStudyOffer(paths, botId, input, message) })]
+  const base = [...kit.web, ...kit.files, ...kit.team, ...kit.learning]
   const team = world.team?.tools(`bot-${botId}`, {
     engine: world.engine,
     workdir: engineCwd(paths),
@@ -119,7 +118,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
   let firstRow: World['history'][number] | undefined
   const shownFirst = () => { if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true }) }
   const quick = beginFirstLine({
-    interactive: true, studying: false, limited: false, secret: false, engine: async () => engine,
+    interactive: true, limited: false, secret: false, engine: async () => engine,
     ...asked,
     channel, message, korean, workdir: engineCwd(paths), signal: turn,
     show: line => { shownFirst(); trace.first ??= { text: line, ms: ms() }; asked.show?.(line) },

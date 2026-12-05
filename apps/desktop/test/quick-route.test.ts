@@ -38,7 +38,7 @@ const quickBy = (outcome: Outcome) => async (): Promise<QuickReply> => {
   throw new Error(outcome === 'failed' ? 'runtime exited' : 'The voice took too long.')
 }
 const route = (engine: Partial<Engine>) => {
-  const turn = beginFirstLine({ channel: 'bot-ferry', message: '마지막 배 몇 시야?', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => engine as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
+  const turn = beginFirstLine({ channel: 'bot-ferry', message: '마지막 배 몇 시야?', korean: true, interactive: true, limited: false, secret: false, engine: async () => engine as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
   firstLineReady('bot-ferry')
   return turn
 }
@@ -108,7 +108,7 @@ describe('only the lead ends a turn, on every engine', () => {
       for (const [n, reply] of replies.entries()) {
         const shown: string[] = []
         const channel = `bot-post-${n}`
-        const turn = beginFirstLine({ channel, message: '우체국 몇 시에 닫아?', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id, quick: async () => reply }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: line => shown.push(line) })
+        const turn = beginFirstLine({ channel, message: '우체국 몇 시에 닫아?', korean: true, interactive: true, limited: false, secret: false, engine: async () => ({ id, quick: async () => reply }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: line => shown.push(line) })
         firstLineReady(channel)
         const routed = await turn
         await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
@@ -131,7 +131,7 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
   it('gives the ChatGPT and Claude quick steps one identical prompt, and the ChatGPT voice receives it unchanged', async () => {
     const asked: Record<string, string[]> = { codex: [], claude: [] }
     for (const id of ENGINES) {
-      const turn = beginFirstLine({ channel: 'bot-ferry', message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id, quick: async (prompt: string) => { asked[id]!.push(prompt); return { text: '네, 그대로 둘게요.' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
+      const turn = beginFirstLine({ channel: 'bot-ferry', message: '그 견적서는 거래처가 확인해 줄 때까지 그대로 둬 주세요', korean: true, interactive: true, limited: false, secret: false, engine: async () => ({ id, quick: async (prompt: string) => { asked[id]!.push(prompt); return { text: '네, 그대로 둘게요.' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
       firstLineReady('bot-ferry')
       expect(await turn).toBeUndefined()
     }
@@ -145,7 +145,7 @@ describe('both engines\' quick steps judge the same words, and the ChatGPT one a
   it('gives the quick step the request as data in a Korean and an English thread alike, and its one system text says to write in their language with -요 and never -습니다 in Korean', async () => {
     const asked: string[] = []
     for (const [message, korean] of [['도서관 반납일 하루 미뤄줘', true], ['Push the library return back a day', false]] as const) {
-      const turn = beginFirstLine({ channel: 'bot-shelf', message, korean, interactive: true, studying: false, limited: false, secret: false, engine: async () => ({ id: 'claude', quick: async (prompt: string) => { asked.push(prompt); return { text: '' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
+      const turn = beginFirstLine({ channel: 'bot-shelf', message, korean, interactive: true, limited: false, secret: false, engine: async () => ({ id: 'claude', quick: async (prompt: string) => { asked.push(prompt); return { text: '' } } }) as unknown as Engine, workdir: WORKDIR, signal: new AbortController().signal, show: () => {} })
       firstLineReady('bot-shelf')
       await turn
       endFirstLine('bot-shelf')

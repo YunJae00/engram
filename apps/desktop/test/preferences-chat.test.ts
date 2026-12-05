@@ -7,7 +7,7 @@ const fake = vi.hoisted(() => ({
   nativeTheme: { themeSource: 'system' }, broadcast: vi.fn(), activity: vi.fn(), workMap: vi.fn(), desk: vi.fn(), refresh: vi.fn(async () => null),
   logs: vi.fn(async (_ctx: unknown, into: string) => `${into}/engram-logs-7`), stop: vi.fn(), dialog: vi.fn(),
   connect: vi.fn(async () => ({ ok: true })), disconnect: vi.fn(), sync: vi.fn(), remote: true, autoSync: vi.fn(),
-  setApp: vi.fn(), answer: vi.fn(),
+  setApp: vi.fn(),
 }))
 vi.mock('electron', () => ({ app: fake.app, nativeTheme: fake.nativeTheme, dialog: { showOpenDialog: fake.dialog, showMessageBox: fake.dialog } }))
 vi.mock('../src/main/settings.js', () => ({ updateSettings: async (change: (held: Record<string, unknown>) => Record<string, unknown>) => (fake.settings = change(fake.settings)) }))
@@ -16,7 +16,7 @@ vi.mock('../src/main/activity-watch.js', () => ({ setActivityWatchEnabled: fake.
 vi.mock('../src/main/config-ipc.js', () => ({ writeLogs: fake.logs }))
 vi.mock('../src/main/desktop-control.js', () => ({ stopDesktopControl: fake.stop }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-vi.mock('../src/main/habits-ipc.js', () => ({ appUse: async () => [{ app: 'kakaotalk', label: '카카오톡', on: true }], setAppUse: fake.setApp, habitDrafts: async () => [{ key: 'h1', title: '메일 분류' }], answerHabit: fake.answer }))
+vi.mock('../src/main/app-use.js', () => ({ appUse: async () => [{ app: 'kakaotalk', label: '카카오톡', on: true }], setAppUse: fake.setApp }))
 vi.mock('../src/main/team.js', () => ({ connectGithub: fake.connect, disconnectGithub: fake.disconnect, hasBackup: async () => fake.remote, performSync: fake.sync, startAutoSync: fake.autoSync }))
 vi.mock('../src/main/work-map-job.js', () => ({ deskSettingChanged: fake.desk, refreshWorkMap: fake.refresh, workMapSettingChanged: fake.workMap }))
 vi.mock('../src/main/approvals.js', () => ({ reviewRuleInput: (value: { kind: string; target: string }) => ({ ...value, operation: 'submit' }) }))
@@ -55,8 +55,6 @@ it('each call the model makes does what its Settings row did, and tells every op
 
   await call('카톡은 만지지 마', { do: 'app', name: '카카오톡', on: false })
   expect(fake.setApp).toHaveBeenCalledWith('kakaotalk', '카카오톡', false)
-  await call('메일 분류 그거 내 방식 아니야', { do: 'habit', name: '메일 분류', on: false })
-  expect(fake.answer).toHaveBeenCalledWith(ctx, 'h1', false)
   await call('daum.net은 내기 전에 꼭 확인받아', { do: 'ask_first', name: 'daum.net', on: true })
   expect(rules.addReviewRule).toHaveBeenCalledWith({ kind: 'ask-first', target: 'daum.net', operation: 'submit' })
   expect(await call('확인받기로 한 데 어디야?', { do: 'review_rules' })).toBe('항상 먼저 여쭤보는 곳: naver.com')
@@ -110,5 +108,5 @@ it('the chat handler has no settings reply of its own: every sentence reaches th
   const handler = ipc.slice(ipc.indexOf('async function handleChatSend('))
   expect(ipc).not.toMatch(/settingsChat\.(say|opening)\(/)
   expect(handler).not.toContain('isPersonSentence(')
-  expect(ipc).toContain("settingsChat.tool(async words => !studying.has(channel) && await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve')")
+  expect(ipc).toContain("settingsChat.tool(async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve')")
 })

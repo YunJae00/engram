@@ -143,10 +143,9 @@ export { findPlaybook, learnedPlaces, playbookContext, recordPlaybook, type Mean
 export { GUIDE_SCHEMA, guideBody, guideForPrompt, guideNote, guidePrompt, WORK_GUIDE_NOTE_ID, WORK_GUIDE_TYPE, type GuideAnswer } from './work-guide.js'
 export { appsNote, DESK_NOTES, DESK_WINDOW_DAYS, downloadsNote, filesNote, parseUserAssist, type AppUse, type Download, type RecentFile } from './desk-map.js'
 export { applyLabels, buildWorkMap, labelPrompt, placeNote, placeNoteId, readWorkMap, safeAddress, WORK_MAP_DAYS, workShortcuts, writeWorkMap, type TraceVisit, type WorkMap } from './work-map.js'
-export * from './habit-chains.js'
+export * from './app-use.js'
 export * from './toasts.js'
 export * from './notices.js'
-export * from './study.js'
 export * from './learning-tools.js'
 
 export { type DesktopReadOptions } from './desktop-read-options.js'

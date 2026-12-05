@@ -86,9 +86,7 @@ export type EngramEvent =
   | { type: 'comet:scheduled'; botId: string; message: string }
   | { type: 'brain:setup' }
   | { type: 'settings:changed'; settings: AppSettingsDto }
-  | { type: 'habits:changed' }
   | { type: 'notices:changed' }
-  | { type: 'study:changed'; botId: string }
   | { type: 'import:progress'; done: number; total: number }
   | { type: 'engines:changed'; engines: EngineStatusDto[] }
   | { type: 'update:changed'; update: UpdateCheckDto }

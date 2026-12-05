@@ -15,7 +15,6 @@ interface AsideIpcDeps {
   busy(channel: string): boolean
   reading(channel: string): boolean
   followUp(channel: string, text: string): Promise<boolean>
-  setOffersAside(botId: string): Promise<void>
   stop?(channel: string, said: string): Promise<void>
 }
 
@@ -70,7 +69,6 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     await changeCheckpoint(deps.paths, botId, state => stopped() ? state : { ...state, pending: [...new Set([...state.pending, said])] }).catch(() => flog('aside', 'checkpoint-write-failed'))
     if (stopped()) return { read: Promise.resolve(true) }
     asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: said }])
-    void deps.setOffersAside(botId).catch(error => flog('study', error))
     const pending = await readCheckpoint(deps.paths, botId).catch(() => ({ pending: [said] }))
     taskQueued(botId, pending.pending.length > 0)
     return { read: deps.followUp(channel, said) }

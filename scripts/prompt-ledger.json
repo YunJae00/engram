@@ -1394,8 +1394,6 @@
       "hits": 1,
       "class": "debt",
       "against": [
-        "apps/desktop/src/main/habits-ipc.ts#personLanguage(sample)",
-        "packages/core/src/study.ts#studyMessage(study.ask)",
         "text"
       ],
       "owner": "step3-pgen-e"
@@ -1886,10 +1884,6 @@
       "prose": 191,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/habit-chains.ts": {
-      "prose": 1559,
-      "owner": "step3-pgen-d"
-    },
     "packages/core/src/jobs/librarian.ts": {
       "prose": 5543,
       "owner": "step3-pgen-g"
@@ -1943,7 +1937,7 @@
       "owner": "step3-pgen-f"
     },
     "packages/core/src/preferences-tools.ts": {
-      "prose": 212,
+      "prose": 196,
       "owner": "step3-pgen-f"
     },
     "packages/core/src/routine-task.ts": {
@@ -1956,10 +1950,6 @@
     },
     "packages/core/src/skills.ts": {
       "prose": 1187,
-      "owner": "step3-pgen-d"
-    },
-    "packages/core/src/study.ts": {
-      "prose": 2049,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/task-playbooks.ts": {
@@ -2019,10 +2009,6 @@
     "apps/desktop/src/main/first-line.ts#beginFirstLine": {
       "calls": 1,
       "owner": "step3-pgen-b"
-    },
-    "apps/desktop/src/main/habit-drafts.ts#habitResult": {
-      "calls": 2,
-      "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/helper-lanes.ts#lookAsHelper": {
       "calls": 1,

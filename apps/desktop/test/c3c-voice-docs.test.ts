@@ -39,7 +39,7 @@ async function lead(message: string, history: { role: 'user' | 'assistant'; text
 const WORKDIR = { kind: 'vault' as const, path: 'C:/vault' } as never
 
 describe('the first line is a waiting line, not part of the answer', () => {
-  const ask = (patch: Partial<FirstLineAsk> = {}): FirstLineAsk => ({ channel: 'bot-1', message: '"회의 늦어서 죄송합니다"를 정중한 영어 이메일 한 줄로 써줘', korean: true, interactive: true, studying: false, limited: false, secret: false, ...patch })
+  const ask = (patch: Partial<FirstLineAsk> = {}): FirstLineAsk => ({ channel: 'bot-1', message: '"회의 늦어서 죄송합니다"를 정중한 영어 이메일 한 줄로 써줘', korean: true, interactive: true, limited: false, secret: false, ...patch })
   const later = (reply: QuickReply, ms: number) => () => new Promise<QuickReply>(done => setTimeout(() => done(reply), ms))
   const start = (line: string, patch: Partial<FirstLineAsk> = {}, ms = 500, whole = false) => {
     const show = vi.fn(), hide = vi.fn(), quick = vi.fn(() => later(whole ? { text: line } : { text: line, handOff: 'the job' }, ms)())
@@ -187,7 +187,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
 
   it('takes thanks, praise and goodbyes to the one quick call like any message, and the whole reply it writes is withheld for the lead and never shown', async () => {
     for (const message of ['오늘 정말 애쓰셨어요', '덕분에 발표 잘 끝났어요', '내일 봬요!', '역시 믿고 맡길 만하네요']) {
-      expect(wantsFirstLine({ channel: 'bot-1', message, korean: true, interactive: true, studying: false, limited: false, secret: false }), message).toBeNull()
+      expect(wantsFirstLine({ channel: 'bot-1', message, korean: true, interactive: true, limited: false, secret: false }), message).toBeNull()
       endFirstLine('bot-1')
       const { show, quick, decided } = start('별말씀을요.', { message }, 500, true)
       await vi.advanceTimersByTimeAsync(500)
