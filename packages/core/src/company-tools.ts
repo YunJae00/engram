@@ -5,7 +5,7 @@ import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot 
 import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
-import { createMember, delivered, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, jobPart, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
@@ -136,8 +136,8 @@ const brought = (d: MemberData): string => {
 const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 export const CUT_SHORT = /\n\((?:[^()\n]*한도에서 멈춤[^()\n]*|stopped at [^()\n]*)\)$/
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
-const named = (m: TeamMember, name: string): boolean => m.parentId === null && (name === m.id || name === m.topic || name === m.role)
-const runningNow = (members: readonly TeamMember[]): string => members.filter(m => m.parentId === null && atWork(m)).map(m => `${m.role}${m.topic ? ` (${m.topic})` : ''}`).join(', ')
+const named = (m: TeamMember, name: string): boolean => jobPart(m) && (name === m.id || name === m.topic || name === m.role)
+const runningNow = (members: readonly TeamMember[]): string => members.filter(m => jobPart(m) && atWork(m)).map(m => `${m.role}${m.topic ? ` (${m.topic})` : ''}`).join(', ')
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
@@ -154,7 +154,7 @@ const reportable = (task: DelegatedTask | undefined): TeamMember[] | undefined =
   return !members.length || handsIn(members) ? undefined : members
 }
 export function lateParts(task: DelegatedTask): string[] {
-  const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && m.parentId === null)
+  const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && jobPart(m))
   const open = parts.filter(atWork)
   return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
@@ -239,7 +239,7 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
 }
 
 async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean): Promise<AssignPlan | string> {
-  if (job && off && !job.parts.some(m => m.parentId === null && m.state !== 'released' && off(m))) throw new Error(`Nothing in this job matches. Running now: ${runningNow(job.parts)}.`)
+  if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) throw new Error(`Nothing in this job matches. Running now: ${runningNow(job.parts)}.`)
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
   if (then && !then.after && !parts.some(part => part.who)) throw new Error('then needs after: the teammate whose result goes over.')
@@ -283,7 +283,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const decide = (book: boolean) => (task: DelegatedTask, tasks: readonly DelegatedTask[] = [task]): { who: string; why: string } | Pick<AssignPlan, 'held' | 'taken' | 'wanted' | 'ids'> => {
     const held = from && host.held(from.id, tasks), last = from && !held ? lastWork(tasks, task.botId, from.id) : undefined
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
-    const taken = off ? (task.team?.members ?? []).filter(m => m.parentId === null && m.state !== 'released' && off(m)) : []
+    const taken = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
     for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
     const freed = taken.filter(m => atWork(m) || m.state === 'waiting').length
     const count = parts.length + (then && !from ? 1 : 0) + (last ? 1 : 0) - freed, same = held?.task.id === task.id, mine = count + (same ? 1 : 0)

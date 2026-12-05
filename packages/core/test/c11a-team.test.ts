@@ -4,7 +4,7 @@ import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, employeesAnswer, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
-import { MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
+import { MEMBER_RULE, memberPersona, teamNote } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -429,4 +429,17 @@ test('a part whose hand-back cites more pages than the opened-page limit keeps e
   expect(m.sources).toEqual(pages)
   const card = sentReport('둘레길 구간별 통제 현황 알려줘', [m])
   for (const url of pages) expect(card).toContain(url)
+})
+
+test('a part one teammate asked of another is a part of the job: the result step and the lead\'s team note list it by the asked teammate\'s name with its own source, while a helper a teammate started itself stays inside that teammate\'s row', () => {
+  const nursery = 'https://garden.example.kr/seedlings', soil = 'https://garden.example.kr/soil'
+  const asker = settled(member({ id: 'm1', role: '하린', brief: '모종 입고일' }), '토마토 모종은 4월 9일에 들어와요.', [nursery])
+  const asked = settled(member({ id: 'm2', parentId: 'm1', depth: 2, role: '도경', brief: '흙 포대 남은 수량', askedBy: 'bot-m1' }), '배양토는 14포대 남았어요.', [soil])
+  const helper = settled(member({ id: 'm3', parentId: 'm1', depth: 2, role: 'helper', brief: '비료 가격', botId: undefined }), '비료는 한 포대 9천 원이에요.', [soil])
+  for (const one of [asker, asked, helper]) one.state = 'done'
+  const task = job([asker, asked, helper]), { parts } = readCard(continuationPrompt(task, 'report'))
+  expect(parts.map(part => [part.who, part.result, part.sources])).toEqual([['하린', '토마토 모종은 4월 9일에 들어와요.', [nursery]], ['도경', '배양토는 14포대 남았어요.', [soil]]])
+  const note = teamNote(task.team)
+  expect(note).toContain('도경 handed back:\n배양토는 14포대 남았어요.')
+  expect(note).not.toContain('helper handed back')
 })

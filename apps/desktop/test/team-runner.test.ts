@@ -570,7 +570,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.seen.find(turn => turn.role === '서연')!.tools.map(tool => tool.name)).toEqual(['hand_back'])
     expect(w.seen.find(turn => turn.role === '서연')!.prompt).not.toContain('You may ask')
     expect((await readLinks(w.paths)).log.map(one => [one.from, one.to, one.outcome])).toEqual([[w.kim.id, w.park.id, 'delivered']])
-    expect(handed(await w.task()).map(one => one.who)).toEqual(['지민'])
+    expect(handed(await w.task()).map(one => [one.who, one.result, one.sources])).toEqual([['지민', expect.any(String), expect.any(Array)], ['서연', '오븐은 밤 9시에 끈다 (2026-12-01)', ['https://bakery.example/oven']]])
   })
 
   it('what an asked teammate hands back counts as read by the asker, so its reserve round answers from it instead of reading on', async () => {

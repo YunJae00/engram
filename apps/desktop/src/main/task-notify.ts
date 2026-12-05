@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification } from 'electron'
-import { listTasks, loadBots, readBotTranscript, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { jobPart, listTasks, loadBots, readBotTranscript, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 import { awayReady, vaultIo } from './away-summary.js'
 import { flog } from './flog.js'
@@ -87,7 +87,7 @@ export async function teamReported(tasks: readonly DelegatedTask[], voice: (botI
   for (const task of tasks) {
     if (task.state === 'done' || task.state === 'failed' || task.state === 'stopped') { reported.delete(task.id); milestoneAt.delete(task.id); continue }
     if (!task.team) continue
-    const lead = task.team.members.filter(m => m.parentId === null), done = lead.filter(hasReported)
+    const lead = task.team.members.filter(jobPart), done = lead.filter(hasReported)
     const known = reported.get(task.id)
     reported.set(task.id, new Set([...(known ?? []), ...done.map(m => m.id)]))
     if (!known) continue

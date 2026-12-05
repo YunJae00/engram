@@ -177,6 +177,7 @@ export function tasksToResume(tasks: DelegatedTask[]): DelegatedTask[] {
   return tasks.filter((t) => t.state === 'running' || t.state === 'queued')
 }
 
+export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.askedBy
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || !m.result?.trim() || m.result.startsWith('Failed: ') ? '' : m.result.trim()
 const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
@@ -193,7 +194,7 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
   return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && (m.state === 'failed' || m.unfinished) ? ` → ${m.then.who} [not started]` : ''}${body ? `: ${body}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
-  const team = task.team, parts = (team?.members ?? []).filter(m => m.background && m.parentId === null && !(m.state === 'released' && !m.result))
+  const team = task.team, parts = (team?.members ?? []).filter(m => m.background && jobPart(m) && !(m.state === 'released' && !m.result))
   const shown = team?.lateTold ? parts.filter(m => m.late) : parts
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''

@@ -1,4 +1,4 @@
-import { addressable, askPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -333,7 +333,7 @@ export function teamRunner(deps: {
         told.add(task.id)
         const keys = await change(task.id, t => {
           if (!t.team) return []
-          stopped.push(...t.team.members.filter(m => m.parentId === null && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => m.topic || m.role))
+          stopped.push(...t.team.members.filter(m => jobPart(m) && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => m.topic || m.role))
           return memberLifecycle.cancel(t.team, now())
         })
         for (const key of keys ?? []) deps.closeSession(key)

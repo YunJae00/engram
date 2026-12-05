@@ -1,7 +1,7 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedText, hireCap, hireRefusal, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedText, hireCap, hireRefusal, jobPart, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import type { Mate } from './staff-link-policy.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
@@ -208,7 +208,7 @@ export function teamTree(team: TaskTeam | undefined): string {
 
 export function teamNote(team: TaskTeam | undefined): string {
   if (!team?.members.length) return ''
-  const open = team.members.filter(m => m.parentId === null && !m.unfinished && ['done', 'failed', 'waiting'].includes(m.state))
+  const open = team.members.filter(m => jobPart(m) && !m.unfinished && ['done', 'failed', 'waiting'].includes(m.state))
   return ['The hidden team on this task:', teamTree(team), ...(team.members.some(m => m.state === 'failed') ? ['Members marked failed were lost; finish with what exists.'] : []),
     ...open.map(m => m.state === 'waiting' ? `${m.role} asked the person: ${m.result ?? ''}` : `${m.role} handed back:\n${m.result ?? ''}`)].join('\n')
 }
