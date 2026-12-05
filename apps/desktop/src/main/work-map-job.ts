@@ -3,12 +3,10 @@ import { app } from 'electron'
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  applyLabels,
   buildWorkMap,
-  collectResult,
   engineBackoff,
   engineCwd,
-  labelPrompt,
+  labelWorkMap,
   learnedPlaces,
   placeNote,
   placeNoteId,
@@ -95,7 +93,7 @@ export function refreshWorkMap(ctx: VaultContext): Promise<WorkMap | null> {
       const engine = ctx.engines[0]
       if (engine && map.places.length && engineBackoff.blockedMs() === 0) {
         try {
-          map = applyLabels(map, await withModelCallContext({ channel: 'background', purpose: 'work-map-labels' }, () => collectResult(engine, { effort: 'low', prompt: labelPrompt(map), workdir: engineCwd(ctx.paths), timeoutMs: LABEL_TIMEOUT_MS, modelHint: 'fast', signal: abort.signal })))
+          map = await withModelCallContext({ channel: 'background', purpose: 'work-map-labels' }, () => labelWorkMap(engine, engineCwd(ctx.paths), map, LABEL_TIMEOUT_MS, abort.signal))
         } catch (error) { flog('work-map', `labelling failed - ${error instanceof Error ? error.message : String(error)}`) }
       }
       if (!(await allowed())) return null

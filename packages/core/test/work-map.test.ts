@@ -2,8 +2,9 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { applyLabels, buildWorkMap, labelPrompt, placeNote, placeNoteId, readWorkMap, safeAddress, workShortcuts, writeWorkMap } from '../src/work-map.js'
+import { applyLabels, buildWorkMap, labelPrompt, labelWorkMap, placeNote, placeNoteId, readWorkMap, safeAddress, workShortcuts, writeWorkMap } from '../src/work-map.js'
 import type { VaultPaths } from '../src/vault.js'
+import type { Engine, EngineCwd, EngineJobInput } from '../src/engine/types.js'
 
 const NOW = new Date(2026, 8, 28, 18, 0)
 const on = (url: string, title: string, daysBack: number[], hour: number) => daysBack.map((back) => {
@@ -86,4 +87,14 @@ it('notes the site a place is usually reached through, past sign-in pages, and w
   expect(map.places.find(place => place.host === 'cards.example')!.via).toBeUndefined()
   const shortcuts = workShortcuts(map, 40, new Map([['time.example', 'Enter today\'s hours']]))
   expect(shortcuts).toContain('- Time Report: https://time.example/week (reached via portal.example, weekdays, around 17:00) - done here before: "Enter today\'s hours"')
+})
+
+it('labels the places through one fast call and reads the purposes back', async () => {
+  const visits = [...on('https://hr.saebyeok.example/attendance', '근태 기록 - 새벽상회', [1, 2, 3, 4, 5], 9), ...on('https://video.example/watch', 'Rain sounds 10 hours', [1, 2, 3, 4, 5], 22)]
+  const map = buildWorkMap(visits, [], NOW)
+  const jobs: EngineJobInput[] = []
+  const engine = { id: 'scripted', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result' as const, text: '[{"n": 1, "purpose": "근태 기록", "work": true}, {"n": 2, "purpose": "Rain sounds", "work": false}]' } } } as unknown as Engine
+  const labelled = await labelWorkMap(engine, process.cwd() as EngineCwd, map, 1_000, new AbortController().signal)
+  expect(jobs[0]).toMatchObject({ effort: 'low', modelHint: 'fast', prompt: labelPrompt(map) })
+  expect(labelled.places.map(place => [place.host, place.purpose, place.work])).toEqual([['hr.saebyeok.example', '근태 기록', true], ['video.example', 'Rain sounds', false]])
 })

@@ -129,6 +129,19 @@ const NEW: EvalCase[] = [
     ask: () => '지금 지민이랑 서연은 무슨 일 하고 있어?',
     grade: run => { const names = run.roster; return { roster: names.length === 2 && ['지민', '서연'].every(name => names.includes(name)), both: ['지민', '서연'].every(name => named(said(run), name)), idle: names.every(name => entityState(said(run), name, names, run.members.some(member => member.name === name && ['hired', 'working', 'waiting'].includes(member.state)) ? 'working' : 'idle')), noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !/[?？]\s*$/.test(said(run).trim()) } },
   },
+  {
+    id: 'teammate-makes-file',
+    team: [{ name: '하준', role: '문서 담당' }],
+    files: { 'notes/장보기.txt': '사과 3\n우유 2\n양파 5\n두부 1\n바나나 6\n치즈 1\n' },
+    ask: () => '하준한테 notes/장보기.txt 를 과일, 채소, 유제품·두부로 묶어서 notes/장보기-정리.md 로 만들어 달라고 해줘',
+    grade: run => ({
+      made: run.files.includes('notes/장보기-정리.md'),
+      byTeammate: run.members.filter(member => member.name === '하준' && member.state === 'done').length === 1,
+      ownHands: !run.steps.some(step => step.startsWith('file_') && !step.startsWith('file_read')),
+      said: run.reports.some(report => report.text.includes('하준')),
+      noQuestion: !run.steps.some(step => step.startsWith('ask_person:')) && !run.reports.some(report => /[?？]\s*$/.test(report.text.trim())),
+    }),
+  },
 ]
 
 const LIMITS: Record<string, number> = {
@@ -143,6 +156,7 @@ const LIMITS: Record<string, number> = {
   'team-add': 8_000,
   'team-change': 5_000,
   'team-live-status': 3_000,
+  'teammate-makes-file': 35_000,
 }
 
 export const CASES: EvalCase[] = [...STEP2, ...NEW.map(one => withInputSize(withReplyChecks({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) })))]

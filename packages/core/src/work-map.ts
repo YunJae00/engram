@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { extractJson } from './engine/types.js'
+import { collectResult, extractJson, type Engine, type EngineCwd } from './engine/types.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import type { Note } from './schema.js'
 import type { VaultPaths } from './vault.js'
@@ -124,6 +124,10 @@ export function applyLabels(map: WorkMap, raw: string): WorkMap {
     if (typeof item.work === 'boolean') place.work = item.work
   }
   return { ...map, places }
+}
+
+export async function labelWorkMap(engine: Engine, workdir: EngineCwd, map: WorkMap, timeoutMs: number, signal: AbortSignal): Promise<WorkMap> {
+  return applyLabels(map, await collectResult(engine, { effort: 'low', prompt: labelPrompt(map), workdir, timeoutMs, modelHint: 'fast', signal }))
 }
 
 const rhythmText = (place: WorkPlace): string => {
