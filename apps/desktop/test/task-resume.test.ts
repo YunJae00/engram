@@ -112,3 +112,24 @@ it('the app and the runner take the same decision for the same tasks file', asyn
   expect(shape(await stateOf(t.paths, id))).toEqual(shape(await stateOf(copy, id)))
   expect(JSON.parse(await readFile(join(copy.cache, 'tasks.json'), 'utf8')).tasks[0].state).toBe('queued')
 })
+
+it('a teammate that finishes after a restart while the job waits for the person still brings one report once the person answers or decides the card', async () => {
+  const working = () => ({ members: [{ id: 'm1', parentId: null, depth: 1, role: '유나', brief: '제주 렌터카 세 곳 요금', background: true, state: 'working' as const, sessionKey: 'k1', hiredAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false })
+  const cases: [string, (task: DelegatedTask) => void, (t: Awaited<ReturnType<typeof setup>>, id: string) => Promise<unknown>][] = [
+    ['렌터카 요금 비교하고 숙소도 같이 봐줘', task => { task.question = '며칠 묵으세요?' }, t => t.chat('2박이요')],
+    ['렌터카 요금 비교해서 아빠한테 카톡 보내줘', task => { task.approvals = [{ id: 'a-1', words: '아빠에게 카톡 보내기', host: 'kakao', url: 'kakao:dad', at: new Date().toISOString() }] }, (t, id) => t.call('tasks:decide', id, 'a-1', 'approve')],
+  ]
+  for (const [goal, hold, answer] of cases) {
+    const t = await setup(async () => done('렌터카 요금 정리했어요.'))
+    const id = await crashed(t.paths, goal, task => { task.state = 'waiting'; task.team = working(); hold(task) })
+    await t.runner.resume()
+    await vi.waitFor(async () => expect((await stateOf(t.paths, id)).state).toBe('waiting'))
+    await updateTask(t.paths, id, task => { Object.assign(task.team!.members[0]!, { state: 'done', result: '세 곳 요금', finishedAt: new Date().toISOString() }) })
+    await t.runner.report(id, 'bot-bot-1')
+    await new Promise(go => setTimeout(go, 50))
+    expect(t.sent).toHaveLength(1)
+    await answer(t, id)
+    await vi.waitFor(async () => expect((await stateOf(t.paths, id)).state).toBe('done'))
+    expect(t.sent.map(one => !!one.extra?.report)).toEqual([false, false, true])
+  }
+})

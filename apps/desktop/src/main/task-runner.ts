@@ -80,6 +80,7 @@ export function taskRunner(deps: {
     if (next) void report(next[0], channel).catch(error => flog('tasks', error))
   }
   const reports = new Map<string, string>()
+  const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
   const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (backgroundOpen(task) || reports.has(task.id))
   const stopped = new Set<string>()
   const waiting = new Map<string, number>()
@@ -237,11 +238,13 @@ export function taskRunner(deps: {
   async function report(id: string, channel: string): Promise<void> {
     reports.set(id, channel)
     if (channels.has(channel)) return
+    const current = (await listTasks(paths)).find(t => t.id === id)
+    if (channels.has(channel) || (current?.state === 'waiting' && forPerson(current) && !stopped.has(channel))) return
     acquire(channel)
     try {
       reports.delete(id)
       if (stopped.has(channel)) return
-      const task = await edit(id, t => { if (t.state === 'waiting' && !t.question && !t.team?.lateDone) t.state = 'queued' })
+      const task = await edit(id, t => { if (t.state === 'waiting' && !forPerson(t) && !t.team?.lateDone) t.state = 'queued' })
       if (task?.state !== 'queued') return
       owners.set(channel, id)
       await carryOn(id, 'report', '', channel)
