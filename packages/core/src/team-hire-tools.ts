@@ -38,7 +38,7 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
   return {
     name: 'hand_back',
     finishes: true,
-    description: 'Hands your part back as items, each with its text, its sources (addresses it was read on, or names of files you made) and its date, plus a status: done, partial or nothing. A short part may go back while time is left.',
+    description: 'Hands your part back as items, each with its text, its sources (addresses read, or names of files you made) and its date, plus a status: done, partial or nothing. A short part may go back while time is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
     async run(args) {
       const back = args as unknown as HandBack

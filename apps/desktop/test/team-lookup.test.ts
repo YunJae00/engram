@@ -45,7 +45,7 @@ it('runs a lookup member on the faster tier with reading tools only, no shell an
   expect(work!.options.deadlineMs).toBeUndefined()
   expect(work!.options.native).toBeTruthy()
   expect(w.nativeFor).toHaveBeenCalledTimes(1)
-  expect(members.map(m => [m.state, m.review])).toEqual([['done', ACCEPTED], ['done', undefined]])
+  expect(members.map(m => [m.state, m.review])).toEqual([['done', ACCEPTED], ['failed', undefined]])
 })
 
 it('passes a sourced ferry lookup hand-back without rewriting its text or address', async () => {

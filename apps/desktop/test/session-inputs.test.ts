@@ -352,7 +352,7 @@ const FIRST_CALL = [
 const NOT_GIVEN = [
   ...FIRST_CALL,
   'auto: sourced lookup', 'the app restarted while this member was working.', 'Seoul Economic Daily', '이번엔 새로 나온 게 없어요.',
-  'it ran out of time before it reported anything.', 'it ended without an answer.',
+  'it ran out of time before it reported anything.', 'it ended without an answer.', 'Failed: it ended without an accepted hand-back, so nothing it made was handed over.',
   '\n(처리 한도에서 멈춤)', '\n(stopped at the token budget)', '\n(시간 한도에서 멈춤: 여기까지 찾은 내용)', '\n(stopped at its time or call limit: this is what it had)',
   'This connection cannot safely run selected-app tools yet. Us', 'engine cwd must never touch private/: ', 'engine quota exhausted', 'engine is not logged in', 'the AI provider is not answering',
   'the ChatGPT runtime is not part of this build', 'timed out after ',
