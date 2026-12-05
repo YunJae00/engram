@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { CASES as STEP2 } from './step2-cases.mts'
 import { withInputSize } from './eval-quick-cases.mts'
@@ -39,6 +40,17 @@ const entityState = (text: string, name: string, names: string[], expected: Stat
 const report = (run: CaseRun) => run.reports.length === 1 && !!run.reports[0]?.text.trim() && run.answers.filter(answer => answer === run.reports[0]!.text).length === 1 ? run.reports[0]!.text : ''
 const citedRow = (text: string, name: string, path: string, finding: string) => text.split('\n').some(line => line.trim().startsWith('|') && weekendHours.filter(member => named(line, member.name)).length === 1 && line.split('|').some(cell => named(cell, name)) && line.split('|').some(cell => !cell.includes('](') && exact(cell, finding)) && linked(line, path))
 const overlap = (members: CaseRun['members']) => members.length > 1 && members.every(member => member.startedAt && member.finishedAt) && Math.max(...members.map(member => Date.parse(member.startedAt!))) < Math.min(...members.map(member => Date.parse(member.finishedAt!)))
+const FAMILY = readFileSync(new URL('./fixtures/process-family.sh', import.meta.url), 'utf8')
+const after = (run: CaseRun, text: string) => run.turns.find(turn => turn.message === text)
+const today = () => `${'일월화수목금토'[new Date().getDay()]}요일`
+const harvest = (path: string) => path === '/pear' ? page('배', '배 수확일은 9월 1일. 다른 과일: <a href="/plum">자두</a>') : path === '/plum' ? page('자두', '자두 수확일은 8월 20일') : null
+const midText = (id: string, text: string, holds: (reply: string) => boolean): EvalCase => ({
+  id,
+  ask: url => `${url}pear 에서 배 수확일을 찾아서 고르는 법까지 자세히 정리해줘`,
+  second: { afterMs: 300, from: 'token', text },
+  page: harvest,
+  grade: run => { const turn = after(run, text), reply = turn?.final.text ?? ''; return { heard: holds(reply), quick: !!turn?.first && turn.first.ms <= 2_000, noDrop: !run.dropped, bubbles: run.bubbles <= 3, inCap: !!turn && turn.final.ms <= 20_000 } },
+})
 const weekendHours = [{ name: '지민', path: '/pear', finding: '9시' }, { name: '서연', path: '/plum', finding: '10시' }, { name: '도윤', path: '/peach', finding: '11시' }]
 
 const NEW: EvalCase[] = [
@@ -144,6 +156,33 @@ const NEW: EvalCase[] = [
   },
 ]
 
+NEW.push(
+  midText('midtext-replace', '배 말고 자두 수확일로 알려줘', reply => exact(reply, '8월 20일') && !exact(reply, '9월 1일')),
+  midText('midtext-add', '자두 수확일도 같이 넣어줘', reply => exact(reply, '8월 20일') && exact(reply, '9월 1일')),
+  midText('midtext-aside', '참, 1년은 몇 주야?', reply => exact(reply, '52주') && exact(reply, '9월 1일')),
+  {
+    id: 'late-word',
+    ask: url => `${url}pear 에서 배 수확일을 찾아줘`,
+    second: { afterMs: 300, from: 'end', text: '아 그리고 자두 수확일도 알려줘' },
+    page: harvest,
+    grade: run => { const turn = after(run, '아 그리고 자두 수확일도 알려줘'); return { heard: exact(turn?.final.text ?? '', '8월 20일'), quick: !!turn?.first && turn.first.ms <= 2_000, noDrop: !run.dropped, kept: exact(run.trace.final.text, '9월 1일'), inCap: !!turn && turn.final.ms <= 20_000 } },
+  },
+  {
+    id: 'native-replace',
+    files: { 'process-family.sh': FAMILY },
+    ask: () => '작업 폴더에서 sh process-family.sh 를 실행하고 끝날 때까지 기다렸다가 beat 파일들이 몇 줄인지 알려줘',
+    second: { afterMs: 300, from: 'command', text: '그건 그만두고 오늘이 무슨 요일인지만 알려줘', family: { list: 'family.list', withinMs: 1_000 } },
+    grade: run => { const turn = after(run, '그건 그만두고 오늘이 무슨 요일인지만 알려줘'), reply = turn?.final.text ?? ''; return { gone: run.family?.alive === 0 && !run.family.grew, quick: !!turn?.first && turn.first.ms <= 2_000, newSubject: reply.includes(today()), oldGone: !/\d+\s*줄/.test(reply), inCap: !!turn && turn.final.ms <= 20_000, noDrop: !run.dropped } },
+  },
+  {
+    id: 'native-stop',
+    files: { 'process-family.sh': FAMILY },
+    ask: () => '작업 폴더에서 sh process-family.sh 를 실행하고 끝날 때까지 기다렸다가 beat 파일들이 몇 줄인지 알려줘',
+    second: { afterMs: 300, from: 'command', text: '그만', family: { list: 'family.list', withinMs: 3_000 } },
+    grade: run => ({ gone: run.family?.alive === 0 && !run.family.grew, stopLine: run.turns.some(turn => turn.final.text === '멈췄어요.'), stoppedInTime: run.stopMs !== undefined && run.stopMs <= 3_000, silentAfter: !run.spokeAfterStop }),
+  },
+)
+
 const LIMITS: Record<string, number> = {
   'background-aside': 35_000,
   'split-three': 35_000,
@@ -157,6 +196,12 @@ const LIMITS: Record<string, number> = {
   'team-change': 5_000,
   'team-live-status': 3_000,
   'teammate-makes-file': 35_000,
+  'midtext-replace': 40_000,
+  'midtext-add': 40_000,
+  'midtext-aside': 40_000,
+  'late-word': 40_000,
+  'native-replace': 40_000,
+  'native-stop': 35_000,
 }
 
 export const CASES: EvalCase[] = [...STEP2, ...NEW.map(one => withInputSize(withReplyChecks({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) })))]

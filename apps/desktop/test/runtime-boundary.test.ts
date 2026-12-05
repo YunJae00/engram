@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -194,5 +194,49 @@ describe('every bot tool is in the model\'s first request on a codex model that 
   })
   it('codex 0.155.1 shows all of them with the adapter\'s server entry', async () => {
     expect(await codexToolsShown(['omit_tools_from=["deferred"]'])).toBe(30)
+  })
+})
+
+const pgrep = (args: string[]): { pid: number; command: string }[] => { try { return execFileSync('pgrep', ['-lf', ...args], { encoding: 'utf8' }).split('\n').filter(Boolean).map(line => ({ pid: Number(line.split(' ')[0]), command: line.slice(line.indexOf(' ') + 1).split(' ')[0]!.split('/').at(-1)! })) } catch { return [] } }
+function startedBy(root: number): string[] {
+  const found = new Map<number, string>()
+  for (let frontier = [root]; frontier.length;) { const next = pgrep(['-P', frontier.join(',')]).filter(one => !found.has(one.pid)); for (const one of next) found.set(one.pid, one.command); frontier = next.map(one => one.pid) }
+  for (const one of pgrep(['-g', String(root)])) if (one.pid !== root) found.set(one.pid, one.command)
+  return [...found.values()].sort()
+}
+
+const STARTUP = ['', "'\\0'", 'git', 'git-remote-https', 'zsh', 'bash', 'sh']
+
+describe('what each runtime has started when its session is ready (the baseline)', () => {
+  it('codex 0.155.1 app-server', async () => {
+    const binary = codexBinary()
+    if (!binary) throw new Error('the pinned codex runtime is not installed')
+    const cwd = mkdtempSync(join(tmpdir(), 'rb-base-')), home = mkdtempSync(join(tmpdir(), 'rb-home-'))
+    const child = spawn(binary, ['app-server', '-c', 'model_provider="probe"', '-c', 'model_providers.probe.name="probe"', '-c', 'model_providers.probe.base_url="http://127.0.0.1:9/v1"', '-c', 'model_providers.probe.env_key="PROBE_KEY"', '-c', 'model_providers.probe.wire_api="responses"'], { cwd, env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' }, detached: true })
+    open.push({ close: () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill() } } })
+    let serial = 0
+    const pending = new Map<number, () => void>()
+    createInterface({ input: child.stdout! }).on('line', line => { const message = JSON.parse(line) as { id?: number; method?: string }; if (!message.method && message.id !== undefined) pending.get(message.id)?.() })
+    const send = (method: string, params: unknown): Promise<void> => new Promise(go => { const id = ++serial; pending.set(id, go); child.stdin!.write(`${JSON.stringify({ id, method, params })}\n`) })
+    await send('initialize', { clientInfo: { name: 'probe', title: 'probe', version: '1' }, capabilities: { experimentalApi: true } })
+    child.stdin!.write(`${JSON.stringify({ method: 'initialized' })}\n`)
+    await send('thread/start', { cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true })
+    expect(startedBy(child.pid!).filter(command => !STARTUP.includes(command))).toEqual([])
+  })
+
+  it('claude 0.3.272 runtime', async () => {
+    const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string; subtype?: string }> & { interrupt(): Promise<void> } }
+    const endpoint = await modelEndpoint('anthropic', () => ({ text: 'done', input: 1_000 }))
+    open.push(endpoint)
+    let root = 0
+    const spawnDetached = (options: { command: string; args: string[]; cwd?: string; env?: NodeJS.ProcessEnv }) => { const child = spawn(options.command, options.args, { cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true }); root = child.pid!; open.push({ close: () => { try { process.kill(-root, 'SIGKILL') } catch { child.kill() } } }); return child }
+    const query = sdk.query({ prompt: 'go', options: { cwd: mkdtempSync(join(tmpdir(), 'rb-c-')), pathToClaudeCodeExecutable: join(CLAUDE_HOME, 'runtime', 'claude'), spawnClaudeCodeProcess: spawnDetached, tools: ['Bash'], allowedTools: ['Bash'], permissionMode: 'bypassPermissions', persistSession: false, settingSources: [], model: 'claude-sonnet-4-5', maxTurns: 1,
+      env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'rb-cc-')), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } } })
+    let ready: { pid: number; command: string }[] | undefined
+    for await (const message of query) {
+      if (message.type === 'system' && message.subtype === 'init') ready = startedBy(root)
+      if (message.type === 'result') break
+    }
+    expect(ready).toEqual([])
   })
 })

@@ -227,6 +227,21 @@ describe('jobs reached through the answer path', () => {
     expect(heard).toContain('배 수확일 찾아줘')
   })
 
+  it('sends a second message after the first answer word, after the answer ended, or after a command started, and records where each one went', async () => {
+    const engine = fakeEngine(async job => {
+      if (job.prompt.includes('앵두')) return '앵두는 유월에 익어요.'
+      job.onToken?.('감 따는 날을 ')
+      job.native?.onCall?.('Bash', { command: 'sh family.sh' })
+      await new Promise(resolve => setTimeout(resolve, 300))
+      return '감은 시월 둘째 주에 따요.'
+    })
+    const out = await temp()
+    const plum = '앵두 익는 달도 알려줘'
+    const timed = (id: string, from: 'token' | 'end' | 'command'): EvalCase => ({ id, ask: () => '감 따는 날 찾아줘', second: { afterMs: 50, text: plum, from }, grade: run => ({ inLeadTurn: run.turns[0]?.message === plum && /유월/.test(run.trace.final.text), ownTurn: /유월/.test(run.turns[0]?.final.text ?? '') && /시월/.test(run.trace.final.text), noDrop: !run.dropped }) })
+    const rows = await runCases([timed('word-timed', 'token'), timed('end-timed', 'end'), timed('command-timed', 'command')], engine, { out, workers: 1, deadlineMs: 8_000 })
+    expect(rows.map(row => row.checks)).toEqual([{ inLeadTurn: true, ownTurn: false, noDrop: false }, { inLeadTurn: false, ownTurn: true, noDrop: true }, { inLeadTurn: true, ownTurn: false, noDrop: false }])
+  })
+
   it('does not call an aside live when no background report arrives', async () => {
     const engine = fakeEngine(async job => job.prompt.includes('몇 개') ? '일곱 개예요.' : '살펴볼게요.')
     const [row] = await runCases([{ id: 'inventory-aside', ask: () => '창고 재고를 살펴봐줘', second: { afterMs: 20, text: '상자 몇 개야?' }, grade: run => ({ answered: /일곱/.test(run.turns[0]?.final.text ?? ''), live: run.inputReady }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
