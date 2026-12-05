@@ -24,7 +24,7 @@ export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFa
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string }; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const TEAM_MAX_DEPTH = 2
@@ -67,6 +67,7 @@ function validTeam(team: Partial<TaskTeam> | null): boolean {
     && Number.isInteger(m.depth) && m.depth >= 1 && m.depth <= Math.max(team.maxDepth!, TEAM_MAX_DEPTH) && MEMBER_STATES.includes(m.state) && (m.result === undefined || typeof m.result === 'string' && m.result.length <= MEMBER_RESULT_CHARS)
     && (m.files === undefined || Array.isArray(m.files) && m.files.every(f => typeof f === 'string'))
     && (m.cards === undefined || Array.isArray(m.cards) && m.cards.every(card => typeof card?.name === 'string' && typeof card.href === 'string'))
+    && (m.askedBy === undefined || typeof m.askedBy === 'string')
     && (m.want === undefined || Number.isInteger(m.want) && m.want > 0)
     && (m.period === undefined || /^\d{4}-\d{2}-\d{2}$/.test(m.period.from) && /^\d{4}-\d{2}-\d{2}$/.test(m.period.to) && m.period.from <= m.period.to)
     && (m.handBack === undefined || Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))

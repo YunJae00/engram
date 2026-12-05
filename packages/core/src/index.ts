@@ -89,9 +89,10 @@ export { addReviewRule, evaluate, parseReviewRules, ROUTINE_CARD_TTL_MS, routine
 export { dueNow, localDay, scheduleOver, type Schedule } from './schedule.js'
 export { scheduleTool, scheduleWords, type ScheduleDeps } from './schedule-tools.js'
 export { teamTool } from './team-tools.js'; export * from './team-hire-tools.js'
+export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER_DAY, LINK_PER_HOUR, type Asker, type LinkDecision, type LinkExchange, type LinkRule, type Mate, type StaffLinks } from './staff-link-policy.js'
 export * from './company-tools.js'
 export { checkedSearch } from './teammate-search.js'
-export { backgroundOpen, hireCap } from './delegated-tasks.js'
+export { backgroundOpen, hireCap, hireRefusal } from './delegated-tasks.js'
 export {
   factScore,
   forgetFactText,

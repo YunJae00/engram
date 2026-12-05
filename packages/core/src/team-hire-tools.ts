@@ -1,7 +1,8 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedText, hireCap, hireRefusal, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import type { Mate } from './staff-link-policy.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
 export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to)$/
@@ -13,7 +14,7 @@ export const TEAM_ANSWER_MS = 28_000
 export const RESULT_STEP_MS = 6_000
 const SPLIT_CAP_MS = 35_000
 const CHAIN_CAP_MS = 45_000
-export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => !!m.then) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
+export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
 export const LOOKUP_MAX_CALLS = 4
 export const LOOKUP_CALL_MS = 5_500
@@ -54,6 +55,26 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
   }
 }
 export interface MemberRedo { note: string }
+
+export const ASK_LIST_CHARS = 400
+export function askTeammateTool(host: { ask(who: string, question: string, signal?: AbortSignal): Promise<string> }): AgentTool {
+  return {
+    name: 'ask_teammate',
+    description: 'Ask a teammate you may address, by the name on the list.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'A name on the list.' }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
+    async run(args, context) {
+      const who = String(args['who'] ?? '').trim(), question = String(args['question'] ?? '').trim()
+      if (!who || !question) return JSON.stringify({ delivered: false, reason: 'who and question are required' })
+      return host.ask(who, question.slice(0, MEMBER_RESULT_CHARS), context.signal)
+    },
+  }
+}
+
+export function askPart(task: DelegatedTask, asker: TeamMember, to: Mate, question: string, at: string, tasks: readonly DelegatedTask[]): { id: string } | { refused: string } {
+  const refused = hireRefusal(task, asker.id, 1, 0, tasks)
+  if (refused) return { refused }
+  return { id: createMember(task, asker.id, { role: to.name, brief: question, botId: to.id, ...(asker.botId ? { askedBy: asker.botId } : {}), lookup: true, ...(asker.background ? { background: true as const } : {}) }, at).id }
+}
 
 export function failOnRestart(team: TaskTeam, at: string, why = 'the app restarted while this member was working.'): string[] {
   const lost = team.members.filter(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))
@@ -154,7 +175,8 @@ export function calendarLine(now = new Date()): string {
 }
 const RELATIVE_TIME = /(?<![가-힣])(?:(?:이번|다음|지난|저번)\s?주말?|금주|주말|요즘|요새|최근|오늘|내일|모레|어제|지금|현재|방금|실시간)(?:에는|[은는엔에도의])?(?![가-힣])/gu
 export const withoutRelativeTime = (words: string): string => words.replace(RELATIVE_TIME, ' ').replace(/\s+/g, ' ').trim()
-export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}): string {
+export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, askable: readonly string[] = []): string {
+  const list = askable.reduce((out, name) => { const longer = out ? `${out}, ${name}` : name; return longer.length + 14 <= ASK_LIST_CHARS ? longer : out }, '')
   return [
     calendarLine(now), '',
     'Your part:', member.brief,
@@ -167,6 +189,7 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
     ...(mate.work ? [`How you work: ${mate.work.slice(0, 600)}`] : []),
     ...(mate.how ? [`How you put things: ${mate.how.slice(0, 300)}`] : []),
     ...(mate.memory ? ['What you remember:', mate.memory.slice(0, 1200)] : []),
+    ...(list ? ['', `You may ask: ${list}.`] : []),
   ].join('\n')
 }
 

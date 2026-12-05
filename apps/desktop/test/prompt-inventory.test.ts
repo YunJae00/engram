@@ -25,7 +25,7 @@ import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, Q
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
-import { ANSWER_FROM_THIS, MEMBER_RULE, memberPersona, memberTask, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, askTeammateTool, MEMBER_RULE, memberPersona, memberTask, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
@@ -175,7 +175,7 @@ async function inventory(): Promise<Record<string, string>> {
   const member = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
   add('teammate.who', memberPersona(member, { role: '{role on the team}' }).who)
   add('teammate.rule', MEMBER_RULE)
-  add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { work: '{work}', how: '{how}', memory: '{memory}' }))
+  add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { work: '{work}', how: '{how}', memory: '{memory}' }, ['{name 1}', '{name 2}']))
   add('teammate.answer-from-this', ANSWER_FROM_THIS)
   add('teammate.taken-off', TAKEN_OFF)
   add('teammate.empty-retry', emptyRetryNote(['{said}'], ['{other}']))
@@ -232,7 +232,7 @@ async function inventory(): Promise<Record<string, string>> {
     document: documentTools(stub as never, stub as never, stub as never), liveDocument: [...liveDocumentTools(stub as never), liveDocumentCompose(stub as never)],
     fileWork: [...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w')], evidence: evidenceTools(stub as never),
     learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never)],
-    team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined)],
+    team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined), askTeammateTool({ ask: async () => '' })],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageEachTool(stub as never)! as AgentTool],
     app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
   }

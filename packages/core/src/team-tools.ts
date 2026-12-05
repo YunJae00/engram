@@ -2,6 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
+import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -9,11 +10,12 @@ const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
 const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
 const text = { type: 'string' } as const
 const voice = { type: 'string', description: 'How they speak, if said.' } as const
+const end = { type: 'string', description: 'Who asks, a teammate name or a role; to is who is asked.' } as const
 
 export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
   return {
     name: 'team',
-    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs done.',
+    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs done; link, unlink who may ask whom; links reads them.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -22,6 +24,9 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
         done: { type: 'array', items: text },
+        link: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', additionalProperties: false, properties: { from: { type: 'integer' }, to: { type: 'integer' } }, description: 'Local hours allowed.' }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
+        unlink: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } },
+        links: { type: 'boolean' },
       },
     },
     async run(args) {
@@ -68,8 +73,21 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         adding.push({ name, role, how: String(row['how'] ?? '').trim().slice(0, 1900) || role, ...(spoken ? { voice: spoken } : {}), ...(back ? { back } : {}) })
         held.set(name, back ?? null)
       }
-      if (!removing.length && !returning.length && !renaming.length && !adding.length && !refused.length) {
-        return JSON.stringify({ team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(bot.formerNames?.length ? { was: bot.formerNames } : {}), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
+      const roles = new Set([...held].flatMap(([name, bot]) => [renaming.find(one => one.bot === bot)?.role ?? adding.find(one => one.name === name)?.role ?? (bot && (team.includes(bot) || returning.includes(bot)) ? bot.label?.trim() ?? '' : '')]).filter(Boolean))
+      const endpoint = (row: Record<string, unknown>, key: 'from' | 'to'): { name: string } | { role: string } | undefined => {
+        const name = said(row[key], BOT_LABEL_CHARS), bot = held.get(name)
+        if (held.has(name) && (bot === null || team.includes(bot!) || returning.includes(bot!))) return { name }
+        return roles.has(name) ? { role: name } : undefined
+      }
+      const ends = (row: Record<string, unknown>) => { const from = endpoint(row, 'from'), to = endpoint(row, 'to'); if (!from || !to) refused.push({ who: said(row[from ? 'to' : 'from'], 60), reason: 'No teammate or role by that name.' }); return from && to ? { from, to } : undefined }
+      const linking = rows(args['link']).flatMap(row => { const both = ends(row); if (!both) return []; const hours = row['hours'] as { from?: unknown; to?: unknown } | undefined; const rule = { from: 'x', to: 'x', ...(Array.isArray(row['days']) ? { days: [...new Set(row['days'] as number[])] } : {}), ...(hours ? { hours: { from: Number(hours.from), to: Number(hours.to) } } : {}), ...(row['perHour'] !== undefined ? { perHour: Number(row['perHour']) } : {}), ...(row['approve'] === true ? { approve: true as const } : {}) }; if (!validRule(rule)) { refused.push({ who: said(row['from'], 60), reason: 'Days are 0 to 6, hours 0 to 24 and not equal, perHour at least 1.' }); return [] } return [{ ...both, rule }] })
+      const stored = rows(args['unlink']).length ? (await readLinks(paths)).rules : []
+      const key = (one: { name: string } | { role: string }): string | undefined => 'role' in one ? one.role : held.get(one.name)?.id
+      const unlinking = rows(args['unlink']).flatMap(row => { const both = ends(row); if (!both) return []; const from = key(both.from), to = key(both.to); if (!stored.some(rule => rule.from === from && rule.to === to)) { refused.push({ who: said(row['from'], 60), reason: 'No such rule.' }); return [] } return [{ ...both, keys: [from!, to!] as const }] })
+      const shown = async () => { const names = new Map([...gone, ...team].map(bot => [bot.id, bot.name.trim()])); const named = (id: string) => names.get(id) ?? id; const links = await readLinks(paths); return { links: links.rules.map(rule => ({ ...rule, from: named(rule.from), to: named(rule.to) })), exchanges: links.log.slice(-20).map(one => ({ ...one, from: named(one.from), to: named(one.to) })) } }
+      const shape = (one: { name: string } | { role: string }): string => 'role' in one ? one.role : one.name
+      if (!removing.length && !returning.length && !renaming.length && !adding.length && !linking.length && !unlinking.length && !refused.length) {
+        return JSON.stringify({ ...(args['links'] === true ? await shown() : {}), team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(bot.formerNames?.length ? { was: bot.formerNames } : {}), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })
       }
       if (refused.length) return JSON.stringify({ changed: false, refused, onTeam: team.map(bot => bot.name.trim()), ...record })
 
@@ -84,14 +102,26 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         const kept = spoken ?? (back && voiceOf(back))
         await updateBot(paths, (back ?? await createBot(paths, { name, purpose: how })).id, { label: role, purpose: kept ? withVoice(how, kept) : how })
       }
+      const gonePeople = new Set(removing.map(bot => bot.id))
+      if (gonePeople.size || linking.length || unlinking.length) {
+        const ids = new Map((await linkRoster(paths)).map(mate => [mate.name, mate.id]))
+        const id = (one: { name: string } | { role: string }): string => 'role' in one ? one.role : ids.get(one.name)!
+        const fresh: LinkRule[] = linking.map(({ from, to, rule }) => ({ ...rule, from: id(from), to: id(to) }))
+        await changeLinks(paths, links => {
+          links.rules = links.rules.filter(rule => !gonePeople.has(rule.from) && !gonePeople.has(rule.to) && !unlinking.some(({ keys }) => keys[0] === rule.from && keys[1] === rule.to) && !fresh.some(one => one.from === rule.from && one.to === rule.to)).concat(fresh)
+        })
+      }
       changed()
       return JSON.stringify({
         changed: true,
+        ...(linking.length ? { linked: linking.map(({ from, to, rule }) => ({ ...rule, from: shape(from), to: shape(to) })) } : {}),
+        ...(unlinking.length ? { unlinked: unlinking.map(one => ({ from: shape(one.from), to: shape(one.to) })) } : {}),
         ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}) })) } : {}),
         ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ was: bot.name.trim(), ...(name ? { name } : {}), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
         ...(removing.length ? { removed: removing.map(bot => bot.name.trim()) } : {}),
         ...(returning.length ? { restored: returning.map(bot => bot.name.trim()) } : {}),
         ...record,
+        ...(args['links'] === true ? await shown() : {}),
       })
     },
   }

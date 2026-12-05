@@ -346,7 +346,7 @@ const FIRST_CALL = [
   ' and hand it back. You never write to the person.',
   ' calendar, today first: ',
   '. Named days come from it; never say how a date was worked o',
-  'Your previous result:', 'The whole ask:', 'How you work: ', 'How you put things: ', 'What you remember:',
+  'Your previous result:', 'The whole ask:', 'How you work: ', 'How you put things: ', 'What you remember:', 'You may ask: ',
   'No team on this task.', 'The hidden team on this task:', 'Members marked failed were lost; finish with what exists.', ' asked the person: ', 'Taken off: the person changed the ask while it worked.',
 ]
 const NOT_GIVEN = [

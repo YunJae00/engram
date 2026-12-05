@@ -622,3 +622,49 @@ it('c7 R2: the run\'s three results reach the lead with their own pages, a blog 
   expect(back.reports.map(r => [r.who, r.result, r.sources])).toEqual(members.map(m => [m.role, m.result, m.sources]))
   expect(new Set(back.reports.flatMap(r => r.sources).map(url => new URL(url).hostname)).size).toBe(3)
 })
+
+describe('asking a teammate', () => {
+  const base = (id: string, more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: 'Baker', brief: 'When does the oven go cold', botId: 'b-baker', background: true, lookup: true, state: 'working', sessionKey: `k-${id}`, hiredAt: new Date().toISOString(), ...more })
+  const job = (members: TeamMember[], more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't1', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), approvals: [], log: [], team: { members, hires: members.length, maxHires: 6, maxDepth: 2, big: false }, ...more })
+  const courier = { id: 'b-courier', name: 'Courier', role: 'delivery runner' }
+
+  it('lists only the names it is given, in one line of at most 400 characters, and nothing when the list is empty', () => {
+    const member = base('m1')
+    expect(hireTools.memberTask(member, 'g')).not.toContain('You may ask')
+    expect(hireTools.memberTask(member, 'g', undefined, undefined, {}, ['Courier', 'Florist']).split('\n').at(-1)).toBe('You may ask: Courier, Florist.')
+    const many = Array.from({ length: 60 }, (_, i) => `Courier number ${i}`)
+    const line = hireTools.memberTask(member, 'g', undefined, undefined, {}, many).split('\n').at(-1)!
+    expect(line.length).toBeLessThanOrEqual(hireTools.ASK_LIST_CHARS)
+    expect(line.endsWith('.')).toBe(true)
+    expect(line.slice('You may ask: '.length, -1).split(', ').every(name => many.includes(name))).toBe(true)
+  })
+
+  it('starts the asked part under the asker, at depth 2, owned by the asked teammate, and a job with one is sized as a chain', () => {
+    const task = job([base('m1')])
+    const split = hireTools.jobDueMs(task.team!.members)
+    const out = hireTools.askPart(task, task.team!.members[0]!, courier, 'Can you take the loaves at six', new Date().toISOString(), [task])
+    expect(out).toEqual({ id: 'm2' })
+    expect(task.team!.members[1]).toMatchObject({ parentId: 'm1', depth: 2, role: 'Courier', botId: 'b-courier', askedBy: 'b-baker', brief: 'Can you take the loaves at six', lookup: true, background: true, state: 'hired' })
+    expect(task.team!.hires).toBe(2)
+    expect(hireTools.jobDueMs(task.team!.members)).toBeGreaterThan(split)
+    expect(hireTools.askPart(task, task.team!.members[1]!, courier, 'again', new Date().toISOString(), [task])).toEqual({ refused: expect.stringMatching(/^Depth limit/) })
+  })
+
+  it('refuses an ask past the job hire budget or the app running limit', () => {
+    const full = job([base('m1'), ...Array.from({ length: 5 }, (_, i) => base(`m${i + 2}`, { state: 'done' }))])
+    expect(hireTools.askPart(full, full.team!.members[0]!, courier, 'q', new Date().toISOString(), [full])).toEqual({ refused: expect.stringMatching(/^Hire budget/) })
+    const mine = job([base('m1')])
+    const busy = Array.from({ length: 7 }, (_, i) => job([base('w1')], { id: `other${i}`, botId: `lead${i}` }))
+    expect(hireTools.askPart(mine, mine.team!.members[0]!, courier, 'q', new Date().toISOString(), [mine, ...busy])).toEqual({ refused: expect.stringMatching(/^Running limit/) })
+    expect(mine.team!.members).toHaveLength(1)
+  })
+
+  it('the tool hands the question to its host as given and returns what the host returns', async () => {
+    const asked: string[] = []
+    const tool = hireTools.askTeammateTool({ ask: async (who, question) => { asked.push(`${who}|${question}`); return '{"delivered":true}' } })
+    expect(tool.description).toBe('Ask a teammate you may address, by the name on the list.')
+    expect(await tool.run({ who: ' Courier ', question: 'Six loaves?' }, { task: '' })).toBe('{"delivered":true}')
+    expect(JSON.parse(await tool.run({ who: '', question: 'x' }, { task: '' }))).toEqual({ delivered: false, reason: 'who and question are required' })
+    expect(asked).toEqual(['Courier|Six loaves?'])
+  })
+})
