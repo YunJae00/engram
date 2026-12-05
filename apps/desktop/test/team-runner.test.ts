@@ -474,15 +474,17 @@ describe('team runner', () => {
     expect(w.reported).toEqual([])
   })
 
-  it('a job left waiting for the person at a restart keeps the asking member and its question, puts the working member back on the job, and closes the old sessions', async () => {
-    const w = await world(1, async () => 'ok')
-    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team = teamOf(member('m1', 'working'), member('m2', 'waiting', { result: 'Which branch office?' }), member('m3', 'done', { result: 'kept' })) })
-    await updateTask(w.paths, w.id, t => { expect(restartJob(t, new Date())).toBe('leave') })
+  it('a job waiting for the person at a restart keeps the asking member and its question, puts the working member back to work under the resumed lead step, and closes the old sessions', async () => {
+    const w = await world(1, async () => 'the harbour office opens at eight')
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team = teamOf(member('m1', 'working', { background: true }), member('m2', 'waiting', { result: 'Which branch office?' }), member('m3', 'done', { result: 'kept' })) })
+    await updateTask(w.paths, w.id, t => { expect(restartJob(t, new Date())).toBe('resume') })
     await w.team.resume()
-    const members = await w.members()
-    expect(members.map(m => [m.state, m.result])).toEqual([['hired', undefined], ['waiting', 'Which branch office?'], ['done', 'kept']])
+    expect((await w.members()).map(m => [m.state, m.result])).toEqual([['hired', undefined], ['waiting', 'Which branch office?'], ['done', 'kept']])
     expect(w.closed).toEqual(['team-x-m1', 'team-x-m2', 'team-x-m3'])
     expect(w.team.note('bot-b1')).toContain('role m3 (m3) [done] — kept')
+    await updateTask(w.paths, w.id, t => { t.state = 'running' })
+    w.team.tools('bot-b1', w.kit, () => undefined)
+    await vi.waitFor(async () => expect((await w.members()).map(m => [m.state, m.result])).toEqual([['done', 'the harbour office opens at eight'], ['waiting', 'Which branch office?'], ['done', 'kept']]), { timeout: 5000 })
   })
 
   it('releases members of a task that ended and fails members whose lead turn ended', async () => {

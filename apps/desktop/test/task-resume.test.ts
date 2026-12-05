@@ -56,6 +56,25 @@ it('leaves a job waiting on an unanswered card or on the person\'s answer, and s
   expect(await stateOf(t.paths, asked)).toMatchObject({ state: 'waiting', question: '몇 명이 쓰세요?' })
 })
 
+it('a job waiting on an unanswered card or on the person\'s answer while a teammate still works gets the restart step now, and still waits for the person after it', async () => {
+  const working = () => ({ members: [{ id: 'm1', parentId: null, depth: 1, role: '하린', brief: '동네 꽃집 세 곳 영업시간', background: true, state: 'working' as const, sessionKey: 'k1', hiredAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false })
+  const cases: [string, (task: DelegatedTask) => void, (task: DelegatedTask) => void][] = [
+    ['꽃집 목록 정리해서 엄마한테 문자 보내줘', task => { task.approvals = [{ id: 'a-1', words: '엄마에게 문자 보내기', host: 'sms', url: 'sms:010', at: new Date().toISOString() }] }, task => expect(task.approvals.map(a => [a.id, a.answer])).toEqual([['a-1', undefined]])],
+    ['꽃집 알아보고 꽃다발도 골라줘', task => { task.question = '예산은 얼마 정도예요?' }, task => expect(task.question).toBe('예산은 얼마 정도예요?')],
+  ]
+  for (const [goal, hold, kept] of cases) {
+    const t = await setup(async () => done('다시 이어서 할게요.'))
+    const id = await crashed(t.paths, goal, task => { task.state = 'waiting'; task.team = working(); hold(task) })
+    await t.runner.resume()
+    await vi.waitFor(async () => expect((await stateOf(t.paths, id)).turns).toBe(2))
+    await vi.waitFor(async () => expect((await stateOf(t.paths, id)).state).toBe('waiting'))
+    expect(t.sent).toHaveLength(1)
+    expect(t.sent[0]!.extra).toMatchObject({ quiet: true, waits: true })
+    kept(await stateOf(t.paths, id))
+    expect((await stateOf(t.paths, id)).team!.members[0]).toMatchObject({ state: 'hired', background: true })
+  }
+})
+
 it('parks a job on its third resume and one untouched for 25 hours, with no model step', async () => {
   const t = await setup(async () => done('unused'))
   const third = await crashed(t.paths, '사진 백업해줘', task => { task.record = { done: [], resumes: 2 } })

@@ -33,17 +33,16 @@ it('leaves a job that waits for the person: a question, an unanswered card, a pa
   }
 })
 
-it('a job left for the person keeps every part continuable: an asking mate keeps its question, a running mate goes back to work when the job does', () => {
+it('a job that waits for the person while a part is still open resumes that part at once and keeps what the person owes: the card, the question, an asking mate', () => {
   const asking = part('m1', 'waiting', { result: 'Should I count the stall inside the station?' })
   const card = { id: 'a1', words: 'Message the café owner', host: 'chat', url: 'https://chat.example', at: EARLIER }
-  for (const more of [{ team: team(structuredClone(asking), part('m2', 'working')) }, { approvals: [card], team: team(part('m2', 'reviewing')) }, { question: 'Weekdays only?', team: team(part('m2', 'hired', { background: undefined })) }]) {
+  for (const more of [{ team: team(structuredClone(asking), part('m2', 'working')) }, { state: 'waiting' as const, approvals: [card], team: team(part('m2', 'reviewing')) }, { state: 'waiting' as const, question: 'Weekdays only?', team: team(part('m2', 'hired', { background: undefined })) }, { state: 'waiting' as const, team: team(part('m2', 'working')) }]) {
     const task = job(more)
-    const kept = structuredClone(task.team!.members.filter(m => m.state === 'waiting'))
-    expect(restartJob(task, NOW)).toBe('leave')
-    expect(task.team!.members.filter(m => m.state === 'waiting')).toEqual(kept)
+    const kept = structuredClone({ asking: task.team!.members.filter(m => m.state === 'waiting'), approvals: task.approvals, question: task.question })
+    expect(restartJob(task, NOW)).toBe('resume')
+    expect({ asking: task.team!.members.filter(m => m.state === 'waiting'), approvals: task.approvals, question: task.question }).toEqual(kept)
     expect(task.team!.members.find(m => m.id === 'm2')).toMatchObject({ state: 'hired', background: true, hiredAt: NOW.toISOString() })
-    expect(task.team!.members.some(m => m.state === 'failed')).toBe(false)
-    expect(task.state).toBe('waiting')
+    expect(task.state).toBe('queued')
   }
 })
 

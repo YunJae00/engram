@@ -210,9 +210,10 @@ const OPEN_PART: readonly MemberState[] = ['hired', 'working', 'reviewing']
 type ResumeDecision = 'leave' | 'report' | 'resume' | 'park'
 function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
   const parts = task.team?.members ?? []
-  if (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees) return 'leave'
+  const open = parts.some(m => OPEN_PART.includes(m.state))
+  if (!open && (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees)) return 'leave'
   if ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS) return 'park'
-  return parts.some(m => m.background) && !parts.some(m => OPEN_PART.includes(m.state)) ? 'report' : 'resume'
+  return parts.some(m => m.background) && !open ? 'report' : 'resume'
 }
 
 export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
@@ -222,7 +223,7 @@ export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
   for (const a of task.approvals) if (a.answer) a.settled = true
   for (const m of task.team?.members ?? []) {
     if (!OPEN_PART.includes(m.state)) continue
-    if (decision === 'resume' || decision === 'leave') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
+    if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
     else Object.assign(m, { state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
   }
   if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; task.state = 'queued'; delete task.awaitingEmployees }

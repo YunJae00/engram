@@ -113,7 +113,7 @@ export function taskRunner(deps: {
         if (t.answered) { t.state = 'done'; logTask(t, 'Done; the task limit was reached after the answer.'); return }
         t.state = 'failed'; logTask(t, 'Stopped at the task budget or fallback turn limit.'); return
       }
-      t.state = 'running'; delete t.question; t.turns++
+      t.state = 'running'; if (!extra?.waits) delete t.question; t.turns++
     })
     if (!started || started.state !== 'running' || stopped.has(channelOf(started))) {
       if (started?.state === 'failed') await close(started)
@@ -146,7 +146,7 @@ export function taskRunner(deps: {
       else if (outcome.errored) { t.state = 'failed'; logTask(t, `Failed: ${outcome.errored}`) }
       else if (outcome.budgetExhausted && t.answered && before?.trim()) { t.result = before; t.state = 'done'; continuations.delete(id); logTask(t, 'Done; the task token budget was reached after the answer.') }
       else if (outcome.budgetExhausted) { t.state = 'failed'; logTask(t, 'Stopped at the task token budget.') }
-      else if (outcome.asked) { t.state = 'waiting'; t.question = outcome.answer; logTask(t, 'Waiting for your answer') }
+      else if (outcome.asked || t.question) { t.state = 'waiting'; t.question = outcome.asked ? outcome.answer : t.question; logTask(t, 'Waiting for your answer') }
       else if (refused && outcome.unfinished) { t.state = 'waiting'; logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
       else if (pending.length) { t.state = 'waiting'; logTask(t, `Waiting for your approval (${pending.length})`) }
       else if (t.approvals.some(a => a.answer && !a.settled)) { logTask(t, 'Continuing with your approval decisions') }
