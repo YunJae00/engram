@@ -33,3 +33,18 @@ it('reports bounded results and supports cancellation instead of claiming an exh
   const missing = await findLocalFiles([join(root, 'missing')], privateDir, 'budget')
   expect(missing).toEqual({ matches: [], limited: true })
 })
+
+it('finds every file under a folder whose name holds the query words, whatever its kind', async () => {
+  const root = await tmpVaultRoot('file-search-folder')
+  const privateDir = join(root, 'private'), trip = join(root, '가을 캠핑', '사진')
+  await mkdir(privateDir); await mkdir(trip, { recursive: true })
+  await writeFile(join(root, '가을 캠핑', '준비물.txt'), 'x')
+  await writeFile(join(trip, '호숫가.jpg'), 'x')
+  await writeFile(join(trip, '지도.svg'), 'x')
+  await writeFile(join(root, '봄 소풍.txt'), 'x')
+  const names = async (query: string) => (await findLocalFiles([root], privateDir, query)).matches.map(file => file.name).sort()
+  expect(await names('가을 캠핑')).toEqual(['준비물.txt', '지도.svg', '호숫가.jpg'])
+  expect(await names('캠핑 사진')).toEqual(['지도.svg', '호숫가.jpg'])
+  expect(await names('캠핑 지도')).toEqual(['지도.svg'])
+  expect(await names('소풍')).toEqual(['봄 소풍.txt'])
+})

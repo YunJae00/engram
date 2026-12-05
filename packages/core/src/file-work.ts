@@ -10,7 +10,7 @@ import { readPackage, validatePackage } from './document-package.js'
 const MAX_BYTES = 20_000_000
 const CONTENT_BYTES = 8_000_000
 const MAX_CHARS = 24_000
-export const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.json', '.csv', '.tsv']
+const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.json', '.csv', '.tsv']
 const TEXT = new Set(TEXT_FILE_EXTENSIONS)
 const SCRIPTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1'])
 const DOCUMENTS = new Set([...DOCUMENT_EXTENSIONS, '.pdf', '.hwpx'])
