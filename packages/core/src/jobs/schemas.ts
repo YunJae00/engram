@@ -17,7 +17,7 @@ const object = (properties: Record<string, Schema>) => ({ type: 'object', proper
 const cards = (kind: string) => object({ cards: list(object({ cardType: { type: 'string', enum: [kind] }, targets: list(text), rationale: text, proposed: text })) })
 
 export const JOB_SCHEMAS: Record<JobKind, Schema> = {
-  J1: object({ type: text, decay: { type: 'string', enum: [...DECAY_LEVELS] }, body: text, happened_at: maybe, valid_until: maybe, salience: { type: 'string', enum: ['high', 'normal'] }, triggers: list(text), open_loop: flag, due_at: maybe }),
+  J1: object({ type: text, decay: { type: 'string', enum: [...DECAY_LEVELS] }, body: text, happened_at: maybe, valid_until: maybe, salience: { type: 'string', enum: ['high', 'normal'] }, triggers: { type: ['array', 'null'], items: text }, open_loop: flag, due_at: maybe }),
   J2: object({ links: list(object({ id: text, reason: text })) }),
   J3: cards('conflict'),
   J4: cards('supersede'),

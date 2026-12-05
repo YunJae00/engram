@@ -199,7 +199,7 @@ export function buildJ1(
     kind: 'J1',
     inputKey: `${file}:${digest(content)}`,
     ...withPrompt(agentsMd, 'J1', payload),
-    ...(sizeOf(payload) > PAYLOAD_CHARS ? { reply: JSON.stringify({ type: 'note', decay: 'slow', body: payload.content, happened_at: null, valid_until: null, salience: 'normal', triggers: [], open_loop: false, due_at: null }) } : {}),
+    ...(sizeOf(payload) > PAYLOAD_CHARS ? { reply: JSON.stringify({ type: 'note', decay: 'slow', body: payload.content, happened_at: null, valid_until: null, salience: 'normal', triggers: null, open_loop: false, due_at: null }) } : {}),
     async apply(result) {
       const parsed = readReply<{
         type: string
@@ -208,7 +208,7 @@ export function buildJ1(
         happened_at: string | null
         valid_until: string | null
         salience: string
-        triggers: string[]
+        triggers: string[] | null
         open_loop: boolean
         due_at: string | null
       }>('J1', result)
@@ -232,7 +232,7 @@ export function buildJ1(
           )
           return [`new-note card: ${card.id} (conservative mode)`, `original moved: inbox/${file} → ${sourceRel}`]
         }
-        const triggers = parsed.triggers
+        const triggers = (parsed.triggers ?? [])
           .map((t) => t.trim())
           .filter((t) => t.length >= 2 && t.length <= 24)
           .slice(0, 3)

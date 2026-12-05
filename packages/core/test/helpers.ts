@@ -16,7 +16,7 @@ export async function absentAfter(ran: () => unknown, absent: () => unknown): Pr
   await absent()
 }
 
-export const asNote = (reply: string): string => JSON.stringify({ type: 'note', decay: 'slow', body: '', happened_at: null, valid_until: null, salience: 'normal', triggers: [], open_loop: false, due_at: null, ...JSON.parse(reply) })
+export const asNote = (reply: string): string => JSON.stringify({ type: 'note', decay: 'slow', body: '', happened_at: null, valid_until: null, salience: 'normal', triggers: null, open_loop: false, due_at: null, ...JSON.parse(reply) })
 
 export const asBrief = (fields: Record<string, unknown> = {}): string => JSON.stringify({ written: true, start: '', todo: [], upcoming: [], review: [], ...fields })
 

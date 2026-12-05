@@ -84,3 +84,15 @@ describe('the settling, closing and harvest replies are read through their schem
     expect((await readNote(paths, loop.front.id)).front.open_loop).toBe(true)
   })
 })
+
+describe('a note field that does not apply', () => {
+  it('comes back null and is left off the note, triggers included', async () => {
+    await writeFile(join(paths.inbox, 'shelf.md'), 'The hall shelf holds the spare bulbs.')
+    const job = buildJ1(paths, '', 'shelf.md', 'The hall shelf holds the spare bulbs.', NOW)
+    await job.apply(asNote(JSON.stringify({ body: '# Spare bulbs', type: 'fact', decay: 'evergreen', triggers: null })))
+    const [note] = await loadNotes(paths)
+    expect(note!.front.triggers).toBeUndefined()
+    expect(note!.front.due_at).toBeUndefined()
+    expect(note!.front.open_loop).toBeUndefined()
+  })
+})
