@@ -34,16 +34,18 @@ export function skipWalls(tool: AgentTool): AgentTool {
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; budgetExhausted?: boolean; timedOut?: boolean; error?: string; sources?: string[]; read?: string; report?: MemberData | null; handBack?: HandBack }
-export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void): AgentTool {
+export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void, made: () => ReadonlySet<string> = () => new Set()): AgentTool {
   return {
     name: 'hand_back',
     finishes: true,
-    description: 'Hands your part back as items, each with its text, the addresses it was read on and its date, plus a status: done, partial or nothing. A short or empty part may be sent back to keep looking while time is left.',
+    description: 'Hands your part back as items, each with its text, its sources (addresses it was read on, or names of files you made) and its date, plus a status: done, partial or nothing. A short part may go back while time is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
     async run(args) {
       const back = args as unknown as HandBack
       if (!Array.isArray(back.items) || !['done', 'partial', 'nothing'].includes(back.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
-      if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(url => typeof url !== 'string' || !/^https?:\/\/\S+$/.test(url)))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and source addresses.' })
+      if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(source => typeof source !== 'string'))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and sources.' })
+      const unmade = back.items.flatMap(item => item.sources).find(source => !/^https?:\/\/\S+$/.test(source) && !made().has(source))
+      if (unmade !== undefined) return JSON.stringify({ accepted: false, reason: `Not an address and not a file you made in this part: ${JSON.stringify(unmade)}. Give the address, or the file name your file tool returned.` })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
@@ -246,7 +248,9 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
   if (outcome.handBack) {
     member.handBack = { ...structuredClone(outcome.handBack), status: new Set(outcome.handBack.items.map(item => item.text.trim())).size < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
     member.result = outcome.handBack.items.map(handedText).join('\n')
-    member.sources = outcome.handBack.items.flatMap(item => item.sources)
+    const sources = outcome.handBack.items.flatMap(item => item.sources), files = sources.filter(source => !/^https?:\/\//.test(source))
+    member.sources = sources.filter(source => !files.includes(source))
+    if (files.length) member.files = [...new Set(files)]
     member.state = 'done'
     member.finishedAt = at
     member.review = { ok: true, note: AUTO_REVIEW }
@@ -269,6 +273,7 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
     return
   }
   if (outcome.error || (!answer && !read)) { member.state = 'failed'; member.result = cut(`Failed: ${outcome.error ?? (outcome.timedOut ? 'it ran out of time before it reported anything.' : 'it ended without an answer.')}`, MEMBER_RESULT_CHARS); return }
+  if (member.make && !outcome.asked) { member.state = 'failed'; member.result = 'Failed: it ended without an accepted hand-back, so nothing it made was handed over.'; return }
   member.state = outcome.asked ? 'waiting' : 'done'
   const tail = outcome.budgetExhausted ? (korean ? '\n(처리 한도에서 멈춤)' : '\n(stopped at the token budget)') : outcome.timedOut ? (korean ? '\n(시간 한도에서 멈춤: 여기까지 찾은 내용)' : '\n(stopped at its time or call limit: this is what it had)') : ''
   const sources = sourcesOf(outcome.sources ?? [])

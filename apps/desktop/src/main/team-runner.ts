@@ -14,6 +14,11 @@ const SOFT_SHARE = 0.5
 const RESERVE_SHARE = 0.25
 const REPORT_ROUND_MS = 6_000
 const EMPTY_RETRY_MS = 10_000
+const madeName = (out: string): string | undefined => { try { return /^\[([^\]\r\n]+)\]\(engram-artifact:[^)\s]+\)$/.exec((JSON.parse(out) as { markdownLink?: unknown }).markdownLink as string)?.[1] } catch { return undefined } }
+const madeBy = (tool: AgentTool, made: Set<string>): AgentTool => {
+  const note = (out: string): string => { const name = madeName(out); if (name) made.add(name); return out }
+  return { ...tool, run: async (args, context) => note(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); note(out.text); return out } } : {}) }
+}
 const noData = (m: TeamMember): boolean => m.data ? !m.data.facts.length && !m.data.nothing?.latest : m.state === 'failed' || !!m.empty || !m.result?.trim()
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
@@ -171,6 +176,7 @@ export function teamRunner(deps: {
       }) : tool
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       let tools: AgentTool[] = []
+      const made = new Set<string>()
       const drafted = { onToken: (text: string) => { begun(); draft += text }, onReset: () => { draft = '' } }
       try {
         const native = me.lookup || me.writer ? undefined : await kit.nativeFor(lane)
@@ -178,8 +184,8 @@ export function teamRunner(deps: {
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
-        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
-        tools = me.writer ? [] : [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : tool, taskId, me)), { ...handBack, run: async (args, context) => {
+        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } }, () => made)
+        tools = me.writer ? [] : [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : madeBy(tool, made), taskId, me)), { ...handBack, run: async (args, context) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out

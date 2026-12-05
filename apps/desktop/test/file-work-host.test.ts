@@ -447,3 +447,16 @@ it('an earlier version another chat\'s task folder also holds is not removed by 
   expect(await previousVersions(paths, edited.artifact)).toEqual([first.artifact])
   expect((await readFile(first.path)).equals(data)).toBe(true)
 })
+
+it('a file this chat made lands at the place in the person\'s folder it was asked for, while the tasks folder and Engram\'s own folders stay put', async () => {
+  const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-7')
+  await mkdir(paths.cache, { recursive: true })
+  await writeFile(join(paths.cache, 'x.md'), 'x')
+  const tools = botFileTools(paths, 'lane', [], [task])
+  const made = JSON.parse(await tools.find(tool => tool.name === 'file_create_copy')!.run({ name: '김장-재료.md', content: '배추 3포기\n무 2개\n' }, { task: 'Make the list.' })) as { taskPath: string }
+  const move = tools.find(tool => tool.name === 'file_move')!
+  const receipt = JSON.parse(await move.run({ moves: [{ from: made.taskPath, to: '메모/김장-재료.md' }] }, { task: 'Put it in 메모.' }))
+  expect(receipt).toMatchObject({ moved: 1, folders: [{ folder: '메모', count: 1, files: ['김장-재료.md'] }] })
+  expect(await readFile(join(paths.workspace, '메모', '김장-재료.md'), 'utf8')).toBe('배추 3포기\n무 2개\n')
+  for (const from of ['tasks', join(paths.cache, 'x.md')]) await expect(move.run({ moves: [{ from, to: '메모/x.md' }] }, { task: '' })).rejects.toThrow()
+})

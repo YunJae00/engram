@@ -24,7 +24,7 @@ const found = (text: string, url: string, note?: string) => `${text} — ${url}$
 const made = (...items: string[]) => items.join('\n')
 const three = [{ who: 'seoul', brief: 'Seoul weather', make: true }, { who: 'jeju', brief: 'Jeju weather', make: true }, { who: 'busan', brief: 'Busan weather', make: true }]
 
-async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked: true }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}) {
+async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked: true }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}, handsBack = true) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'engram-team-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
@@ -44,6 +44,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
         peak.top = Math.max(peak.top, ++peak.working)
         try { return await script(turn) } finally { peak.working-- }
       })
+      if (handsBack && typeof out === 'string' && (await members()).find(m => m.sessionKey === options.session)?.make) await turn.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: out, sources: [`https://example.com/${encodeURIComponent(turn.role || 'part')}`] }], status: 'done' }, { task: '' })
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), asked: true }
     } finally { lease.end() }
   }
@@ -174,11 +175,10 @@ describe('team runner', () => {
   })
 
   it('runs three parts concurrently up to the pool target and the one result gets each one\'s words', async () => {
-    const w = await world(2, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny, saved report.pdf` })
+    const w = await world(2, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny` })
     await w.job(three)
     const members = await w.settled()
-    expect(members.map(m => [m.state, m.result])).toEqual([['done', 'seoul is sunny, saved report.pdf'], ['done', 'jeju is sunny, saved report.pdf'], ['done', 'busan is sunny, saved report.pdf']])
-    expect(members[0]!.files).toEqual(['report.pdf'])
+    expect(members.map(m => [m.state, m.result])).toEqual([['done', 'seoul is sunny'], ['done', 'jeju is sunny'], ['done', 'busan is sunny']])
     expect(handed(await w.task()).map(one => [one.who, one.result])).toEqual(members.map(m => [m.role, m.result]))
     expect(w.peak.top).toBe(2)
     expect(w.peak.running).toBeLessThanOrEqual(2)
@@ -265,13 +265,43 @@ describe('team runner', () => {
     expect(teamTree((await w.task()).team)).toContain('- seoul (m1) [done]')
   })
 
-  it('a part that answers without a hand-back is kept as its answer, with no reminder round', async () => {
+  it('a part handed over to make something that ends on prose with no hand-back fails with the reason, with no reminder round', async () => {
     const prompts: string[] = []
-    const w = await world(1, async turn => { prompts.push(turn.prompt); return 'seoul done in plain words' })
+    const w = await world(1, async turn => { prompts.push(turn.prompt); return 'seoul done in plain words' }, {}, false)
     await w.job([three[0]!])
-    expect((await w.settled())[0]).toMatchObject({ state: 'done', result: 'seoul done in plain words' })
+    expect((await w.settled())[0]).toMatchObject({ state: 'failed', result: expect.stringMatching(/without an accepted hand-back/) as string })
     expect(prompts).toHaveLength(1)
   })
+
+  for (const engineId of ['claude', 'codex']) {
+    it(`a teammate who makes a file hands it back by the name its file tool returned, and the result data holds that name and no address (${engineId})`, async () => {
+      const refusals: string[] = []
+      const w = await world(1, async turn => {
+        const made = JSON.parse(await use(turn.tools, 'file_create_copy', { name: '도예교실-재료목록.md' })) as { markdownLink: string }
+        refusals.push(await use(turn.tools, 'hand_back', { items: [{ text: '재료 목록을 만들었어요', sources: ['도예교실-재료목록-최종.md'] }], status: 'done' }))
+        await use(turn.tools, 'hand_back', { items: [{ text: '재료 목록을 만들었어요', sources: [made.markdownLink.slice(1, made.markdownLink.indexOf(']'))] }], status: 'done' })
+        return '만들었어요.'
+      }, {}, false)
+      const base = w.kit.toolsFor
+      w.kit.engine = { id: engineId } as TurnKit['engine']
+      w.kit.toolsFor = async (lane, native) => [...await base(lane, native), { name: 'file_create_copy', description: '', argsSchema: {}, run: async args => JSON.stringify({ artifact: `00000000-0000-4000-8000-000000000000-${String(args['name'])}`, markdownLink: `[${String(args['name'])}](engram-artifact:00000000-0000-4000-8000-000000000000-${encodeURIComponent(String(args['name']))})` }) }]
+      await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }])
+      const [m] = await w.settled()
+      expect(JSON.parse(refusals[0]!)).toMatchObject({ accepted: false, reason: expect.stringMatching(/not a file you made/) as string })
+      expect(m).toMatchObject({ state: 'done', files: ['도예교실-재료목록.md'], sources: [] })
+      expect(handed(await w.task())[0]).toMatchObject({ state: 'done', result: '재료 목록을 만들었어요\nFiles made: 도예교실-재료목록.md' })
+      expect(JSON.stringify(handed(await w.task())[0])).not.toMatch(/https?:|engram-artifact|\//)
+    })
+
+    it(`a make part that ends on prose fails, and a lookup part that ends on prose is kept as today (${engineId})`, async () => {
+      const w = await world(2, async turn => turn.role === '도예' ? '재료 목록을 정리해 뒀어요.' : '가마 소성 온도는 1250도예요. https://kiln.example/temp', {}, false)
+      w.kit.engine = { id: engineId } as TurnKit['engine']
+      await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }, { who: '가마', brief: '가마 소성 온도 조사' }])
+      const members = await w.settled()
+      expect(members.map(m => [m.role, m.state])).toEqual([['도예', 'failed'], ['가마', 'done']])
+      expect(members[1]!.result).toContain('1250도')
+    })
+  }
 
   it('a part that asks the person waits with its question, and the lead\'s note carries that question with no tool to call', async () => {
     const w = await world(1, async () => ({ answer: 'Which city first?', asked: true }))
@@ -351,7 +381,8 @@ describe('team runner', () => {
     try {
       await expect(w.lead('steer', { ask: 'pier ferry times, the bus link instead of the night ferry', job: 'nightdesk', replace: [{ who: 'buslink', brief: 'When the airport bus meets the island pier', make: true }] })).rejects.toThrow()
     } finally { await rm(blocked, { recursive: true }) }
-    expect((await w.members()).map(m => [m.state, m.review])).toEqual([['working', undefined], ['done', undefined]])
+    expect((await w.members()).map(m => [m.state, m.review])).toEqual(before.team!.members.map(m => [m.state, m.review]))
+    expect(before.team!.members.map(m => m.state)).toEqual(['working', 'done'])
     expect(signals[0]!.aborted).toBe(false)
     expect((await w.task()).team!.hires).toBe(before.team!.hires)
     late()

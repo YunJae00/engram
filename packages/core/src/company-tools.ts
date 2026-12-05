@@ -336,7 +336,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
       const query = !one.writer && !one.make ? searchWords(one.brief, undefined, about) : undefined, topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
         role: one.bot?.name ?? HELPER, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
-        ...(one.writer ? { writer: true as const } : one.make ? {} : { lookup: true as const, ...(query ? { query } : {}) }),
+        ...(one.writer ? { writer: true as const } : one.make ? { make: true as const } : { lookup: true as const, ...(query ? { query } : {}) }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
         background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id

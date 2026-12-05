@@ -299,11 +299,11 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/setup-connection.ts': ['connection.engine-check'],
   'apps/desktop/src/main/team.ts': ['team.brief'],
   'apps/desktop/src/main/work-guide-learn.ts': ['work-guide', 'work-guide.retry'],
-  'apps/desktop/src/main/work-map-job.ts': ['work-map.labels'],
   'packages/core/src/agent-loop.ts': ['guided.step', 'guided.answer', 'guided.screen'],
   'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.late-steer', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],
   'packages/core/src/conflict.ts': ['sync.merge'],
   'packages/core/src/engine/types.ts': [],
+  'packages/core/src/work-map.ts': ['work-map.labels'],
   'packages/core/src/jobs/runner.ts': ['librarian.J1', 'librarian.J2', 'librarian.J3', 'librarian.J4', 'librarian.J5', 'librarian.J6', 'librarian.J7', 'librarian.J8', 'librarian.J9', 'librarian.J10', 'librarian.J11', 'librarian.J12', 'librarian.J13', 'librarian.agents-md'],
 }
 const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts']

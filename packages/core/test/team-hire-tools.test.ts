@@ -585,9 +585,9 @@ describe('team hire tools', () => {
     expect(Object.keys(hireTools).filter(name => /cite|link|live|dead|answer/i.test(name)).sort()).toEqual(['ANSWER_FROM_THIS', 'TEAM_ANSWER_MS', 'answeredLookup'])
   })
 
-  it('a hand-back source that is not a web address is refused, so only pages reach the result', async () => {
+  it('a hand-back source that is neither a web address nor a file this part made is refused, so only pages and made files reach the result', async () => {
     const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined)
-    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Every item needs text and source addresses.' })
+    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a file you made in this part: "예전 기억". Give the address, or the file name your file tool returned.' })
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 

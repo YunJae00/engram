@@ -483,7 +483,7 @@ describe('jobs reached through the answer path', () => {
     let finished = 0, graded = false, settled = false
     let terminal = false
     const engine = fakeEngine(async (job, call) => {
-      if (!job.tools.some(tool => tool.name === 'assign')) { finished++; return '찾았어요. http://example.org/source' }
+      if (!job.tools.some(tool => tool.name === 'assign')) { finished++; await call('hand_back', { items: [{ text: '찾았어요.', sources: ['http://example.org/source'] }], status: 'done' }); return '찾았어요. http://example.org/source' }
       if (finished === 2) return '두 사람이 함께 찾았어요.'
       await call('assign', { ask: '배와 사과 재배법을 나눠 찾아줘', parts: [{ who: '지민', brief: '배 재배법 확인', make: true }, { who: '서연', brief: '사과 재배법 확인', make: true }] })
       return '둘에게 맡겼어요.'
