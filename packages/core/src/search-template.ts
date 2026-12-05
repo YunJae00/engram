@@ -129,7 +129,6 @@ const COMMUNITY = /(^|\.)(blog\.naver\.com|cafe\.naver\.com|post\.naver\.com|tis
 const VIDEO_POST = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|tv\.naver\.com|tiktok\.com)\//i
 export const communityPost = (url: string): boolean => { try { return COMMUNITY.test(siteKey(url)) } catch { return false } }
 
-export const NEWS_ASK = /뉴스|기사|속보|보도\s?자료|헤드라인|\b(news|headlines?)\b/i
 export function newsTemplate(template: string, period?: NewsPeriod): string {
   try {
     const url = new URL(template.replace('{q}', 'QQ'))
@@ -140,9 +139,7 @@ export function newsTemplate(template: string, period?: NewsPeriod): string {
   } catch { return template }
 }
 type NewsPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year'
-const PERIODS: [RegExp, NewsPeriod][] = [[/오늘|\btoday\b/i, 'day'], [/이번\s?주|금주|\bthis week\b/i, 'week'], [/요즘|요새|최근|이번\s?달|\b(recent|recently|lately|these days|this month)\b/i, 'month']]
 const PERIOD_DAYS: Record<NewsPeriod, number> = { day: 1, week: 7, month: 31, quarter: 92, year: 366 }
-export const newsPeriod = (ask: string): NewsPeriod | undefined => PERIODS.find(([words]) => words.test(ask))?.[1]
 const PERIOD_LEAD_MS = 86_400_000
 export function periodSince(from: Date, now = new Date()): NewsPeriod {
   const days = (now.getTime() - from.getTime() + PERIOD_LEAD_MS) / 86_400_000

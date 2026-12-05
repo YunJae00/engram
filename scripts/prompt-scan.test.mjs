@@ -189,3 +189,9 @@ test('options come only from ask_person and the model writes its own note: ask.t
   const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/ask.ts#') || /search-template\.ts#(asksForNote|noteTitleFor|WRITE_WORDS|ASK_TAIL)$/.test(key)), [])
 })
+
+test('the news period is the model\'s period argument: no period words are read from the ask, and navigationTools reads the query once', () => {
+  const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(matching).filter(key => /search-template\.ts#(NEWS_ASK|PERIODS|newsPeriod)$/.test(key)), [])
+  assert.equal(matching['packages/core/src/bot-navigation-tools.ts#navigationTools'].hits, 1)
+})

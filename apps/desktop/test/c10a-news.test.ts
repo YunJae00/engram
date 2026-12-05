@@ -42,7 +42,7 @@ function courier(second: boolean) {
 async function search(second: boolean) {
   const { asked, fetchPage } = courier(second), metrics: HarnessMetric[] = []
   const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never, onMetric: metric => { metrics.push(metric) } }).find(one => one.name === 'search_web')!
-  const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: ask, steps: [], read: '' } as never)
+  const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news', period: 'month' }, { task: ask, steps: [], read: '' } as never)
   return { out, asked, metrics }
 }
 

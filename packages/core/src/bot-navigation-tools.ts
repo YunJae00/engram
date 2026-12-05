@@ -1,6 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
 import type { BotToolDeps } from './bot-tools.js'
-import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, NEWS_ASK, newsPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
+import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
 import { pageTools } from './bot-page-tools.js'
@@ -137,15 +137,15 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
       {
         name: 'search_web',
         description: 'Search the web the way the person searches, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
-        argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] } }, required: ['query'] },
+        argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] }, period: { type: 'string', enum: ['day', 'week', 'month'] } }, required: ['query'] },
         async run(args, context) {
           const query = str(args, 'query'), started = Date.now()
           if (!query) return 'search_web needs something to look for'
           const general = (await deps.searchTemplate?.()) || defaultSearchTemplate(query)
-          const news = args['kind'] === 'news' || NEWS_ASK.test(query)
+          const news = args['kind'] === 'news', chosen = ['day', 'week', 'month'].find(one => one === args['period']) as Parameters<typeof newsTemplate>[1]
           const asked = `${query} ${context.task ?? ''}`.replace(HOST_TODAY, ' '), asOf = new Date()
           const begun = periodSpans(asked, asOf).filter(span => span.from.getTime() <= asOf.getTime()).sort((a, b) => a.from.getTime() - b.from.getTime())[0]
-          const period = news ? begun ? periodSince(begun.from, asOf) : newsPeriod(asked) : undefined
+          const period = news ? begun ? periodSince(begun.from, asOf) : chosen : undefined
           const template = news ? newsTemplate(general, period) : general
           const url = searchUrlFor(template, query)
           if (!url) return 'ASK: That saved search address no longer works — could you paste a fresh results page address?'

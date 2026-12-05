@@ -94,7 +94,7 @@ test('c9a r2: search_web still hands every row over unmarked; with no round amon
     const page = [...article('올해 1~3분기 국내 벤처투자 12조6248억 원 역대 최대', 'https://news.mt.co.kr/2', '1일 전'), ...article('정부, 기업가치 1조 AI 스타트업 20곳 육성', 'https://biz.heraldcorp.com/3', '6일 전'), ...article('AI 스타트업 투자 한파 계속', 'https://www.chosun.com/4', '2일 전')]
     const fetchPage = async (url: string) => ({ url, text: page.map(row => row.text).join('\n').padEnd(500, ' .'), links: page })
     const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
-    const said = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: ask, steps: [], read: '' } as never)
+    const said = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news', period: 'month' }, { task: ask, steps: [], read: '' } as never)
     for (const url of ['https://news.mt.co.kr/2', 'https://biz.heraldcorp.com/3', 'https://www.chosun.com/4']) expect(said).toContain(url)
     expect(said).not.toMatch(/Background only|The rows that are the event asked for/)
     expect(said).toContain('They asked for 3')
@@ -112,14 +112,14 @@ test('c9a R3 (c11b): a counted investment ask loads the period page, then the wi
     const asked: string[] = []
     const fetchPage = async (url: string) => { asked.push(url); const query = new URL(url).searchParams.get('query') ?? '', rows = /시리즈/.test(query) ? event : /p:1y/.test(new URL(url).searchParams.get('nso') ?? '') ? [] : period; return { url, text: body(rows), links: [...menu, ...rows] } }
     const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
-    const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘', steps: [], read: '' } as never)
+    const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news', period: 'month' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘', steps: [], read: '' } as never)
     expect(asked).toHaveLength(2)
     expect(asked.some(url => /시리즈/.test(new URL(url).searchParams.get('query') ?? ''))).toBe(false)
     const rows = out.split('\n').filter(line => line.startsWith('- '))
     expect(rows.map(row => / — (https?:\S+)/.exec(row)![1]).sort()).toEqual(['https://biz.heraldcorp.com/3', 'https://news.mt.co.kr/2', 'https://www.asiae.co.kr/1'])
     expect(out).not.toContain('Background only')
     asked.length = 0
-    await tool.run({ query: 'AI 신제품', kind: 'news' }, { task: '요즘 AI 신제품 뉴스 3개', steps: [], read: '' } as never)
+    await tool.run({ query: 'AI 신제품', kind: 'news', period: 'month' }, { task: '요즘 AI 신제품 뉴스 3개', steps: [], read: '' } as never)
     expect(asked).toHaveLength(2)
   } finally { vi.useRealTimers() }
 })

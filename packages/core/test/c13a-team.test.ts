@@ -1,13 +1,12 @@
 import { expect, test } from 'vitest'
 import { archiveBot, createBot, updateBot } from '../src/bots.js'
-import { HOST_TODAY } from '../src/bot-navigation-tools.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'
 import { employeeWriteBack, handBacks, partOutcome, teamRecord } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
-import { newsPeriod, periodSince } from '../src/search-template.js'
-import { calendarLine, periodSpans } from '../src/team-hire-tools.js'
+import { periodSince } from '../src/search-template.js'
+import { periodSpans } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -115,9 +114,6 @@ test('the period searched matches the period asked, by date arithmetic, and the 
   const weekend = periodSpans('이번 주말 대전 공연', SAT).find(span => span.name === '이번 주말')!
   expect(periodSince(weekend.from, SAT)).toBe('week')
   expect(periodSince(periodSpans('이번 달 캔바 소식', WED)[0]!.from, WED)).toBe('month')
-  const task = `${calendarLine(WED)}\n\nYour part:\n이번 주 미로 업데이트 조사`
-  expect(newsPeriod(task)).toBe('day')
-  expect(newsPeriod(task.replace(HOST_TODAY, ' '))).toBe('week')
   const day = (span: { from: Date; to: Date }, d: Date): boolean => d >= span.from && d <= span.to
   expect([new Date(2026, 10, 20), new Date(2026, 10, 21), new Date(2026, 10, 22), new Date(2026, 10, 23)].map(d => day(weekend, d))).toEqual([false, true, true, false])
   expect([new Date(2026, 10, 15), new Date(2026, 10, 16), new Date(2026, 10, 20), new Date(2026, 10, 23)].map(d => day(week, d))).toEqual([false, true, true, false])

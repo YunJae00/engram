@@ -374,7 +374,7 @@
       "owner": "step3-pgen-e"
     },
     "packages/core/src/bot-navigation-tools.ts#navigationTools": {
-      "hits": 2,
+      "hits": 1,
       "class": "debt",
       "against": [
         "query"
@@ -802,12 +802,6 @@
       "against": [],
       "owner": "none"
     },
-    "packages/core/src/search-template.ts#NEWS_ASK": {
-      "hits": 1,
-      "class": "parse",
-      "against": [],
-      "owner": "none"
-    },
     "packages/core/src/search-template.ts#NEWS_WORD": {
       "hits": 1,
       "class": "parse",
@@ -822,12 +816,6 @@
     },
     "packages/core/src/search-template.ts#PARTICLE": {
       "hits": 1,
-      "class": "parse",
-      "against": [],
-      "owner": "none"
-    },
-    "packages/core/src/search-template.ts#PERIODS": {
-      "hits": 3,
       "class": "parse",
       "against": [],
       "owner": "none"
@@ -895,15 +883,6 @@
       "class": "parse",
       "against": [
         "word"
-      ],
-      "owner": "none"
-    },
-    "packages/core/src/search-template.ts#newsPeriod": {
-      "hits": 1,
-      "class": "parse",
-      "against": [
-        "ask",
-        "packages/core/src/bot-navigation-tools.ts#navigationTools(asked)"
       ],
       "owner": "none"
     },

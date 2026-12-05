@@ -105,7 +105,7 @@ export {
   renderMemory,
   type BotFact,
 } from './bot-memory.js'
-export { askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, newsPeriod, newsTemplate, resultDay, sameEvent, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
+export { askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, newsTemplate, resultDay, sameEvent, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 export { scriptLanguage } from './task-proposal.js'
 export { updateRoutineGoal } from './routine-store.js'
 export { evidenceRegion } from './work-evidence.js'

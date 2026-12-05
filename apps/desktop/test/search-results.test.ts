@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { plainPage } from '../src/main/plain-page.js'
-import { askedCount, calendarDates, botTools, datedWithYear, inPeriod, newsPeriod, newsTemplate, resultDay, sameEvent, searchResults, withoutRepeats } from 'core'
+import { askedCount, calendarDates, botTools, datedWithYear, inPeriod, newsTemplate, resultDay, sameEvent, searchResults, withoutRepeats } from 'core'
 
 const saved = (name: string, url: string) => plainPage(readFileSync(new URL(`./fixtures/search-results/${name}.html`, import.meta.url), 'utf8'), url)
 const NAVER = 'https://search.naver.com/search.naver?query=%EA%B5%AD%EB%82%B4%20AI%20%EC%8A%A4%ED%83%80%ED%8A%B8%EC%97%85%20%ED%88%AC%EC%9E%90'
@@ -50,13 +50,13 @@ it('lists the sites behind a Bing results page', () => {
   for (const one of results) expect(one.title).not.toMatch(/https?:\/\/|›/)
 })
 
-it('search_web hands over results a lookup can answer from, and a news ask is searched in the news tab', async () => {
+it('search_web hands over results a lookup can answer from, and a news search is searched in the news tab', async () => {
   vi.useFakeTimers({ now: SAVED_AT, toFake: ['Date'] })
   const asked: string[] = []
   const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage: async (url: string) => { asked.push(url); return { ...saved(url.includes('where=news') ? 'naver-news' : 'naver-web', url), url } } } as never })
     .find(one => one.name === 'search_web')!
   const context = { task: '', steps: [], read: '' } as never
-  const news = await tool.run({ query: '국내 AI 스타트업 투자 뉴스' }, context)
+  const news = await tool.run({ query: '국내 AI 스타트업 투자 뉴스', kind: 'news' }, context)
   expect(new URL(asked[0]!).searchParams.get('where')).toBe('news')
   expect(news).toMatch(/^results for "국내 AI 스타트업 투자 뉴스" at https:\/\/search\.naver\.com\/\S+ \(DATA/)
   expect(news).toMatch(/- \[단독\]최태원 차녀[^\n]* — https:\/\/www\.bloter\.net\/news\/articleView\.html\?idxno=678728 — [^\n]* — 11월 16일/)
@@ -142,17 +142,14 @@ it('reads a date written with 년 월 일 or with hyphens, so an old article is 
   expect(inPeriod(recent!.date, 'month', now)).toBe(true)
 })
 
-it('reads the period a news ask names and keeps only rows dated inside it', () => {
+it('the period of a news search is the model\'s period argument, never words of the ask, and rows outside it are dropped', async () => {
   const now = new Date(2026, 10, 17, 9, 30)
-  expect(newsPeriod('요즘 국내 AI 스타트업 투자 뉴스 3개만')).toBe('month')
-  expect(newsPeriod('최근 반도체 뉴스')).toBe('month')
-  expect(newsPeriod('이번 달 뉴스')).toBe('month')
-  expect(newsPeriod('이번 주 AI 뉴스 5개')).toBe('week')
-  expect(newsPeriod('오늘 경제 뉴스')).toBe('day')
-  expect(newsPeriod('recent AI startup news')).toBe('month')
-  expect(newsPeriod('this week in AI news')).toBe('week')
-  expect(newsPeriod("today's headlines")).toBe('day')
-  expect(newsPeriod('국내 AI 스타트업 투자 뉴스')).toBeUndefined()
+  const asked: string[] = []
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage: async (url: string) => { asked.push(url); return { url, text: ''.padEnd(500, ' .'), links: [] } } } as never }).find(one => one.name === 'search_web')!
+  await tool.run({ query: '도예 공방 신규 클래스', kind: 'news', period: 'week' }, { task: '도예 공방 신규 클래스 소식 찾아줘', steps: [], read: '' } as never)
+  await tool.run({ query: '도예 공방 신규 클래스 뉴스' }, { task: '요즘 도예 공방 뉴스 알려줘', steps: [], read: '' } as never)
+  await tool.run({ query: '도예 공방 신규 클래스', kind: 'news', period: 'fortnight' }, { task: '도예 공방 소식', steps: [], read: '' } as never)
+  expect(asked.map(url => [new URL(url).searchParams.get('where'), new URL(url).searchParams.get('nso')])).toEqual([['news', 'so:r,p:1w,a:all'], ['news', 'so:r,p:1y,a:all'], [null, null], ['news', null]])
   const template = 'https://search.naver.com/search.naver?query={q}'
   expect(new URL(newsTemplate(template, 'week').replace('{q}', 'x')).searchParams.get('nso')).toBe('so:r,p:1w,a:all')
   expect(new URL(newsTemplate(template, 'month').replace('{q}', 'x')).searchParams.get('nso')).toBe('so:r,p:1m,a:all')
@@ -197,7 +194,7 @@ it('search_web searches recent news with the period, drops rows outside it and f
   const fetchPage = async (url: string) => { asked.push(url); const rows = /p:1m/.test(new URL(url).searchParams.get('nso') ?? '') ? [...fresh, ...old.slice(0, 2)] : [...old, ...fresh]; return { url, text: body(rows), links: [...menu, ...rows] } }
   const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
   const rowsOf = (out: string) => out.split('\n').filter(line => line.startsWith('- '))
-  const out = await tool.run({ query: 'AI 스타트업 투자 뉴스' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘', steps: [], read: '' } as never)
+  const out = await tool.run({ query: 'AI 스타트업 투자 뉴스', kind: 'news', period: 'month' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘', steps: [], read: '' } as never)
   expect(asked.map(url => new URL(url).searchParams.get('nso'))).toEqual(['so:r,p:1m,a:all', 'so:r,p:1y,a:all'])
   expect(out).toContain('They asked for 3')
   expect(rowsOf(out).map(line => line.split(' — ').at(-1))).toEqual(['11월 14일', '11월 10일', '2026년 9월 17일'])
@@ -205,12 +202,12 @@ it('search_web searches recent news with the period, drops rows outside it and f
   expect(out).toContain('the next most recent older ones fill that number, each with its own date and year')
   expect(out.split('\n').filter(line => !line.startsWith('- ')).join('\n')).not.toContain('파네시아')
   asked.length = 0
-  const two = await tool.run({ query: 'AI 스타트업 투자 뉴스' }, { task: '요즘 AI 스타트업 투자 뉴스 2개만', steps: [], read: '' } as never)
+  const two = await tool.run({ query: 'AI 스타트업 투자 뉴스', kind: 'news', period: 'month' }, { task: '요즘 AI 스타트업 투자 뉴스 2개만', steps: [], read: '' } as never)
   expect(asked).toHaveLength(2)
   expect(rowsOf(two).map(line => line.split(' — ').at(-1))).toEqual(['11월 14일', '11월 10일', '2026년 9월 17일'])
   expect(two).not.toContain('2024')
   asked.length = 0
-  const some = await tool.run({ query: 'AI 스타트업 투자 뉴스' }, { task: '요즘 AI 스타트업 투자 뉴스 찾아줘', steps: [], read: '' } as never)
+  const some = await tool.run({ query: 'AI 스타트업 투자 뉴스', kind: 'news', period: 'month' }, { task: '요즘 AI 스타트업 투자 뉴스 찾아줘', steps: [], read: '' } as never)
   expect(asked.map(url => new URL(url).searchParams.get('nso'))).toEqual(['so:r,p:1m,a:all', 'so:r,p:1y,a:all'])
   expect(rowsOf(some)).toHaveLength(3)
   asked.length = 0
@@ -256,7 +253,7 @@ it('c6: a counted news ask loads the period page and then the wider page, never 
   let together = 0
   const fetchPage = async (url: string) => { open.push(url); together = Math.max(together, open.length); await new Promise(resolve => setTimeout(resolve, 5)); open.splice(open.indexOf(url), 1); const rows = /p:1m/.test(new URL(url).searchParams.get('nso') ?? '') ? fresh : wide; return { url, text: body(rows), links: [...menu, ...rows] } }
   const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
-  const out = await tool.run({ query: 'AI 스타트업 투자 뉴스' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 5개만 출처랑 같이 정리해줘', steps: [], read: '' } as never)
+  const out = await tool.run({ query: 'AI 스타트업 투자 뉴스', kind: 'news', period: 'month' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 5개만 출처랑 같이 정리해줘', steps: [], read: '' } as never)
   expect(together).toBe(1)
   const rows = out.split('\n').filter(line => line.startsWith('- '))
   expect(rows.map(line => [/ — (https?:\S+)/.exec(line)![1], line.split(' — ').at(-1)])).toEqual([['https://www.businesspost.co.kr/2', '11월 10일'], ['https://www.etnews.com/5', '2026.10.20.'], ['https://www.hankyung.com/4', '2026.09.17.']])
@@ -289,7 +286,7 @@ it('c7 R3 (c11b): a counted news ask hands over every row of the year, a forum o
   const body = (rows: { text: string }[]) => rows.map(row => row.text).join('\n').padEnd(500, ' .')
   const fetchPage = async (url: string) => { const rows = /p:1m/.test(new URL(url).searchParams.get('nso') ?? '') ? fresh : /p:1y/.test(new URL(url).searchParams.get('nso') ?? '') ? wide : [...fresh, ...wide]; return { url, text: body(rows), links: [...menu, ...rows] } }
   const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
-  const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: ask, steps: [], read: '' } as never)
+  const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news', period: 'month' }, { task: ask, steps: [], read: '' } as never)
   const urls = out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1])
   expect(urls).toEqual(['https://www.forum.example/1', 'https://www.globalnews.example/2', 'https://www.viva.example/4', 'https://www.economist.example/3', 'https://www.smart.example/5'])
   expect(out).toContain('They asked for 5')
