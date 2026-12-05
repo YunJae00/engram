@@ -154,7 +154,7 @@ it('an owed late part survives a restart: its hand-back reaches one report step 
     await after.runner.resume()
     if (died) {
       await vi.waitFor(async () => expect(await first(after)).toMatchObject({ state: 'waiting', awaitingEmployees: true }))
-      expect(after.sent.at(-1)!.request.message).toContain('The app restarted while this job was running.')
+      expect(after.sent.at(-1)!.request.message).toContain('The app restarted mid-job.')
       expect((await first(after)).team!.members.map(m => m.state)).toEqual(['done', 'hired'])
       await updateTask(after.paths, id, found)
       await after.runner.report(id, 'bot-bot-1')

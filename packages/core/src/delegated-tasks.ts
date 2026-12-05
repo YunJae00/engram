@@ -242,7 +242,7 @@ function recordCard(task: DelegatedTask): string[] {
     ...(record?.done.length ? ['Done:', ...record.done.slice(-12).map(line => `- ${line.text}`)] : []),
     ...(record?.next ? [`Left: ${record.next}`] : []),
     ...(record?.actions?.length ? ['Committed actions, already made:', ...record.actions.map(one => `- ${one.tool} ${JSON.stringify(one.args)}`)] : []),
-    ...(open.length ? [`Parts running again: ${open.map(m => m.topic ? `${m.role} (${m.topic})` : m.role).join(', ')}`] : []),
+    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => m.topic ? `${m.role} (${m.topic})` : m.role).join(', ')}`] : []),
   ].join('\n').slice(0, RECORD_CARD_CHARS)
   return [card, '', 'The delegated task, verbatim:', task.goal]
 }
@@ -274,7 +274,7 @@ function resultCard(task: DelegatedTask): string[] {
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',
-    restart: 'The app restarted while this job was running. Start with one short sentence that you are picking the work back up, then continue it; what the record shows as done is done and is never repeated.',
+    restart: 'The app restarted mid-job. Say in one short sentence that you are back on it, then do only what is left; what the record shows as done stays done.',
     answer: 'The person answered your question. Continue the delegated task with their answer.',
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: HANDED_BACK,

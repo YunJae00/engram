@@ -433,6 +433,6 @@ it('the after-launch resume continues leftovers of the last run with one lead st
   expect(after.find(x => x.id === own.id)!.question).toBeUndefined()
   expect(after.find(x => x.id === left.id)!.record?.resumes).toBe(1)
   await vi.waitFor(async () => expect((await listTasks(t.paths)).find(x => x.id === left.id)!.state).toBe('done'))
-  expect(t.sent.at(-1)!.request).toMatchObject({ botId: 'bot-2', message: expect.stringContaining('The app restarted while this job was running.') })
+  expect(t.sent.at(-1)!.request).toMatchObject({ botId: 'bot-2', message: expect.stringContaining('The app restarted mid-job.') })
   expect((await listTasks(t.paths)).find(x => x.id === left.id)!.question).toBeUndefined()
 })
