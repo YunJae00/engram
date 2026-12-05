@@ -15,7 +15,7 @@ beforeEach(async () => {
   paths = await initVault(await tmpVaultRoot('turned-down'), { git: false })
 })
 
-const reply = (cardType: CardType, targets: string[], proposed: string) => JSON.stringify({ cards: [{ cardType, targets, rationale: 'asked once more in other words', proposed }] })
+const reply = (cardType: CardType, targets: string[], proposed: string) => JSON.stringify({ cards: [{ cardType, targets, rationale: 'asked once more in other words', proposed }], ...(cardType === 'merge' ? { aliases: [] } : {}) })
 
 describe('a proposal the person turned down', () => {
   for (const [cardType, build] of [['conflict', buildJ3], ['supersede', buildJ4], ['merge', buildJ7]] as const) {

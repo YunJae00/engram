@@ -9,16 +9,16 @@ import { sweep } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
 import type { VaultPaths } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asNote, tmpVaultRoot } from './helpers.js'
 
 const otherJobs = {
-  J1: '{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}',
+  J1: asNote('{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}'),
   J2: '{"links":[]}',
   J3: '{"cards":[]}',
   J4: '{"cards":[]}',
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
-  J7: '{"cards":[]}',
+  J7: '{"cards":[],"aliases":[]}',
   J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 메모 정리.' }),
 } as const
 

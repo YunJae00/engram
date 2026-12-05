@@ -11,8 +11,8 @@ import { loadState } from '../src/jobs/sweep.js'
 import { createNote, loadNotes, readNote, writeNote } from '../src/notes.js'
 import { serializeNote } from '../src/schema.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
-import { INITIAL_FILING_SCHEMAS } from '../src/jobs/initial-filing-schema.js'
+import { asNote, tmpVaultRoot } from './helpers.js'
+import { JOB_SCHEMAS } from '../src/jobs/schemas.js'
 
 let paths: VaultPaths
 const prompts: string[] = []
@@ -23,10 +23,12 @@ function engine(handle?: (job: EngineJobInput) => Promise<string | undefined>): 
     async *run(job) {
       prompts.push(job.prompt)
       const text = await handle?.(job)
-      yield { type: 'result', text: text ?? (kind(job.prompt) === 'J1' ? JSON.stringify({ body: '# Captured work\n\nKnown task', type: 'note', decay: 'slow' }) : '{"links":[],"cards":[],"estimates":[]}') }
+      yield { type: 'result', text: text ?? EMPTY[kind(job.prompt)]! }
     },
   }
 }
+
+const EMPTY: Record<string, string> = { J1: asNote(JSON.stringify({ body: '# Captured work\n\nKnown task' })), J2: '{"links":[]}', J3: '{"cards":[]}', J4: '{"cards":[]}', J6: '{"estimates":[]}' }
 
 beforeEach(async () => {
   paths = await initVault(await tmpVaultRoot('initial-filing'), { git: false })
@@ -40,7 +42,7 @@ it('constrains organization output at the runtime and retries only unfinished li
   let broken = true
   const runtime = engine(async job => {
     calls.push(job)
-    expect(job.jsonSchema).toEqual(INITIAL_FILING_SCHEMAS[kind(job.prompt) as keyof typeof INITIAL_FILING_SCHEMAS])
+    expect(job.jsonSchema).toEqual(JOB_SCHEMAS[kind(job.prompt)])
     if (broken && kind(job.prompt) === 'J2' && /"note":\{"id":"n-first-0001"/.test(job.prompt)) return '{"links":['
     return undefined
   })
@@ -145,7 +147,7 @@ it('rejects a model reference to a note arriving outside the snapshot', async ()
   let arrived = false
   const report = await prepareInitialFiling(paths, [engine(async job => {
     if (!arrived) { arrived = true; await createNote(paths, { id: 'n-later-0001', body: '# Later task' }) }
-    if (kind(job.prompt) === 'J3') return '{"cards":[{"cardType":"conflict","targets":["n-known-0001","n-later-0001"],"rationale":"test"}]}'
+    if (kind(job.prompt) === 'J3') return '{"cards":[{"cardType":"conflict","targets":["n-known-0001","n-later-0001"],"rationale":"test","proposed":""}]}'
     return undefined
   })], { retryDelayMs: 0 })
   expect(report.failed.some(failure => failure.error.includes('outside this preparation'))).toBe(true)
@@ -272,7 +274,7 @@ it('keeps concurrent reconciliation proposals to one card per target pair', asyn
   for (let index = 0; index < 21; index++) await createNote(paths, { id: `n-dedupe-${String(index).padStart(4, '0')}`, body: `# Work ${index}`, happened_at: '2026-10-01' })
   let proposal = 0
   const report = await prepareInitialFiling(paths, [engine(async job => {
-    if (kind(job.prompt) === 'J3') return JSON.stringify({ cards: [{ cardType: 'conflict', targets: ['n-dedupe-0000', 'n-dedupe-0001'], rationale: `Conflicting finding ${++proposal}` }] })
+    if (kind(job.prompt) === 'J3') return JSON.stringify({ cards: [{ cardType: 'conflict', targets: ['n-dedupe-0000', 'n-dedupe-0001'], rationale: `Conflicting finding ${++proposal}`, proposed: '' }] })
     return undefined
   })], { concurrency: 4, retryDelayMs: 0 })
   expect(report.failed).toEqual([])

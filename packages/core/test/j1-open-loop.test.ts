@@ -6,7 +6,7 @@ import { isOpenLoop, loopUrgency } from '../src/loops.js'
 import { loadNotes } from '../src/notes.js'
 import { processCapture } from '../src/jobs/sweep.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asNote, tmpVaultRoot } from './helpers.js'
 
 const FOLLOW_UPS = {
   J2: '{"links":[]}',
@@ -18,7 +18,7 @@ const FOLLOW_UPS = {
 async function captureWith(j1: string, name: string) {
   const paths = await initVault(await tmpVaultRoot(name), { git: false })
   await writeFile(join(paths.inbox, 'memo.md'), '금요일까지 김부장에게 제안서 보내기')
-  const report = await processCapture(paths, [new MockEngine({ J1: j1, ...FOLLOW_UPS })])
+  const report = await processCapture(paths, [new MockEngine({ J1: asNote(j1), ...FOLLOW_UPS })])
   expect(report.failed).toEqual([])
   const notes = await loadNotes(paths)
   expect(notes).toHaveLength(1)

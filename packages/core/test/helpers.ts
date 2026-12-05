@@ -15,3 +15,5 @@ export async function absentAfter(ran: () => unknown, absent: () => unknown): Pr
   expect(await ran(), 'the code under test never ran, so what it left undone proves nothing').toBeTruthy()
   await absent()
 }
+
+export const asNote = (reply: string): string => JSON.stringify({ type: 'note', decay: 'slow', body: '', happened_at: null, valid_until: null, salience: 'normal', triggers: [], open_loop: false, due_at: null, ...JSON.parse(reply) })

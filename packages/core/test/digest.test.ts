@@ -17,7 +17,7 @@ const CANNED = {
   J4: '{"cards":[]}',
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
-  J7: '{"cards":[]}',
+  J7: '{"cards":[],"aliases":[]}',
   J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
   J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 이사 준비가 진행됐다.' }),
 }

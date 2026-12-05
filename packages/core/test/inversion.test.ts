@@ -12,7 +12,7 @@ const engine = new MockEngine({
   J4: '{"cards":[]}',
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
-  J7: '{"cards":[]}',
+  J7: '{"cards":[],"aliases":[]}',
   J8: JSON.stringify({ written: true, markdown: '# Brief\n\nnothing new.' }),
   J10: JSON.stringify({ written: true, markdown: '# Weekly digest\n\n## What accumulated\n\n- pricing notes.' }),
 })

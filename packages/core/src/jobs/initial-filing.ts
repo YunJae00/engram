@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { extractJson, type Engine } from '../engine/types.js'
+import type { Engine } from '../engine/types.js'
 import { prepareInboxItem, type IngestOptions } from '../ingest.js'
 import { notePath, readNote } from '../notes.js'
 import { parseNote, type Note } from '../schema.js'
@@ -10,7 +10,7 @@ import { PLACE_TYPE } from '../work-map.js'
 import { boundedCandidatesAsync, buildJ1, buildJ2, buildJ3, buildJ4, buildJ6, undeterminedForJ6 } from './librarian.js'
 import { readAgentsMd } from './prompts.js'
 import { JobRunner, type JobSpec, type RunReport, type RunnerOptions } from './runner.js'
-import { INITIAL_FILING_SCHEMAS } from './initial-filing-schema.js'
+import { readReply } from './schemas.js'
 
 export type InitialFilingStage = 'capture' | 'organize'
 interface InitialFilingOptions extends RunnerOptions {
@@ -131,11 +131,10 @@ export async function prepareInitialFiling(paths: VaultPaths, engines: Engine[],
   let applying: Promise<unknown> = Promise.resolve()
   const guarded = (job: JobSpec, ownTarget?: string): JobSpec => ({
     ...job, inputKey: `initial:${scopeHash}:${job.inputKey}`,
-    jsonSchema: INITIAL_FILING_SCHEMAS[job.kind],
     apply: result => {
       const pending = applying.then(async () => {
         signal?.throwIfAborted()
-        const parsed = extractJson(result) as { cards?: Array<{ targets?: string[] }>; estimates?: Array<{ id: string; happened_at?: unknown }> }
+        const parsed = readReply<{ cards?: Array<{ targets: string[] }>; estimates?: Array<{ id: string; happened_at: string }> }>(job.kind, result)
         if (job.kind === 'J6' && (parsed.estimates ?? []).some(estimate => {
           const date = estimate.happened_at
           return typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date

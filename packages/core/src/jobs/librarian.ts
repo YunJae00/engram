@@ -12,17 +12,17 @@ import {
   type CardType,
 } from '../cards.js'
 import { readContext, readOrigin, stripProvenanceMarkers } from '../capture.js'
-import { extractJson } from '../engine/types.js'
 import { undeterminedNotes } from '../chronology.js'
 import { freshnessOf } from '../freshness.js'
 import { daysUntilDue, groupOpenLoops } from '../loops.js'
 import { createNote, filterByStatus, disputeNotes, readNote, writeNote } from '../notes.js'
 import type { DecayLevel, Note } from '../schema.js'
-import { DECAY_LEVELS, noteTitle } from '../schema.js'
+import { noteTitle } from '../schema.js'
 import { buildIndex, buildIndexAsync, searchIndex } from '../search.js'
 import type { VaultPaths } from '../vault.js'
 import { fitting, inParts, PAYLOAD_CHARS, sizeOf, withPrompt, type JobKind } from './prompts.js'
 import type { JobSpec } from './runner.js'
+import { readReply } from './schemas.js'
 
 const digest = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
@@ -114,10 +114,7 @@ interface CardJson {
   proposed?: string
 }
 
-function asCards(parsed: unknown): CardJson[] {
-  const obj = parsed as { cards?: CardJson[] }
-  return Array.isArray(obj?.cards) ? obj.cards : []
-}
+const cardsOf = (kind: JobKind, result: string): CardJson[] => readReply<{ cards: CardJson[] }>(kind, result).cards
 
 function isSubstantialProposal(text: string | undefined): boolean {
   const t = (text ?? '').trim()
@@ -202,25 +199,23 @@ export function buildJ1(
     kind: 'J1',
     inputKey: `${file}:${digest(content)}`,
     ...withPrompt(agentsMd, 'J1', payload),
-    ...(sizeOf(payload) > PAYLOAD_CHARS ? { reply: JSON.stringify({ type: 'note', decay: 'slow', body: payload.content }) } : {}),
+    ...(sizeOf(payload) > PAYLOAD_CHARS ? { reply: JSON.stringify({ type: 'note', decay: 'slow', body: payload.content, happened_at: null, valid_until: null, salience: 'normal', triggers: [], open_loop: false, due_at: null }) } : {}),
     async apply(result) {
-      const parsed = extractJson(result) as {
-        type?: string
-        decay?: string
-        body?: string
-        happened_at?: string
-        valid_until?: string
-        salience?: string
-        triggers?: unknown
-        open_loop?: unknown
-        due_at?: string
-      }
-      if (!parsed.body) throw new Error('J1: engine result has no body')
-      const validUntil = parseValidUntil(parsed.valid_until)
-      const openLoop = parsed.open_loop === true
-      const dueAt = openLoop ? parseDueAt(parsed.due_at) : undefined
-      const chosen = DECAY_LEVELS.includes(parsed.decay as DecayLevel) ? (parsed.decay as DecayLevel) : 'slow'
-      const decay = validUntil && chosen === 'evergreen' ? 'fast' : chosen
+      const parsed = readReply<{
+        type: string
+        decay: DecayLevel
+        body: string
+        happened_at: string | null
+        valid_until: string | null
+        salience: string
+        triggers: string[]
+        open_loop: boolean
+        due_at: string | null
+      }>('J1', result)
+      const validUntil = parseValidUntil(parsed.valid_until ?? undefined)
+      const openLoop = parsed.open_loop
+      const dueAt = openLoop ? parseDueAt(parsed.due_at ?? undefined) : undefined
+      const decay = validUntil && parsed.decay === 'evergreen' ? 'fast' : parsed.decay
       const sourceRel = join('sources', file)
       try {
         await rename(join(paths.inbox, file), join(paths.sources, file))
@@ -237,8 +232,7 @@ export function buildJ1(
           )
           return [`new-note card: ${card.id} (conservative mode)`, `original moved: inbox/${file} → ${sourceRel}`]
         }
-        const triggers = (Array.isArray(parsed.triggers) ? parsed.triggers : [])
-          .filter((t): t is string => typeof t === 'string')
+        const triggers = parsed.triggers
           .map((t) => t.trim())
           .filter((t) => t.length >= 2 && t.length <= 24)
           .slice(0, 3)
@@ -246,9 +240,9 @@ export function buildJ1(
           paths,
           {
             body: parsed.body,
-            type: parsed.type ?? 'note',
+            type: parsed.type,
             decay,
-            happened_at: parsed.happened_at,
+            happened_at: parsed.happened_at ?? undefined,
             verified_until: validUntil,
             source: sourceRel,
             salience: parsed.salience === 'high' ? 'high' : undefined,
@@ -304,9 +298,8 @@ export async function buildJ2(paths: VaultPaths, agentsMd: string, target: Note,
     inputKey: `${target.front.id}:${digest(target.body)}`,
     ...withPrompt(agentsMd, 'J2', { note: { id: target.front.id, body: target.body.slice(0, HALF) }, candidates }),
     async apply(result) {
-      const parsed = extractJson(result) as { links?: (string | { id?: string; reason?: string })[] }
-      const entries = (parsed.links ?? [])
-        .map((l) => (typeof l === 'string' ? { id: l, reason: '' } : { id: l.id ?? '', reason: (l.reason ?? '').trim() }))
+      const entries = readReply<{ links: { id: string; reason: string }[] }>('J2', result).links
+        .map((l) => ({ id: l.id, reason: l.reason.trim() }))
         .filter((l) => candidates.some((c) => c.id === l.id))
       if (entries.length === 0) return ['no links']
       const note = await readNote(paths, target.front.id)
@@ -331,7 +324,7 @@ function pairJob(kind: 'J3' | 'J4', paths: VaultPaths, agentsMd: string, delta: 
     modelHint: 'default',
     inputKey: digest(changed.map((n) => n.front.id).sort().join(',')),
     ...withPrompt(agentsMd, kind, payload),
-    apply: async (result) => applyCards(paths, kind, asCards(extractJson(result)), now),
+    apply: async (result) => applyCards(paths, kind, cardsOf(kind, result), now),
   }
 }
 
@@ -349,7 +342,7 @@ export function buildJ5(paths: VaultPaths, agentsMd: string, staleNotes: Note[],
     kind: 'J5',
     inputKey: digest(stale.map((n) => n.id).sort().join(',')),
     ...withPrompt(agentsMd, 'J5', { stale }),
-    apply: async (result) => applyCards(paths, 'J5', asCards(extractJson(result)), now),
+    apply: async (result) => applyCards(paths, 'J5', cardsOf('J5', result), now),
   }
 }
 
@@ -364,9 +357,8 @@ export function buildJ6(paths: VaultPaths, agentsMd: string, targets: Note[], no
     inputKey: digest(notes.map((n) => n.id).sort().join(',')),
     ...withPrompt(agentsMd, 'J6', { notes }),
     async apply(result) {
-      const parsed = extractJson(result) as { estimates?: { id: string; happened_at: string }[] }
       const effects: string[] = []
-      for (const estimate of parsed.estimates ?? []) {
+      for (const estimate of readReply<{ estimates: { id: string; happened_at: string }[] }>('J6', result).estimates) {
         if (!notes.some((n) => n.id === estimate.id)) continue
         const note = await readNote(paths, estimate.id)
         if (note.front.timeline === 'pinned') continue
@@ -397,13 +389,9 @@ export function buildJ7(
     inputKey: digest(kept.map((c) => c.map((n) => n.id).sort().join(',')).join(';')),
     ...withPrompt(agentsMd, 'J7', { clusters: kept, known_aliases: knownAliases }),
     async apply(result) {
-      const parsed = extractJson(result)
-      const effects = await applyCards(paths, 'J7', asCards(parsed), now)
-      const rawAliases = (parsed as { aliases?: unknown }).aliases
-      const pairs = Array.isArray(rawAliases) ? rawAliases.slice(0, 8) : []
-      for (const pair of pairs) {
-        if (!Array.isArray(pair)) continue
-        const terms = pair.filter((t): t is string => typeof t === 'string')
+      const parsed = readReply<{ cards: CardJson[]; aliases: string[][] }>('J7', result)
+      const effects = await applyCards(paths, 'J7', parsed.cards, now)
+      for (const terms of parsed.aliases.slice(0, 8)) {
         if (coveredByAliases(terms, knownAliases)) continue
         const group = await addAliasGroup(paths, terms)
         if (group) effects.push(`aliases recorded: ${group.join(' = ')} (aliases.md)`)

@@ -7,7 +7,7 @@ import { sweep } from '../src/jobs/sweep.js'
 import { createNote, loadNotes, readNote } from '../src/notes.js'
 import type { Note } from '../src/schema.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asNote, tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-10T00:00:00Z')
 
@@ -139,13 +139,13 @@ describe('J9 topic hub synthesis', () => {
 
   it('sweep runs J9 over a linked component and lands the hub (conservative skips it)', async () => {
     const canned = {
-      J1: '{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}',
+      J1: asNote('{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}'),
       J2: '{"links":[]}',
       J3: '{"cards":[]}',
       J4: '{"cards":[]}',
       J5: '{"cards":[]}',
       J6: '{"estimates":[]}',
-      J7: '{"cards":[]}',
+      J7: '{"cards":[],"aliases":[]}',
       J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
       J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 정리.' }),
     }

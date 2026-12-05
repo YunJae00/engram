@@ -5,7 +5,7 @@ import { approveCard, createCard, listCards, rejectCard } from '../src/cards.js'
 import { buildJ1, buildJ3, buildJ4, buildJ5 } from '../src/jobs/librarian.js'
 import { createNote, loadNotes, readNote, retireNote, writeNote } from '../src/notes.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asNote, tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-15T00:00:00Z')
 const LATER = new Date('2026-07-15T01:00:00Z')
@@ -32,7 +32,7 @@ describe('card issuance dedupe (one pending question per issue)', () => {
   })
 
   it('different card types about the same targets stay separate questions', async () => {
-    await createCard(paths, { cardType: 'conflict', targets: ['n-a', 'n-b'], rationale: 'r' }, NOW)
+    await createCard(paths, { cardType: 'conflict', targets: ['n-a', 'n-b'], rationale: 'r', proposed: '' }, NOW)
     await createCard(paths, { cardType: 'merge', targets: ['n-a', 'n-b'], rationale: 'r', proposed: '# 병합' }, NOW)
     expect(await listCards(paths, 'proposed')).toHaveLength(2)
   })
@@ -51,7 +51,7 @@ describe('approval dismisses overlapping pending cards', () => {
     const other = await createNote(paths, { body: '# 무관한 노트' }, NOW)
     const conflict = await createCard(
       paths,
-      { cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '수치 상충' },
+      { cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '수치 상충', proposed: '' },
       NOW,
     )
     const stale = await createCard(
@@ -86,7 +86,7 @@ describe('approval dismisses overlapping pending cards', () => {
     )
     const conflict = await createCard(
       paths,
-      { cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '진행 중 vs 완료' },
+      { cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '진행 중 vs 완료', proposed: '' },
       NOW,
     )
 
@@ -113,7 +113,7 @@ describe('approval dismisses overlapping pending cards', () => {
 
     const sibling = await createCard(
       paths,
-      { cardType: 'conflict', targets: [shared.front.id, other.front.id], rationale: '개편안 상충' },
+      { cardType: 'conflict', targets: [shared.front.id, other.front.id], rationale: '개편안 상충', proposed: '' },
       LATER,
     )
     await approveCard(paths, sibling.id, { choice: 'both' }, new Date(LATER.getTime() + 60_000))
@@ -177,14 +177,14 @@ describe('issuance guards (no re-asking answered questions)', () => {
     const b = await createNote(paths, { body: '# 배포 정책 갱신\n\n금요일 오전 배포 허용함.' }, NOW)
     const card = await createCard(
       paths,
-      { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '상충' },
+      { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '상충', proposed: '' },
       NOW,
     )
     await approveCard(paths, card.id, { choice: 'both' }, LATER)
     const corpus = await loadNotes(paths)
     const job = buildJ3(paths, 'AGENTS', corpus, corpus, new Date(LATER.getTime() + 60_000))
     const effects = await job.apply!(
-      cardsJson([{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '같은 상충 재발견' }]),
+      cardsJson([{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '같은 상충 재발견', proposed: '' }]),
     )
     expect(effects.join()).toMatch(/already answered/)
     expect(await listCards(paths, 'proposed')).toHaveLength(0)
@@ -208,7 +208,7 @@ describe('issuance guards (no re-asking answered questions)', () => {
     const corpus = await loadNotes(paths)
     const job = buildJ3(paths, 'AGENTS', corpus, corpus, LATER)
     const effects = await job.apply!(
-      cardsJson([{ cardType: 'conflict', targets: [fresh.front.id, old.front.id], rationale: '자동화 유무가 상충함' }]),
+      cardsJson([{ cardType: 'conflict', targets: [fresh.front.id, old.front.id], rationale: '자동화 유무가 상충함', proposed: '' }]),
     )
     expect(effects.join()).toMatch(/an open card already covers/)
     expect(await listCards(paths, 'proposed')).toHaveLength(1)
@@ -221,20 +221,20 @@ describe('issuance guards (no re-asking answered questions)', () => {
     const c = await createNote(paths, { body: '# 세션 재조정\n\n제품 요구로 12시간 재조정함.' }, NOW)
     const settled = await createCard(
       paths,
-      { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '24h vs 8h' },
+      { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '24h vs 8h', proposed: '' },
       NOW,
     )
     await approveCard(paths, settled.id, { choice: 'both' }, LATER)
     const neighbour = await createCard(
       paths,
-      { cardType: 'conflict', targets: [b.front.id, c.front.id], rationale: '8h vs 12h' },
+      { cardType: 'conflict', targets: [b.front.id, c.front.id], rationale: '8h vs 12h', proposed: '' },
       new Date(LATER.getTime() + 30_000),
     )
     await approveCard(paths, neighbour.id, { choice: 'both' }, new Date(LATER.getTime() + 60_000))
     const corpus = await loadNotes(paths)
     const job = buildJ3(paths, 'AGENTS', corpus, corpus, new Date(LATER.getTime() + 120_000))
     const effects = await job.apply!(
-      cardsJson([{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '같은 상충 재발견' }]),
+      cardsJson([{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '같은 상충 재발견', proposed: '' }]),
     )
     expect(effects.join()).toMatch(/already answered/)
     expect(await listCards(paths, 'proposed')).toHaveLength(0)
@@ -245,7 +245,7 @@ describe('issuance guards (no re-asking answered questions)', () => {
     const b = await createNote(paths, { body: '# 정책 B\n\n다른 원칙임.' }, NOW)
     const card = await createCard(
       paths,
-      { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '상충' },
+      { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '상충', proposed: '' },
       NOW,
     )
     await approveCard(paths, card.id, { choice: 'both' }, LATER)
@@ -256,7 +256,7 @@ describe('issuance guards (no re-asking answered questions)', () => {
     const corpus = await loadNotes(paths)
     const job = buildJ3(paths, 'AGENTS', corpus, corpus, new Date(LATER.getTime() + 120_000))
     const effects = await job.apply!(
-      cardsJson([{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '개정 후 새 상충' }]),
+      cardsJson([{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '개정 후 새 상충', proposed: '' }]),
     )
     expect(effects.join()).toMatch(/card raised/)
     expect(await listCards(paths, 'proposed')).toHaveLength(1)
@@ -284,7 +284,7 @@ describe('dead conflict cards release their disputed pin', () => {
     const fresh = await createNote(paths, { body: '# rate limit 상향\n\n분당 600으로 상향됨.' }, NOW)
     const corpus = await loadNotes(paths)
     await buildJ3(paths, 'AGENTS', corpus, corpus, NOW).apply!(
-      JSON.stringify({ cards: [{ cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '수치 상충' }] }),
+      JSON.stringify({ cards: [{ cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '수치 상충', proposed: '' }] }),
     )
     expect((await readNote(paths, fresh.front.id)).front.status).toBe('disputed')
     const supersede = await createCard(
@@ -305,7 +305,7 @@ describe('dead conflict cards release their disputed pin', () => {
     const b = await createNote(paths, { body: '# B\n\n내용 B임.' }, NOW)
     const corpus = await loadNotes(paths)
     await buildJ3(paths, 'AGENTS', corpus, corpus, NOW).apply!(
-      JSON.stringify({ cards: [{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '오탐' }] }),
+      JSON.stringify({ cards: [{ cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: '오탐', proposed: '' }] }),
     )
     const card = (await listCards(paths, 'proposed'))[0]!
     await rejectCard(paths, card.id, '실제 상충 아님', LATER)
@@ -349,7 +349,7 @@ describe('supersede approval reuses a REPHRASED twin (house style rewrite)', () 
     )
     const corpus = await loadNotes(paths)
     await buildJ3(paths, 'AGENTS', corpus, corpus, NOW).apply!(
-      JSON.stringify({ cards: [{ cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '상충' }] }),
+      JSON.stringify({ cards: [{ cardType: 'conflict', targets: [old.front.id, fresh.front.id], rationale: '상충', proposed: '' }] }),
     )
     expect((await readNote(paths, fresh.front.id)).front.status).toBe('disputed')
     const supersede = await createCard(
@@ -387,7 +387,7 @@ describe('supersede approval reuses a REPHRASED twin (house style rewrite)', () 
 })
 
 describe('J1 absorb claims the scrap first (idempotent per source)', () => {
-  const RESULT = JSON.stringify({ type: 'note', decay: 'slow', body: '# 캡처 노트\n\n본문.' })
+  const RESULT = asNote(JSON.stringify({ body: '# 캡처 노트\n\n본문.' }))
 
   it('a twin J1 for the same inbox file skips instead of absorbing twice', async () => {
     await writeFile(join(paths.inbox, 'cap.md'), '캡처 원문')

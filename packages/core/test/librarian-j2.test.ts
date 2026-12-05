@@ -36,12 +36,12 @@ describe('J2 link enrichment stores per-link reasons', () => {
     })
   })
 
-  it('still accepts the legacy bare-id array (no reasons written)', async () => {
+  it('a bare-id array breaks the reply schema: the job fails and writes no link', async () => {
     const { paths, target, corpus } = await fixture('j2-legacy')
     const spec = await buildJ2(paths, '', target, corpus, NOW)
-    await spec.apply(JSON.stringify({ links: ['n-rel-0001'] }))
+    await expect(spec.apply(JSON.stringify({ links: ['n-rel-0001'] }))).rejects.toThrow(/schema/)
     const note = await readNote(paths, 'n-target-0001')
-    expect(note.front.derived_from).toEqual(['n-rel-0001'])
+    expect(note.front.derived_from).toEqual([])
     expect(note.front.link_reasons).toBeUndefined()
   })
 
@@ -54,8 +54,8 @@ describe('J2 link enrichment stores per-link reasons', () => {
   })
 
   it('asks the engine for a reason per link and offers hub-free candidates', async () => {
-    const { prompt } = await buildJ2({} as never, '', makeTarget(), [makeTarget(), hubNote()], NOW)
-    expect(prompt).toContain('"reason"')
+    const { prompt, jsonSchema } = await buildJ2({} as never, '', makeTarget(), [makeTarget(), hubNote()], NOW)
+    expect(JSON.stringify(jsonSchema)).toContain('"reason"')
     expect(prompt).not.toContain('n-hub-0001')
   })
 })

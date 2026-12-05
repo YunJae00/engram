@@ -60,7 +60,7 @@ describe('MockEngine golden scenarios (M2 acceptance)', () => {
       J4: '{"cards":[{"cardType":"supersede","targets":["n-old-0001"],"rationale":"배포 요일이 금요일로 변경됨","proposed":"# 배포 요일\\n\\n배포는 금요일이다."}]}',
       J5: '{"cards":[]}',
       J6: '{"estimates":[]}',
-      J7: '{"cards":[]}',
+      J7: '{"cards":[],"aliases":[]}',
       J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\nsupersede 1건 제안.' }),
       J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 요일 갱신.' }),
     })

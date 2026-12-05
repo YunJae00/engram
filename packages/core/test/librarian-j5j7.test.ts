@@ -118,11 +118,11 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
     }
     const engine = new MockEngine({
       J2: record('{"links":[]}'),
-      J3: record('{"cards":[]}'),
-      J4: record('{"cards":[]}'),
-      J5: record('{"cards":[]}'),
+      J3: record('{"cards":[],"aliases":[]}'),
+      J4: record('{"cards":[],"aliases":[]}'),
+      J5: record('{"cards":[],"aliases":[]}'),
       J6: record('{"estimates":[]}'),
-      J7: record('{"cards":[]}'),
+      J7: record('{"cards":[],"aliases":[]}'),
       J8: record(JSON.stringify({ written: true, markdown: '# Brief\n\n.' })),
       J10: record(JSON.stringify({ written: true, markdown: '# Weekly digest\n\n## What accumulated\n\n- notes.' })),
     })
