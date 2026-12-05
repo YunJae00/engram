@@ -74,6 +74,8 @@ async function split(tag: string, cities: string[], added?: string) {
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []
+  let begun!: () => void
+  const started = new Promise<void>(resolve => { begun = resolve })
   const all = [...cities, ...(added ? [added] : [])], city = (text: string): string => all.find(one => text.includes(one)) ?? cities[0]!
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
     const q = String(args['query']), c = city(q); await wait(MS.search)
@@ -81,6 +83,7 @@ async function split(tag: string, cities: string[], added?: string) {
   } }
   const run: Run = async (_deps, prompt, options = {}) => {
     options.onStart?.()
+    begun()
     const c = city(prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '')
     await wait(MS.model)
     if (options.signal?.aborted) throw new Error('aborted')
@@ -95,7 +98,7 @@ async function split(tag: string, cities: string[], added?: string) {
   const job = (names: string[]) => assigned(paths, team, kit, created.id, parts(names), ask)
   const steer = (names: string[]) => tools.find(t => t.name === 'steer')!.run({ ask: `${all.join(' ')} 시내버스 첫차 시간`, add: parts(names) }, { task: '' })
   const stored = async () => (await listTasks(paths))[0]!.team!.members
-  return { job, steer, stored, assign: tools.find(t => t.name === 'assign')!, since, quick }
+  return { job, steer, stored, started, assign: tools.find(t => t.name === 'assign')!, since, quick }
 }
 
 const WORKDIR = join(temporary, 'stack19') as EngineCwd
@@ -119,10 +122,11 @@ describe('stack-19: one clock (fake time) across both branches', () => {
 
   it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
     fake()
-    const { job, steer, stored, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
+    const { job, steer, stored, started, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
     const done = job(['순천', '여수', '광양'])
-    setTimeout(() => { void steer(['목포']) }, 3000)
+    const steered = started.then(() => wait(3000)).then(() => steer(['목포']))
     await drive(done)
+    await steered
     expect(Date.now() - since).toBeLessThan(40_000)
     expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)]))
     expect(quick).toEqual([])
