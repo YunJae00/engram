@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
+import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, readLinks, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -28,6 +28,7 @@ export interface CaseRun {
   members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
+  links: { from: string; to: string; outcome: string; reason?: string }[]
   inputReady: boolean
   stopMs?: number
   doneMs: number
@@ -280,7 +281,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
     thread = world.history.slice(from)
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: (await loadBots(world.paths)).filter(bot => !bot.primary).map(bot => bot.name), inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
+    const bots = await loadBots(world.paths), nameOf = (id: string) => bots.find(bot => bot.id === id)?.name ?? id
+    const links = (await readLinks(world.paths)).log.map(one => ({ from: nameOf(one.from), to: nameOf(one.to), outcome: one.outcome, ...(one.reason ? { reason: one.reason } : {}) }))
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

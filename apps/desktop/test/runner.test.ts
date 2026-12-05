@@ -51,7 +51,7 @@ describe('case loading', () => {
 
 describe('reply checks on every case', () => {
   const FILES = ['eval-quick-cases.mts', 'step2-cases.mts', 'step3-cases.mts', 'voice-fresh-cases.mts']
-  const quiet: CaseRun = { answers: ['정리해 뒀어요.'], site: { visits: [], posts: [] }, tasks: [], steps: [], files: [], trace: { message: '정리해줘', steps: [], final: { text: '정리해 뒀어요.', ms: 1_000 }, end: 'done' }, turns: [], thread: [{ role: 'user', text: '정리해줘' }, { role: 'assistant', text: '정리해 뒀어요.' }], members: [], reports: [], roster: [], inputReady: true, doneMs: 1_000 }
+  const quiet: CaseRun = { answers: ['정리해 뒀어요.'], site: { visits: [], posts: [] }, tasks: [], steps: [], files: [], trace: { message: '정리해줘', steps: [], final: { text: '정리해 뒀어요.', ms: 1_000 }, end: 'done' }, turns: [], thread: [{ role: 'user', text: '정리해줘' }, { role: 'assistant', text: '정리해 뒀어요.' }], members: [], reports: [], roster: [], links: [], inputReady: true, doneMs: 1_000 }
 
   it('every case of every case file carries voice and no-banner', async () => {
     for (const file of FILES) for (const one of await loadCases(join(__dirname, '../scripts', file))) expect(Object.keys(one.grade(quiet)), `${file} ${one.id}`).toEqual(expect.arrayContaining(['voice', 'no-banner']))

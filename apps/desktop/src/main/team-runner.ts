@@ -1,4 +1,4 @@
-import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -11,6 +11,8 @@ const SOFT_SHARE = 0.5
 const RESERVE_SHARE = 0.25
 const REPORT_ROUND_MS = 6_000
 const EMPTY_RETRY_MS = 10_000
+const ASK_MS = 12_000
+const MIN_ASK_MS = 4_000
 const madeName = (out: string): string | undefined => { try { return /^\[([^\]\r\n]+)\]\(engram-artifact:[^)\s]+\)$/.exec((JSON.parse(out) as { markdownLink?: unknown }).markdownLink as string)?.[1] } catch { return undefined } }
 const madeBy = (tool: AgentTool, made: Set<string>): AgentTool => {
   const note = (out: string): string => { const name = madeName(out); if (name) made.add(name); return out }
@@ -114,7 +116,7 @@ export function teamRunner(deps: {
     return { ...tool, run: async (args, context) => { take(); return tool.run(args, context) }, ...(tool.runRich ? { runRich: async (args, context) => { take(); return tool.runRich!(args, context) } } : {}) }
   }
 
-  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo): Promise<{ retry: boolean; next?: string }> {
+  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; next?: string }> {
     const key = `${taskId}/${id}`, lane = memberLane(leadChannel, id)
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
@@ -124,6 +126,7 @@ export function teamRunner(deps: {
     try {
       const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
       if (!me) return { retry }
+      if (until) due = until
       deps.memberStarted?.(taskId, id)
       role = me.role; roles.set(key, role)
       if (me.background) charged = false
@@ -155,7 +158,7 @@ export function teamRunner(deps: {
       const begun = () => {
         if (!me.lookup || startedAt !== undefined) return
         startedAt = Date.now()
-        if (!redo) due = Math.max(due, startedAt + (me.botId && me.background ? answerMs : MIN_PART_MS * scale))
+        if (!redo && !until) due = Math.max(due, startedAt + (me.botId && me.background ? answerMs : MIN_PART_MS * scale))
         const window = due - startedAt
         reserveMs = Math.min(window, Math.max(REPORT_ROUND_MS * scale, window * RESERVE_SHARE))
         hardStop = setTimeout(() => void atDue(), window)
@@ -170,20 +173,47 @@ export function teamRunner(deps: {
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       let tools: AgentTool[] = []
       const made = new Set<string>(), cards: FileCard[] = []
+      const asker = { id: me.botId ?? '', depth: me.depth, ...(me.askedBy ? { askedBy: me.askedBy } : {}) }
+      const ask = async (who: string, question: string, toolSignal?: AbortSignal): Promise<string> => {
+        const mates = await linkRoster(paths), target = mates.find(mate => mate.name === who), to = target?.id ?? who
+        const line = (outcome: 'delivered' | 'blocked', reason?: string) => ({ at: now(), from: asker.id, to, outcome, ...(reason ? { reason } : {}) })
+        const refuse = async (reason: string): Promise<string> => { await changeLinks(paths, l => { l.log.push(line('blocked', reason)) }); return JSON.stringify({ delivered: false, reason }) }
+        const window = Math.min(ASK_MS * scale, due - reserveMs - Date.now())
+        if (window < MIN_ASK_MS * scale) return refuse('no time')
+        const stored = await readLinks(paths), peek = linkDecision(stored.rules, mates, stored.log, asker, to)
+        if (!peek.ok || !target) return refuse(peek.ok ? 'target gone' : peek.reason)
+        const job = await find(taskId)
+        const full = job && hireRefusal(job, id, 1, 0, await listTasks(paths))
+        if (!job || full) return refuse(full ?? 'job gone')
+        if (peek.rule.approve) {
+          const card = deps.askFor(leadChannel, async () => 'approve', window)
+          const said = card ? await card({ words: `${me.role} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const) : 'cancel'
+          if (said !== 'approve' && said !== 'always') return refuse('declined')
+        }
+        const sent = await changeLinks(paths, l => { const d = linkDecision(l.rules, mates, l.log, asker, to); const pass = d.ok && (!d.rule.approve || !!peek.rule.approve); l.log.push(pass ? line('delivered') : line('blocked', d.ok ? 'needs approval' : d.reason)); return pass ? undefined : d.ok ? 'needs approval' : d.reason })
+        if (sent) return JSON.stringify({ delivered: false, reason: sent })
+        const part = await change(taskId, (task, all) => { const m = task.team?.members.find(one => one.id === id); return m ? askPart(task, m, target, question, now(), all) : { refused: 'asker gone' } })
+        if (!part || 'refused' in part) return JSON.stringify({ delivered: false, reason: part?.refused ?? 'job gone' })
+        await runOne(taskId, leadChannel, part.id, AbortSignal.any([control.signal, ...(toolSignal ? [toolSignal] : [])]), kit, Math.max(0, budget - used), undefined, Date.now() + window)
+        const answered = (await find(taskId))?.team?.members.find(one => one.id === part.id)
+        return JSON.stringify({ delivered: true, from: target.name, ...(answered?.handBack ? { status: answered.handBack.status, items: answered.handBack.items } : { answered: false }) })
+      }
       try {
+        const links = me.botId ? await readLinks(paths).catch(() => ({ rules: [], log: [] })) : { rules: [], log: [] }
+        const askable = links.rules.length ? addressable(links.rules, await linkRoster(paths), links.log, asker).map(mate => mate.name) : []
         const native = me.lookup ? undefined : await kit.nativeFor(lane)
         const menu = (await kit.toolsFor(lane, native)).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!me.lookup || LOOKUP_TOOLS.has(tool.name)))
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } }, () => made)
-        tools = [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : madeBy(tool, made), taskId, me)), { ...handBack, run: async (args, context) => {
+        tools = [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : madeBy(tool, made), taskId, me)), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
           return out
         } }]
-        let prompt = memberTask(me, goal, redo, undefined, mate)
+        let prompt = memberTask(me, goal, redo, undefined, mate, askable)
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
           const stepAt = Date.now()

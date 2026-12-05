@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
+import { appendBotTurn, changeLinks, readLinks, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -544,6 +544,98 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   }
   const personas: string[] = []
   const persona: Run = async (deps, prompt, options = {}) => { personas.push(`${options.persona?.who}\n${options.persona?.rule}\n${prompt}`); await use(deps.tools, 'hand_back', { items: [{ text: '노션이 AI 회의록을 냈다', sources: ['https://notion.so/releases'] }], status: 'done' }); return reply('') }
+
+  const linked = async (rule: Partial<LinkRule>, script: Parameters<typeof world>[1], more: Parameters<typeof world>[2] = {}) => {
+    const w = await staffed(script, more)
+    await changeLinks(w.paths, links => { links.rules.push({ from: w.kim.id, to: w.park.id, ...rule }) })
+    return w
+  }
+  const oven = { items: [{ text: '오븐은 밤 9시에 끈다', sources: ['https://bakery.example/oven'], date: '2026-12-01' }], status: 'done' }
+  const askOnce = (outs: string[], question = '오븐 끄는 시간 알려줘', who = '서연') => async (turn: Turn) => {
+    if (turn.role === '지민') { outs.push(await use(turn.tools, 'ask_teammate', { who, question })); return found('빵집 마감', 'https://bakery.example/close') }
+    await use(turn.tools, 'hand_back', oven)
+    return ''
+  }
+
+  it('a teammate asks another teammate where a rule allows it; the hand-back comes back to the asker unchanged and one delivered line is logged', async () => {
+    const outs: string[] = []
+    const w = await linked({}, askOnce(outs))
+    await changeLinks(w.paths, links => { links.rules.push({ from: '카피 담당', to: '리서치 담당' }) })
+    await w.assign({ ask: '빵집 마감 알려줘', parts: [{ who: '지민', brief: '빵집 마감 시간 찾기' }] })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    expect(JSON.parse(outs[0]!)).toEqual({ delivered: true, from: '서연', status: 'done', items: oven.items })
+    const [asker, asked] = await w.members()
+    expect(asked).toMatchObject({ parentId: asker!.id, depth: 2, role: '서연', botId: w.park.id, askedBy: w.kim.id, state: 'done', brief: '오븐 끄는 시간 알려줘' })
+    expect(w.seen.find(turn => turn.role === '지민')!.prompt.split('\n').at(-1)).toBe('You may ask: 서연.')
+    expect(w.seen.find(turn => turn.role === '서연')!.tools.map(tool => tool.name)).toEqual(['hand_back'])
+    expect(w.seen.find(turn => turn.role === '서연')!.prompt).not.toContain('You may ask')
+    expect((await readLinks(w.paths)).log.map(one => [one.from, one.to, one.outcome])).toEqual([[w.kim.id, w.park.id, 'delivered']])
+    expect(handed(await w.task()).map(one => one.who)).toEqual(['지민'])
+  })
+
+  it('every refused ask is logged with its reason and delivers nothing', async () => {
+    const outs: string[] = []
+    const w = await linked({ perHour: 1 }, async turn => {
+      if (turn.role === '지민') for (const who of ['우체부', '서연', '서연']) outs.push(await use(turn.tools, 'ask_teammate', { who, question: '택배 몇 시에 와?' }))
+      else await use(turn.tools, 'hand_back', oven)
+      return turn.role === '지민' ? found('택배', 'https://post.example/') : ''
+    })
+    await w.assign({ ask: '택배 시간', parts: [{ who: '지민', brief: '택배 도착 시간' }] })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    expect(outs.map(out => JSON.parse(out).delivered)).toEqual([false, true, false])
+    expect(JSON.parse(outs[0]!)).toEqual({ delivered: false, reason: 'target gone' })
+    expect(JSON.parse(outs[2]!)).toEqual({ delivered: false, reason: 'pair limit' })
+    expect((await readLinks(w.paths)).log.map(one => [one.to, one.outcome, one.reason])).toEqual([['우체부', 'blocked', 'target gone'], [w.park.id, 'delivered', undefined], [w.park.id, 'blocked', 'pair limit']])
+    expect((await w.members()).filter(m => m.parentId)).toHaveLength(1)
+  })
+
+  it('a rule that asks first shows the approval card with who asks whom and what; decline delivers nothing, approve delivers', async () => {
+    for (const said of ['cancel', 'approve'] as const) {
+      const cards: string[] = [], outs: string[] = []
+      const askFor = (() => async (what: { words: string; url: string }) => { cards.push(`${what.url} ${what.words}`); return said }) as unknown as Parameters<typeof teamRunner>[0]['askFor']
+      const w = await linked({ approve: true }, askOnce(outs, '반죽 몇 시에 넣어?'), { askFor })
+      await w.assign({ ask: '반죽', parts: [{ who: '지민', brief: '반죽 시간' }] })
+      await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+      expect(cards).toEqual(['engram://team/ask 지민 → 서연: 반죽 몇 시에 넣어?'])
+      expect(JSON.parse(outs[0]!).delivered).toBe(said === 'approve')
+      expect((await w.members()).filter(m => m.parentId)).toHaveLength(said === 'approve' ? 1 : 0)
+      expect((await readLinks(w.paths)).log.map(one => [one.outcome, one.reason])).toEqual([said === 'approve' ? ['delivered', undefined] : ['blocked', 'declined']])
+    }
+  })
+
+  it('stop during an ask ends the asked part and the asker at once', async () => {
+    const outs: string[] = []
+    let asking!: () => void
+    const begun = new Promise<void>(go => { asking = go })
+    const w = await linked({}, async turn => {
+      if (turn.role === '지민') { outs.push(await use(turn.tools, 'ask_teammate', { who: '서연', question: '창고 열쇠 어디 있어?' })); return '' }
+      asking()
+      await new Promise<void>(go => turn.signal.addEventListener('abort', () => go(), { once: true }))
+      return ''
+    })
+    await w.assign({ ask: '열쇠', parts: [{ who: '지민', brief: '창고 열쇠 찾기' }] })
+    await begun
+    const at = Date.now()
+    await w.team.stop('bot-b1')
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['released', 'released']))
+    await vi.waitFor(() => expect(outs).toHaveLength(1))
+    expect(Date.now() - at).toBeLessThan(3_000)
+    expect(JSON.parse(outs[0]!)).toMatchObject({ delivered: true, answered: false })
+  })
+
+  it('the same rules give the same menu, list and decisions on both engines', async () => {
+    const seen: Record<string, unknown> = {}
+    for (const id of ['claude', 'codex']) {
+      const outs: string[] = []
+      const w = await linked({}, askOnce(outs))
+      const kit: TurnKit = { ...w.kit, engine: { id } as unknown as TurnKit['engine'] }
+      await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '빵집 마감 알려줘', parts: [{ who: '지민', brief: '빵집 마감 시간 찾기' }] })
+      await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+      seen[id] = { menus: w.seen.map(turn => [turn.role, turn.tools.map(tool => tool.name), turn.prompt.split('\n').at(-1)]), out: JSON.parse(outs[0]!), log: (await readLinks(w.paths)).log.map(one => one.outcome) }
+    }
+    expect(seen['codex']).toEqual(seen['claude'])
+    expect((seen['claude'] as { menus: unknown[] }).menus[0]).toEqual(['지민', ['ask_teammate', 'hand_back'], 'You may ask: 서연.'])
+  })
 
   it('every bot leading its own room has assign, and a member never does', async () => {
     const w = await staffed(async () => 'ok')
