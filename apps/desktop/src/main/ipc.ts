@@ -52,7 +52,6 @@ import {
   rejectCard,
   priorOutputLines,
   fillSlots,
-  runErrand,
   hostOf,
   ruleCovers,
   ruleFor,
@@ -89,7 +88,6 @@ import {
   type Note,
   type RoutineRunResult,
   type RunReport,
-  type ErrandResult,
  appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
@@ -128,7 +126,7 @@ import { firstLineSaw } from './first-line.js'
 import { beginAnswer, type AnswerOptions, type Answering } from './answer.js'
 import { cometNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
-import { agentBrowserAvailable, armIdleClose, closeAgentBrowser, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
+import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
 import { desktopAgentTools, desktopContext, forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-agent.js'
 import { desktopOptIn, DESKTOP_CONSENT_CONTEXT } from './desktop-opt-in.js'
 import { officeAgentTools, officeContext } from './office-live.js'
@@ -521,9 +519,6 @@ async function autoTidy(ctx: VaultContext): Promise<void> {
   }
 }
 
-let errandRunning = false
-let errandAbort: AbortController | null = null
-let errandWallWaiter: ((verdict: 'resolved' | 'skip') => void) | null = null
 
 const routineLanes = new Map<string, AbortController>()
 const routineWaiting = new Set<string>()
@@ -640,92 +635,6 @@ export function registerIpc(ctx: VaultContext): void {
     stop: stopChat,
   })
 
-  const ERRAND_MIN_FREE = 1.5e9
-  const ERRAND_WEB_MIN_FREE = 2e9
-
-  async function beginErrand(
-    goal: string,
-    botId?: string,
-  ): Promise<{ ok: boolean; error?: string; done?: Promise<ErrandResult> }> {
-    if (errandRunning) return { ok: false, error: 'An errand is already running.' }
-    if (routineLanes.has(DEFAULT_LANE) || manualRoutineClaimed) return { ok: false, error: 'A routine is using the browser right now — try again when it finishes.' }
-    if (ctx.engines.length === 0) return { ok: false, error: 'No engine available — connect an AI first.' }
-    errandRunning = true
-    const release = (): void => {
-      errandRunning = false
-    }
-    const minFree = ERRAND_MIN_FREE
-    const webMinFree = ERRAND_WEB_MIN_FREE
-    const freeAtStart = availableMemory()
-    if (freeAtStart < minFree) {
-      release()
-      return {
-        ok: false,
-        error: `Not enough free memory for an errand right now (${(freeAtStart / 1e9).toFixed(1)}GB free, needs ~${Math.ceil(minFree / 1e9)}GB) — close some apps and try again.`,
-      }
-    }
-    errandAbort = new AbortController()
-    const signal = errandAbort.signal
-    const done = runErrand(
-      paths,
-      {
-        engine: ctx.engines[0]!,
-        workdir: engineCwd(paths),
-        retrieve: noteSearch(ctx.store, meaning, flog),
-        courier: agentBrowserAvailable() && freeAtStart >= webMinFree ? appCourier() : null,
-      },
-      goal,
-      {
-        signal,
-        onPhase: (s) => {
-          if (s.phase === 'distill') void closeAgentBrowser()
-          broadcast({
-            type: 'errand:phase',
-            phase: s.phase,
-            ...(s.error ? { error: s.error } : {}),
-          })
-        },
-        onWall: (page) =>
-          new Promise((resolve) => {
-            const keepOpen = holdAgentBrowser()
-            errandWallWaiter = (verdict) => {
-              errandWallWaiter = null
-              keepOpen()
-              resolve(verdict)
-            }
-            broadcast({ type: 'errand:wall', url: page.url, wall: page.wall })
-          }),
-      },
-    )
-      .then(async (result) => {
-        if (result.ok) broadcast({ type: 'vault:changed' })
-        if (botId) {
-          const line = result.ok
-            ? `Errand finished: "${result.title ?? goal.slice(0, 80)}" — the proposal is waiting in review.`
-            : `Errand ${signal.aborted ? 'stopped' : 'failed'}: ${result.error ?? 'unknown reason'}`
-          await appendBotTurn(paths, botId, { role: 'assistant', text: line, at: new Date().toISOString() })
-        }
-        broadcast({ type: 'errand:logged' })
-        return result
-      })
-      .catch((err) => {
-        flog('errand', err)
-        return { ok: false, sources: [], pages: [], skipped: [], error: err instanceof Error ? err.message : String(err) } as ErrandResult
-      })
-      .finally(() => {
-        errandRunning = false
-        errandAbort = null
-        errandWallWaiter = null
-      })
-    return { ok: true, done }
-  }
-
-  ipcMain.handle('errand:start', async (_e, goal: string, botId?: string): Promise<{ ok: boolean; error?: string }> => {
-    const { done, ...reply } = await beginErrand(goal, botId)
-    void done
-    return reply
-  })
-
   const visitedOrigins = new Set<string>()
   const browserOrigins = new Set<string>()
   ipcMain.handle('bots:list', async () => {
@@ -770,10 +679,6 @@ export function registerIpc(ctx: VaultContext): void {
   }
   ipcMain.handle('bots:createFromTemplate', (_e, templateId: unknown, options: unknown) => createFromTemplate(paths, templateId, options, templateCreated))
 
-  ipcMain.handle('errand:wallDone', (_e, verdict: 'resolved' | 'skip') => {
-    errandWallWaiter?.(verdict === 'resolved' ? 'resolved' : 'skip')
-  })
-
   const ROUTINE_MIN_FREE = 1.5e9
 
   const approvals = approvalsStore(app.getPath('userData'))
@@ -790,8 +695,6 @@ export function registerIpc(ctx: VaultContext): void {
     const lane = opts.lane ?? DEFAULT_LANE
     if (manualRoutineClaimed && !opts.manual) return { ok: false, error: 'A routine is already running.' }
     if (routineLanes.has(lane) || runningRoutineIds.has(id)) return { ok: false, error: 'A routine is already running.' }
-    if (lane === DEFAULT_LANE && errandRunning)
-      return { ok: false, error: 'An errand is using the browser right now — try again when it finishes.' }
     const claim = new AbortController()
     const abort = () => claim.abort(parent?.reason)
     parent?.addEventListener('abort', abort, { once: true })
@@ -930,7 +833,7 @@ export function registerIpc(ctx: VaultContext): void {
         broadcast,
         active: (channel, running) => { if (running) answering.add(channel); else answering.delete(channel) },
         claim: () => {
-          if (manualRoutineClaimed || routineLanes.size > 0 || errandRunning) return null
+          if (manualRoutineClaimed || routineLanes.size > 0) return null
           manualRoutineClaimed = true
           return () => { manualRoutineClaimed = false }
         },

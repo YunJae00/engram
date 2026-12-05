@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolContext, ToolOutcome } from './agent-loop.js'
-import type { PageMove, WebCourier } from './errand.js'
+import type { PageMove, WebCourier } from './web-types.js'
 import { str } from './page-report.js'
 
 export function makeMove(courier: WebCourier, step: Record<string, unknown>, signal?: AbortSignal): Promise<PageMove> | PageMove {

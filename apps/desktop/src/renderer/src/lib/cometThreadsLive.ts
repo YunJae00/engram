@@ -78,11 +78,6 @@ api.onEvent((event) => {
       void flushQueuedCometMessages(api, cometThreads, handled)
     return
   }
-  if (event.type === 'errand:logged') {
-    const id = cometThreads.getSnapshot().selectedId
-    if (id) void reloadFromDisk(id)
-    return
-  }
   if (event.type === 'chat:done' || event.type === 'chat:error') {
     const id = cometOfChannel(event.channel)
     if (!id || !cometThreads.getSnapshot().threads[id]) return

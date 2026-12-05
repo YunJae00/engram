@@ -1,5 +1,5 @@
 import type { AgentTool } from './agent-loop.js'
-import type { WebCourier } from './errand.js'
+import type { WebCourier } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
 import { pageReport } from './page-report.js'
 import { checkPage } from './work-evidence.js'

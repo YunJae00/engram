@@ -10,7 +10,7 @@ import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { cometTools } from '../../../packages/core/src/comet-tools.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { initVault } from '../../../packages/core/src/vault.js'
-import type { WebCourier } from '../../../packages/core/src/errand.js'
+import type { WebCourier } from '../../../packages/core/src/web-types.js'
 import { CodexAccount } from '../src/main/codex-account.js'
 vi.mock('electron', () => ({ app: { getPath: () => `${process.cwd()}/tmp/runtime-test-missing` }, net: {} }))
 

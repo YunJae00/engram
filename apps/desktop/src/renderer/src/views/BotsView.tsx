@@ -29,7 +29,6 @@ export const BotsView = memo(function BotsView({ active }: { active: boolean }) 
   const { messages, loaded: threadLoaded, busy, workLines, keptWork, offer, draft, startedAt } = useSyncExternalStore(cometThreads.subscribe, () => cometThreads.thread(selected?.id ?? null))
   const frames = usePreviewFrames(cometChannel(selected?.id ?? ''))
   const { compact } = useCompactBrowser()
-  const locked = false
 
   const latestStep = workLines[workLines.length - 1]
   const status = pendingStatus(threadT(threadLang(messages)))
@@ -104,7 +103,6 @@ export const BotsView = memo(function BotsView({ active }: { active: boolean }) 
               botId={selected.id}
               initialDraft={active ? cometThreads.thread(selected.id).draft : draft}
               busy={busy}
-              locked={locked}
               onSend={(message, attachments) => void sendText(message, attachments)}
               onStop={() => void stop()}
             />

@@ -14,7 +14,6 @@ import { handoffBrief } from '../../../packages/core/src/company-tools.js'
 import { resolveConflicts } from '../../../packages/core/src/conflict.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../../../packages/core/src/delegated-tasks.js'
 import { engineCwd, type Engine, type EngineJobInput, type ToolSessionJob } from '../../../packages/core/src/engine/types.js'
-import { runErrand } from '../../../packages/core/src/errand.js'
 import { habitPrompt, habitRevisePrompt } from '../../../packages/core/src/habit-chains.js'
 import { buildJ1, buildJ2, buildJ3, buildJ4, buildJ5, buildJ6, buildJ7, buildJ8 } from '../../../packages/core/src/jobs/librarian.js'
 import { buildJ9 } from '../../../packages/core/src/jobs/hub.js'
@@ -218,10 +217,6 @@ async function inventory(): Promise<Record<string, string>> {
   await resolveConflicts({ paths: PATHS, raw: () => ({ raw: async (args: string[]) => { if (args[0] === 'show') return stage[args[1]!]; throw new Error('stop') }, add: async () => undefined }) } as never, ['a.md'], merge.engine).catch(() => undefined)
   add('sync.merge', merge.prompts[0]!)
 
-  const errand = scripted(prompt => prompt.startsWith('JOB: ERRAND-PLAN') ? JSON.stringify({ queries: ['{q1}', '{q2}'], start_urls: ['https://a.example/'], note_title: '{note title}' })
-    : prompt.startsWith('JOB: ERRAND-DISTILL') ? JSON.stringify({ points: [{ text: '{point}', source_ids: ['n-1', 'https://a.example/'] }] }) : '{composed}'.repeat(10))
-  await runErrand(PATHS, { engine: errand.engine, workdir: WORKDIR, retrieve: async () => [{ id: 'n-1', title: '{note}', body: '{note body}', created: NOW.toISOString() }], courier: { fetchPage: async (url: string) => ({ url, title: '{page}', text: '{page text}'.repeat(40) }) } }, '{goal}')
-  for (const [at, key] of ['errand.plan', 'errand.distill', 'errand.web-distill', 'errand.compose'].entries()) add(key, errand.prompts[at]!)
 
   const check = scripted()
   await verifySetupConnection(check.engine, WORKDIR).catch(() => undefined)
@@ -279,7 +274,7 @@ describe('every model text is in the inventory', () => {
     const texts = await inventory()
     const tools = new Set(Object.keys(texts).filter(key => key.startsWith('tool.')).map(key => key.slice(5)))
     const strays = Object.entries(texts)
-      .filter(([key]) => !/^(?:tool|librarian|errand)\./.test(key))
+      .filter(([key]) => !/^(?:tool|librarian)\./.test(key))
       .flatMap(([key, text]) => [...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].filter(([word]) => !tools.has(word)).map(([word]) => `${key}: ${word}`))
     expect(tools.size).toBeGreaterThan(50)
     expect(strays).toEqual([])
@@ -315,7 +310,6 @@ const CALL_SITES: Record<string, string[]> = {
   'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.late-steer', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],
   'packages/core/src/conflict.ts': ['sync.merge'],
   'packages/core/src/engine/types.ts': [],
-  'packages/core/src/errand.ts': ['errand.plan', 'errand.distill', 'errand.web-distill', 'errand.compose'],
   'packages/core/src/jobs/runner.ts': ['librarian.J1', 'librarian.J2', 'librarian.J3', 'librarian.J4', 'librarian.J5', 'librarian.J6', 'librarian.J7', 'librarian.J8', 'librarian.J9', 'librarian.J10', 'librarian.J11', 'librarian.J12', 'librarian.J13', 'librarian.agents-md'],
 }
 const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts']

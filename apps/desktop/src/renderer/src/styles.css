@@ -1469,7 +1469,6 @@ input.comet-keep-name { border: 0; background: var(--panel-bg); box-shadow: inse
 }
 .bots-empty-title { font-size: var(--fs-title); color: var(--fg-faint); }
 .bots-empty-hint { font-size: var(--fs-micro); letter-spacing: 0.02em; line-height: 1.6; color: var(--fg-faint); }
-@keyframes errand-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
 .routines-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .routine-row { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: var(--radius-s); transition: background 100ms ease; }
@@ -1601,8 +1600,6 @@ input.comet-keep-name { border: 0; background: var(--panel-bg); box-shadow: inse
   font-size: var(--fs-body); color: var(--fg);
   animation: fade-in 120ms ease-out;
 }
-
-.topbar-status.errand-wall { gap: 7px; }
 .errand-wall-done, .errand-wall-skip {
   flex-shrink: 0; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border);
   background: transparent; color: var(--fg-dim); font-size: var(--fs-small); font-weight: 600; cursor: pointer;

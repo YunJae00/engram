@@ -4,7 +4,7 @@ import { runComet } from '../src/agent-session.js'
 import { cometTools } from '../src/comet-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionJob } from '../src/engine/types.js'
-import type { WebPage } from '../src/errand.js'
+import type { WebPage } from '../src/web-types.js'
 import type { VaultPaths } from '../src/vault.js'
 
 const url = 'https://example.test/report'

@@ -25,7 +25,7 @@ vi.mock('../src/renderer/src/api.js', () => {
 })
 vi.mock('../src/renderer/src/state-slices.js', () => ({
   useShellState: () => ({ engines: [], enginesDetected: true, pendingWork: { inbox: 0, notes: 0 } }),
-  useTopBarState: () => ({ activity: 'list', errandWall: null, answerErrandWall: vi.fn(), showToast: vi.fn(), vaultReady: true }),
+  useTopBarState: () => ({ activity: 'list', showToast: vi.fn(), vaultReady: true }),
 }))
 vi.mock('../src/renderer/src/lib/accountProfiles.js', () => ({ useAccountProfiles: () => null }))
 vi.mock('../src/renderer/src/lib/accountUsage.js', () => ({ useAccountUsage: () => [], useAccountUsageChecking: () => false, refreshAccountUsage: async () => undefined }))

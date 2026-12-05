@@ -6,7 +6,7 @@ import type { VaultPaths } from './vault.js'
 import type { AgentTool } from './agent-loop.js'
 import { listRoutines, routineSlotExamples, routineSlots, routineStepLabel } from './routine.js'
 import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, readSkillsLedger, staleSkills } from './skills.js'
-import type { ErrandRetrievedNote, WebCourier } from './errand.js'
+import type { WebCourier } from './web-types.js'
 import { answersTheQuestion, contentWords, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
 import { cleanOptions, formatAsk } from './ask.js'
 import { carriesSecret } from './secrets.js'
@@ -32,12 +32,24 @@ function withoutHeading(body: string): string {
 
 const BLANK_EMPTY = 'the blank is still empty'
 
+export interface RetrievedNote {
+  id: string
+  title: string
+  body: string
+  created: string
+  meaning?: number
+}
+
+export function toRetrievedNote(note: Note): RetrievedNote {
+  return { id: note.front.id, title: noteTitle(note), body: note.body, created: note.front.created }
+}
+
 export interface CometToolDeps {
   onMetric?(metric: HarnessMetric): void
   batchReads?: boolean
   paths: VaultPaths
   skillNotes?(): Note[]
-  retrieve(query: string, limit: number): Promise<ErrandRetrievedNote[]>
+  retrieve(query: string, limit: number): Promise<RetrievedNote[]>
   courier?: WebCourier | null
   searchTemplate?(): Promise<string | null>
   runProcedure?(id: string, slots: Record<string, string>, signal?: AbortSignal, again?: boolean): Promise<string>
@@ -90,7 +102,7 @@ export function cometTools(deps: CometToolDeps): AgentTool[] {
         }
         let found = hits.map((h) => `${h.title} ${h.body}`).join(' ')
         const asked = context.task || query
-        const nearest = (list: ErrandRetrievedNote[]): number => Math.max(0, ...list.map((h) => h.meaning ?? 0))
+        const nearest = (list: RetrievedNote[]): number => Math.max(0, ...list.map((h) => h.meaning ?? 0))
         let missed =
           nearest(hits) < SEMANTIC_NOISE && !answersTheQuestion(found, asked) && !answersTheQuestion(found, query)
         if (missed && asked !== query) {
@@ -151,7 +163,7 @@ ${note.body.slice(0, 2_000)}`
         const routines = await listRoutines(deps.paths)
         if (routines.length === 0)
           return 'nothing has been written down about this job yet - go and do it on the site itself: open it, read it, use the hands. At anything that would submit, save, send or buy, the person is asked first and sees the page.'
-        const empty: ErrandRetrievedNote[] = []
+        const empty: RetrievedNote[] = []
         let ranked = await deps.retrieve(task, RESULTS_CAP).catch(() => empty)
         if (ranked.length === 0 && context.task !== task)
           ranked = await deps.retrieve(context.task, RESULTS_CAP).catch(() => empty)

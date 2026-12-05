@@ -95,13 +95,6 @@ export type EngramEvent =
   | { type: 'engine:health'; id: string; healthy: boolean; reason?: EngineHealthReason }
   | { type: 'window:fullscreen'; value: boolean }
   | { type: 'window:focus'; value: boolean }
-  | {
-      type: 'errand:phase'
-      phase: 'plan' | 'gather' | 'web' | 'distill' | 'compose' | 'done' | 'failed'
-      error?: string
-    }
-  | { type: 'errand:logged' }
-  | { type: 'errand:wall'; url: string; wall: 'login' | 'captcha' }
   | { type: 'routine:chat'; routineId: string; botId: string; name: string; message: string }
   | { type: 'routine:step'; routineId: string; channel?: string; index: number; total: number; label: string }
   | { type: 'routine:wall'; routineId: string; channel?: string; wall: 'login' | 'captcha' }

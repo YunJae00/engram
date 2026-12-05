@@ -55,7 +55,7 @@ describe('i18n', () => {
   })
 
   it('copy in use says bot and memory, not comet, cosmos or librarian', () => {
-    const live = ['bots.new', 'bots.untitled', 'settingsUi.newComet', 'settingsUi.theComet', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineComet', 'sidebar.cometsMode', 'sky.empty', 'sky.emptyHint', 'routines.empty', 'digest.empty', 'errands.hint', 'errand.placeholder', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
+    const live = ['bots.new', 'bots.untitled', 'settingsUi.newComet', 'settingsUi.theComet', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineComet', 'sidebar.cometsMode', 'sky.empty', 'sky.emptyHint', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
     for (const key of live) {
       expect(ko[key], key).not.toMatch(/혜성|코멧|코스모스|사서/)
       expect(en[key], key).not.toMatch(/comet|cosmos|librarian/i)

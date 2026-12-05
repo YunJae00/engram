@@ -1,20 +1,3 @@
-import type { Card } from './cards.js'
-import type { Engine, EngineCwd } from './engine/types.js'
-
-export interface ErrandRetrievedNote {
-  id: string
-  title: string
-  body: string
-  created: string
-  meaning?: number
-}
-
-export interface WebFinding {
-  url: string
-  title: string
-  snippet: string
-}
-
 export interface WebPage {
   requestedUrl?: string
   observation?: { page: string; document: number; revision: number }
@@ -57,42 +40,4 @@ export interface WebCourier {
   pressPoint?(x: number, y: number, signal?: AbortSignal): Promise<PageMove>
   reveal?(word: string, signal?: AbortSignal): Promise<PageMove>
   look?(signal?: AbortSignal): Promise<{ data: string; mimeType: string } | null>
-}
-
-export interface ErrandDeps {
-  engine: Engine
-  workdir: EngineCwd
-  retrieve(query: string, limit: number): Promise<ErrandRetrievedNote[]>
-  courier?: WebCourier | null
-}
-
-export type ErrandPhase = 'plan' | 'gather' | 'web' | 'distill' | 'compose' | 'done' | 'failed'
-
-export interface ErrandState {
-  goal: string
-  startedAt: string
-  phase: ErrandPhase
-  plan?: { queries: string[]; startUrls: string[]; noteTitle: string }
-  gathered?: ErrandRetrievedNote[]
-  web?: { url: string; title: string; text: string }[]
-  skipped?: { url: string; reason: string }[]
-  points?: { text: string; sources: string[] }[]
-  error?: string
-}
-
-export interface ErrandResult {
-  ok: boolean
-  card?: Card
-  title?: string
-  sources: string[]
-  pages: { url: string; title: string }[]
-  skipped: { url: string; reason: string }[]
-  error?: string
-}
-
-export interface ErrandOptions {
-  signal?: AbortSignal
-  onPhase?: (state: ErrandState) => void
-  onWall?: (page: { url: string; wall: 'login' | 'captcha' }) => Promise<'resolved' | 'skip'>
-  now?: () => Date
 }

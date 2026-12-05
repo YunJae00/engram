@@ -1,4 +1,4 @@
-import type { WebPage } from './errand.js'
+import type { WebPage } from './web-types.js'
 import { pageReport, PAGE_TEXT_CAP } from './page-report.js'
 
 export function pageDelta() {

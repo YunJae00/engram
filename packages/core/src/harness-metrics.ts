@@ -1,4 +1,4 @@
-import type { WebCourier } from './errand.js'
+import type { WebCourier } from './web-types.js'
 
 export interface HarnessMetric {
   kind: 'browser' | 'tool' | 'model' | 'turn' | 'observation' | 'batch' | 'host'

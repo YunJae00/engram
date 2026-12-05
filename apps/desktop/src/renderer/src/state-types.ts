@@ -56,13 +56,6 @@ export interface AppState {
   sweepJob: { job: string; index: number; total: number } | null
   sweepStartedAt: number | null
   runSweep(): Promise<void>
-  errand: {
-    running: boolean
-    phase?: string
-  }
-  errandWall: { url: string; wall: 'login' | 'captcha' } | null
-  answerErrandWall(verdict: 'resolved' | 'skip'): void
-  startErrand(goal: string, botId?: string): Promise<void>
   routine: {
     running: boolean
     routineId?: string

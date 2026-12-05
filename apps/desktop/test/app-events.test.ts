@@ -30,8 +30,8 @@ it('coalesces graph refreshes during note bursts and cancels them on unmount', a
     wasAbsorbing: { current: false }, refresh: vi.fn(async () => {}),
     refreshCardsInboxSoon: vi.fn(), refreshPendingSoon: vi.fn(), schedulePublish: vi.fn(),
     setters: {
-      absorb: vi.fn(), engines: vi.fn(), enginesDetected: vi.fn(), errand: vi.fn(),
-      errandWall: vi.fn(), fabric: vi.fn(), filing: vi.fn(), pressAsks: vi.fn(),
+      absorb: vi.fn(), engines: vi.fn(), enginesDetected: vi.fn(),
+      fabric: vi.fn(), filing: vi.fn(), pressAsks: vi.fn(),
       routine: vi.fn(), routineSubmit: vi.fn(), routineWall: vi.fn(), sweepJob: vi.fn(),
       sweepStartedAt: vi.fn(), sweepStatus: vi.fn(), vaultError: vi.fn(), vaultReady: vi.fn(),
     },

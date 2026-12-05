@@ -5,7 +5,7 @@ import { pageTools } from '../src/comet-page-tools.js'
 import { browserReadBatch } from '../src/browser-read-batch.js'
 import { measuredCourier, type HarnessMetric } from '../src/harness-metrics.js'
 import { runToolSession } from '../src/agent-session.js'
-import type { WebPage } from '../src/errand.js'
+import type { WebPage } from '../src/web-types.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 function page(revision = 1): WebPage {

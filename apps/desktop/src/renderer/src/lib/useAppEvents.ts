@@ -16,8 +16,6 @@ interface EventSetters {
   absorb: Setter<AbsorbStatusDto>
   engines: Setter<EngineStatusDto[]>
   enginesDetected: Setter<boolean>
-  errand: Setter<AppState['errand']>
-  errandWall: Setter<AppState['errandWall']>
   fabric: Setter<BrainFabricDto>
   filing: Setter<boolean>
   pressAsks: Setter<AppState['pressAsks']>
@@ -158,15 +156,6 @@ export function useAppEvents(options: AppEventsOptions): void {
             setters.absorb((previous) => (previous.pending === 0 ? { pending: 0, total: 0 } : previous))
             absorbResetRef.current = null
           }, 2000)
-        }
-      }
-      if (event.type === 'errand:wall') setters.errandWall({ url: event.url, wall: event.wall })
-      if (event.type === 'errand:phase') {
-        setters.errandWall(null)
-        setters.errand({ running: event.phase !== 'done' && event.phase !== 'failed', phase: event.phase })
-        if (event.phase === 'done') latest.current.showToast(latest.current.t('toast.errandDone'))
-        else if (event.phase === 'failed') {
-          latest.current.showToast(latest.current.t('toast.errandFailed', { reason: event.error ?? '' }))
         }
       }
       if (event.type === 'routine:chat') setters.routine({ running: true, routineId: event.routineId, channel: `bot-${event.botId}`, name: event.name, steps: [] })

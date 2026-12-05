@@ -7,7 +7,7 @@ import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool }
 import { screenPrompt, textStepTools } from './agent-screen.js'
 import { collectResult, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, type Engine, type EngineCwd } from './engine/types.js'
 import { checkOfficeResult } from './office-verification.js'
-import type { WebPage } from './errand.js'
+import type { WebPage } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
 import { contextText, type Persona, type PromptContext, type PromptRole } from './prompt.js'
 

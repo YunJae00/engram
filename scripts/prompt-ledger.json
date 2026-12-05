@@ -1878,10 +1878,6 @@
       "prose": 725,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/errand.ts": {
-      "prose": 1060,
-      "owner": "step3-pgen-d"
-    },
     "packages/core/src/file-work.ts": {
       "prose": 198,
       "owner": "step3-pgen-f"
@@ -2079,10 +2075,6 @@
     "packages/core/src/engine/types.ts#collectResult": {
       "calls": 1,
       "owner": "carrier"
-    },
-    "packages/core/src/errand.ts#call": {
-      "calls": 1,
-      "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/runner.ts#JobRunner": {
       "calls": 1,

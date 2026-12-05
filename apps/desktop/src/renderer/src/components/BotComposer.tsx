@@ -8,12 +8,11 @@ interface Props {
   botId: string
   initialDraft: string
   busy: boolean
-  locked: boolean
   onSend(message: string, attachments: ChatAttachmentDto[]): void
   onStop(): void
 }
 
-export function BotComposer({ botId, initialDraft, busy, locked, onSend, onStop }: Props) {
+export function BotComposer({ botId, initialDraft, busy, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(cometThreads.subscribe, () => cometThreads.thread(botId).attachments)
   const valueRef = useRef(value)
@@ -67,7 +66,7 @@ export function BotComposer({ botId, initialDraft, busy, locked, onSend, onStop 
 
   const send = () => {
     const message = value.trim()
-    if ((!message && !attachments.length) || locked) return
+    if (!message && !attachments.length) return
     onSend(message, attachments)
   }
 
@@ -78,11 +77,10 @@ export function BotComposer({ botId, initialDraft, busy, locked, onSend, onStop 
         autoFocus
         putBack={putBack}
         value={value}
-        placeholder={locked ? t('errands.busy') : t('bots.placeholder')}
+        placeholder={t('bots.placeholder')}
         maxLength={2000}
         busy={busy}
         canQueue
-        disabled={locked}
         attachments={attachments}
         onAttachmentsChange={(next) => cometThreads.setAttachments(botId, next)}
         onChange={change}

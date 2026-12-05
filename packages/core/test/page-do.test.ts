@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PageMove, WebCourier, WebPage } from '../src/errand.js'
+import type { PageMove, WebCourier, WebPage } from '../src/web-types.js'
 import { pageTools } from '../src/comet-page-tools.js'
 import { runToolSession } from '../src/agent-session.js'
 import { navigationTools } from '../src/comet-navigation-tools.js'

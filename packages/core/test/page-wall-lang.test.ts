@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { pageTools } from '../src/comet-page-tools.js'
-import type { WebCourier } from '../src/errand.js'
+import type { WebCourier } from '../src/web-types.js'
 
 const wall = { url: 'https://example.test/login', title: 'Sign in', text: 'Sign in', wall: 'login' as const }
 const courier = { fetchPage: async () => wall, readOpen: async () => wall, press: async () => ({ ok: true, changed: true }) } as unknown as WebCourier

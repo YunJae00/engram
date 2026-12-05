@@ -1,4 +1,4 @@
-import { Columns2, Globe, Grid2X2, PanelLeftOpen, PlugZap, Square } from 'lucide-react'
+import { Columns2, Grid2X2, PanelLeftOpen, PlugZap, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SyncStatusDto } from '../../../shared/types.js'
 import { t, type Translate } from '../i18n.js'
@@ -41,7 +41,7 @@ export function TopBar({ sidebarOpen, developer, onToggleSidebar, devLayout, onD
   onDevLayout(count: 1 | 2 | 4): void
   onMode(mode: 'bots' | 'developers'): void
 }) {
-  const { activity, errandWall, answerErrandWall, showToast, vaultReady } = useTopBarState()
+  const { activity, showToast, vaultReady } = useTopBarState()
   const { engines, enginesDetected, pendingWork } = useShellState()
   const showConnect = vaultReady && enginesDetected && engines.length === 0
   const botView = activity === 'bots'
@@ -116,20 +116,6 @@ export function TopBar({ sidebarOpen, developer, onToggleSidebar, devLayout, onD
         })}
       </div>}
 
-      {errandWall && (
-        <span className="topbar-status live errand-wall" data-testid="errand-wall" title={errandWall.url}>
-          <Globe size={12} strokeWidth={1.8} aria-hidden />
-          <span className="status-label">
-            {t(errandWall.wall === 'captcha' ? 'errand.wallCaptcha' : 'errand.wallLogin')}
-          </span>
-          <button className="errand-wall-done" data-testid="errand-wall-done" onClick={() => answerErrandWall('resolved')}>
-            {t('errand.wallDone')}
-          </button>
-          <button className="errand-wall-skip" data-testid="errand-wall-skip" onClick={() => answerErrandWall('skip')}>
-            {t('errand.wallSkip')}
-          </button>
-        </span>
-      )}
       {sync && sync.state !== 'no-remote' && (
         <button className="topbar-status as-button" data-testid="sync-status" disabled={syncing} onClick={() => void onSyncClick()}>
           {syncLabel(t, sync)}

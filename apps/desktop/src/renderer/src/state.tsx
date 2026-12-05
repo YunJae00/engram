@@ -72,8 +72,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [pendingWork, setPendingWork] = useState<PendingWorkDto>({ inbox: 0, notes: 0, filing: false })
   const [sweepJob, setSweepJob] = useState<{ job: string; index: number; total: number } | null>(null)
   const [sweepStartedAt, setSweepStartedAt] = useState<number | null>(null)
-  const [errand, setErrand] = useState<AppState['errand']>({ running: false })
-  const [errandWall, setErrandWall] = useState<{ url: string; wall: 'login' | 'captcha' } | null>(null)
   const [routine, setRoutine] = useState<AppState['routine']>({ running: false, steps: [] })
   const [routineWall, setRoutineWall] = useState<AppState['routineWall']>(null)
   const [routineSubmit, setRoutineSubmit] = useState<AppState['routineSubmit']>(null)
@@ -173,8 +171,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       absorb: setAbsorb,
       engines: setEngines,
       enginesDetected: setEnginesDetected,
-      errand: setErrand,
-      errandWall: setErrandWall,
       fabric: setFabric,
       filing: setFiling,
       pressAsks: setPressAsks,
@@ -197,11 +193,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast(err instanceof Error ? err.message.replace(/^.*Error: /, '') : String(err))
     }
   }, [refresh, showToast])
-
-  const answerErrandWall = useCallback((verdict: 'resolved' | 'skip') => {
-    setErrandWall(null)
-    void api.errandWallDone(verdict).catch(() => undefined)
-  }, [])
 
   const answerRoutineWall = useCallback(
     (verdict: 'resolved' | 'skip') => {
@@ -229,19 +220,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const result = await api.routineRun(id, force, slots).catch<Awaited<ReturnType<typeof api.routineRun>>>(error => ({ ok: false, error: String(error) }))
       if (!result.ok && !result.botId && !result.blocked) showToast(result.error ?? t('toast.routineFailed', { reason: '' }))
       return result
-    },
-    [showToast],
-  )
-
-  const startErrand = useCallback(
-    async (goal: string, botId?: string) => {
-      if (!goal.trim()) return
-      setErrand({ running: true })
-      const result = await api.errandStart(goal.trim(), botId)
-      if (!result.ok) {
-        setErrand({ running: false })
-        showToast(result.error ?? t('toast.errandFailed', { reason: '' }))
-      }
     },
     [showToast],
   )
@@ -285,10 +263,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sweepJob,
       sweepStartedAt,
       runSweep,
-      errand,
-      errandWall,
-      answerErrandWall,
-      startErrand,
       routine,
       routineWall,
       answerRoutineWall,
@@ -302,7 +276,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hideToast,
       t,
     }),
-    [activity, theme, vaultReady, vaultError, enginesDetected, fabric, notes, cards, inbox, engines, refresh, sheetNoteId, openNote, closeNote, reviewOpen, openReview, closeReview, inboxOpen, openInbox, closeInbox, selectedCardId, sweepStatus, filing, absorb, pendingWork, sweepJob, sweepStartedAt, runSweep, errand, errandWall, answerErrandWall, startErrand, routine, routineWall, answerRoutineWall, routineSubmit, answerRoutineSubmit, pressAsks, answerPressAsk, startRoutine, toast, showToast, hideToast],
+    [activity, theme, vaultReady, vaultError, enginesDetected, fabric, notes, cards, inbox, engines, refresh, sheetNoteId, openNote, closeNote, reviewOpen, openReview, closeReview, inboxOpen, openInbox, closeInbox, selectedCardId, sweepStatus, filing, absorb, pendingWork, sweepJob, sweepStartedAt, runSweep, routine, routineWall, answerRoutineWall, routineSubmit, answerRoutineSubmit, pressAsks, answerPressAsk, startRoutine, toast, showToast, hideToast],
   )
 
   return (

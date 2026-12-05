@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolContext, ToolOutcome } from './agent-loop.js'
-import type { PageMove, WebCourier } from './errand.js'
+import type { PageMove, WebCourier } from './web-types.js'
 import { findOf, pageReport, str } from './page-report.js'
 import { makeMove, pageEachTool } from './page-each.js'
 

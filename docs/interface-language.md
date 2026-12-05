@@ -8,7 +8,7 @@ Interface strings live in two tables with the same keys and the same `{placehold
 
 Labels inside a conversation follow the conversation language, not `uiLanguage`: `threadT(lang)` reads through `tIn(lang, key, vars)`, so an English conversation reads the English table and a Korean one reads `threadLangKo.ts` first, then the Korean table.
 
-Renderer date formatting still passes a fixed locale: sidebar dates, date tooltips, routine timestamps and errand timestamps explicitly use `en-US` while retaining the user's local time zone. `uiLocale()` in `i18n.ts` returns `ko-KR` or `en-US` for the resolved language; a follow-up item switches those date call sites to it.
+Renderer date formatting still passes a fixed locale: sidebar dates, date tooltips and routine timestamps explicitly use `en-US` while retaining the user's local time zone. `uiLocale()` in `i18n.ts` returns `ko-KR` or `en-US` for the resolved language; a follow-up item switches those date call sites to it.
 
 Conversation titles, messages, imported bookmark names and saved notes are user content. They retain their original language. AI replies follow the user's language; the interface does not translate that content.
 

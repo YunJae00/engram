@@ -3,7 +3,7 @@ import { runToolSession } from '../src/agent-session.js'
 import type { Engine, ToolSessionJob } from '../src/engine/types.js'
 import { pageTools } from '../src/comet-page-tools.js'
 import { pageReport } from '../src/page-report.js'
-import type { WebCourier } from '../src/errand.js'
+import type { WebCourier } from '../src/web-types.js'
 import { successfulTurnSteps } from '../src/routine-record.js'
 
 const SESSION_STALL_MS = 300_000

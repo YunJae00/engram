@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { pageEachTool } from '../src/page-each.js'
-import type { WebCourier } from '../src/errand.js'
+import type { WebCourier } from '../src/web-types.js'
 
 function site(log: string[]): WebCourier {
   let shown = 'pick a project'

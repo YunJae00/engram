@@ -18,7 +18,6 @@ type ShellState = Pick<
 
 type CometState = Pick<
   AppState,
-  | 'errand'
   | 'routine'
   | 'startRoutine'
   | 'pressAsks'
@@ -37,9 +36,6 @@ type TopBarState = Pick<
   | 'filing'
   | 'absorb'
   | 'sweepJob'
-  | 'errand'
-  | 'errandWall'
-  | 'answerErrandWall'
   | 'showToast'
   | 'vaultReady'
 >
@@ -94,7 +90,6 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
   )
   const comet = useMemo<CometState>(
     () => ({
-      errand: state.errand,
       routine: state.routine,
       startRoutine: state.startRoutine,
       pressAsks: state.pressAsks,
@@ -105,7 +100,6 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
       answerRoutineSubmit: state.answerRoutineSubmit,
     }),
     [
-      state.errand,
       state.routine,
       state.startRoutine,
       state.pressAsks,
@@ -124,9 +118,6 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
       filing: state.filing,
       absorb: state.absorb,
       sweepJob: state.sweepJob,
-      errand: state.errand,
-      errandWall: state.errandWall,
-      answerErrandWall: state.answerErrandWall,
       showToast: state.showToast,
       vaultReady: state.vaultReady,
     }),
@@ -137,9 +128,6 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
       state.filing,
       state.absorb,
       state.sweepJob,
-      state.errand,
-      state.errandWall,
-      state.answerErrandWall,
       state.vaultReady,
     ],
   )

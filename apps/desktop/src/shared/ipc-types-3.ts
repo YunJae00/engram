@@ -47,7 +47,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   studyAnswer(id: string, answer: 'go' | 'later' | 'keep' | 'wrong'): Promise<{ ask?: string }>
   chatSay(channel: string, text: string): Promise<{ ok: boolean; reply?: string; action?: 'stop' }>
   chatQueued(botId: string, pending: boolean): Promise<void>
-  errandStart(goal: string, botId?: string): Promise<{ ok: boolean; error?: string }>
   botsList(): Promise<BotDto[]>
   siteIcon(origin: string, shortcut?: boolean): Promise<string | null>
   sidebarLayout(kind?: SidebarKind): Promise<SidebarLayout>
@@ -57,7 +56,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   botTranscriptPage(id: string, before: number, limit?: number): Promise<BotTurnDto[]>
   botUpdate(id: string, patch: Partial<Pick<BotDto, 'name' | 'purpose' | 'avatar' | 'label' | 'hidden' | 'notify' | 'skills' | 'templateId'>> & { primary?: boolean }): Promise<BotDto>
   botCreateFromTemplate(templateId: string, options?: { name?: string }): Promise<BotDto>
-  errandWallDone(verdict: 'resolved' | 'skip'): Promise<void>
   tasksList(): Promise<DelegatedTaskDto[]>
   firstSetupStatus(): Promise<FirstSetupDto>
   firstSetupSkip(): Promise<void>

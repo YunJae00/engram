@@ -24,7 +24,7 @@ function sweepLabel(translate: Translate, status: SweepStatus): string {
 }
 
 export function SidebarStatus() {
-  const { engines, sweepStatus, filing, absorb, sweepJob, errand, vaultReady, showToast } = useTopBarState()
+  const { engines, sweepStatus, filing, absorb, sweepJob, vaultReady, showToast } = useTopBarState()
   const [retrying, setRetrying] = useState(false)
   const pending = useRef(false)
   const retry = async () => {
@@ -39,23 +39,14 @@ export function SidebarStatus() {
   const filingOnly = filing && !sweepStatus.running
   const absorbing = absorb.pending > 0 && sweepStatus.running
   const sweepText = filingOnly ? t('topbar.filing') : absorbing ? '' : sweepLabel(t, sweepStatus) + (sweepStatus.running ? jobSuffix : '')
-  const errandPhaseKey: Record<string, StringKey> = {
-    plan: 'topbar.errandPlan',
-    gather: 'topbar.errandGather',
-    web: 'topbar.errandWeb',
-    distill: 'topbar.errandDistill',
-    compose: 'topbar.errandCompose',
-  }
-  const errandKey = errand.phase ? errandPhaseKey[errand.phase] : undefined
-  const errandText = errand.running && errandKey ? t('topbar.errand', { phase: t(errandKey) }) : ''
   const absorbText = absorb.pending > 0
     ? (engines.length === 0
         ? t('absorb.waitingEngine', { n: absorb.pending })
         : t('topbar.absorbing', { done: absorb.total - absorb.pending, total: absorb.total })) +
       (sweepStatus.running ? jobSuffix : '')
     : ''
-  const activityText = errandText || sweepText || absorbText
-  const working = errand.running || sweepStatus.running || filingOnly || retrying
+  const activityText = sweepText || absorbText
+  const working = sweepStatus.running || filingOnly || retrying
   const paused = sweepStatus.kind === 'error' || sweepStatus.kind === 'done' && (!!sweepStatus.haltReason || sweepStatus.deferred > 0)
 
   if (!working && !paused) return null

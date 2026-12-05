@@ -38,7 +38,7 @@ export function startRoutineChat(
   },
 ): Promise<RoutineRunReply> {
   const key = paths.cache
-  const busy = { ok: false, error: 'A routine or errand is already running. Try again when it finishes.' }
+  const busy = { ok: false, error: 'A routine is already running. Try again when it finishes.' }
   const existing = pending.get(key)
   if (existing) return existing.id === id ? existing.work : Promise.resolve(busy)
   const release = deps.claim()

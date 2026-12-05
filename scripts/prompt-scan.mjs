@@ -26,7 +26,7 @@ const LANE = new Set(['takesCompanyLane', 'isStatusAsk', 'isCompanyAsk', 'isAssi
 const CALL_OWNERS = [
   [/\/(answer|first-line|engine-\w+-voice|team-runner|helper-lanes|agent-loop)\.ts$|^apps\/desktop\/src\/main\/runner\.ts$/, 'step3-pgen-b'],
   [/\/jobs\/|\/(first-filing|conflict|ingest|work-map|work-map-job|team|setup-connection|dev-claude)\.ts$/, 'step3-pgen-g'],
-  [/\/(ipc|bot-memory|comet-memory|comet-title|errand|routine-task|routine-chat|routine-driver|study|habit-chains|habits-ipc|habit-drafts|skills|keeper|work-guide|work-guide-learn|mcp|chat-attachments|teammate-search|delegated-tasks|task-runner)\.ts$/, 'step3-pgen-d'],
+  [/\/(ipc|bot-memory|comet-memory|comet-title|routine-task|routine-chat|routine-driver|study|habit-chains|habits-ipc|habit-drafts|skills|keeper|work-guide|work-guide-learn|mcp|chat-attachments|teammate-search|delegated-tasks|task-runner)\.ts$/, 'step3-pgen-d'],
   [/\/engine\/(types|trace)\.ts$|\/(agent-session|ai-selection|model-call-gate|engine-claude[\w-]*|engine-codex[\w-]*|engine-cloud)\.ts$/, 'carrier'],
 ]
 const PROSE_OWNERS = [

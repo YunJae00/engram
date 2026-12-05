@@ -7,7 +7,7 @@ import { WORK_METHOD_RULE } from '../src/work-capabilities.js'
 import { LOOKUP_TOOLS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, NativeTools, ToolSessionJob } from '../src/engine/types.js'
 import { pageTools } from '../src/comet-page-tools.js'
-import type { WebPage } from '../src/errand.js'
+import type { WebPage } from '../src/web-types.js'
 
 const native = { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as NativeTools
 const base = { desktop: false, browser: false, pageSteps: false, native }

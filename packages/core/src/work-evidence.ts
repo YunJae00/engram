@@ -1,5 +1,5 @@
 import type { AgentLoopStep, AgentTool } from './agent-loop.js'
-import type { WebPage } from './errand.js'
+import type { WebPage } from './web-types.js'
 import { artifactId } from './file-work.js'
 
 interface PageCheck {
