@@ -86,15 +86,14 @@ describe('quiet app tools', () => {
 })
 
 
-it('explains process input and reports background limits before any foreground request', () => {
+it('app_set and app_press say what one background call does and what comes back, with no procedure or other tool\'s name', () => {
   const tools = quietDesktopTools({ scan: vi.fn(), set: vi.fn(), press: vi.fn(), text: vi.fn() })
   for (const name of ['app_set', 'app_press']) {
     const description = tools.find(tool => tool.name === name)!.description
-    expect(description).toContain('own process')
-    expect(description).toContain('how:"typed"')
-    expect(description).toContain('how:"focus-key"')
-    expect(description).toContain('focuses the control and types or presses')
-    expect(description).toContain('without requesting foreground approval')
+    expect(description).toContain('in the background')
+    expect(description).toContain('new snapshot ID')
+    expect(description.length).toBeLessThanOrEqual(220)
+    expect(description).not.toMatch(/\b(?:app_read|app_text|how:"typed"|foreground)\b/)
   }
 })
 

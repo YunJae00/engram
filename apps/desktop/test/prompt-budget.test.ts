@@ -219,9 +219,9 @@ const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => ne
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
   G2: ['app-merge'],
   G3: ['app-merge', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
-  G4: ['reveal', 'press_point', 'page_steps', 'page_each', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence'],
+  G4: ['page_steps'],
 }
-const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string> }
+const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
   lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'escalate', 'collect_results'],
@@ -429,11 +429,31 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
 describe('desk and page families, built from their real builders', () => {
   const stub = new Proxy({}, { get: (_t, key) => key === 'then' ? undefined : async () => '' }) as never
   const families = { desk: [...desktopTools(stub), ...quietDesktopTools(stub), ...officeTools(stub)], page: pageTools({}, stub) }
-  const FAMILY = { desk: { tools: 24, chars: 25536 }, page: { tools: 11, chars: 3386 } }
+  const FAMILY = { desk: { tools: 24, chars: 3941 }, page: { tools: 11, chars: 2726 } }
   const all = [...families.desk, ...families.page]
+  const OTHERS = { list_windows: 108, excel_workbooks: 90, outlook_read: 178, choose: 157, hover: 130, press_key: 133, look: 143 }
 
   it('each tool left as it is equals its kept text', () => {
     for (const [name, text] of Object.entries(described.kept)) expect(all.find(one => one.name === name)?.description, name).toBe(text)
+  })
+
+  it('each changed tool equals its final text, at most 220, with no Hangul, double quotation mark or other tool\'s underscore name', () => {
+    const names = all.map(one => one.name).filter(name => name.includes('_'))
+    expect(Object.keys(described.final)).toHaveLength(23)
+    for (const [name, text] of Object.entries(described.final)) {
+      expect(all.find(one => one.name === name)?.description, name).toBe(text)
+      expect(text.length, name).toBeLessThanOrEqual(220)
+      expect(text, name).not.toMatch(/\p{Script=Hangul}|"/u)
+      for (const other of names) if (other !== name) expect(text, `${name}: ${other}`).not.toMatch(new RegExp(`(?<![\\w-])${other}(?![\\w-])`))
+    }
+  })
+
+  it('every other tool of the four builders stays at its length, at most 220, and no argument text outside the kept tools is over 120', () => {
+    for (const one of all.filter(tool => !(tool.name in described.final) && !(tool.name in described.kept))) expect(one.description.length, one.name).toBe(OTHERS[one.name as keyof typeof OTHERS])
+    for (const one of all.filter(tool => !(tool.name in described.kept))) {
+      expect(one.description.length, one.name).toBeLessThanOrEqual(220)
+      for (const text of argTexts(one.argsSchema)) expect(text.length, one.name).toBeLessThanOrEqual(120)
+    }
   })
 
   it('each family sums to its pinned size, which is never raised', () => {

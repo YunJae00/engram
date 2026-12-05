@@ -20,7 +20,7 @@ const OWNERS = ['step3-pgen-b', 'step3-pgen-c', 'step3-pgen-d', 'step3-pgen-e', 
 const KEPT_OWNERS = ['step3-9', 'step3-10', 'step3-pgen-e']
 const CLASS_FILES = {
   gate: ['press-guard.ts', 'desktop-quiet.ts', 'desktop-agent.ts', 'page-wall.ts', 'notification-watch.ts', 'activity-watch.ts', 'web-trail.ts', 'secrets.ts', 'audit-log.ts', 'work-map.ts', 'locale/stop-words.ts'],
-  parse: ['search.ts', 'aliases.ts', 'parsers.ts', 'import.ts', 'office-theme.ts', 'skills.ts', 'delegated-tasks.ts', 'office-agent.ts', 'page-target.ts', 'desktop-sparse.ts', 'search-template.ts'],
+  parse: ['search.ts', 'aliases.ts', 'parsers.ts', 'import.ts', 'office-theme.ts', 'skills.ts', 'delegated-tasks.ts', 'office-agent.ts', 'page-target.ts', 'desktop-sparse.ts', 'search-template.ts', 'desktop-outcome.ts'],
 }
 const LANE = new Set(['takesCompanyLane', 'isStatusAsk', 'isCompanyAsk', 'isAssignAsk', 'isHireAsk', 'namesDuties', 'isDutyAsk', 'isDutyCancel', 'isTeamWorkAsk', 'isOutsideAsk', 'isPartsAsk', 'COMPANY_ASK_CHARS', 'STATUS_ASKS', 'WORK', 'HIRE', 'PERSON', 'ARTIFACT', 'CHANGE', 'ABOUT', 'ROSTER', 'AFTER_NAME', 'TO_STAFF', 'DELEGATE', 'NEW_NAME', 'DUTY', 'PLEASE_ADD', 'ADD_THEN_DUTY', 'DUTY_THEN_ADD', 'NOT_A_NAME', 'ADD_SOME', 'HAS_DUTY', 'REPEATS', 'AT_TIME', 'DUTIES', 'CANCELS', 'FILE_WORK', 'THE_TEAM', 'TEAM_WORK', 'OUTSIDE', 'DOES'])
 const CALL_OWNERS = [
@@ -34,7 +34,7 @@ const PROSE_OWNERS = [
   [/\/(team-tools|file-move|bot-tools|tool-args|tool-budget)\.ts$/, 'step3-pgen-c'],
   [/\/company-tools\.ts$/, 'step3-10'],
   [/\/jobs\/|\/(conflict|ingest|work-map|team|setup-connection|agents-template|app-reset|dev-[\w-]+)\.ts$/, 'step3-pgen-g'],
-  [/\/(desktop|office|page|live-document|bot-page|bot-navigation)[\w-]*\.ts$|\/(agent-browser|agent-courier|agent-screen|agent-plan|activity-script|render-file|collection-progress|approval-tools|document-tools|file-work|file-workbook|learning-tools|preferences-tools|schedule-tools|teammate-tools|work-capabilities|work-evidence|result-check|notification-watch|external-connection|engine-codex|engine-cloud)\.ts$/, 'step3-pgen-f'],
+  [/\/(desktop|office|page|live-document|bot-page|bot-navigation)[\w-]*\.ts$|\/(agent-browser|agent-courier|agent-screen|agent-plan|activity-script|render-file|collection-progress|approval-tools|document-tools|file-work|file-workbook|learning-tools|preferences-tools|schedule-tools|teammate-tools|work-evidence|result-check|notification-watch|external-connection|engine-codex|engine-cloud)\.ts$/, 'step3-pgen-g'],
 ]
 
 const inFiles = (file, names) => names.some(name => file === name || file.endsWith(`/${name}`))

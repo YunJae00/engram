@@ -46,41 +46,25 @@
     },
     "apps/desktop/src/main/desktop-outcome.ts#SEARCH": {
       "hits": 1,
-      "class": "debt",
+      "class": "parse",
       "against": [],
-      "owner": "step3-pgen-e"
+      "owner": "none"
     },
     "apps/desktop/src/main/desktop-outcome.ts#focusedField": {
       "hits": 1,
-      "class": "debt",
+      "class": "parse",
       "against": [
         "field.name ?? ''"
       ],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/desktop-outcome.ts#outcomeChain": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "nextTask ?? ''"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/desktop-outcome.ts#stepFailure": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "error"
-      ],
-      "owner": "step3-pgen-e"
+      "owner": "none"
     },
     "apps/desktop/src/main/desktop-outcome.ts#textCheck": {
       "hits": 1,
-      "class": "debt",
+      "class": "parse",
       "against": [
         "setField.name ?? ''"
       ],
-      "owner": "step3-pgen-e"
+      "owner": "none"
     },
     "apps/desktop/src/main/desktop-permission-state.ts#describePermissionState": {
       "hits": 4,
@@ -1312,15 +1296,15 @@
   "prose": {
     "apps/desktop/src/main/activity-script.ts": {
       "prose": 4247,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/agent-browser.ts": {
       "prose": 224,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/agent-courier.ts": {
       "prose": 201,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/app-reset.ts": {
       "prose": 266,
@@ -1331,28 +1315,24 @@
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/desktop-agent.ts": {
-      "prose": 4158,
-      "owner": "step3-pgen-f"
+      "prose": 382,
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/desktop-failure.ts": {
       "prose": 520,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/desktop-host.ts": {
       "prose": 172,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/desktop-launch-signin.ts": {
       "prose": 546,
-      "owner": "step3-pgen-f"
-    },
-    "apps/desktop/src/main/desktop-opt-in.ts": {
-      "prose": 738,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/desktop-quiet-format.ts": {
       "prose": 168,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/dev-baseline.ts": {
       "prose": 183,
@@ -1364,14 +1344,14 @@
     },
     "apps/desktop/src/main/external-connection.ts": {
       "prose": 377,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/file-move.ts": {
       "prose": 180,
       "owner": "step3-pgen-c"
     },
     "apps/desktop/src/main/ipc.ts": {
-      "prose": 730,
+      "prose": 164,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/native-tools.ts": {
@@ -1380,39 +1360,35 @@
     },
     "apps/desktop/src/main/notification-watch.ts": {
       "prose": 177,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/office-agent.ts": {
       "prose": 221,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/office-document-script.ts": {
       "prose": 10228,
-      "owner": "step3-pgen-f"
-    },
-    "apps/desktop/src/main/office-live.ts": {
-      "prose": 1521,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/office-mac.ts": {
       "prose": 516,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/office-script.ts": {
       "prose": 14443,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/page-actions.ts": {
       "prose": 194,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/page-ready.ts": {
       "prose": 218,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/render-file.ts": {
       "prose": 193,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/routine-chat.ts": {
       "prose": 423,
@@ -1424,15 +1400,11 @@
     },
     "apps/desktop/src/main/teammate-tools.ts": {
       "prose": 187,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/agent-plan.ts": {
       "prose": 372,
-      "owner": "step3-pgen-f"
-    },
-    "packages/core/src/agent-screen.ts": {
-      "prose": 266,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/agent-session.ts": {
       "prose": 179,
@@ -1448,11 +1420,11 @@
     },
     "packages/core/src/bot-navigation-tools.ts": {
       "prose": 2514,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-page-tools.ts": {
-      "prose": 2741,
-      "owner": "step3-pgen-f"
+      "prose": 2339,
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
       "prose": 1277,
@@ -1460,7 +1432,7 @@
     },
     "packages/core/src/collection-progress.ts": {
       "prose": 676,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/company-tools.ts": {
       "prose": 1090,
@@ -1475,28 +1447,24 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
-      "prose": 3594,
-      "owner": "step3-pgen-f"
-    },
-    "packages/core/src/desktop-read-options.ts": {
-      "prose": 169,
-      "owner": "step3-pgen-f"
+      "prose": 793,
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/desktop-tools.ts": {
-      "prose": 5060,
-      "owner": "step3-pgen-f"
+      "prose": 783,
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/document-tools.ts": {
       "prose": 725,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/file-work.ts": {
       "prose": 198,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/file-workbook.ts": {
       "prose": 191,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/jobs/prompts.ts": {
       "prose": 4182,
@@ -1508,43 +1476,43 @@
     },
     "packages/core/src/learning-tools.ts": {
       "prose": 380,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/live-document-compose.ts": {
       "prose": 192,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/live-document-tools.ts": {
       "prose": 372,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/mcp.ts": {
       "prose": 1155,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/office-edit-tools.ts": {
-      "prose": 1325,
-      "owner": "step3-pgen-f"
+      "prose": 349,
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/office-theme.ts": {
       "prose": 196,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/office-tools.ts": {
-      "prose": 3797,
-      "owner": "step3-pgen-f"
+      "prose": 1421,
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/page-each.ts": {
-      "prose": 569,
-      "owner": "step3-pgen-f"
+      "prose": 173,
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/page-report.ts": {
       "prose": 500,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/preferences-tools.ts": {
       "prose": 196,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/routine-task.ts": {
       "prose": 2148,
@@ -1552,7 +1520,7 @@
     },
     "packages/core/src/schedule-tools.ts": {
       "prose": 165,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/skills.ts": {
       "prose": 1187,
@@ -1578,13 +1546,9 @@
       "prose": 201,
       "owner": "step3-pgen-c"
     },
-    "packages/core/src/work-capabilities.ts": {
-      "prose": 1482,
-      "owner": "step3-pgen-f"
-    },
     "packages/core/src/work-evidence.ts": {
       "prose": 702,
-      "owner": "step3-pgen-f"
+      "owner": "step3-pgen-g"
     },
     "packages/core/src/work-guide.ts": {
       "prose": 1139,

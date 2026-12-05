@@ -84,12 +84,11 @@ describe('outlook_draft never sends; a recipient is optional', () => {
     await tool('outlook_draft').run({ body: 't', replyTo: 'ID', to: '' })
     expect(calls[0]!.args).toEqual({ body: 't', replyTo: 'ID' })
   })
-  it('says a draft without a recipient is allowed and the mail text is shown', () => {
-    const { description } = setup().tools.find((t) => t.name === 'outlook_draft')!
+  it('says it never sends, and a draft without a recipient is allowed by its schema rather than its text', () => {
+    const { description, argsSchema } = setup().tools.find((t) => t.name === 'outlook_draft')!
     expect(description).toMatch(/Never sends/)
-    expect(description).toMatch(/A recipient is not required/)
-    expect(description).toMatch(/without a recipient/)
-    expect(description).toMatch(/show the person the mail text you wrote/)
+    expect(argsSchema).toMatchObject({ required: ['body'] })
+    expect(description).not.toMatch(/show the person/)
   })
 })
 

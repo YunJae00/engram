@@ -27,7 +27,7 @@ export function pageEachTool(courier: WebCourier): (Omit<AgentTool, 'run'> & { r
   if (!readOpen || !courier.press || !courier.typeText || !courier.choose || !courier.pressKey) return null
   return {
     name: 'page_each',
-    description: `go through a list of values the same way on the open page: for each value make the same moves, with {value} written where the value goes, and read the page after - for a job that needs every item of a list, menu, set of dates or pages looked at one by one (each project, each person, each month) when no single view shows them all. Returns each value's reading. Args: {"values": ["..."] (at most ${PAGE_EACH_VALUES_MAX}, as the page names them), "steps": [moves as in page_steps, at most ${PAGE_EACH_STEPS_MAX}, e.g. {"do": "choose", "target": "Project", "option": "{value}"}, {"do": "press", "target": "Search"}]}`,
+    description: 'Repeat the same moves on the open page for each value in a list of up to 60, with {value} standing for the value, and read the page after each. Returns each value\'s reading.',
     argsSchema: {
       type: 'object', required: ['values', 'steps'], properties: {
         values: { type: 'array', maxItems: PAGE_EACH_VALUES_MAX, items: { type: 'string' } },

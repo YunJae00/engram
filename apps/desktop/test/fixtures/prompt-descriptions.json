@@ -94,16 +94,16 @@
       168
     ],
     "reveal": [
-      254
+      141
     ],
     "press_point": [
-      315
+      167
     ],
     "page_steps": [
       1170
     ],
     "page_each": [
-      572
+      173
     ],
     "look": [
       143
@@ -163,68 +163,68 @@
       193
     ],
     "excel_read": [
-      261
+      157
     ],
     "excel_write": [
-      875
+      179
     ],
     "outlook_mail": [
-      347
+      112
     ],
     "outlook_read": [
       178
     ],
     "outlook_draft": [
-      415
+      156
     ],
     "outlook_calendar": [
-      223
+      109
     ],
     "word_write": [
-      950
+      211
     ],
     "ppt_build": [
-      1137
+      201
     ],
     "ppt_read": [
-      523
+      171
     ],
     "ppt_edit": [
-      810
+      188
     ],
     "word_read": [
-      523
+      171
     ],
     "word_edit": [
-      811
+      188
     ],
     "app_read": [
-      1981
+      208
     ],
     "app_set": [
-      1943
+      195
     ],
     "app_press": [
-      2305
+      203
     ],
     "app_text": [
-      1881
+      187
     ],
     "open_app": [
-      1579
+      124
     ],
     "read_desktop": [
-      1577
+      178
     ],
     "look_desktop": [
-      1255
+      86
     ],
     "desktop_action": [
-      2164,
+      205,
       78
     ],
     "desktop_sequence": [
-      3483,
+      219,
       57,
       64
     ],
@@ -255,6 +255,32 @@
     "list_apps": "List the apps that can be opened on this computer, each with its ID. System, security and terminal apps are left out.",
     "press": "Press a link, tab or button on the open page, by its words or its number in the control list. Anything that would submit, save, send or buy asks the person first. Returns the page after the press.",
     "type_text": "Type into a text field on the open page, by its words or number; enter presses Enter after it and is refused in posting forms. Never a password. Returns the page after it.",
-    "scroll": "Scroll the open page or its open dialog: down, up, left, right, top, bottom, or to given words or a control number. Returns what is then in view."
+    "scroll": "Scroll the open page or its open dialog: down, up, left, right, top, bottom, or to given words or a control number. Returns what is then in view.",
+    "page_steps": "make moves on the open page - one move, or several known moves in order in one call: press a link, tab, date or button; type into a field (\"enter\": true presses Enter after it, for a search box - refused in posting forms; websites may autosave typed text); choose an entry in a list; rest the pointer on a menu that opens on hover; press a key (Escape, ArrowDown, Tab, PageDown); scroll the page or its dialog (\"down\", \"up\", \"bottom\", \"top\", or to words or #12). Controls are named by their words or their number from the latest page report. At anything that would submit, save, send or buy, the app asks the person first. The page is read once at the end, so a move that needs what an earlier one reveals (a list that only opens after a press) goes in a new call. Stops at the first move that fails, changes nothing or waits for approval - args: {\"steps\": [{\"do\": \"press\", \"target\": \"Time Report\"}, {\"do\": \"choose\", \"target\": \"Project\", \"option\": \"ChatX\"}, {\"do\": \"type\", \"target\": \"#12\", \"text\": \"4\"}, {\"do\": \"hover\", \"target\": \"Menu\"}, {\"do\": \"scroll\", \"to\": \"down\"}, {\"do\": \"type\", \"target\": \"Search\", \"text\": \"invoice\", \"enter\": true}, {\"do\": \"key\", \"key\": \"Tab\"}]}"
+  },
+  "final": {
+    "open_app": "Open an app by its name or ID. Returns the opened app and how it is shown, or the matching names when several or none match.",
+    "read_desktop": "Read the text and controls of an app as an outline, with a snapshot ID for acting on it. Takes no input control. mode skeleton returns the top levels only; root reads one branch.",
+    "look_desktop": "Take a picture of an app, with a snapshot ID for acting on it. Takes no input control.",
+    "desktop_action": "Do one action in the app in front with the real mouse and keyboard: click, type, replace a field's whole value, scroll or press a key. Needs the person's approval card. Returns what the app shows after it.",
+    "desktop_sequence": "Do up to 12 known actions in the app in front, in order, with the real mouse and keyboard. Needs the person's approval card. Checked as a whole before it starts; stops at the first failure. Returns the last observation.",
+    "app_read": "Read an app in the background: its fields and controls, each with an ID and what it accepts, and the text on screen, with a snapshot ID. find narrows it to a phrase; mode skeleton returns the top levels only.",
+    "app_set": "Put text into one field of an app in the background as its whole value, without pressing Enter. Returns whether the text landed, the field read back and the app read again with a new snapshot ID.",
+    "app_press": "Press one control of an app in the background, send it a key, set its state or scroll it. Anything that sends or cannot be undone asks the person first. Returns the app read again with a new snapshot ID.",
+    "app_text": "Read the text of an app or of one of its controls in the background. settleSeconds waits until the text has stopped changing for that long. Returns the text, marked when it was cut short.",
+    "excel_read": "Read up to 4000 cells of a named workbook and sheet in Excel, or list the open workbooks and their sheets when no workbook is given. Returns the cell values.",
+    "excel_write": "Write cells, formats and charts to a named sheet of a workbook open in Excel, or to a new workbook. Saved only when save or saveAs says so. Returns the workbook and sheet written.",
+    "outlook_mail": "List recent mail in an Outlook folder, optionally only mail matching search words. Returns each mail with an ID.",
+    "outlook_draft": "Write a mail as a draft and open it in Outlook for the person to read and send. Never sends. A reply takes the ID of the mail it answers. Returns the draft.",
+    "outlook_calendar": "List the person's Outlook calendar for 1 to 60 days starting at a date, today by default. Returns the events.",
+    "word_write": "Build a Word file from blocks in order: titles, headings, paragraphs, lists, tables and page breaks. Saved with the chat's outputs and attached; Word is not opened. Returns the saved file and any problems found.",
+    "ppt_build": "Build a PowerPoint file from slides, each with a title and optional subtitle, bullets, table, chart and notes. Saved with the chat's outputs and attached. Returns the saved file and any problems found.",
+    "word_read": "Read a .docx file that is open in its app, by file path, unsaved edits included. Returns its text and a revision ID for editing. A file too large to read whole is refused.",
+    "ppt_read": "Read a .pptx file that is open in its app, by file path, unsaved edits included. Returns its text and a revision ID for editing. A file too large to read whole is refused.",
+    "word_edit": "Edit a .docx file that is open in its app, using the revision ID from its last read. Changes stay unsaved unless save or saveAs is given. Returns what changed; a stale revision is refused.",
+    "ppt_edit": "Edit a .pptx file that is open in its app, using the revision ID from its last read. Changes stay unsaved unless save or saveAs is given. Returns what changed; a stale revision is refused.",
+    "reveal": "Open the folded part of the open page that holds the given words, such as a closed section or an unselected tab. Returns what came into view.",
+    "press_point": "Press a point on the open page, given as fractions across and down the page picture. Anything that would submit or commit is refused. Returns the page after the press.",
+    "page_each": "Repeat the same moves on the open page for each value in a list of up to 60, with {value} standing for the value, and read the page after each. Returns each value's reading."
   }
 }

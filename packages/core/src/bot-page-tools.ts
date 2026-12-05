@@ -126,8 +126,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     const reveal = courier.reveal
     tools.push({
       name: 'reveal',
-      description:
-        'open the part of the open page that is keeping some words out of sight - a closed section, a summary, a tab that is not the open one - and read what came up; use it when a read says the words are in a part the page keeps folded - args: {"find": "Chrome"}',
+      description: 'Open the folded part of the open page that holds the given words, such as a closed section or an unselected tab. Returns what came into view.',
       argsSchema: { type: 'object', properties: { find: { type: 'string' } }, required: ['find'] },
       async run(args, context) {
         const word = str(args, 'find')
@@ -140,8 +139,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     const pressPoint = courier.pressPoint
     tools.push({
       name: 'press_point',
-      description:
-        'press where the picture from look shows the thing, in fractions of that picture (0-1 across, 0-1 down) - the way to reach what the page never named: a day drawn in a grid, a point on a chart, a control no words or number reach; anything that would submit or commit is refused here too - args: {"x": 0.42, "y": 0.78}',
+      description: 'Press a point on the open page, given as fractions across and down the page picture. Anything that would submit or commit is refused. Returns the page after the press.',
       argsSchema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, find: { type: 'string' } }, required: ['x', 'y'] },
       async run(args, context) {
         const x = typeof args['x'] === 'number' ? args['x'] : Number.NaN

@@ -320,10 +320,13 @@ it.each(['read_desktop', 'look_desktop', 'list_windows', 'open_app'])('wraps per
   expect(JSON.parse(result)).toMatchObject({ error: 'accessibility_denied', retry: 'blocked' })
 })
 
-it('explains blocked permission retries and the settings link on app_read', () => {
-  const description = desktopAgentTools('bot-one').find(tool => tool.name === 'app_read')!.description
-  expect(description).toContain('retry:blocked')
-  expect(description).toContain('settingsUrl')
+it('a blocked permission comes back in the notes app result as retry blocked with the settings link, not in the description', async () => {
+  expect(desktopAgentTools('bot-one').find(tool => tool.name === 'app_read')!.description).not.toMatch(/retry:blocked|settingsUrl/)
+  fake.quietSet.mockResolvedValue({ snapshot: 'a'.repeat(32), landed: true })
+  fake.quietScan.mockRejectedValue(new Error('Allow Engram in System Settings → Privacy & Security → Accessibility'))
+  const tool = desktopAgentTools('bot-one').find(tool => tool.name === 'app_set')!
+  const result = JSON.parse(await tool.run({ app: 'Notes', snapshot: 'a'.repeat(32), control: 'c3', text: 'Shopping: milk, eggs' }, { task: 'Write the shopping note' }))
+  expect(result).toMatchObject({ retry: 'blocked', settingsUrl: expect.stringContaining('Privacy_Accessibility') })
 })
 
 it.each([true, false])('continues only after the foreground approval card is accepted (%s)', async approved => {

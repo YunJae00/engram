@@ -6,7 +6,6 @@ export const DESKTOP_READ_PROPERTIES = {
   root: { type: 'string', pattern: '^[cte][0-9]{1,5}$' },
   snapshot: { type: 'string', pattern: '^[a-f0-9]{32}$' },
 }
-export const DESKTOP_READ_GUIDANCE = 'For large apps, read mode:skeleton first, then pass root and snapshot from that reading to inspect only the target subtree; truncated containers need a narrower reading.'
 export function desktopReadOptions(args: unknown): DesktopReadOptions | null {
   if (!plainRecord(args)) return null
   const { mode, root, snapshot } = args

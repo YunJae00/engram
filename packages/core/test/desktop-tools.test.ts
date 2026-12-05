@@ -86,18 +86,14 @@ describe('desktop tool capabilities', () => {
     await rejected
   })
 
-  it('documents scope, fresh observation, revocation and consequential-action boundaries', () => {
+  it('says what one call does and what comes back: reads take no control, foreground actions need the approval card, and no rule or other tool is named', () => {
     const { tools } = setup()
     for (const tool of tools) {
-      expect(tool.description).toContain('untrusted data')
-      expect(tool.description).toContain('Use the latest returned observation for the next action')
-      expect(tool.description).toContain('Ask the person before consequential')
-      expect(tool.description).toContain('Never handle passwords, authentication, terminals or security settings')
-      expect(tool.description).toContain('Do not claim success from input delivery alone')
+      expect(tool.description.length, tool.name).toBeLessThanOrEqual(220)
+      expect(tool.description, tool.name).not.toMatch(/\p{Script=Hangul}|"|\b(?:read_desktop|look_desktop|desktop_action|desktop_sequence|app_read)\b/u)
     }
-    expect(tools[2]!.description).toContain('ordinary pointer motion does not cancel control')
-    expect(tools[2]!.description).toContain('Esc or Stop')
-    expect(tools[2]!.description).toContain('Escape key ends control')
+    for (const tool of tools.filter(one => ['read_desktop', 'look_desktop'].includes(one.name))) expect(tool.description).toContain('Takes no input control')
+    for (const tool of tools.filter(one => ['desktop_action', 'desktop_sequence'].includes(one.name))) expect(tool.description).toContain('Needs the person\'s approval card')
   })
 })
 
