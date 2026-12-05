@@ -6,6 +6,7 @@ import { noteTitle } from '../schema.js'
 import type { VaultPaths } from '../vault.js'
 import { topicComponents } from './graph.js'
 import { mergeBySubject, type SubjectKnowledge } from './subject.js'
+import { VIEW_LINES, type ViewLines } from './librarian.js'
 import { withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
 import { readReply } from './schemas.js'
@@ -68,6 +69,7 @@ export function buildJ9(
   existingHub: Note | null,
   now: Date,
   subject: string | null = null,
+  lines: ViewLines = VIEW_LINES,
 ): JobSpec {
   const recent = [...members]
     .sort((a, b) => Date.parse(b.front.updated) - Date.parse(a.front.updated))
@@ -86,7 +88,7 @@ export function buildJ9(
     }),
     async apply(result) {
       const { title, bullets } = readReply<{ title: string; bullets: string[] }>('J9', result)
-      const body = [`# ${title}`, '', ...bullets.map((line) => `- ${line}`), '', '## Notes', ...recent.map((n) => `- ${noteTitle(n)} (${n.front.id})`)].join('\n')
+      const body = [`# ${title}`, '', ...bullets.map((line) => `- ${line}`), '', `## ${lines.members}`, ...recent.map((n) => `- ${noteTitle(n)} (${n.front.id})`)].join('\n')
       if (existingHub) {
         const hub = await readNote(paths, existingHub.front.id)
         hub.body = body
@@ -109,6 +111,7 @@ export function planHubJobs(
   cap: number,
   known: SubjectKnowledge = {},
   fabric: SemanticEdge[] = [],
+  lines: ViewLines = VIEW_LINES,
 ): JobSpec[] {
   const topics = linkComponents(notes, known, fabric)
   if (topics.length === 0) return []
@@ -122,5 +125,5 @@ export function planHubJobs(
   return paired
     .sort((a, b) => Number(a.named) - Number(b.named) || a.rank - b.rank)
     .slice(0, cap)
-    .map((topic) => buildJ9(paths, agentsMd, topic.members, topic.hub, now, topic.subject))
+    .map((topic) => buildJ9(paths, agentsMd, topic.members, topic.hub, now, topic.subject, lines))
 }

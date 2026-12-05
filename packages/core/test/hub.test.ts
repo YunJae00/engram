@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MockEngine } from '../src/engine/mock.js'
@@ -163,5 +163,27 @@ describe('J9 topic hub synthesis', () => {
     const hub = (await loadNotes(paths)).find((n) => n.front.type === 'hub')
     expect(hub).toBeDefined()
     expect(hub!.front.derived_from.sort()).toEqual(['n-a', 'n-b', 'n-c', 'n-d'])
+  }, 60_000)
+
+  it('every heading a sweep writes into the views and the hub comes from the view text it was given, never a built-in word', async () => {
+    const views = { digest: '한 주 돌아보기', accumulated: '모인 메모', cooling: '뜸해진 메모', orphans: '홀로 남은 메모', nothing: '조용한 하루예요.', brief: '오늘 챙길 일', upcoming: '곧 닥칠 일', review: '다시 볼 것', members: '묶인 메모' }
+    const paths = await linkedVault('j9-views')
+    await writeFile(join(paths.inbox, 'memo.md'), '캡처')
+    const report = await sweep(paths, [new MockEngine({
+      J1: asNote('{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}'),
+      J2: '{"links":[]}', J3: '{"cards":[]}', J4: '{"cards":[]}', J5: '{"cards":[]}', J6: '{"estimates":[]}', J7: '{"cards":[],"aliases":[]}',
+      J8: asBrief({ todo: [{ label: '창고 계약', step: '조건 다시 읽기' }], upcoming: [{ title: '분기 결산', when: '다음 주' }], review: [{ title: '납품 단가', why: '두 메모가 어긋난다' }] }),
+      J9: HUB,
+      J10: asDigest({ accumulated: ['창고 이야기.'], cooling: [{ title: '옛 납품처', why: '한 달째 그대로' }], orphans: [{ title: '외딴 메모', where: '어디에도 안 이어짐' }] }),
+    })], { now: () => NOW, views })
+    expect(report.failed).toEqual([])
+    const viewFiles = (await readdir(paths.views)).filter((f) => f.startsWith('brief-') || f.startsWith('digest-'))
+    expect(viewFiles).toHaveLength(2)
+    const hub = (await loadNotes(paths)).find((n) => n.front.type === 'hub')!
+    const texts = [hub.body, ...(await Promise.all(viewFiles.map((f) => readFile(join(paths.views, f), 'utf8'))))]
+    const given = new Set(Object.values(views))
+    const headings = texts.flatMap((t) => t.split('\n').filter((l) => /^#+ /.test(l)).map((l) => l.replace(/^#+ /, '')))
+    expect(headings.filter((h) => h !== '배포 개편').sort()).toEqual([views.accumulated, views.brief, views.cooling, views.digest, views.members, views.orphans, views.review, views.upcoming].sort())
+    expect(headings.every((h) => given.has(h) || h === '배포 개편')).toBe(true)
   }, 60_000)
 })

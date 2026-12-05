@@ -179,7 +179,7 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
     }
     const fabricRows = await loadAnyNeighborRows(paths)
     const fabric = fabricRows ? semanticEdges(fabricRows, ASSOCIATION_EDGE_FLOOR) : []
-    const hubJobs = planHubJobs(paths, agentsMd, postNotes, now, J9_CAP, known, fabric)
+    const hubJobs = planHubJobs(paths, agentsMd, postNotes, now, J9_CAP, known, fabric, options.views)
     if (hubJobs.length > 0) {
       const hubReport = await runner.runAll(hubJobs)
       report.executed += hubReport.executed

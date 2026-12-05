@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { VIEW_LINES } from '../../../packages/core/src/jobs/librarian.js'
 import type { EngramEvent } from '../src/shared/types.js'
 import { en, followSettings, resolveUiLanguage, t, uiLocale } from '../src/renderer/src/i18n'
 import { ko } from '../src/renderer/src/i18n-ko'
@@ -37,6 +38,14 @@ function fakeBridge(initial: unknown) {
 }
 
 describe('i18n', () => {
+  it('every heading the librarian writes into a note or view has a Korean catalog entry', () => {
+    for (const key of Object.keys(VIEW_LINES)) {
+      const value = ko[`views.${key}` as keyof typeof ko]
+      expect(value, key).toMatch(/[가-힣]/)
+      expect(value, key).not.toMatch(/[A-Za-z]/)
+    }
+  })
+
   it('ko and en have identical keys and placeholders', () => {
     const partKeys = [...Object.keys(ko1), ...Object.keys(ko2), ...Object.keys(ko3), ...Object.keys(ko4)]
     expect(new Set(partKeys).size).toBe(partKeys.length)

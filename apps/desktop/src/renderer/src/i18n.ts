@@ -428,6 +428,10 @@ export const en = {
   'views.cooling': 'Cooling off',
   'views.orphans': 'Never connected',
   'views.nothing': 'Nothing needs you today.',
+  'views.brief': 'Today’s briefing',
+  'views.upcoming': 'Coming up',
+  'views.review': 'To review',
+  'views.members': 'Notes',
 
   'settings.title': 'Settings',
   'settings.autoStart': 'Start at login',

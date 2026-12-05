@@ -237,7 +237,7 @@ export const LIBRARIAN_RUN_OPTS = { concurrency: 1, modelHint: 'fast' } as const
 async function viewLines(): Promise<ViewLines> {
   const chosen = (await loadSettings()).uiLanguage
   const lang = (chosen === 'system' ? app.getLocale() : chosen).startsWith('ko') ? 'ko' : 'en'
-  return { digest: tIn(lang, 'views.digest'), accumulated: tIn(lang, 'views.accumulated'), cooling: tIn(lang, 'views.cooling'), orphans: tIn(lang, 'views.orphans'), nothing: tIn(lang, 'views.nothing') }
+  return { digest: tIn(lang, 'views.digest'), accumulated: tIn(lang, 'views.accumulated'), cooling: tIn(lang, 'views.cooling'), orphans: tIn(lang, 'views.orphans'), nothing: tIn(lang, 'views.nothing'), brief: tIn(lang, 'views.brief'), upcoming: tIn(lang, 'views.upcoming'), review: tIn(lang, 'views.review'), members: tIn(lang, 'views.members') }
 }
 
 const MESSAGE_CHARS = 2_000

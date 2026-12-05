@@ -43,7 +43,7 @@ describe('J10 weekly digest', () => {
     const paths = await initVault(await tmpVaultRoot('digest-apply'), { git: false })
     await createNote(paths, { id: 'n-a', body: '# A\n\n내용' }, NOW)
     const input = digestInput(await loadNotes(paths), NOW)
-    const ko = { digest: '주간 다이제스트', accumulated: '이번 주 쌓인 것', cooling: '식어 가는 것', orphans: '아직 연결되지 않은 것', nothing: '오늘은 급한 일이 없어요.' }
+    const ko = { digest: '주간 다이제스트', accumulated: '이번 주 쌓인 것', cooling: '식어 가는 것', orphans: '아직 연결되지 않은 것', nothing: '오늘은 급한 일이 없어요.', brief: '오늘 할 일', upcoming: '다가오는 일', review: '살펴볼 것', members: '관련 노트' }
 
     const bad = buildJ10(paths, '', input, NOW, ko)
     await expect(bad.apply(JSON.stringify({ written: false, accumulated: [], cooling: [], orphans: [] }))).rejects.toThrow()

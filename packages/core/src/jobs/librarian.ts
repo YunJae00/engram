@@ -407,9 +407,13 @@ export interface ViewLines {
   cooling: string
   orphans: string
   nothing: string
+  brief: string
+  upcoming: string
+  review: string
+  members: string
 }
 
-export const VIEW_LINES: ViewLines = { digest: 'Weekly digest', accumulated: 'What accumulated', cooling: 'Cooling off', orphans: 'Never connected', nothing: 'Nothing needs you today.' }
+export const VIEW_LINES: ViewLines = { digest: 'Weekly digest', accumulated: 'What accumulated', cooling: 'Cooling off', orphans: 'Never connected', nothing: 'Nothing needs you today.', brief: 'Today’s briefing', upcoming: 'Coming up', review: 'To review', members: 'Notes' }
 
 export function renderView(sections: [string, string[]][], nothing: string, lead: string[] = []): string {
   const shown = sections.filter(([, lines]) => lines.length > 0).map(([heading, lines]) => [`## ${heading}`, ...lines].join('\n'))
@@ -546,9 +550,9 @@ export function buildJ8(paths: VaultPaths, agentsMd: string, summary: unknown, n
       if (!brief.written) throw new Error('J8: the engine could not write the brief')
       const start = brief.start.trim() && brief.todo.length > 0 ? `${brief.start.trim()}\n` : ''
       const body = renderView([
-        ['Today’s briefing', brief.todo.map((one, at) => `${at === 0 ? start : ''}- **${one.label}** — ${one.step}`)],
-        ['Coming up', brief.upcoming.map((one) => `- **${one.title}** — ${one.when}`)],
-        ['To review', brief.review.map((one) => `- **${one.title}** — ${one.why}`)],
+        [lines.brief, brief.todo.map((one, at) => `${at === 0 ? start : ''}- **${one.label}** — ${one.step}`)],
+        [lines.upcoming, brief.upcoming.map((one) => `- **${one.title}** — ${one.when}`)],
+        [lines.review, brief.review.map((one) => `- **${one.title}** — ${one.why}`)],
       ], lines.nothing)
       await writeFile(join(paths.views, `brief-${date}.md`), body + '\n')
       return [`brief written: _views/brief-${date}.md`]
