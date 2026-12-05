@@ -58,7 +58,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
     expect(hide).toHaveBeenCalledOnce()
     firstLineSpoke('bot-1')
     expect(hide).toHaveBeenCalledOnce()
-    expect(source('ipc.ts')).toContain('extractChatCaptures(finishProgress(channel, rawText))')
+    expect(source('ipc.ts')).toContain('finishProgress(channel, rawText)')
     expect(source('first-line.ts')).not.toContain('export function withFirstLine')
   })
 

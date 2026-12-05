@@ -24,7 +24,6 @@ import { buildJ12 } from '../../../packages/core/src/jobs/resolve.js'
 import { buildJ13 } from '../../../packages/core/src/jobs/closure.js'
 import { MEMORY_MCP_TOOLS } from '../../../packages/core/src/mcp.js'
 import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
-import { expandQueries } from '../../../packages/core/src/retrieval.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
@@ -77,9 +76,6 @@ const FIXTURE = new URL('fixtures/prompt-inventory.json', import.meta.url)
 const ROOT = new URL('../../../', import.meta.url).pathname
 
 const UNREACHABLE: Record<string, string> = {
-  'chat.no-bot.rules': 'apps/desktop/src/main/ipc.ts:rules',
-  'chat.no-bot.clock': 'apps/desktop/src/main/ipc.ts:clock',
-  'chat.no-bot.empty-vault': 'apps/desktop/src/main/ipc.ts:background',
   'team.brief': 'apps/desktop/src/main/team.ts:sync:brief',
   'habit.bot-charter': 'apps/desktop/src/main/habits-ipc.ts:purpose',
   'work-guide.retry': 'apps/desktop/src/main/work-guide-learn.ts:ask',
@@ -216,9 +212,6 @@ async function inventory(): Promise<Record<string, string>> {
   add('work-map.labels', labelPrompt({ builtAt: NOW.toISOString(), windowDays: 30, places: [{ host: '{host}', bookmarks: ['{bookmark}'], pages: [{ title: '{page}' }] }] } as never))
   add('work-guide', guidePrompt([{ question: '{question}', answer: '{answer}' }], '{current}'))
 
-  const expand = scripted()
-  await expandQueries(expand.engine, WORKDIR, '{question}')
-  add('retrieval.expansion', expand.prompts[0]!)
 
   const merge = scripted()
   const stage: Record<string, string> = { ':1:a.md': '{base}', ':2:a.md': '{mine}', ':3:a.md': '{theirs}' }
@@ -313,7 +306,6 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/engine-codex-voice.ts': ['quick.base', 'tool.hand_off'],
   'apps/desktop/src/main/first-line.ts': ['quick'],
   'apps/desktop/src/main/habit-drafts.ts': ['habit.draft', 'habit.revise'],
-  'apps/desktop/src/main/ipc.ts': ['skill.from-turn', 'chat.no-bot.rules', 'chat.no-bot.clock', 'chat.no-bot.empty-vault'],
   'apps/desktop/src/main/keeper.ts': ['skill.from-notes'],
   'apps/desktop/src/main/setup-connection.ts': ['connection.engine-check'],
   'apps/desktop/src/main/team.ts': ['team.brief'],
@@ -325,7 +317,6 @@ const CALL_SITES: Record<string, string[]> = {
   'packages/core/src/engine/types.ts': [],
   'packages/core/src/errand.ts': ['errand.plan', 'errand.distill', 'errand.web-distill', 'errand.compose'],
   'packages/core/src/jobs/runner.ts': ['librarian.J1', 'librarian.J2', 'librarian.J3', 'librarian.J4', 'librarian.J5', 'librarian.J6', 'librarian.J7', 'librarian.J8', 'librarian.J9', 'librarian.J10', 'librarian.J11', 'librarian.J12', 'librarian.J13', 'librarian.agents-md'],
-  'packages/core/src/retrieval.ts': ['retrieval.expansion'],
 }
 const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts']
 

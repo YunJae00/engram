@@ -205,7 +205,7 @@ describe('answer is the one entry the app and the runner share', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     expect(ipc).not.toMatch(/\brunComet\b/)
     expect(ipc).not.toMatch(/beginFirstLine|endFirstLine|firstLineReady/)
-    expect(ipc).toContain('const begun = bot ? beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine),')
+    expect(ipc).toContain('const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine),')
     expect(ipc).toContain('await begun!.run({')
   })
 
@@ -228,7 +228,7 @@ describe('answer is the one entry the app and the runner share', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     const turn = ipc.slice(ipc.indexOf('async function handleChatSend('))
     const begin = turn.indexOf('beginAnswer(')
-    for (const work of ['buildRetrievedContext(', 'readChatAttachments(', 'await cometToolSet({ channel, engine, settings, permission', 'await skillShortlist(', 'await begun!.run({'])
+    for (const work of ['readChatAttachments(', 'await cometToolSet({ channel, engine, settings, permission', 'await skillShortlist(', 'await begun!.run({'])
       expect(turn.indexOf(work), work).toBeGreaterThan(begin)
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8'), run = own.indexOf('const run = async')
     expect(own).not.toMatch(/namedText|namedBy|fileGiven|deskLane|deskKind|deskLight|closingBuilds/)

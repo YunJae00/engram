@@ -7,7 +7,6 @@ import { employeesAnswer, runComet, type AgentTool, type DelegatedTask, type Eng
 
 vi.mock('electron', () => ({ app: { getPath: () => '', getVersion: () => '0', isPackaged: false, on: vi.fn(), whenReady: () => new Promise(() => undefined) }, BrowserWindow: { getAllWindows: () => [] }, dialog: {}, ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn() }, shell: {}, net: {}, nativeImage: {}, screen: {}, session: {}, powerMonitor: { on: vi.fn() }, Menu: {}, Notification: class {}, clipboard: {}, safeStorage: {}, systemPreferences: {}, webContents: {} }))
 
-const { extractChatCaptures } = await import('../src/main/ipc.js')
 const { finishProgress } = await import('../src/main/conversation-progress.js')
 const { answer, openWorld } = await import('../src/main/answer.js')
 const { withFiles } = await import('../src/main/native-tools.js')
@@ -32,7 +31,7 @@ const brain = (script: (job: ToolSessionJob) => Promise<string>): Engine => ({
   runTools: async (job: ToolSessionJob) => ({ answer: await script(job) }),
 }) as unknown as Engine
 
-const stored = (answer: string): string => extractChatCaptures(finishProgress('bot-lighthouse', answer)).text
+const stored = (answer: string): string => finishProgress('bot-lighthouse', answer)
 const tool = (name: string, run: AgentTool['run']): AgentTool => ({ name, description: name, argsSchema: { type: 'object', properties: {} }, run })
 const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 
@@ -122,7 +121,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
 
   it('the chat turn delivers the model step\'s answer as written, then does its bookkeeping where an error cannot reach the answer', () => {
     const from = ipc.indexOf('await begun!.run({')
-    const turn = ipc.slice(from, ipc.indexOf('      } catch (err) {', from))
+    const turn = ipc.slice(from, ipc.indexOf('    } catch (err) {', from))
     expect(turn.length).toBeGreaterThan(1000)
     expect(turn).not.toMatch(/result\.answer\s*=[^=]/)
     expect(turn).toContain('result.asked ? askText(result.answer, result.options) : result.answer')
@@ -133,10 +132,10 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
       expect(after).toContain(step)
       expect(before).not.toContain(step)
     }
-    const tail = ipc.slice(ipc.indexOf('      } catch (err) {', from))
-    expect(tail.indexOf("await afterAnswer?.().catch(error => flog('chat-after-answer', error))")).toBeGreaterThan(tail.indexOf('      } finally {'))
+    const tail = ipc.slice(ipc.indexOf('    } catch (err) {', from))
+    expect(tail.indexOf("await afterAnswer?.().catch(error => flog('chat-after-answer', error))")).toBeGreaterThan(tail.indexOf('    } finally {'))
     expect(ipc).not.toContain('answerDelivered')
-    expect(ipc).toContain('const { text: cleaned, captures } = extractChatCaptures(finishProgress(channel, rawText))')
+    expect(ipc).toContain('const cleaned = finishProgress(channel, rawText)')
     expect(ipc).toContain("await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned,")
     expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context')
     expect(ipc).not.toMatch(/\.replace\([^\n]*result\.answer|result\.answer\.replace\(/)
@@ -144,7 +143,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
 
   it('a hidden task turn writes no failure text of its own: it hands every failure to the task, which alone knows whether an answer was already delivered', () => {
     const from = ipc.indexOf('await begun!.run({')
-    const caught = ipc.slice(ipc.indexOf('      } catch (err) {', from), ipc.indexOf('      } finally {', from))
+    const caught = ipc.slice(ipc.indexOf('    } catch (err) {', from), ipc.indexOf('    } finally {', from))
     const quiet = caught.indexOf('if (turn?.quiet) {')
     expect(quiet).toBeGreaterThan(0)
     expect(caught.slice(quiet, caught.indexOf('\n', quiet))).toContain('throw err')
@@ -162,7 +161,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   it('the stop line has one writer: the room\'s stopper, after the stopped turn has ended, whatever phase that turn was in', () => {
     expect(ipc).toContain("const stopChat = stopper(paths, {")
     for (const gone of ['stopTurn', 'stopLine(', 'stopLines', 'deliverStop']) expect(ipc).not.toContain(gone)
-    expect(ipc.match(/if \(signal\.aborted\) return\n/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(ipc.match(/if \(signal\.aborted\) return\n/g)?.length).toBeGreaterThanOrEqual(2)
   })
 
   it('a hidden task turn that finds computer access unavailable hands that to the task and writes nothing itself', () => {

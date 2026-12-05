@@ -180,30 +180,6 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/ipc.ts#TEMPORAL_HINT": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/ipc.ts#recentActivityBand": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
-        "query"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/ipc.ts#registerIpc": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "apps/desktop/src/main/ipc.ts#registerIpc(request)",
-        "request.message"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/locale/stop-words.ts#STOP_WORDS": {
       "hits": 1,
       "class": "gate",
@@ -1689,7 +1665,7 @@
       "class": "debt",
       "against": [
         "apps/desktop/src/main/answer.ts#selfOf(bot.name.trim())",
-        "apps/desktop/src/main/ipc.ts#registerIpc(bot?.name)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(bot.name)",
         "name"
       ],
       "owner": "step3-pgen-e"
@@ -1783,7 +1759,7 @@
       "owner": "step3-pgen-c"
     },
     "apps/desktop/src/main/ipc.ts": {
-      "prose": 3316,
+      "prose": 730,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/native-tools.ts": {
@@ -1974,10 +1950,6 @@
       "prose": 212,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/retrieval.ts": {
-      "prose": 238,
-      "owner": "step3-pgen-g"
-    },
     "packages/core/src/routine-task.ts": {
       "prose": 2148,
       "owner": "step3-pgen-d"
@@ -2060,10 +2032,6 @@
       "calls": 1,
       "owner": "step3-pgen-b"
     },
-    "apps/desktop/src/main/ipc.ts#registerIpc": {
-      "calls": 1,
-      "owner": "step3-pgen-d"
-    },
     "apps/desktop/src/main/keeper.ts#collectResult": {
       "calls": 1,
       "owner": "step3-pgen-d"
@@ -2117,10 +2085,6 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/runner.ts#JobRunner": {
-      "calls": 1,
-      "owner": "step3-pgen-g"
-    },
-    "packages/core/src/retrieval.ts#expandQueries": {
       "calls": 1,
       "owner": "step3-pgen-g"
     }

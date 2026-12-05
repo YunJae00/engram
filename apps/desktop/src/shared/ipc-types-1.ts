@@ -176,7 +176,6 @@ export interface ChatRequestDto {
   message: string
   history: ChatTurnDto[]
   attachments?: string[]
-  noteId?: string
   channel?: string
   botId: string
   scheduled?: boolean

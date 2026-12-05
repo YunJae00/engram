@@ -77,7 +77,7 @@ export const staleLinks = (message: Filed): string => replacedLinks(message.file
 export const drawnBubbles = (message: Filed, lang: ThreadLang): string[] => answerBubbles(displayTaskAnswer(withFiles(message), lang))
 
 export function answerText(text: string): string {
-  return normalizeProse(withoutReplies(unfence(text.split('<engram:capture')[0] ?? '')))
+  return normalizeProse(withoutReplies(unfence(text)))
 }
 
 const CARD_COLUMNS_MIN = 3

@@ -56,9 +56,6 @@ describe('answerHtml', () => {
     expect(html).toContain('We decided')
   })
 
-  it('hides the capture marker tail', () => {
-    expect(answerHtml('Saved it.\n<engram:capture>buy milk</engram:capture>')).not.toContain('buy milk')
-  })
   it('keeps single tildes in ranges literal and still strikes through double tildes', () => {
     const range = answerHtml('4개 후보(11/17~11/20) 중 2~3개만')
     expect(range).not.toContain('<del>')

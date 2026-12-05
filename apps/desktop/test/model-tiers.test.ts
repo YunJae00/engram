@@ -268,12 +268,12 @@ describe('instant first line', () => {
 
   it('wires the line into the answer stream after the saved request, with no reset of its own', () => {
     const ipc = source('ipc.ts')
-    expect(ipc).toContain("show: line => broadcast({ type: 'chat:token', channel, text: `${line}\\n\\n` }), hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true }) } }) : undefined")
+    expect(ipc).toContain("show: line => broadcast({ type: 'chat:token', channel, text: `${line}\\n\\n` }), hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true }) } })")
     expect(ipc.indexOf('recordedRequests.add(request)')).toBeLessThan(ipc.indexOf('await begun!.run({'))
     const turn = source('answer.ts')
     expect(turn.indexOf('firstLineReady(channel)')).toBeGreaterThan(turn.indexOf('beginFirstLine({'))
     expect(turn.indexOf('firstLineReady(channel)')).toBeLessThan(turn.indexOf('const up = firstLineState(channel)'))
-    expect(ipc).toContain('extractChatCaptures(finishProgress(channel, rawText))')
+    expect(ipc).toContain('finishProgress(channel, rawText)')
     expect(ipc).not.toContain('withFirstLine')
     expect(ipc).toContain('tapBroadcast(firstLineSaw)')
   })

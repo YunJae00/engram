@@ -121,7 +121,6 @@ describe('usage limit in a conversation', () => {
     expect(source).not.toMatch(/switchTo = /)
     expect(source).not.toMatch(/chatEngine\(ctx\.engines, request\.engineId\)/)
     expect(source).toMatch(/usageLimitMessage\(/)
-    expect(source).toMatch(/message: quota \? usageLimitMessage\(/)
     expect(source).toMatch(/if \(turn\?\.quiet\) \{ void noteEngineFailure\(engine, kind, ctx\)\.then\(\(\) => revalidateEngines\(ctx\)\); throw err \}/)
     expect(source.indexOf('if (turn?.quiet) { void noteEngineFailure')).toBeGreaterThan(source.indexOf("if (kind === 'quota') noteLimited(engine.id, channel"))
     expect(source.indexOf("if (!engine || isLimited('claude', channel)) {")).toBeGreaterThan(source.indexOf('recordedRequests.add(request)'))

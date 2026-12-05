@@ -55,44 +55,11 @@ export async function recordWarmth(paths: VaultPaths, id: string, add: number, n
   await writeNote(paths, note)
 }
 
-const CO_RECALL_CAP = 6
 export const RECALL_LINK_HALF_LIFE_DAYS = 90
 
 export function effectiveRecallWeight(link: { w: number; at: string }, now: Date): number {
   const days = Math.max(0, (now.getTime() - Date.parse(link.at)) / 86_400_000)
   return link.w * 0.5 ** (days / RECALL_LINK_HALF_LIFE_DAYS)
-}
-
-export async function recordCoRecall(paths: VaultPaths, ids: string[], now: Date = new Date()): Promise<void> {
-  const group = [...new Set(ids)].slice(0, CO_RECALL_CAP)
-  const notes = new Map<string, Note>()
-  for (const id of group) {
-    try {
-      notes.set(id, await readNote(paths, id))
-    } catch {
-    }
-  }
-  const touched = new Set<string>()
-  for (let i = 0; i < group.length; i++) {
-    for (let j = i + 1; j < group.length; j++) {
-      const a = notes.get(group[i]!)
-      const b = notes.get(group[j]!)
-      if (!a || !b) continue
-      for (const [self, other] of [
-        [a, b],
-        [b, a],
-      ] as const) {
-        const links = { ...(self.front.recall_links ?? {}) }
-        const prior = links[other.front.id]
-        if (prior && now.getTime() - Date.parse(prior.at) < RECALL_THROTTLE_MS) continue
-        const carried = prior ? effectiveRecallWeight(prior, now) : 0
-        links[other.front.id] = { w: Math.round((carried + 1) * 100) / 100, at: now.toISOString() }
-        self.front.recall_links = links
-        touched.add(self.front.id)
-      }
-    }
-  }
-  for (const id of touched) await writeNote(paths, notes.get(id)!)
 }
 
 const LOAD_CHUNK = 32
