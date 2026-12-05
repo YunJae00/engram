@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { appendBotTurn, createTask, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { noticeText } from '../src/main/task-notify.js'
@@ -74,19 +74,16 @@ describe('a task that ends without the model answering', () => {
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:error'))
   })
 
-  it('after a restart the task waits with no host question, and the next message carries it on without being learned', async () => {
+  it('after a restart the task carries on by itself with no host question and no host line, and nothing is learned', async () => {
     const t = await setup(async () => done('이어서 마쳤어요'))
     const task = await createTask(t.paths, '분기 실적표 정리', 'bot-1')
     await updateTask(t.paths, task.id, x => { x.state = 'running' })
     await t.runner.resume()
-    const waiting = (await listTasks(t.paths)).at(-1)!
-    expect(waiting.state).toBe('waiting')
-    expect(waiting.question).toBeUndefined()
+    await vi.waitFor(async () => expect((await listTasks(t.paths)).find(one => one.id === task.id)!.state).toBe('done'))
+    expect((await listTasks(t.paths)).find(one => one.id === task.id)!.question).toBeUndefined()
     expect(await assistant(t.paths)).toEqual([])
-    await t.chat('응 마저 해')
     expect(t.learned).toEqual([])
     expect(t.sent).toHaveLength(1)
-    expect((await listTasks(t.paths)).find(one => one.id === task.id)!.state).toBe('done')
   })
 
   it('a provider error the thread already shows ends the task with nothing more from the host', async () => {

@@ -997,7 +997,7 @@ export function registerIpc(ctx: VaultContext): void {
   app.once('before-quit', () => { warmAbort.abort(); clearTimeout(warmTimer); clearInterval(warmInterval) })
 
   void checkpointsMoved(paths)
-  setTimeout(() => void tasks.resume().then(() => team.resume()).catch((error) => flog('tasks', error)), 15_000).unref()
+  setTimeout(() => void tasks.resume(() => team.resume()).catch((error) => flog('tasks', error)), 15_000).unref()
 
   ipcMain.handle('routines:wallDone', (_e, routineId: string, verdict: 'resolved' | 'skip') => {
     routineWallWaiters.get(String(routineId))?.(verdict === 'resolved' ? 'resolved' : 'skip')

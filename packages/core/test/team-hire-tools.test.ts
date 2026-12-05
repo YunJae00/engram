@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
-import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, failOnRestart, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { assignTool, handBacks, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
@@ -407,14 +407,6 @@ describe('team hire tools', () => {
     expect(teamTree(w.task.team)).toBe('- 하늘 (m1) [hired] — 7시\nhires 1/6')
   })
 
-  it('marks members that were working as failed after a restart', () => {
-    const task = { id: 't1', goal: 'g', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [], hires: 0, maxHires: 6, maxDepth: 2, big: false } } as DelegatedTask
-    for (const role of ['목포', '완도']) memberLifecycle.create(task, null, { role, brief: role }, 'now')
-    task.team!.members[0]!.state = 'working'
-    task.team!.members[1]!.state = 'done'
-    expect(failOnRestart(task.team!, '2026-11-14T01:00:00.000Z')).toEqual(['m1'])
-    expect(task.team!.members[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
-  })
 
   it('persists the team on the task, loads old tasks unchanged and keeps a task with a bad team out of the list but in the file', async () => {
     const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))

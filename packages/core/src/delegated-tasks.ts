@@ -201,8 +201,45 @@ export function logTask(task: DelegatedTask, line: string, now = new Date()): vo
   task.log.push({ at: now.toISOString(), line: line.slice(0, 300) })
 }
 
-export function tasksToResume(tasks: DelegatedTask[]): DelegatedTask[] {
-  return tasks.filter((t) => t.state === 'running' || t.state === 'queued')
+const RESUME_MAX = 2
+const RESUME_STALE_MS = 24 * 60 * 60 * 1000
+const RECORD_CARD_CHARS = 2000
+const OPEN_PART: readonly MemberState[] = ['hired', 'working', 'reviewing']
+type ResumeDecision = 'leave' | 'report' | 'resume' | 'park'
+function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
+  const parts = task.team?.members ?? []
+  if (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees) return 'leave'
+  if ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS) return 'park'
+  return parts.some(m => m.background) && !parts.some(m => OPEN_PART.includes(m.state)) ? 'report' : 'resume'
+}
+
+export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
+  const decision = resumeDecision(task, now), at = now.toISOString()
+  const record = task.record ??= { done: [] }
+  record.resumedAt = at
+  for (const a of task.approvals) if (a.answer) a.settled = true
+  for (const m of task.team?.members ?? []) {
+    if (!OPEN_PART.includes(m.state) && m.state !== 'waiting') continue
+    if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
+    else Object.assign(m, { state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
+  }
+  if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; task.state = 'queued'; delete task.awaitingEmployees }
+  else if (decision === 'report') { task.state = 'waiting'; task.awaitingEmployees = true }
+  else if (decision === 'park') { task.state = 'waiting'; delete task.awaitingEmployees }
+  return decision
+}
+
+function recordCard(task: DelegatedTask): string[] {
+  const record = task.record, open = (task.team?.members ?? []).filter(m => m.state === 'hired' || m.state === 'working')
+  const card = [
+    'Job record:',
+    ...(task.team?.ask ? [`Ask card: ${task.team.ask}`] : []),
+    ...(record?.done.length ? ['Done:', ...record.done.slice(-12).map(line => `- ${line.text}`)] : []),
+    ...(record?.next ? [`Left: ${record.next}`] : []),
+    ...(record?.actions?.length ? ['Committed actions, already made:', ...record.actions.map(one => `- ${one.tool} ${JSON.stringify(one.args)}`)] : []),
+    ...(open.length ? [`Parts running again: ${open.map(m => m.topic ? `${m.role} (${m.topic})` : m.role).join(', ')}`] : []),
+  ].join('\n').slice(0, RECORD_CARD_CHARS)
+  return [card, '', 'The delegated task, verbatim:', task.goal]
 }
 
 export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.askedBy
@@ -232,10 +269,10 @@ function resultCard(task: DelegatedTask): string[] {
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',
-    restart: 'The app restarted while this delegated task was running. Re-observe the current state before acting, do not repeat confirmed effects, and continue the unfinished work.',
+    restart: 'The app restarted while this job was running. Start with one short sentence that you are picking the work back up, then continue it; what the record shows as done is done and is never repeated.',
     answer: 'The person answered your question. Continue the delegated task with their answer.',
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: HANDED_BACK,
   }[reason]
-  return [lead, ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task) : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
+  return [lead, ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
 }

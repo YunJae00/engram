@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -56,7 +56,7 @@ export function teamRunner(deps: {
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
-  const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + answerMs))
+  const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.record?.resumedAt ?? task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + answerMs))
   const reading = new Map<string, Set<string>>()
   const live = new Map<string, { control: AbortController; channel: string }>()
   const inflight = new Map<string, number>()
@@ -365,6 +365,10 @@ export function teamRunner(deps: {
       const leadChannel = leadOf(channel)
       if (!/^bot-[^~]+$/.test(leadChannel) || laneMember(channel)) return []
       const load = async () => (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
+      void load().then(task => {
+        const ids = task?.record?.resumedAt && !laterKits.has(task.id) ? (task.team?.members ?? []).filter(m => m.state === 'hired' && m.background && !live.has(`${task.id}/${m.id}`)).map(m => m.id) : []
+        return task && ids.length ? later(task.id, leadChannel, ids, kit) : undefined
+      }).catch(error => flog('team', error))
       const jobHost: AssignHost = {
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },
@@ -411,8 +415,8 @@ export function teamRunner(deps: {
       for (const task of (await listTasks(paths)).filter(t => t.team)) {
         if (laterKits.has(task.id) || task.team!.members.some(m => live.has(`${task.id}/${m.id}`))) continue
         for (const m of task.team!.members) deps.closeSession(m.sessionKey)
-        await change(task.id, t => { if (!t.team) return; if (TERMINAL.includes(t.state)) memberLifecycle.cancel(t.team, now()); else failOnRestart(t.team, now()) })
-        if (task.state === 'waiting' && !task.question && task.team!.members.some(m => m.background)) report?.(channelOf(task), task.id)
+        if (!TERMINAL.includes(task.state)) remember(task)
+        else if (task.team!.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) })
       }
     },
   }

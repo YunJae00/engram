@@ -51,15 +51,15 @@ it('starts a similar request from where it began last time and the steps that wo
   expect(detailed).toContain('- press: Submit')
 })
 
-it('restores a running task from disk without running it before the person resumes, and the next message runs one turn', async () => {
+it('restores a running task from disk and continues it by itself with one lead step, asking the person nothing', async () => {
   const t = await setup(async () => readback('Verified after restart'))
   const task = await createTask(t.paths, 'Check saved supplier', 'bot-1')
   await updateTask(t.paths, task.id, x => { x.state = 'running'; x.turns = 1; x.result = 'Saved supplier' })
   await t.runner.resume()
-  expect(t.sent).toHaveLength(0)
-  await t.chat('Continue after checking the current state')
   expect((await t.settle('done')).result).toBe('Verified after restart')
   expect(t.sent).toHaveLength(1)
+  expect(t.sent[0]!.request.message).toContain('The delegated task, verbatim:\nCheck saved supplier')
+  expect((await t.settle('done')).question).toBeUndefined()
 })
 
 it('waits when consecutive unfinished turns report the same reason', async () => {
@@ -146,7 +146,7 @@ it('leaves committing presses for the person, one per page, and makes exactly th
   expect(t.sent[1]!.request.message).toContain('Approved: "Place on hold" on portal.example (https://portal.example/invoices/1)')
 })
 
-it('refuses a second message while the work runs, stops on request, and pauses interrupted work after a restart', async () => {
+it('refuses a second message while the work runs, stops on request, and continues interrupted work after a restart', async () => {
   let release!: () => void
   const t = await setup((_r, turn) => turn === 1 ? new Promise<TurnOutcome>((resolve) => { release = () => resolve(done('late')) }) : Promise.resolve(done('Resumed and finished')))
   const first = t.chat('Long job')
@@ -159,8 +159,8 @@ it('refuses a second message while the work runs, stops on request, and pauses i
   const task = await createTask(t.paths, 'Tidy the shared drive', 'bot-z')
   await updateTask(t.paths, task.id, (x) => { x.state = 'running'; x.turns = 1 })
   await t.runner.resume()
-  expect((await listTasks(t.paths)).find((x) => x.id === task.id)!.state).toBe('waiting')
-  expect(t.sent).toHaveLength(1)
+  await vi.waitFor(async () => expect((await listTasks(t.paths)).find((x) => x.id === task.id)).toMatchObject({ state: 'done', result: 'Resumed and finished' }))
+  expect(t.sent).toHaveLength(2)
 })
 
 it('claims a channel before disk awaits and does not dispatch after an early Stop', async () => {
@@ -420,7 +420,7 @@ it.each(['approve-task', 'approve'] as const)('after %s on a member\'s read card
   await t.runner.stopChannel('bot-bot-1')
 })
 
-it('the after-launch resume closes leftovers of the last run and never work begun in this one', async () => {
+it('the after-launch resume continues leftovers of the last run with one lead step and never touches work begun in this one', async () => {
   const t = await setup(async () => done('끝냈어요'))
   await t.chat('이번 주 일정 정리해줘')
   const own = await t.settle('done')
@@ -431,7 +431,8 @@ it('the after-launch resume closes leftovers of the last run and never work begu
   const after = await listTasks(t.paths)
   expect(after.find(x => x.id === own.id)).toMatchObject({ state: 'running' })
   expect(after.find(x => x.id === own.id)!.question).toBeUndefined()
-  expect(after.find(x => x.id === left.id)!.state).toBe('waiting')
-  expect(after.find(x => x.id === left.id)!.question).toBeUndefined()
-  expect(after.find(x => x.id === left.id)!.log.at(-1)!.line).toBe('The app restarted during this task.')
+  expect(after.find(x => x.id === left.id)!.record?.resumes).toBe(1)
+  await vi.waitFor(async () => expect((await listTasks(t.paths)).find(x => x.id === left.id)!.state).toBe('done'))
+  expect(t.sent.at(-1)!.request).toMatchObject({ botId: 'bot-2', message: expect.stringContaining('The app restarted while this job was running.') })
+  expect((await listTasks(t.paths)).find(x => x.id === left.id)!.question).toBeUndefined()
 })

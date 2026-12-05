@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, appendBotTurn, changeLinks, readLinks, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
+import { ANSWER_NOW, appendBotTurn, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -474,9 +474,10 @@ describe('team runner', () => {
     expect(w.reported).toEqual([])
   })
 
-  it('restart marks working members failed, closes their sessions and tells the lead; the team survives reload', async () => {
+  it('a job left waiting at a restart has its working members failed, their sessions closed and the lead told; the team survives reload', async () => {
     const w = await world(1, async () => 'ok')
     await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team = teamOf(member('m1', 'working'), member('m2', 'waiting'), member('m3', 'done', { result: 'kept' })) })
+    await updateTask(w.paths, w.id, t => { expect(restartJob(t, new Date())).toBe('leave') })
     await w.team.resume()
     const members = await w.members()
     expect(members.map(m => m.state)).toEqual(['failed', 'failed', 'done'])
@@ -1275,13 +1276,20 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(await readBotTranscript(w.paths, w.kim.id)).toEqual([])
   })
 
-  it('after a restart a task that waited for a background agent is not left hanging: the member is failed and the lead reports', async () => {
-    const w = await staffed(async () => 'unused')
-    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.team = teamOf(member('m1', 'working', { role: '지민', botId: w.kim.id, background: true })) })
+  it('after a restart a job that waited for its parts runs only the open part again, from its brief, under the resumed lead turn, and the lead reports once', async () => {
+    const briefs: string[] = []
+    const w = await staffed(async turn => { briefs.push(turn.prompt); return '리니어는 이번 주 일정 보기를 냈어요' })
+    const was = new Date(Date.now() - 60_000).toISOString()
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting'; t.awaitingEmployees = true; t.team = teamOf(member('m1', 'done', { role: '지민', botId: w.kim.id, background: true, result: '노션은 회의록 요약을 냈어요', hiredAt: was }), member('m2', 'working', { role: '서연', botId: w.park.id, background: true, brief: '리니어 이번 주 신기능', hiredAt: was })) })
+    await updateTask(w.paths, w.id, t => { expect(restartJob(t, new Date())).toBe('resume') })
     await w.team.resume()
-    expect((await w.members())[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
-    expect(w.reported).toEqual([`bot-b1 ${w.id}`])
-    expect(handed(await w.task())).toEqual([{ who: '지민', state: 'failed', result: 'Failed: the app restarted while this member was working.' }])
+    expect((await w.members()).map(m => [m.state, m.hiredAt === was])).toEqual([['done', true], ['hired', false]])
+    await updateTask(w.paths, w.id, t => { t.state = 'running' })
+    w.team.tools('bot-b1', w.kit, () => undefined)
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]), { timeout: 5000 })
+    expect(briefs).toHaveLength(1)
+    expect(briefs[0]).toContain('리니어 이번 주 신기능')
+    expect((await w.members()).map(m => [m.role, m.state, m.result])).toEqual([['지민', 'done', '노션은 회의록 요약을 냈어요'], ['서연', 'done', '리니어는 이번 주 일정 보기를 냈어요']])
   })
 })
 

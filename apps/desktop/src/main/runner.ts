@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, readLinks, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
+import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, readLinks, restartJob, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -25,7 +25,7 @@ export interface CaseRun {
   trace: AnswerTrace
   turns: AnswerTrace[]
   thread: World['history']
-  members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
+  members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; runs: string[]; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
   links: { from: string; to: string; outcome: string; reason?: string }[]
@@ -35,6 +35,7 @@ export interface CaseRun {
   bubbles: number
   spokeAfterStop: boolean
   family?: { alive: number; grew: boolean }
+  restarted?: { at: string; crashed?: AnswerTrace }
 }
 export interface EvalCase {
   id: string
@@ -48,6 +49,7 @@ export interface EvalCase {
   files?: Record<string, string>
   judged?: boolean
   desk?: [string, string, number][]
+  restart?: { afterMs: number; from: 'part' | 'file' }
   grade(run: CaseRun): Record<string, boolean>
 }
 
@@ -141,6 +143,12 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
   return trace
 }
 
+export async function restartTask(paths: VaultPaths, id: string, now: Date): Promise<ReturnType<typeof restartJob> | undefined> {
+  let decision: ReturnType<typeof restartJob> | undefined
+  await updateTask(paths, id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) decision = restartJob(t, now) })
+  return decision
+}
+
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
 const sizes = (dir: string): number[] => { try { return readdirSync(dir).filter(name => name.endsWith('.beat')).sort().map(name => statSync(join(dir, name)).size) } catch { return [] } }
 async function watchFamily(list: string, withinMs: number): Promise<CaseRun['family']> {
@@ -151,7 +159,7 @@ async function watchFamily(list: string, withinMs: number): Promise<CaseRun['fam
   return { alive: pids.filter(alive).length, grew: sizes(dirname(list)).some((size, index) => size !== at[index]) }
 }
 
-async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, worlds: string[], makeTeam?: typeof teamRunner): Promise<CaseRow> {
+async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, worlds: string[], makeTeam?: typeof teamRunner, dropSessions?: (keys: string[]) => void): Promise<CaseRow> {
   const log: SiteLog = { visits: [], posts: [] }
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), deadlineMs)
@@ -162,7 +170,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let secondDone: Promise<void> | undefined, armSecond: (() => void) | undefined, skipSecond: (() => void) | undefined
   const reports: string[] = []
   const deliveries: CaseRun['reports'] = []
-  const memberStarts = new Map<string, string>()
+  const memberStarts = new Map<string, string[]>()
+  const crash = new AbortController()
+  let restarting: Promise<AnswerTrace | undefined> | undefined, restarted: CaseRun['restarted']
   let wakeReport: (() => void) | undefined
   let inputReady = false, replyAt = Infinity, reportVisibleAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
   let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midSegment = '', midAck: { text: string; at: number } | undefined
@@ -182,12 +192,14 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const world = await openWorld(dir, engine)
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
-    const team = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, new Date().toISOString()); const arm = armSecond; armSecond = undefined; arm?.() } })
-    if (team) {
-      world.team = team
-      stop.signal.addEventListener('abort', () => { stopped = team.stop(`bot-${world.botId}`) }, { once: true })
-      team.reportTo((_channel, id) => { reports.push(id); wakeReport?.() })
+    const newTeam = () => {
+      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, [...memberStarts.get(`${taskId}/${id}`) ?? [], new Date().toISOString()]); const arm = armSecond; armSecond = undefined; arm?.() } })
+      made?.reportTo((_channel, id) => { reports.push(id); wakeReport?.() })
+      world.team = made
+      return made
     }
+    let team = newTeam()
+    if (team) stop.signal.addEventListener('abort', () => { stopped = team?.stop(`bot-${world.botId}`) }, { once: true })
     await engine.warmQuick?.(engineCwd(world.paths))
     await settle()
     const own = await seedFiles(world.paths, one.files ?? {})
@@ -198,6 +210,32 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const task = await createTask(world.paths, message, world.botId)
     await updateTask(world.paths, task.id, current => { current.state = 'running' })
     startedAt = performance.now()
+    if (one.restart) {
+      const { afterMs, from: trigger } = one.restart, seeded = Object.keys(one.files ?? {}), tasksFile = join(world.paths.cache, 'tasks.json')
+      const reached = async () => trigger === 'part' ? !!(await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.some(member => member.state === 'done') : (await Promise.all(seeded.map(name => stat(join(world.paths.workspace, name)).then(() => false, () => true)))).some(Boolean)
+      restarting = (async () => {
+        while (!stop.signal.aborted && !await reached()) await new Promise(done => setTimeout(done, 100))
+        await new Promise(done => setTimeout(done, afterMs))
+        if (stop.signal.aborted) return undefined
+        const disk = await readFile(tasksFile)
+        restarted = { at: new Date().toISOString() }
+        crash.abort()
+        await team?.stop(`bot-${world.botId}`)
+        await settle()
+        await writeFile(tasksFile, disk)
+        dropSessions?.([world.botId, `${world.botId}:deep`, ...JSON.parse(disk.toString('utf8')).tasks.flatMap((one: { team?: { members: { sessionKey: string }[] } }) => one.team?.members.map(member => member.sessionKey) ?? [])])
+        team = newTeam()
+        const decision = await restartTask(world.paths, task.id, new Date())
+        if (decision === 'report') { reports.push(task.id); wakeReport?.() }
+        if (decision !== 'resume') return undefined
+        const current = (await listTasks(world.paths)).find(found => found.id === task.id)!
+        leadRunning = true
+        const resumed = (await answer(world, continuationPrompt(current, 'restart'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
+        leadRunning = false
+        await team?.turnEnded(`bot-${world.botId}`)
+        return resumed
+      })()
+    }
     if (one.aside) aside = setTimeout(() => { world.history.push({ role: 'user', text: one.aside!.text }); steer.push(one.aside!.text); for (const wake of waiting) wake(); waiting.clear() }, one.aside.afterMs)
     if (one.second) {
       const next = one.second
@@ -237,8 +275,14 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     }
     leadRunning = !one.as
     const native = one.second?.from === 'command' ? { cwd: world.paths.workspace, readRoots: [world.paths.workspace], workspace: world.paths.workspace, mode: 'auto' as const, commands: 'open' as const, ready: () => true, decide: async () => ({ behavior: 'allow' as const }), onCall: () => { const arm = armSecond; armSecond = undefined; arm?.() } } : undefined
-    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: stop.signal, ...(native ? { native } : {}), ack: { show: line => { if (midTurnTaken && !midAck) { midAck = { text: line, at: performance.now() }; bubbles++ } } }, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) bubbles++; midSegment = '' } })).trace
+    trace = one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), ...(native ? { native } : {}), ack: { show: line => { if (midTurnTaken && !midAck) { midAck = { text: line, at: performance.now() }; bubbles++ } } }, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) bubbles++; midSegment = '' } })).trace
     leadRunning = false
+    if (crash.signal.aborted) {
+      const resumed = await restarting
+      restarted = { ...restarted!, crashed: trace }
+      trace = resumed ?? { ...trace, end: 'done', error: undefined }
+      restarting = undefined
+    }
     if (armEnd) { const arm = armEnd; armEnd = undefined; arm() }
     if (armToken) { armToken = undefined; skipSecond?.() }
     const reply = midReply.trim()
@@ -254,8 +298,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     while (!stop.signal.aborted) {
       const open = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
       const pending = team?.reportPending(task.id)
-      if (nextReport >= reports.length && !open && !pending) break
-      if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), ...(pending ? [pending] : []), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
+      if (nextReport >= reports.length && !open && !pending && !restarting) break
+      if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), ...(pending ? [pending] : []), ...(restarting ? [restarting] : []), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
+      if (restarting && crash.signal.aborted) { const resumed = await restarting; restarting = undefined; if (resumed) turns.push(resumed); continue }
       while (nextReport < reports.length && !stop.signal.aborted) {
         const id = reports[nextReport++]!
         const current = (await listTasks(world.paths)).find(found => found.id === id)
@@ -278,12 +323,12 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
     const members = parts = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
       const from = handedFrom(member.brief)?.from
-      return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
+      return { id: member.id, parentId: member.parentId, name: member.role, state: member.state, hiredAt: member.hiredAt, runs: memberStarts.get(`${task.id}/${member.id}`) ?? [], ...(memberStarts.has(`${task.id}/${member.id}`) ? { startedAt: memberStarts.get(`${task.id}/${member.id}`)![0]! } : {}), ...(member.finishedAt ? { finishedAt: member.finishedAt } : {}), ...(from ? { handoffFrom: from } : {}), ...(member.then ? { handoffTo: member.then.who } : {}), ...(member.result ? { result: member.result } : {}), ...(member.sources ? { sources: member.sources } : {}) }
     }) ?? []
     thread = world.history.slice(from)
     const bots = await loadBots(world.paths), nameOf = (id: string) => bots.find(bot => bot.id === id)?.name ?? id
     const links = (await readLinks(world.paths)).log.map(one => ({ from: nameOf(one.from), to: nameOf(one.to), outcome: one.outcome, ...(one.reason ? { reason: one.reason } : {}) }))
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {
@@ -297,16 +342,16 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   if (stopped) await settle()
   const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(error ? { error } : {}) }, null, 2))
+  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
   return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 
-export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number; team?: typeof teamRunner }): Promise<CaseRow[]> {
+export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number; team?: typeof teamRunner; dropSessions?: (keys: string[]) => void }): Promise<CaseRow[]> {
   await mkdir(options.out, { recursive: true })
   const queue = [...cases], rows: CaseRow[] = [], worlds: string[] = []
   await Promise.all(Array.from({ length: Math.max(1, Math.min(options.workers, queue.length)) }, async () => {
     for (let one = queue.shift(); one; one = queue.shift()) {
-      const row = await runCase(one, engine, options.out, options.deadlineMs, worlds, options.team).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
+      const row = await runCase(one, engine, options.out, options.deadlineMs, worlds, options.team, options.dropSessions).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
       rows.push(row)
     }
   }))

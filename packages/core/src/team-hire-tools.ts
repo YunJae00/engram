@@ -76,12 +76,6 @@ export function askPart(task: DelegatedTask, asker: TeamMember, to: Mate, questi
   return { id: createMember(task, asker.id, { role: to.name, brief: question, botId: to.id, ...(asker.botId ? { askedBy: asker.botId } : {}), lookup: true, ...(asker.background ? { background: true as const } : {}) }, at).id }
 }
 
-export function failOnRestart(team: TaskTeam, at: string, why = 'the app restarted while this member was working.'): string[] {
-  const lost = team.members.filter(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))
-  for (const m of lost) { m.state = 'failed'; m.result = `Failed: ${why}`; m.finishedAt = at }
-  return lost.map(m => m.id)
-}
-
 export function releaseAll(team: TaskTeam, at: string): string[] {
   return releaseMembers(team, at)
 }

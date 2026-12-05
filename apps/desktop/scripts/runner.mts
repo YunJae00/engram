@@ -28,7 +28,8 @@ const codex = selected === 'codex' ? await import('../src/main/engine-codex.js')
 if (codex) { const { initializeAccountProfiles } = await import('../src/main/account-profiles.js'); await initializeAccountProfiles(runnerUserData) }
 const engine = inputs ? new ClaudeEngine(inputs, process.env['ENGRAM_RUNNER_PROFILE'] ?? 'system') : new codex!.CodexEngine(process.env['ENGRAM_RUNNER_PROFILE'] || undefined)
 const started = Date.now()
-const rows = await runCases(cases, engine, { out, workers: Number(arg('workers') ?? 2), deadlineMs: Number(arg('deadline') ?? 480) * 1000, team: teamRunner })
+const dropSessions = (keys: string[]) => { for (const key of keys) if (inputs) inputs.sessions.closeMatching(key); else codex!.closeCodexSession(key) }
+const rows = await runCases(cases, engine, { out, workers: Number(arg('workers') ?? 2), deadlineMs: Number(arg('deadline') ?? 480) * 1000, team: teamRunner, dropSessions })
 if (inputs) { inputs.sessions.closeAll(); closeVoices(inputs) }
 else codex!.closeCodexSessions()
 console.log(summaryTable(rows))

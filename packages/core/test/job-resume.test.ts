@@ -1,0 +1,79 @@
+import { expect, it } from 'vitest'
+import { continuationPrompt, hireRefusal, restartJob, TASK_TOKEN_BUDGET, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+
+const NOW = new Date('2026-12-06T09:00:00.000Z')
+const EARLIER = '2026-12-06T08:59:00.000Z'
+const part = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `mate ${id}`, brief: `look up bakery ${id}`, background: true, state, sessionKey: `team-t-${id}`, hiredAt: EARLIER, ...more })
+const job = (more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't-1', goal: 'Find three bakeries open before seven', botId: 'b', state: 'running', turns: 3, tokensUsed: 4_000, createdAt: EARLIER, updatedAt: EARLIER, approvals: [], log: [], ...more })
+const team = (...members: TeamMember[]) => ({ members, ask: 'Three bakeries open before seven, one per mate', hires: members.length, maxHires: 6, maxDepth: 2, big: false })
+
+it('keeps handed-back parts and sends only the open part back to work with a fresh window', () => {
+  const kept = part('m1', 'done', { result: 'Wheat Corner opens 6:30', handBack: { items: [{ text: 'Wheat Corner opens 6:30', sources: ['https://wheat.example'] }], status: 'done' }, finishedAt: EARLIER })
+  const task = job({ state: 'waiting', awaitingEmployees: true, team: team(kept, structuredClone({ ...kept, id: 'm2' }), part('m3', 'working', { background: undefined })) })
+  const before = structuredClone(task.team!.members.slice(0, 2))
+  expect(restartJob(task, NOW)).toBe('resume')
+  expect(task.team!.members.slice(0, 2)).toEqual(before)
+  expect(task.team!.members[2]).toMatchObject({ state: 'hired', hiredAt: NOW.toISOString(), background: true })
+  expect(task).toMatchObject({ state: 'queued', record: { resumes: 1, resumedAt: NOW.toISOString() } })
+  expect(task.awaitingEmployees).toBeUndefined()
+})
+
+it('owes only the result step when every part has handed back', () => {
+  const task = job({ team: team(part('m1', 'done', { result: 'Rye House 6:45' }), part('m2', 'failed', { result: 'Failed: page gone' })) })
+  expect(restartJob(task, NOW)).toBe('report')
+  expect(task).toMatchObject({ state: 'waiting', awaitingEmployees: true })
+})
+
+it('leaves a job that waits for the person: a question, an unanswered card, a part asking, or a pause', () => {
+  for (const more of [{ state: 'waiting' as const, question: 'Which neighbourhood?' }, { state: 'waiting' as const, approvals: [{ id: 'a1', words: 'Send the list', host: 'mail', url: 'mailto:x', at: EARLIER }] }, { team: team(part('m1', 'waiting')) }, { state: 'waiting' as const }]) {
+    const task = job(more)
+    expect(restartJob(task, NOW)).toBe('leave')
+    expect(task.state).toBe(more.state ?? 'running')
+    expect(task.record?.resumes).toBeUndefined()
+  }
+})
+
+it('parks a job on its third resume or after a day untouched, and starts nothing for it', () => {
+  const third = job({ record: { done: [], resumes: 2 }, team: team(part('m1', 'working')) })
+  expect(restartJob(third, NOW)).toBe('park')
+  expect(third).toMatchObject({ state: 'waiting', record: { resumes: 2 } })
+  expect(third.team!.members[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
+  const stale = job({ updatedAt: new Date(NOW.getTime() - 25 * 60 * 60 * 1000).toISOString() })
+  expect(restartJob(stale, NOW)).toBe('park')
+  expect(stale.state).toBe('waiting')
+})
+
+it('settles every card answered before the restart so none of them grants anything after it', () => {
+  const task = job({ approvals: [{ id: 'a1', words: 'Post the summary', host: 'board', url: 'https://board.example', at: EARLIER, answer: 'approve-task' }, { id: 'a2', words: 'Delete the draft', host: 'files', url: 'file:///d', at: EARLIER, answer: 'approve' }] })
+  expect(restartJob(task, NOW)).toBe('resume')
+  expect(task.approvals.map(a => a.settled)).toEqual([true, true])
+  expect(task.record!.resumedAt! > task.approvals[0]!.at).toBe(true)
+})
+
+it('resumes a job stored before step 4 from its goal, and the lead step gets the record card with its committed actions', () => {
+  const old = job()
+  expect(restartJob(old, NOW)).toBe('resume')
+  expect(continuationPrompt(old, 'restart')).toContain('The delegated task, verbatim:\nFind three bakeries open before seven')
+  const recorded = job({ team: team(part('m1', 'done', { result: 'Wheat Corner' }), part('m2', 'working', { topic: 'east side' })), record: { done: [{ at: EARLIER, kind: 'part', text: 'mate m1: done, 1 items' }], next: 'East side bakery still missing.', actions: [{ tool: 'press', args: { target: 'Save shortlist' } }] } })
+  restartJob(recorded, NOW)
+  const card = continuationPrompt(recorded, 'restart')
+  expect(card).toContain('Ask card: Three bakeries open before seven, one per mate')
+  expect(card).toContain('- mate m1: done, 1 items')
+  expect(card).toContain('Left: East side bakery still missing.')
+  expect(card).toContain('- press {"target":"Save shortlist"}')
+  expect(card).toContain('Parts running again: mate m2 (east side)')
+})
+
+it('bounds the record card to 2,000 characters whatever the record holds', () => {
+  const task = job({ record: { done: Array.from({ length: 40 }, (_, i) => ({ at: EARLIER, kind: 'action' as const, text: `press ${'x'.repeat(280)} ${i}` })), next: 'n'.repeat(600), actions: Array.from({ length: 40 }, (_, i) => ({ tool: 'press', args: { target: `button ${i} ${'y'.repeat(200)}` } })) } })
+  const card = continuationPrompt(task, 'restart')
+  expect(card.slice(card.indexOf('Job record:'), card.indexOf('\n\nThe delegated task, verbatim:')).length).toBeLessThanOrEqual(2000)
+})
+
+it('carries the token and step counts across a restart, so the job budget still holds', () => {
+  const task = job({ tokensUsed: TASK_TOKEN_BUDGET, team: team(part('m1', 'working')) })
+  restartJob(task, NOW)
+  expect(task.tokensUsed).toBe(TASK_TOKEN_BUDGET)
+  expect(task.turns).toBe(3)
+  expect(hireRefusal(task, null, 1, 0, [task])).toContain('Job limit')
+})

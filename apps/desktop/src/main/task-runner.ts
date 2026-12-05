@@ -18,10 +18,10 @@ import {
   playbookContext,
   readBotTranscript,
   recordPlaybook,
+  restartJob,
   routineCardExpired,
   TASK_MAX_TURNS,
   TASK_TOKEN_BUDGET,
-  tasksToResume,
   updateTask,
   withoutReplies,
   withoutSecrets,
@@ -98,7 +98,7 @@ export function taskRunner(deps: {
     if (a.answer === 'approve-task') alwaysFor.set(id, (alwaysFor.get(id) ?? new Set()).add(kindOf(a.url, a.words)))
     if (a.answer === 'decline') declined.set(id, (declined.get(id) ?? new Set()).add(exactKey(a.url, a.words)))
   }
-  const covered = (t: DelegatedTask, url: string, words: string) => !!alwaysFor.get(t.id)?.has(kindOf(url, words)) || (url.startsWith('file:') && t.approvals.some(a => a.answer === 'approve-task' && kindOf(a.url, a.words) === kindOf(url, words)))
+  const covered = (t: DelegatedTask, url: string, words: string) => !!alwaysFor.get(t.id)?.has(kindOf(url, words)) || (url.startsWith('file:') && t.approvals.some(a => a.answer === 'approve-task' && !(t.record?.resumedAt && a.at < t.record.resumedAt) && kindOf(a.url, a.words) === kindOf(url, words)))
   const refused = (t: DelegatedTask, url: string, words: string) => !!declined.get(t.id)?.has(exactKey(url, words)) || t.approvals.some(a => a.answer === 'decline' && a.settled && a.url === url && a.words === words)
   const blocker = (t: DelegatedTask, url: string, words: string) => url.startsWith('file:') ? t.approvals.find(a => !a.answer && !a.settled && (a.url !== url || a.words !== words) && kindOf(a.url, a.words) === kindOf(url, words)) : undefined
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
@@ -305,15 +305,20 @@ export function taskRunner(deps: {
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) { t.state = 'stopped'; logTask(t, 'Stopped by you') } })
       }
     },
-    async resume(): Promise<void> {
+    async resume(settled?: () => Promise<void>): Promise<void> {
       const tasks = await listTasks(paths)
       for (const task of tasks) if (['queued', 'running', 'waiting'].includes(task.state)) owners.set(channelOf(task), task.id)
-      for (const task of tasks) if (task.unshown !== undefined) { await deps.deliver(channelOf(task), task.unshown, task.goal); await edit(task.id, t => { delete t.unshown }) }
-      for (const task of tasksToResume(tasks)) {
+      for (const task of tasks) if (task.unshown !== undefined) { await deps.deliver(channelOf(task), task.unshown, task.goal); await edit(task.id, t => { delete t.unshown; if (['running', 'queued'].includes(t.state)) t.state = 'waiting' }) }
+      const decided: [DelegatedTask, ReturnType<typeof restartJob>][] = []
+      for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state))) {
         const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))
         if (mine()) continue
-        if (lateOwed(task)) { await edit(task.id, t => { if (mine() || !['running', 'queued'].includes(t.state)) return; t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG) }); continue }
-        await edit(task.id, t => { if (mine() || !['running', 'queued'].includes(t.state)) return; t.state = 'waiting'; logTask(t, 'The app restarted during this task.') })
+        await edit(task.id, t => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()))]) })
+      }
+      await settled?.()
+      for (const [task, decision] of decided) {
+        if (decision === 'resume') void carryOn(task.id, 'restart').catch(error => flog('tasks', error))
+        else if (decision === 'report') void report(task.id, channelOf(task)).catch(error => flog('tasks', error))
       }
     },
     waitingForPerson: (channel: string): boolean => (waiting.get(channel) ?? 0) > 0,

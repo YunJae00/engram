@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, startMember, tasksToResume, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, startMember, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import type { VaultPaths } from '../src/vault.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -23,7 +23,6 @@ it('keeps delegated tasks on disk through concurrent changes and bounds their lo
   expect(tasks.find((t) => t.id === a.id)!.log).toHaveLength(60)
   expect(tasks.find((t) => t.id === b.id)!.finishedAt).toBeTruthy()
   expect(JSON.parse(await readFile(join(paths.cache, 'tasks.json'), 'utf8')).tasks).toHaveLength(2)
-  expect(tasksToResume(tasks).map((t) => t.id)).toEqual([a.id])
   await expect(createTask(paths, '   ', 'bot-c')).rejects.toThrow('Say what the task is')
 })
 
@@ -31,7 +30,7 @@ it('continues with the goal verbatim and says why', async () => {
   const paths = await tempPaths()
   const task = await createTask(paths, 'File the expense report\nKeep receipts attached.', 'bot-a')
   const restart = continuationPrompt(task, 'restart')
-  expect(restart).toContain('The app restarted')
+  expect(restart).toContain('The app restarted while this job was running. Start with one short sentence that you are picking the work back up')
   expect(restart.endsWith('The delegated task, verbatim:\nFile the expense report\nKeep receipts attached.')).toBe(true)
   expect(continuationPrompt(task, 'answer', 'Their answer: use the team card')).toContain('Their answer: use the team card')
   expect(continuationPrompt(task, 'report')).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
