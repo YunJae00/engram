@@ -1,10 +1,13 @@
-import { readdir, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { listCards } from '../src/cards.js'
+import { createCard, listCards } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { buildJ1, buildJ3, buildJ5, buildJ6, buildJ7 } from '../src/jobs/librarian.js'
+import { buildJ13 } from '../src/jobs/closure.js'
+import { buildJ12, resolvableCards } from '../src/jobs/resolve.js'
 import { JobRunner } from '../src/jobs/runner.js'
+import { buildJ11 } from '../src/jobs/session-harvest.js'
 import { createNote, loadNotes, readNote } from '../src/notes.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { asNote, tmpVaultRoot } from './helpers.js'
@@ -51,5 +54,33 @@ describe('a filing reply is read only through its schema', () => {
     const note = await createNote(paths, { body: '# Pottery fair\n\nWe went on 3 May 2026.' }, NOW)
     await expect(buildJ6(paths, '', [note], NOW).apply(JSON.stringify({ estimates: [{ id: note.front.id, happened_at: 20260503 }] }))).rejects.toThrow(/schema/)
     expect((await readNote(paths, note.front.id)).front.happened_at).toBeUndefined()
+  })
+})
+
+describe('the settling, closing and harvest replies are read through their schemas too', () => {
+  it('a harvested correction is marked by its corrects field, with the title as the model wrote it', async () => {
+    const job = buildJ11(paths, '', 'workbench', [{ role: 'user', text: 'the glaze fires at 1240, not 1260', at: '2026-10-03T10:00:00Z' }], ['Glaze fires at 1260'])
+    const effects = await job.apply(JSON.stringify({ notes: [{ title: 'Glaze firing temperature', body: 'It is 1240; the kept 1260 was a misread label.', corrects: true }] }))
+    expect(effects[0]).toMatch(/^correction from session: Glaze firing temperature → inbox\//)
+    const [file] = await readdir(paths.inbox)
+    expect(await readFile(join(paths.inbox, file!), 'utf8')).toContain('# Glaze firing temperature\n')
+  })
+
+  it('a verdict outside its three choices fails the settling job and leaves the card as it was', async () => {
+    const a = await createNote(paths, { body: '# Bench height\n\nThe bench is 90 cm.', origin: 'session' }, NOW)
+    const b = await createNote(paths, { body: '# Bench height again\n\nThe bench is 85 cm.', origin: 'session' }, NOW)
+    await createCard(paths, { cardType: 'conflict', targets: [a.front.id, b.front.id], rationale: 'two heights', proposed: '' }, NOW)
+    const [entry] = await resolvableCards(paths)
+    await expect(buildJ12(paths, '', entry!, NOW).apply(JSON.stringify({ verdict: 'maybe', winner: null, reason: 'unsure' }))).rejects.toThrow(/schema/)
+    const [card] = await listCards(paths)
+    expect(card!.status).toBe('proposed')
+    expect(card!.held).toBeUndefined()
+  })
+
+  it('a closure missing its reason fails the closing job and closes nothing', async () => {
+    const loop = await createNote(paths, { body: '# Return the drill\n\nGive the drill back to the neighbour.', open_loop: true, origin: 'session' }, NOW)
+    const done = await createNote(paths, { body: '# Drill returned\n\nThe drill went back on Sunday.', origin: 'session' }, new Date('2026-10-05T00:00:00Z'))
+    await expect(buildJ13(paths, '', { loops: [loop], conclusions: [done] }, NOW).apply(JSON.stringify({ closures: [{ loop: loop.front.id, closed_by: done.front.id }] }))).rejects.toThrow(/schema/)
+    expect((await readNote(paths, loop.front.id)).front.open_loop).toBe(true)
   })
 })

@@ -4,11 +4,10 @@ import { MockEngine } from '../src/engine/mock.js'
 import { refreshBrief } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asBrief, tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-27T09:00:00Z')
-const BODY = '# 브리핑\n\n## Today’s briefing\n\n- **세금 신고** — 기한 지남'
-const BRIEF = JSON.stringify({ written: true, markdown: BODY })
+const BRIEF = asBrief({ todo: [{ label: '세금 신고', step: '기한 지남' }] })
 
 describe('refreshBrief', () => {
   async function vaultWithLoop(prefix: string) {

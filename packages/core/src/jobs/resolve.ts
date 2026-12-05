@@ -1,10 +1,10 @@
 import { approveCard, holdCard, listCards, rejectCard, type Card } from '../cards.js'
-import { extractJson } from '../engine/types.js'
 import { readNote } from '../notes.js'
 import type { Note } from '../schema.js'
 import type { VaultPaths } from '../vault.js'
 import { withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
+import { readReply } from './schemas.js'
 
 function isMachineWritten(note: Note): boolean {
   return note.front.origin === 'session'
@@ -36,9 +36,9 @@ export async function resolvableCards(paths: VaultPaths): Promise<ResolvableCard
 }
 
 interface Verdict {
-  verdict?: string
-  winner?: string
-  reason?: string
+  verdict: 'resolve' | 'keep-both' | 'escalate'
+  winner: string | null
+  reason: string
 }
 
 export function buildJ12(
@@ -57,21 +57,15 @@ export function buildJ12(
       notes: notes.map((n) => ({ id: n.front.id, created: n.front.created, body: n.body.slice(0, 2400) })),
     }),
     apply: async (result) => {
-      let parsed: Verdict
-      try {
-        parsed = extractJson(result) as Verdict
-      } catch {
-        await holdCard(paths, card.id, 'verdict could not be read')
-        return [`held quietly: ${card.id} (verdict could not be read)`]
-      }
+      const parsed = readReply<Verdict>('J12', result)
       if (parsed.verdict === 'keep-both') {
         if (card.cardType === 'conflict') await approveCard(paths, card.id, { choice: 'both', actor: 'librarian' }, now)
-        else await rejectCard(paths, card.id, `not a contradiction — both kept: ${parsed.reason ?? ''}`, now, 'librarian')
-        return [`not a contradiction: ${card.id} — both kept (${parsed.reason ?? ''})`]
+        else await rejectCard(paths, card.id, `not a contradiction — both kept: ${parsed.reason}`, now, 'librarian')
+        return [`not a contradiction: ${card.id} — both kept (${parsed.reason})`]
       }
       if (parsed.verdict !== 'resolve') {
-        await holdCard(paths, card.id, parsed.reason ?? 'undecidable')
-        return [`held quietly: ${card.id} (${parsed.reason ?? 'undecidable'})`]
+        await holdCard(paths, card.id, parsed.reason)
+        return [`held quietly: ${card.id} (${parsed.reason})`]
       }
       const winner = notes.find((n) => n.front.id === parsed.winner)
       if (!winner) {
@@ -81,8 +75,8 @@ export function buildJ12(
       const losers = notes.filter((n) => n.front.id !== winner.front.id)
       if (losers.some((n) => !isMachineWritten(n))) {
         if (card.cardType === 'conflict') await approveCard(paths, card.id, { choice: 'both', actor: 'librarian' }, now)
-        else await rejectCard(paths, card.id, `user-written note protected — both kept: ${parsed.reason ?? ''}`, now, 'librarian')
-        return [`user note protected: ${card.id} — both kept instead of resolving (${parsed.reason ?? ''})`]
+        else await rejectCard(paths, card.id, `user-written note protected — both kept: ${parsed.reason}`, now, 'librarian')
+        return [`user note protected: ${card.id} — both kept instead of resolving (${parsed.reason})`]
       }
       if (card.cardType === 'conflict') {
         await approveCard(paths, card.id, { choice: winner.front.id === notes[0]?.front.id ? 'A' : 'B', actor: 'librarian' }, now)
@@ -90,7 +84,7 @@ export function buildJ12(
         await approveCard(paths, card.id, { actor: 'librarian' }, now)
       }
       return [
-        `auto-settled: ${card.id} [${card.cardType}] → kept ${winner.front.id}, retired ${losers.map((n) => n.front.id).join(', ')} (${parsed.reason ?? ''})`,
+        `auto-settled: ${card.id} [${card.cardType}] → kept ${winner.front.id}, retired ${losers.map((n) => n.front.id).join(', ')} (${parsed.reason})`,
       ]
     },
   }

@@ -4,7 +4,7 @@ import { MockEngine } from '../src/engine/mock.js'
 import { auditSlice, loadState, sweep } from '../src/jobs/sweep.js'
 import { createNote, loadNotes } from '../src/notes.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
-import { asNote, tmpVaultRoot } from './helpers.js'
+import { asDigest, asBrief, asNote, tmpVaultRoot } from './helpers.js'
 
 const DAY_ONE = new Date('2026-07-12T00:00:00Z')
 const DAY_TWO = new Date('2026-07-13T00:00:00Z')
@@ -47,9 +47,9 @@ function engineWith(j4: (prompt: string) => string): MockEngine {
     J5: '{"cards":[]}',
     J6: '{"estimates":[]}',
     J7: '{"cards":[],"aliases":[]}',
-    J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
+    J8: asBrief(),
     J9: '{"body":"# 허브\\n\\n종합."}',
-    J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 정리함.' }),
+    J10: asDigest({ accumulated: ['정리함.'] }),
   })
 }
 

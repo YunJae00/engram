@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { extractJson } from '../engine/types.js'
 import { createNote, readNote, writeNote } from '../notes.js'
 import type { SemanticEdge } from '../neighbors.js'
 import type { Note } from '../schema.js'
@@ -9,6 +8,7 @@ import { topicComponents } from './graph.js'
 import { mergeBySubject, type SubjectKnowledge } from './subject.js'
 import { withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
+import { readReply } from './schemas.js'
 
 const digest = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
@@ -61,11 +61,6 @@ function hubCoversTopic(hub: Note | null, memberIds: readonly string[]): boolean
   return hub.front.derived_from.every((id) => ids.has(id))
 }
 
-function isHubBody(text: string | undefined): boolean {
-  const t = (text ?? '').trim()
-  return t.startsWith('#') && t.length >= 40
-}
-
 export function buildJ9(
   paths: VaultPaths,
   agentsMd: string,
@@ -90,9 +85,8 @@ export function buildJ9(
       existing_hub: sameTopic && existingHub ? { id: existingHub.front.id, body: existingHub.body.slice(0, 600) } : undefined,
     }),
     async apply(result) {
-      const parsed = extractJson(result) as { body?: string }
-      if (!isHubBody(parsed.body)) return ['ignored: hub body too thin']
-      const body = parsed.body!.trim()
+      const { title, bullets } = readReply<{ title: string; bullets: string[] }>('J9', result)
+      const body = [`# ${title}`, '', ...bullets.map((line) => `- ${line}`), '', '## Notes', ...recent.map((n) => `- ${noteTitle(n)} (${n.front.id})`)].join('\n')
       if (existingHub) {
         const hub = await readNote(paths, existingHub.front.id)
         hub.body = body

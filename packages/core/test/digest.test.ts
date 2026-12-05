@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MockEngine } from '../src/engine/mock.js'
 import { buildJ10, digestInput } from '../src/jobs/digest.js'
-import { BRIEF_SCHEMA } from '../src/jobs/librarian.js'
+import { JOB_SCHEMAS } from '../src/jobs/schemas.js'
 import { sweep, loadState } from '../src/jobs/sweep.js'
 import { createNote, loadNotes } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asDigest, asBrief, tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-12T00:00:00Z')
 
@@ -18,8 +18,8 @@ const CANNED = {
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
   J7: '{"cards":[],"aliases":[]}',
-  J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
-  J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 이사 준비가 진행됐다.' }),
+  J8: asBrief(),
+  J10: asDigest({ accumulated: ['이사 준비가 진행됐다.'] }),
 }
 
 describe('J10 weekly digest', () => {
@@ -39,20 +39,24 @@ describe('J10 weekly digest', () => {
     expect(input.hubs).toEqual(['허브'])
   })
 
-  it('apply writes _views/digest-YYYY-MM-DD.md; a refusal writes nothing', async () => {
+  it('apply writes _views/digest-YYYY-MM-DD.md from the fields with the catalog headings; a refusal writes nothing', async () => {
     const paths = await initVault(await tmpVaultRoot('digest-apply'), { git: false })
     await createNote(paths, { id: 'n-a', body: '# A\n\n내용' }, NOW)
     const input = digestInput(await loadNotes(paths), NOW)
+    const ko = { digest: '주간 다이제스트', accumulated: '이번 주 쌓인 것', cooling: '식어 가는 것', orphans: '아직 연결되지 않은 것', nothing: '오늘은 급한 일이 없어요.' }
 
-    const bad = buildJ10(paths, '', input, NOW)
-    await expect(bad.apply(JSON.stringify({ written: false, markdown: '' }))).rejects.toThrow()
+    const bad = buildJ10(paths, '', input, NOW, ko)
+    await expect(bad.apply(JSON.stringify({ written: false, accumulated: [], cooling: [], orphans: [] }))).rejects.toThrow()
     await expect(bad.apply('# 주간 다이제스트\n\n- A가 생겼다.')).rejects.toThrow()
-    expect(bad.jsonSchema).toBe(BRIEF_SCHEMA)
+    expect(bad.jsonSchema).toBe(JOB_SCHEMAS.J10)
+    expect(await readdir(paths.views)).not.toContain('digest-2026-07-12.md')
 
-    const good = buildJ10(paths, '', input, NOW)
-    await good.apply(JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- A가 생겼다.' }))
+    const good = buildJ10(paths, '', input, NOW, ko)
+    await good.apply(asDigest({ accumulated: ['A가 생겼다.'], orphans: [{ title: 'A', where: '아직 혼자인 주제' }] }))
     const body = await readFile(join(paths.views, 'digest-2026-07-12.md'), 'utf8')
-    expect(body).toContain('쌓인 것')
+    expect(body).toBe('# 주간 다이제스트\n\n## 이번 주 쌓인 것\n- A가 생겼다.\n\n## 아직 연결되지 않은 것\n- **A** — 아직 혼자인 주제\n')
+    await good.apply(asDigest())
+    expect(await readFile(join(paths.views, 'digest-2026-07-12.md'), 'utf8')).toBe('# 주간 다이제스트\n\n오늘은 급한 일이 없어요.\n')
   })
 
   it('sweep writes the digest weekly, not on the next sweep', async () => {

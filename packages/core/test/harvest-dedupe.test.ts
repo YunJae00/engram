@@ -13,8 +13,9 @@ describe('J11 does not re-harvest what it already kept', () => {
   it('rejects malformed output instead of acknowledging and losing the pending span', async () => {
     const paths = await initVault(await tmpVaultRoot('harvest-invalid'), { git: false })
     const job = buildJ11(paths, '', 'work', TURNS)
-    for (const output of ['{}', '{"notes":null}', '{"notes":[{"title":"Missing body"}]}'])
-      await expect(job.apply(output)).rejects.toThrow('Invalid session harvest response')
+    for (const output of ['{}', '{"notes":null}', '{"notes":[{"title":"Missing body","corrects":false}]}'])
+      await expect(job.apply(output)).rejects.toThrow(/schema/)
+    await expect(job.apply('{"notes":[{"title":" ","body":"x","corrects":false}]}')).rejects.toThrow('Invalid session harvest response')
     await expect(job.apply('{"notes":[]}')).resolves.toEqual(['nothing worth keeping'])
     expect(job.prompt).toContain(TURNS[0]!.at)
   })
@@ -23,20 +24,22 @@ describe('J11 does not re-harvest what it already kept', () => {
     const kept = ['넛지 카드는 포커스를 뺏지 않는다', '리뷰 큐 질문은 conflict만 즉시 묻는다']
     const job = buildJ11(paths, '', 'strata', TURNS, kept)
     for (const title of kept) expect(job.prompt).toContain(title)
-    expect(job.prompt).toContain('Do not write any of the above again')
-    expect(job.prompt).toContain('an empty array is the correct answer')
+    expect(job.prompt).toContain('Give only what this stretch newly concluded')
+    expect(job.prompt).toContain('Most stretches hold nothing: then give no notes')
   })
 
   it('says nothing about previous notes on the first harvest of a conversation', async () => {
     const paths = await initVault(await tmpVaultRoot('harvest-first'), { git: false })
     const job = buildJ11(paths, '', 'strata', TURNS)
     expect(job.prompt).not.toContain('이미 남긴 것')
+    expect(job.prompt).not.toContain('Already kept from this conversation')
   })
 
   it('leaves room to correct an earlier note rather than only staying silent', async () => {
     const paths = await initVault(await tmpVaultRoot('harvest-correct'), { git: false })
     const job = buildJ11(paths, '', 'strata', TURNS, ['showInactive 미사용'])
-    expect(job.prompt).toContain('Correction')
+    expect(job.prompt).toContain('with corrects set to true')
+    expect(JSON.stringify(job.jsonSchema)).toContain('"corrects"')
   })
 
   it('the same span asks the engine the same question twice (journal skip)', async () => {

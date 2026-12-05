@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto'
 import { writeCapture } from '../capture.js'
-import { extractJson } from '../engine/types.js'
 import { renderSpan, type SessionTurn } from '../sessions.js'
 import type { VaultPaths } from '../vault.js'
 import { fitting, PAYLOAD_CHARS, sizeOf, withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
+import { readReply } from './schemas.js'
 
 interface HarvestedNote {
   title: string
   body: string
+  corrects: boolean
 }
 
 function spanDigest(turns: SessionTurn[]): string {
@@ -22,16 +23,14 @@ function spanDigest(turns: SessionTurn[]): string {
 
 export const harvestSpan = (turns: SessionTurn[]): SessionTurn[] => fitting(turns, PAYLOAD_CHARS - 200, (turn) => sizeOf(renderSpan([turn])) + 1)
 
+const KEPT_TITLES = 40
+
 function alreadyKeptSection(kept: string[]): string {
   if (kept.length === 0) return ''
   return [
-    '',
-    '## Already kept from this conversation',
-    ...kept.map((title) => `- ${title}`),
-    '',
-    '**Do not write any of the above again.** Not even reworded — that turns one conclusion into two notes, and the librarian will then ask the user which of them is right.',
-    'Keep only what was **newly concluded in this stretch**. When nothing new concluded, an empty array is the correct answer.',
-    'If something above turned out to be **wrong** in this stretch, keep only that as a correction note: prefix the title with "Correction: " and open the body with what was wrong and how.',
+    '\n\nAlready kept from this conversation:',
+    ...kept.slice(-KEPT_TITLES).map((title) => `- ${title.slice(0, 120)}`),
+    'Give only what this stretch newly concluded. When this stretch shows that a kept item was wrong, give one note that says what was wrong and how, with corrects set to true.',
   ].join('\n')
 }
 
@@ -50,21 +49,17 @@ export function buildJ11(
     inputKey: `${project}:${spanDigest(span)}`,
     ...withPrompt(agentsMd, 'J11', { project, conversation: renderSpan(span) }, alreadyKeptSection(alreadyKept)),
     async apply(result) {
-      const parsed = extractJson(result) as { notes?: HarvestedNote[] }
-      if (!Array.isArray(parsed?.notes) || parsed.notes.some(note =>
-        !note || typeof note.title !== 'string' || !note.title.trim() || typeof note.body !== 'string' || !note.body.trim()))
+      const notes = readReply<{ notes: HarvestedNote[] }>('J11', result).notes
+      if (notes.some((note) => !note.title.trim() || !note.body.trim()))
         throw new Error('Invalid session harvest response: expected a notes array with non-empty titles and bodies')
-      const notes = parsed.notes
       if (notes.length === 0) return ['nothing worth keeping']
       const effects: string[] = []
       for (const note of notes) {
-        const title = String(note?.title ?? '').trim()
-        const body = String(note?.body ?? '').trim()
-        if (!title || !body) continue
-        const { file, duplicate } = await writeCapture(paths.inbox, `# ${title}\n\n${body}\n`, 'session', project)
+        const title = note.title.trim()
+        const { file, duplicate } = await writeCapture(paths.inbox, `# ${title}\n\n${note.body.trim()}\n`, 'session', project)
         if (duplicate) continue
         onKept?.(title)
-        effects.push(`harvested from session: ${title} → inbox/${file}`)
+        effects.push(`${note.corrects ? 'correction' : 'harvested'} from session: ${title} → inbox/${file}`)
       }
       return effects.length > 0 ? effects : ['nothing worth keeping']
     },

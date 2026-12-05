@@ -84,6 +84,7 @@ import {
   type Note,
   type RoutineRunResult,
   type RunReport,
+  type ViewLines,
  appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
@@ -231,6 +232,12 @@ export {
 } from './engine-health.js'
 
 export const LIBRARIAN_RUN_OPTS = { concurrency: 1, modelHint: 'fast' } as const
+
+async function viewLines(): Promise<ViewLines> {
+  const chosen = (await loadSettings()).uiLanguage
+  const lang = (chosen === 'system' ? app.getLocale() : chosen).startsWith('ko') ? 'ko' : 'en'
+  return { digest: tIn(lang, 'views.digest'), accumulated: tIn(lang, 'views.accumulated'), cooling: tIn(lang, 'views.cooling'), orphans: tIn(lang, 'views.orphans'), nothing: tIn(lang, 'views.nothing') }
+}
 
 const MESSAGE_CHARS = 2_000
 
@@ -383,6 +390,7 @@ export async function drainAbsorbQueue(ctx: VaultContext): Promise<void> {
       const runEngine = ctx.engines[0]
       const report = await sweep(ctx.paths, ctx.engines, {
         ...LIBRARIAN_RUN_OPTS,
+        views: await viewLines(),
         onJobStart: (job, index, total) => {
           jobsRun.push(job)
           broadcast({ type: 'sweep:job', job, index, total })
@@ -486,6 +494,7 @@ async function autoTidy(ctx: VaultContext): Promise<void> {
     const runEngine = ctx.engines[0]
     const report = await sweep(ctx.paths, ctx.engines, {
       ...LIBRARIAN_RUN_OPTS,
+      views: await viewLines(),
       onJobStart: (job, index, total) => {
         jobsRun.push(job)
         broadcast({ type: 'sweep:job', job, index, total })
@@ -1107,6 +1116,7 @@ export function registerIpc(ctx: VaultContext): void {
       const runEngine = ctx.engines[0]
       const report = await sweep(paths, ctx.engines, {
         ...LIBRARIAN_RUN_OPTS,
+        views: await viewLines(),
         onJobStart: (job, index, total) => {
           jobsRun.push(job)
           broadcast({ type: 'sweep:job', job, index, total })

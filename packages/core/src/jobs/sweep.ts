@@ -33,6 +33,7 @@ import {
   pendingCardsForBrief,
   readInboxFile,
   undeterminedForJ6,
+  type ViewLines,
 } from './librarian.js'
 import { planHubJobs } from './hub.js'
 import { buildJ10, digestInput } from './digest.js'
@@ -75,6 +76,7 @@ interface SweepOptions extends RunnerOptions {
   ingest?: import('../ingest.js').IngestOptions
   autonomy?: import('./librarian.js').Autonomy
   skipBrief?: boolean
+  views?: ViewLines
 }
 
 interface SweepReport extends RunReport {
@@ -215,7 +217,7 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
   if (!options.skipBrief && digestDue) {
     const input = digestInput(postNotes, now)
     if (input.recent.length > 0) {
-      const digestReport = await runner.runAll([buildJ10(paths, agentsMd, input, now)])
+      const digestReport = await runner.runAll([buildJ10(paths, agentsMd, input, now, options.views)])
       report.executed += digestReport.executed
       report.skipped += digestReport.skipped
       report.failed.push(...digestReport.failed)
@@ -233,7 +235,7 @@ export async function sweep(paths: VaultPaths, engines: Engine[], options: Sweep
       ...openLoopsForBrief(postNotes, now),
       cards: await newCardsForBrief(paths, cardsBefore),
     }
-    const briefReport = await runner.runAll([buildJ8(paths, agentsMd, summary, now)])
+    const briefReport = await runner.runAll([buildJ8(paths, agentsMd, summary, now, options.views)])
     briefWritten = briefReport.executed > 0
     report.executed += briefReport.executed
     report.failed.push(...briefReport.failed)
@@ -346,7 +348,7 @@ export async function processCapture(
 export async function refreshBrief(
   paths: VaultPaths,
   engines: Engine[],
-  options: RunnerOptions = {},
+  options: RunnerOptions & { views?: ViewLines } = {},
 ): Promise<{ written: boolean }> {
   if (engines.length === 0) return { written: false }
   const now = options.now?.() ?? new Date()
@@ -357,6 +359,6 @@ export async function refreshBrief(
     cards: await pendingCardsForBrief(paths),
   }
   const runner = new JobRunner(paths, engines, options)
-  const report = await runner.runAll([buildJ8(paths, await readAgentsMd(paths), summary, now)])
+  const report = await runner.runAll([buildJ8(paths, await readAgentsMd(paths), summary, now, options.views)])
   return { written: report.executed > 0 }
 }

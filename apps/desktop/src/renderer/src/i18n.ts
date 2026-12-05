@@ -423,6 +423,11 @@ export const en = {
 
   'chat.send': 'Send',
   'chat.tooLong': 'This message is over 2,000 characters. Please shorten it and send it again.',
+  'views.digest': 'Weekly digest',
+  'views.accumulated': 'What accumulated',
+  'views.cooling': 'Cooling off',
+  'views.orphans': 'Never connected',
+  'views.nothing': 'Nothing needs you today.',
 
   'settings.title': 'Settings',
   'settings.autoStart': 'Start at login',

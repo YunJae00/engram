@@ -6,7 +6,7 @@ import { buildJ11 } from '../src/jobs/session-harvest.js'
 import { buildJ12 } from '../src/jobs/resolve.js'
 import { buildJ13 } from '../src/jobs/closure.js'
 import { AGENTS_MD_V1 } from '../src/agents-template.js'
-import { buildJobPrompt } from '../src/jobs/prompts.js'
+import { buildJobPrompt, JOB_TEXT } from '../src/jobs/prompts.js'
 import type { Note } from '../src/schema.js'
 import type { VaultPaths } from '../src/vault.js'
 
@@ -33,16 +33,16 @@ async function jobs() {
   }
 }
 
-const SIZES = { J1: 624, J2: 136, J3: 269, J4: 260, J5: 72, J6: 113, J7: 301, J8: 3320, J9: 800, J10: 880, J11: 1845, J12: 2241, J13: 1000 }
+const SIZES = { J1: 624, J2: 136, J3: 269, J4: 260, J5: 72, J6: 113, J7: 301, J8: 837, J9: 306, J10: 318, J11: 561, J12: 402, J13: 304 }
 
-const REWRITTEN = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7']
+const REWRITTEN = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13']
 const quoted = (text: string) => text.match(/["\u201c\u201d\u2018\u2019`]|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])/u)?.[0]
 
 describe('the texts a filing model reads', () => {
   it('each job text is at its measured size, and all of them together', async () => {
     const sizes = Object.fromEntries(Object.entries(await jobs()).map(([kind, job]) => [kind, job.instruction.length]))
     expect(sizes).toEqual(SIZES)
-    expect(Object.values(sizes).reduce((sum, size) => sum + size, 0)).toBe(14274 - 1531 - 269 - 921 - 386 - 168 - 161 - 752 + 624 + 136 + 269 + 260 + 72 + 113 + 301)
+    expect(Object.values(sizes).reduce((sum, size) => sum + size, 0)).toBe(4503)
   })
 
   it('the short-briefing rules hold for each rewritten text: no quoted phrase, no Hangul, at most 850 characters', async () => {
@@ -72,8 +72,14 @@ describe('the texts a filing model reads', () => {
     expect(buildJobPrompt('## 5.5 Style\nTerse.', 'J9', '{instruction}', 7)).toBe(frame.replace('{rules}', '## 5.5 Style\nTerse.').replace('{payload JSON}', '7'))
   })
 
-  it('the kept-titles suffix of a session harvest is at its measured size for one title', () => {
-    expect(buildJ11(PATHS, '', 'p', [], ['T']).instruction.length - buildJ11(PATHS, '', 'p', []).instruction.length).toBe(518)
+  it('the kept-titles suffix of a session harvest is at its measured size for one title, keeps at most 40 titles of 120, and follows the same rules', () => {
+    const suffix = buildJ11(PATHS, '', 'p', [], Array.from({ length: 45 }, (_, at) => `kept ${at} ${'x'.repeat(200)}`)).instruction.slice(JOB_TEXT.J11.length)
+    expect(suffix.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(40)
+    expect(suffix).not.toContain('kept 4 ')
+    expect(Math.max(...suffix.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.length))).toBe(122)
+    expect(quoted(suffix)).toBeUndefined()
+    expect(suffix.length).toBeLessThanOrEqual(850 + 40 * 122)
+    expect(buildJ11(PATHS, '', 'p', [], ['T']).instruction.length - buildJ11(PATHS, '', 'p', []).instruction.length).toBe(214)
   })
 
   it('quotes from the rule file only the decay table for note making and the style lines, cut at a line to 1,500', () => {

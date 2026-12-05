@@ -4,7 +4,7 @@ import { MockEngine } from '../src/engine/mock.js'
 import { createNote, readNote } from '../src/notes.js'
 import { sweep } from '../src/jobs/sweep.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asDigest, asBrief, tmpVaultRoot } from './helpers.js'
 
 const engine = new MockEngine({
   J2: '{"links":[]}',
@@ -13,8 +13,8 @@ const engine = new MockEngine({
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
   J7: '{"cards":[],"aliases":[]}',
-  J8: JSON.stringify({ written: true, markdown: '# Brief\n\nnothing new.' }),
-  J10: JSON.stringify({ written: true, markdown: '# Weekly digest\n\n## What accumulated\n\n- pricing notes.' }),
+  J8: asBrief(),
+  J10: asDigest({ accumulated: ['pricing notes.'] }),
 })
 
 describe('supersede/chronology inversion → card ⑥ (M5)', () => {

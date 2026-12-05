@@ -11,18 +11,25 @@ interface Schema {
 
 const text: Schema = { type: 'string' }
 const maybe: Schema = { type: ['string', 'null'] }
+const flag: Schema = { type: 'boolean' }
 const list = (items: Schema): Schema => ({ type: 'array', items })
 const object = (properties: Record<string, Schema>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
 const cards = (kind: string) => object({ cards: list(object({ cardType: { type: 'string', enum: [kind] }, targets: list(text), rationale: text, proposed: text })) })
 
-export const JOB_SCHEMAS: Partial<Record<JobKind, Schema>> = {
-  J1: object({ type: text, decay: { type: 'string', enum: [...DECAY_LEVELS] }, body: text, happened_at: maybe, valid_until: maybe, salience: { type: 'string', enum: ['high', 'normal'] }, triggers: list(text), open_loop: { type: 'boolean' }, due_at: maybe }),
+export const JOB_SCHEMAS: Record<JobKind, Schema> = {
+  J1: object({ type: text, decay: { type: 'string', enum: [...DECAY_LEVELS] }, body: text, happened_at: maybe, valid_until: maybe, salience: { type: 'string', enum: ['high', 'normal'] }, triggers: list(text), open_loop: flag, due_at: maybe }),
   J2: object({ links: list(object({ id: text, reason: text })) }),
   J3: cards('conflict'),
   J4: cards('supersede'),
   J5: cards('stale'),
   J6: object({ estimates: list(object({ id: text, happened_at: text })) }),
   J7: object({ ...cards('merge').properties, aliases: list(list(text)) }),
+  J8: object({ written: flag, start: text, todo: list(object({ label: text, step: text })), upcoming: list(object({ title: text, when: text })), review: list(object({ title: text, why: text })) }),
+  J9: object({ title: text, bullets: list(text) }),
+  J10: object({ written: flag, accumulated: list(text), cooling: list(object({ title: text, why: text })), orphans: list(object({ title: text, where: text })) }),
+  J11: object({ notes: list(object({ title: text, body: text, corrects: flag })) }),
+  J12: object({ verdict: { type: 'string', enum: ['resolve', 'keep-both', 'escalate'] }, winner: maybe, reason: text }),
+  J13: object({ closures: list(object({ loop: text, closed_by: text, reason: text })) }),
 }
 
 function typeOf(value: unknown): string {
@@ -44,6 +51,6 @@ function conforms(value: unknown, schema: Schema): boolean {
 
 export function readReply<T>(kind: JobKind, result: string): T {
   const value: unknown = JSON.parse(result)
-  if (!conforms(value, JOB_SCHEMAS[kind]!)) throw new Error(`${kind}: the reply does not match its schema`)
+  if (!conforms(value, JOB_SCHEMAS[kind])) throw new Error(`${kind}: the reply does not match its schema`)
   return value as T
 }

@@ -7,7 +7,7 @@ import { sweep } from '../src/jobs/sweep.js'
 import { createNote, loadNotes, readNote } from '../src/notes.js'
 import type { Note } from '../src/schema.js'
 import { initVault } from '../src/vault.js'
-import { asNote, tmpVaultRoot } from './helpers.js'
+import { asDigest, asBrief, asNote, tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-10T00:00:00Z')
 
@@ -76,7 +76,7 @@ describe('matchHub', () => {
 })
 
 describe('J9 topic hub synthesis', () => {
-  const HUB_BODY = '# 배포 개편\n\n- 배포 요일이 화→금으로 옮겨졌고 CI가 선행 조건이 됐다.\n- 열린 질문: 롤백 절차.\n\n## 노트\n\n- 배포 절차 (n-a)'
+  const HUB = JSON.stringify({ title: '배포 개편', bullets: ['배포 요일이 화→금으로 옮겨졌고 CI가 선행 조건이 됐다.', '열린 질문: 롤백 절차.'] })
 
   async function linkedVault(prefix: string) {
     const paths = await initVault(await tmpVaultRoot(prefix), { git: false })
@@ -91,12 +91,13 @@ describe('J9 topic hub synthesis', () => {
     const paths = await linkedVault('j9-create')
     const members = await loadNotes(paths)
     const spec = buildJ9(paths, '', members, null, NOW)
-    const effects = await spec.apply(JSON.stringify({ body: HUB_BODY }))
+    const effects = await spec.apply(HUB)
     expect(effects.join('\n')).toContain('hub created')
     const hub = (await loadNotes(paths)).find((n) => n.front.type === 'hub')
     expect(hub).toBeDefined()
     expect(hub!.front.derived_from.sort()).toEqual(['n-a', 'n-b', 'n-c', 'n-d'])
     expect(hub!.body).toContain('# 배포 개편')
+    expect(hub!.body.trim()).toBe(['# 배포 개편', '', '- 배포 요일이 화→금으로 옮겨졌고 CI가 선행 조건이 됐다.', '- 열린 질문: 롤백 절차.', '', '## Notes', ...members.map((n) => `- ${n.body.split('\n')[0]!.slice(2)} (${n.front.id})`)].join('\n'))
   })
 
   it('apply updates the matched existing hub instead of stacking a new one', async () => {
@@ -108,7 +109,7 @@ describe('J9 topic hub synthesis', () => {
     )
     const members = (await loadNotes(paths)).filter((n) => n.front.type !== 'hub')
     const spec = buildJ9(paths, '', members, existing, NOW)
-    const effects = await spec.apply(JSON.stringify({ body: HUB_BODY }))
+    const effects = await spec.apply(HUB)
     expect(effects.join('\n')).toContain('hub updated')
     const hub = await readNote(paths, 'n-hub-0001')
     expect(hub.body).toContain('# 배포 개편')
@@ -132,8 +133,7 @@ describe('J9 topic hub synthesis', () => {
     const paths = await linkedVault('j9-refusal')
     const members = await loadNotes(paths)
     const spec = buildJ9(paths, '', members, null, NOW)
-    const effects = await spec.apply(JSON.stringify({ body: '죄송합니다. 도구가 비활성화되어 저장할 수 없습니다.' }))
-    expect(effects.join('\n')).toContain('too thin')
+    await expect(spec.apply(JSON.stringify({ body: '죄송합니다. 도구가 비활성화되어 저장할 수 없습니다.' }))).rejects.toThrow(/schema/)
     expect((await loadNotes(paths)).filter((n) => n.front.type === 'hub')).toHaveLength(0)
   })
 
@@ -146,8 +146,8 @@ describe('J9 topic hub synthesis', () => {
       J5: '{"cards":[]}',
       J6: '{"estimates":[]}',
       J7: '{"cards":[],"aliases":[]}',
-      J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }),
-      J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 배포 정리.' }),
+      J8: asBrief(),
+      J10: asDigest({ accumulated: ['배포 정리.'] }),
     }
 
     const conservative = await linkedVault('j9-sweep-conservative')
@@ -156,7 +156,7 @@ describe('J9 topic hub synthesis', () => {
     expect((await loadNotes(conservative)).filter((n) => n.front.type === 'hub')).toHaveLength(0)
 
     const paths = await linkedVault('j9-sweep')
-    const report = await sweep(paths, [new MockEngine({ ...canned, J9: JSON.stringify({ body: HUB_BODY }) })], {
+    const report = await sweep(paths, [new MockEngine({ ...canned, J9: HUB })], {
       now: () => NOW,
     })
     expect(report.failed).toEqual([])

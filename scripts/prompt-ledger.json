@@ -1499,11 +1499,11 @@
       "owner": "step3-pgen-f"
     },
     "packages/core/src/jobs/prompts.ts": {
-      "prose": 11540,
+      "prose": 4182,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/jobs/session-harvest.ts": {
-      "prose": 350,
+      "prose": 171,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/learning-tools.ts": {

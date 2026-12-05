@@ -20,7 +20,7 @@ import { createNote } from '../src/notes.js'
 import type { Note } from '../src/schema.js'
 import { initVault } from '../src/vault.js'
 import type { VaultPaths } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { asDigest, asBrief, tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-07-05T00:00:00.000Z')
 
@@ -123,8 +123,8 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
       J5: record('{"cards":[],"aliases":[]}'),
       J6: record('{"estimates":[]}'),
       J7: record('{"cards":[],"aliases":[]}'),
-      J8: record(JSON.stringify({ written: true, markdown: '# Brief\n\n.' })),
-      J10: record(JSON.stringify({ written: true, markdown: '# Weekly digest\n\n## What accumulated\n\n- notes.' })),
+      J8: record(asBrief()),
+      J10: record(asDigest({ accumulated: ['notes.'] })),
     })
 
     await sweep(paths, [engine], { now: () => NOW })

@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createCard } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
-import { BRIEF_SCHEMA, briefBody, buildJ8, newCardsForBrief } from '../src/jobs/librarian.js'
+import { buildJ8, newCardsForBrief, VIEW_LINES } from '../src/jobs/librarian.js'
+import { JOB_SCHEMAS } from '../src/jobs/schemas.js'
 import { JOB_TEXT } from '../src/jobs/prompts.js'
 import { sweep } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
 import type { VaultPaths } from '../src/vault.js'
-import { asNote, tmpVaultRoot } from './helpers.js'
+import { asDigest, asBrief, asNote, tmpVaultRoot } from './helpers.js'
 
 const otherJobs = {
   J1: asNote('{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}'),
@@ -19,10 +20,10 @@ const otherJobs = {
   J5: '{"cards":[]}',
   J6: '{"estimates":[]}',
   J7: '{"cards":[],"aliases":[]}',
-  J10: JSON.stringify({ written: true, markdown: '# 주간 다이제스트\n\n## 이번 주 쌓인 것\n\n- 메모 정리.' }),
+  J10: asDigest({ accumulated: ['메모 정리.'] }),
 } as const
 
-const engine = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: true, markdown: '# 브리핑\n\n요약.' }) })
+const engine = new MockEngine({ ...otherJobs, J8: asBrief() })
 
 async function briefFiles(paths: VaultPaths): Promise<string[]> {
   return (await readdir(paths.views)).filter((f) => f.startsWith('brief-'))
@@ -51,31 +52,30 @@ describe('sweep skipBrief token diet', () => {
 })
 
 describe('J8 content-only apply', () => {
-  it('writes the engine markdown verbatim to the _views brief path (no file-writing by the engine)', async () => {
+  it('writes the brief from the fields under the three headings it has always had (no file-writing by the engine)', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-content'), { git: false })
-    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: true, markdown: '# 오늘의 브리핑\n\n- supersede 1건 제안\n- stale 2건' }) })
+    const fields = { todo: [{ label: '예산 계획', step: '갱신본을 열어 확인하기' }], upcoming: [{ title: '발표 자료', when: '금요일' }], review: [{ title: '가격 정책', why: '두 노트의 금액이 다르다' }] }
+    const scripted = new MockEngine({ ...otherJobs, J8: asBrief(fields) })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
 
     const report = await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
     expect(report.briefWritten).toBe(true)
     const body = await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')
-    expect(body).toBe('# 오늘의 브리핑\n\n- supersede 1건 제안\n- stale 2건\n')
+    expect(body).toBe('## Today’s briefing\n- **예산 계획** — 갱신본을 열어 확인하기\n\n## Coming up\n- **발표 자료** — 금요일\n\n## To review\n- **가격 정책** — 두 노트의 금액이 다르다\n')
   }, 60_000)
 
-  it('unwraps a ```markdown fenced brief instead of saving the fence', async () => {
+  it('drops the heading of an empty list, and with every list empty writes the one catalog line it is given', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-fenced'), { git: false })
-    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: true, markdown: '```markdown\n# 브리핑\n\n요약.\n```' }) })
-    await writeFile(join(paths.inbox, 'memo.md'), '캡처')
-
-    await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
-    const body = await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')
-    expect(body).toBe('# 브리핑\n\n요약.\n')
-    expect(body).not.toContain('```')
-  }, 60_000)
+    const job = (fields: Record<string, unknown>) => buildJ8(paths, '', {}, new Date('2026-07-06T00:00:00Z'), { ...VIEW_LINES, nothing: '오늘은 급한 일이 없어요.' }).apply(asBrief(fields))
+    await job({ review: [{ title: '창고 면적', why: '두 실측이 다르다' }] })
+    expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('## To review\n- **창고 면적** — 두 실측이 다르다\n')
+    await job({})
+    expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('오늘은 급한 일이 없어요.\n')
+  })
 
   it('treats a disabled-tool apology as a failed job — no brief file, no garbage', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-refusal'), { git: false })
-    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: false, markdown: '' }) })
+    const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: false, start: '', todo: [], upcoming: [], review: [] }) })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
 
     const report = await sweep(paths, [scripted], { now: () => new Date('2026-07-06T00:00:00Z') })
@@ -95,13 +95,17 @@ describe('J8 content-only apply', () => {
     expect(await briefFiles(paths)).toEqual([])
   }, 60_000)
 
-  it('the brief body is the markdown field when written is true, whatever the words, in any language', () => {
-    for (const markdown of ['# 브리핑\n\n가마 예약 회신을 먼저 보내세요.', '# Brief\n\nReply about the kiln first.', '# 今日\n\n窯の予約に返信する。']) expect(briefBody(JSON.stringify({ written: true, markdown }))).toBe(markdown)
-    expect(briefBody(JSON.stringify({ written: false, markdown: '# 브리핑' }))).toBe('')
-    expect(briefBody(JSON.stringify({ written: true, markdown: '' }))).toBe('')
-    expect(briefBody(JSON.stringify({ written: true, markdown: 7 }))).toBe('')
-    expect(briefBody(JSON.stringify({ written: true, markdown: 'I cannot write files because the tool is disabled.' }))).toBe('I cannot write files because the tool is disabled.')
-    expect(buildJ8({ views: '/v' } as VaultPaths, '', {}, new Date('2026-07-06T00:00:00Z')).jsonSchema).toBe(BRIEF_SCHEMA)
+  it('the brief follows its fields whatever their words, in any language, and a start sentence opens the briefing only with work under it', async () => {
+    const paths = await initVault(await tmpVaultRoot('brief-words'), { git: false })
+    const job = buildJ8(paths, '', {}, new Date('2026-07-06T00:00:00Z'))
+    for (const [label, step] of [['가마 예약', '회신을 먼저 보내기'], ['Kiln booking', 'reply first'], ['窯の予約', '返信する']]) {
+      await job.apply(asBrief({ start: 'Begin here.', todo: [{ label, step }] }))
+      expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe(`## Today’s briefing\nBegin here.\n- **${label}** — ${step}\n`)
+    }
+    await job.apply(asBrief({ start: 'Begin here.', upcoming: [{ title: 'Rent', when: 'Friday' }] }))
+    expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('## Coming up\n- **Rent** — Friday\n')
+    await expect(job.apply(JSON.stringify({ written: true, markdown: '# Brief' }))).rejects.toThrow(/schema/)
+    expect(job.jsonSchema).toBe(JOB_SCHEMAS.J8)
   })
 })
 
@@ -117,7 +121,7 @@ describe('J8 brief input + format contract', () => {
       J4: '{"cards":[{"cardType":"supersede","targets":["n-budget"],"rationale":"갱신","proposed":"# 예산 계획 v2\\n\\n확정."}]}',
       J8: (prompt: string) => {
         j8prompt = prompt
-        return JSON.stringify({ written: true, markdown: '## 확인할 것\n\n- **예산 계획** — 갱신본으로 대체 제안됨' })
+        return asBrief({ review: [{ title: '예산 계획', why: '갱신본으로 대체 제안됨' }] })
       },
     })
     const report = await sweep(paths, [capture], { now: () => new Date('2026-07-06T00:00:00Z') })
@@ -128,8 +132,9 @@ describe('J8 brief input + format contract', () => {
     expect(j8prompt).toContain('"title":"예산 계획"')
     expect(j8prompt).toContain(JOB_TEXT.J8)
     for (const heading of ["## Today’s briefing", "## Coming up", "## To review"]) {
-      expect(j8prompt).toContain(heading)
+      expect(j8prompt).not.toContain(heading)
     }
+    expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('## To review\n- **예산 계획** — 갱신본으로 대체 제안됨\n')
     expect(JOB_TEXT.J8).not.toContain('사서가 이번에 한 일')
   }, 60_000)
 
@@ -150,7 +155,7 @@ describe('J8 brief input + format contract', () => {
       ...otherJobs,
       J8: (prompt: string) => {
         j8prompt = prompt
-        return JSON.stringify({ written: true, markdown: "## Today’s briefing\n\n- **세금 신고** — 사흘 지남" })
+        return asBrief({ todo: [{ label: '세금 신고', step: '사흘 지남' }] })
       },
     })
     await sweep(paths, [capture], { now: () => new Date('2026-07-06T00:00:00Z') })

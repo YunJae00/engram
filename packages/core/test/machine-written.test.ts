@@ -120,7 +120,7 @@ describe('the autonomic librarian and the provenance line', () => {
     const a = await machine('n-sess-f', '# 측정 A\n\n분당 60.')
     const b = await machine('n-sess-g', '# 측정 B\n\n분당 600.')
     await conflictCard(a.front.id, b.front.id)
-    const effects = await applyVerdict({ verdict: 'escalate', reason: '어느 측정이 맞는지 본문에 없음' })
+    const effects = await applyVerdict({ verdict: 'escalate', winner: null, reason: '어느 측정이 맞는지 본문에 없음' })
     expect(effects.join(' ')).toContain('held quietly')
     expect(await listCards(paths, 'proposed')).toHaveLength(1)
     expect(await resolvableCards(paths)).toHaveLength(0)

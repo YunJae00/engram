@@ -401,19 +401,27 @@ export function buildJ7(
   }
 }
 
-export const BRIEF_SCHEMA = { type: 'object', properties: { written: { type: 'boolean', description: 'false when you could not write it' }, markdown: { type: 'string' } }, required: ['written', 'markdown'], additionalProperties: false }
-
-export function briefBody(result: string): string {
-  let parsed: unknown
-  try { parsed = JSON.parse(result) } catch { return '' }
-  const { written, markdown } = (parsed ?? {}) as { written?: unknown; markdown?: unknown }
-  return written === true && typeof markdown === 'string' ? stripBriefBody(markdown) : ''
+export interface ViewLines {
+  digest: string
+  accumulated: string
+  cooling: string
+  orphans: string
+  nothing: string
 }
 
-function stripBriefBody(result: string): string {
-  const body = result.trim()
-  const fenced = body.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/)
-  return (fenced ? fenced[1]! : body).trim()
+export const VIEW_LINES: ViewLines = { digest: 'Weekly digest', accumulated: 'What accumulated', cooling: 'Cooling off', orphans: 'Never connected', nothing: 'Nothing needs you today.' }
+
+export function renderView(sections: [string, string[]][], nothing: string, lead: string[] = []): string {
+  const shown = sections.filter(([, lines]) => lines.length > 0).map(([heading, lines]) => [`## ${heading}`, ...lines].join('\n'))
+  return [...lead, ...(shown.length > 0 ? shown : [nothing])].join('\n\n')
+}
+
+interface Brief {
+  written: boolean
+  start: string
+  todo: { label: string; step: string }[]
+  upcoming: { title: string; when: string }[]
+  review: { title: string; why: string }[]
 }
 
 interface BriefCard {
@@ -526,19 +534,23 @@ export function openLoopsForBrief(notes: Note[], now: Date): { loops: BriefLoop[
   }
 }
 
-export function buildJ8(paths: VaultPaths, agentsMd: string, summary: unknown, now: Date): JobSpec {
+export function buildJ8(paths: VaultPaths, agentsMd: string, summary: unknown, now: Date, lines: ViewLines = VIEW_LINES): JobSpec {
   const date = now.toISOString().slice(0, 10)
   return {
     kind: 'J8',
     modelHint: 'default',
     inputKey: `${date}:${digest(JSON.stringify(summary))}`,
     ...withPrompt(agentsMd, 'J8', summary),
-    jsonSchema: BRIEF_SCHEMA,
     async apply(result) {
-      const body = briefBody(result)
-      if (!body) throw new Error('J8: engine returned a refusal instead of brief markdown')
-      const file = join(paths.views, `brief-${date}.md`)
-      await writeFile(file, body + '\n')
+      const brief = readReply<Brief>('J8', result)
+      if (!brief.written) throw new Error('J8: the engine could not write the brief')
+      const start = brief.start.trim() && brief.todo.length > 0 ? `${brief.start.trim()}\n` : ''
+      const body = renderView([
+        ['Today’s briefing', brief.todo.map((one, at) => `${at === 0 ? start : ''}- **${one.label}** — ${one.step}`)],
+        ['Coming up', brief.upcoming.map((one) => `- **${one.title}** — ${one.when}`)],
+        ['To review', brief.review.map((one) => `- **${one.title}** — ${one.why}`)],
+      ], lines.nothing)
+      await writeFile(join(paths.views, `brief-${date}.md`), body + '\n')
       return [`brief written: _views/brief-${date}.md`]
     },
   }

@@ -61,27 +61,24 @@ describe('what the brief gets to read about an open loop', () => {
 describe('J8 asks for the next step, not a restatement', () => {
   it('tells the engine to draw the line from the excerpt', () => {
     expect(JOB_TEXT.J8).toContain('excerpt')
-    expect(JOB_TEXT.J8).toContain('the next single step')
+    expect(JOB_TEXT.J8).toContain('the single next action')
   })
 
-  it('bans the phrases a title alone can produce', () => {
-    expect(JOB_TEXT.J8).toContain('Restating the title is not an answer')
-    for (const banned of ['still incomplete', 'needs review']) {
-      expect(JOB_TEXT.J8).toContain(banned)
-    }
+  it('takes the step from the excerpt, not from the title', () => {
+    expect(JOB_TEXT.J8).toContain('step is the single next action written in its excerpt')
+    expect(JOB_TEXT.J8).not.toContain('still incomplete')
   })
 
   it('forbids inventing what the note does not say', () => {
-    expect(JOB_TEXT.J8).toContain('do not invent one')
-    expect(JOB_TEXT.J8).toContain('only be repeated from the excerpt')
+    expect(JOB_TEXT.J8).toContain('When the excerpt records no next step, step says that none is recorded')
+    expect(JOB_TEXT.J8).toContain('Numbers and dates come only from the excerpt')
   })
 
   it('requires evidence before folding work from different projects', () => {
-    expect(JOB_TEXT.J8).toContain('notes explicitly refer to the same work')
-    expect(JOB_TEXT.J8).toContain('Matching ticket numbers alone do not establish identity')
+    expect(JOB_TEXT.J8).toContain('only when their notes say they are the same work')
   })
 
   it('asks for an order once there are more than a few', () => {
-    expect(JOB_TEXT.J8).toContain('saying where to start')
+    expect(JOB_TEXT.J8).toContain('start says in one sentence where to begin')
   })
 })

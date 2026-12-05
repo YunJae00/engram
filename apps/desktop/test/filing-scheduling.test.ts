@@ -8,7 +8,7 @@ vi.mock('core', async original => ({
   processCapture: fake.capture, sweep: fake.sweep, loadState: fake.state, loadAbsorbState: fake.absorb,
 }))
 vi.mock('electron', () => ({
-  app: { isPackaged: false, getPath: () => fake.data },
+  app: { isPackaged: false, getPath: () => fake.data, getLocale: () => 'en-US' },
   BrowserWindow: { getAllWindows: () => [] }, ipcMain: { handle: vi.fn() }, shell: {},
 }))
 vi.mock('../src/main/session-context.js', () => ({ syncSessionContext: vi.fn(async () => undefined) }))

@@ -5,9 +5,10 @@ import { freshnessOf } from '../freshness.js'
 import type { Note } from '../schema.js'
 import { noteTitle } from '../schema.js'
 import type { VaultPaths } from '../vault.js'
-import { BRIEF_SCHEMA, briefBody } from './librarian.js'
+import { renderView, VIEW_LINES, type ViewLines } from './librarian.js'
 import { withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
+import { readReply } from './schemas.js'
 
 const digestHash = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
@@ -51,19 +52,22 @@ export function digestInput(notes: Note[], now: Date) {
   return { week_of: now.toISOString().slice(0, 10), recent: recent.map(summary), cooling, orphans, hubs }
 }
 
-export function buildJ10(paths: VaultPaths, agentsMd: string, input: ReturnType<typeof digestInput>, now: Date): JobSpec {
+export function buildJ10(paths: VaultPaths, agentsMd: string, input: ReturnType<typeof digestInput>, now: Date, lines: ViewLines = VIEW_LINES): JobSpec {
   const date = now.toISOString().slice(0, 10)
   return {
     kind: 'J10',
     modelHint: 'default',
     inputKey: `${date}:${digestHash(JSON.stringify(input))}`,
     ...withPrompt(agentsMd, 'J10', input),
-    jsonSchema: BRIEF_SCHEMA,
     async apply(result) {
-      const body = briefBody(result)
-      if (!body) throw new Error('J10: engine returned a refusal instead of digest markdown')
-      const file = join(paths.views, `digest-${date}.md`)
-      await writeFile(file, body + '\n')
+      const digest = readReply<{ written: boolean; accumulated: string[]; cooling: { title: string; why: string }[]; orphans: { title: string; where: string }[] }>('J10', result)
+      if (!digest.written) throw new Error('J10: the engine could not write the digest')
+      const body = renderView([
+        [lines.accumulated, digest.accumulated.map((line) => `- ${line}`)],
+        [lines.cooling, digest.cooling.map((one) => `- **${one.title}** — ${one.why}`)],
+        [lines.orphans, digest.orphans.map((one) => `- **${one.title}** — ${one.where}`)],
+      ], lines.nothing, [`# ${lines.digest}`])
+      await writeFile(join(paths.views, `digest-${date}.md`), body + '\n')
       return [`weekly digest written: _views/digest-${date}.md`]
     },
   }

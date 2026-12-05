@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { createCard, listCards } from '../cards.js'
-import { extractJson } from '../engine/types.js'
 import { openLoops } from '../loops.js'
 import { readNote, writeNote } from '../notes.js'
 import type { Note } from '../schema.js'
 import type { VaultPaths } from '../vault.js'
 import { withPrompt } from './prompts.js'
 import type { JobSpec } from './runner.js'
+import { readReply } from './schemas.js'
 
 const LOOP_CAP = 20
 const CONCLUSION_CAP = 10
@@ -35,7 +35,7 @@ export function closureCandidates(
 }
 
 interface Verdict {
-  closures?: { loop?: string; closed_by?: string; reason?: string }[]
+  closures: { loop: string; closed_by: string; reason: string }[]
 }
 
 export function buildJ13(paths: VaultPaths, agentsMd: string, input: ClosureInput, now: Date): JobSpec {
@@ -59,11 +59,10 @@ export function buildJ13(paths: VaultPaths, agentsMd: string, input: ClosureInpu
       conclusions: conclusions.map((n) => ({ id: n.front.id, created: n.front.created, body: n.body.slice(0, 1000) })),
     }),
     apply: async (result) => {
-      const parsed = extractJson(result) as Verdict
       const effects: string[] = []
-      for (const c of Array.isArray(parsed.closures) ? parsed.closures : []) {
-        const loop = c.loop ? loopById.get(c.loop) : undefined
-        const evidence = c.closed_by ? conclusionById.get(c.closed_by) : undefined
+      for (const c of readReply<Verdict>('J13', result).closures) {
+        const loop = loopById.get(c.loop)
+        const evidence = conclusionById.get(c.closed_by)
         if (!loop || !evidence) continue
         if (loop.front.id === evidence.front.id) continue
         if (Date.parse(evidence.front.created) <= Date.parse(loop.front.created)) continue
@@ -73,14 +72,14 @@ export function buildJ13(paths: VaultPaths, agentsMd: string, input: ClosureInpu
           fresh.front.open_loop = false
           fresh.front.updated = now.toISOString()
           await writeNote(paths, fresh)
-          effects.push(`loop closed: ${loop.front.id} ← ${evidence.front.id} (${c.reason ?? ''})`)
+          effects.push(`loop closed: ${loop.front.id} ← ${evidence.front.id} (${c.reason})`)
         } else {
           const card = await createCard(
             paths,
             {
               cardType: 'closure',
               targets: [loop.front.id],
-              rationale: c.reason ?? 'a session conclusion appears to close this loop',
+              rationale: c.reason,
               proposed: evidence.front.id,
               job: 'J13',
             },
