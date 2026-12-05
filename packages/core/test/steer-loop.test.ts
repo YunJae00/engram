@@ -11,7 +11,7 @@ const REPLY = ['그 장 대신 읍내 오일장으로 볼게요.\n\n', '읍내 �
 const MESSAGE = '아니 읍내 오일장으로 바꿔 줘'
 const pause = (ms: number): Promise<void> => new Promise(go => setTimeout(go, ms))
 
-interface Played { cutAt?: number; heardAt: number; inputs: string[]; shownBefore: string; shown: string[]; resets: string[]; bubblesAfter: number; answer: string; steps: { tool: string; observation: string }[]; tokenAfterCut: boolean }
+interface Played { cutAt?: number; takenAt?: number; heardAt: number; inputs: string[]; shownBefore: string; shown: string[]; resets: string[]; bubblesAfter: number; answer: string; steps: { tool: string; observation: string }[]; tokenAfterCut: boolean }
 
 async function play(engine: 'claude' | 'codex', point: Point): Promise<Played> {
   const played: Played = { heardAt: -1, inputs: [], shownBefore: '', shown: [], resets: [], bubblesAfter: 0, answer: '', steps: [], tokenAfterCut: false }
@@ -62,7 +62,7 @@ async function play(engine: 'claude' | 'codex', point: Point): Promise<Played> {
   const session = runToolSession({ engine: fake, workdir: '/w' as EngineCwd, tools: [tool] }, '장날 언제인지 찾아서 정리해 줘', {
     guided: false, session: `cut-${engine}-${point}`,
     native: { cwd: '/w', readRoots: [], decide: async () => ({ behavior: 'allow' }) },
-    takeSteer: () => waiting.splice(0),
+    takeSteer: () => { if (waiting.length) played.takenAt ??= Date.now(); return waiting.splice(0) },
     steered: signal => new Promise<void>(go => { if (waiting.length) { go(); return } const done = (): void => { wakes.delete(done); go() }; wakes.add(done); signal.addEventListener('abort', done, { once: true }) }),
     onToken: text => { if (played.cutAt !== undefined && !played.inputs.some(input => input.includes(MESSAGE))) played.tokenAfterCut = true; played.shown.push(text) },
     onReset: tool => { played.resets.push(tool ?? ''); if (played.heardAt >= 0) played.bubblesAfter++ },
@@ -82,6 +82,7 @@ describe('a message at any point of a turn is read at once, in one result, and n
       const host = point === 'while a host tool runs'
       const delivered = played.inputs.findIndex(input => input.includes(JSON.stringify(MESSAGE)))
       expect(delivered, 'b: the message is an input').toBeGreaterThan(0)
+      expect(played.takenAt! - played.heardAt, 'a: the message leaves the queue, so its acknowledgement starts, within 100 ms').toBeLessThanOrEqual(100)
       if (host) {
         expect(played.cutAt, 'a host call answers with the message instead of a cut').toBeUndefined()
         expect(played.inputs[delivered]!.startsWith(STILL_RUNNING!)).toBe(true)
