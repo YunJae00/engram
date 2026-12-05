@@ -194,7 +194,8 @@ class CodexSession {
     if (!first) return true
     void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
     const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
-    void Promise.all([this.rpc.endCommands?.() ?? true, reported]).then(async ([clean, ok]) => {
+    void reported.then(async ok => {
+      const clean = await (this.rpc.endCommands?.() ?? true)
       if (clean && ok || turn.settled) return
       await this.rpc.endCommands?.()
       this.rpc.kill?.()

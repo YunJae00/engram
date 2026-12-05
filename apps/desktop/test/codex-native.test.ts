@@ -69,6 +69,32 @@ describe('ChatGPT with its own tools', () => {
     expect(sent.some(one => one.method === 'turn/steer')).toBe(false)
     expect(offered.at(-1)).toBeNull()
   })
+  it('ends the commands of a cut turn only after the runtime reports the interrupted turn, so a command killed early never hands its output back', async () => {
+    const order: string[] = []
+    let cut: ((text: string) => Promise<boolean>) | null = null
+    let turns = 0
+    const server = fakeServer(async (one) => {
+      if (++turns === 1) {
+        await cut!('Count only the red rows')
+        await new Promise(go => setTimeout(go, 50))
+        order.push('reported')
+        one.notify('turn/completed', { turn: { status: 'interrupted' } })
+        return
+      }
+      one.notify(...completed({ id: 'm2', type: 'agentMessage', text: 'Red rows: 4' }))
+      one.notify('turn/completed', { turn: { status: 'completed' } })
+    })
+    const rpc: CodexRpcFactory = (...args) => {
+      const base = server(...args)
+      return { ...base, send: async (method, params, timeout) => { order.push(method); return base.send(method, params, timeout) }, endCommands: async () => { order.push('endCommands'); return true }, kill: () => order.push('kill') }
+    }
+    const result = await runCodexNative({ ...job(native(async () => ({ behavior: 'allow' }))), onSteerable: (one) => { cut = one } }, spec(rpc))
+    await vi.waitFor(() => expect(order).toContain('endCommands'))
+    expect(result).toEqual({ answer: 'Red rows: 4' })
+    expect(order.indexOf('endCommands')).toBeGreaterThan(order.indexOf('reported'))
+    expect(order.indexOf('turn/interrupt')).toBeLessThan(order.indexOf('reported'))
+    expect(order).not.toContain('kill')
+  })
   it('puts the first wanted command to the person, then restarts where approval is never widened', async () => {
     const answers: unknown[] = [], sent: { method: string; params: Data }[] = []
     const decide = vi.fn<NativeTools['decide']>(async () => ({ behavior: 'allow' }))

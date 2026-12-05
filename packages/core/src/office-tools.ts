@@ -60,7 +60,6 @@ function text(value: unknown): string {
 }
 
 const THEME_SCHEMA = { type: 'object', additionalProperties: false, required: ['field', 'accent', 'fonts'], properties: { field: { type: 'string' }, accent: { type: 'string' }, ink: { type: 'string' }, paper: { type: 'string' }, chart: { type: 'array', maxItems: 12, items: { type: 'string' } }, fonts: { type: 'object', additionalProperties: false, required: ['title', 'body'], properties: { title: { type: 'string' }, body: { type: 'string' } } } } } as const
-const THEME_NOTE = 'theme carries the look: {field:"1F3B5B", accent:"C0603B", fonts:{title:"Georgia", body:"Segoe UI"}} - a main colour, an accent, and heading/body fonts; add chart:["hex", ...] only for a chart with many series. theme is optional: without a usable one the file is built in a calm house look, so never ask the person for a brand or a look before making the document. Write Korean text as the characters themselves, never as \\u escapes.'
 const themeOrHouse = (value: unknown): { theme: typeof HOUSE_THEME; house: boolean } => { const theme = resolveTheme(value); return theme ? { theme, house: false } : { theme: HOUSE_THEME, house: true } }
 function withLook(result: string, house: boolean): string {
   return house ? withNote(result, 'look', THEME_NEEDED) : result
