@@ -242,24 +242,6 @@ export function contentWords(text: string): string[] {
     .filter((word) => word.length > 1)
 }
 
-const POINTERS = new Set([
-  '그거', '그것', '저거', '저것', '이거', '이것', '이걸', '그걸', '저걸', '그건', '이건', '저건',
-  'that', 'this', 'those', 'these', 'them', 'one', 'thing', 'stuff', 'same',
-])
-const ASKING = new Set([
-  '처리', '해결', '정리', '확인', '진행', '부탁', '해줘', '해주세요', '해봐', '해줄래', '하기', '하자', '해요', '해라', '해',
-  '다시', '빨리', '지금', '얼른', '한번', '제발', '그냥', '바로', '먼저', '아까', '방금',
-  'please', 'handle', 'do', 'deal', 'fix', 'check', 'take', 'care', 'of', 'go', 'ahead', 'run', 'make', 'get', 'sort',
-  'out', 'with', 'just', 'now', 'again', 'it', 'the', 'a', 'an', 'on', 'for', 'to', 'can', 'you', 'and', 'then',
-])
-export function saysSubject(text: string): boolean {
-  return contentWords(text).some((word) => {
-    if (POINTERS.has(word) || ASKING.has(word)) return false
-    const stem = word.replace(/(해주세요|해줄래|해줘|해봐|해라|하자|해요|해|좀|요)$/u, '')
-    return stem.length > 1 && !POINTERS.has(stem) && !ASKING.has(stem)
-  })
-}
-
 const WRITE_WORDS = /노트로|노트에|메모로|메모해|적어|저장해|기록해|남겨|write (it |this |that )?down|save (it|this|that)|jot|make a note|as a note/i
 export function asksForNote(text: string): boolean {
   return WRITE_WORDS.test(text)

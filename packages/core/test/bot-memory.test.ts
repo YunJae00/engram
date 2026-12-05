@@ -14,7 +14,7 @@ import {
   renderMemory,
   selectForPrompt,
   replacedLines,
-  settleFacts,
+  unkeptLine,
   type BotMemoryFile,
 } from '../src/bot-memory.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -28,19 +28,17 @@ const T1 = new Date('2026-08-01T09:00:00Z')
 const T2 = new Date('2026-08-20T09:00:00Z')
 
 describe('memorableTurn', () => {
-  it('skips greetings, acks, pointers and unanswered turns', () => {
+  it('skips a message under six characters and an unanswered turn', () => {
     expect(memorableTurn('고마워!', 'x')).toBe(false)
     expect(memorableTurn('ok', 'x')).toBe(false)
-    expect(memorableTurn('그거 처리해줘', '무엇을?')).toBe(false)
     expect(memorableTurn('내 자리는 4층 창가야', '')).toBe(false)
   })
-  it('keeps a turn that says something', () => {
+  it('takes any longer answered turn, whatever its words', () => {
     expect(memorableTurn('내 자리는 4층 창가야', '알겠습니다')).toBe(true)
     expect(memorableTurn('What is our deploy procedure?', 'Thursday afternoons.')).toBe(true)
-  })
-  it('qa145: a value handed over only to be written back is not kept, a told fact is', () => {
-    expect(memorableTurn('프로젝트 코드명은 TeStCode 야. 이 코드명을 대소문자 그대로 한 줄로만 다시 적어 줘.', 'TeStCode')).toBe(false)
-    expect(memorableTurn('스프린트 마감은 11월 20일이야. 그 문장 그대로 한 줄로만 다시 적어 줘.', '스프린트 마감은 11월 20일이야.')).toBe(false)
+    expect(memorableTurn('그거 처리해줘', '무엇을?')).toBe(true)
+    expect(memorableTurn('프로젝트 코드명은 TeStCode 야. 이 코드명을 대소문자 그대로 한 줄로만 다시 적어 줘.', 'TeStCode')).toBe(true)
+    expect(memorableTurn('스프린트 마감은 11월 20일이야. 그 문장 그대로 한 줄로만 다시 적어 줘.', '스프린트 마감은 11월 20일이야.')).toBe(true)
     expect(memorableTurn('기억해 줘. 우리 팀 코드명은 은하수이고, 다음 스프린트 마감은 11월 25일이야. 이 두 가지만 기억하고, 파일은 만들지 마.', '기억했어요')).toBe(true)
     expect(memorableTurn('우리 팀 코드명은 은하수야. 기억하고 다시 적어 줘.', '은하수')).toBe(true)
   })
@@ -122,12 +120,12 @@ describe('ranking and rendering', () => {
     expect(prompt).not.toContain('스프린트 마감 바뀌면 알려줄게')
     expect(prompt).toContain('copy the kept line into outdated')
   })
-  it('qa146 r2: a later deadline replaces the older one, and junk already on disk is not read back', async () => {
+  it('a second value is kept beside the first until a line is named, and lines shaped like markup are not read back', async () => {
     const paths = await tempPaths()
     await recordFacts(paths, 'bot-q', ['다음 스프린트 마감은 11월 20일이다', '팀 코드명은 은하수다'], T1)
     const change = await recordFacts(paths, 'bot-q', ['다음 스프린트 마감은 11월 25일이다'], T2)
     expect(change).toEqual({ added: 1, touched: 0 })
-    const all = ['팀 코드명은 은하수다', '다음 스프린트 마감은 11월 25일이다']
+    const all = ['다음 스프린트 마감은 11월 20일이다', '팀 코드명은 은하수다', '다음 스프린트 마감은 11월 25일이다']
     expect((await loadBotMemory(paths, 'bot-q')).facts.map((f) => f.text)).toEqual(all)
     await recordFacts(paths, 'bot-q', ['# 도구를 사용하겠습니다', '<execute>', '| 사과 | 1000 |', '## BOT-REMEMBER'], T2)
     expect((await loadBotMemory(paths, 'bot-q')).facts.map((f) => f.text)).toEqual(all)
@@ -147,9 +145,9 @@ describe('ranking and rendering', () => {
     await recordFacts(paths, 'bot-v', ['다음 분기 고객 방문은 2월 3일이다'], T2)
     expect((await loadBotMemory(paths, 'bot-v')).facts.map((f) => f.text)).toEqual(['다음 분기 고객 방문은 1월 8일이다', '다음 분기 고객 방문은 2월 3일이다'])
   })
-  it('qa145 r2: a promise already on disk is not read back', async () => {
+  it('a line shaped like markup or a question already on disk is not read back', async () => {
     const paths = await tempPaths()
-    await recordFacts(paths, 'bot-p', ['스프린트 마감 바뀌면 알려줄게', '팀 코드명은 은하수다'], T1)
+    await recordFacts(paths, 'bot-p', ['# 도구를 사용하겠습니다', '팀 코드명은 은하수다', '더 고칠까요?'], T1)
     expect((await loadBotMemory(paths, 'bot-p')).facts.map((f) => f.text)).toEqual(['팀 코드명은 은하수다'])
   })
 })
@@ -185,81 +183,46 @@ describe('qa146: a correction replaces', () => {
     expect(await texts(paths, 'bot-n')).toEqual(['11월 28일 출시 목표인 프로젝트를 진행 중', '11/18 10:30 다음 미팅'])
   })
 
-  it('a line that names what it replaces takes the old line with it and never stores the old value', async () => {
+  it('facts are stored as written; nothing is replaced by its wording', async () => {
     const paths = await tempPaths()
-    await recordFacts(paths, 'bot-c', ['출시 제품의 코드명은 "북극성"이다', '11월 28일 출시 목표인 프로젝트를 진행 중', '"사용자메모-북극성.txt" 파일은 workspace 폴더에 있다', '킥오프 행사는 11월 28일이다'], T1)
-    await recordFacts(paths, 'bot-c', ['프로젝트 코드명은 "은하호"입니다(2026-11-16 사용자가 지정, 이전에 쓰던 "북극성"을 대체)'], T2)
-    await recordFacts(paths, 'bot-c', ['은하호 프로젝트의 새 출시 목표는 2026년 12월 2일입니다(2026-11-16 사용자가 지정, 이전 11월 28일을 대체)'], T2)
-    await recordFacts(paths, 'bot-c', ['기존 보고서·덱·메모 파일에는 아직 11월 28일(이전 출시 목표)이 기록되어 있어요'], T2)
-    await recordFacts(paths, 'bot-c', ['은하호 프로젝트의 출시일은 2026년 12월 5일입니다(2026-11-16 사용자가 지정, 이전 12월 2일을 대체)'], T2)
-    await recordFacts(paths, 'bot-c', ['할 일: 지민호가 API 문서를 2026년 12월 1일까지 작업합니다'], T2)
-    await recordFacts(paths, 'bot-c', ['할 일: 민호가 API 문서를 2026년 12월 1일까지 작업합니다(담당자 이름은 "민호"가 맞고, 이전에 써둔 "지민호"는 읽기 오류입니다)'], T2)
-    await recordFacts(paths, 'bot-c', ['할 일: 민호가 API 문서를 2026년 12월 3일까지 작업합니다(2026-11-16 사용자가 지정, 이전 12월 1일을 대체)'], T2)
-    expect(await texts(paths, 'bot-c')).toEqual([
-      '"사용자메모-북극성.txt" 파일은 workspace 폴더에 있다',
-      '킥오프 행사는 11월 28일이다',
-      '프로젝트 코드명은 "은하호"입니다',
-      '은하호 프로젝트의 출시일은 2026년 12월 5일입니다',
-      '할 일: 민호가 API 문서를 2026년 12월 3일까지 작업합니다',
-    ])
-  })
-
-  it('a typo correction keeps only the right value', async () => {
-    const paths = await tempPaths()
-    await recordFacts(paths, 'bot-t', ['사용자의 팀 이름은 은하수입니다', '다음 스프린트 마감은 11월 25일입니다'], T1)
-    await recordFacts(paths, 'bot-t', ['정식 팀 이름은 은하수이고, 이전 초안에 적힌 "TeStCode"는 오타이물로 사용하지 않습니다', '다음 스프린트 마감은 11월 25일이고, 어떤 메모에 적힌 11월 20일은 지나간 예전 값입니다', 'TeStCode는 오타이므로 사용 금지', '담당은 민재가 아니라 민호다'], T2)
-    const kept = await texts(paths, 'bot-t')
-    expect(kept).toEqual(['사용자의 팀 이름은 은하수입니다', '다음 스프린트 마감은 11월 25일입니다', '정식 팀 이름은 은하수이다', '담당은 민호다'])
-    expect(renderMemory(await loadBotMemory(paths, 'bot-t'), T2)).not.toMatch(/TeStCode|11월 20일|민재/)
-  })
-
-  it('ordinary facts that only look like corrections are left alone', () => {
-    const plain = ['Slack은 쓰지 않는다', '이전 직장은 삼성이다', '앱 보관 폴더의 이전 버전 파일은 삭제가 불가능하다', '대체로 아침에 일한다', '오타 검수는 수아가 맡는다', '행사 일정은 11월 20일이다', '행사 일정은 12월 4일이다', '팀 할 일: 유진 랜딩(11/18), 태호 결제(11/17), 리스크 리뷰(담당 미정)']
-    expect(settleFacts(plain.map((text) => ({ text }))).map((f) => f.text)).toEqual(plain)
-  })
-
-  it('qa146 r2: a correction given as only the new fact replaces the old value of the same property', () => {
-    const settle = (lines: string[]) => settleFacts(lines.map((text) => ({ text }))).map((f) => f.text)
-    expect(settle(['출시 제품의 코드명은 북극성이다', '프로젝트 코드명은 은하호다'])).toEqual(['프로젝트 코드명은 은하호다'])
-    const apart = ['팀 코드명은 은하수다', '프로젝트 코드명은 은하호다', 'API 문서 담당은 민호다', '디자인 담당은 수아다', '이름은 윤재다', '팀 이름은 은하수다']
-    expect(settle(apart)).toEqual(apart)
-  })
-
-  it('qa146 r3: a new value for the same owner and property, or one respelled name, replaces the older line', () => {
-    const settled = (...lines: string[]) => settleFacts(lines.map((text) => ({ text }))).map((fact) => fact.text)
-    expect(settled('사용자의 팀 이름은 TeStCode다', '사용자의 팀 이름은 은하수다')).toEqual(['사용자의 팀 이름은 은하수다'])
-    expect(settled('할 일: 지민호가 API 문서를 12월 3일까지 작업합니다', '할 일: 민호가 API 문서를 12월 3일까지 작업합니다')).toEqual(['할 일: 민호가 API 문서를 12월 3일까지 작업합니다'])
-    for (const pair of [
+    const stored = async (bot: string, lines: string[]) => { await recordFacts(paths, bot, lines, T1); return texts(paths, bot) }
+    expect(await stored('bot-g1', ['출시 제품의 코드명은 북극성이다', '프로젝트 코드명은 은하호다'])).toEqual(['출시 제품의 코드명은 북극성이다', '프로젝트 코드명은 은하호다'])
+    expect(await stored('bot-g2', ['사용자의 팀 이름은 TeStCode다', '사용자의 팀 이름은 은하수다'])).toEqual(['사용자의 팀 이름은 TeStCode다', '사용자의 팀 이름은 은하수다'])
+    expect(await stored('bot-g3', ['할 일: 지민호가 API 문서를 12월 3일까지 작업합니다', '할 일: 민호가 API 문서를 12월 3일까지 작업합니다'])).toEqual(['할 일: 지민호가 API 문서를 12월 3일까지 작업합니다', '할 일: 민호가 API 문서를 12월 3일까지 작업합니다'])
+    const pairs = [
       ['사용자의 팀 이름은 은하수다', '사용자의 팀 리더는 민호다'],
       ['민호의 역할은 백엔드다', '지수의 역할은 백엔드다'],
       ['할 일: 민호가 API 문서를 12월 3일까지 작업합니다', '할 일: 지수가 API 문서를 12월 3일까지 작업합니다'],
       ['할 일: 민호가 API 문서를 12월 3일까지 작업합니다', '할 일: 민호가 디자인 문서를 12월 3일까지 작업합니다'],
       ['사용자의 팀은 매주 월요일에 회의한다', '사용자의 팀은 Slack을 쓴다'],
-    ]) expect(settled(...pair)).toEqual(pair)
+    ]
+    for (const [i, pair] of pairs.entries()) expect(await stored(`bot-p${i}`, pair)).toEqual(pair)
+    const apart = ['팀 코드명은 은하수다', '프로젝트 코드명은 은하호다', 'API 문서 담당은 민호다', '디자인 담당은 수아다', '이름은 윤재다', '팀 이름은 은하수다']
+    expect(await stored('bot-g4', apart)).toEqual(apart)
+    expect(await stored('bot-g5', ['은하호 프로젝트의 출시일은 11월 28일이다', '별빛 프로젝트의 출시일은 12월 5일이다(이전 11월 28일을 대체)'])).toEqual(['은하호 프로젝트의 출시일은 11월 28일이다', '별빛 프로젝트의 출시일은 12월 5일이다(이전 11월 28일을 대체)'])
+    expect(await stored('bot-g6', ['담당은 민재가 아니라 민호다'])).toEqual(['담당은 민재가 아니라 민호다'])
   })
 
-  it('qa146 r3: correcting one project\'s launch date leaves another project\'s launch date alone', () => {
-    const settled = settleFacts([{ text: '은하호 프로젝트의 출시일은 11월 28일이다' }, { text: '별빛 프로젝트의 출시일은 12월 5일이다(이전 11월 28일을 대체)' }]).map((fact) => fact.text)
-    expect(settled).toEqual(['은하호 프로젝트의 출시일은 11월 28일이다', '별빛 프로젝트의 출시일은 12월 5일이다'])
+  it('ordinary facts that only look like corrections are left alone', async () => {
+    const paths = await tempPaths()
+    const plain = ['Slack은 쓰지 않는다', '이전 직장은 삼성이다', '앱 보관 폴더의 이전 버전 파일은 삭제가 불가능하다', '대체로 아침에 일한다', '오타 검수는 수아가 맡는다', '행사 일정은 11월 20일이다', '행사 일정은 12월 4일이다', '팀 할 일: 유진 랜딩(11/18), 태호 결제(11/17), 리스크 리뷰(담당 미정)']
+    await recordFacts(paths, 'bot-o', plain, T1)
+    expect(await texts(paths, 'bot-o')).toEqual(plain)
   })
 
-  it('qa146 r2: a corrected launch date leaves the kickoff of the same project on the old date', () => {
-    const lines = ['은하호 프로젝트의 킥오프 일정은 11월 28일이다', '은하호 프로젝트의 출시일은 12월 5일입니다(이전 11월 28일을 대체)']
-    expect(settleFacts(lines.map((text) => ({ text }))).map((f) => f.text)).toEqual(['은하호 프로젝트의 킥오프 일정은 11월 28일이다', '은하호 프로젝트의 출시일은 12월 5일입니다'])
-    const bare = ['은하호 프로젝트 킥오프 일정은 11월 28일이다', '은하호 프로젝트 출시일은 12월 5일입니다(이전 11월 28일을 대체)']
-    expect(settleFacts(bare.map((text) => ({ text })))).toHaveLength(2)
-  })
-
-  it('qa146 r2: keep_in_mind "replaces" names the kept line by its old value or whole', () => {
+  it('replaces names a kept line whole', () => {
     const known = ['은하호 프로젝트의 새 출시 목표는 12월 2일입니다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다', '팀 코드명은 은하수다']
-    expect(replacedLines(known, ['은하호 프로젝트의 출시일은 12월 5일이다'], ['12월 2일'])).toEqual([known[0]])
-    expect(replacedLines(known, ['팀 코드명은 노을이다'], ['은하수'])).toEqual([known[2]])
-    expect(replacedLines(known, ['사무실은 4층이다'], ['팀 코드명은 은하수다.'])).toEqual([known[2]])
-    expect(replacedLines(known, ['사무실은 4층이다'], ['은하수', '12월 2일'])).toEqual([])
-    expect(replacedLines(known, ['팀 코드명은 은하수다'], ['은하수'])).toEqual([])
+    expect(replacedLines(known, ['은하호 프로젝트의 출시일은 12월 5일이다'], ['12월 2일'])).toEqual([])
+    expect(unkeptLine(known, ['12월 2일'])).toBe('12월 2일')
+    expect(replacedLines(known, ['팀 코드명은 노을이다'], ['팀 코드명은 은하수다.'])).toEqual([known[2]])
+    expect(replacedLines(known, ['팀 코드명은 노을이다'], ['- (2026-08-01) 팀 코드명은 은하수다'])).toEqual([known[2]])
+    expect(replacedLines(known, ['팀 코드명은 은하수다'], ['팀 코드명은 은하수다'])).toEqual([])
+    expect(unkeptLine(known, ['팀 코드명은 은하수다.', '- (2026-08-01) 은하호 프로젝트의 킥오프 일정은 12월 2일이다'])).toBeUndefined()
+    expect(replacedLines(['チームのコードネームは銀河だ'], ['チームのコードネームは夕焼けだ'], ['チームのコードネームは銀河だ。'])).toEqual(['チームのコードネームは銀河だ'])
   })
 
-  it('the polluted v0.8.146 memory is read back clean', () => {
+  it('what is on disk is read back as written', async () => {
+    const paths = await tempPaths()
     const disk = [
       '월 28일 출시 목표인 프로젝트를 진행 중 (QA 11/19-21, 매일 오전 10시 트리아지)',
       '유진·태호·수아와 팀으로 작업',
@@ -277,15 +240,7 @@ describe('qa146: a correction replaces', () => {
       '할 일: 민호가 API 문서를 2026년 12월 1일까지 작업합니다(담당자 이름은 "민호"가 맞고, 이전에 써둔 "지민호"는 읽기 오류입니다)',
       '할 일: 민호가 API 문서를 2026년 12월 3일까지 작업합니다(2026-11-16 사용자가 지정, 이전 12월 1일을 대체)',
     ]
-    expect(settleFacts(disk.map((text) => ({ text }))).map((f) => f.text)).toEqual([
-      '유진·태호·수아와 팀으로 작업',
-      '사용자의 이름은 윤재입니다',
-      '사용자의 팀 이름은 은하수입니다',
-      '다음 스프린트 마감은 11월 25일입니다',
-      '정식 팀 이름은 은하수이다',
-      '프로젝트 코드명은 "은하호"입니다',
-      '은하호 프로젝트의 출시일은 2026년 12월 5일입니다',
-      '할 일: 민호가 API 문서를 2026년 12월 3일까지 작업합니다',
-    ])
+    await recordFacts(paths, 'bot-d', disk, T1)
+    expect(await texts(paths, 'bot-d')).toEqual(disk)
   })
 })

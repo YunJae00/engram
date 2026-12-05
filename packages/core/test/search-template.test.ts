@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersTheQuestion, asksForNote, deriveSearchTemplate, noteTitleFor, saysSubject, searchResults, searchUrlFor } from '../src/search-template.js'
+import { answersTheQuestion, asksForNote, deriveSearchTemplate, noteTitleFor, searchResults, searchUrlFor } from '../src/search-template.js'
 
 describe('noteTitleFor', () => {
   it('takes the asking off the request', () => {
@@ -18,20 +18,6 @@ describe('asksForNote', () => {
   it('does not hear one in a question that merely mentions notes', () => {
     expect(asksForNote('지난번 색인 장애 원인이 뭔지 알려줘')).toBe(false)
     expect(asksForNote('what did we decide about deploys?')).toBe(false)
-  })
-})
-
-describe('saysSubject', () => {
-  it('sees a pointer and a verb as naming nothing', () => {
-    expect(saysSubject('그거 처리해줘')).toBe(false)
-    expect(saysSubject('그거 다시 해줘')).toBe(false)
-    expect(saysSubject('handle that')).toBe(false)
-    expect(saysSubject('just do it')).toBe(false)
-  })
-  it('sees a subject when one is named', () => {
-    expect(saysSubject('포털 공지 확인해줘')).toBe(true)
-    expect(saysSubject('오늘 업무일지 올려줘')).toBe(true)
-    expect(saysSubject('what did we decide about deploys?')).toBe(true)
   })
 })
 

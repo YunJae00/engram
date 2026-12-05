@@ -2,7 +2,6 @@ import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { withoutReplies } from './agent-history.js'
-import { saysSubject } from './search-template.js'
 import { secretsIn } from './secrets.js'
 import type { VaultPaths } from './vault.js'
 
@@ -47,7 +46,7 @@ export async function loadBotMemory(paths: VaultPaths, botId: string): Promise<B
             typeof f?.id === 'string' && typeof f?.text === 'string' && typeof f?.at === 'string' && typeof f?.touchedAt === 'string' && !notAFact(f.text),
         )
       : []
-    return { facts: settleFacts(facts), turns: typeof raw.turns === 'number' ? raw.turns : 0 }
+    return { facts, turns: typeof raw.turns === 'number' ? raw.turns : 0 }
   } catch {
     return { facts: [], turns: 0 }
   }
@@ -58,41 +57,13 @@ async function saveBotMemory(paths: VaultPaths, botId: string, file: BotMemoryFi
   await writeFile(memoryPath(paths, botId), JSON.stringify(file, null, 2))
 }
 
-const TRIVIAL = /^(hi|hey|hello|thanks?|thank you|thx|ok|okay|k|cool|nice|great|yes|yep|no|nope|sure|bye|고마워요?|감사합니다|ㅇㅋ|오케이|응|네|넵|아니요?|알겠어요?|안녕하?세요?|잘가|수고해?요?)[\s!.~^ㅋㅎ]*$/i
-
-const ECHO_PROBE = /다시\s*(적어|써|말해)|라고만\s*(적어|써|말해)|그대로\s*(적어|써|따라)|\b(repeat|echo) (it|this|that)\b|\b(write|say|type) (it|this|that) back\b/i
-const ASKED_TO_KEEP = /기억|remember|keep in mind/i
-
 export function memorableTurn(message: string, answer: string): boolean {
-  const said = message.trim()
-  if (said.length < 6 || !answer.trim()) return false
-  if (TRIVIAL.test(said)) return false
-  if (ECHO_PROBE.test(said) && !ASKED_TO_KEEP.test(said)) return false
-  return saysSubject(said)
+  return message.trim().length >= 6 && answer.trim().length > 0
 }
 
 function notAFact(text: string): boolean {
-  const line = text.trim()
-  return /^(#|\||<\/?[a-z]|```)|[?？:：](\*\*)?$/i.test(line) || eitherForm(PROMISE, line) || OWN_REPORT.test(line)
+  return /^(#|\||<\/?[a-z]|```)|[?？:：](\*\*)?$/i.test(text.trim())
 }
-
-const OWN_REPORT = /(확인|저장|완료|수정|생성|작성)(했|하였)(어요|습니다)[\s.!]*$/
-
-const eitherForm = (pattern: RegExp, line: string) => pattern.test(line) || pattern.test(line.normalize('NFD'))
-
-const PROMISE = /\u11AF\s?\u1100\u1166(\u110B\u116D)?[\s.!~]*$|드리겠습니다[\s.!~]*$|^(i['’]ll|i will|i can|let me)\b/i
-
-const ORDER = /\u11AF\s?\u1100\u1165\u11BA[\s.!]*$|(하세요|주세요|하십시오|해\s?줘요?|지\s?마요?|지\s?마세요)[\s.!]*$|^(make sure|be sure|do not|don['’]t|please)\b/i
-const STANDING = /앞으로|항상|매번|늘\s|언제나|다음부터|이제부터|지금부터|할 때마다|from now on|always|never|every time|whenever/i
-const stems = (text: string) => (text.match(/[\p{L}\p{N}]{2,}/gu) ?? []).map((word) => (/[가-힣]/.test(word) ? word.slice(0, 2) : word.toLowerCase()))
-function personSetRule(line: string, said: string): boolean {
-  const rule = stems(line)
-  return said.split(/[.!?。\n]+/).filter((sentence) => STANDING.test(sentence)).some((sentence) => {
-    const theirs = new Set(stems(sentence))
-    return rule.filter((stem) => theirs.has(stem)).length * 2 > rule.length
-  })
-}
-const unaskedRule = (line: string, said: string) => eitherForm(ORDER, normalizeFact(line)) && !personSetRule(normalizeFact(line), said)
 
 export function normalizeFact(text: string): string {
   return text
@@ -105,50 +76,7 @@ export function normalizeFact(text: string): string {
 
 const RESIDUE = /오타\s*(이|임|였|라|입니)|읽기\s*오류|(예전|이전|옛)\s*(\S+\s+)?(값|목표|마감|코드명|날짜|표기)|이전(에|\s*\S+에)\s*(쓰던|써\s?둔|적힌|적어\s?둔|사용하던)|더\s*이상\s*(쓰지|사용하지|유효하지)\s*않|[을를]\s*대체(함|됨|했\S*|합니다|한다)?$|\b(typo|misspell\w*|misread|(old|previous) value|no longer (used|valid|correct)|supersed\w+)\b/i
 const NOT_BUT = /((?:\d+월\s*)?\S+)[이가]\s+아니라,?\s+/g
-const STOP = new Set(['사용', '입니', '합니', '있습', '있어', '이다', '프로', 'the', 'is', 'are', 'of', 'to', 'in', 'on', 'for', 'and'])
-const subject = (text: string) => new Set(stems(text.replace(/["“‘'][^"”’']*["”’']/g, ' ')).filter((stem) => !/^\d/.test(stem) && !STOP.has(stem)))
-const unquoted = (text: string) => text.replace(/["“‘'][^"”’']*["”’']/g, ' ').trim()
-function topicOf(text: string): { owner: string[]; property: string[]; rest: string; value: string } | null {
-  const plain = unquoted(text)
-  const topic = /^(.+?)(?<![하있없되\s])[은는]\s/.exec(plain)
-  if (!topic?.[1]) return null
-  const words = topic[1].trim().split(/\s+/)
-  let cut = -1
-  for (let i = 0; i < words.length - 1; i++) if (/(의|프로젝트|제품|팀)$/.test(words[i] ?? '')) cut = i
-  return { owner: words.slice(0, cut + 1), property: words.slice(cut + 1), rest: plain.slice(plain.indexOf(words[cut + 1] ?? '')), value: plain.slice(topic[0].length).trim() }
-}
-const ownerWords = (owner: string[]) => owner.map((word) => word.replace(/의$/, '').replace(/^제품$/, '프로젝트')).filter((word) => !/^(출시|우리|저희|사용자)$/.test(word))
-const ownerName = (owner: string[]) => ownerWords(owner).filter((word) => !/^(프로젝트|팀)$/.test(word)).join(' ')
-function sameSubject(a: string, b: string): boolean {
-  const [one, other] = [topicOf(a), topicOf(b)]
-  if (one && other) {
-    const [mine, theirs] = [ownerName(one.owner), ownerName(other.owner)]
-    if (mine && theirs && mine !== theirs) return false
-    return one.property.join(' ') === other.property.join(' ') || stems(one.property.join(' ')).some((stem) => stems(other.property.join(' ')).includes(stem))
-  }
-  const theirs = subject(other?.rest ?? b)
-  return [...subject(one?.rest ?? a)].some((stem) => theirs.has(stem))
-}
-const SINGLE_VALUED = /(코드명|출시일|마감일?|담당자?)$/
-const bareValue = (value: string) => { const words = value.split(/\s+/); return words.length <= 4 && !words.some((word) => /(을|를|에|에서|로|와|과|고|며)$/.test(word)) }
-function valueKey(text: string): string | null {
-  const topic = topicOf(text)
-  if (!topic) return null
-  const property = topic.property.join(' ')
-  if (!SINGLE_VALUED.test(property) && !(topic.owner.length && property && bareValue(topic.value))) return null
-  return `${ownerWords(topic.owner).join(' ')}|${topic.property.filter((word) => !/^(새|정식|현재|최종)$/.test(word)).join(' ')}`
-}
-const topicKey = (text: string) => { const topic = topicOf(text); return topic ? [...topic.owner, ...topic.property].join(' ') : '' }
-function respelled(a: string, b: string): boolean {
-  const [one, other] = [a.split(' '), b.split(' ')]
-  if (one.length < 3 || one.length !== other.length || topicKey(a) !== topicKey(b)) return false
-  const differing = one.flatMap((word, i) => (word === other[i] ? [] : [[word.toLowerCase(), (other[i] ?? '').toLowerCase()] as const]))
-  const [x, y] = differing[0] ?? ['', '']
-  return differing.length === 1 && !/\d/.test(x + y) && Math.min(x.length, y.length) >= 2 && (x.includes(y) || y.includes(x))
-}
-const datesIn = (text: string) => [...text.matchAll(/(\d{1,2})월\s*(\d{1,2})일|(\d{1,2})\/(\d{1,2})(?!\d)|^()월\s*(\d{1,2})일/g)].map((m) => `${Number(m[1] ?? m[3]) || '*'}/${Number(m[2] ?? m[4] ?? m[6])}`)
-const quotedIn = (text: string) => [...text.matchAll(/["“‘']([^"”’']{2,40})["”’']/g)].map((m) => (m[1] ?? '').toLowerCase())
-const loose = (text: string) => normalizeFact(text).replace(/(입니다|이다|이에요|예요)$/, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
+const loose = (text: string) => normalizeFact(text).replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
 
 export function withoutResidue(raw: string): { text: string; gone: string[] } {
   const gone: string[] = []
@@ -162,45 +90,15 @@ export function withoutResidue(raw: string): { text: string; gone: string[] } {
   return { text: text.trim(), gone }
 }
 
-function settleInto<T extends { text: string }>(kept: T[], raw: string): string {
-  const { text, gone } = withoutResidue(raw)
-  if (!text) return ''
-  if (gone.length) {
-    const named = gone.join('\n')
-    const dates = datesIn(named).filter((date) => !datesIn(text).includes(date))
-    const values = quotedIn(named).filter((value) => !text.toLowerCase().includes(value))
-    for (let i = kept.length - 1; i >= 0; i--) {
-      const old = kept[i]?.text ?? ''
-      const holds = values.some((value) => old.toLowerCase().includes(value)) || datesIn(old).some((date) => dates.some((named) => named === date || (date.startsWith('*/') && named.endsWith(date.slice(1)))))
-      if (holds && sameSubject(text, old)) kept.splice(i, 1)
-    }
-    if (kept.some((one) => loose(one.text) === loose(text))) return ''
-  }
-  const key = valueKey(text)
-  for (let i = kept.length - 1; i >= 0; i--) {
-    const old = kept[i]?.text ?? ''
-    if (loose(old) !== loose(text) && ((key && valueKey(old) === key) || respelled(old, text))) kept.splice(i, 1)
-  }
-  return text
-}
-
 export function replacedLines(known: readonly string[], facts: readonly string[], replaces: readonly string[]): string[] {
-  const fresh = facts.map((fact) => withoutResidue(normalizeFact(fact)).text).filter(Boolean)
-  return known.filter((line) => !fresh.some((fact) => loose(fact) === loose(line)) && replaces.some((named) => {
-    const value = named.replace(/["“”‘’']/g, '').trim().toLowerCase()
-    if (loose(named) === loose(line)) return true
-    const holds = (value.length >= 2 && line.toLowerCase().includes(value)) || datesIn(named).some((date) => datesIn(line).includes(date))
-    return holds && fresh.some((fact) => sameSubject(fact, line))
-  }))
+  const fresh = new Set(facts.map(loose))
+  const named = new Set(replaces.map(loose))
+  return known.filter((line) => named.has(loose(line)) && !fresh.has(loose(line)))
 }
 
-export function settleFacts<T extends { text: string }>(facts: readonly T[]): T[] {
-  const kept: T[] = []
-  for (const fact of facts) {
-    const text = settleInto(kept, fact.text)
-    if (text) kept.push(text === fact.text ? fact : { ...fact, text })
-  }
-  return kept
+export function unkeptLine(known: readonly string[], replaces: readonly string[]): string | undefined {
+  const kept = new Set(known.map(loose))
+  return replaces.find((one) => !kept.has(loose(one)))
 }
 
 export function parseFactLines(raw: string, known: readonly string[]): string[] {
@@ -209,7 +107,7 @@ export function parseFactLines(raw: string, known: readonly string[]): string[] 
   for (const line of raw.split('\n')) {
     const fact = normalizeFact(line)
     if (!fact || /^none$/i.test(fact) || fact.length < 4) continue
-    if (secretsIn(fact).length > 0 || notAFact(fact) || !withoutResidue(fact).text) continue
+    if (secretsIn(fact).length > 0 || notAFact(fact)) continue
     const key = fact.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
@@ -235,7 +133,7 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: string[], n
     let added = 0
     let touched = 0
     for (const line of lines) {
-      const text = settleInto(file.facts, normalizeFact(line))
+      const text = normalizeFact(line)
       if (!text) continue
       const same = file.facts.find((f) => normalizeFact(f.text).toLowerCase() === text.toLowerCase())
       if (same) {
@@ -269,13 +167,6 @@ export async function forgetFactText(paths: VaultPaths, botId: string, text: str
 
 export const PERSON_MEMORY = '_person'
 
-const TOOLING = /앱|폴더|파일|경로|디렉터리|보관함?|아카이브|workspace|\b(apps?|folders?|files?|paths?|director(y|ies)|archived?|archives?)\b|[~.]?\/[\w.-]+\//i
-function personSaid(line: string, said: string): boolean {
-  if (!TOOLING.test(line)) return true
-  const theirs = new Set(stems(said))
-  const mine = stems(line).filter((stem) => !STOP.has(stem))
-  return mine.filter((stem) => theirs.has(stem)).length * 2 > mine.length
-}
 export const REMEMBER_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts', 'outdated'], properties: {
   facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['scope', 'text'], properties: {
     scope: { type: 'string', enum: ['everyone', 'own'] }, text: { type: 'string', maxLength: 300 },
@@ -293,15 +184,15 @@ function replyOf(raw: string): RememberReply | undefined {
   return { facts, outdated } as RememberReply
 }
 
-export function scopeFacts(raw: string, known: readonly string[], said = ''): { shared: string[]; own: string[]; outdated?: string[] } {
+export function scopeFacts(raw: string, known: readonly string[]): { shared: string[]; own: string[]; outdated?: string[] } {
   const reply = replyOf(raw)
   if (!reply) return { shared: [], own: [] }
   const named = reply.outdated.map(loose)
   const candidates = known.map(normalizeFact).filter((line) => named.includes(loose(line)))
-  const lines = reply.facts.map((fact) => ({ text: fact.text, shared: fact.scope === 'everyone' })).filter((line) => !unaskedRule(line.text, said) && (!line.shared || personSaid(line.text, said)))
+  const lines = reply.facts.map((fact) => ({ text: fact.text, shared: fact.scope === 'everyone' }))
   const shared = parseFactLines(lines.filter((l) => l.shared).map((l) => l.text).join('\n'), known)
   const own = parseFactLines(lines.filter((l) => !l.shared).map((l) => l.text).join('\n'), [...known, ...shared])
-  const outdated = candidates.filter((line) => [...shared, ...own].some((fresh) => sameSubject(withoutResidue(fresh).text, line)))
+  const outdated = shared.length || own.length ? candidates : []
   return { shared, own, ...(outdated.length ? { outdated } : {}) }
 }
 

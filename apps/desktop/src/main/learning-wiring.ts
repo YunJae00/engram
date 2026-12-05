@@ -1,5 +1,5 @@
 import { forgetFactText, installSkill, keepHowToTool, keepInMindTool, loadBotMemory, loadBots, PERSON_MEMORY, readBotTranscript, readSkillsLedger, recordFacts, searchChatsTool, skillContentHash, skillSlug, syncPersonNote, withoutSecrets, type AgentTool, type VaultPaths } from 'core'
-import { replacedLines } from 'core/src/bot-memory'
+import { replacedLines, unkeptLine } from 'core/src/bot-memory'
 
 export function learningTools(paths: VaultPaths, channel: string, said: () => string, kept?: (added: number) => void): AgentTool[] {
   const botId = channel.startsWith('bot-') ? channel.slice('bot-'.length) : ''
@@ -8,9 +8,12 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
       keep: async (facts, scope, replaces = []) => {
         const clean = facts.map(fact => withoutSecrets(fact, said()))
         const own = scope === 'this bot' && !!botId
-        const held = async (id: string): Promise<string[]> => replaces.length && id ? replacedLines((await loadBotMemory(paths, id)).facts.map(fact => fact.text), clean, replaces) : []
-        const gone = await held(PERSON_MEMORY)
-        for (const line of await held(botId)) await forgetFactText(paths, botId, line)
+        const lines = async (id: string): Promise<string[]> => id ? (await loadBotMemory(paths, id)).facts.map(fact => fact.text) : []
+        const [shared, mine] = [await lines(PERSON_MEMORY), await lines(botId)]
+        const unkept = unkeptLine([...shared, ...mine], replaces)
+        if (unkept !== undefined) throw new Error(`replaces names a line that is not kept: ${JSON.stringify(unkept)}. Copy the kept line it changes whole, or leave replaces out.`)
+        const gone = replacedLines(shared, clean, replaces)
+        for (const line of replacedLines(mine, clean, replaces)) await forgetFactText(paths, botId, line)
         if (own) await recordFacts(paths, botId, clean)
         if (!own || gone.length) await syncPersonNote(paths, new Date(), clean, gone)
         if (botId) kept?.(facts.length)

@@ -6,6 +6,8 @@ import { keepHowToTool, keepInMindTool, searchChatsTool } from '../src/learning-
 it('keeps up to three clean facts and refuses ones carrying a key', async () => {
   const keep = vi.fn(async () => undefined)
   const tool = keepInMindTool({ keep })
+  expect(tool.description).toHaveLength(199)
+  expect(tool.description).not.toContain('old value')
   expect(await tool.run({ facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe('{"count":3}')
   expect(keep).toHaveBeenCalledWith(['Time Report is reached from PageOne - https://pageone.example/portal', 'b', 'c'], 'everyone')
   await tool.run({ facts: ['The board is https://x.example/board?id=7&session=zzz&token=abcdefghijklmnopqrstuvwxyz0123456789'] }, { task: '' })

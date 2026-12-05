@@ -17,14 +17,6 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/bot-title.ts#tidyTitle": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "line"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/desktop-agent.ts#IRREVERSIBLE": {
       "hits": 1,
       "class": "gate",
@@ -386,37 +378,7 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/bot-memory.ts#ASKED_TO_KEEP": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#ECHO_PROBE": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/bot-memory.ts#NOT_BUT": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#ORDER": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#OWN_REPORT": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#PROMISE": {
       "hits": 1,
       "class": "debt",
       "against": [],
@@ -428,182 +390,12 @@
       "against": [],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/bot-memory.ts#SINGLE_VALUED": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#STANDING": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#TOOLING": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#TRIVIAL": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#bareValue": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "word"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#datesIn": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "packages/core/src/bot-memory.ts#replacedLines(line)",
-        "packages/core/src/bot-memory.ts#replacedLines(named)",
-        "packages/core/src/bot-memory.ts#settleInto(named)",
-        "packages/core/src/bot-memory.ts#settleInto(old)",
-        "packages/core/src/bot-memory.ts#settleInto(text)",
-        "text"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#loose": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "normalizeFact(text)"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#memorableTurn": {
-      "hits": 3,
-      "class": "debt",
-      "against": [
-        "said"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#notAFact": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "line"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#ownerName": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "word"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#ownerWords": {
-      "hits": 3,
-      "class": "debt",
-      "against": [
-        "word",
-        "word.replace(/의$/, '')"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#personSaid": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "line",
-        "packages/core/src/bot-memory.ts#scopeFacts(line.text)",
-        "stem"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#personSetRule": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "sentence"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#replacedLines": {
-      "hits": 3,
-      "class": "debt",
-      "against": [
-        "date",
-        "loose(line)"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#scopeFacts": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "named"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#settleInto": {
-      "hits": 6,
-      "class": "debt",
-      "against": [
-        "'*/'",
-        "date",
-        "date.slice(1)",
-        "loose(text)"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#stems": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "word"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#subject": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "stem"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#topicOf": {
-      "hits": 3,
-      "class": "debt",
-      "against": [
-        "plain",
-        "words[i] ?? ''"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-memory.ts#valueKey": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "property",
-        "word"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/bot-memory.ts#withoutResidue": {
       "hits": 4,
       "class": "debt",
       "against": [
         "clause.trim()",
         "kept.join(', ')",
-        "packages/core/src/bot-memory.ts#parseFactLines(fact)",
-        "packages/core/src/bot-memory.ts#replacedLines(normalizeFact(fact))",
-        "packages/core/src/bot-memory.ts#scopeFacts(fresh)",
-        "packages/core/src/bot-memory.ts#settleInto(raw)",
         "part.trim()",
         "raw"
       ],
@@ -1219,15 +1011,6 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/search-template.ts#saysSubject": {
-      "hits": 5,
-      "class": "parse",
-      "against": [
-        "stem",
-        "word"
-      ],
-      "owner": "none"
-    },
     "packages/core/src/search-template.ts#searchResults": {
       "hits": 5,
       "class": "parse",
@@ -1676,10 +1459,6 @@
       "prose": 266,
       "owner": "step3-pgen-g"
     },
-    "apps/desktop/src/main/bot-title.ts": {
-      "prose": 163,
-      "owner": "step3-pgen-d"
-    },
     "apps/desktop/src/main/chat-attachments.ts": {
       "prose": 160,
       "owner": "step3-pgen-d"
@@ -1869,7 +1648,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/learning-tools.ts": {
-      "prose": 382,
+      "prose": 380,
       "owner": "step3-pgen-f"
     },
     "packages/core/src/live-document-compose.ts": {

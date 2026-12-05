@@ -86,20 +86,39 @@ it('keep_in_mind shares by default and keeps this bot facts in the bot file', as
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['결정: 회의록은 금요일에 보낸다'])
 })
 
-it('qa146 r2: a line the person never said is not shared as a fact about them', async () => {
+it('the host keeps what a valid reply gives', async () => {
   const paths = await tempPaths()
   await remember(paths, '- everyone: 앱 보관 폴더의 이전 버전 파일은 삭제가 불가능하다\n- everyone: 팀 코드명은 은하수다', '파일을 만들어 줘. 우리 팀 코드명은 은하수야.')
-  expect(await texts(paths, PERSON_MEMORY)).toEqual(['팀 코드명은 은하수다'])
+  expect(await texts(paths, PERSON_MEMORY)).toEqual(['앱 보관 폴더의 이전 버전 파일은 삭제가 불가능하다', '팀 코드명은 은하수다'])
 })
 
 it('qa146 r2: keep_in_mind with "replaces" takes the old line out of memory and the profile note', async () => {
   const paths = await tempPaths()
   const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
   await keep.run({ facts: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다'] }, { task: '' })
-  await keep.run({ facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['12월 2일'] }, { task: '' })
+  await keep.run({ facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다'] }, { task: '' })
   const left = ['은하호 프로젝트의 킥오프 일정은 12월 2일이다', '은하호 프로젝트의 출시일은 12월 5일이다']
   expect(await texts(paths, PERSON_MEMORY)).toEqual(left)
   expect(await noteLines(paths)).toEqual(left)
+})
+
+it('keep_in_mind refuses a replaces entry that is not a kept line and keeps nothing', async () => {
+  const paths = await tempPaths()
+  const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
+  const first = ['은하호 프로젝트의 새 출시 목표는 12월 2일이다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다']
+  await keep.run({ facts: first }, { task: '' })
+  await expect(keep.run({ facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['12월 2일'] }, { task: '' })).rejects.toThrow('not kept')
+  expect(await texts(paths, PERSON_MEMORY)).toEqual(first)
+  expect(await noteLines(paths)).toEqual(first)
+})
+
+it('a kept line copied with its date and a full stop is replaced', async () => {
+  const paths = await tempPaths()
+  const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
+  await keep.run({ facts: ['Der Wochenbericht geht freitags raus'] }, { task: '' })
+  await keep.run({ facts: ['Der Wochenbericht geht donnerstags raus'], replaces: ['- (2026-12-03) Der Wochenbericht geht freitags raus.'] }, { task: '' })
+  expect(await texts(paths, PERSON_MEMORY)).toEqual(['Der Wochenbericht geht donnerstags raus'])
+  expect(await noteLines(paths)).toEqual(['Der Wochenbericht geht donnerstags raus'])
 })
 
 it('search_chats leaves a saved error turn out of what earlier conversations said', async () => {
@@ -130,7 +149,7 @@ it('qa145: a corrected date replaces the old one in memory and in the profile no
 it('qa145 r3: an outdated line with no kept replacement leaves the real fact alone', async () => {
   const paths = await tempPaths()
   await remember(paths, '- everyone: 다음 스프린트 마감은 11월 25일이다')
-  await remember(paths, '- everyone: 스프린트 마감 바뀌면 알려줄게\n- outdated: 다음 스프린트 마감은 11월 25일이다')
+  await remember(paths, '- everyone: # 답변\n- outdated: 다음 스프린트 마감은 11월 25일이다')
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['다음 스프린트 마감은 11월 25일이다'])
   expect(await noteLines(paths)).toEqual(['다음 스프린트 마감은 11월 25일이다'])
 })

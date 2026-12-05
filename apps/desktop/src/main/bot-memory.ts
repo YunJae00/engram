@@ -119,7 +119,7 @@ export async function rememberTurn(deps: {
     flog('bot-memory', `remembering failed — ${errorText(err)}`)
     return
   }
-  const { shared, own, outdated = [] } = scopeFacts(raw, known, deps.message)
+  const { shared, own, outdated = [] } = scopeFacts(raw, known)
   for (const line of outdated) await forgetFactText(deps.paths, deps.botId, line).catch((err) => flog('bot-memory', `forgetting failed — ${errorText(err)}`))
   const change = { added: 0, touched: 0 }
   const kept = await Promise.allSettled([

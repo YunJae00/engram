@@ -47,10 +47,10 @@ describe('a decision said in a teammate room is kept for the whole team', () => 
 
 describe('a correction replaces the old fact in every room', () => {
   it.each([
-    ['정기 점검은 매월 1일이다', '정기 점검은 매월 15일이다', '1일'],
-    ['The team lunch is on Tuesdays', 'The team lunch is on Thursdays', 'Tuesdays'],
-    ['사무실 이사 목표는 3월 말이다', '사무실 이사 목표는 4월 말이다', '3월 말'],
-    ['Quarterly goals are set by the 5th', 'Quarterly goals are set by the 10th', 'by the 5th'],
+    ['정기 점검은 매월 1일이다', '정기 점검은 매월 15일이다', '정기 점검은 매월 1일이다.'],
+    ['The team lunch is on Tuesdays', 'The team lunch is on Thursdays', 'The team lunch is on Tuesdays'],
+    ['사무실 이사 목표는 3월 말이다', '사무실 이사 목표는 4월 말이다', '- (2026-03-02) 사무실 이사 목표는 3월 말이다'],
+    ['Quarterly goals are set by the 5th', 'Quarterly goals are set by the 10th', 'quarterly goals are set by the 5th'],
   ])('%s → %s', async (before, after, old) => {
     const paths = await vault()
     await keeper(paths).run({ facts: [before] }, { task: '' })
