@@ -319,6 +319,26 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ live, report: true })
   })
 
+  it('after a restart mid-job the parts still open run again and hand back into one result, while a part that finished before is kept', async () => {
+    let tideRuns = 0
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) {
+        if (job.prompt.includes('썰물')) {
+          if (++tideRuns === 1) await new Promise(resolve => job.signal?.addEventListener('abort', resolve, { once: true }))
+          return '썰물은 오후 네 시예요. http://example.org/tide'
+        }
+        return '밀물은 오전 열 시예요. http://example.org/flood'
+      }
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) return '밀물은 오전 열 시, 썰물은 오후 네 시예요.'
+      if (job.prompt.startsWith('The app restarted')) return '이어서 할게요.'
+      await call('assign', { ask: '갯벌 물때를 나눠 알아봐줘', parts: [{ who: '지민', brief: '밀물 시간 조사', make: true }, { who: '서연', brief: '썰물 시간 조사', make: true }] })
+      return '나눠 맡겼어요.'
+    })
+    const [row] = await runCases([{ id: 'tide-restart', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], restart: { afterMs: 0, from: 'part' }, ask: () => '갯벌 물때를 지민, 서연한테 나눠 알아봐줘', grade: run => ({ restarted: !!run.restarted, tideAgain: run.members.find(member => member.name === '서연')?.runs.length === 2, floodKept: run.members.find(member => member.name === '지민')?.runs.length === 1, oneResult: run.reports.length === 1 && run.reports[0]!.text.includes('네 시') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ restarted: true, tideAgain: true, floodKept: true, oneResult: true })
+    expect(row.end).toBe('done')
+  })
+
   it('dates a background report when its first text appears', async () => {
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) return '온실은 열 시에 열어요. http://example.org/greenhouse'

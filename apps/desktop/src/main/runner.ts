@@ -208,7 +208,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const message = one.ask(served.url)
     const from = world.history.length
     const task = await createTask(world.paths, message, world.botId)
-    await updateTask(world.paths, task.id, current => { current.state = 'running' })
+    const toWork = (id = task.id) => updateTask(world.paths, id, current => { if (['queued', 'running', 'waiting'].includes(current.state)) current.state = 'running' })
+    await toWork()
     startedAt = performance.now()
     if (one.restart) {
       const { afterMs, from: trigger } = one.restart, seeded = Object.keys(one.files ?? {}), tasksFile = join(world.paths.cache, 'tasks.json')
@@ -228,9 +229,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         const decision = await restartTask(world.paths, task.id, new Date())
         if (decision === 'report') { reports.push(task.id); wakeReport?.() }
         if (decision !== 'resume') return undefined
-        const current = (await listTasks(world.paths)).find(found => found.id === task.id)!
+        const current = await toWork()
         leadRunning = true
-        const resumed = (await answer(world, continuationPrompt(current, 'restart'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
+        const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
         leadRunning = false
         await team?.turnEnded(`bot-${world.botId}`)
         return resumed
@@ -303,7 +304,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       if (restarting && crash.signal.aborted) { const resumed = await restarting; restarting = undefined; if (resumed) turns.push(resumed); continue }
       while (nextReport < reports.length && !stop.signal.aborted) {
         const id = reports[nextReport++]!
-        const current = (await listTasks(world.paths)).find(found => found.id === id)
+        const current = await toWork(id)
         if (current) {
           const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
           const reportStartedAt = performance.now()
