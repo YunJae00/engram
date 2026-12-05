@@ -47,7 +47,7 @@ export const RETRY_STEP = 'Your last step got no reply in time and was cut. Carr
 export const COMMANDS_ALLOWED = 'The person allowed commands here. Continue the task, running the command you were about to run.'
 export const stalledEnd = (answer: string): ToolSessionResult => answer ? { answer } : { answer, error: 'the step got no reply in time' }
 
-export const ANSWER_NOW = 'Call no more tools. Answer now from what you have: what you found with its addresses, and in one plain clause what is not out yet.'
+export const ANSWER_NOW = 'Call no more search or reading tools. Finish now from what you have: what you found with its addresses, and in one plain clause what is not out yet.'
 
 const CLOSE_GRACE_MS = 150
 const CLOSE_TAIL_MS = 15_000

@@ -48,8 +48,8 @@
     "ceiling": 988
   },
   "teammate-live-writer": {
-    "size": 855,
-    "ceiling": 880
+    "size": 1188,
+    "ceiling": 1188
   },
   "helper": {
     "size": 501,
@@ -68,16 +68,16 @@
     "ceiling": 2574
   },
   "app-merge": {
-    "size": 4755,
-    "ceiling": 4755
+    "size": 4839,
+    "ceiling": 4839
   },
   "app-teammate": {
     "size": 1165,
     "ceiling": 1199
   },
   "app-writer": {
-    "size": 1028,
-    "ceiling": 1062
+    "size": 1430,
+    "ceiling": 1430
   },
   "voice-system": {
     "size": 837,
@@ -88,8 +88,8 @@
     "ceiling": 152
   },
   "session-notes": {
-    "size": 284,
-    "ceiling": 284
+    "size": 302,
+    "ceiling": 302
   },
   "remember": {
     "size": 860,

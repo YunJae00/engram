@@ -36,7 +36,8 @@ async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
     if (tool) await tool.run({ query: `${town} 케이블카 요금` }, { task: prompt, ...(options.signal ? { signal: options.signal } : {}) })
     await tick(opts.modelMs)
     if (options.signal?.aborted) throw new Error('aborted')
-    return { answer: SAID(town), steps: [], fellBack: false }
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: SAID(town), sources: [`${PAGE(town)}/1`] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return '' } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -47,32 +48,32 @@ async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
 const own = (town: string) => `${town} 케이블카 요금`
 
 describe('c17a (B): one due for helpers on the merge path', () => {
-  it('3-part split: each part searches once on its own after the search run for it, the one result gets every part\'s own sentence and pages before 35 s, and nothing is written for it', async () => {
+  it('3-part split: each part searches once on its own with no search run for it, the one result gets every part\'s own sentence and page before 35 s, and nothing is written for it', async () => {
     const { job, paths, since, searches, quick, models, assign } = await lane('due', { searchMs: 1500, modelMs: 5000 })
     const members = await job()
     const took = Date.now() - since
     expect(took).toBeLessThan(35_000)
     for (const town of TOWNS) expect(searches.filter(one => one.query === own(town)), town).toHaveLength(1)
-    expect(searches).toHaveLength(6)
+    expect(searches).toHaveLength(3)
     expect(Math.max(...searches.map(one => one.at))).toBeLessThan(4_000)
     expect(quick).toHaveLength(0)
     expect(models).toHaveLength(3)
     expect(members.map(m => [m.state, m.review, m.result])).toEqual(TOWNS.map(town => ['done', { ok: true, note: AUTO_REVIEW }, SAID(town)]))
     const back = JSON.parse(handBacks(members)) as Back
     expect(back.reports.map(one => one.result)).toEqual(TOWNS.map(SAID))
-    for (const [i, town] of TOWNS.entries()) expect(back.reports[i]!.sources).toContain(`https://search.example/?q=${encodeURIComponent(own(town))}`)
+    for (const [i, town] of TOWNS.entries()) expect(back.reports[i]!.sources).toEqual([`${PAGE(town)}/1`])
     expect(back.note).toBeUndefined()
     expect(assign.closes).toBeUndefined()
     for (const m of (await listTasks(paths))[0]!.team!.members.filter(one => one.lookup)) { expect('proof' in m).toBe(false); expect(m.data).toBeUndefined() }
   }, 45_000)
 
-  it('the pages a helper was shown reach its member; one search each is enough', async () => {
+  it('the page a helper hands back reaches its member; one search each is enough', async () => {
     const { job, paths, searches } = await lane('proof', { searchMs: 20, modelMs: 20 })
     await job()
     const team = (await listTasks(paths))[0]!.team!.members.filter(m => m.lookup)
     for (const town of TOWNS) expect(searches.filter(one => one.query === own(town)), town).toHaveLength(1)
     for (const m of team) {
-      expect(m.shown!.some(url => url.startsWith(`${PAGE(TOWNS.find(town => m.brief.includes(town))!)}/`))).toBe(true)
+      expect(m.sources).toEqual([`${PAGE(TOWNS.find(town => m.brief.includes(town))!)}/1`])
       expect('proof' in m || 'missing' in m).toBe(false)
     }
   })

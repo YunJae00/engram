@@ -46,13 +46,17 @@ const handed = (card: string): CardPart[] => readCard(card).parts
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
 const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => { options.onToken?.(draft); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
 
-it('every agent stopped at the time limit hands the lead its own words and every page it searched, at the limit and with no check turn after', async () => {
+it('every agent near its time limit is asked to hand back now with the hand-back tool alone, and the lead gets its own words and the page it gives, with no check turn after', async () => {
   const parts = new Map<string, string>()
   const w = await world(async (deps, prompt, options = {}) => {
     options.onStart?.()
     const topic = /노션|슬랙|리니어/.exec(prompt)?.[0] ?? parts.get(options.session!)!
     const words = `${topic}이 AI 요약 기능을 냈어요.`
-    if (parts.has(options.session!)) return { answer: words, steps: [], fellBack: false }
+    if (parts.has(options.session!)) {
+      expect(deps.tools.map(t => t.name)).toEqual(['hand_back'])
+      await deps.tools[0]!.run({ items: [{ text: words, sources: [address(`${topic} 신기능`)] }], status: 'done' }, { task: '' })
+      return { answer: '', steps: [], fellBack: false }
+    }
     parts.set(options.session!, topic)
     await deps.tools.find(t => t.name === 'search_web')!.run({ query: `${topic} 신기능` }, { task: '' })
     options.onStep?.(`search_web: ${topic} 신기능`)
@@ -61,10 +65,9 @@ it('every agent stopped at the time limit hands the lead its own words and every
   const { card: answer, back, ms } = await w.assign()
   expect(ms).toBeLessThan(2_000)
   expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual(TEAM.map(([who]) => [who, undefined, 'done']))
-  const makers: Record<string, string> = { 노션: 'Notion releases 업데이트', 슬랙: 'Slack release notes 업데이트', 리니어: 'Linear changelog 업데이트' }
   for (const [i, [, topic]] of TEAM.entries()) {
-    expect(back.reports[i]!.result).toContain(`${topic}이 AI 요약 기능을 냈어요.`)
-    expect(back.reports[i]!.sources).toEqual([address(`${topic} 새 기능 업데이트`), address(makers[topic]!), address(`${topic} 신기능`)])
+    expect(back.reports[i]!.result).toBe(`${topic}이 AI 요약 기능을 냈어요.`)
+    expect(back.reports[i]!.sources).toEqual([address(`${topic} 신기능`)])
   }
   expect(answer).not.toContain('[네이버 검색](')
   expect(answer).toContain('its source link')
@@ -72,18 +75,18 @@ it('every agent stopped at the time limit hands the lead its own words and every
   expect(TEAM_ANSWER_MS).toBe(28_000)
 })
 
-it('agents that reached no page reach the result step as still working at the due, then follow failed with no address, the lead is told to say so, and that hand-back is not re-checked either', async () => {
+it('agents that reached no page reach the result step as still working at the due, then follow unfinished with no address, the lead is told to say so, and that hand-back is not re-checked either', async () => {
   const w = await world(async (_deps, _prompt, options = {}) => { options.onStart?.(); return stuck(options, '') }, query => `the search for "${query}" did not run: the results page could not be loaded (offline).`)
   const first = await w.assign()
   expect(first.back.reports).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능`, state: 'working' })))
   const { card: answer, back } = await first.late()
-  expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'failed', undefined]))
+  expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'unfinished', undefined]))
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
   expect(answer).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
 })
 
-it('c4: agents stopped before they wrote anything hand back what they read and where, with no row written for them', async () => {
+it('c4: agents stopped before they handed anything back are unfinished, with no row and none of their drafts written for them', async () => {
   const w = await world(async (deps, prompt, options = {}) => {
     options.onStart?.()
     const topic = /노션|슬랙|리니어/.exec(prompt)![0]
@@ -94,24 +97,8 @@ it('c4: agents stopped before they wrote anything hand back what they read and w
   const { card: answer, back } = await w.assign()
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
   for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toMatchObject({ who, state: 'done', result: '새 기능' })
-    expect(back.reports[i]!.sources![0]).toBe(address(`${topic} 새 기능 업데이트`))
+    expect(back.reports[i]).toEqual({ who, part: `${topic} 신기능`, state: 'unfinished' })
   }
   expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
-  expect((await w.task()).team!.members.map(m => [m.state, m.read])).toEqual([['done', true], ['done', true], ['done', true]])
-})
-
-it('stack-6: teammates that never got to search reach the result step as still working at the due, then follow with the search the host ran for each part', async () => {
-  const w = await world(async (_deps, _prompt, options = {}) => { options.onStart?.(); return stuck(options, '') })
-  const first = await w.assign()
-  expect(first.back.reports).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능`, state: 'working' })))
-  const { card: answer, back } = await first.late()
-  expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
-  for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toMatchObject({ who, state: 'done' })
-    expect(back.reports[i]!.result.split('\n')[0]).toBe('새 기능')
-    expect(back.reports[i]!.sources![0]).toBe(address(`${topic} 새 기능 업데이트`))
-  }
-  expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
-  expect((await w.task()).team!.members.map(m => [m.query, m.read])).toEqual([['노션 새 기능 업데이트', true], ['슬랙 새 기능 업데이트', true], ['리니어 새 기능 업데이트', true]])
+  expect((await w.task()).team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual([['done', true, undefined], ['done', true, undefined], ['done', true, undefined]])
 })

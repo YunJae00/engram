@@ -46,7 +46,7 @@ const opener = (pages: Record<string, string>): AgentTool & { opened: string[] }
 const at = new Date().toISOString()
 const settled = (brief: string, said: string, sources: string[] = [], topic = '대상'): TeamMember => {
   const m: TeamMember = { id: 'h', parentId: null, depth: 1, role: '조사', topic, brief, lookup: true, state: 'working', sessionKey: 's', hiredAt: at }
-  settleMember(m, { answer: said, sources }, at, true)
+  settleMember(m, { answer: '', handBack: { items: [{ text: said, sources }], status: 'done' } }, at)
   return m
 }
 const handed = (members: TeamMember[]): { who: string; part?: string; state: string; result: string; sources?: string[] }[] => (JSON.parse(handBacks(members)) as { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[] }).reports
@@ -169,10 +169,10 @@ describe('c17a r2 (c19a): a helper\'s words stand, links and all', () => {
     expect(m.result).toContain('(https://cafe.example/3)')
     expect(handed([m])[0]!.sources).toEqual(['https://weather.example/pollen'])
   })
-  it('a page the helper opened and read itself is handed on as its source, ahead of the results page', () => {
+  it('the sources a helper hands back stay in the order it gave them', () => {
     const said = '수원은 주말 꽃가루 \'높음\'이에요 [기상청](https://weather.example/pollen). 토요일이 제일 심해요 [뉴스](https://news.example/9).'
     const m = settled(brief, said, ['https://search.example/?q=x', 'https://weather.example/pollen'])
-    expect(m.sources).toEqual(['https://weather.example/pollen', 'https://search.example/?q=x'])
+    expect(m.sources).toEqual(['https://search.example/?q=x', 'https://weather.example/pollen'])
     expect(m.result).toContain('토요일이 제일 심해요')
     expect(m.result).toBe(said)
   })
@@ -218,20 +218,19 @@ describe('c17a r3 (c19a): a helper\'s part is its own sentences; the host relabe
     const said = '제주 렌터카는 하루 4만 2천 원, 보험은 1만 5천 원이에요 [업체](https://rent.example/jeju)'
     const m = settled('제주 렌터카 하루 요금이랑 보험료', said, ['https://rent.example/jeju'])
     expect(m.result).toBe(said)
-    expect(m.said).toBe(said)
+    expect(handed([m])[0]!.result).toBe(said)
   })
   it('prose cited to a page other than the results page stays as written; the part is found, never said not found', () => {
     const said = '수원 꽃가루는 낮음이에요. [기사](https://example.com/a)'
     const m = settled('수원 이번 주말 꽃가루 농도 알려줘', said, ['https://search.example/?q=pollen'])
     expect(m.result).toBe(said)
     expect(partOutcome(m)).toBe('found')
-    expect(m.empty).toBeUndefined()
   })
   it('on a page it read whole itself, its prose stands and that page is its one source', () => {
     const said = '해운대 수온은 22도예요 [해양청](https://sea.example/busan). 파고는 1.5m예요 [해양청](https://sea.example/busan)'
     const m = settled('부산 해수욕장 수온이랑 파고', said, ['https://sea.example/busan', 'https://sea.example/busan'])
     expect(m.result).toBe(said)
-    expect(m.sources).toEqual(['https://sea.example/busan'])
+    expect([...new Set(m.sources)]).toEqual(['https://sea.example/busan'])
   })
   it('a point the helper did not state is not added by the host as not found', () => {
     const said = '해운대 수온은 22도예요 [해양청](https://sea.example/busan)'

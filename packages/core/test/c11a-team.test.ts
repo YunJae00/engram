@@ -4,9 +4,9 @@ import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, employeesAnswer, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
-import { memberPersona, WRITER_RULE } from '../src/team-hire-tools.js'
+import { MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { keptItems, settleMember, sourceName } from '../src/team-hire-tools.js'
+import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard } from './result-card.js'
@@ -15,7 +15,7 @@ const NOW = new Date('2026-11-18T03:00:00Z')
 const at = new Date(NOW.getTime() - 5_000).toISOString()
 const member = (over: Partial<TeamMember> & Pick<TeamMember, 'id' | 'role' | 'brief'>): TeamMember => ({ parentId: null, depth: 1, botId: `bot-${over.id}`, lookup: true, background: true, state: 'hired', sessionKey: `s-${over.id}`, hiredAt: at, ...over })
 const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => {
-  settleMember(m, { answer, sources }, NOW.toISOString(), true)
+  settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, NOW.toISOString())
   return m
 }
 const links = (text: string): string[] => [...text.matchAll(/\[([^\]]+)\]\((https?:[^)]+)\)/g)].map(one => one[1]!)
@@ -95,40 +95,36 @@ test('what the structure check refused is now asked of the lead in the hand-back
   expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
 })
 
-test('a handoff that makes copy: the copy\'s brief holds the find as written, and the writer\'s answer is its result exactly; writing only the final lines is the writer\'s rule', () => {
+test('a handoff that makes copy: the copy\'s brief holds the find as written, and the receiver\'s hand-back is its result exactly, and the receiver works under the one member rule', () => {
   const find = '망원시장 안 고로케 가게가 요즘 줄 서는 곳이에요. — https://market.example.kr/food/123'
   const giver = settled(member({ id: 'm1', role: '민준', brief: '망원시장 근처 간식 가게 찾기', then: { botId: 'bot-m2', who: '지아', brief: '가게 소개 글 두 편 써' } }), find, ['https://market.example.kr/food/123'])
   const brief = handoffBrief('가게 소개 글 두 편 써', '민준', giver.result!, giver.brief)
   expect(brief).toContain(find)
   expect(handedFrom(brief)).toMatchObject({ from: '민준', result: find })
   const raw = '망원시장 고로케, 줄 서도 아깝지 않은 한 입\n시장 골목 끝에서 만나는 갓 튀긴 고로케'
-  const copy = settled(member({ id: 'm2', role: '지아', brief, lookup: undefined, writer: true }), raw)
+  const copy = settled(member({ id: 'm2', role: '지아', brief }), raw)
   expect(copy.result).toBe(raw)
   expect(copy.data).toBeUndefined()
   expect(back(handBacks([giver, copy])).reports.map(r => r.result)).toEqual([find, raw])
-  expect(WRITER_RULE).toContain('Write only the finished piece')
-  expect(WRITER_RULE).toContain('with no draft, alternative, remark or numbering')
-  expect(WRITER_RULE).toContain('Facts handed to you stay as they are.')
+  expect(memberPersona(copy).rule).toBe(MEMBER_RULE)
 })
 
-test('a list job: an item whose only link is a search page never reaches the lead; every other item the teammate wrote does, with its own page', () => {
+test('a list job: every item the teammate hands back reaches the lead as written, an item whose only link is a search page included', () => {
   const answer = ['12월 4일 한강 야간 달리기 모임 https://run.example.kr/events/5521', '12월 6일 강변 요가 모임 https://yoga.example.com/class/88', '12월 11일 새벽 달리기 모임 https://search.naver.com/search.naver?query=%EB%8B%AC%EB%A6%AC%EA%B8%B0', '12월 15일 초보 달리기 교실 https://www.meetup.com/han-run/events/77'].join('\n')
   const runs = settled(member({ id: 'm1', role: '하율', brief: '다음 달 한강 달리기 모임 일정 정리', topic: '한강 달리기' }), answer)
   const handed = back(handBacks([runs])).reports[0]!.result
-  expect(handed).not.toMatch(/새벽 달리기|search\.naver\.com/)
-  expect(handed.split('\n')).toEqual(answer.split('\n').filter(line => !line.includes('search.naver.com')))
-  expect(handed.match(/https:\/\/\S+/g)).toHaveLength(3)
+  expect(handed).toBe(answer)
+  expect(handed.match(/https:\/\/\S+/g)).toHaveLength(4)
   expect(handed).toContain('강변 요가 모임')
 })
 
-test('a compare job: both parts reach the lead with their figures and pages, a table is the lead\'s choice only when asked to compare, and an unknown site is named by its host', () => {
+test('a compare job: both parts reach the lead with their figures and pages, a table is the lead\'s choice only when asked to compare', () => {
   const a = settled(member({ id: 'm1', role: '민준', brief: '제주행 여객선 요금이랑 첫 배 시간', topic: '제주행' }), '요금은 3만 2천 원이에요. [한일고속](https://ferry-a.example.com/jeju)\n첫 배는 오전 9시예요. [항만공사](https://port.example.kr/timetable/jeju)')
   const b = settled(member({ id: 'm2', role: '지아', brief: '울릉도행 여객선 요금이랑 첫 배 시간', topic: '울릉도행' }), '요금은 6만 8천 원이에요. [ferry-b.example.com](https://ferry-b.example.com/ulleung)')
   const out = back(handBacks([a, b]))
   expect(out.reports.flatMap(r => links(r.result))).toEqual(['한일고속', '항만공사', 'ferry-b.example.com'])
   for (const figure of ['3만 2천 원', '오전 9시', '6만 8천 원']) expect(JSON.stringify(out.reports)).toContain(figure)
   expect(out.note).toBeUndefined()
-  expect(sourceName('https://unknown-review-site.example/post/1', true)).toBe('unknown-review-site.example')
 })
 
 test('no writer stands in for the lead: a part still at work is handed back as working with no words, a finished one with its words, and nothing is handed back while a part needs the person', () => {
@@ -142,26 +138,23 @@ test('no writer stands in for the lead: a part still at work is handed back as w
   expect(employeesAnswer(job([]))).toBeUndefined()
 })
 
-test('persona: no temperament the host picked, never "in every sentence", and no teammate or writer is asked for a report block', async () => {
+test('persona: no temperament the host picked, never "in every sentence", and no teammate is asked for a report block', async () => {
   const paths = await initVault(await tmpVaultRoot('c11a-team'), { git: false })
   await createBot(paths, { name: '엔그램' })
   const bot = await createBot(paths, { name: '지아', purpose: '글 담당' })
   await updateBot(paths, bot.id, { label: '글 담당' })
   const mate = await teammateOf(paths, bot.id, NOW)
   expect(mate).toEqual({ role: '글 담당' })
-  const plain = memberPersona({ role: '지아' } as TeamMember, mate), writer = memberPersona({ role: '지아', writer: true } as TeamMember, mate)
-  for (const one of [plain, writer]) for (const note of [one.who, one.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
-  for (const one of [plain, writer]) for (const note of [one.who, one.rule]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
-  expect(writer.rule).toBe(WRITER_RULE)
-  expect(WRITER_RULE).toContain('as many pieces as asked')
-  expect(WRITER_RULE.length).toBeLessThanOrEqual(350)
-  expect(WRITER_RULE).not.toMatch(/\p{Script=Hangul}|"|hand_back|search_web/u)
+  const plain = memberPersona({ role: '지아' } as TeamMember, mate)
+  for (const note of [plain.who, plain.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
+  for (const note of [plain.who, plain.rule]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
+  expect(plain.rule).toBe(MEMBER_RULE)
 })
 
 test('a teammate\'s answer is its result whatever its shape: prose, numbered lines or a fenced block are all kept as written and none becomes data', () => {
   const answers = ['강변도서관은 바뀐 게 없더라고요.', '1. 하나\n2. 둘\n3. 셋', '```report\n{"facts":[{"text":"열람실 연장","url":"https://a.example/p"}]}\n```', '열람실 연장 https://a.example/p']
   for (const [i, answer] of answers.entries()) {
-    const m = settled(member({ id: `m${i}`, role: '지아', brief: '강변도서관 변경 사항 조사', ...(i === 1 ? { lookup: undefined, writer: true as const } : {}) }), answer)
+    const m = settled(member({ id: `m${i}`, role: '지아', brief: '강변도서관 변경 사항 조사' }), answer)
     expect(m.result).toBe(answer)
     expect(m.data).toBeUndefined()
     expect(m.state).toBe('done')
@@ -177,17 +170,17 @@ test('r2: inner words a page used are not rewritten by the host: the teammate\'s
   expect(openRuleLines().join('\n')).not.toContain('a non-developer uses')
 })
 
-test('r2: a hand-off whose receiver ended with nothing still hands the lead the giver\'s sourced find, and the receiver as failed', () => {
+test('r2: a hand-off whose receiver ended with nothing still hands the lead the giver\'s sourced find, and the receiver as unfinished with no words', () => {
   const find = '성수에서 향수 팝업 전시가 토요일까지 열려요. https://popup.example.kr/seongsu/77'
   const giver = settled(member({ id: 'g', role: '태오', brief: '이번 주말 성수 팝업 전시 조사', then: { botId: 'bot-r', who: '윤서', brief: '소개 문장 두 개 써' } }), find, ['https://popup.example.kr/seongsu/77'])
-  const receiver = member({ id: 'r', role: '윤서', lookup: false, writer: true, brief: handoffBrief('소개 문장 두 개 써', '태오', giver.result!, giver.brief) })
-  settleMember(receiver, { answer: '' }, NOW.toISOString(), true)
-  expect(receiver.state).toBe('failed')
+  const receiver = member({ id: 'r', role: '윤서', brief: handoffBrief('소개 문장 두 개 써', '태오', giver.result!, giver.brief) })
+  settleMember(receiver, { answer: '' }, NOW.toISOString())
+  expect([receiver.state, receiver.unfinished, receiver.result]).toEqual(['done', true, undefined])
   expect(partOutcome(receiver)).toBe('unfinished')
   const out = back(handBacks([giver, receiver]))
   expect(out.reports[0]).toMatchObject({ who: '태오', state: 'done', result: find })
   expect(out.reports[0]!.result).toContain('https://popup.example.kr/seongsu/77')
-  expect(out.reports[1]).toMatchObject({ who: '윤서', state: 'nothing found' })
+  expect(out.reports[1]).toMatchObject({ who: '윤서', result: '' })
   expect(out.note).toBeUndefined()
 })
 
@@ -216,11 +209,9 @@ test('r3 → stack-11: no item is dropped by wording: a right item worded unlike
   const items = ['둔산동 보드게임카페에서 정기 모임이 있어요. https://board.example.kr/m/3', '다음 달 유성 온천 축제가 열려요. https://fest.example.kr/f/1', '카탄 좋아하는 사람들 토요일 번개, 은행동 카페예요. https://board.example.kr/m/8']
   for (const mark of ['', '- ', '1) ']) {
     const text = items.map(item => `${mark}${item}`).join('\n')
-    expect(keptItems(brief, text)).toBe(text)
     const m = settled(member({ id: 'b', role: '세아', brief }), text)
-    for (const word of ['둔산동', '카탄', '온천']) expect(m.result).toContain(word)
+    expect(m.result).toBe(text)
   }
-  expect(keptItems(brief, '가나 행사\n다라 행사')).toBe('가나 행사\n다라 행사')
 })
 
 const sentReport = (ask: string, members: TeamMember[]): string => {
@@ -345,7 +336,7 @@ test('a teammate who takes a hand-over and also has a part of their own: the car
   const ask = '갈 만한 캠핑장 찾으면 그걸로 안내 문자 써주고, 장비 대여 가격도 알아봐줘'
   const site = 'https://camp.example.kr/site/42', rent = 'https://rent.example.kr/tent'
   const giver = settled(member({ id: 'g', role: '하람', brief: '가평 캠핑장 찾기', then: { botId: 'bot-w', who: '소윤', brief: '안내 문자 써' } }), '가평 솔숲캠핑장이 계곡 옆이에요', [site])
-  const writing = member({ id: 'w', role: '소윤', botId: 'bot-w', lookup: false, writer: true, brief: handoffBrief('안내 문자 써', '하람', giver.result!, giver.brief), givenBy: { task: 't', part: 'g' } })
+  const writing = member({ id: 'w', role: '소윤', botId: 'bot-w', brief: handoffBrief('안내 문자 써', '하람', giver.result!, giver.brief), givenBy: { task: 't', part: 'g' } })
   const own = member({ id: 'o', role: '소윤', botId: 'bot-w', brief: '텐트 대여 가격 조사' })
   const task = { ...job([giver, own, writing]), goal: ask }
   task.team!.ask = ask
@@ -359,7 +350,7 @@ test('a teammate who takes a hand-over and also has a part of their own: the car
 })
 
 const gave = (m: TeamMember, to: string, brief: string): TeamMember => ({ ...m, then: { botId: `bot-${to}`, who: to, brief } })
-const took = (id: string, role: string, from: TeamMember, brief: string, over: Partial<TeamMember> = {}): TeamMember => member({ id, role, botId: `bot-${role}`, lookup: false, writer: true, brief: handoffBrief(brief, from.role, from.result ?? '', from.brief), givenBy: { task: 't', part: from.id }, ...over })
+const took = (id: string, role: string, from: TeamMember, brief: string, over: Partial<TeamMember> = {}): TeamMember => member({ id, role, botId: `bot-${role}`, brief: handoffBrief(brief, from.role, from.result ?? '', from.brief), givenBy: { task: 't', part: from.id }, ...over })
 const HAND_OVERS: { shape: string; parts: () => TeamMember[]; card: string[][]; late: string[] }[] = [
   {
     shape: 'the receiver also has a part of its own still working',
@@ -415,27 +406,27 @@ test('which parts are late at the due time is decided from their state only, nev
   expect(String(lateParts)).not.toMatch(/handedFrom|\.role\b|\.brief\b|\.who\b|\.topic\b|givenBy|\.then\b/)
 })
 
-test('a part that started on one page and followed its link to the answer lists only the page its facts cite, so the result card never offers the starting page as a source', () => {
+test('a part that started on one page and followed its link to the answer lists only the page its hand-back cites, so the result card never offers the starting page as a source', () => {
   const start = 'https://museum.example.kr/hall-a', followed = 'https://museum.example.kr/hall-b'
   const m = member({ id: 'm', role: '하늘', brief: '박물관 B관 휴관일', state: 'working' })
-  settleMember(m, { answer: '', sources: [start, followed], report: { facts: [{ text: 'B관은 화요일에 쉬어요.', url: followed, site: '시립 박물관' }] } }, at, true)
+  settleMember(m, { answer: '', handBack: { items: [{ text: 'B관은 화요일에 쉬어요.', sources: [followed] }], status: 'done' } }, at)
   expect(m.sources).toEqual([followed])
   const card = sentReport('박물관 B관 휴관일 알려줘', [m])
   expect(card).toContain(followed)
   expect(card).not.toContain(start)
   const none = member({ id: 'n', role: '바다', brief: '박물관 C관 야간 개장', state: 'working' })
-  settleMember(none, { answer: '', sources: [start, followed], report: { facts: [], nothing: { latest: { text: '지난달 야간 개장', url: followed, site: '시립 박물관' } } } }, at, true)
+  settleMember(none, { answer: '', handBack: { items: [{ text: '지난달 야간 개장', sources: [followed] }], status: 'nothing' } }, at)
   expect(none.sources).toEqual([followed])
   const blank = member({ id: 'b', role: '구름', brief: '박물관 D관', state: 'working' })
-  settleMember(blank, { answer: 'D관 안내가 없어요.', sources: [start], report: null }, at, true)
-  expect(blank.sources).toEqual([start])
+  settleMember(blank, { answer: 'D관 안내가 없어요.' }, at)
+  expect([blank.sources, blank.result, blank.unfinished]).toEqual([undefined, undefined, true])
 })
 
-test('a part whose facts cite more pages than the opened-page limit keeps every cited page, once each, in the order its facts give them', () => {
+test('a part whose hand-back cites more pages than the opened-page limit keeps every cited page in the order its items give them', () => {
   const pages = ['https://trail.example.org/north', 'https://trail.example.org/east', 'https://parks.example.net/south', 'https://weather.example.com/ridge', 'https://trail.example.org/east']
   const m = member({ id: 'h', role: '별', brief: '둘레길 구간별 통제 현황', state: 'working' })
-  settleMember(m, { answer: '', sources: [pages[0]!], report: { facts: pages.map((url, i) => ({ text: `${i + 1}구간은 열려 있어요.`, url, site: '둘레길 안내' })) } }, at, true)
-  expect(m.sources).toEqual(pages.slice(0, 4))
+  settleMember(m, { answer: '', handBack: { items: pages.map((url, i) => ({ text: `${i + 1}구간은 열려 있어요.`, sources: [url] })), status: 'done' } }, at)
+  expect(m.sources).toEqual(pages)
   const card = sentReport('둘레길 구간별 통제 현황 알려줘', [m])
   for (const url of pages) expect(card).toContain(url)
 })

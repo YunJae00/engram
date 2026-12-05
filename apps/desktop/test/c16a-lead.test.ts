@@ -24,13 +24,14 @@ async function lane(tag: string, ask: string, opts: { delay?: number; hang?: boo
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const models: string[] = [], quick: string[] = [], prompts: string[] = [], signals = new Map<string, AbortSignal>()
-  const run: Run = async (_deps, prompt, options = {}) => {
+  const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.(); models.push(prompt.slice(0, 20)); prompts.push(`${options.persona ? `${options.persona.who}\n${options.persona.rule}` : ''}\n${prompt}`)
     const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', city = Object.keys(PAGE).find(name => part.includes(name)) ?? '도쿄'
     if (options.signal) signals.set(city, options.signal)
     if (opts.hang) await new Promise((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     await new Promise(resolve => setTimeout(resolve, opts.delay ?? 0))
-    return { answer: SAID(city), steps: [], fellBack: false }
+    await deps.tools.find(t => t.name === 'hand_back')?.run({ items: [{ text: SAID(city), sources: [PAGE[city]!] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return '' } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -117,7 +118,7 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
   const WORDS = '토요일 강릉은 맑고 낮 12도예요. [기상 예보](https://weather.example.kr/gangneung)'
   const handed = (outcome: Partial<Parameters<typeof settleMember>[1]> = {}): TeamMember => {
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 토요일 일요일 하늘 살피기', topic: '강릉 날씨', botId: 'bot-m1', lookup: true, background: true, state: 'working', sessionKey: 's1', hiredAt: new Date(T0 - 20_000).toISOString() }
-    settleMember(m, { answer: WORDS, sources: ['https://weather.example.kr/gangneung'], ...outcome }, new Date(T0 - 1000).toISOString(), true)
+    settleMember(m, { answer: '', handBack: { items: [{ text: WORDS, sources: ['https://weather.example.kr/gangneung'] }], status: 'done' }, ...outcome }, new Date(T0 - 1000).toISOString())
     return m
   }
   const task = (m: TeamMember) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 토요일 일요일 하늘 살펴봐', createdAt: new Date(T0 - 20_000).toISOString(), team: { members: [m], hires: 1, maxHires: 8, maxDepth: 2, big: false } }) as unknown as Parameters<typeof employeesAnswer>[0]
@@ -141,12 +142,12 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
     expect((JSON.parse(out!) as Back).note).toBeUndefined()
   })
 
-  it('c16a r2: a teammate cut at its time limit hands back what it had, marked as stopped, and the lead is told to say what is missing', () => {
-    const m = handed({ timedOut: true })
+  it('c16a r2: a teammate cut at its time limit with no hand-back reaches the lead as unfinished, with none of its words and no host line', () => {
+    const m = handed({ handBack: undefined })
     const back = JSON.parse(employeesAnswer(task(m))!) as Back
-    expect(back.reports[0]!.result).toBe(m.result)
-    expect(back.reports[0]!.result.startsWith(WORDS)).toBe(true)
-    expect(back.reports[0]!.result).toMatch(core.CUT_SHORT)
+    expect(m).toMatchObject({ state: 'done', unfinished: true })
+    expect(m.result).toBeUndefined()
+    expect(back.reports).toEqual([{ who: '하람', part: '강릉 날씨', state: 'unfinished', result: '' }])
     expect(back.note).toBeUndefined()
   })
 })
@@ -156,7 +157,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
   it('one part, an event told twice in other words: the teammate\'s three lines reach the lead in its own order with each line\'s own page', () => {
     const lines = [`부산 불꽃축제는 11월 15일 밤 광안리 바닷가에서 시작해요. [수영구청](${GU})`, `블로그에도 11월 15일 광안리라고 나와요. [네이버 블로그](${BLOG})`, `유료 관람석 예매는 11월 3일부터 받아요. [수영구청](${TICKET})`]
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '부산 불꽃축제 날짜 찾기', topic: '부산 불꽃축제', botId: 'bot-m1', lookup: true, state: 'working', sessionKey: 's1', hiredAt: new Date().toISOString() }
-    settleMember(m, { answer: lines.join('\n'), sources: [GU, BLOG, TICKET] }, new Date().toISOString(), true)
+    settleMember(m, { answer: '', handBack: { items: lines.map((text, i) => ({ text, sources: [[GU, BLOG, TICKET][i]!] })), status: 'done' } }, new Date().toISOString())
     const back = JSON.parse(handBacks([m])) as Back
     expect(back.reports[0]!.result.split('\n')).toEqual(lines)
     expect(back.reports[0]!.sources).toEqual([GU, BLOG, TICKET])
@@ -174,10 +175,10 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
   it('c15b r3 #1: three parts with nothing new each hand back their own sentence; saying it plainly once is the lead\'s rule', () => {
     const quiet = ['피그마', '미로', '캔바'].map((topic, i) => {
       const m: TeamMember = { id: String(i), parentId: null, depth: 1, role: ['하은', '준', '소윤'][i]!, brief: `${topic} 새 기능`, topic, botId: `b${i}`, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: new Date().toISOString() }
-      settleMember(m, { answer: `${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`, sources: [`https://example.com/${i}`] }, new Date().toISOString(), true)
+      settleMember(m, { answer: '', handBack: { items: [{ text: `${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`, sources: [`https://example.com/${i}`] }], status: 'nothing' } }, new Date().toISOString())
       return m
     })
-    expect(quiet.map(m => m.empty)).toEqual([true, true, true])
+    expect(quiet.map(m => m.handBack?.status)).toEqual(['nothing', 'nothing', 'nothing'])
     const back = JSON.parse(handBacks(quiet)) as Back
     expect(back.reports.map(one => [one.who, one.part, one.sources])).toEqual([['하은', '피그마', ['https://example.com/0']], ['준', '미로', ['https://example.com/1']], ['소윤', '캔바', ['https://example.com/2']]])
     for (const [i, topic] of ['피그마', '미로', '캔바'].entries()) expect(back.reports[i]!.result).toContain(`${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`)
@@ -244,7 +245,7 @@ describe('c16a r2: review findings', () => {
   it('#2: past the due a part still out is handed back as working with no words; once it is told as late, its own words come back', () => {
     const m = (): TeamMember => {
       const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 날씨', topic: '강릉', botId: 'bot-1', lookup: true, background: true, late: true, state: 'working', sessionKey: 's', hiredAt: '2026-01-05T01:00:00.000Z' }
-      settleMember(one, { answer: '강릉은 맑아요. [예보](https://weather.example.kr/g)', sources: ['https://weather.example.kr/g'] }, '2026-01-05T01:00:30.000Z', true)
+      settleMember(one, { answer: '', handBack: { items: [{ text: '강릉은 맑아요. [예보](https://weather.example.kr/g)', sources: ['https://weather.example.kr/g'] }], status: 'done' } }, '2026-01-05T01:00:30.000Z')
       return one
     }
     const task = (lateTold: boolean) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 날씨 찾아봐', createdAt: '2026-01-05T01:00:00.000Z', team: { members: [m()], hires: 1, maxHires: 8, maxDepth: 2, big: false, ...(lateTold ? { lateTold: true as const } : {}) } }) as unknown as Parameters<typeof employeesAnswer>[0]

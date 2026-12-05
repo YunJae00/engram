@@ -1,14 +1,11 @@
-import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
-import { withFiles } from './native-tools.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, handedData, teammateOf, employeeWriteBack, isSearchPage, firstFound, firstSearches, type FirstSearch, chainPart, lateParts, partOutcome, makerFirst, markLate } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate } from 'core'
 
-export const WRITER_HARD_MS = 20_000
-const OPENING_LINE_CHARS = 60
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
 const RESERVE_SHARE = 0.25
@@ -19,7 +16,7 @@ const madeBy = (tool: AgentTool, made: Set<string>): AgentTool => {
   const note = (out: string): string => { const name = madeName(out); if (name) made.add(name); return out }
   return { ...tool, run: async (args, context) => note(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); note(out.text); return out } } : {}) }
 }
-const noData = (m: TeamMember): boolean => m.data ? !m.data.facts.length && !m.data.nothing?.latest : m.state === 'failed' || !!m.empty || !m.result?.trim()
+const noData = (m: TeamMember): boolean => !m.result?.trim()
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
   ...(others.length ? [`The other parts: ${others.join(', ')}.`] : []),
@@ -132,14 +129,14 @@ export function teamRunner(deps: {
       if (me.background) charged = false
       const mate = me.botId ? await teammateOf(paths, me.botId) : {}
       const persona = memberPersona(me, mate)
-      let outcome: MemberOutcome
+      let answer = '', asked = false, errored = false
       let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
-      let timedOut = false, draft = '', read = false, hardStop: ReturnType<typeof setTimeout> | undefined, whole: MemberOutcome | undefined
+      let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
       const sources = new Set<string>(), kept: string[] = []
       const before = redo && looked.get(key)
       if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); kept.push(...before.kept) }
       reading.set(key, sources)
-      let startedAt: number | undefined, stopAt = Infinity, reserveMs = 0
+      let startedAt: number | undefined, reserveMs = 0
       const toolRound = new AbortController()
       control.signal.addEventListener('abort', () => toolRound.abort(), { once: true })
       if (!me.botId) due -= RESULT_STEP_MS * scale
@@ -147,22 +144,18 @@ export function teamRunner(deps: {
       const readSome = (): boolean => kept.length > 0 || [...sources].some(url => !isSearchPage(url))
       const answerNow = () => {
         if (control.signal.aborted || !readSome()) return
-        if (/```|^\s*\{/.test(draft)) return
         answering = true; toolRound.abort()
       }
       const cut = (): void => { timedOut = true; control.abort() }
       const atDue = async (): Promise<void> => {
         const task = await find(taskId).catch(() => undefined), m = task?.team?.members.find(one => one.id === id)
         if (!task || !m?.background || !me.botId || control.signal.aborted || !(m.late || lateParts(task).includes(id))) return cut()
-        stopAt = due + LATE_CEILING_MS * scale
-        hardStop = setTimeout(cut, Math.max(0, stopAt - Date.now()))
+        hardStop = setTimeout(cut, Math.max(0, due + LATE_CEILING_MS * scale - Date.now()))
       }
       const begun = () => {
-        if (!(me.lookup || me.writer) || startedAt !== undefined) return
+        if (!me.lookup || startedAt !== undefined) return
         startedAt = Date.now()
-        if (me.writer) { stopAt = startedAt + WRITER_HARD_MS; hardStop = setTimeout(cut, WRITER_HARD_MS); return }
         if (!redo) due = Math.max(due, startedAt + (me.botId && me.background ? answerMs : MIN_PART_MS * scale))
-        stopAt = due
         const window = due - startedAt
         reserveMs = Math.min(window, Math.max(REPORT_ROUND_MS * scale, window * RESERVE_SHARE))
         hardStop = setTimeout(() => void atDue(), window)
@@ -177,34 +170,21 @@ export function teamRunner(deps: {
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       let tools: AgentTool[] = []
       const made = new Set<string>()
-      const drafted = { onToken: (text: string) => { begun(); draft += text }, onReset: () => { draft = '' } }
       try {
-        const native = me.lookup || me.writer ? undefined : await kit.nativeFor(lane)
-        const menu = me.writer ? [] : (await kit.toolsFor(lane, native)).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!me.lookup || LOOKUP_TOOLS.has(tool.name)))
+        const native = me.lookup ? undefined : await kit.nativeFor(lane)
+        const menu = (await kit.toolsFor(lane, native)).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!me.lookup || LOOKUP_TOOLS.has(tool.name)))
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } }, () => made)
-        tools = me.writer ? [] : [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : madeBy(tool, made), taskId, me)), { ...handBack, run: async (args, context) => {
+        tools = [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : madeBy(tool, made), taskId, me)), { ...handBack, run: async (args, context) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
           return out
         } }]
         let prompt = memberTask(me, goal, redo, undefined, mate)
-        const search = me.lookup && me.query && !redo ? tools.find(tool => tool.name === 'search_web') : undefined
-        if (search) {
-          begun()
-          const task = prompt
-          const founds: (FirstSearch & { found: string; own?: boolean })[] = []
-          for (const one of firstSearches(me, goal)) {
-            const found = await search.run({ query: one.query, ...(one.news ? { kind: 'news' } : {}) }, { task, signal: control.signal }).catch(() => '')
-            if (/^results for "/.test(found)) founds.push({ ...one, ...(one.maker ? makerFirst(found, one.maker) : { found }) })
-          }
-          if (founds.length) { read = true; prompt += firstFound(founds) }
-        }
         control.signal.throwIfAborted()
-        let priced = false
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
           const result = await (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
@@ -213,60 +193,46 @@ export function teamRunner(deps: {
             onUsage: tokens => { begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
             ...(native ? { native } : {}),
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
-            onStep: line => { read = true; deps.step(leadChannel, line) },
-            ...(me.lookup ? { role: 'deep' as const, lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft(), ...drafted } : me.writer ? { role: 'deep' as const, ...drafted } : {}),
+            onStep: line => deps.step(leadChannel, line),
+            ...(me.lookup ? { role: 'deep' as const, lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft(), onToken: begun } : {}),
           })
-          if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} pages=${(prompt.match(/^The page at /gm) ?? []).length} answered=${!!result.answer.trim()}`)
-          const cutShort = !!me.lookup && result.stopped === 'calls' && !result.asked
-          outcome = { answer: withFiles(result.answer, result.files), ...(result.asked ? { asked: true } : {}), ...(result.budgetExhausted ? { budgetExhausted: true } : {}), ...(cutShort ? { timedOut: true } : {}) }
-          whole = undefined
+          if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
+          answer = result.answer; asked = !!result.asked
           if (handed) break
           if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
             if (handBackAttempted) { prompt = handBackRefusal; continue }
           }
-          const prior = !priced && search && !result.asked && !result.budgetExhausted && !control.signal.aborted ? priorPriceQuery(me, outcome.answer) : ''
-          if (prior && search) {
-            priced = true
-            const found = await search.run({ query: prior }, { task: prompt, signal: control.signal }).catch(() => '')
-            if (/^results for "/.test(found)) { whole = outcome; draft = ''; prompt = `${PRIOR_PRICE_NOTE}\n${found}`; round--; continue }
-          }
           break
         }
-      } catch (error) { outcome = { answer: '', error: error instanceof Error ? error.message : String(error) } }
+      } catch (error) { errored = true; flog('team', error) }
       const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
-        signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'deep' as const, ...drafted,
+        signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'deep' as const,
         ...(me.lookup ? { light: true } : {}),
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
       })
       if (answering && !control.signal.aborted && !handed) {
-        draft = ''
-        try { outcome = { answer: (await turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, [])).answer } } catch { outcome = { answer: '' } }
+        asked = false
+        await turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, tools.filter(tool => tool.name === 'hand_back')).catch(error => flog('team', error))
       }
       clearTimeout(reserve)
-      const opening = !!me.lookup && !read && !draft.trim().includes('\n') && draft.trim().length <= OPENING_LINE_CHARS
-      if ((handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted) outcome = { answer: '', handBack: handed ?? candidate }
-      else if (timedOut && !signal?.aborted) outcome = whole ?? { answer: opening ? '' : draft, timedOut: true }
-      else if (control.signal.aborted) outcome = { answer: '', error: 'it was stopped.' }
-      else if (handBackAttempted && !candidate) outcome = { answer: '', error: 'No valid sourced hand-back.' }
+      const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
+      const outcome: MemberOutcome = back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }
       clearTimeout(hardStop)
       reading.delete(key)
-      const report = !!me.botId && (!!me.lookup || !!me.writer) && !outcome.handBack && !outcome.error && !outcome.asked ? handedData(outcome.answer, me, [...sources], isKorean(goal)) : undefined
       await change(taskId, task => {
         if (!charged) task.tokensUsed = (task.tokensUsed ?? 0) + used
         const m = task.team?.members.find(one => one.id === id)
-        if (me.lookup && !me.botId && !outcome.handBack && outcome.answer && kept.length) outcome = { ...outcome, answer: figurePages(outcome.answer, kept.join('\n')) }
         if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halting.has(leadChannel))) {
-          memberLifecycle.finish(m, { ...outcome, ...(sources.size ? { sources: [...sources] } : {}), ...(kept.length ? { read: [...new Set(kept)].join('\n\n') } : {}), ...(report ? { report } : {}) }, now(), isKorean(goal))
-          if (me.lookup && !me.botId && !outcome.handBack) m.shown = [...new Set([...sources, ...kept.flatMap(text => text.match(/https?:\/\/[^\s)\]>"'|]+/g) ?? [])])]
-          if (!redo && me.lookup && !outcome.error && !control.signal.aborted && !halting.has(leadChannel) && (m.state === 'done' || m.state === 'failed') && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
-            for (const field of ['result', 'sources', 'read', 'empty', 'unfinished', 'data', 'review', 'finishedAt', 'shown'] as const) delete m[field]
+          memberLifecycle.finish(m, outcome, now())
+          if (!redo && me.lookup && !errored && !control.signal.aborted && !halting.has(leadChannel) && m.state === 'done' && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
+            for (const field of ['result', 'sources', 'files', 'handBack', 'unfinished', 'review', 'finishedAt'] as const) delete m[field]
             m.state = 'hired'; retry = true
             looked.set(key, { sources: [...sources], kept: [...kept] })
           }
         }
         ended = m?.state
-        if (!retry && m?.state === 'done' && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) next = chainPart(task, { ...m, then: m.then }, now())
-        if (m?.botId && (ended === 'done' || (ended === 'failed' && (timedOut || !control.signal.aborted)))) done = { botId: m.botId, brief: m.brief, result: ended === 'done' && !m.empty && partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
+        if (!retry && m?.state === 'done' && !m.unfinished && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) next = chainPart(task, { ...m, then: m.then }, now())
+        if (m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
       if (done) {
         const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
@@ -296,7 +262,7 @@ export function teamRunner(deps: {
 
   async function dispatch(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<() => Promise<void[]>> {
     const share = Math.floor(Math.max(0, await tokensLeft(taskId)) / ids.length)
-    const light = new Set(((await find(taskId))?.team?.members ?? []).filter(m => (m.lookup || m.writer) && ids.includes(m.id)).map(m => m.id))
+    const light = new Set(((await find(taskId))?.team?.members ?? []).filter(m => m.lookup && ids.includes(m.id)).map(m => m.id))
     return () => Promise.all(ids.map(id => (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, kit, share))))
   }
 

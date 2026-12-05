@@ -81,7 +81,7 @@ const SOURCE = 'https://event.example.com/winter'
 const FOUND = `성수동 겨울 마켓이 스무날에 열려요. — ${SOURCE}`
 const minji = part('m1', '민지', '연말 이벤트 조사', { then: { botId: 'bot-m2', who: '하늘', brief: '이벤트 문구 2개' }, result: FOUND, sources: [SOURCE] })
 const ITEMS = ['성수동에서 만나는 따뜻한 겨울', '12월 20일, 겨울 마켓으로 오세요']
-const haneul = part('m2', '하늘', handoffBrief('이벤트 문구 2개', '민지', FOUND, '연말 이벤트 조사'), { lookup: undefined, writer: true, result: `1. ${ITEMS[0]}\n2. ${ITEMS[1]}` })
+const haneul = part('m2', '하늘', handoffBrief('이벤트 문구 2개', '민지', FOUND, '연말 이벤트 조사'), { result: `1. ${ITEMS[0]}\n2. ${ITEMS[1]}` })
 const OPENS_WITH_WORK = `하늘이 민지가 찾은 겨울 마켓으로 문구 두 개를 썼어요.\n\n1. ${ITEMS[0]}\n2. ${ITEMS[1]}`
 const HANDOFF_ASK = '민지가 다 찾으면 하늘이 문구 두 개 쓰게 해줘'
 
@@ -253,7 +253,7 @@ test('r3: a plain-form line is not turned into a quotation, taken out or shorten
 })
 
 test('r3: items after a sentence about who made them stay where the writer put them; a draft already items-first is untouched too', async () => {
-  const slogan = part('s2', '루아', '축제 슬로건 2개', { lookup: undefined, writer: true, result: '1. 가을밤, 강가에서 만나요\n2. 불빛 따라 걷는 축제' })
+  const slogan = part('s2', '루아', '축제 슬로건 2개', { result: '1. 가을밤, 강가에서 만나요\n2. 불빛 따라 걷는 축제' })
   const draft = '루아가 축제 슬로건을 두 개 뽑았어요.\n\n1. 가을밤, 강가에서 만나요\n2. 불빛 따라 걷는 축제\n\n마음에 드는 걸로 쓰시면 돼요.'
   const ready = '1. 가을밤, 강가에서 만나요\n2. 불빛 따라 걷는 축제\n\n루아가 뽑았어요.'
   for (const text of [draft, ready]) {

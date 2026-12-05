@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, MEMBER_RULE, memberPersona, pointQueries, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, MEMBER_RULE, memberPersona, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, timeBoxed, type AgentTool, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -69,13 +69,12 @@ describe('R3 (stack16: 7 kept, the loop stopped on keep with 14.6 s left, two of
 })
 
 describe('R2 (stack16: prices only, 출시일 never looked for)', () => {
-  it('a part that asks price and date is searched for each point; a helper that found the price and no date says so in its own line, which is handed back as written with no host "못 찾았어요"', () => {
+  it('a helper that found the price and no date says so in its own line, which is handed back as written with no host "못 찾았어요"', () => {
     const ask = '갤럭시 S27 가격이랑 출시일'
-    expect(pointQueries(ask)).toEqual(['갤럭시 S27 출고가', '갤럭시 S27 출시일'])
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const answer = '가격: 기본 모델 출고가 125만 4천 원 https://samsung.example/s27\n출시일: 아직 발표된 날짜가 없어요.'
     const m: TeamMember = { id: 'h', parentId: null, depth: 1, role: '갤럭시 조사', topic: '갤럭시 S27', brief: ask, lookup: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
-    settleMember(m, { answer, sources: ['https://samsung.example/s27'] }, new Date().toISOString(), true)
+    settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources: ['https://samsung.example/s27'] }], status: 'done' } }, new Date().toISOString())
     const out = (JSON.parse(handBacks([m])) as { reports: { result: string }[] }).reports[0]!.result
     console.log(`R2 replay: handed back\n${out}`)
     expect(out).toBe(answer)
@@ -126,12 +125,12 @@ describe('C10 (stack16: "신기능 세 곳", no 노션·슬랙·리니어)', () 
 
 describe('C6 (stack16: "(서연, 지민이 찾은 서울 IT 행사 일정) 코엑스(링크) · 지디넷코리아(링크)")', () => {
   it('the hand-off: no "(서연, …)" tag; the lead is handed 서연\'s three lines as written, 지민\'s finds with their pages, and the note that the last result is the deliverable', () => {
-    const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => { const one = { ...m }; settleMember(one, { answer, sources }, new Date().toISOString(), true); return one }
+    const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => { const one = { ...m }; settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, new Date().toISOString()); return one }
     const at = new Date().toISOString(), COEX = 'https://coex.example/softwave', ZDNET = 'https://zdnet.example/acc'
     const jimin = settled({ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '12월 기술 모임 날짜 조사', topic: '기술 모임', botId: 'bot-m1', lookup: true, background: true, state: 'working', sessionKey: 's1', hiredAt: at, then: { botId: 'bot-m2', who: '서연', brief: '초대 글귀 세 줄 쓰기' } }, `소프트웨이브 2026은 12월 2일부터 4일까지 코엑스에서 열려요. ${COEX}\nACC 2026이 12월에 서울에서 열려요. ${ZDNET}`, [COEX, ZDNET])
     const copy = ['12월 코엑스, 소프트웨이브에서 만나요', '연말 기술 모임, 한 달 미리 챙기세요', 'ACC 2026, 올해 마지막 기술 축제'].join('\n')
     const brief = handoffBrief('초대 글귀 세 줄 쓰기', '지민', jimin.result!, jimin.brief)
-    const seoyeon = settled({ id: 'm2', parentId: null, depth: 1, role: '서연', brief, botId: 'bot-m2', writer: true, background: true, state: 'working', sessionKey: 's2', hiredAt: at }, copy)
+    const seoyeon = settled({ id: 'm2', parentId: null, depth: 1, role: '서연', brief, botId: 'bot-m2', lookup: true, background: true, state: 'working', sessionKey: 's2', hiredAt: at }, copy, [COEX, ZDNET])
     const out = JSON.parse(handBacks([jimin, seoyeon])) as { reports: { who: string; result: string; sources?: string[] }[]; note: string }
     console.log(`C6 replay:\n${JSON.stringify(out.reports, null, 1)}`)
     expect(out.reports.map(one => one.who)).toEqual(['지민', '서연'])

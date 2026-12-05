@@ -242,7 +242,7 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   await wired(ROWS[5]!, async scene => ({ job: (await appLeadJob(world, { report: team.task, ...(scene.history ? { history: scene.history } : {}) })).job }))
   await wired(ROWS[6]!, async () => ({ job: team.reading }))
   await wired(ROWS[7]!, async () => ({ job: team.maker }))
-  await wired(ROWS[8]!, async () => ({ job: team.writer }))
+  await wired(ROWS[8]!, async () => ({ job: team.handed }))
   await wired(ROWS[9]!, async () => ({ job: await helperJob(engineId, fresh('helper')) }))
 }
 

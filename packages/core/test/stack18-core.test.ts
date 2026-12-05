@@ -20,7 +20,7 @@ const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botI
 const PAGE = 'https://harbor.example/ferry'
 const FACT = '섬으로 가는 첫 배는 아침 6시 40분에 떠나요.'
 const giver = part('m1', '솔', '섬 가는 첫 배 시간 알아봐', { background: true, result: `${FACT} ${PAGE}`, then: { botId: 'bot-m2', who: '별', brief: '그걸로 안내판 글귀 하나 지어' } })
-const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { lookup: undefined, writer: true, background: true, givenBy: { task: 't', part: 'm1' }, ...rest })
+const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { background: true, givenBy: { task: 't', part: 'm1' }, ...rest })
 
 test('H5 cause: while the receiver still writes, the giver\'s find and the receiver still at work are handed back together, and once the receiver is done both come back in one hand-back', () => {
   const first = JSON.parse(employeesAnswer(job([giver, receiver({ state: 'working' })]))!) as Handed
@@ -44,7 +44,7 @@ test('H5: a writer that ended with nothing did not "find" nothing: it is handed 
   expect(partOutcome(part('m3', '달', '뱃삯 알아봐', { state: 'done', unfinished: true }))).toBe('unfinished')
   expect(partOutcome(receiver({ state: 'done', result: '아침 6시 40분, 섬으로 가는 첫 배' }))).toBe('found')
   const [back] = (JSON.parse(handBacks([writer])) as Handed).reports
-  expect(back).toEqual({ who: '별', state: 'done', result: '' })
+  expect(back).toEqual({ who: '별', state: 'unfinished', result: '' })
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
@@ -55,7 +55,7 @@ test('c18b D1 cause: nothing repairs or removes a sentence, so a fenced block an
   expect(await posted(code, '쿼리 예시 보여줘')).toBe(code)
 })
 
-const looker = (id: string, said: string, url: string): TeamMember => { const one = part(id, `${id} 조사`, `${id} 알려줘`, { topic: id, state: 'working', botId: undefined }); settleMember(one, { answer: said, sources: [url] }, 'now', true); return one }
+const looker = (id: string, said: string, url: string): TeamMember => { const one = part(id, `${id} 조사`, `${id} 알려줘`, { topic: id, state: 'working', botId: undefined }); settleMember(one, { answer: '', handBack: { status: 'done', items: [{ text: said, sources: [url] }] } }, 'now'); return one }
 
 test('c18a r3 #1: no blind meaning read runs and the host relabels nothing: "3% 올랐어요" stays the helper\'s sentence in what the lead is handed', () => {
   const water = looker('약수', '약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)', 'https://park.example/fee')

@@ -14,9 +14,9 @@ it('c12b: a helper\'s rule has no tier ban and no fixed "미발표" frame; value
     expect(rule).not.toMatch(/"미발표[,( ]/)
     expect(judged(MEMBER_RULE, rule)).toEqual(JUDGED)
     expect(rule).not.toMatch(/\p{Script=Hangul}/u)
-    expect(hire.priorPriceQuery({ brief }, '가격: 미발표')).not.toBe('')
-    expect(hire.sourceName('https://www.etnews.com/phone', true)).toBe('전자신문')
   }
+  expect(Object.keys(hire)).not.toEqual(expect.arrayContaining(['priorPriceQuery']))
+  expect(Object.keys(hire)).not.toEqual(expect.arrayContaining(['sourceName']))
   const back = JSON.parse(handBacks([helper('h', '낫싱 폰 4의 가격', '가격: 미발표, 전작 79만 원')])) as { reports: { result: string }[]; note: string }
   expect(back.reports[0]!.result).toBe('가격: 미발표, 전작 79만 원')
   expect(back.note ?? '').not.toMatch(/same tier|another tier|"미발표 \(/)
@@ -26,7 +26,7 @@ interface Handed { members: { role: string; state: string; result: string; sourc
 async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[], answered = false): Promise<Handed> {
   const members = helpers.map((from, i): TeamMember => {
     const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role: from.role, brief: from.brief, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: '2026-11-17T00:00:00Z' }
-    if (answered) settleMember(m, { answer: from.result!, sources: from.sources ?? [] }, '2026-11-17T00:00:00Z', true)
+    if (answered) settleMember(m, { answer: '', handBack: { items: [{ text: from.result!, sources: from.sources ?? [] }], status: 'done' } }, '2026-11-17T00:00:00Z')
     else Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
     return m
   })
@@ -50,5 +50,5 @@ it('c12b → k1: no host step checks a page or marks a value: a page that no lon
   const out = await hired([kettle, toaster])
   expect(out.members.map(m => [m.result, m.sources])).toEqual([[kettle.result, kettle.sources], [toaster.result, toaster.sources]])
   expect(out.note ?? '').not.toMatch(/no live source/)
-  expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['figurePages', 'isSearchPage'])
+  expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['isSearchPage'])
 })

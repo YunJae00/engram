@@ -55,7 +55,7 @@ describe('c13b: a counted lookup reaches the model as the search returned it, an
     expect(out.sources).toEqual(['https://search.naver.com/search.naver?where=news&query=x'])
   })
 
-  it('a short list with no time left: no further search runs, and the model is told plainly to answer from what it has; no host line is made for the person', async () => {
+  it('a short list with no time left: no further search runs, and the model is told plainly to hand back what it has; no host line is made for the person', async () => {
     const two = [bio[0]!, bio[1]!, bio[4]!], found = page(FIRST, two)
     const s = search([found, page('바이오 벤처 시리즈 투자', bio)])
     let left = LOOKUP_ROUND_MS - 1
@@ -63,7 +63,7 @@ describe('c13b: a counted lookup reaches the model as the search returned it, an
     const out = await looked(BIO, [{ ...s, run: async (args, context) => { const text = await s.run(args, context); left = LOOKUP_CALL_MS - 1; return text } }], [{ tool: 'search_web', args: { query: FIRST } }, { tool: 'search_web', args: { query: '바이오 벤처 시리즈 투자' } }], draft, () => left)
     expect(s.queries).toEqual([FIRST])
     expect(out.got).toEqual([`${found}\n\n${ANSWER_FROM_THIS}`, ANSWER_FROM_THIS])
-    expect(ANSWER_FROM_THIS).toBe('No further tool call will run. Answer now from what you have, in the person\'s language.')
+    expect(ANSWER_FROM_THIS).toBe('No further search or read will run. Hand back now what you have, in the person\'s language.')
     expect(out.answer).toBe(draft)
     expect(out.answer).not.toMatch(/딱 맞는|개 중/)
   })
@@ -183,7 +183,7 @@ describe('stack-13: what makes a row the asked thing is told to the one who read
     const member: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '맛집', brief: '부산 해산물 식당 개업 소식 4개', lookup: true, state: 'hired', sessionKey: 's', hiredAt: 'now' }
     expect(memberPersona(member).rule).toBe(MEMBER_RULE)
     expect(memberPersona({ ...member, lookup: false }).rule).toBe(MEMBER_RULE)
-    expect(memberPersona({ ...member, writer: true }).rule).not.toContain(MEMBER_RULE)
+    expect(memberPersona({ ...member, lookup: true, givenBy: { task: 't', part: 'm0' } }).rule).toBe(MEMBER_RULE)
     expect(judged(MEMBER_RULE, memberPersona(member))).toEqual(JUDGED)
     expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
     expect(memberPersona(member).who).not.toContain(MEMBER_RULE)
@@ -215,11 +215,11 @@ describe('separate lookups are unnamed parts of one job', () => {
       await handBackTool(m, () => 0, got => { kept = got }).run({ items: [{ text: `${i + 1}번 도서관은 목요일에 쉬어요.`, sources: [`https://lib-${i + 1}.example/notice`] }], status: 'done' }, { task: '' })
       memberLifecycle.finish(m, { answer: '', handBack: kept }, 'now')
     }
-    memberLifecycle.finish(members[2]!, { answer: '', error: 'the page did not open' }, 'now')
+    memberLifecycle.finish(members[2]!, { answer: 'the page did not open' }, 'now')
     const handed = JSON.parse(handBacks(members)) as { reports: { state: string; result: string; sources?: string[] }[]; note: string }
-    expect(handed.reports.map(one => one.state)).toEqual(['done', 'done', 'nothing found'])
+    expect(handed.reports.slice(0, 2).map(one => one.state)).toEqual(['done', 'done'])
+    expect([members[2]!.unfinished, members[2]!.result, handed.reports[2]!.result]).toEqual([true, undefined, ''])
     expect(handed.reports.map(one => one.sources ?? [])).toEqual([['https://lib-1.example/notice'], ['https://lib-2.example/notice'], []])
-    expect(handed.note).toBeUndefined()
     expect(handed.note).toBeUndefined()
   })
 })

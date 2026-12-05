@@ -33,7 +33,7 @@ async function lead(ask: string, draft: string, handed?: string): Promise<{ answ
 const part = (id: string, role: string, brief: string, topic: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: new Date().toISOString() })
 const reported = (m: TeamMember, words: string, url: string): TeamMember => {
   const one: TeamMember = { ...m }
-  settleMember(one, { answer: `${words} ${url}`, sources: [url] }, new Date().toISOString(), true)
+  settleMember(one, { answer: '', handBack: { items: [{ text: `${words} ${url}`, sources: [url] }], status: 'done' } }, new Date().toISOString())
   return one
 }
 const A = 'https://a.example.com/central', B = 'https://b.example.com/haemalgeun', C = 'https://c.example.com/byeolbit'

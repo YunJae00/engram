@@ -84,13 +84,15 @@ async function split(tag: string, towns: string[]) {
     const q = String(args['query']), c = town(q); await tick(MS.search)
     return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, 'Results, each as title — its own address — what it says — its date.', `- ${c} 일몰 — ${PAGE(c)} — 오늘 해 지는 시각 오후 5시 19분 — 11월 18일`, `- ${c} 노을 명소 — https://trip.example/${encodeURIComponent(c)} — 사진 찍기 좋은 곳 — 11월 2일`].join('\n')
   } }
-  const run: Run = async (_deps, prompt, options = {}) => {
+  const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.()
     firstPrompts.push(prompt)
     const c = town(prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '')
+    await deps.tools.find(t => t.name === 'search_web')!.run({ query: `${c} 오늘 일몰` }, { task: prompt })
     await tick(MS.model)
     if (options.signal?.aborted) throw new Error('aborted')
-    return { answer: `${c}은 오늘 오후 5시 19분에 해가 져요. [일몰 시각](${PAGE(c)})`, steps: [], fellBack: false }
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: `${c}은 오늘 오후 5시 19분에 해가 져요. [일몰 시각](${PAGE(c)})`, sources: [PAGE(c)] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async () => { quick++; return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -103,13 +105,13 @@ async function split(tag: string, towns: string[]) {
   return { job, parts, steer, members, team, kit, paths, id: created.id, since, firstPrompts, quickCalls: () => quick }
 }
 
-describe('9. the first search in the first prompt; the split hands back inside the cap', () => {
-  it('a 3-helper split: each helper\'s first engine call already holds its search rows, and every result comes back with its link before 35 s, with no host model call', async () => {
+describe('9. each helper searches for itself; the split hands back inside the cap', () => {
+  it('a 3-helper split: no search is run for a helper before its first engine call, and every hand-back comes back with its link before 35 s, with no host model call', async () => {
     const { job, since, firstPrompts, quickCalls } = await split('three', ['태안', '보령', '서천'])
     const seen = await job(['태안', '보령', '서천'])
     expect(Date.now() - since).toBeLessThan(35_000)
     expect(firstPrompts).toHaveLength(3)
-    for (const prompt of firstPrompts) expect(prompt).toMatch(/Results of the search already run for you \("[^"\n]*해 지는 시각[^"\n]*"\)[\s\S]*https:\/\/sunset\.example\/[^\n]*오후 5시 19분/)
+    for (const prompt of firstPrompts) expect(prompt).not.toMatch(/already run for you|https:\/\/sunset\.example\//)
     expect(seen.map(one => one.state)).toEqual(['done', 'done', 'done'])
     const back = handed(seen).reports
     for (const c of ['태안', '보령', '서천']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)

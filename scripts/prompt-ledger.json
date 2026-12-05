@@ -378,54 +378,6 @@
       "against": [],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#KIND": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#LIST_JOB": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#MAKERS": {
-      "hits": 16,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#OTHER_WORDS": {
-      "hits": 6,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#OWN_BOX": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#PERIOD_JOB": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#READS_WEB": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#UPDATES": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
     "packages/core/src/company-tools.ts#VERB_NOUNS": {
       "hits": 6,
       "class": "owned",
@@ -452,19 +404,6 @@
       ],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#firstSearches": {
-      "hits": 9,
-      "class": "owned",
-      "against": [
-        "line",
-        "maker.query",
-        "plain",
-        "query",
-        "query.toLowerCase()",
-        "title"
-      ],
-      "owner": "step3-10"
-    },
     "packages/core/src/company-tools.ts#handoffBrief": {
       "hits": 1,
       "class": "owned",
@@ -482,37 +421,6 @@
         "asked",
         "line",
         "line.replace(/\\s*(?:줘요?|주세요|줄래요?|주라)$/u, '')"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#makerOf": {
-      "hits": 3,
-      "class": "owned",
-      "against": [
-        "packages/core/src/company-tools.ts#firstSearches(withoutRelativeTime(updates ? title.replace(new RegExp(UPDATES.source, 'gu'), ' ') : title))",
-        "words"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#makersOwn": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "maker.toLowerCase()",
-        "packages/core/src/company-tools.ts#makerFirst(maker)"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#searchWords": {
-      "hits": 7,
-      "class": "owned",
-      "against": [
-        "about",
-        "packages/core/src/company-tools.ts#assignPlan(about)",
-        "title",
-        "what",
-        "words",
-        "words.replace(new RegExp(UPDATES.source, 'gu'), ' ')"
       ],
       "owner": "step3-10"
     },
@@ -545,16 +453,6 @@
       ],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#writesFromHandover": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "brief",
-        "packages/core/src/company-tools.ts#assignPlan(then.brief)",
-        "packages/core/src/company-tools.ts#chainPart(m.then.brief)"
-      ],
-      "owner": "step3-10"
-    },
     "packages/core/src/deck-audit.ts#PLACEHOLDER": {
       "hits": 1,
       "class": "debt",
@@ -574,33 +472,6 @@
         "text"
       ],
       "owner": "step3-pgen-e"
-    },
-    "packages/core/src/delegated-tasks.ts#DATE_PARTS": {
-      "hits": 1,
-      "class": "parse",
-      "against": [],
-      "owner": "none"
-    },
-    "packages/core/src/delegated-tasks.ts#dateParts": {
-      "hits": 4,
-      "class": "parse",
-      "against": [
-        "'.'",
-        "/^[.(]/",
-        "MONTHS",
-        "packages/core/src/delegated-tasks.ts#datedText(date ?? '')",
-        "packages/core/src/delegated-tasks.ts#datedText(f.text)",
-        "text"
-      ],
-      "owner": "none"
-    },
-    "packages/core/src/delegated-tasks.ts#datedText": {
-      "hits": 1,
-      "class": "parse",
-      "against": [
-        "p"
-      ],
-      "owner": "none"
     },
     "packages/core/src/import.ts#FOLDER_TYPES": {
       "hits": 8,
@@ -1000,162 +871,10 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/team-hire-tools.ts#BOXES": {
-      "hits": 3,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#DATED_LINE": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#LIST_ASK": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#MONEY": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#NOTHING_SAID": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#PLACE": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#PRICE_ASK": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#PROGRESS_ONLY": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
     "packages/core/src/team-hire-tools.ts#RELATIVE_TIME": {
       "hits": 1,
       "class": "owned",
       "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#WALLED": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#answeredLookup": {
-      "hits": 2,
-      "class": "owned",
-      "against": [
-        "answer",
-        "packages/core/src/team-hire-tools.ts#settleMember(answer)",
-        "part.trim()"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#datedLines": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "line"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#datedQuery": {
-      "hits": 3,
-      "class": "owned",
-      "against": [
-        "out"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#datesIn": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "line",
-        "packages/core/src/team-hire-tools.ts#detail(line)",
-        "packages/core/src/team-hire-tools.ts#itemsOf(line)"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#detail": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "line",
-        "packages/core/src/team-hire-tools.ts#itemsOf(line)"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#figurePages": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "line"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#figureSources": {
-      "hits": 4,
-      "class": "owned",
-      "against": [
-        "/^20\\d\\d$/",
-        "figure",
-        "said",
-        "squeeze(cells.join(' ').replace(ADDRESS, ''))"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#foundNothing": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "answer",
-        "packages/core/src/team-hire-tools.ts#settleMember(answer)"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#itemsOf": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "known"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#keptItems": {
-      "hits": 2,
-      "class": "owned",
-      "against": [
-        "ask",
-        "item.join(' ').replace(/https?:\\/\\/\\S+/g, '')"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#nameLike": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "name"
-      ],
       "owner": "step3-10"
     },
     "packages/core/src/team-hire-tools.ts#periodSpans": {
@@ -1175,86 +894,10 @@
       ],
       "owner": "step3-10"
     },
-    "packages/core/src/team-hire-tools.ts#periodsIn": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "packages/core/src/team-hire-tools.ts#datedQuery(`${about} ${query}`)",
-        "text"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#pointQueries": {
-      "hits": 3,
-      "class": "owned",
-      "against": [
-        "packages/core/src/company-tools.ts#firstSearches(query)",
-        "query"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#priorPriceQuery": {
-      "hits": 5,
-      "class": "owned",
-      "against": [
-        "`${part} ${member.brief}`",
-        "part",
-        "price.replace(/https?:\\/\\/\\S+/g, ' ')",
-        "thing"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#saidOnce": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "word"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#settleMember": {
-      "hits": 3,
-      "class": "owned",
-      "against": [
-        "member.brief.split('\\n')[0]!",
-        "said"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#siteName": {
-      "hits": 3,
-      "class": "owned",
-      "against": [
-        "'Naver'",
-        "asked",
-        "host"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#siteOf": {
-      "hits": 2,
-      "class": "owned",
-      "against": [
-        "given.trim()",
-        "host",
-        "packages/core/src/team-hire-tools.ts#handedData(f['site'])"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#sourceName": {
-      "hits": 2,
-      "class": "owned",
-      "against": [
-        "host"
-      ],
-      "owner": "step3-10"
-    },
     "packages/core/src/team-hire-tools.ts#withoutRelativeTime": {
       "hits": 1,
       "class": "owned",
       "against": [
-        "packages/core/src/company-tools.ts#firstSearches(updates ? title.replace(new RegExp(UPDATES.source, 'gu'), ' ') : title)",
-        "packages/core/src/company-tools.ts#searchWords(words)",
         "packages/core/src/company-tools.ts#topicOf(jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '').replace(DOING_NOUN, ''))",
         "words"
       ],
@@ -1435,7 +1078,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 1090,
+      "prose": 403,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
@@ -1531,7 +1174,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 1129,
+      "prose": 546,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/teammate-search.ts": {

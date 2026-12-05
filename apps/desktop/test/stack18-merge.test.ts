@@ -111,7 +111,8 @@ async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSea
     if (tool) await tool.run({ query: `${place} 시립미술관 관람료` }, { task: prompt, ...(options.signal ? { signal: options.signal } : {}) })
     hooks.onModel?.()
     await wait(timing.modelMs, options.signal)
-    return { answer: own(place), steps: [], fellBack: false }
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: own(place), sources: [FEE(place)] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async () => { calls.push({ kind: 'quick', at: Date.now() }); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })

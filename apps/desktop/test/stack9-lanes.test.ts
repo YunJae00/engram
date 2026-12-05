@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { firstSearches, handBacks, isSearchPage, searchWords, type AgentTool, type Engine, type TeamMember, type ToolSessionJob } from 'core'
+import * as core from 'core'
+import { handBacks, isSearchPage, type AgentTool, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer as answerAsk, openWorld } from '../src/main/answer.js'
 
 const source = (file: string) => readFileSync(fileURLToPath(new URL(`../src/main/${file}`, import.meta.url)), 'utf8')
@@ -16,19 +17,9 @@ it('stack-9: a replacement stops no round of its own, and no host table reads a 
   expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
 })
 
-it('stack-9: one first-search helper, at most three searches, no words twice, run in sequence', () => {
-  const firsts = (brief: string, query = searchWords(brief, new Date(), brief)) => firstSearches({ brief, query }, brief)
-  expect(firsts('구글 픽셀 11 가격과 출시일', '구글 픽셀 11 가격 출시일').map(one => one.query)).toEqual(['구글 픽셀 11 출고가', '구글 픽셀 11 출시일'])
-  for (const brief of ['이번 주 슬랙 신기능 조사', '이번 주 리니어 신기능 조사', '다음 달 서울 IT 행사 일정 정리', '구글 픽셀 11 가격과 출시일', '서울 날씨']) {
-    const words = firsts(brief).map(one => one.query.toLowerCase())
-    expect(words.length, brief).toBeGreaterThan(0)
-    expect(words.length, brief).toBeLessThanOrEqual(3)
-    expect(new Set(words).size, brief).toBe(words.length)
-  }
-  expect(firsts('이번 주 슬랙 신기능 조사').some(one => one.maker === 'Slack')).toBe(true)
-  expect(runner).toContain('for (const one of firstSearches(me, goal)) {')
-  expect(runner).not.toMatch(/Promise\.all\(firstSearches/)
-  expect(runner).not.toContain('pointQueries(')
+it('stack-9: no host search runs for a teammate before its first engine call; it searches with its own words', () => {
+  expect(Object.keys(core).filter(key => /^(firstSearches|firstFound|makerFirst|makerOf|searchWords|pointQueries)$/.test(key))).toEqual([])
+  expect(runner).not.toMatch(/firstSearches|pointQueries\(|already run for you/)
 })
 
 it('stack-9: one search-page test', () => {
@@ -43,14 +34,6 @@ it('stack-9: one search-page test', () => {
 
 it('stack-9: a hand-off posts no early bubble; the one result waits for the last part', () => {
   expect(runner.slice(runner.indexOf('async function chain('), runner.indexOf('async function dispatch('))).not.toContain('report?.(')
-})
-
-it('stack-9: the maker search carries a Korean word; "기사가 안 보여서 확인이 안 됐어요" found nothing', async () => {
-  const { foundNothing, firstSearches: firsts } = await import('core')
-  const maker = firsts({ brief: '이번 주 리니어 신기능 조사', query: '리니어 신기능' }, '이번 주 리니어 신기능 조사').find(one => one.maker)
-  expect(maker?.query).toBe('Linear changelog 업데이트')
-  expect(foundNothing('이번 주(11/16~11/22) 슬랙 신기능은 관련 공지나 기사가 안 보여서 확인이 안 됐어요.')).toBe(true)
-  expect(foundNothing('12월 2일~4일 코엑스에서 소프트웨이브 2026이 열려요.')).toBe(false)
 })
 
 it('stack-9 (c9a Codex r3): the statistic row reaches the model with the rest; the host adds nothing after the answer and cuts nothing from it', async () => {

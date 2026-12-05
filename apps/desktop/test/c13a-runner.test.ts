@@ -24,7 +24,7 @@ const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run 
   const at = plan[who]!
   return new Promise((resolve, reject) => {
     options.signal!.addEventListener('abort', () => reject(new Error('aborted')))
-    if (at !== 'stall') setTimeout(() => { back[who] = Date.now(); resolve({ answer: said(who), steps: [], fellBack: false }) }, Math.max(0, started + at * S - Date.now()))
+    if (at !== 'stall') setTimeout(() => { back[who] = Date.now(); resolve({ answer: '', steps: [], fellBack: false }); void deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: said(who), sources: [`https://garden.example/${encodeURIComponent(who)}`] }], status: 'done' }, { task: '' }) }, Math.max(0, started + at * S - Date.now()))
   })
 }
 let started = 0
@@ -188,9 +188,9 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
   const created = await createTask(paths, '대전 공연, 부산 전시 다음 달 일정 각각 알아봐', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const calls: string[] = [], quick: string[] = []
-  const run: Run = async (_deps, prompt, options = {}) => {
+  const run: Run = async (deps, prompt, options = {}) => {
     calls.push(prompt.slice(0, 20)); options.onStart?.()
-    if (prompt.includes('Your part:\n다음 달 대전 공연')) { await wait(8 * S); return { answer: '대전 공연은 12월 6일에 있어요 https://show.example/1', steps: [], fellBack: false } }
+    if (prompt.includes('Your part:\n다음 달 대전 공연')) { await wait(8 * S); await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '대전 공연은 12월 6일에 있어요', sources: ['https://show.example/1'] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
     return new Promise((_, reject) => { options.onToken?.('부산 전시는 12월 12일에 열려요 https://art.example/1'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']

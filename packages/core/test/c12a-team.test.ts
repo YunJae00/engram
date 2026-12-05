@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { createBot } from '../src/bots.js'
 import { teamTool } from '../src/team-tools.js'
 import { askedCount, employeeWriteBack, handBacks, handoffBrief, partOutcome, teamRecord, topicOf } from '../src/company-tools.js'
-import { datedText, type TeamMember } from '../src/delegated-tasks.js'
+import type { TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -10,26 +10,31 @@ import { tmpVaultRoot } from './helpers.js'
 const NOW = new Date('2026-11-18T03:00:00Z')
 const at = new Date(NOW.getTime() - 5_000).toISOString()
 const member = (over: Partial<TeamMember> & Pick<TeamMember, 'id' | 'role' | 'brief'>): TeamMember => ({ parentId: null, depth: 1, botId: `bot-${over.id}`, lookup: true, background: true, state: 'hired', sessionKey: `s-${over.id}`, hiredAt: at, ...over })
-const settled = (m: TeamMember, answer: string, sources: string[] = [], more: { read?: string; timedOut?: boolean } = {}): TeamMember => {
-  settleMember(m, { answer, sources, ...more }, NOW.toISOString(), true)
+const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => {
+  settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, NOW.toISOString())
+  return m
+}
+const unhanded = (m: TeamMember, answer: string): TeamMember => {
+  settleMember(m, { answer }, NOW.toISOString())
   return m
 }
 interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 const back = (members: TeamMember[]): Back => JSON.parse(handBacks(members)) as Back
 const count = (text: string, piece: string): number => text.split(piece).length - 1
 
-const PIER_PAGE = 'https://pier.example.kr/notice'
-test('A2: a part that stopped mid-way reaches the lead as its own words with the page it was looking at, beside the finished parts; the host writes no line for it', () => {
+test('A2: a part that stopped mid-way without a hand-back reaches the lead as unfinished with no words, beside the finished parts; the host writes no line for it', () => {
   const yeosu = settled(member({ id: 'm1', role: '민준', brief: '이번 달 여수 여객선 시간표 변경 조사', topic: '여수' }), '여수는 11월 6일부터 첫 배가 7시 40분이에요. https://ferry.example.kr/yeosu/11234', ['https://ferry.example.kr/yeosu/11234'])
-  const mokpo = settled(member({ id: 'm2', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사', topic: '목포' }), '목포 터미널 공지를 보고 있었는데', [PIER_PAGE])
+  const mokpo = unhanded(member({ id: 'm2', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사', topic: '목포' }), '목포 터미널 공지를 보고 있었는데')
   const tongyeong = settled(member({ id: 'm3', role: '하율', brief: '이번 달 통영 여객선 시간표 변경 조사', topic: '통영' }), '통영은 11월 3일부터 욕지도행이 한 편 늘었어요. https://ferry.example.kr/tongyeong/2026', ['https://ferry.example.kr/tongyeong/2026'])
   const out = back([yeosu, mokpo, tongyeong])
   expect(out.reports.map(r => r.who)).toEqual(['민준', '지아', '하율'])
-  expect(out.reports[1]).toEqual({ who: '지아', part: '목포', state: 'done', result: '목포 터미널 공지를 보고 있었는데', sources: [PIER_PAGE] })
+  expect(out.reports[1]).toMatchObject({ who: '지아', part: '목포', result: '' })
+  expect(out.reports[1]!.sources).toBeUndefined()
+  expect([mokpo.state, mokpo.unfinished, mokpo.result]).toEqual(['done', true, undefined])
   expect(mokpo.review).toBeUndefined()
   expect([yeosu.review?.ok, tongyeong.review?.ok]).toEqual([true, true])
   expect(count(JSON.stringify(out.reports), '지아')).toBe(1)
-  expect(partOutcome({ ...mokpo, unfinished: true })).toBe('unfinished')
+  expect(partOutcome(mokpo)).toBe('unfinished')
   expect(out.note).toBeUndefined()
 })
 
@@ -37,7 +42,7 @@ test('B1: a hand-off reaches the lead as who found what and who made what from i
   const find = '서면 골목 밀면집이 줄 서는 곳이에요. https://busan.example.kr/eat/77'
   const giver = settled(member({ id: 'm1', role: '하율', brief: '이번 주 부산 맛집 찾아봐', title: '이번 주 부산 맛집 찾기', topic: topicOf('이번 주 부산 맛집 찾아봐'), then: { botId: 'bot-m2', who: '지아', brief: '소개 글 두 편 써줘' } }), find, ['https://busan.example.kr/eat/77'])
   const lines = '시원한 육수 한 모금에 여름이 물러가요\n줄 서도 아깝지 않은 한 그릇'
-  const writer = settled(member({ id: 'm2', role: '지아', lookup: undefined, writer: true, title: '소개 글 두 편 쓰기', brief: handoffBrief('소개 글 두 편 써줘', '하율', giver.result!, giver.brief) }), lines)
+  const writer = settled(member({ id: 'm2', role: '지아', title: '소개 글 두 편 쓰기', brief: handoffBrief('소개 글 두 편 써줘', '하율', giver.result!, giver.brief) }), lines)
   const out = back([giver, writer])
   expect(out.reports).toEqual([{ who: '하율', part: '부산 맛집', state: 'done', result: find, sources: ['https://busan.example.kr/eat/77'] }, { who: '지아', state: 'done', result: lines }])
   expect(JSON.stringify(out.reports)).not.toMatch(/쓰기|찾기/)
@@ -45,14 +50,14 @@ test('B1: a hand-off reaches the lead as who found what and who made what from i
 })
 
 test('B2: a date a teammate wrote once is there once, in the hand-off brief and in what the lead is handed, whatever wording the text uses', () => {
-  const fireworks = { text: '부산 불꽃축제가 11월 8일 저녁에 열려요.', url: 'https://fest.example.kr/fire', date: '11월 8일' }
-  const range = { text: '대전 보드게임 페어가 11월 3일부터 5일까지 열려요.', url: 'https://game.example.kr/fair', date: '11월 3~5일' }
-  const bare = { text: '청주 북페어가 열려요.', url: 'https://book.example.kr/fair', date: '11월 15일' }
-  for (const f of [fireworks, range]) expect(datedText(f)).toBe(f.text)
-  expect(datedText(bare)).toBe('청주 북페어가 열려요 (11월 15일).')
-  const answer = [fireworks, range, bare].map(f => `${datedText(f)} ${f.url}`).join('\n')
-  const m = settled(member({ id: 'm1', role: '도윤', brief: '11월 축제 목록', topic: '11월 축제' }), answer)
-  expect(m.result).toBe(answer)
+  const items = [
+    { text: '부산 불꽃축제가 11월 8일 저녁에 열려요.', sources: ['https://fest.example.kr/fire'] },
+    { text: '대전 보드게임 페어가 11월 3일부터 5일까지 열려요.', sources: ['https://game.example.kr/fair'] },
+    { text: '청주 북페어가 열려요.', sources: ['https://book.example.kr/fair'], date: '11월 15일' },
+  ]
+  const m = member({ id: 'm1', role: '도윤', brief: '11월 축제 목록', topic: '11월 축제' })
+  settleMember(m, { answer: '', handBack: { items, status: 'done' } }, NOW.toISOString())
+  expect(m.result).toBe(`${items[0]!.text}\n${items[1]!.text}\n청주 북페어가 열려요. (11월 15일)`)
   const shown = back([m]).reports[0]!.result
   for (const date of ['11월 8일', '11월 3', '11월 15일']) expect(shown.split(date)).toHaveLength(2)
   const brief = handoffBrief('홍보 문구 하나 써줘', '도윤', m.result!, m.brief)
@@ -85,21 +90,11 @@ test('B4: the record line holds the job and one short clause; the team tool list
   expect(note).not.toMatch(/12월 6일|유성/)
 })
 
-test('A1 contract: a teammate cut off while it had only said what it was about to do hands back what it read, with the page, marked as read and as stopped at its time', () => {
-  const read = '목포 터미널 공지: 12월부터 홍도행 막배 15시 30분 https://pier.example.kr/notice/1'
-  const m = settled(member({ id: 'm1', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사' }), '공지 게시판을 확인해 볼게요.', [PIER_PAGE], { read, timedOut: true })
-  expect(m.state).toBe('done')
-  expect(m.read).toBe(true)
-  expect(m.result).toBe(`${read}\n(시간 한도에서 멈춤: 여기까지 찾은 내용)`)
-  expect(m.result).not.toContain('확인해 볼게요')
-  expect(back([m]).reports[0]).toMatchObject({ who: '지아', result: m.result, sources: [PIER_PAGE] })
-})
-
-test('r2 B2: a model number or a price sharing a digit with the date does not count as the date being stated', () => {
-  expect(datedText({ text: '아이폰 18 가격은 11만 원이에요.', date: '11월 18일' })).toBe('아이폰 18 가격은 11만 원이에요 (11월 18일).')
-  expect(datedText({ text: '갤럭시 S27 사전예약은 27만 명이 했어요.', date: '3월 27일' })).toBe('갤럭시 S27 사전예약은 27만 명이 했어요 (3월 27일).')
-  expect(datedText({ text: '맥북 14인치 13 대가 남았어요.', date: '2027.1.13' })).toBe('맥북 14인치 13 대가 남았어요 (2027.1.13).')
-  for (const text of ['3월 27일 오후에 문을 열어요.', '2027.1.13에 공개돼요.', '4월 2~6일 전시가 열려요.']) expect(datedText({ text, date: text.startsWith('2027') ? '2027년 1월 13일' : text.startsWith('3월') ? '3월 27일' : '4월 2일~6일' })).toBe(text)
+test('A1 contract: a teammate cut off while it had only said what it was about to do is unfinished, and the host writes nothing for it', () => {
+  const m = unhanded(member({ id: 'm1', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사' }), '공지 게시판을 확인해 볼게요.')
+  expect([m.state, m.unfinished, m.result, m.sources]).toEqual(['done', true, undefined, undefined])
+  expect(back([m]).reports[0]).toMatchObject({ who: '지아', result: '' })
+  expect(partOutcome(m)).toBe('unfinished')
 })
 
 test('r2 B3: a lone page that lists many is handed back as the teammate wrote it, whatever the ask says; a counted ask is still read as its count', () => {
@@ -123,13 +118,3 @@ test('r2/r3 B3: in the team record a page that lists many, or the rest of one, i
   await employeeWriteBack(paths, { botId: bot.id, brief: '포항 러닝 모임', result: page.text, title: '포항 러닝 모임', data: { facts: [page] } }, NOW)
   expect((await teamRecord(paths)).facts.map(f => f.text)).toEqual(['울산 러닝 모임 → 태화강 저녁 러닝 찾았어요 (나래, 2026-11-18)', '포항 러닝 모임 → 찾았어요 (나래, 2026-11-18)'])
 })
-
-test('r3 B2: a date is matched as a date: a clock time, a word about now or a month/day swap does not hide it', () => {
-  expect(datedText({ text: '사진전 개막식은 오후 3시 12분에 해요.', date: '3월 12일' })).toBe('사진전 개막식은 오후 3시 12분에 해요 (3월 12일).')
-  expect(datedText({ text: '행사가 오전 9시 25분에 시작해요.', date: '9월 25일' })).toBe('행사가 오전 9시 25분에 시작해요 (9월 25일).')
-  expect(datedText({ text: '오늘 확인해 보니 재즈 공연 표가 남아 있어요.', date: '1월 30일' })).toBe('오늘 확인해 보니 재즈 공연 표가 남아 있어요 (1월 30일).')
-  expect(datedText({ text: '이번 주말에 플리마켓이 열려요.', date: '5월 17일' })).toBe('이번 주말에 플리마켓이 열려요 (5월 17일).')
-  expect(datedText({ text: '6월 4일에 접수가 끝나요.', date: '4월 6일' })).toBe('6월 4일에 접수가 끝나요 (4월 6일).')
-  for (const [text, date] of [['수영 대회는 8월 2일부터 4일까지 해요.', '8월 2~4일'], ['공개일은 2027.1.13.', '2027년 1월 13일'], ['Opens Mar 5 in Busan.', '3월 5일'], ['접수 마감은 7/21이에요.', '7월 21일'], ['10월 3일 오후 2시에 열려요.', '10월 3일']] as const) expect(datedText({ text, date })).toBe(text)
-})
-

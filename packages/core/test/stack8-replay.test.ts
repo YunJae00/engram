@@ -41,7 +41,7 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
   const host: AssignHost = {
     change: async work => work(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-        later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: answers[m.role]![0], sources: [answers[m.role]![1]] }, '2026-11-17T05:00:00.000Z', true) },
+        later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: '', handBack: { status: 'done', items: [{ text: answers[m.role]![0], sources: [answers[m.role]![1]] }] } }, '2026-11-17T05:00:00.000Z') },
     running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
@@ -76,7 +76,7 @@ test('C5 (c8b run) → k1: an item that ends on its link\'s own name is handed b
   const answer = '12월 3일~5일 겨울 빵 박람회, 킨텍스 [킨텍스](https://www.kintex.example/event/3)\n12월 11일 제과 기능 경연, 양재 aT센터 [aT센터](https://at.example.kr/2026)'
   const m: TeamMember = { ...member('m1', '가람', '다음 달 수도권 제빵 박람회 날짜 모으기', ''), state: 'working' }
   delete m.result
-  settleMember(m, { answer, sources: ['https://www.kintex.example/event/3', 'https://at.example.kr/2026'] }, '2026-11-17T05:00:00.000Z', true)
+  settleMember(m, { answer: '', handBack: { status: 'done', items: [{ text: answer, sources: ['https://www.kintex.example/event/3', 'https://at.example.kr/2026'] }] } }, '2026-11-17T05:00:00.000Z')
   expect(m.result).toBe(answer)
   const out = back(handBacks([m]))
   expect(out.reports[0]!.result).toBe(answer)

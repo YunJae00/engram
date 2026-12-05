@@ -40,7 +40,8 @@ async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs
     const tool = deps.tools?.find(t => t.name === 'search_web')
     if (tool) await tool.run({ query: `${town} 서핑 파도` }, { task: prompt, ...(options.signal ? { signal: options.signal } : {}) })
     await tick(opts.modelMs ?? 0, options.signal)
-    return { answer: town === opts.silent ? '' : own(town), steps: [], fellBack: false }
+    if (town !== opts.silent) await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: own(town), sources: [PAGE[town]!] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -62,7 +63,7 @@ describe('stack-16: judge fields reach the writer (c16b → c16a)', () => {
     const out = JSON.parse(handBacks(members)) as Handed
     expect(out.reports.map(m => m.result)).toEqual([own('강릉'), own('속초')])
     expect(out.reports.map(m => m.sources)).toEqual(members.map(m => m.sources))
-    expect(out.reports.map(m => m.sources?.length)).toEqual([2, 2])
+    expect(out.reports.map(m => m.sources)).toEqual([[PAGE['강릉']], [PAGE['속초']]])
     expect(members.map(m => m.review)).toEqual([{ ok: true, note: AUTO_REVIEW }, { ok: true, note: AUTO_REVIEW }])
     expect(out.note).toBeUndefined()
     expect(quick).toEqual([])
@@ -71,13 +72,13 @@ describe('stack-16: judge fields reach the writer (c16b → c16a)', () => {
 })
 
 describe('stack-16: missing on the team path (c16c inside c16a)', () => {
-  it('a helper that writes nothing hands over the rows it read, with their page, beside the others\' own words; the host makes up no sentence, writes no table and asks no check', async () => {
+  it('a helper that hands nothing back is handed over as unfinished with no words, beside the others\' own words; the host makes up no sentence from what it read, writes no table and asks no check', async () => {
     const { job, quick, models } = await lane('missing', '강릉 속초 고성 파도 각각', { silent: '고성' })
     const members = await job(['강릉', '속초', '고성'])
     const out = JSON.parse(handBacks(members)) as Handed
     expect(out.reports.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.reports[2]!.result).toBe(`고성 이번 주말 파도 1m 안팎: 예보, 11월 20일 ${PAGE['고성']}`)
-    expect(models.sort()).toEqual(['강릉', '고성', '속초'])
+    expect(out.reports[2]).toEqual({ who: members[2]!.role, part: members[2]!.topic, state: 'unfinished', result: '' })
+    expect(models.sort()).toEqual(['강릉', '고성', '고성', '속초'])
     expect(quick).toEqual([])
     expect(Object.keys(out)).toEqual(['reports'])
   })
@@ -91,7 +92,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     for (const town of ['강릉', '속초', '양양']) { expect(text).toContain(own(town).slice(0, 12)); expect(text).toContain(PAGE[town]) }
     expect(assign.closes).toBeUndefined()
     expect(modelSearches(searches)).toHaveLength(3)
-    expect(searches).toHaveLength(6)
+    expect(searches).toHaveLength(3)
     expect(models).toHaveLength(3)
     expect(quick).toEqual([])
   }, 45_000)
@@ -160,29 +161,15 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
 })
 
 describe('stack-16: the person reads only a helper\'s own words', () => {
-  it('a helper stopped at its limit mid-sentence, with rows it read and a page that did not open: its own words are whole sentences, and the hand-back keeps both apart from the model\'s reply', async () => {
+  it('a helper stopped at its limit before it hands back is unfinished: neither its unsent words nor what it read become a sentence, and the lead\'s draft is posted as written', async () => {
     const m: TeamMember = { id: 'h1', parentId: null, depth: 1, role: '여수 조사', topic: '여수', brief: '여수 밤바다 유람선 요금', lookup: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
-    const answer = '여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise) 주말엔 저녁 7시와 9시에 출항하고, 예약은 전화로'
-    const read = '여수 유람선 후기 모음: 블로그 글, 2026.10.02 https://blog.example/yeosu\n여수 가볼 만한 곳 TOP 10: 여행 앱 https://app.example/yeosu'
-    settleMember(m, { answer, timedOut: true, read, sources: ['https://yeosu.example/cruise', 'https://blog.example/yeosu'] }, new Date().toISOString(), true)
-    expect(m.result).toContain('한도에서 멈춤')
-    expect(m.said).toBe('여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise)')
-    const handed = (JSON.parse(handBacks([m])) as { reports: { result: string }[] }).reports[0]!.result
-    expect(handed).toBe(m.result)
-    expect(handed).toContain('성인 2만 원')
-    const draft = '여수 밤바다 유람선은 성인 2만 원이에요.'
+    settleMember(m, { answer: '여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise) 주말엔 저녁 7시와 9시에 출항하고, 예약은 전화로' }, new Date().toISOString())
+    expect(m).toMatchObject({ state: 'done', unfinished: true })
+    expect(m.result).toBeUndefined()
+    expect((JSON.parse(handBacks([m])) as { reports: unknown[] }).reports[0]).toEqual({ who: '여수 조사', part: '여수', state: 'unfinished', result: '' })
+    const draft = '여수 유람선은 아직 확인 중이에요.'
     const shown = (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, '여수 유람선 요금', {})).answer
     expect(shown).toBe(draft)
-    for (const host of ['한도에서 멈춤', 'no live source', '후기 모음', 'TOP 10', '예약은 전화로']) expect(shown).not.toContain(host)
-  })
-
-  it('a helper that wrote nothing of its own before its limit hands back what it read, marked as read, with no sentence made up for it', () => {
-    const m: TeamMember = { id: 'h2', parentId: null, depth: 1, role: '통영 조사', topic: '통영', brief: '통영 케이블카 요금', lookup: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
-    settleMember(m, { answer: '', timedOut: true, read: '통영 케이블카 요금 안내: 공식, 2026.11.01 https://tongyeong.example/fare', sources: ['https://tongyeong.example/fare'] }, new Date().toISOString(), true)
-    expect(m.read).toBe(true)
-    expect(m.said ?? '').toBe('')
-    expect(m.result).toBe('통영 케이블카 요금 안내: 공식, 2026.11.01 https://tongyeong.example/fare\n(시간 한도에서 멈춤: 여기까지 찾은 내용)')
-    expect((JSON.parse(handBacks([m])) as { reports: { result: string; sources?: string[] }[] }).reports[0]).toMatchObject({ result: m.result, sources: ['https://tongyeong.example/fare'] })
   })
 })
 

@@ -22,7 +22,7 @@ const addresses = (out: string): string[] => out.split('\n').filter(line => line
 const four = [row(1, '로봇 스타트업 모션웍스 인수 완료'), row(2, '물류 로봇 스타트업 인수 계약 체결'), row(3, '로봇 스타트업 인수 바람, 업계 전망'), row(4, '로봇 스타트업 자금 한파에도 인수 문의')]
 const member = (id: string, role: string, brief: string, data: MemberData): TeamMember => {
   const m: TeamMember = { id, parentId: null, depth: 1, role, brief, botId: `bot-${id}`, lookup: true, state: 'working', sessionKey: `s-${id}`, hiredAt: new Date().toISOString() }
-  settleMember(m, { answer: data.facts.map(f => `${f.text} — ${f.url}`).join('\n'), sources: data.facts.map(f => f.url) }, new Date().toISOString(), true)
+  settleMember(m, { answer: '', handBack: { items: data.facts.map(f => ({ text: f.text, sources: [f.url] })), status: 'done' } }, new Date().toISOString())
   return m
 }
 
@@ -112,7 +112,7 @@ describe('a teammate\'s facts reach the result step one by one', () => {
     const m = member('m1', '소담', '부산 봄 공연 일정', data)
     const { reports } = JSON.parse(handBacks([m])) as { reports: { result: string; sources: string[] }[] }
     expect(reports[0]!.result.split('\n')).toHaveLength(3)
-    for (const fact of data.facts) expect(reports[0]!.result).toContain(fact.url)
+    expect(reports[0]!.result).toBe(data.facts.map(f => f.text).join('\n'))
     expect(reports[0]!.sources).toEqual(data.facts.map(f => f.url))
   })
 })

@@ -53,7 +53,8 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
       const seen = tool ? await tool.run({ query: `${at} 오늘 날씨` }, { task: prompt, ...(options.signal ? { signal: options.signal } : {}) }) : ''
       await tick(20)
       const said = seen.includes(CITY[at]!.page) ? CITY[at]!.said : `${at} 날씨는 못 찾았어요`
-      return { answer: `${said}. [${at} 날씨](${WEATHER(at)})`, steps: [], fellBack: false }
+      await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: `${said}. [${at} 날씨](${WEATHER(at)})`, sources: [WEATHER(at)] }], status: 'done' }, { task: '' })
+      return { answer: '', steps: [], fellBack: false }
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -130,11 +131,11 @@ describe('C6 (stack17: writer=fallback:items-first>items-first; "서연이 지�
   const ACK = '지민이 한 걸 서연한테 넘겼어요.'
   const COPY = ['12월 2~4일, 코엑스에서 소프트웨이브 2026이 열려요. 입장료 무료, 일반 참관객은 3일이나 4일 방문을 추천해요.', '12월 서울, ACC 2026에서 생성형 AI 등 최신 IT 기술 트렌드를 만나보세요.', '12월 서울, 네이버클라우드플랫폼 AI Expert 공인교육으로 AI 역량을 키워보세요.']
   it('C6: after the ack, the lead is handed 서연\'s copy lines as she wrote them and 지민\'s finds; the one attribution sentence is the lead model\'s to write, by the voice rule', () => {
-    const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => { const one = { ...m }; settleMember(one, { answer, sources }, new Date().toISOString(), true); return one }
+    const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => { const one = { ...m }; settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, new Date().toISOString()); return one }
     const at = new Date().toISOString(), COEX = 'https://coex.example/softwave', ZDNET = 'https://zdnet.example/acc', NCLOUD = 'https://ncloud.example/edu'
     const jimin = settled({ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '12월 기술 모임 날짜 조사', topic: '기술 모임', botId: 'bot-m1', lookup: true, background: true, state: 'working', sessionKey: 's1', hiredAt: at, then: { botId: 'bot-m2', who: '서연', brief: '초대 글귀 세 줄 쓰기' } },
       `소프트웨이브 2026은 12월 2일부터 4일까지 코엑스에서 열려요. 입장료는 무료예요. ${COEX}\nACC 2026이 12월에 서울에서 열려요. ${ZDNET}\n네이버클라우드플랫폼이 12월에 서울에서 AI Expert 공인교육을 해요. ${NCLOUD}`, [COEX, ZDNET, NCLOUD])
-    const seoyeon = settled({ id: 'm2', parentId: null, depth: 1, role: '서연', brief: handoffBrief('초대 글귀 세 줄 쓰기', '지민', jimin.result!, jimin.brief), botId: 'bot-m2', writer: true, background: true, state: 'working', sessionKey: 's2', hiredAt: at }, COPY.join('\n'))
+    const seoyeon = settled({ id: 'm2', parentId: null, depth: 1, role: '서연', brief: handoffBrief('초대 글귀 세 줄 쓰기', '지민', jimin.result!, jimin.brief), botId: 'bot-m2', lookup: true, background: true, state: 'working', sessionKey: 's2', hiredAt: at }, COPY.join('\n'), [COEX, ZDNET, NCLOUD])
     const out = JSON.parse(handBacks([jimin, seoyeon])) as { reports: { who: string; result: string }[]; note: string }
     console.log(`C6 replay (after "${ACK}"):\n${out.reports[1]!.result}`)
     expect(out.reports[1]).toMatchObject({ who: '서연', result: COPY.join('\n') })

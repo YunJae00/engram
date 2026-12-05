@@ -3,7 +3,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import { SPEAK_RULE } from '../src/prompt.js'
-import { firstSearches, handBacks, partOutcome } from '../src/company-tools.js'
+import { handBacks, partOutcome } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
@@ -55,7 +55,7 @@ const opener = (pages: Record<string, string>): AgentTool & { opened: string[] }
 const at = new Date().toISOString()
 const settled = (topic: string, brief: string, said: string, sources: string[] = []): TeamMember => {
   const m: TeamMember = { id: topic, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief, lookup: true, state: 'working', sessionKey: 's', hiredAt: at }
-  settleMember(m, { answer: said, sources }, at, true)
+  settleMember(m, { answer: '', handBack: { items: [{ text: said, sources }], status: 'done' } }, at)
   return m
 }
 const handed = (members: TeamMember[]): { who: string; part?: string; state: string; result: string; sources?: string[] }[] => (JSON.parse(handBacks(members)) as { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[] }).reports
@@ -156,12 +156,6 @@ describe('c18a rule 5: the turn ends on time, by a plain line to the model', () 
     expect(urls(out.got[0]!)).toEqual(['https://news.example/1', 'https://news.example/2', 'https://news.example/3', 'https://news.example/4', 'https://news.example/5', 'https://news.example/6'])
     expect(out.got[1]).toContain('https://news.example/e')
     expect(out.got[1]).toContain('https://round.example/about')
-  })
-  it('a list job gets two searches run ahead, the second in other words; a job for one thing gets its own query alone', () => {
-    expect(firstSearches({ brief: '이번 주 여수 뱃길 축제 일정 3개', query: '여수 뱃길 축제 일정' })).toEqual([{ query: '여수 뱃길 축제 일정' }, { query: '여수 뱃길 페스티벌' }])
-    expect(firstSearches({ brief: '여수 여객선 운항 목록', query: '여수 여객선 목록' })).toEqual([{ query: '여수 여객선 목록' }, { query: '여수 여객선 모음' }])
-    expect(firstSearches({ brief: '여수 거문도 여객선 요금', query: '여수 거문도 여객선 요금' })).toEqual([{ query: '여수 거문도 여객선 요금' }])
-    expect(firstSearches({ brief: '여수 거문도 여객선 요금' })).toEqual([])
   })
   it('a round that fits (c19a): with a round left the result is untouched; with less it ends on the plain line; with no time for a call the search is not run', async () => {
     const ask = '제천 청풍 케이블카 요금'

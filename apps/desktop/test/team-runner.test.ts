@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
 import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
-import { memberLane, teamRunner, WRITER_HARD_MS, type TurnKit } from '../src/main/team-runner.js'
+import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -44,7 +44,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
         peak.top = Math.max(peak.top, ++peak.working)
         try { return await script(turn) } finally { peak.working-- }
       })
-      if (handsBack && typeof out === 'string' && (await members()).find(m => m.sessionKey === options.session)?.make) await turn.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: out, sources: [`https://example.com/${encodeURIComponent(turn.role || 'part')}`] }], status: 'done' }, { task: '' })
+      if (handsBack && typeof out === 'string' && out.trim() && turn.tools.some(tool => tool.name === 'hand_back')) await turn.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: out, sources: [`https://example.com/${encodeURIComponent(turn.role || 'part')}`] }], status: 'done' }, { task: '' })
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), asked: true }
     } finally { lease.end() }
   }
@@ -155,7 +155,7 @@ describe('team runner', () => {
     expect(w.pool.running).toBe(0)
   })
 
-  it('unnamed lookup parts for separate questions run at the same time, each hand-back keeps its address, and one that cannot finish is said as failed', async () => {
+  it('unnamed lookup parts for separate questions run at the same time, each hand-back keeps its address, and one that cannot finish is said as unfinished', async () => {
     const towns = ['Mapo', 'Eunpyeong', 'Seodaemun']
     const w = await world(1, async turn => {
       const town = towns.find(one => turn.prompt.includes(`${one} library`))!
@@ -171,7 +171,7 @@ describe('team runner', () => {
     const members = await w.settled()
     expect(members.map(m => [m.role, m.botId, m.lookup])).toEqual(towns.map(() => ['helper', undefined, true]))
     expect(w.peak.top).toBe(3)
-    expect(handed(await w.task()).map(one => [one.state, one.sources ?? []])).toEqual([['done', ['https://mapo.example/notice']], ['done', ['https://eunpyeong.example/notice']], ['failed', []]])
+    expect(handed(await w.task()).map(one => [one.state, one.sources ?? []])).toEqual([['done', ['https://mapo.example/notice']], ['done', ['https://eunpyeong.example/notice']], ['unfinished', []]])
   })
 
   it('runs three parts concurrently up to the pool target and the one result gets each one\'s words', async () => {
@@ -265,12 +265,29 @@ describe('team runner', () => {
     expect(teamTree((await w.task()).team)).toContain('- seoul (m1) [done]')
   })
 
-  it('a part handed over to make something that ends on prose with no hand-back fails with the reason, with no reminder round', async () => {
-    const prompts: string[] = []
-    const w = await world(1, async turn => { prompts.push(turn.prompt); return 'seoul done in plain words' }, {}, false)
+  it('a part that ends on prose with no hand-back is unfinished with no words of the host or the teammate, and with no reminder round', async () => {
+    const prompts: string[] = [], steps: string[] = []
+    const w = await world(1, async turn => { prompts.push(turn.prompt); return '완도항 첫배는 07:10이고 청산도까지 50분 걸려요.' }, { step: (_channel, line) => steps.push(line) }, false)
     await w.job([three[0]!])
-    expect((await w.settled())[0]).toMatchObject({ state: 'failed', result: expect.stringMatching(/without an accepted hand-back/) as string })
+    const [m] = await w.settled()
+    expect(m).toMatchObject({ state: 'done', unfinished: true })
+    expect(m!.result).toBeUndefined()
+    expect(m!.handBack).toBeUndefined()
     expect(prompts).toHaveLength(1)
+    expect(steps.join('\n')).not.toContain('완도항')
+    expect(handed(await w.task())).toEqual([{ who: 'seoul', part: 'Seoul weather', state: 'unfinished' }])
+    expect(continuationPrompt(await w.task(), 'report')).not.toContain('완도항')
+  })
+
+  it('a teammate\'s hand-back reaches the result step byte-identical: its words, date and address, with no host pass between', async () => {
+    const text = '목포→제주 퀸메리2 01:00 출항, 4시간 30분', address = 'https://ferry.example/mokpo-jeju?season=winter&deck=2'
+    const w = await world(1, async turn => { await use(turn.tools, 'hand_back', { items: [{ text, sources: [address], date: '2026-12-12' }], status: 'done' }); return '' })
+    await w.job([{ brief: '목포에서 제주 가는 밤배 시간표' }])
+    const [m] = await w.settled()
+    expect(m!.handBack).toEqual({ items: [{ text, sources: [address], date: '2026-12-12' }], status: 'done' })
+    const card = continuationPrompt(await w.task(), 'report')
+    expect(card).toContain(`- helper [done]: ${text} (2026-12-12)[1:${address}]`)
+    expect(handed(await w.task())).toEqual([{ who: 'helper', state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
   })
 
   for (const engineId of ['claude', 'codex']) {
@@ -293,13 +310,13 @@ describe('team runner', () => {
       expect(JSON.stringify(handed(await w.task())[0])).not.toMatch(/https?:|engram-artifact|\//)
     })
 
-    it(`a make part that ends on prose fails, and a lookup part that ends on prose is kept as today (${engineId})`, async () => {
+    it(`a make part and a lookup part that end on prose are both unfinished, and no word of theirs is kept (${engineId})`, async () => {
       const w = await world(2, async turn => turn.role === '도예' ? '재료 목록을 정리해 뒀어요.' : '가마 소성 온도는 1250도예요. https://kiln.example/temp', {}, false)
       w.kit.engine = { id: engineId } as TurnKit['engine']
       await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }, { who: '가마', brief: '가마 소성 온도 조사' }])
       const members = await w.settled()
-      expect(members.map(m => [m.role, m.state])).toEqual([['도예', 'failed'], ['가마', 'done']])
-      expect(members[1]!.result).toContain('1250도')
+      expect(members.map(m => [m.role, m.state, m.unfinished, m.result])).toEqual([['도예', 'done', true, undefined], ['가마', 'done', true, undefined]])
+      expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['도예', 'unfinished', undefined], ['가마', 'unfinished', undefined]])
     })
   }
 
@@ -408,11 +425,11 @@ describe('team runner', () => {
     expect(w.team.leadEngine('bot-b1~team-m1', engine)).toBe(engine)
   })
 
-  it('a failing part does not take its siblings down, and the one result says which failed', async () => {
+  it('a failing part does not take its siblings down, and the one result says which is unfinished', async () => {
     const w = await world(2, async turn => { if (turn.role === 'jeju') throw new Error('page would not load'); return 'ok' })
     await w.job(three)
-    expect((await w.settled()).map(m => m.state)).toEqual(['done', 'failed', 'done'])
-    expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'failed', 'Failed: page would not load'], ['busan', 'done', 'ok']])
+    expect((await w.settled()).map(m => [m.state, m.unfinished])).toEqual([['done', undefined], ['done', true], ['done', undefined]])
+    expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'unfinished', undefined], ['busan', 'done', 'ok']])
   })
 
   it('an empty reading part is asked once more in the person\'s words with its previous result; its session closes when the job ends', async () => {
@@ -514,7 +531,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     return { ...w, kim, park, reported, assign, steer, stop }
   }
   const personas: string[] = []
-  const persona: Run = async (_deps, prompt, options = {}) => { personas.push(`${options.persona?.who}\n${options.persona?.rule}\n${prompt}`); return reply('노션이 AI 회의록을 냈다 https://notion.so/releases') }
+  const persona: Run = async (deps, prompt, options = {}) => { personas.push(`${options.persona?.who}\n${options.persona?.rule}\n${prompt}`); await use(deps.tools, 'hand_back', { items: [{ text: '노션이 AI 회의록을 냈다', sources: ['https://notion.so/releases'] }], status: 'done' }); return reply('') }
 
   it('every bot leading its own room has assign, and a member never does', async () => {
     const w = await staffed(async () => 'ok')
@@ -581,9 +598,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(both.map(one => [one.who, one.state])).toEqual([['지민', 'done'], ['서연', 'done']])
     expect(both[0]!.result).toContain('https://expo.example/robot')
     expect(both[1]!.result).toContain('초대 문구 3개 <- 지민 자료')
-    expect((await w.members())[1]).toMatchObject({ writer: true, title: '초대 문구 3개' })
-    expect((await w.members())[1]!.lookup).toBeUndefined()
-    expect(w.seen[1]!.tools).toEqual([])
+    expect((await w.members())[1]).toMatchObject({ lookup: true, title: '초대 문구 3개' })
+    expect(w.seen[1]!.tools.map(tool => tool.name)).toContain('hand_back')
     expect(w.seen[1]!.prompt).toContain('Handed over by 지민')
     expect((await w.members())[1]).toMatchObject({ botId: w.park.id, role: '서연', background: true })
     expect(w.seen.map(turn => turn.role)).toEqual(['지민', '서연'])
@@ -591,7 +607,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const failed = await staffed(async turn => { if (turn.role === '지민') throw new Error('no source'); return 'never' })
     await failed.assign(handoff)
     await vi.waitFor(() => expect(failed.reported).toEqual([`bot-b1 ${failed.id}`]))
-    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'failed', 'Failed: no source', '서연']])
+    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'unfinished', undefined, '서연']])
     const { loadBotMemory } = await import('core')
     await vi.waitFor(async () => expect((await loadBotMemory(failed.paths, '_team')).facts.map(fact => fact.text.replace(/\d{4}-\d\d-\d\d/, 'day'))).toEqual(['박람회 조사 → 다 못 끝냈어요 (지민, day)']))
     expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
@@ -770,29 +786,6 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await appendBotTurn(w.paths, w.kim.id, { role: 'assistant', text: '제 답이에요', at: new Date().toISOString() })
     w.busy.delete(`bot-${w.kim.id}`)
     await vi.waitFor(async () => expect(await texts()).toEqual(['제 질문이에요', '제 답이에요', '피그마 새 기능 조사', back[0]!.result]), { timeout: 3000 })
-  })
-
-  it('a writer stopped at the limit hands back what they wrote, marked as stopped; and the hand-off goes on the record', async () => {
-    const { loadBotMemory } = await import('core')
-    expect(WRITER_HARD_MS).toBeLessThanOrEqual(20_000)
-    const w = await staffed(async () => 'unused')
-    let calls = 0
-    const run: Run = (deps, prompt, options = {}) => ++calls === 1 ? Promise.resolve(reply(found('피그마 발표 자료 자동 정리', 'https://figma.example/releases')))
-      : new Promise((_resolve, reject) => { options.onStart?.(); expect(deps.tools).toEqual([]); expect(prompt).toContain('피그마 발표 자료 자동 정리'); expect(options.persona?.rule).toContain('you look nothing up'); options.onToken?.('발표 준비는 맡겨 두세요\n자료가 알아서 줄을 서요\n회의 전 5분이면 끝'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const team = teamRunner({ paths: w.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-      await use(team.tools('bot-b1', w.kit, () => undefined), 'assign', { ask: '피그마 새 기능으로 광고 문구 3개', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }], then: { who: '서연', brief: '광고 문구를 3개 뽑기' } })
-      await vi.waitFor(() => expect(calls).toBe(2))
-      await vi.advanceTimersByTimeAsync(WRITER_HARD_MS + 10)
-    } finally { vi.useRealTimers() }
-    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
-    const written = handed(await w.task())
-    expect(written.map(one => [one.who, one.state])).toEqual([['지민', 'done'], ['서연', 'done']])
-    expect(written[1]!.result).toBe('발표 준비는 맡겨 두세요\n자료가 알아서 줄을 서요\n회의 전 5분이면 끝\n(stopped at its time or call limit: this is what it had)')
-    expect(written[0]!.result).toContain('https://figma.example/releases')
-    expect((await w.members())[1]).toMatchObject({ role: '서연', writer: true, background: true })
-    await vi.waitFor(async () => expect((await loadBotMemory(w.paths, '_team')).facts.map(fact => fact.text.replace(/ \(.., \d{4}-\d\d-\d\d\)$/, '').split(' → ')[0])).toEqual(['피그마 새 기능 조사', '광고 문구를 3개 뽑기 (지민한테 받아서)']))
   })
 
   const trelloJira = { ask: '트렐로, 지라 새 기능', parts: ['트렐로', '지라'].map((topic, i) => ({ who: ['지민', '서연'][i]!, brief: `${topic} 새 기능 찾아봐줘` })) }

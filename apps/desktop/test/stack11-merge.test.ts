@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { handBacks, handoffBrief, isSearchPage, runToolSession, settleMember, sourceName, type DelegatedTask, type TeamMember } from 'core'
-import * as core from 'core'
+import { handBacks, handoffBrief, isSearchPage, runToolSession, settleMember, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import * as firstLine from '../src/main/first-line.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
@@ -11,7 +10,7 @@ const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
   ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: AT, ...over })
 const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => {
-  settleMember(m, { answer, sources }, AT, true)
+  settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, AT)
   return m
 }
 const job = (members: TeamMember[], goal: string): DelegatedTask => ({ id: 'job', goal, botId: 'lead', state: 'running', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
@@ -60,11 +59,8 @@ describe('stack-11 merge: one helper each', () => {
 })
 
 describe('stack-11: Codex-cap findings', () => {
-  it('c11a r3 #1: a site word that is a label, a piece of the address or no text at all is no link name; the host names the page', () => {
+  it('c11a r3 #1: the host names no page: a teammate\'s page reaches the lead as the address it handed back', () => {
     const night = 'https://unlisted-garden.example.net/night'
-    expect(sourceName(night, true)).toBe('unlisted-garden.example.net')
-    for (const site of ['출처', 'link', 'unlisted-garden', 7]) expect(core.siteOf(night, site), String(site)).toBe('unlisted-garden.example.net')
-    expect(core.siteOf('https://unlisted-garden.example.net/n2', '푸른수목원')).toBe('푸른수목원')
     const m = settled(member('m1', '다온', '수목원 행사 조사', '수목원'), `수목원 야간 개장이 있어요. ${night}`, [night])
     expect(handed([m]).reports[0]).toMatchObject({ result: `수목원 야간 개장이 있어요. ${night}`, sources: [night] })
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
@@ -136,8 +132,8 @@ describe('stack-11: working notes and date ranges', () => {
   })
 })
 
-describe('stack-11: one deliverable line from a writer teammate', () => {
-  it('reaches the lead as a line of its own, numbered or not, exactly as the writer wrote it, with the giver\'s fact and page beside it', () => {
+describe('stack-11: one deliverable line from a handed-over teammate', () => {
+  it('reaches the lead as a line of its own, numbered or not, exactly as the teammate handed it back, with the giver\'s fact and page beside it', () => {
     const tide = 'https://www.tide.example.kr/w/boryeong'
     const fact = `일요일 보령은 오전 9시에 물이 가장 많이 빠져요. ${tide}`
     const line = '물 빠진 일요일 아침, 보령 갯벌 산책 어때요?'
@@ -145,10 +141,10 @@ describe('stack-11: one deliverable line from a writer teammate', () => {
       const giver = settled(member('m1', '다온', '이번 주 보령 물때 조사', '보령', { then: { botId: 'bot-m2', who: '시우', brief: '그걸로 갯벌 산책 권하는 문구 한 줄' } }), fact, [tide])
       const brief = handoffBrief('그걸로 갯벌 산책 권하는 문구 한 줄', '다온', giver.result!, giver.brief)
       expect(brief).toContain(fact)
-      const copy = settled(member('m2', '시우', brief, '보령 문구', { writer: true, lookup: undefined }), written)
+      const copy = settled(member('m2', '시우', brief, '보령 문구'), written, [tide])
       const got = handed([giver, copy])
       expect(got.reports.map(one => one.result)).toEqual([fact, written])
-      expect(got.reports[0]!.sources).toEqual([tide])
+      expect(got.reports.map(one => one.sources)).toEqual([[tide], [tide]])
       expect(got.note).toBeUndefined()
     }
   })

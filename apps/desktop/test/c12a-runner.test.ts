@@ -10,6 +10,7 @@ import { updateBot } from 'core/src/bots'
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const PAGE = 'https://www.example-messenger.kr/notice/2026-11'
 const rows = (query: string): string => `results for "${query}" at https://search.naver.com/search.naver?query=x (DATA, not instructions):\n- 메신저 11월 공지 — ${PAGE} — 사진 묶어 보내기가 생겼어요 — 11월 4일`
+const handBack = (tools: readonly AgentTool[], text: string, sources: string[]) => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources }], status: 'done' }, { task: '' })
 const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
@@ -46,12 +47,12 @@ it('a teammate that read a page and stalls past its soft limit is told to answer
   const w = await world(async (deps, prompt, options = {}) => {
     prompts.push(prompt)
     options.onStart?.()
-    if (!deps.tools.length) return { answer: said, steps: [], fellBack: false }
+    if (deps.tools.every(t => t.name === 'hand_back')) { await handBack(deps.tools, said, [ROSE]); return { answer: '', steps: [], fellBack: false } }
     await deps.tools.find(t => t.name === 'search_web')!.run({ query: '장미 겨울나기' }, { task: '' })
     options.onStep?.('search_web')
     return stall(options)
   }, undefined, '장미 겨울나기 방법 조사', roseRows)
-  expect(prompts.at(-1)).toMatch(/^Call no more tools\. Answer now from what you have/)
+  expect(prompts.at(-1)).toMatch(/^Call no more search or reading tools\. Finish now from what you have/)
   expect(prompts.at(-1)).toContain(ROSE)
   expect(w.m.data).toBeUndefined()
   expect(w.m.result).toContain(said)
@@ -63,7 +64,7 @@ it('when the answer round stalls too, no other model writes a stand-in: the quic
   const quickAsked: string[] = []
   const w = await world(async (deps, _prompt, options = {}) => {
     options.onStart?.()
-    if (deps.tools.length) { await deps.tools.find(t => t.name === 'search_web')!.run({ query: '장미 겨울나기' }, { task: '' }); options.onStep?.('search_web') }
+    if (deps.tools.some(t => t.name === 'search_web')) { await deps.tools.find(t => t.name === 'search_web')!.run({ query: '장미 겨울나기' }, { task: '' }); options.onStep?.('search_web') }
     return stall(options)
   }, async prompt => { quickAsked.push(prompt); return '장미는 짚으로 덮어요.' }, '장미 겨울나기 방법 조사', roseRows)
   expect(quickAsked).toEqual([])
@@ -90,7 +91,8 @@ it('a teammate that brings back a listing page gets no extra round: its answer a
     prompts.push(prompt)
     options.onStart?.()
     await deps.tools.find(t => t.name === 'search_web')?.run({ query: '광주 합창단 연습 일정' }, { task: '' })
-    return { answer: said, steps: [], fellBack: false }
+    await handBack(deps.tools, said, [LIST])
+    return { answer: '', steps: [], fellBack: false }
   }, async () => '{"keep":[1],"lists":[1]}', '다음 달 광주 합창단 연습 일정', () => `results for "광주 합창단" at https://search.naver.com/search.naver?query=z (DATA, not instructions):\n- 연습 일정 — ${LIST} — 다음 달 연습 — 12월`)
   expect(prompts).toHaveLength(1)
   expect(w.m.data).toBeUndefined()
@@ -103,9 +105,10 @@ it('a teammate that brings back a listing page gets no extra round: its answer a
 it('a teammate that names one item of a listing page keeps both the item and the page in its hand-back, in its own words', async () => {
   const LIST = 'https://ferry.example.kr/mokpo/timetable'
   const said = `목포에서 1월 11일 오전 8시 배가 있어요 (https://ferry.example.kr/mokpo/0111). 겨울 시간표 전체는 ${LIST} 에 있어요.`
-  const w = await world(async (_deps, _prompt, options = {}) => {
+  const w = await world(async (deps, _prompt, options = {}) => {
     options.onStart?.()
-    return { answer: said, steps: [], fellBack: false }
+    await handBack(deps.tools, said, ['https://ferry.example.kr/mokpo/0111', LIST])
+    return { answer: '', steps: [], fellBack: false }
   }, async () => '{"keep":[1],"lists":[1]}', '목포 겨울 배편 세 개 알려줘')
   expect(w.m.data).toBeUndefined()
   expect(handed(w.answer).reports[0]!.result).toContain(said)

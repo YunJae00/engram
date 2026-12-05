@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { calendarLine, createBot, createTask, handBacks, keptItems, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { calendarLine, createBot, createTask, handBacks, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
@@ -14,7 +14,7 @@ const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
   ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: AT, ...over })
 const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => {
-  settleMember(m, { answer, sources }, AT, true)
+  settleMember(m, answer ? { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } } : { answer: '' }, AT)
   return m
 }
 const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -46,7 +46,7 @@ describe('stack-12 merge: time and the anonymous helpers', () => {
     const runner = src('../src/main/team-runner.ts')
     expect(runner).toMatch(/if \(me\.botId\) reserve = setTimeout\(answerNow/)
     expect(runner).not.toMatch(/const structured/)
-    expect(runner).toContain('memberLifecycle.finish(m, { ...outcome, ')
+    expect(runner).toContain('memberLifecycle.finish(m, outcome, now())')
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/\bsolo\b|teamAsk/)
     expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
   })
@@ -59,11 +59,12 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
     member('m2', '보람', '이번 달 관악산 산악회 새 일정 조사', '관악산'),
     settled(member('m3', '세찬', '이번 달 도봉산 산악회 새 일정 조사', '도봉산'), '', [READ]),
   ]
-  it('the hand-back: the part at work is handed back as working with no words, and the part that read a page and brought nothing as failed, never as done', () => {
+  it('the hand-back: the part at work is handed back as working with no words, and the part that read a page and handed nothing back as unfinished, never as done', () => {
     const members = parts(), got = handed(members)
     expect(members.map(partOutcome)).toEqual(['found', 'working', 'unfinished'])
-    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'still working', ''], ['세찬', '도봉산', 'nothing found', 'Failed: it ended without an answer.']])
-    expect(members[2]!.state).toBe('failed')
+    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'still working', ''], ['세찬', '도봉산', 'unfinished', '']])
+    expect(members[2]).toMatchObject({ state: 'done', unfinished: true })
+    expect(members[2]!.result).toBeUndefined()
   })
   it('the writer path: saying each such part in its place is the lead model\'s to write, told by the hand-back note and the voice rule; no host line is added', () => {
     expect(handed(parts()).note).toBeUndefined()
@@ -89,7 +90,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
     const run: Run = async (deps, _prompt, options = {}) => {
       options.onStart?.()
-      if (!deps.tools.length) { standIn!(); return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted')))) }
+      if (deps.tools.every(t => t.name === 'hand_back')) { standIn!(); return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted')))) }
       await deps.tools.find(t => t.name === 'search_web')!.run({ query: '지하철 앱 11월 업데이트' }, { task: '' })
       options.onStep?.('search_web')
       return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
@@ -120,14 +121,5 @@ describe('stack-12: a find is of the time asked, and a count is of single items'
     const old = '11월 2일에 좌석 예약 화면이 바뀌었어요. https://lib.example/1', fresh = '11월 17일에 반납 알림이 추가됐어요. https://lib.example/3'
     const m = settled(member('m1', '하람', brief, '도서관 앱'), `${old}\n${fresh}`)
     expect(handed([m]).reports[0]!.result).toBe(`${old}\n${fresh}`)
-  })
-  it('a search-results page is never one of the items of a list a teammate hands back', () => {
-    const brief = '다음 달 통영 책 잔치 일정 목록'
-    const items = ['- 12월 4일 통영 시립도서관에서 낭독회가 열려요. https://ev.example/1', '- 12월 11일 강구안 책방에서 저자와의 만남이 열려요. https://ev.example/2']
-    const listing = '- 통영 책 행사 모음이에요. https://search.naver.com/search.naver?query=x'
-    expect(keptItems(brief, [...items, listing].join('\n'))).toBe(items.join('\n'))
-    const m = settled(member('m1', '도담', brief, '통영 책 행사'), [...items, listing].join('\n'))
-    expect(handed([m]).reports[0]!.result.split('\n')).toEqual(items)
-    expect(keptItems('통영 책 행사 분위기 알려줘', [...items, listing].join('\n'))).toBe([...items, listing].join('\n'))
   })
 })

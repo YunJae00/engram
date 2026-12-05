@@ -6,7 +6,7 @@ import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
 import { createMember, delivered, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
-import { datedQuery, pointQueries, sourceName, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
+import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -35,69 +35,6 @@ export function jobTitle(brief: string): string {
   return clip(line.replace(/([가-힣]{2,})[을를]\s+(\S+)$/u, '$1 $2'), 40)
 }
 export const topicOf = (brief: string): string => clip(withoutRelativeTime(jobTitle(brief).replace(/\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '').replace(DOING_NOUN, '')).replace(/(?:이번|다음|지난|저번)\s?(?:주말|주|달)\s*/gu, '').trim(), 20).replace(/…$/u, '')
-const OWN_BOX = /날씨|기온|미세먼지|환율|주가|시세/u
-const UPDATES = /\s*(?:신기능|새(?:로운)?\s*기능|(?:기능\s*)?업데이트)(?:\s*(?:발표|소식))?/u
-const KIND = /앱|어플|서비스|툴|도구|플랫폼|프로그램|소프트웨어|사이트/u
-export function searchWords(brief: string, now = new Date(), about = ''): string | undefined {
-  const title = jobTitle(brief)
-  if (title.endsWith('…') || handedFrom(brief)) return undefined
-  let words = title.replace(/\s*(?:조사|정리|찾기|알아보기|확인|검색)$/u, '').trim()
-  if (!OWN_BOX.test(words)) words = withoutRelativeTime(words)
-  if (UPDATES.test(words)) {
-    const what = words.replace(new RegExp(UPDATES.source, 'gu'), ' ').replace(/([가-힣A-Za-z])의(?=\s|$)/gu, '$1').replace(/\s+/g, ' ').trim()
-    if (!what) return undefined
-    const kind = KIND.test(what) ? '' : KIND.exec(about)?.[0] ?? (/경쟁사/u.test(about) ? '앱' : '')
-    words = [what, kind, '새 기능 업데이트'].filter(Boolean).join(' ')
-  }
-  return Array.from(words).length < 4 ? undefined : datedQuery(words, brief, now)
-}
-const MAKERS: [RegExp, string, string][] = [[/노션/u, 'Notion', 'Notion releases'], [/슬랙/u, 'Slack', 'Slack release notes'], [/리니어/u, 'Linear', 'Linear changelog'], [/피그마/u, 'Figma', 'Figma release notes'], [/지라/u, 'Jira', 'Jira Cloud release notes'], [/깃허브|깃헙/u, 'GitHub', 'GitHub changelog'], [/디스코드/u, 'Discord', 'Discord patch notes'], [/(?<![가-힣])줌(?![가-힣])/u, 'Zoom', 'Zoom release notes'], [/트렐로/u, 'Trello', 'Trello what\'s new'], [/아사나/u, 'Asana', 'Asana what\'s new'], [/챗지피티|챗GPT/u, 'ChatGPT', 'ChatGPT release notes'], [/클로드/u, 'Claude', 'Claude release notes'], [/커서(?![가-힣])/u, 'Cursor', 'Cursor changelog'], [/팀즈/u, 'Microsoft Teams', 'Microsoft Teams what\'s new'], [/드롭박스/u, 'Dropbox', 'Dropbox release notes'], [/에어테이블/u, 'Airtable', 'Airtable what\'s new']]
-const PERIOD_JOB = /(?:이번|지난|저번)\s?(?:주|달)|요즘|최근|오늘|어제/u
-const LIST_JOB = /일정|목록|리스트|[가-힣]들(?:\s|$)/u
-const OTHER_WORDS: [RegExp, string][] = [[/행사/u, '컨퍼런스 세미나 밋업'], [/맛집/u, '식당 추천'], [/전시회?/u, '박람회 전시'], [/공연/u, '콘서트 뮤지컬'], [/축제/u, '페스티벌'], [/카페/u, '카페 추천 모음']]
-export interface FirstSearch { query: string; news?: true; maker?: string }
-export function makerOf(words: string, about = '', latin = true): { name: string; query: string } | undefined {
-  for (const text of [words, about]) {
-    const given = /([가-힣]{2,})\s*\(\s*([A-Za-z][A-Za-z0-9.&' -]{1,30}?)\s*\)/u.exec(text)
-    if (given && words.includes(given[1]!)) return { name: given[2]!, query: `${given[2]!} changelog` }
-  }
-  const known = MAKERS.find(([ko]) => ko.test(words))
-  if (known) return { name: known[1], query: known[2] }
-  const named = latin ? /(?<![A-Za-z])([A-Z][A-Za-z0-9]{2,})(?![A-Za-z])/.exec(words)?.[1] : undefined
-  return named ? { name: named, query: `${named} changelog` } : undefined
-}
-export function firstSearches(member: Pick<TeamMember, 'brief' | 'query'>, about = ''): FirstSearch[] {
-  const query = member.query?.trim(), line = (handedFrom(member.brief)?.brief ?? member.brief).split('\n')[0]!
-  if (!query || handedFrom(member.brief)) return []
-  const title = jobTitle(member.brief), updates = UPDATES.test(title)
-  const maker = makerOf(withoutRelativeTime(updates ? title.replace(new RegExp(UPDATES.source, 'gu'), ' ') : title), about, updates)
-  const news: FirstSearch = { query, ...(PERIOD_JOB.test(line) ? { news: true as const } : {}) }
-  if (maker && maker.query.toLowerCase() !== query.toLowerCase()) return [news, { query: /[가-힣]/.test(maker.query) ? maker.query : `${maker.query} 업데이트`, maker: maker.name }]
-  if (updates) return [news]
-  if (!LIST_JOB.test(line)) return pointQueries(query).map(one => ({ query: one }))
-  const plain = query.replace(/\s*(?:일정|목록|리스트)(?=\s|$)/u, '').trim(), other = OTHER_WORDS.find(([kind]) => kind.test(plain))
-  const second = other ? plain.replace(other[0], other[1]) : `${plain} 모음`
-  return second.toLowerCase() === query.toLowerCase() ? [{ query }] : [{ query }, { query: second }]
-}
-const makersOwn = (row: string, maker: string): boolean => {
-  const url = row.slice(2).split(' — ')[1] ?? ''
-  try {
-    const host = new URL(url).hostname.toLowerCase(), name = maker.toLowerCase().replace(/\s+/g, '')
-    return host.split('.').includes(name) || [sourceName(url), sourceName(url, true)].some(said => said.toLowerCase() === maker.toLowerCase())
-  } catch { return false }
-}
-export function makerFirst(found: string, maker: string): { found: string; own: boolean } {
-  const lines = found.split('\n'), at = lines.flatMap((line, i) => line.startsWith('- ') ? [i] : []), rows = at.map(i => lines[i]!)
-  const own = rows.filter(row => makersOwn(row, maker)), sorted = [...own, ...rows.filter(row => !own.includes(row))]
-  at.forEach((i, k) => { lines[i] = sorted[k]! })
-  return { found: lines.join('\n'), own: own.length > 0 }
-}
-export function firstFound(founds: readonly (FirstSearch & { found: string; own?: boolean })[]): string {
-  if (founds.length === 1) return `\n\nResults of the search already run for you ("${founds[0]!.query}"). When they hold what your part asks, answer from them now; search once more in other words only when they do not.\n${founds[0]!.found}`
-  const maker = founds.find(one => one.own)
-  return `\n\nResults of the searches already run for you, side by side. Answer from them; search again only when none holds what your part asks.${maker ? ` The first row under "${maker.query}" is ${maker.maker}'s own updates page. When your part is about what ${maker.maker} has put out or changed, read that one page (read_pages) and answer from its newest dated entry, ${MAKER_NOTE} Otherwise answer from the other results, and from that page only what it says about your part.` : ''}${founds.map(one => `\n\n[${one.query}]\n${one.found}`).join('')}`
-}
-const MAKER_NOTE = 'in Korean, with its date and that page as your one address. When the entry is inside the time your part asks about, say it as the news. When it is not, say that, then the newest one: "이번 주엔 새로 낸 게 없어요. 최근엔 <date>에 <thing>이 나왔어요." with that page\'s address.'
 const jobOf = (member: TeamMember): string => { const title = member.title?.trim() || jobTitle(member.brief); return title.endsWith('…') && member.topic?.trim() ? member.topic.trim() : title }
 const DOING_NOUN = /(정리|조사|요약|번역|분석|비교|검토|확인|작성|추천|계산|취합)$/u
 const COUNT_WORDS: Record<string, number> = { 두: 2, 세: 3, 네: 4, 다섯: 5 }
@@ -154,15 +91,12 @@ export interface AssignHost {
   job(taskId: string): Pick<AssignHost, 'change' | 'later'>
 }
 
-const READS_WEB = /조사|검색|찾아|알아\s*[봐보]|최신|뉴스|확인/u
-export const writesFromHandover = (brief: string): boolean => !READS_WEB.test(brief)
-
 export const handoffBrief = (brief: string, from: string, result: string, job = ''): string => {
   const what = clip((handedFrom(job)?.brief ?? job).split('\n')[0]!.replace(/[()]/g, ' '), 80)
   return `${brief}\n\nHanded over by ${from}${what ? ` (their job: ${what})` : ''}. Work from this result, and keep the facts you use from it as they are:\n${result.replace(CUT_SHORT, '')}`
 }
 export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullable<TeamMember['then']> }, at: string): string {
-  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.handBack ? JSON.stringify(m.handBack) : m.result ?? '', m.brief), botId: m.then.botId, givenBy: { task: task.id, part: m.id }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), ...(writesFromHandover(m.then.brief) ? { writer: true as const } : { lookup: true }), ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
+  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.handBack ? JSON.stringify(m.handBack) : m.result ?? '', m.brief), botId: m.then.botId, givenBy: { task: task.id, part: m.id }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), lookup: true, ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
   logTask(task, `${m.role} handed over to ${m.then.who}`)
   return to
 }
@@ -232,7 +166,7 @@ export function lateShown(task: DelegatedTask): void {
 }
 export const lateOwed = (task: DelegatedTask): boolean => !!task.team?.members.some(m => m.late) && !task.team.lateDone
 
-const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : (m.review ? m.review.ok : m.state !== 'failed') ? m.review ? 'done' : m.state : 'nothing found'
+const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : m.unfinished ? 'unfinished' : (m.review ? m.review.ok : m.state !== 'failed') ? m.review ? 'done' : m.state : 'nothing found'
 const handBack = (m: TeamMember): Record<string, unknown> => ({ who: m.role, ...(m.topic ? { part: m.topic } : {}), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
 export function handBacks(members: readonly TeamMember[], added: readonly string[] = []): string {
   return JSON.stringify({ ...(added.length ? { added } : {}), reports: members.map(handBack) })
@@ -271,12 +205,12 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
       properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period and every constraint, in the person\'s words.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; the first when left out.' } } } },
     },
-    async run(args, context) {
+    async run(args) {
       const parts = rows(args['parts']).map(partOf)
       const given = object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > ASSIGN_MAX) throw new Error(`parts needs 1 to ${ASSIGN_MAX} parts, each with a brief.`)
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), context.task, parts, then)
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), parts, then)
       return typeof plan === 'string' ? plan : assignApply(host, plan)
     },
   }
@@ -287,7 +221,7 @@ interface AssignPlan {
   then: Then | undefined; from: Bot | undefined; held: { taskId: string; id: string } | undefined; taken: TeamMember[]
   staff: Map<string, Bot>; added: { addedToTeam?: string[] }; wanted: Wanted[]; ids: string[] | undefined
 }
-type Wanted = { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; writer?: true; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
+type Wanted = { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
 const NOTHING_TO_HAND = 'Has no finished work yet, so there is nothing to hand over.'
 const ENDED = ['done', 'failed', 'stopped']
 const lastWork = (tasks: readonly DelegatedTask[], thread: string, botId: string): { task: string; m: TeamMember } | undefined =>
@@ -303,7 +237,7 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
   return m.state === 'done' ? chainPart(task, { ...m, then }, at) : true
 }
 
-async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, about: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean): Promise<AssignPlan | string> {
+async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean): Promise<AssignPlan | string> {
   if (job && off && !job.parts.some(m => m.parentId === null && m.state !== 'released' && off(m))) throw new Error(`Nothing in this job matches. Running now: ${runningNow(job.parts)}.`)
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
@@ -327,17 +261,17 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const wish = (last: { task: string; m: TeamMember } | undefined): Wanted[] => {
     const first = then && !from ? parts.findIndex(part => part.who === then.after) : -1
     const wanted: Wanted[] = parts.map((part, i) => ({ ...part, ...(part.who ? { bot: staff.get(part.who)! } : {}), ...(i === first ? { then: next(then!.who, then!.brief) } : {}) }))
-    if (then && from && last) wanted.push({ bot: staff.get(then.who)!, brief: handoffBrief(then.brief, from.name.trim(), last.m.result!, last.m.brief), givenBy: { task: last.task, part: last.m.id }, make: false, ...(writesFromHandover(then.brief) ? { writer: true as const } : {}) })
+    if (then && from && last) wanted.push({ bot: staff.get(then.who)!, brief: handoffBrief(then.brief, from.name.trim(), last.m.result!, last.m.brief), givenBy: { task: last.task, part: last.m.id }, make: false })
     return wanted
   }
   const create = (task: DelegatedTask, wanted: Wanted[], taken: TeamMember[], at: string): string[] => {
     const team = task.team ??= newTeam()
     if (card) team.ask = card
     const ids = wanted.map(one => {
-      const query = !one.writer && !one.make ? searchWords(one.brief, undefined, about) : undefined, topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
+      const topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
         role: one.bot?.name ?? HELPER, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
-        ...(one.writer ? { writer: true as const } : one.make ? { make: true as const } : { lookup: true as const, ...(query ? { query } : {}) }),
+        ...(one.make ? { make: true as const } : { lookup: true as const }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
         background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
@@ -407,13 +341,13 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
     name: 'steer',
     description: 'Change a running job; it stays one job with one result. add joins parts, replace puts parts in place of the ones job names, and an empty replace takes them off. Returns the job as it now stands.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
-    async run(args, context) {
+    async run(args) {
       const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)
       if (!add.length && !replacing) throw new Error('steer needs add or replace.')
       if (add.length + replace.length > ASSIGN_MAX) throw new Error(`add and replace hold at most ${ASSIGN_MAX} parts together.`)
       const jobs = await host.running(), matching = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs
       if (matching.length !== 1) throw new Error(!jobs.length ? 'No work handed off earlier is still running in this thread; start it with assign.' : `${matching.length ? `More than one running job ${name ? `has a part named ${name}` : 'is open'}; name the topic of a part in the one to change.` : `No work still running has a part named ${name}.`} Running now: ${runningNow(jobs.flatMap(one => one.parts))}.`)
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), context.task, [...replace, ...add], undefined, matching[0], replacing ? m => !name || named(m, name) : undefined)
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), [...replace, ...add], undefined, matching[0], replacing ? m => !name || named(m, name) : undefined)
       return typeof plan === 'string' ? plan : assignApply(host, plan)
     },
   }

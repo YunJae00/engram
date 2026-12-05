@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask, employeesAnswer, handBacks, listTasks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask, employeesAnswer, handBacks, listTasks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
@@ -20,13 +20,14 @@ const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporar
 const T0 = Date.parse('2026-11-18T03:00:00Z')
 const part = (id: string, role: string, topic: string, text: string, url: string, at = T0): TeamMember => {
   const m: TeamMember = { id, parentId: null, depth: 1, role, brief: `${topic} 오늘 바다 날씨`, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: new Date(at).toISOString() }
-  settleMember(m, { answer: `${text} ${url}`, sources: [url] }, new Date(at + 1000).toISOString(), true)
+  settleMember(m, { answer: '', handBack: { items: [{ text: `${text} ${url}`, sources: [url] }], status: 'done' } }, new Date(at + 1000).toISOString())
   return m
 }
 const empty = (id: string, role: string, topic: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief: `${topic} 오늘 바다 날씨`, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'done', sessionKey: `s-${id}`, hiredAt: new Date(T0).toISOString(), result: '', unfinished: true })
 const YEOSU = 'https://sea.example.kr/yeosu', TONGYEONG = 'https://sea.example.kr/tongyeong'
 const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
 const posted = async (draft: string, ask: string, quick?: () => Promise<string>): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }), ...(quick ? { quick } : {}) } as never, workdir: '/x', tools: [] }, ask, {})).answer
+const back = async (tools: readonly AgentTool[], text: string) => { await tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [text.match(/https?:\/\/\S+/)![0]] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
 const crew = async (tag: string, names: string[], ask: string, run: Run) => {
   const paths = await vault(tag)
   for (const name of ['엔그램', ...names]) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
@@ -62,7 +63,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
   it('a part left missing reaches the lead with its name and part and no words; the parts with words keep every link', () => {
     const team = members(), got = handed(team)
     expect(team.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
-    expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'done', result: '' })
+    expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'unfinished', result: '' })
     expect(got.reports.slice(0, 2).map(one => one.sources)).toEqual([[YEOSU], [TONGYEONG]])
     for (const url of [YEOSU, TONGYEONG]) expect(got.reports.map(one => one.result).join('\n')).toContain(url)
     expect(got.note).toBeUndefined()
@@ -111,9 +112,9 @@ describe('stack-15 merge: stop', () => {
   it('"멈춰" while a teammate still writes ends that part at once, with no further call', async () => {
     let runs = 0, started: (() => void) | undefined
     const writing = new Promise<void>(resolve => { started = resolve })
-    const { team, assign, quick, task, waiting } = await crew('stop', ['하람', '이든'], '여수 통영 바다 날씨', async (_deps, _prompt, options = {}) => {
+    const { team, assign, quick, task, waiting } = await crew('stop', ['하람', '이든'], '여수 통영 바다 날씨', async (deps, _prompt, options = {}) => {
       options.onStart?.(); runs++
-      if ((options.persona?.who ?? '').includes('하람')) return { answer: `여수 바다는 오늘 잔잔해요. ${YEOSU}`, steps: [], fellBack: false }
+      if ((options.persona?.who ?? '').includes('하람')) return back(deps.tools, `여수 바다는 오늘 잔잔해요. ${YEOSU}`)
       started!()
       return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     })
@@ -151,9 +152,9 @@ describe('stack-15 merge: call counts', () => {
     const created = await createTask(paths, '여수, 통영 오늘 바다 날씨 각각 알아봐', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const calls: string[] = [], quick: string[] = []
-    const run: Run = async (_deps, prompt, options = {}) => {
+    const run: Run = async (deps, prompt, options = {}) => {
       calls.push(prompt.slice(0, 20)); options.onStart?.()
-      return { answer: prompt.includes('Your part:\n여수') ? `여수 바다는 잔잔해요 ${YEOSU}` : `통영은 풍랑주의보가 있어요 ${TONGYEONG}`, steps: [], fellBack: false }
+      return back(deps.tools, prompt.includes('Your part:\n여수') ? `여수 바다는 잔잔해요 ${YEOSU}` : `통영은 풍랑주의보가 있어요 ${TONGYEONG}`)
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
@@ -166,10 +167,10 @@ describe('stack-15 merge: call counts', () => {
     const ask = '여수, 통영, 거제 오늘 바다 날씨 하람, 이든, 보라한테 나눠서 시켜'
     const models: string[] = []
     const where: Record<string, [string, string]> = { 하람: ['여수', YEOSU], 이든: ['통영', TONGYEONG], 보라: ['거제', 'https://sea.example.kr/geoje'] }
-    const three = await crew('c3', ['하람', '이든', '보라'], ask, async (_deps, prompt, options = {}) => {
+    const three = await crew('c3', ['하람', '이든', '보라'], ask, async (deps, prompt, options = {}) => {
       options.onStart?.(); models.push(prompt.slice(0, 20))
       const who = Object.keys(where).find(name => (options.persona?.who ?? '').includes(name))!
-      return { answer: `${where[who]![0]} 바다는 오늘 잔잔해요. ${where[who]![1]}`, steps: [], fellBack: false }
+      return back(deps.tools, `${where[who]![0]} 바다는 오늘 잔잔해요. ${where[who]![1]}`)
     })
     await three.assign.run({ ask, parts: [{ who: '하람', brief: '여수 오늘 바다 날씨' }, { who: '이든', brief: '통영 오늘 바다 날씨' }, { who: '보라', brief: '거제 오늘 바다 날씨' }] }, { task: ask })
     await three.waiting()

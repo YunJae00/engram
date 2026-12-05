@@ -70,7 +70,7 @@ describe('C5 replay', () => {
       `DDD Seoul 2026은 Microsoft 기술 중심의 커뮤니티 주도 개발자 컨퍼런스예요 (2026년). ${LIST}`,
     ].join('\n')
     let runs = 0, judges = 0
-    const run: Run = async (_deps, _prompt, options = {}) => { options.onStart?.(); runs++; return { answer: first, steps: [], fellBack: false } }
+    const run: Run = async (deps, _prompt, options = {}) => { options.onStart?.(); runs++; await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: first, sources: ['https://coex.example/softwave', LIST] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
     const quick = async (): Promise<string | undefined> => { judges++; return undefined }
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => `results for "x" at https://search.example/?q=x (DATA, not instructions):\n- 행사 — ${LIST} — 12월 — 2026` }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })

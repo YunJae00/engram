@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, UTILITY_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runBot, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, UTILITY_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
@@ -36,7 +36,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2179, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 880, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 2574, 'app-lead-full': 2574, 'app-merge': 4755, 'app-teammate': 1199, 'app-writer': 1062, 'voice-system': 837, 'utility-base': 152, 'session-notes': 284, remember: 860, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13129, 'teammate-reads-tools': 2179, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 1188, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 2574, 'app-lead-full': 2574, 'app-merge': 4839, 'app-teammate': 1199, 'app-writer': 1430, 'voice-system': 837, 'utility-base': 152, 'session-notes': 302, remember: 860, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -94,7 +94,8 @@ async function measureLive(engine: EngineId): Promise<void> {
     const jobs: ToolSessionJob[] = []
     await runBot({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools: deps.tools }, prompt, options as never)
     seen.push({ persona: options['persona'] as Persona, task: prompt, job: jobs[0]!, menu: deps.tools.map(one => one.name) })
-    return { answer: seen.length === 1 ? 'Figma ships auto layout for slides https://figma.example/releases' : 'x', steps: [], fellBack: false }
+    if (seen.length === 1) await deps.tools.find(one => one.name === 'hand_back')!.run({ items: [{ text: 'Figma ships auto layout for slides', sources: ['https://figma.example/releases'] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...web.slice(0, 3)] }
@@ -102,9 +103,9 @@ async function measureLive(engine: EngineId): Promise<void> {
   await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 20_000 })
   for (const [at, name] of LIVE.entries()) {
     const one = seen[at]!
-    const member = { role: at ? 'Bora' : 'Haneul', ...(at ? { writer: true } : { lookup: true }) } as TeamMember
+    const member = { role: at ? 'Bora' : 'Haneul', lookup: true } as TeamMember
     texts[engine][name] = ruleText(one.job, one.task)
-    shapes[engine][name] = { system: one.job.system, flags: flagsOf(one.menu, { lookup: !at }), menu: one.menu, persona: one.persona }
+    shapes[engine][name] = { system: one.job.system, flags: flagsOf(one.menu, { lookup: true }), menu: one.menu, persona: one.persona }
     live[engine][name] = { persona: one.persona, member, prompt: one.job.prompt }
   }
 }
@@ -126,7 +127,7 @@ async function measureApp(engine: EngineId): Promise<void> {
     'app-lead-full': full,
     'app-merge': (await appLeadJob(world, { report: team.task })).job,
     'app-teammate': team.reading,
-    'app-writer': team.writer,
+    'app-writer': team.handed,
   }
   for (const name of APP) texts[engine][name] = normal(`${jobs[name].system}${jobs[name].prompt}`)
   if (engine === 'claude') {
@@ -275,7 +276,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
       expect(given, `${engine} ${name}`).toEqual(memberPersona(member, { role: member.role === 'Bora' ? 'copy' : 'research' }))
       expect(texts[engine][name]!.startsWith(`${given.who}\n`), `${engine} ${name}`).toBe(true)
     }
-    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(WRITER_RULE)
+    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(MEMBER_RULE)
   })
 
   it('one extra character in any scenario is over its ceiling only when it sits on it, and always off its fixture size', () => {
@@ -334,7 +335,7 @@ describe('G2: no example and no single case in any prompt or runner-menu descrip
     expect(caseIds.length).toBeGreaterThan(20)
     expect(quotedHangul('When they name an app (for example, ‘메모 앱으로’), open it.')).toBeDefined()
     for (const name of LIVE) expect(singleCase(`${texts.claude[name]}\nSay it like "알겠어요".`), name).toBeDefined()
-    expect(quotedHangul(WRITER_RULE)).toBeUndefined()
+    expect(quotedHangul(MEMBER_RULE)).toBeUndefined()
   })
 })
 
@@ -485,7 +486,7 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
       expect(promptParts(shapes[engine][name]!.flags, given).who, `${engine} ${name}`).toBe(given!.who)
       expect(system.startsWith(given!.who), `${engine} ${name}`).toBe(true)
       expect(prompt, `${engine} ${name}`).not.toContain(given!.who)
-      expect(menu, `${engine} ${name}`).toEqual(name === 'teammate-live-lookup' ? ['search_web', 'open_page', 'read_pages', 'hand_back'] : [])
+      expect(menu, `${engine} ${name}`).toEqual(['search_web', 'open_page', 'read_pages', 'hand_back'])
       for (const tool of [...menu, ...banned]) expect(shapes[engine][name]!.system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
     }
   })
@@ -585,10 +586,10 @@ describe('the gate sentences and turn notes survive word for word', () => {
 
 describe('G6: language is said once, in the speak block', () => {
   const said = (text: string) => text.split(/\blanguage\b|\bin Korean,/).length - 1
-  it('each lead and quick scenario says language once; a teammate and a helper, who never write to the person, say it only in the writer\'s own rule', () => {
+  it('each lead and quick scenario says language once; a teammate and a helper, who never write to the person, say it nowhere', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
       if (NOT_TEXT.includes(name) || (APP as readonly string[]).includes(name) || (ONE_SHOT as readonly string[]).includes(name)) continue
-      expect(said(text), `${engine} ${name}`).toBe(/^(lead|quick)-/.test(name) || name === 'teammate-live-writer' ? 1 : 0)
+      expect(said(text), `${engine} ${name}`).toBe(/^(lead|quick)-/.test(name) ? 1 : 0)
     }
   })
 

@@ -48,10 +48,11 @@ describe('stack-13 merge: one clock for the anonymous helpers\' hand-over', () =
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.createdAt = new Date(Date.now() - createdAgoMs).toISOString() })
     const calls: string[] = [], quick: string[] = []
     const fetched = vi.spyOn(globalThis, 'fetch')
-    const run: NonNullable<Parameters<typeof teamRunner>[0]['run']> = async (_deps, prompt, options = {}) => {
+    const run: NonNullable<Parameters<typeof teamRunner>[0]['run']> = async (deps, prompt, options = {}) => {
       calls.push(prompt.slice(0, 20)); options.onStart?.()
       const which = prompt.includes('Your part:\n통영 음악제') ? '통영 음악제는 4월 5일까지 열려요 https://gone.example/festival' : '목포 요트 대회는 5월 17일이에요 https://sail.example/1'
-      return { answer: which, steps: [], fellBack: false }
+      await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: which, sources: [which.split(' ').at(-1)!] }], status: 'done' }, { task: '' })
+      return { answer: '', steps: [], fellBack: false }
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })

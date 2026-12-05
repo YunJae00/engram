@@ -54,7 +54,7 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
   const at = new Date().toISOString()
   const helper = (id: string, town: string, brief: string, answer: string, sources: string[]): TeamMember => {
     const m: TeamMember = { id, parentId: null, depth: 1, role: `${town} 조사`, topic: town, brief, lookup: true, state: 'working', sessionKey: `s${id}`, hiredAt: at }
-    settleMember(m, { answer, sources }, at, true)
+    settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, at)
     return m
   }
   const MOKDONG = '목동 수영장 자유수영은 성인 4,500원이에요. [목동 수영장](https://pool.example/mokdong)'
@@ -148,7 +148,7 @@ describe('stack-17: one clock on a C3-shape split of three teammates (c17a due �
     vi.useFakeTimers({ now: T0 + TEAM_ANSWER_MS, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const part = (id: string, role: string, topic: string, text: string, url: string): TeamMember => {
       const m: TeamMember = { id, parentId: null, depth: 1, role, brief: `${topic} 이번 주 신메뉴`, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: new Date(T0).toISOString() }
-      settleMember(m, { answer: `${text} ${url}`, sources: [url] }, new Date(T0 + TEAM_ANSWER_MS).toISOString(), true)
+      settleMember(m, { answer: '', handBack: { items: [{ text: `${text} ${url}`, sources: [url] }], status: 'done' } }, new Date(T0 + TEAM_ANSWER_MS).toISOString())
       return m
     }
     const members = [part('m1', '하윤', '스타벅스', '스타벅스는 이번 주 겨울 딸기 라떼를 냈어요.', 'https://menu.example/sb'), part('m2', '다인', '투썸', '투썸은 이번 주 밤 케이크를 냈어요.', 'https://menu.example/ts'), part('m3', '로운', '메가커피', '메가커피는 이번 주 새 메뉴가 없어요.', 'https://menu.example/mg')]

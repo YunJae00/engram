@@ -47,7 +47,7 @@ export function recorder(id: EngineId, jobs: ToolSessionJob[], quick: string[] =
     firstCallBytes: (job: ToolSessionJob) => counters![id](job),
     detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
-    runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: TEAM_REPLY } },
+    runTools: async (job: ToolSessionJob) => { jobs.push(job); await job.tools.find(tool => tool.name === 'hand_back')?.run({ items: [{ text: TEAM_REPLY, sources: ['https://figma.example/releases'] }], status: 'done' }); return { answer: TEAM_REPLY } },
     quick: async (prompt: string) => { quick.push(prompt); return { text: '' } },
   } as unknown as Engine
 }
@@ -198,7 +198,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   return { job: world.jobs[from]!, ...(quick ? { quick } : {}) }
 }
 
-export interface TeamJobs { reading: ToolSessionJob; maker: ToolSessionJob; writer: ToolSessionJob; task: DelegatedTask }
+export interface TeamJobs { reading: ToolSessionJob; maker: ToolSessionJob; handed: ToolSessionJob; task: DelegatedTask }
 
 export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   const core = await import('core')
@@ -217,7 +217,7 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   await vi.waitFor(async () => { const task = (await core.listTasks(paths)).find(one => one.id === created.id); if (!task?.team?.members.every(m => ['done', 'failed', 'stopped', 'released'].includes(m.state))) throw new Error('parts still working') }, { timeout: 30_000, interval: 50 })
   await team.turnEnded(channel)
   const task = (await core.listTasks(paths)).find(one => one.id === created.id)!
-  return { reading: pick('Haneul')!, maker: pick('Doyun')!, writer: pick('Bora')!, task }
+  return { reading: pick('Haneul')!, maker: pick('Doyun')!, handed: pick('Bora')!, task }
 }
 
 export async function runnerLeadJob(engineId: EngineId, root: string, message = GREETING, history: HistoryTurn[] = []): Promise<{ job: ToolSessionJob; quick?: string; paths: VaultPaths }> {

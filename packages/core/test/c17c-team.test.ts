@@ -6,7 +6,7 @@ import { employeesAnswer, handBacks, handedFrom, handoffBrief, partOutcome, team
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
-import { settleMember, WRITER_RULE } from '../src/team-hire-tools.js'
+import { MEMBER_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -66,7 +66,7 @@ test('the lead is given every job with its subject, who did it and whose work it
 const part = (id: string, role: string, brief: string, more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, botId: `bot-${id}`, lookup: true, state: 'working', sessionKey: `s-${id}`, hiredAt: new Date().toISOString(), ...more })
 const answered = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => {
   const one: TeamMember = { ...m }
-  settleMember(one, { answer, sources }, new Date().toISOString(), true)
+  settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, new Date().toISOString())
   return one
 }
 interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
@@ -76,7 +76,7 @@ const FIND = `12월 20일부터 연말 할인이 시작돼요. ${SALE}`
 const LINES = ['올해 마지막 할인, 놓치지 마세요', '12월 20일, 장바구니를 채우세요']
 function handOff(copy = LINES.join('\n')): TeamMember[] {
   const haeun = answered(part('m1', '하은', '연말 할인 행사 조사', { background: true, topic: '연말 할인 행사', then: { botId: 'bot-m2', who: '준', brief: '프로모션 문구 두 개 쓰기' } }), FIND, [SALE])
-  const jun = answered(part('m2', '준', handoffBrief('프로모션 문구 두 개 쓰기', '하은', haeun.result!, haeun.brief), { background: true, lookup: undefined, writer: true }), copy)
+  const jun = answered(part('m2', '준', handoffBrief('프로모션 문구 두 개 쓰기', '하은', haeun.result!, haeun.brief), { background: true }), copy)
   return [haeun, jun]
 }
 const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '할인 행사 찾아서 준한테 넘겨 문구 써줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
@@ -91,13 +91,13 @@ test('a hand-off reaches the lead as the find with its page and the copy made fr
   expect(out.note).toBeUndefined()
 })
 
-test('a writer\'s answer that opens on a sentence about the work, before the items, is handed back as the writer wrote it (c19a: items-first is no longer a check)', () => {
+test('a hand-off part\'s answer that opens on a sentence about the work, before the items, is handed back as it was written (c19a: items-first is no longer a check)', () => {
   const narrated = `하은이 찾은 연말 할인으로 문구 두 개를 써 봤어요.\n\n${LINES.join('\n')}`
   const [haeun, jun] = handOff(narrated)
   expect(jun!.result).toBe(narrated)
   expect(back(handBacks([haeun!, jun!])).reports[1]!.result).toBe(narrated)
   expect(handedFrom(jun!.brief)).toMatchObject({ from: '하은', result: FIND })
-  expect(WRITER_RULE).toContain('Write only the finished piece')
+  expect(memberPersona(jun!).rule).toBe(MEMBER_RULE)
 })
 
 test('copy that names nobody it was made from still reaches the lead with whose it is and whose find it came from as data; naming each of them is the lead\'s rule', () => {
@@ -109,9 +109,9 @@ test('copy that names nobody it was made from still reaches the lead with whose 
   expect(JSON.stringify(out.reports)).not.toMatch(/\(준|\(하은/)
 })
 
-test('one writer with no hand-off: the lines it wrote are its result, as written, and count as found', () => {
+test('one part with no hand-off that writes lines: the lines it wrote are its result, as written, and count as found', () => {
   const lines = '한 해 수고 많으셨어요, 같이 마무리해요\n12월 27일 저녁, 자리 비워 두세요'
-  const solo = answered(part('m1', '다온', '동창회 안내 글 두 줄', { lookup: false, writer: true }), lines)
+  const solo = answered(part('m1', '다온', '동창회 안내 글 두 줄', { lookup: false }), lines)
   expect(solo.result).toBe(lines)
   expect(solo.data).toBeUndefined()
   expect(partOutcome(solo)).toBe('found')

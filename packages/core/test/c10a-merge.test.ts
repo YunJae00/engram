@@ -3,16 +3,14 @@ import { expect, test } from 'vitest'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
-import { employeesAnswer, handBacks, MEMBER_RULE, memberPersona, settleMember, sourceName, type DelegatedTask, type TeamMember } from '../src/index.js'
+import { employeesAnswer, handBacks, MEMBER_RULE, memberPersona, settleMember, type DelegatedTask, type TeamMember } from '../src/index.js'
 
 interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
-type Helper = Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>
 const AT = '2026-11-17T00:00:00Z'
-async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[], answered = false): Promise<Handed> {
+async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[]): Promise<Handed> {
   const members = helpers.map((from, i): TeamMember => {
     const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role: from.role, brief: from.brief, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: '2026-11-17T00:00:00Z' }
-    if (answered) settleMember(m, { answer: from.result!, sources: from.sources ?? [] }, '2026-11-17T00:00:00Z', true)
-    else Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
+    Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
     return m
   })
   const out = JSON.parse(handBacks(members)) as { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
@@ -29,39 +27,34 @@ test('c10a R2 (c12b: every value stays, labeled) → k1: the stored helpers reac
   expect(out.note).toBeUndefined()
   expect(out.note).toBeUndefined()
   expect(out.note ?? '').not.toMatch(/drop|미발표/)
-  expect(sourceName('https://www.mt.co.kr/tech/2026/10/20/2026101915464770051', true)).toBe('머니투데이')
-  expect(sourceName('https://ko.vidabytes.com/a', true)).toBe('ko.vidabytes.com')
 })
 
-test('c10a R2 (c12b) → k1: a line naming any tier reaches the lead as the helper wrote it; a known outlet is named (c11a: an unknown site by its host)', async () => {
+test('c10a R2 (c12b) → k1: a line naming any tier reaches the lead as the helper wrote it', async () => {
   const lines = ['프로 기준 249만 원부터', '미발표 (전작 서피스 11 139만 원)', '미발표, 예상 1,099달러, 플러스는 1,299달러']
   const helpers = lines.map((line, i) => ({ role: `노트북 ${i + 1}`, brief: `서피스 ${i + 12} 가격 조사`, result: `가격: ${line} — https://laptop.example.kr/p/${i}` }))
   const out = await hired(helpers)
   expect(out.members.map(m => m.result)).toEqual(helpers.map(h => h.result))
   expect(out.members.map(m => m.state)).toEqual(['done', 'done', 'done'])
-  for (const [url, name] of [['https://news.mt.co.kr/mtview.php?no=1', '머니투데이'], ['https://www.asiae.co.kr/article/1', '아시아경제'], ['https://biz.chosun.com/it/1', '조선비즈'], ['https://www.chosun.com/economy/1', '조선일보'], ['https://www.yna.co.kr/view/1', '연합뉴스']] as const)
-    expect(sourceName(url, true), url).toBe(name)
-  expect(sourceName('https://unknown-site.example/a', true)).toBe('unknown-site.example')
 })
 
-test('c10a r2 (c12b: values of another model stay, labeled, and so does the page they came from) → k1: each helper\'s answer is its result, with every address it wrote and the pages it read', async () => {
-  const search = 'https://search.naver.com/search.naver?query=x'
-  const helpers: Helper[] = [
-    { role: '자전거', brief: '로드 자전거 에어 9 가격', result: '가격: 에어 9 카본 모델 389만 원부터 — https://news.example.kr/air9-carbon\n에어 9 알루미늄은 179만 원부터예요 — https://shop.example.kr/item/41', sources: [search, 'https://shop.example.kr/item/41'] },
-    { role: '텐트', brief: '돔 텐트 4 가격', result: '돔 텐트 4 대형 모델이 64만 원이에요. — https://blog.example.kr/tent/4', sources: [search] },
+test('c10a r2 (c12b: values of another model stay, labeled, and so does the page they came from) → k1: each helper\'s hand-back is its result, with every address it handed back', async () => {
+  const helpers = [
+    { role: '자전거', brief: '로드 자전거 에어 9 가격', items: [{ text: '가격: 에어 9 카본 모델 389만 원부터', sources: ['https://news.example.kr/air9-carbon'] }, { text: '에어 9 알루미늄은 179만 원부터예요', sources: ['https://shop.example.kr/item/41'] }] },
+    { role: '텐트', brief: '돔 텐트 4 가격', items: [{ text: '돔 텐트 4 대형 모델이 64만 원이에요.', sources: ['https://blog.example.kr/tent/4'] }] },
   ]
-  const out = await hired(helpers, true)
-  expect(out.members.map(m => m.result)).toEqual(helpers.map(h => h.result))
-  for (const address of ['https://news.example.kr/air9-carbon', 'https://shop.example.kr/item/41', 'https://blog.example.kr/tent/4']) expect(JSON.stringify(out.members)).toContain(address)
-  expect(out.members[0]!.sources).toEqual(['https://shop.example.kr/item/41', search])
+  const members = helpers.map(({ role, brief, items }, i): TeamMember => {
+    const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role, brief, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: AT }
+    settleMember(m, { answer: '', handBack: { items, status: 'done' } }, AT)
+    return m
+  })
+  const out = (JSON.parse(handBacks(members)) as { reports: { result: string; sources?: string[] }[] }).reports
+  expect(out.map(r => r.result)).toEqual(helpers.map(h => h.items.map(item => item.text).join('\n')))
+  expect(out.map(r => r.sources)).toEqual(helpers.map(h => h.items.flatMap(item => item.sources)))
   expect(judged(MEMBER_RULE, memberPersona({ role: '자전거', lookup: true } as TeamMember))).toEqual(JUDGED)
 })
 
-test('c10a r2 → k1: no page is fetched to rename a link after the answer: an unknown site is named by its host, and naming a source with its link is the writer\'s rule', () => {
-  expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['figurePages', 'isSearchPage'])
-  expect(sourceName('https://breadmap.example/a/2', true)).toBe('breadmap.example')
-  expect(sourceName('https://m.trailnote.example/p', true)).toBe('m.trailnote.example')
-  expect(sourceName('https://ferrylog.example/notice/3', true)).toBe('ferrylog.example')
+test('c10a r2 → k1: no page is fetched to rename a link after the answer: and naming a source with its link is the writer\'s rule', () => {
+  expect(Object.entries(hire).filter(([name, value]) => typeof value === 'function' && /link|cite|live|declared|page/i.test(name)).map(([name]) => name).sort()).toEqual(['isSearchPage'])
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('never a site name without its link')
 })
@@ -78,12 +71,11 @@ test('c10a r3 (c12b: no page is dropped for being another model\'s) → k1: a te
   expect(out.note).toBeUndefined()
 })
 
-test('stack-10 (c10a r3; c12b) → k1: a tier bracket and the price it labels stay in the helper\'s line when its answer is settled, so the value says whose it is', () => {
+test('stack-10 (c10a r3; c12b) → k1: a tier bracket and the price it labels stay in the helper\'s line when its hand-back is settled, so the value says whose it is', () => {
   for (const cell of ['249만 원부터 (프로 기준)', '미발표 (예상 74만 원대), 118만 원부터 (대형 모델)', '86만 원 (스팀은 127만 원)', '31만 원 (접이식 기준) / 22만 원 (기본형)', '143만 원 (카본 기준)']) {
     const m: TeamMember = { id: 'h', parentId: null, depth: 1, role: '가격', brief: '캠핑 화로 3 가격 조사', sessionKey: 'h', hiredAt: AT, state: 'working', lookup: true }
-    settleMember(m, { answer: `가격: ${cell}`, sources: ['https://camp.example.kr/fire3'] }, AT, true)
+    settleMember(m, { answer: '', handBack: { items: [{ text: `가격: ${cell}`, sources: ['https://camp.example.kr/fire3'] }], status: 'done' } }, AT)
     expect(m.result).toBe(`가격: ${cell}`)
-    expect(m.said).toBe(`가격: ${cell}`)
     expect(m.data).toBeUndefined()
   }
 })

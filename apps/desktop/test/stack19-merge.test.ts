@@ -81,13 +81,14 @@ async function split(tag: string, cities: string[], added?: string) {
     const q = String(args['query']), c = city(q); await wait(MS.search)
     return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, `- ${c} 시내버스 시간표 — ${PAGE(c)} — 첫차 안내 — 11월 18일`, `- ${c} 여행 후기 — https://blog.example/${encodeURIComponent(c)} — 맛집 — 10월 2일`].join('\n')
   } }
-  const run: Run = async (_deps, prompt, options = {}) => {
+  const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.()
     begun()
     const c = city(prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '')
     await wait(MS.model)
     if (options.signal?.aborted) throw new Error('aborted')
-    return { answer: own(c), steps: [], fellBack: false }
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: own(c), sources: [PAGE(c)] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })

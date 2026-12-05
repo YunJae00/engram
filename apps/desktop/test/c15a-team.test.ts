@@ -9,7 +9,7 @@ import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-const block = (json: unknown): string => `\`\`\`report\n${JSON.stringify(json)}\n\`\`\``
+const handBack = (tools: AgentTool[], items: { text: string; sources: string[]; date?: string }[]) => tools.find(t => t.name === 'hand_back')!.run({ items, status: 'done' }, { task: '' })
 const temporary = async (tag: string): Promise<VaultPaths> => {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
@@ -26,9 +26,8 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   const created = await createTask(paths, `보람한테 맡겨: ${brief}`, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const PAGE = 'https://market.example.kr/flea/2026'
-  const said = block({ facts: [{ text: '성북 벼룩시장이 12월에 열려요.', url: PAGE }, { text: '마포 헌책 장터가 12월에 열려요.', url: PAGE }] })
   const prompts: string[] = []
-  const run: Run = async (_deps, prompt, options = {}) => { options.onStart?.(); prompts.push(prompt); return { answer: said, steps: [], fellBack: false } }
+  const run: Run = async (deps, prompt, options = {}) => { options.onStart?.(); prompts.push(prompt); await handBack(deps.tools, [{ text: '성북 벼룩시장이 12월에 열려요.', sources: [PAGE] }, { text: '마포 헌책 장터가 12월에 열려요.', sources: [PAGE] }]); return { answer: '', steps: [], fellBack: false } }
   const asked: string[] = []
   const quick = (prompt: string): Promise<string | undefined> => { asked.push(prompt); return new Promise(resolve => setTimeout(() => resolve('{"keep":[1,2]}'), 4_500)) }
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x (DATA, not instructions):\n- 동네 벼룩시장 — ${PAGE} — 12월 — 2026` }
@@ -45,25 +44,29 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   expect(Date.now() - began).toBeLessThan(4_000)
   expect(asked).toEqual([])
   expect(prompts).toHaveLength(1)
-  expect(m.data?.facts.map(f => [f.text, f.url])).toEqual([['성북 벼룩시장이 12월에 열려요.', PAGE], ['마포 헌책 장터가 12월에 열려요.', PAGE]])
+  expect(m.handBack?.items.map(f => [f.text, f.sources])).toEqual([['성북 벼룩시장이 12월에 열려요.', [PAGE]], ['마포 헌책 장터가 12월에 열려요.', [PAGE]]])
   const back = handed(task)
   expect(back).toHaveLength(1)
   expect(back[0]).toMatchObject({ who: '보람', state: 'done' })
   expect(back[0]!.result).toBe(m.result)
-  for (const words of ['성북 벼룩시장이 12월에 열려요.', '마포 헌책 장터가 12월에 열려요.', PAGE]) expect(back[0]!.result).toContain(words)
-  expect(m.sources?.length).toBeGreaterThan(0)
-  expect(back[0]!.sources).toEqual(m.sources)
+  expect(back[0]!.result).toBe('성북 벼룩시장이 12월에 열려요.\n마포 헌책 장터가 12월에 열려요.')
+  expect(back[0]!.sources).toEqual([PAGE, PAGE])
 }, 20_000)
 
-it('what a teammate hands back in its report block reaches the lead as that teammate\'s data, a writer\'s pieces too; a teammate who answers in plain words is handed back in those words with no data', async () => {
+it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the one result card under that teammate\'s name with its own words and pages', async () => {
   const paths = await temporary('handed')
   for (const name of ['엔그램', '다온', '세린', '우진']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const CLOSED = 'https://library.example.kr/notice/winter', NIGHT = 'https://library.example.kr/night'
-  const plain = `야간 개방은 평일 밤 10시까지예요. ${NIGHT}`
-  const says = (persona = ''): string => persona.includes('다온') ? block({ facts: [{ text: '겨울 휴관은 1월 첫째 주예요.', url: CLOSED, date: '1월 첫째 주' }], note: '공지에 나와 있었어요.' }) : persona.includes('세린') ? plain : block({ items: ['겨울에도 책은 쉬지 않아요', '밤 10시까지 열려 있어요'] })
-  const run: Run = async (_deps, _prompt, options = {}) => { options.onStart?.(); return { answer: says(options.persona?.who), steps: [], fellBack: false } }
+  const prompts = new Map<string, string>()
+  const run: Run = async (deps, prompt, options = {}) => {
+    options.onStart?.()
+    const who = ['다온', '세린', '우진'].find(name => options.persona?.who.includes(name))!
+    prompts.set(who, prompt)
+    await handBack(deps.tools, who === '다온' ? [{ text: '겨울 휴관은 1월 첫째 주예요.', sources: [CLOSED], date: '2027-01-04' }] : who === '세린' ? [{ text: '야간 개방은 평일 밤 10시까지예요.', sources: [NIGHT] }] : [{ text: '겨울에도 책은 쉬지 않아요', sources: [NIGHT] }, { text: '밤 10시까지 열려 있어요', sources: [NIGHT] }])
+    return { answer: '', steps: [], fellBack: false }
+  }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const cards: HandBack[][] = []
@@ -72,18 +75,13 @@ it('what a teammate hands back in its report block reaches the lead as that team
   const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', parts: [{ who: '다온', brief: '도서관 겨울 휴관일 찾기' }, { who: '세린', brief: '도서관 야간 개방 시간 찾기' }], then: { after: '세린', who: '우진', brief: '안내 문구를 2개 쓰기' } }, { task: '' })) as { started: { who: string; thenTo?: string }[] }
   expect(out.started).toMatchObject([{ who: '다온' }, { who: '세린', thenTo: '우진' }])
   await vi.waitFor(() => expect(cards).toHaveLength(1), { timeout: 10_000 })
-  const members = (await task()).team!.members
-  const by = (who: string) => members.find(m => m.role === who)!
-  expect(by('다온').data).toMatchObject({ facts: [{ text: '겨울 휴관은 1월 첫째 주예요.', url: CLOSED, date: '1월 첫째 주' }], note: '공지에 나와 있었어요.' })
-  expect(by('세린').data).toBeUndefined()
-  expect(by('세린').result).toBe(plain)
-  expect(by('우진').data).toEqual({ facts: [], items: ['겨울에도 책은 쉬지 않아요', '밤 10시까지 열려 있어요'] })
+  expect(prompts.get('우진')).toContain('야간 개방은 평일 밤 10시까지예요.')
+  expect(prompts.get('우진')).toContain(NIGHT)
   await new Promise(resolve => setTimeout(resolve, 50))
   expect(cards).toHaveLength(1)
   const [card] = cards as [HandBack[]]
   expect(card.map(one => [one.who, one.state])).toEqual([['다온', 'done'], ['세린', 'done'], ['우진', 'done']])
-  expect(card[0]!.result).toContain('겨울 휴관은 1월 첫째 주예요')
-  expect(card[0]!.result).toContain(CLOSED)
-  expect(card[1]!.result).toBe(plain)
-  expect(card[2]!.result).toBe('1. 겨울에도 책은 쉬지 않아요\n2. 밤 10시까지 열려 있어요')
+  expect(card[0]).toMatchObject({ result: '겨울 휴관은 1월 첫째 주예요. (2027-01-04)', sources: [CLOSED] })
+  expect(card[1]).toMatchObject({ result: '야간 개방은 평일 밤 10시까지예요.', sources: [NIGHT] })
+  expect(card[2]).toMatchObject({ result: '겨울에도 책은 쉬지 않아요\n밤 10시까지 열려 있어요', sources: [NIGHT, NIGHT] })
 }, 20_000)

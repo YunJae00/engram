@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { runToolSession } from '../src/agent-session.js'
+import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import { TASK_TOKEN_BUDGET } from '../src/delegated-tasks.js'
 
@@ -116,7 +116,7 @@ it('starts no tool after the session deadline and passes the model tier to the e
   let ran = 0
   const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 10, role: 'deep' })
   expect(ran).toBe(1)
-  expect(said[1]).toContain('Call no more tools.')
+  expect(said[1]).toContain(ANSWER_NOW)
   expect(hint).toBe('smart')
   expect(result.stopped).toBe('calls')
   expect(result.answer).toContain('Seoul 12C')

@@ -113,14 +113,13 @@ it('hands a news ask\'s search rows to the model as they came and posts the list
   expect(ipc).not.toMatch(/listOnly|newsItems|shortSaid|listGap|itemsOff|recheck: async/)
 })
 
-it('stack-7: a time said relative to today is taken out of a teammate\'s search words', async () => {
-  const { searchWords, withoutRelativeTime } = await import('core')
+it('stack-7: a time said relative to today is taken out of a part\'s topic', async () => {
+  const { topicOf, withoutRelativeTime } = await import('core')
   expect(withoutRelativeTime('이번 주 리니어 신기능')).toBe('리니어 신기능')
   expect(withoutRelativeTime('요즘엔 국내 AI 스타트업 투자')).toBe('국내 AI 스타트업 투자')
   expect(withoutRelativeTime('지난주 실시간 반응')).toBe('반응')
   expect(withoutRelativeTime('오늘의집 매출')).toBe('오늘의집 매출')
-  expect(searchWords('이번 주 리니어 신기능 조사', new Date(2026, 10, 17))).toBe('리니어 새 기능 업데이트')
-  expect(readFileSync(new URL('../../../packages/core/src/company-tools.ts', import.meta.url), 'utf8')).toContain('words = withoutRelativeTime(words)')
+  expect(topicOf('이번 주 리니어 신기능 조사')).toBe('리니어 신기능')
 })
 
 it('gives a counted news ask with fewer rows, a full list and an ask with no count the rows as they came, and posts the list written', async () => {

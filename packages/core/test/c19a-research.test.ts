@@ -10,7 +10,7 @@ import { keepRead, keepSources, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, MEMBER_RULE, 
 interface Handed { added?: string[]; reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 const handed = (members: readonly TeamMember[], added?: readonly string[]): Handed => JSON.parse(handBacks(members, added)) as Handed
 const helper = (id: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief: `${topic} 알려줘`, lookup: true, state: 'working', sessionKey: `s-${id}`, hiredAt: '', ...rest })
-const settled = (id: string, topic: string, answer: string, sources: string[] = [], rest: Partial<TeamMember> = {}): TeamMember => { const one = helper(id, topic, rest); settleMember(one, { answer, sources }, 'now', true); return one }
+const settled = (id: string, topic: string, answer: string, sources: string[] = [], rest: Partial<TeamMember> = {}): TeamMember => { const one = helper(id, topic, rest); settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, 'now'); return one }
 const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 const page = (name: string): string => `https://${name}.example/info`
 const searching = (out: string): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run: async () => out })
@@ -33,11 +33,12 @@ test('2. a part added mid-work is in the hand-back with the others and is named 
   expect(back.note).toBeUndefined()
 })
 
-test('3. one helper that handed back nothing is in the hand-back once, as failed, beside the others; the lead\'s "모두" is the lead\'s to write', () => {
+test('3. one helper that handed back nothing is in the hand-back once, as unfinished with no words, beside the others; the lead\'s "모두" is the lead\'s to write', () => {
   const none = helper('m2', '케이블카')
-  settleMember(none, { answer: '' }, 'now', true)
+  settleMember(none, { answer: '' }, 'now')
   const back = handed([settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')]), none])
-  expect(back.reports.map(r => [r.part, r.state])).toEqual([['약수터', 'done'], ['케이블카', 'nothing found']])
+  expect(back.reports.map(r => [r.part, r.result === ''])).toEqual([['약수터', false], ['케이블카', true]])
+  expect([none.state, none.unfinished]).toEqual(['done', true])
   expect(back.reports.filter(r => r.part === '케이블카')).toHaveLength(1)
   expect(back.note).toBeUndefined()
 })

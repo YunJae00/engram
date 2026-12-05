@@ -25,7 +25,7 @@ import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, Q
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
-import { ANSWER_FROM_THIS, MEMBER_RULE, memberPersona, memberTask, PRIOR_PRICE_NOTE, TAKEN_OFF, WRITER_RULE } from '../../../packages/core/src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, MEMBER_RULE, memberPersona, memberTask, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
@@ -85,7 +85,6 @@ const UNREACHABLE: Record<string, string> = {
   'task.context.resumed': 'apps/desktop/src/main/task-runner.ts:extra',
   'task.context.scheduled': 'apps/desktop/src/main/task-runner.ts:extra',
   'team.assign-note': 'packages/core/src/company-tools.ts:ASSIGN_NOTE',
-  'team.maker-note': 'packages/core/src/company-tools.ts:MAKER_NOTE',
   'attachments.header': 'apps/desktop/src/main/chat-attachments.ts:readChatAttachments',
   'connection.key-probe': 'apps/desktop/src/main/brain-connections.ts:checkConnection',
   'mcp.instructions': 'packages/core/src/mcp.ts:startMcpServer',
@@ -176,18 +175,15 @@ async function inventory(): Promise<Record<string, string>> {
   const member = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
   add('teammate.who', memberPersona(member, { role: '{role on the team}' }).who)
   add('teammate.rule', MEMBER_RULE)
-  add('writer.who', memberPersona({ ...member, writer: true }, { role: '{role on the team}' }).who)
   add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { work: '{work}', how: '{how}', memory: '{memory}' }))
   add('teammate.answer-from-this', ANSWER_FROM_THIS)
-  add('teammate.prior-price', PRIOR_PRICE_NOTE)
   add('teammate.taken-off', TAKEN_OFF)
   add('teammate.empty-retry', emptyRetryNote(['{said}'], ['{other}']))
   add('teammate.answer-now', ANSWER_NOW)
   add('session.retry-step', RETRY_STEP)
   add('session.commands-allowed', COMMANDS_ALLOWED)
   add('helper.persona', HELPER_PERSONA.who)
-  add('writer.rule', WRITER_RULE)
-  add('writer.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
+  add('teammate.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))
   add('task.playbook', playbookContext({ goal: '{goal}', urls: ['{url}'], method: ['{step}'], at: NOW.toISOString() }))

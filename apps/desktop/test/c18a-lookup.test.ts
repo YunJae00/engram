@@ -39,7 +39,8 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
       await deps.tools.find(t => t.name === 'search_web')!.run({ query: `${at} 케이블카 요금` }, context)
       const seen = await deps.tools.find(t => t.name === 'open_page')!.run({ url: FEE(at) }, context)
       await tick(20)
-      return { answer: said(at, /어른\(대인\) 왕복 1만 8천 원/.test(seen) ? '어른 왕복 1만 8천 원' : '왕복 1만 8천 원쯤'), steps: [], fellBack: false }
+      await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: said(at, /어른\(대인\) 왕복 1만 8천 원/.test(seen) ? '어른 왕복 1만 8천 원' : '왕복 1만 8천 원쯤'), sources: [FEE(at)] }], status: 'done' }, { task: '' })
+      return { answer: '', steps: [], fellBack: false }
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return '' } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })

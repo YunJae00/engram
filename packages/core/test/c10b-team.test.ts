@@ -5,7 +5,7 @@ import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'
 import { handBacks, partOutcome } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
-import { keptItems, settleMember } from '../src/team-hire-tools.js'
+import { settleMember } from '../src/team-hire-tools.js'
 
 const run = JSON.parse(readFileSync(new URL('./fixtures/c10b-stack9-team.json', import.meta.url), 'utf8')) as Record<'it' | 'notion' | 'slack' | 'linear', { brief: string; result: string; sources: string[] }>
 const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '', state: 'done', sessionKey: 'k', hiredAt: '2026-11-17T08:46:21Z', lookup: true, botId: 'b1', ...over })
@@ -13,34 +13,19 @@ const SEARCH = 'https://search.naver.com/search.naver?query=x'
 interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 const back = (members: TeamMember[]): Back => JSON.parse(handBacks(members)) as Back
 
-test('c10b fix 1 → k1: a teammate cut off at its time hands back its own answer and what it read; a list item whose only link is a search page is left out of its result; nothing after the lead\'s answer checks or drops a line', () => {
-  const [answer, ...rows] = run.it.result.replace(/\n\(시간 한도에서 멈춤[^)]*\)$/, '').split('\n')
-  const coex = answer!.match(/https:\/\/\S+/)![0]
-  const jimin = member({ brief: run.it.brief, voice: '차분하고 또박또박' })
-  settleMember(jimin, { answer: answer!, read: rows.join('\n'), timedOut: true, sources: run.it.sources }, '2026-11-17T08:46:36Z', true)
-  expect(jimin.data).toBeUndefined()
-  expect(jimin.result!.startsWith(answer!)).toBe(true)
-  expect(jimin.result).toContain('소프트웨이브 2026')
-  expect(jimin.result).toMatch(/\n\(시간 한도에서 멈춤[^)]*\)$/)
-  const handed = back([jimin]).reports[0]!
-  expect(handed.result).toBe(jimin.result)
-  expect(handed.result).toContain(coex)
-  expect(handed.sources).toEqual(jimin.sources)
+test('c10b fix 1 → k1: a teammate cut off with no accepted hand-back is an unfinished part with no host text; a hand-back keeps every item, a search-page-only one included; nothing after the lead\'s answer checks or drops a line', () => {
+  const jimin = member({ brief: run.it.brief, voice: '차분하고 또박또박', state: 'working' })
+  settleMember(jimin, { answer: '' }, '2026-11-17T08:46:36Z')
+  expect([jimin.state, jimin.unfinished, jimin.result, jimin.sources]).toEqual(['done', true, undefined, undefined])
+  expect(partOutcome(jimin)).toBe('unfinished')
+  expect(back([jimin]).reports[0]!.result).toBe('')
   expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
-  const listed = member({ brief: '다음 달 서울 IT 행사 일정 정리' })
-  settleMember(listed, { answer: '12월 2일 소프트웨이브 https://www.coex.co.kr/a\n12월 9일 데브 밋업 https://search.naver.com/search.naver?query=x' }, 'now', true)
-  expect(listed.result).toBe('12월 2일 소프트웨이브 https://www.coex.co.kr/a')
-  const alone = member({ brief: '다음 달 서울 IT 행사 일정 정리' })
-  settleMember(alone, { answer: '12월 24일 재즈 공연 https://example.com/a' }, 'now', true)
-  expect(alone.data).toBeUndefined()
-  expect(alone.result).toBe('12월 24일 재즈 공연 https://example.com/a')
-  expect(partOutcome(alone)).toBe('found')
-  const searched = member({ brief: '다음 달 서울 IT 행사 일정 정리' })
-  settleMember(searched, { answer: '12월 9일 데브 밋업 https://search.naver.com/search.naver?query=x' }, 'now', true)
-  expect(searched.result).toContain('데브 밋업')
-  const one = member({ brief: '이번 주말 서울 공연 찾아줘' })
-  settleMember(one, { answer: '12월 24일 재즈 공연이 있어요. https://example.com/a' }, 'now', true)
-  expect(one.result).toContain('재즈 공연')
+  const items = [{ text: '12월 2일 소프트웨이브', sources: ['https://www.coex.co.kr/a'] }, { text: '12월 9일 데브 밋업', sources: [SEARCH] }]
+  const listed = member({ brief: '다음 달 서울 IT 행사 일정 정리', state: 'working' })
+  settleMember(listed, { answer: '', handBack: { items, status: 'done' } }, 'now')
+  expect(listed.result).toBe('12월 2일 소프트웨이브\n12월 9일 데브 밋업')
+  expect(listed.sources).toEqual(['https://www.coex.co.kr/a', SEARCH])
+  expect(partOutcome(listed)).toBe('found')
 })
 
 const c3 = (): TeamMember[] => [
@@ -74,17 +59,8 @@ test('c10b r1 (Codex) → k1: a lone teammate\'s list reaches the lead with both
   expect(out.note).toBeUndefined()
 })
 
-test('c10b r2 (Codex): an item that runs over several lines goes or stays whole (c11a: dropped for a search-page-only link, not by kind)', () => {
-  const brief = '이번 달 부산 AI 모임 목록 만들어줘'
-  const text = `1) 12월 3일 부산 AI 해커톤\n   벡스코 제2전시장 https://bexco.example/hack\n2) 12월 10일 바이올린 리사이틀\n   영화의전당 12월 10일 저녁 ${SEARCH}\n12월 14일 오케스트라 공연\n   해운대 문화회관 ${SEARCH}\n- 12월 20일 클라우드 보안 밋업 https://meet.example/c`
-  const kept = keptItems(brief, text)
-  expect(kept).not.toMatch(/리사이틀|영화의전당|오케스트라|문화회관/)
-  expect(kept).toBe('1) 12월 3일 부산 AI 해커톤\n   벡스코 제2전시장 https://bexco.example/hack\n- 12월 20일 클라우드 보안 밋업 https://meet.example/c')
-  expect(keptItems('다음 달 서울 IT 행사 일정 정리', `12월 2일 소프트웨이브 https://www.coex.co.kr/a\n12월 24일 재즈 공연\n강동아트센터 12월 24일 ${SEARCH}`)).toBe('12월 2일 소프트웨이브 https://www.coex.co.kr/a')
-})
-
 test('c10b r2 (Codex) → k1: a part with nothing new in the time asked is handed back in its own words, counted as that outcome from its state, and never shown as still working or finished with a find', () => {
-  const quiet = member({ id: 'f', role: '하린', topic: '산악회', brief: '이번 주 산악회 새 공지 찾아줘', empty: true, result: '이번 주엔 새 공지가 없었어요. 11월 3일 장비 점검 안내가 마지막이에요. https://club.example.kr/notice/3' })
+  const quiet = member({ id: 'f', role: '하린', topic: '산악회', brief: '이번 주 산악회 새 공지 찾아줘', result: '이번 주엔 새 공지가 없었어요. 11월 3일 장비 점검 안내가 마지막이에요. https://club.example.kr/notice/3' })
   const busy = member({ id: 'g', role: '태오', topic: '걷기 모임', brief: '이번 주 걷기 모임 새 공지 찾아줘', state: 'working' })
   const empty = member({ id: 'h', role: '누리', topic: '자전거 모임', brief: '이번 주 자전거 모임 새 공지 찾아줘', data: { facts: [], nothing: {} }, result: '이번엔 새로 나온 게 없어요.' })
   expect([quiet, busy, empty].map(partOutcome)).toEqual(['found', 'working', 'nothing-in-period'])
@@ -94,10 +70,3 @@ test('c10b r2 (Codex) → k1: a part with nothing new in the time asked is hande
   expect(out.reports[0]!.result).toContain('https://club.example.kr/notice/3')
 })
 
-test('stack-10 (c10b r3 Codex #2): a field bullet under an item ("- 장소: …") goes or stays with it, and is no item of its own (c11a: dropped for a search-page-only link, not by kind)', () => {
-  const brief = '다음 달 부산 AI 행사 목록 정리'
-  const kept = keptItems(brief, `- 12월 3일 부산 AI 해커톤 https://ai.example/hack\n- 장소: 벡스코 제2전시장\n- 12월 18일 겨울 클래식 콘서트\n- 장소: 부산문화회관 ${SEARCH}\n- 요금: 3만 원`)
-  expect(kept).toBe('- 12월 3일 부산 AI 해커톤 https://ai.example/hack\n- 장소: 벡스코 제2전시장')
-  expect(keptItems('다음 달 서울 IT 행사 일정 정리', `- 12월 2일 소프트웨이브 https://www.coex.co.kr/a\n- 12월 24일 재즈 공연\n- 장소: 강동아트센터 ${SEARCH}`)).toBe('- 12월 2일 소프트웨이브 https://www.coex.co.kr/a')
-  expect(keptItems(brief, '- 12월 3일 부산 AI 해커톤 https://ai.example/hack\n- 밋업: 12월 10일 클라우드 보안 밋업 https://sec.example/m')).toContain('클라우드 보안 밋업')
-})

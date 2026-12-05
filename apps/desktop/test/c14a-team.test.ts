@@ -29,7 +29,8 @@ async function oneTeammate(tag: string, brief: string, answer: string, page: str
     prompts.push(prompt)
     options.onStart?.()
     await deps.tools.find(t => t.name === 'search_web')?.run({ query: brief }, { task: '' })
-    return { answer, steps: [], fellBack: false }
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: answer, sources: [page] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   }
   const quick = async (prompt: string): Promise<string | undefined> => { judged.push(prompt); return '{"keep":[1],"same":[[1,2]],"lists":[1]}' }
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x (DATA, not instructions):\n- ${brief} — ${page} — 일정 — 2026` }
@@ -95,27 +96,28 @@ function helperWorld(tag: string, run: Run) {
 
 it('E class: a part that found nothing runs once more from the person\'s own line, not from its garbled words, on the same deadline', async () => {
   const prompts: string[] = []
-  const w = await helperWorld('retry', async (_deps, prompt, options = {}) => {
+  const w = await helperWorld('retry', async (deps, prompt, options = {}) => {
     prompts.push(prompt)
     options.onStart?.()
-    return prompt.includes('- 광주도 넣어') ? { answer: '광주는 오늘 맑고 낮 최고 14도예요. https://weather.example/gwangju', steps: [], fellBack: false } : { answer: '관련 정보를 찾지 못했어요.', steps: [], fellBack: false }
+    if (prompt.includes('- 광주도 넣어')) await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '광주는 오늘 맑고 낮 최고 14도예요.', sources: ['https://weather.example/gwangju'] }], status: 'done' }, { task: '' })
+    return { answer: prompt.includes('- 광주도 넣어') ? '' : '관련 정보를 찾지 못했어요.', steps: [], fellBack: false }
   })
   const out = await w.job('광즈 오늘 날씨')
   expect(prompts).toHaveLength(2)
   expect(prompts[1]).toContain('Your part came back with nothing.')
   expect(prompts[1]).toContain('- 대전, 울산 오늘 날씨 알려줘\n- 광주도 넣어')
   expect(prompts[1]).not.toContain('광주도 볼게요')
-  expect(out[0]!.result).toContain('https://weather.example/gwangju')
-  expect(await w.member()).not.toHaveProperty('empty')
+  expect(out[0]).toMatchObject({ result: '광주는 오늘 맑고 낮 최고 14도예요.', sources: ['https://weather.example/gwangju'] })
+  expect(await w.member()).not.toHaveProperty('unfinished')
 })
 
-it('E class: one retry only; a part found empty again keeps where it looked', async () => {
+it('E class: one retry only; a part that hands back nothing again is unfinished, with none of its words', async () => {
   let runs = 0
   const w = await helperWorld('twice', async (_deps, _prompt, options = {}) => { runs++; options.onStart?.(); return { answer: '관련 정보를 찾지 못했어요.', steps: [], fellBack: false } })
   await w.job('광즈 오늘 날씨')
   expect(runs).toBe(2)
-  expect(await w.member()).toMatchObject({ empty: true })
-  expect((await w.member()).sources).toEqual([`https://search.example/?q=${encodeURIComponent('광즈 오늘 날씨')}`])
+  expect(await w.member()).toMatchObject({ state: 'done', unfinished: true })
+  expect((await w.member()).result).toBeUndefined()
 })
 
 it('E class: a stop during the retry ends it at once, and no third run starts', async () => {

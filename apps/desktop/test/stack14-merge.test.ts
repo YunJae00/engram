@@ -33,6 +33,7 @@ const crew = async (tag: string, run: Run) => {
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   return { team, assign, quick, report, task, id: created.id }
 }
+const back = async (tools: readonly AgentTool[], text: string) => { await tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [text.match(/https?:\/\/\S+/)![0]] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
 const whoOf = (persona = ''): '하람' | '이든' => persona.includes('이든') ? '이든' : '하람'
 afterEach(() => { vi.useRealTimers() })
 
@@ -40,7 +41,7 @@ describe('stack-14 merge: one clock', () => {
   it('the hand-back costs no model call of the host: two parts reach the result step in their own words well before 35 s, and assign never closes the turn', async () => {
     const words = { 하람: GEOJE, 이든: '남해 여객선은 오늘 오후 배가 결항이에요. https://ferry.example.kr/namhae' }
     const runs: string[] = []
-    const { assign, quick, report, task } = await crew('clock', async (_deps, _prompt, options = {}) => { options.onStart?.(); const who = whoOf(options.persona?.who); runs.push(who); return { answer: words[who], steps: [], fellBack: false } })
+    const { assign, quick, report, task } = await crew('clock', async (deps, _prompt, options = {}) => { options.onStart?.(); const who = whoOf(options.persona?.who); runs.push(who); return back(deps.tools, words[who]) })
     const began = Date.now()
     const raw = await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
     expect((JSON.parse(raw) as { started: { who: string }[] }).started.map(one => one.who)).toEqual(['하람', '이든'])
@@ -55,21 +56,21 @@ describe('stack-14 merge: one clock', () => {
 })
 
 describe('stack-14 merge: a part retried empty reaches the writer as a missing part', () => {
-  it('c14a retries the empty part once; it is then handed back as failed beside the part that has words, and nothing is written or asked by the host', async () => {
+  it('c14a retries the empty part once; it is then handed back as unfinished beside the part that has words, and nothing is written or asked by the host', async () => {
     const runs: Record<string, number> = { 하람: 0, 이든: 0 }
-    const { assign, quick, report, task } = await crew('retry', async (_deps, _prompt, options = {}) => {
+    const { assign, quick, report, task } = await crew('retry', async (deps, _prompt, options = {}) => {
       options.onStart?.()
       const who = whoOf(options.persona?.who)
       runs[who]!++
-      return { answer: who === '하람' ? GEOJE : '', steps: [], fellBack: false }
+      return who === '하람' ? back(deps.tools, GEOJE) : { answer: '', steps: [], fellBack: false }
     })
     await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
     await report
     expect(runs).toEqual({ 하람: 1, 이든: 2 })
     const backs = handed(await task())
-    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'failed']])
+    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'unfinished']])
     expect(backs[0]!.result).toBe(GEOJE)
-    expect(backs[1]!.result).not.toMatch(/[가-힣]/)
+    expect(backs[1]!.result).toBeUndefined()
     expect(continuationPrompt(await task(), 'report')).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
     expect(quick).toEqual([])
   })
@@ -95,9 +96,9 @@ describe('stack-14 merge: stop', () => {
   it('a stop while one part is done and the other still writes ends the background job at once, with no further model call of any kind', async () => {
     let runs = 0, started: (() => void) | undefined
     const writing = new Promise<void>(resolve => { started = resolve })
-    const { team, assign, quick, id } = await crew('stop-wait', async (_deps, _prompt, options = {}) => {
+    const { team, assign, quick, id } = await crew('stop-wait', async (deps, _prompt, options = {}) => {
       options.onStart?.(); runs++
-      if (whoOf(options.persona?.who) === '하람') return { answer: GEOJE, steps: [], fellBack: false }
+      if (whoOf(options.persona?.who) === '하람') return back(deps.tools, GEOJE)
       started!()
       return hanging(options.signal)
     })
@@ -119,9 +120,9 @@ describe('stack-14 merge: R1/T1 call count', () => {
     const created = await createTask(paths, '강릉, 속초 오늘 바다 날씨 각각 알아봐', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const calls: string[] = [], quick: string[] = []
-    const run: Run = async (_deps, prompt, options = {}) => {
+    const run: Run = async (deps, prompt, options = {}) => {
       calls.push(prompt.slice(0, 20)); options.onStart?.()
-      return { answer: prompt.includes('Your part:\n강릉') ? '강릉 바다는 잔잔해요 https://sea.example.kr/gangneung' : '속초는 풍랑주의보가 있어요 https://sea.example.kr/sokcho', steps: [], fellBack: false }
+      return back(deps.tools, prompt.includes('Your part:\n강릉') ? '강릉 바다는 잔잔해요 https://sea.example.kr/gangneung' : '속초는 풍랑주의보가 있어요 https://sea.example.kr/sokcho')
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
