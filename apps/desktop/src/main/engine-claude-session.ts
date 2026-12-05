@@ -92,6 +92,7 @@ interface Turn {
   reopen?: string
   reported?: () => void
   ending?: Promise<boolean>
+  commanded?: boolean
 }
 type Ended = ToolSessionResult & { reopen?: string }
 
@@ -345,7 +346,7 @@ class WarmSession {
   private interrupt(turn: Turn): void {
     void this.query?.interrupt().catch(() => undefined)
     const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
-    turn.ending = Promise.all([this.child?.endCommands() ?? true, reported]).then(async ([clean, ok]) => {
+    turn.ending = Promise.all([turn.commanded ? this.child?.endCommands() ?? true : true, reported]).then(async ([clean, ok]) => {
       if (this.turn !== turn) return false
       if (clean && ok) return true
       await this.child?.endCommands()
@@ -373,7 +374,7 @@ class WarmSession {
     if (job.signal?.aborted) return Promise.resolve({ answer: '', error: 'canceled' })
     if (this.closed) return Promise.resolve({ answer: '', error: 'the session ended' })
     this.tools = new Map(job.tools.map((tool) => [tool.name, tool]))
-    const lease = currentLease(), own = job.native; this.native = own ? { ...own, decide: (name, input, signal) => inTurnSlot(lease, () => own.decide(name, input, signal)) } : undefined
+    const lease = currentLease(), own = job.native; this.native = own ? { ...own, decide: (name, input, signal) => { if (this.turn) this.turn.commanded = true; return inTurnSlot(lease, () => own.decide(name, input, signal)) } } : undefined
     this.turns++
     this.lastUsed = Date.now()
     const content = this.turns === 1 && job.opening ? `${job.opening}\n\n${job.prompt}` : job.prompt

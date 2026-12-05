@@ -593,6 +593,7 @@ describe('a message said while the model is writing', () => {
             runtime.order.push(`call: ${String(message.message.content)}`)
             if (++calls === 1) {
               yield { type: 'stream_event', event: { type: 'message_start' } }
+              await (options?.['canUseTool'] as (name: string, input: unknown, call: { signal: AbortSignal; toolUseID: string }) => Promise<unknown>)('Bash', { command: 'python gardens.py' }, { signal: new AbortController().signal, toolUseID: 'g1' })
               await steer!('"only the ones near the river"')
               yield { type: 'result', subtype: 'error_during_execution', result: '' }
               continue
@@ -608,9 +609,46 @@ describe('a message said while the model is writing', () => {
     }
     const pool = new SessionPool()
     try {
-      expect(await pool.run(job('Find public gardens', { onSteerable: next => { steer = next } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })).toEqual({ answer: 'Two riverside gardens.' })
+      expect(await pool.run(job('Find public gardens', { onSteerable: next => { steer = next }, native: { cwd: 'C:/work/gardens', readRoots: [], decide: async () => ({ behavior: 'allow' }) } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })).toEqual({ answer: 'Two riverside gardens.' })
       expect(runtime.order).toEqual(['call: Find public gardens', 'interrupt', 'ending', 'ended', 'call: "only the ones near the river"'])
     } finally { pool.closeAll() }
+  })
+
+  it('passes a message said over a call that ran no command on as soon as the call reports, with no scan for commands, whatever the message asks', async () => {
+    for (const words of ['make it the bakery instead', 'add the bakery too', 'what time is it in Lisbon?']) {
+      runtime.order.length = 0
+      let steer: ((text: string) => Promise<boolean>) | null = null
+      const sdk: SessionSdk = {
+        createSdkMcpServer: (options) => options,
+        tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+        query: ({ prompt, options }) => {
+          (options?.['spawnClaudeCodeProcess'] as (spawn: unknown) => unknown)({})
+          let calls = 0
+          async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+            for await (const message of prompt) {
+              runtime.order.push(`call: ${String(message.message.content)}`)
+              if (++calls === 1) {
+                yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'The florist opens at ' } } }
+                await steer!(words)
+                runtime.order.push('reported')
+                yield { type: 'result', subtype: 'error_during_execution', result: '' }
+                continue
+              }
+              yield { type: 'assistant', message: { content: [{ type: 'text', text: `Done: ${words}` }] } }
+              yield { type: 'result', subtype: 'success', result: `Done: ${words}` }
+            }
+          }
+          const stream = run() as AsyncGenerator<{ type: string }> & { interrupt(): Promise<unknown> }
+          stream.interrupt = async () => { runtime.order.push('interrupt') }
+          return stream
+        },
+      }
+      const pool = new SessionPool()
+      try {
+        expect(await pool.run(job('Which shops open early?', { onSteerable: next => { steer = next }, native: { cwd: 'C:/work/shops', readRoots: [], decide: async () => ({ behavior: 'allow' }) } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })).toEqual({ answer: `Done: ${words}` })
+        expect(runtime.order).toEqual(['call: Which shops open early?', 'interrupt', 'reported', `call: ${words}`])
+      } finally { pool.closeAll() }
+    }
   })
 
   it('hands every message said before the interrupted call returns to the model as one input, so the turn answers all of them', async () => {

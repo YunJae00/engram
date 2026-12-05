@@ -51,6 +51,7 @@ interface Turn {
   reopen?: string
   reported?: () => void
   ending?: Promise<boolean>
+  commanded: boolean
   refused: boolean
   acted: boolean
   fresh: boolean
@@ -110,7 +111,7 @@ class CodexSession {
     if (this.closed || job.signal?.aborted) return Promise.resolve({ answer: '', error: job.signal?.aborted ? 'canceled' : 'the session was closed' })
     return new Promise<TurnResult>((resolve) => {
       const turn: Turn = {
-        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, refused: false, acted: false, fresh, maxInput: 0, startedAt: Date.now(),
+        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, commanded: false, refused: false, acted: false, fresh, maxInput: 0, startedAt: Date.now(),
         recorded: new Set(), running: new Set(), asking: 0, changes: new Map(), controller: new AbortController(), resolve,
         cancel: () => this.close(),
       }
@@ -195,7 +196,7 @@ class CodexSession {
     if (!first) return true
     void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
     turn.ending = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) }).then(async ok => {
-      const clean = await (this.rpc.endCommands?.() ?? true)
+      const clean = !turn.commanded || await (this.rpc.endCommands?.() ?? true)
       if (turn.settled) return false
       if (clean && ok) return true
       await this.rpc.endCommands?.()
@@ -262,6 +263,7 @@ class CodexSession {
       if (type === 'agentMessage' && turn.answer) job.onReset?.()
       if (acting) { turn.acted = true; job.onReset?.(text(item['tool']) || undefined); if (turn.answer) { turn.note = turn.answer; turn.answer = '' } }
       if (type === 'fileChange') turn.changes.set(id, (Array.isArray(item['changes']) ? item['changes'] : []).map(change => text(object(change)['path'])))
+      if (type === 'commandExecution') turn.commanded = true
       if (type === 'commandExecution' || type === 'fileChange') {
         recorded.add(id)
         const refused = job.native?.onCall?.(type === 'commandExecution' ? 'Bash' : 'Write', type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })

@@ -75,6 +75,7 @@ describe('ChatGPT with its own tools', () => {
     let turns = 0
     const server = fakeServer(async (one) => {
       if (++turns === 1) {
+        one.notify('item/started', { item: { id: 'r1', type: 'commandExecution', command: 'python rows.py' } })
         await cut!('Count only the red rows')
         await new Promise(go => setTimeout(go, 50))
         order.push('reported')
@@ -94,6 +95,33 @@ describe('ChatGPT with its own tools', () => {
     expect(order.indexOf('endCommands')).toBeGreaterThan(order.indexOf('reported'))
     expect(order.indexOf('turn/interrupt')).toBeLessThan(order.indexOf('reported'))
     expect(order).not.toContain('kill')
+  })
+  it('starts the follow-up of a cut turn that ran no command at once, with no scan for commands, for every kind of mid-reply message', async () => {
+    for (const words of ['Swap the lighthouse for the windmill', 'Add the windmill as well', 'By the way, how tall is a giraffe?']) {
+      const order: string[] = []
+      let cut: ((text: string) => Promise<boolean>) | null = null
+      let turns = 0
+      const server = fakeServer(async (one) => {
+        if (++turns === 1) {
+          one.notify('item/started', { item: { id: 'w1', type: 'mcpToolCall', tool: 'open_page' } })
+          one.notify(...completed({ id: 'w1', type: 'mcpToolCall', tool: 'open_page' }))
+          one.notify('item/agentMessage/delta', { delta: 'The lighthouse opened in ' })
+          await cut!(words)
+          one.notify('turn/completed', { turn: { status: 'interrupted' } })
+          order.push('reported')
+          return
+        }
+        one.notify(...completed({ id: 'w2', type: 'agentMessage', text: `Answered: ${words}` }))
+        one.notify('turn/completed', { turn: { status: 'completed' } })
+      })
+      const rpc: CodexRpcFactory = (...args) => {
+        const base = server(...args)
+        return { ...base, send: async (method, params, timeout) => { order.push(method); return base.send(method, params, timeout) }, endCommands: async () => { order.push('ending'); return true }, kill: () => order.push('kill') }
+      }
+      const result = await runCodexNative({ ...job(native(async () => ({ behavior: 'allow' }))), onSteerable: (one) => { cut = one } }, spec(rpc))
+      expect(result).toEqual({ answer: `Answered: ${words}` })
+      expect(order).toEqual(['thread/start', 'turn/start', 'turn/interrupt', 'reported', 'turn/start'])
+    }
   })
   it('starts the follow-up turn of a cut only once the cut turn\'s commands are gone, so a command the follow-up runs is never ended with them', async () => {
     const order: string[] = []
