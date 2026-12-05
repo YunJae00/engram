@@ -26,7 +26,7 @@ export const RUNTIME_TOOLS_OFF = [
 ].map(feature => `features.${feature}=false`).concat('include_apply_patch_tool=false', 'web_search="disabled"')
 const TOOL_SERVER = 'engram_tools'
 const TOKEN_ENV = 'ENGRAM_BOT_TOOL_TOKEN'
-const endpointOf = (server: ToolServer): string => `{url=${JSON.stringify(server.url)},bearer_token_env_var="${TOKEN_ENV}",tool_timeout_sec=900,default_tools_approval_mode="approve"}`
+const endpointOf = (server: ToolServer): string => `{url=${JSON.stringify(server.url)},bearer_token_env_var="${TOKEN_ENV}",tool_timeout_sec=900,default_tools_approval_mode="approve",omit_tools_from=["deferred"]}`
 export const CODEX_TIER: EngineTierMap = { fast: { effort: 'low' }, work: { effort: 'medium' }, smart: { model: 'gpt-6-astra', effort: 'high' } }
 const NATIVE_KEEP = new Set(['shell_tool', 'unified_exec', 'shell_snapshot', 'shell_snapshot_v2'])
 const NATIVE_OUTPUT_LIMIT = `tool_output_token_limit=${NATIVE_OUTPUT_BYTES / 4 - 250}`

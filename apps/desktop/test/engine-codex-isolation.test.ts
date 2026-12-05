@@ -237,7 +237,7 @@ describe('text runtime desktop isolation boundary', () => {
     expect(job).toEqual(expect.objectContaining({ opening: 'Earlier', prompt: 'Do it' }))
     expect(job.native).toBeUndefined()
     expect(spec.instructions).toBe('Rules')
-    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_BOT_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve"\}\}$/)
+    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_BOT_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve",omit_tools_from=\["deferred"\]\}\}$/)
     expect(spec.config.slice(1)).toEqual(RUNTIME_TOOLS_OFF)
     expect(new CodexEngine().desktopToolIsolation).toBe(true)
   })
@@ -261,6 +261,7 @@ describe('text runtime desktop isolation boundary', () => {
     expect(fixture.native).toHaveBeenCalledTimes(2)
     expect(fixture.native.mock.lastCall![0].native).toBeUndefined()
     expect(fixture.native.mock.lastCall![1].config.slice(1)).toEqual(RUNTIME_TOOLS_OFF)
+    for (const [, spec] of fixture.native.mock.calls as [unknown, { config: string[] }][]) expect(spec.config[0]).toMatch(/engram_tools=\{[^}]*omit_tools_from=\["deferred"\]\}/)
   })
   it('does not replay native work after a runtime failure', async () => {
     fixture.native.mockResolvedValueOnce({ answer: 'Partial work', error: 'Runtime failed' })
@@ -321,6 +322,7 @@ describe('text runtime desktop isolation boundary', () => {
       const [, used] = fixture.native.mock.calls[0]! as [unknown, { env: Record<string, string>; config: string[] }]
       expect(used.env).toEqual(spareSpec.env)
       expect(used.config).toEqual(spareSpec.config)
+      expect(spareSpec.config[0]).toMatch(/engram_tools=\{[^}]*omit_tools_from=\["deferred"\]\}/)
     } finally { closeCodexSessions() }
   })
 

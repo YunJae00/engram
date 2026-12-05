@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NATIVE_OUTPUT_BYTES } from 'core'
 import { codexBinary } from '../src/main/engine-cloud.js'
+import { RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
 import { modelEndpoint, toolServer, type Endpoint, type Reply } from './helpers/model-endpoint.js'
 
 const CLAUDE_HOME = process.env['ENGRAM_CLAUDE_RUNTIME_HOME'] ?? resolve(__dirname, '../../../../../../local-testers/seed/runtimes/claude/0.3.272')
@@ -149,5 +150,49 @@ describe('a native command that prints a lot reaches the model within NATIVE_OUT
     const sizes = await claudeCommandOutput(size)
     expect(sizes).toHaveLength(1)
     expect(sizes[0]!).toBeLessThanOrEqual(NATIVE_OUTPUT_BYTES)
+  })
+})
+
+async function codexToolsShown(server: string[]): Promise<number> {
+  const binary = codexBinary()
+  if (!binary) throw new Error('the pinned codex runtime is not installed')
+  const endpoint = await modelEndpoint('openai', () => ({ text: 'done', input: 10 }))
+  const names = Array.from({ length: 30 }, (_, i) => `lighthouse_log_${i}`)
+  const tools = await toolServer(names.map(name => ({ name, run: () => 'ok' })), endpoint.mark)
+  open.push(endpoint, tools)
+  const cwd = mkdtempSync(join(tmpdir(), 'rb-')), home = mkdtempSync(join(tmpdir(), 'rb-home-')), catalog = join(home, 'catalog.json')
+  writeFileSync(catalog, JSON.stringify({ models: [{ slug: 'probe-model', display_name: 'Probe', description: 'probe', base_instructions: 'You are a probe.', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'medium', description: 'medium' }], shell_type: 'unified_exec', visibility: 'list', supported_in_api: true, priority: 1, additional_speed_tiers: [], service_tiers: [], availability_nux: null, upgrade: null, include_skills_usage_instructions: false, include_plugin_usage_instructions: false, include_apps_usage_instructions: false, default_reasoning_summary: 'none', support_verbosity: true, default_verbosity: 'low', apply_patch_tool_type: 'freeform', web_search_tool_type: 'text_and_image', truncation_policy: { mode: 'tokens', limit: 10_000 }, supports_image_detail_original: true, context_window: 272_000, max_context_window: 272_000, comp_hash: '3000', effective_context_window_percent: 95, experimental_supported_tools: [], input_modalities: ['text'], supports_search_tool: true, supports_experimental_context: true, use_responses_lite: true, node_repl_auto_review_required: false, node_repl_disabled: false, tool_mode: 'code_mode_only', multi_agent_version: 'v2' }] }))
+  const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="probe-model"', `model_catalog_json=${JSON.stringify(catalog)}`, `mcp_servers.probe.url="${tools.url}"`, 'mcp_servers.probe.default_tools_approval_mode="approve"', ...server.map(entry => `mcp_servers.probe.${entry}`), ...RUNTIME_TOOLS_OFF]
+  const child = spawn(binary, ['app-server', ...config.flatMap(entry => ['-c', entry])], { cwd, env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' } })
+  open.push({ close: () => child.kill() })
+  let serial = 0
+  const pending = new Map<number, (result: Record<string, unknown>) => void>()
+  const write = (message: unknown): void => { child.stdin.write(`${JSON.stringify(message)}\n`) }
+  const send = (method: string, params: unknown): Promise<Record<string, unknown>> => new Promise(go => { const id = ++serial; pending.set(id, go); write({ id, method, params }) })
+  let done!: () => void
+  const finished = new Promise<void>(go => { done = go })
+  child.on('exit', () => { done(); for (const go of pending.values()) go({}) })
+  createInterface({ input: child.stdout }).on('line', line => {
+    const message = JSON.parse(line) as { id?: number; method?: string; result?: Record<string, unknown> }
+    if (message.method && message.id !== undefined) { write({ id: message.id, result: { decision: 'accept' } }); return }
+    if (message.method === 'turn/completed') done()
+    if (!message.method && message.id !== undefined) pending.get(message.id)?.(message.result ?? {})
+  })
+  await send('initialize', { clientInfo: { name: 'probe', title: 'probe', version: '1' }, capabilities: { experimentalApi: true } })
+  write({ method: 'initialized' })
+  const thread = await send('thread/start', { cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true })
+  await send('turn/start', { threadId: (thread['thread'] as { id: string }).id, input: [{ type: 'text', text: 'go', text_elements: [] }], approvalPolicy: 'never' })
+  await Promise.race([finished, new Promise(go => setTimeout(go, 30_000))])
+  if (!endpoint.bodies.length) throw new Error('codex sent no model request')
+  const first = JSON.stringify(endpoint.bodies[0])
+  return names.filter(name => first.includes(name)).length
+}
+
+describe('every bot tool is in the model\'s first request on a codex model that searches and runs tools in code', () => {
+  it('codex 0.155.1 shows none of a server\'s tools without omit_tools_from, so a model finds a tool only if its search hits it', async () => {
+    expect(await codexToolsShown([])).toBe(0)
+  })
+  it('codex 0.155.1 shows all of them with the adapter\'s server entry', async () => {
+    expect(await codexToolsShown(['omit_tools_from=["deferred"]'])).toBe(30)
   })
 })
