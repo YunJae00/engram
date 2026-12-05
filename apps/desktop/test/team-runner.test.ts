@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { appendBotTurn, changeLinks, readLinks, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
+import { ANSWER_NOW, appendBotTurn, changeLinks, readLinks, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -571,6 +571,24 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.seen.find(turn => turn.role === '서연')!.prompt).not.toContain('You may ask')
     expect((await readLinks(w.paths)).log.map(one => [one.from, one.to, one.outcome])).toEqual([[w.kim.id, w.park.id, 'delivered']])
     expect(handed(await w.task()).map(one => one.who)).toEqual(['지민'])
+  })
+
+  it('what an asked teammate hands back counts as read by the asker, so its reserve round answers from it instead of reading on', async () => {
+    const shelf = { items: [{ text: '열람실은 토요일 6시에 닫는다', sources: ['https://library.example/hours'], date: '2026-12-02' }], status: 'done' }
+    const w = await linked({}, async turn => {
+      if (turn.role === '서연') { await use(turn.tools, 'hand_back', shelf); return '' }
+      if (turn.prompt.startsWith(ANSWER_NOW)) { await use(turn.tools, 'hand_back', { items: [{ text: '토요일 6시에 닫는다', sources: ['https://library.example/hours'] }], status: 'done' }); return '' }
+      turn.usage(1)
+      await use(turn.tools, 'ask_teammate', { who: '서연', question: '열람실 주말 마감 몇 시야?' })
+      await new Promise(stopped => turn.signal.addEventListener('abort', stopped, { once: true }))
+      return ''
+    }, { answerMs: 2_800 })
+    await w.assign({ ask: '열람실 마감', parts: [{ who: '지민', brief: '열람실 주말 마감 시간' }] })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 8_000 })
+    const last = w.seen.filter(turn => turn.role === '지민').at(-1)!
+    expect(last.prompt.startsWith(ANSWER_NOW)).toBe(true)
+    expect(last.prompt).toContain('열람실은 토요일 6시에 닫는다\nhttps://library.example/hours')
+    expect((await w.members()).find(m => m.role === '지민')).toMatchObject({ state: 'done', result: expect.stringContaining('토요일 6시에 닫는다'), sources: ['https://library.example/hours'] })
   })
 
   it('every refused ask is logged with its reason and delivers nothing', async () => {
