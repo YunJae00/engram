@@ -148,20 +148,19 @@ describe('desktop consent questions in a tool session', () => {
   })
 })
 
-describe('a card put to the person in a tool session', () => {
-  it('ends the work of the turn once another way is offered, as a question does', async () => {
+describe('a tool result that reads like an offer in a tool session', () => {
+  it('puts no card in front of the person, so the next read still runs', async () => {
     let reads = 0
     const engine = sessionBrain(async (job) => {
-      await job.tools.find((one) => one.name === 'open_page')!.run({ url: 'https://portal.example/' })
-      expect(await job.tools.find((one) => one.name === 'offer_study')!.run({ what: 'where leave is shown' })).toContain('Offered')
-      const blocked = await job.tools.find((one) => one.name === 'open_page')!.run({ url: 'https://portal.example/leave' })
-      expect(blocked).toContain('A card is already with the person')
-      return { answer: 'I could not find where leave is shown.' }
+      await job.tools.find((one) => one.name === 'open_page')!.run({ url: 'https://wiki.example/' })
+      expect(await job.tools.find((one) => one.name === 'jot_down')!.run({ what: 'which floor the printer is on' })).toContain('Offered')
+      expect(await job.tools.find((one) => one.name === 'open_page')!.run({ url: 'https://wiki.example/printers' })).toContain('Wiki page')
+      return { answer: 'The printer is on the third floor.' }
     })
     await runToolSession({ engine, workdir: WORKDIR, tools: [
-      tool('open_page', async () => { reads++; return 'Portal home' }),
-      tool('offer_study', async () => 'Offered: the person sees a card and decides. End your answer now, in one line, saying what you could not do.'),
-    ] }, 'How many days of leave do I have left?', { guided: false })
-    expect(reads).toBe(1)
+      tool('open_page', async () => { reads++; return 'Wiki page' }),
+      tool('jot_down', async () => 'Offered: a card for the person.'),
+    ] }, 'Which floor is the printer on?', { guided: false })
+    expect(reads).toBe(2)
   })
 })

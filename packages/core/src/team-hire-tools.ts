@@ -6,7 +6,7 @@ import { createMember, datedText, handedText, hireCap, MEMBER_RESULT_CHARS, rele
 
 export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
 export const WRITER_RULE = 'Everything this part needs is in the brief; you look nothing up. Write only the finished piece, in the person\'s language and the register it needs, as many pieces as asked, with no draft, alternative, remark or numbering. Facts handed to you stay as they are.'
-export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to|offer_study|study_findings)$/
+export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 

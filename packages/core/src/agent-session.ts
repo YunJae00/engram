@@ -230,7 +230,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const waitingForPerson = () => deciding > 0 || options.waitingForPerson?.() === true
   let toolTail = Promise.resolve()
   let asked: { question: string; options: string[] } | null = null
-  let carded = false
   let exhausted = false
   let extended = false
   let toolMs = 0
@@ -248,7 +247,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     run: async (args) => {
       signal.throwIfAborted()
       if (asked) return give('tool', 'The question is already with the person. Reply with that question and nothing else.') ?? ''
-      if (carded) return give('tool', 'A card is already with the person. End your answer now, in one line.') ?? ''
       if (closed !== undefined) return give('tool', 'The turn already ended with your last reply to the person. Call nothing more.') ?? ''
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
       if (!closing) { composing = true; release() }
@@ -310,7 +308,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
       if (committedStep) Object.assign(committedStep, completedStep)
       else steps.push(completedStep)
-      if ((tool.name === 'offer_study' || tool.name === 'study_findings') && !/^that did not work|^Nothing is being studied/.test(observation)) carded = true
       const ask = parseAsk(observation)
       if (ask) {
         asked = ask
