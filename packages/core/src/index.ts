@@ -92,7 +92,6 @@ export { teamTool } from './team-tools.js'; export * from './team-hire-tools.js'
 export * from './company-tools.js'
 export { checkedSearch } from './teammate-search.js'
 export { backgroundOpen, hireCap } from './delegated-tasks.js'
-export { askKey } from './repeat.js'
 export {
   factScore,
   forgetFactText,

@@ -802,26 +802,6 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/repeat.ts#ASKING_TAIL": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/repeat.ts#GENERIC": {
-      "hits": 1,
-      "class": "debt",
-      "against": [],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/repeat.ts#askWords": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "w"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/routine-task.ts#routineTask": {
       "hits": 1,
       "class": "debt",

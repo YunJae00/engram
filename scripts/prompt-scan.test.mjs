@@ -179,3 +179,8 @@ test('the brief and the digest read a written field, not a phrase list', () => {
   const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/jobs/')), [])
 })
+
+test('no ask is keyed by a word list: repeat.ts is gone with the card it served', () => {
+  const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('packages/core/src/repeat.ts#')), [])
+})
