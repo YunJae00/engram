@@ -80,11 +80,11 @@ export async function readLinks(paths: VaultPaths): Promise<StaffLinks> {
 }
 
 let queue: Promise<unknown> = Promise.resolve()
-export function changeLinks<T>(paths: VaultPaths, work: (links: StaffLinks) => T): Promise<T> {
+export function changeLinks<T>(paths: VaultPaths, work: (links: StaffLinks) => T | Promise<T>): Promise<T> {
   const next = queue.then(async () => {
     const raw = await readRaw(paths)
     const links: StaffLinks = { rules: raw.rules.filter(validRule), log: raw.log.filter(validExchange) }
-    const out = work(links)
+    const out = await work(links)
     await mkdir(paths.cache, { recursive: true })
     const target = file(paths), scratch = `${target}.${process.pid}.tmp`
     await writeFile(scratch, JSON.stringify({ rules: [...links.rules, ...raw.rules.filter(r => !validRule(r))], log: [...raw.log.filter(e => !validExchange(e)), ...links.log].slice(-LOG_KEEP) }, null, 2))

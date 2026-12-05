@@ -603,6 +603,31 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     }
   })
 
+  it('an ask whose slot is taken while it waits is logged blocked with that reason and leaves the pair allowance for the next ask', async () => {
+    const outs: string[] = []
+    let hires = 0, taken = false
+    const askFor = (() => async () => {
+      if (!taken) await updateTask(w.paths, w.id, t => { taken = true; hires = t.team!.hires; t.team!.hires = hireCap(t.team!) })
+      return 'approve'
+    }) as unknown as Parameters<typeof teamRunner>[0]['askFor']
+    const w = await linked({ approve: true, perHour: 1 }, async turn => {
+      if (turn.role === '지민') {
+        outs.push(await use(turn.tools, 'ask_teammate', { who: '서연', question: '우산 어디 뒀어?' }))
+        await updateTask(w.paths, w.id, t => { t.team!.hires = hires })
+        outs.push(await use(turn.tools, 'ask_teammate', { who: '서연', question: '우산 어디 뒀어?' }))
+      }
+      else await use(turn.tools, 'hand_back', oven)
+      return turn.role === '지민' ? found('우산', 'https://lost.example/umbrella') : ''
+    }, { askFor })
+    await w.assign({ ask: '우산', parts: [{ who: '지민', brief: '잃어버린 우산 찾기' }] })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    expect(outs.map(out => JSON.parse(out).delivered)).toEqual([false, true])
+    expect(JSON.parse(outs[0]!).reason).toMatch(/^Hire budget/)
+    const log = (await readLinks(w.paths)).log
+    expect(log.map(one => [one.outcome, one.reason?.split(':')[0]])).toEqual([['blocked', 'Hire budget'], ['delivered', undefined]])
+    expect((await w.members()).filter(m => m.parentId)).toHaveLength(1)
+  })
+
   it('stop during an ask ends the asked part and the asker at once', async () => {
     const outs: string[] = []
     let asking!: () => void

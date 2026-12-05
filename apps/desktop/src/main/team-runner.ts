@@ -190,10 +190,14 @@ export function teamRunner(deps: {
           const said = card ? await card({ words: `${me.role} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const) : 'cancel'
           if (said !== 'approve' && said !== 'always') return refuse('declined')
         }
-        const sent = await changeLinks(paths, l => { const d = linkDecision(l.rules, mates, l.log, asker, to); const pass = d.ok && (!d.rule.approve || !!peek.rule.approve); l.log.push(pass ? line('delivered') : line('blocked', d.ok ? 'needs approval' : d.reason)); return pass ? undefined : d.ok ? 'needs approval' : d.reason })
-        if (sent) return JSON.stringify({ delivered: false, reason: sent })
-        const part = await change(taskId, (task, all) => { const m = task.team?.members.find(one => one.id === id); return m ? askPart(task, m, target, question, now(), all) : { refused: 'asker gone' } })
-        if (!part || 'refused' in part) return JSON.stringify({ delivered: false, reason: part?.refused ?? 'job gone' })
+        const part = await changeLinks(paths, async l => {
+          const d = linkDecision(l.rules, mates, l.log, asker, to)
+          const made = !d.ok ? { refused: d.reason } : d.rule.approve && !peek.rule.approve ? { refused: 'needs approval' }
+            : await change(taskId, (task, all) => { const m = task.team?.members.find(one => one.id === id); return m ? askPart(task, m, target, question, now(), all) : { refused: 'asker gone' } }) ?? { refused: 'job gone' }
+          l.log.push('refused' in made ? line('blocked', made.refused) : line('delivered'))
+          return made
+        })
+        if ('refused' in part) return JSON.stringify({ delivered: false, reason: part.refused })
         await runOne(taskId, leadChannel, part.id, AbortSignal.any([control.signal, ...(toolSignal ? [toolSignal] : [])]), kit, Math.max(0, budget - used), undefined, Date.now() + window)
         const answered = (await find(taskId))?.team?.members.find(one => one.id === part.id)
         return JSON.stringify({ delivered: true, from: target.name, ...(answered?.handBack ? { status: answered.handBack.status, items: answered.handBack.items } : { answered: false }) })
