@@ -17,15 +17,6 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/aside-ipc.ts#registerAsideIpc": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "said",
-        "text"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/bot-title.ts#tidyTitle": {
       "hits": 1,
       "class": "debt",
@@ -186,6 +177,24 @@
       "against": [],
       "owner": "none"
     },
+    "apps/desktop/src/main/locale/stop-words.ts#stopAsked": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "apps/desktop/src/main/aside-ipc.ts#registerAsideIpc(text)",
+        "apps/desktop/src/main/runner.ts#runCase(next.text)",
+        "text"
+      ],
+      "owner": "none"
+    },
+    "apps/desktop/src/main/locale/stop-words.ts#stopLineIn": {
+      "hits": 1,
+      "class": "gate",
+      "against": [
+        "text"
+      ],
+      "owner": "none"
+    },
     "apps/desktop/src/main/notification-watch.ts#PRIVATE_RE": {
       "hits": 1,
       "class": "gate",
@@ -247,14 +256,6 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/runner.ts#runCase": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "next.text"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/task-closing.ts#isKorean": {
       "hits": 1,
       "class": "debt",
@@ -289,7 +290,6 @@
       "against": [
         "apps/desktop/src/main/answer.ts#beginAnswer(message)",
         "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
-        "apps/desktop/src/main/runner.ts#runCase(next.text)",
         "message",
         "turn.text"
       ],
@@ -2038,10 +2038,6 @@
       "calls": 1,
       "owner": "step3-pgen-d"
     },
-    "apps/desktop/src/main/work-map-job.ts#refreshWorkMap": {
-      "calls": 1,
-      "owner": "step3-pgen-g"
-    },
     "packages/core/src/agent-loop.ts#agentLoop": {
       "calls": 1,
       "owner": "step3-pgen-b"
@@ -2063,6 +2059,10 @@
       "owner": "carrier"
     },
     "packages/core/src/jobs/runner.ts#JobRunner": {
+      "calls": 1,
+      "owner": "step3-pgen-g"
+    },
+    "packages/core/src/work-map.ts#labelWorkMap": {
       "calls": 1,
       "owner": "step3-pgen-g"
     }

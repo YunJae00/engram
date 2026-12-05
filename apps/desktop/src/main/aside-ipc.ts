@@ -6,7 +6,7 @@ import { changeCheckpoint, readCheckpoint } from './bot-checkpoint.js'
 import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, workSoFar } from './turn-state.js'
-import { STOP_WORDS, stopLine } from './locale/stop-words.js'
+import { stopAsked, stopLineIn } from './locale/stop-words.js'
 
 export { stopLine } from './locale/stop-words.js'
 
@@ -44,11 +44,9 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown): Promise<{ ok: boolean; reply?: string; action?: 'stop' }> => {
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || !text.trim() || text.length > STEER_CAP) return { ok: false }
     const busy = deps.busy(channel)
-    const inKorean = async (): Promise<boolean> => [text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, channel.slice('bot-'.length), 6).catch(() => [])).map(turn => turn.text)].some(said => /[가-힣]/.test(said))
-    if (busy && deps.stop && STOP_WORDS.test(text)) {
+    if (busy && deps.stop && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
-      const korean = await inKorean()
-      const reply = stopLine(korean)
+      const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, channel.slice('bot-'.length), 6).catch(() => [])).map(turn => turn.text)])
       await changeCheckpoint(deps.paths, channel.slice('bot-'.length), state => state.pending.length ? { ...state, pending: [] } : state).catch(() => flog('aside', 'checkpoint-write-failed'))
       taskQueued(channel.slice('bot-'.length), false)
       await appendBotTurn(deps.paths, channel.slice('bot-'.length), { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })

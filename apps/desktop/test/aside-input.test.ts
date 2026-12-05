@@ -85,6 +85,27 @@ it('relays every message said while the turn runs, whatever it says, and refuses
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
+it('a Korean room\'s stop line is Korean for an English stop word, with no setting read', async () => {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const cache = await mkdtemp(join(temporary, 'aside-quince-'))
+  const paths = { cache } as VaultPaths
+  const stopped: [string, string][] = []
+  registerAsideIpc({ paths, busy: () => true, reading: () => false, followUp: async () => true, setOffersAside: async () => {}, stop: async (channel, said) => { stopped.push([channel, said]) } })
+  try {
+    const at = new Date().toISOString()
+    await appendBotTurn(paths, 'quince', { role: 'user', text: '모과 수확 시기 알아봐 줘', at })
+    await appendBotTurn(paths, 'quince', { role: 'assistant', text: '알아볼게요.', at })
+    await appendBotTurn(paths, 'pear', { role: 'user', text: 'Find the pear harvest dates', at })
+    await appendBotTurn(paths, 'plum', { role: 'user', text: 'Find the plum harvest dates', at })
+    expect(await handlers.get('chat:say')!({}, 'bot-quince', 'abort')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
+    expect(await handlers.get('chat:say')!({}, 'bot-pear', '중단해줘')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
+    expect(await handlers.get('chat:say')!({}, 'bot-plum', 'abort')).toEqual({ ok: true, action: 'stop', reply: 'Stopped.' })
+    await new Promise(done => setImmediate(done))
+    expect(stopped).toEqual([['bot-quince', '멈췄어요.'], ['bot-pear', '멈췄어요.'], ['bot-plum', 'Stopped.']])
+  } finally { await rm(cache, { recursive: true, force: true }) }
+})
+
 it('stops the conversation at once when the whole message is a stop word, and leaves any other message to the turn', async () => {
   const { STOP_WORDS } = await import('../src/main/locale/stop-words.js')
   for (const word of ['멈춰', '멈춰!', ' 그만해 ', '중지해줘', '취소', 'stop', 'Stop.', 'cancel']) expect(STOP_WORDS.test(word), word).toBe(true)

@@ -9,8 +9,7 @@ import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import type { teamRunner } from './team-runner.js'
-import { STOP_WORDS, stopLine } from './locale/stop-words.js'
-import { threadKorean } from './usage-limit.js'
+import { stopAsked, stopLineIn } from './locale/stop-words.js'
 
 const SETTLE_MS = 3_000
 const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
@@ -190,7 +189,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       secondDone = new Promise((resolve, reject) => { const send = () => { second = setTimeout(() => {
         void (async () => {
           const enteredAt = performance.now() - startedAt
-          const line = STOP_WORDS.test(next.text) ? stopLine(threadKorean(next.text, world.history)) : undefined
+          const line = stopAsked(next.text) ? stopLineIn([next.text, ...world.history.slice(-6).map(turn => turn.text)]) : undefined
           const busy = !trace || (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
           if (line && team && busy) {
             personStopped = true

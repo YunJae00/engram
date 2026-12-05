@@ -161,3 +161,10 @@ test('the company lane is gone: the ledger has no entry owned by step3-9', () =>
   const owned = Object.values(ledger).flatMap(section => Object.entries(section)).filter(([, entry]) => entry.owner === 'step3-9').map(([key]) => key)
   assert.deepEqual(owned, [])
 })
+
+test('the stop line has one language rule beside the stop catalog, and no caller tests the script itself', () => {
+  const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
+  assert.deepEqual(matching['apps/desktop/src/main/locale/stop-words.ts#stopAsked'], { hits: 1, class: 'gate', against: ['apps/desktop/src/main/aside-ipc.ts#registerAsideIpc(text)', 'apps/desktop/src/main/runner.ts#runCase(next.text)', 'text'], owner: 'none' })
+  assert.deepEqual(matching['apps/desktop/src/main/locale/stop-words.ts#stopLineIn'], { hits: 1, class: 'gate', against: ['text'], owner: 'none' })
+  assert.deepEqual(Object.keys(matching).filter(key => key.startsWith('apps/desktop/src/main/aside-ipc.ts#') || key.startsWith('apps/desktop/src/main/runner.ts#')), [])
+})
