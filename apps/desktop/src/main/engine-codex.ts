@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { logSessionTools } from './session-diagnostics.js'
-import { ENGINE_BUDGETS, pickEngineTier, type EngineTierMap, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { ENGINE_BUDGETS, NATIVE_OUTPUT_BYTES, pickEngineTier, type EngineTierMap, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { codexBinary, withHelpersOnPath, type CloudEngine } from './engine-cloud.js'
 import { commandText, LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions, type RunText } from './run-text.js'
 import { cloudErrorKind } from './usage-limit.js'
@@ -29,6 +29,7 @@ const TOKEN_ENV = 'ENGRAM_COMET_TOOL_TOKEN'
 const endpointOf = (server: ToolServer): string => `{url=${JSON.stringify(server.url)},bearer_token_env_var="${TOKEN_ENV}",tool_timeout_sec=900,default_tools_approval_mode="approve"}`
 export const CODEX_TIER: EngineTierMap = { fast: { effort: 'low' }, work: { effort: 'medium' }, smart: { model: 'gpt-6-astra', effort: 'high' } }
 const NATIVE_KEEP = new Set(['shell_tool', 'unified_exec', 'shell_snapshot', 'shell_snapshot_v2'])
+const NATIVE_OUTPUT_LIMIT = `tool_output_token_limit=${NATIVE_OUTPUT_BYTES / 4 - 250}`
 export const NATIVE_TOOLS_OFF = RUNTIME_TOOLS_OFF.filter(entry => entry !== 'include_apply_patch_tool=false' && !NATIVE_KEEP.has(entry.slice('features.'.length, -'=false'.length)))
   .concat('notify=[]')
 
@@ -260,7 +261,7 @@ export class CodexEngine implements CloudEngine {
         const selected = await this.selected(job)
         job.signal?.throwIfAborted()
         const warmed = await warmCodexSession({ rpc: appServer(binary), env,
-          config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpoint }), ...NATIVE_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)],
+          config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpoint }), ...NATIVE_TOOLS_OFF, NATIVE_OUTPUT_LIMIT, ...codexProviderOverrides(this.accountProfile)],
           instructions: job.system.replaceAll(job.native.cwd, cwd), ...(selected.model ? { model: selected.model } : {}),
         }, { ...job.native, cwd, readRoots: job.native.readRoots?.map(root => root === job.native!.cwd ? cwd : root) })
         if (!warmed) { spareServers.delete(cwd); await server.close(); break }
@@ -310,7 +311,7 @@ export class CodexEngine implements CloudEngine {
       const turn = { ...plain, effort: selected.effort, ...(pooled ? { sessionKey: pooled } : {}), signal: abort.signal }
       if (native) {
         const result = await runCodexNative({ ...turn, native }, {
-          rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...NATIVE_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)],
+          rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...NATIVE_TOOLS_OFF, NATIVE_OUTPUT_LIMIT, ...codexProviderOverrides(this.accountProfile)],
           instructions: job.system, ...(selected.model ? { model: selected.model } : {}),
         })
         if (job.signal?.aborted) return { answer: '', error: 'canceled' }

@@ -84,7 +84,7 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
   const files: string[] = []
   const evidencePaths: string[] = []
   const pictures = new Map<string, { name: string; data: string; mimeType: string }>()
-  let remaining = 120_000
+  let remaining = 120_000, remainingBytes = 120_000
   for (const id of ids) {
     signal?.throwIfAborted()
     const { path, bytes } = await readAttachment(paths, id, signal)
@@ -110,9 +110,11 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
       continue
     }
     const tableValidation = typeof text === 'string' ? validateTextTable(text, name) : undefined
-    const cap = Math.min(remaining, 60_000)
-    const content = text?.slice(0, cap)
-    remaining -= content?.length ?? 0
+    const sliced = text?.slice(0, Math.min(remaining, 60_000))
+    const content = sliced === undefined ? undefined : Buffer.from(sliced).subarray(0, remainingBytes).toString().replace(/\uFFFD+$/, '')
+    const cap = content?.length ?? 0
+    remaining -= cap
+    remainingBytes -= Buffer.byteLength(content ?? '')
     if (text && text.length > cap) limits.push(`text is limited to ${cap.toLocaleString('en-US')} characters here and 120,000 per turn.`)
     if (content && limits.length === 0 && tableValidation?.valid !== false) evidencePaths.push(path)
     const tableNote = tableValidation ? `\n[Table check: ${JSON.stringify(tableValidation)}. Rows include the header.]` : ''

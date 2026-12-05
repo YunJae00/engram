@@ -46,6 +46,15 @@ it('keeps attached bytes in chat cache, includes their content in context, and l
   expect(read.evidencePaths).toEqual(read.paths)
 })
 
+it('holds a turn\'s attached text to 120,000 bytes as well as 120,000 characters, with the partial line on each cut file', async () => {
+  const paths = vaultPaths(root)
+  const saved = [await saveChatAttachment(paths, '회의록1.txt', Buffer.from('회의 내용 정리\n'.repeat(9_000))), await saveChatAttachment(paths, '회의록2.txt', Buffer.from('결정 사항 목록\n'.repeat(9_000))), await saveChatAttachment(paths, '회의록3.txt', Buffer.from('다음 할 일\n'.repeat(9_000)))]
+  const read = await readChatAttachments(paths, saved.map(one => one.id))
+  const bodies = read.context.split(/\n\nAttachment "/).slice(1).map(part => part.replace(/^[^\n]*\n/, '').replace(/\n\[Partial:[^\]]*\]$/, ''))
+  expect(bodies.reduce((sum, body) => sum + Buffer.byteLength(body), 0)).toBeLessThanOrEqual(120_000)
+  expect(read.context.match(/\[Partial: text is limited to [\d,]+ characters here and 120,000 per turn\.\]/g)!.length).toBe(3)
+})
+
 it('previews only bounded saved attachments and does not invent video analysis', async () => {
   const paths = vaultPaths(root)
   const text = await saveChatAttachment(paths, 'Pasted text.txt', Buffer.from('long reference\n'.repeat(5000)))

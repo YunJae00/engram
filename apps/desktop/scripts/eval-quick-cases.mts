@@ -1,6 +1,7 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { BUBBLES_AT_MOST, drawnBubbles } from '../src/renderer/src/markdown.js'
 import { langOf, said, shown, withReplyChecks } from './reply-checks.mts'
+import { takeCallInputs } from '../src/main/session-diagnostics.js'
 
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDateString('en-CA')
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`)
@@ -162,4 +163,5 @@ export const GRADED: EvalCase[] = [
   },
 ]
 
-export const CASES = GRADED.map(one => withReplyChecks(one))
+export const withInputSize = (one: EvalCase): EvalCase => ({ ...one, grade: run => ({ ...one.grade(run), 'input-size': takeCallInputs().every(call => call.maxCallInput <= call.ceiling) }) })
+export const CASES = GRADED.map(one => withInputSize(withReplyChecks(one)))

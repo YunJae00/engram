@@ -8,7 +8,7 @@ import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 
 type Data = Record<string, unknown>
-const sessionLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data)
+const sessionLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data).filter(line => !('maxCallInput' in line))
 
 it('logs the actual session menu without prompt contents or any second-model field', () => {
   logSessionTools('codex', { tools: [{ name: 'page_steps' }], prompt: 'private prompt', system: 'private system' } as ToolSessionJob)
@@ -72,9 +72,11 @@ it('each adapter reports a response start and the input of the response last sta
       return { turn: { id: 'u1' } }
     },
   })
-  const job: ToolSessionJob = { workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'system', prompt: 'When does the ferry leave?', tools: [], maxCalls: 10, sessionKey: 'events', ...events }
+  const job: ToolSessionJob = { workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'system', prompt: 'When does the ferry leave?', tools: [], maxCalls: 10, sessionKey: 'events', firstCallCount: 61_000, ...events }
   try { await runCodexNative(job, { rpc, env: {}, config: [], instructions: 'rules' }) } finally { closeCodexSessions() }
   expect(seen).toEqual(['start', 'input 11946', 'start', 'input 12912', 'start', 'start'])
+  const maxLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data).filter(line => 'maxCallInput' in line)
+  expect(maxLines().at(-1)).toEqual({ engine: 'codex', session: 'events', firstCallCount: 61_000, maxCallInput: 12_912 })
 
   seen.length = 0
   const stream = [
@@ -96,4 +98,5 @@ it('each adapter reports a response start and the input of the response last sta
   const pool = new SessionPool()
   try { await pool.run({ ...job, sessionKey: 'events-claude' }, { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }) } finally { pool.closeAll() }
   expect(seen).toEqual(['start', 'input 15974', 'start'])
+  expect(maxLines().at(-1)).toEqual({ engine: 'claude', session: 'events-claude', firstCallCount: 61_000, maxCallInput: 15_974 })
 })

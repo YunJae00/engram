@@ -1,4 +1,4 @@
-import { RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { NATIVE_OUTPUT_BYTES, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -6,6 +6,7 @@ import { dirname } from 'node:path'
 import { flog } from './flog.js'
 import { spawnRuntime } from './process-client.js'
 import { claudeTokenUsage } from './claude-token-usage.js'
+import { logCallInputs } from './session-diagnostics.js'
 import { currentLease, idleBeyond, inTurnSlot, type Lease } from './worker-pool.js'
 
 export interface SdkUserMessage {
@@ -78,6 +79,8 @@ interface Turn {
   onResponseStart?: () => void
   onCallInput?: (tokens: number) => void
   give?: ToolSessionJob['give']
+  job: ToolSessionJob
+  maxInput: number
   calls: Set<string>
   steers: string[]
   unsteer(): void
@@ -166,7 +169,7 @@ class WarmSession {
       prompt: this.input(),
       options: {
         cwd: job.native?.cwd ?? spec.workdir,
-        env: spec.env,
+        env: job.native ? { ...spec.env, BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } : spec.env,
         pathToClaudeCodeExecutable: spec.binary,
         spawnClaudeCodeProcess: spawnRuntime,
         abortController: this.abort,
@@ -282,7 +285,7 @@ class WarmSession {
     this.turn?.onResponseStart?.()
     const usage = event.message?.usage ?? {}
     const input = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].reduce((sum, field) => sum + (Number.isSafeInteger(usage[field]) && (usage[field] as number) > 0 ? usage[field] as number : 0), 0)
-    if (input > 0) this.turn?.onCallInput?.(input)
+    if (input > 0 && this.turn) { this.turn.maxInput = Math.max(this.turn.maxInput, input); this.turn.onCallInput?.(input) }
   }
 
   private track(message: SdkMessage): void {
@@ -335,6 +338,7 @@ class WarmSession {
     clearTimeout(turn.idle)
     this.native = undefined
     this.resetNative()
+    logCallInputs('claude', turn.job, turn.maxInput)
     turn.detachAbort()
     turn.unsteer()
     turn.resolve(result)
@@ -357,7 +361,7 @@ class WarmSession {
       }
       const onAbort = (): void => cut('canceled')
       const now = performance.now()
-      const turn: Turn = { calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
+      const turn: Turn = { job, maxInput: 0, calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
       this.turn = turn
       turn.onUsage = job.onUsage
       turn.onResponseStart = job.onResponseStart

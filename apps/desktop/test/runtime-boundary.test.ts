@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { NATIVE_OUTPUT_BYTES } from 'core'
 import { codexBinary } from '../src/main/engine-cloud.js'
 import { modelEndpoint, toolServer, type Endpoint, type Reply } from './helpers/model-endpoint.js'
 
@@ -82,5 +83,71 @@ describe('runtime report order (pinned facts of the measured runtimes)', () => {
   it('codex 0.155.1 gives no report when the stream carries no usage', async () => {
     const seen = await codexOrder({ input: null })
     expect(seen.marks.slice(0, seen.marks.indexOf('model-request 2'))).not.toContain('usage-notification')
+  })
+})
+
+const bigFolder = (): string => { const cwd = mkdtempSync(join(tmpdir(), 'rb-big-')); writeFileSync(join(cwd, 'big.txt'), '가나다라마바사아자차\n'.repeat(1_000_000 / 31)); return cwd }
+
+async function codexCommandOutput(): Promise<number[]> {
+  const binary = codexBinary()
+  if (!binary) throw new Error('the pinned codex runtime is not installed')
+  let after: Record<string, unknown> | undefined
+  const endpoint = await modelEndpoint('openai', (index, body) => {
+    if (index === 0) return { calls: [{ name: 'exec_command', args: { cmd: 'cat big.txt', yield_time_ms: 5_000 } }], input: 1_000 }
+    after = body
+    return { text: 'done', input: 2_000 }
+  })
+  open.push(endpoint)
+  const cwd = bigFolder(), home = mkdtempSync(join(tmpdir(), 'rb-home-'))
+  const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="gpt-5"', `tool_output_token_limit=${NATIVE_OUTPUT_BYTES / 4 - 250}`]
+  const child = spawn(binary, ['app-server', ...config.flatMap(entry => ['-c', entry])], { cwd, env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' } })
+  open.push({ close: () => child.kill() })
+  let serial = 0
+  const pending = new Map<number, (result: Record<string, unknown>) => void>()
+  const write = (message: unknown): void => { child.stdin.write(`${JSON.stringify(message)}\n`) }
+  const send = (method: string, params: unknown): Promise<Record<string, unknown>> => new Promise(go => { const id = ++serial; pending.set(id, go); write({ id, method, params }) })
+  let done!: () => void
+  const finished = new Promise<void>(go => { done = go })
+  createInterface({ input: child.stdout }).on('line', line => {
+    const message = JSON.parse(line) as { id?: number; method?: string; result?: Record<string, unknown> }
+    if (message.method && message.id !== undefined) { write({ id: message.id, result: { decision: 'accept' } }); return }
+    if (message.method === 'turn/completed') done()
+    if (!message.method && message.id !== undefined) pending.get(message.id)?.(message.result ?? {})
+  })
+  await send('initialize', { clientInfo: { name: 'probe', title: 'probe', version: '1' }, capabilities: { experimentalApi: true } })
+  write({ method: 'initialized' })
+  const thread = await send('thread/start', { cwd, approvalPolicy: 'never', sandbox: 'danger-full-access', ephemeral: true })
+  await send('turn/start', { threadId: (thread['thread'] as { id: string }).id, input: [{ type: 'text', text: 'go', text_elements: [] }], approvalPolicy: 'never' })
+  await Promise.race([finished, new Promise(go => setTimeout(go, 40_000))])
+  return ((after?.['input'] ?? []) as { type: string; output?: unknown }[]).filter(item => item.type === 'function_call_output').map(item => Buffer.byteLength(typeof item.output === 'string' ? item.output : JSON.stringify(item.output)))
+}
+
+async function claudeCommandOutput(size: number): Promise<number[]> {
+  const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string }> }
+  let after: Record<string, unknown> | undefined
+  const endpoint = await modelEndpoint('anthropic', (index, body) => {
+    if (index === 0) return { calls: [{ name: 'Bash', args: { command: 'cat big.txt', description: 'print the file' } }], input: 1_000 }
+    after = body
+    return { text: 'done', input: 2_000 }
+  })
+  open.push(endpoint)
+  const cwd = mkdtempSync(join(tmpdir(), 'rb-big-'))
+  writeFileSync(join(cwd, 'big.txt'), '가나다라마바사아자차\n'.repeat(size / 31))
+  const query = sdk.query({ prompt: 'go', options: { cwd, pathToClaudeCodeExecutable: join(CLAUDE_HOME, 'runtime', 'claude'), tools: ['Bash'], allowedTools: ['Bash'], permissionMode: 'bypassPermissions', persistSession: false, settingSources: [], model: 'claude-sonnet-4-5', maxTurns: 3,
+    env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'rb-cc-')), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } } })
+  for await (const message of query) if (message.type === 'result') break
+  return ((after?.['messages'] ?? []) as { content?: unknown }[]).flatMap(message => Array.isArray(message.content) ? message.content as { type: string; content?: unknown }[] : []).filter(block => block.type === 'tool_result').map(block => Buffer.byteLength(typeof block.content === 'string' ? block.content : JSON.stringify(block.content)))
+}
+
+describe('a native command that prints a lot reaches the model within NATIVE_OUTPUT_BYTES (test 6a)', () => {
+  it('codex 0.155.1 with the adapter\'s output limit', async () => {
+    const sizes = await codexCommandOutput()
+    expect(sizes).toHaveLength(1)
+    expect(sizes[0]!).toBeLessThanOrEqual(NATIVE_OUTPUT_BYTES)
+  })
+  it.each([30_000, 1_000_000])('claude 0.3.272 with the adapter\'s output limit, a command that prints %i bytes', async size => {
+    const sizes = await claudeCommandOutput(size)
+    expect(sizes).toHaveLength(1)
+    expect(sizes[0]!).toBeLessThanOrEqual(NATIVE_OUTPUT_BYTES)
   })
 })

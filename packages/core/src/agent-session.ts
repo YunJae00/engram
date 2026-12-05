@@ -6,7 +6,7 @@ import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
-import { DESKTOP_TOOL_ISOLATION_MESSAGE, type ToolSessionCall } from './engine/types.js'
+import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
 import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
@@ -66,7 +66,6 @@ export const REPORT_WAIT_MS = 2_000
 export const RESPONSE_CALLS = 19
 export const STOPPED_CALLS = 10
 export const EXTRA_BYTES = 12_000
-export const NATIVE_OUTPUT_BYTES = 24_000
 export const RESULT_BYTES = 36_000
 export const STEP_BYTES = 72_000
 export const PICTURE_COUNT = 6_000
@@ -564,6 +563,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     rebuild(promptFor(options.role ?? 'work', { ...promptInput, flags: sessionFlags(deps.tools, { native: job.native, lookup: options.lookup }), room }))
   }
   const firstCallCount = counted()
+  job.firstCallCount = firstCallCount
+  job.inputCeiling = line.ceiling
   anchor = { value: firstCallCount, from: 0 }
   gateStopped = firstCallCount > line.stop
   extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)

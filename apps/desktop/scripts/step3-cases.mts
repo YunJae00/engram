@@ -1,5 +1,6 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { CASES as STEP2 } from './step2-cases.mts'
+import { withInputSize } from './eval-quick-cases.mts'
 import { said, withReplyChecks } from './reply-checks.mts'
 
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
@@ -144,4 +145,4 @@ const LIMITS: Record<string, number> = {
   'team-live-status': 3_000,
 }
 
-export const CASES: EvalCase[] = [...STEP2, ...NEW.map(one => withReplyChecks({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) }))]
+export const CASES: EvalCase[] = [...STEP2, ...NEW.map(one => withInputSize(withReplyChecks({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) })))]

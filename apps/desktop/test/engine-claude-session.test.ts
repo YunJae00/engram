@@ -391,7 +391,7 @@ describe('a spare session for the next comet', () => {
       const next = pool.claimWorkFolder('bot-c', join(work, 'bot-c'))
       await pool.run(job('Another account', { sessionKey: 'c', native: hands(next) }), { ...base, env: { CLAUDE_CONFIG_DIR: 'another-profile' } })
       expect(processes()).toBe(4)
-      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile' })
+      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000' })
       expect(pool.spareReady).toBe(false)
     } finally { pool.closeAll() }
   })

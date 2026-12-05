@@ -6,7 +6,7 @@ const fake = vi.hoisted(() => ({
   load: vi.fn(), save: vi.fn(), stop: vi.fn(), broadcast: vi.fn(), changed: vi.fn(), nativeTheme: { themeSource: 'system' },
   app: { isPackaged: false, setLoginItemSettings: vi.fn() }, queue: Promise.resolve(), updates: 0,
 }))
-vi.mock('core', () => ({ createEngine: vi.fn(), ENGINE_ORDER: [], REASONING_EFFORTS: ['low', 'medium', 'high'] }))
+vi.mock('core', () => ({ createEngine: vi.fn(), ENGINE_ORDER: [], REASONING_EFFORTS: ['low', 'medium', 'high'], NATIVE_OUTPUT_BYTES: 24_000 }))
 vi.mock('electron', () => ({ app: fake.app, nativeTheme: fake.nativeTheme, dialog: {}, shell: {}, ipcMain: { handle: (name: string, handler: (event: unknown, settings: unknown) => Promise<void>) => fake.handlers.set(name, handler) } }))
 vi.mock('../src/main/ipc.js', () => ({ broadcast: fake.broadcast }))
 vi.mock('../src/main/installer.js', () => ({ detectApiKeyEnv: vi.fn() }))

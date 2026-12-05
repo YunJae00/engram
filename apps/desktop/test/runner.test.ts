@@ -9,6 +9,7 @@ import { inputBeforeReport, loadCases, runCases, runtimeInputs, summaryTable, ty
 import { STOP_WORDS } from '../src/main/locale/stop-words.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { voiceFaults } from '../scripts/reply-checks.mts'
+import { logCallInputs } from '../src/main/session-diagnostics.js'
 
 const scratch: string[] = []
 const resultRows = (reports: CaseRun['reports']) => reports.map(report => ({ role: 'assistant' as const, text: report.text, result: true }))
@@ -54,6 +55,15 @@ describe('reply checks on every case', () => {
 
   it('every case of every case file carries voice and no-banner', async () => {
     for (const file of FILES) for (const one of await loadCases(join(__dirname, '../scripts', file))) expect(Object.keys(one.grade(quiet)), `${file} ${one.id}`).toEqual(expect.arrayContaining(['voice', 'no-banner']))
+  })
+
+  it('every case of the quick, step2 and step3 files carries input-size, and a session reported over its ceiling fails it', async () => {
+    for (const file of FILES.slice(0, 3)) for (const one of await loadCases(join(__dirname, '../scripts', file))) expect(Object.keys(one.grade(quiet)), `${file} ${one.id}`).toContain('input-size')
+    const [one] = await loadCases(join(__dirname, '../scripts', 'step3-cases.mts'))
+    logCallInputs('codex', { sessionKey: 'over', inputCeiling: 180_000 } as ToolSessionJob, 180_001)
+    expect(one!.grade(quiet)['input-size']).toBe(false)
+    logCallInputs('claude', { sessionKey: 'at', inputCeiling: 180_000 } as ToolSessionJob, 180_000)
+    expect(one!.grade(quiet)['input-size']).toBe(true)
   })
 
   it('a case that one case file takes from another is graded for voice once, not once per file it passes through', async () => {

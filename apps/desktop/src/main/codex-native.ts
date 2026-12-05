@@ -1,6 +1,7 @@
 import { COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
+import { logCallInputs } from './session-diagnostics.js'
 import { dirname } from 'node:path'
 
 type Data = Record<string, unknown>
@@ -47,6 +48,7 @@ interface Turn {
   refused: boolean
   acted: boolean
   fresh: boolean
+  maxInput: number
   startedAt: number
   firstAt?: number
   recorded: Set<string>
@@ -101,7 +103,7 @@ class CodexSession {
     if (this.closed || job.signal?.aborted) return Promise.resolve({ answer: '', error: job.signal?.aborted ? 'canceled' : 'the session was closed' })
     return new Promise<TurnResult>((resolve) => {
       const turn: Turn = {
-        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, refused: false, acted: false, fresh, startedAt: Date.now(),
+        job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, refused: false, acted: false, fresh, maxInput: 0, startedAt: Date.now(),
         recorded: new Set(), running: new Set(), asking: 0, changes: new Map(), controller: new AbortController(), resolve,
         cancel: () => this.close(),
       }
@@ -135,6 +137,7 @@ class CodexSession {
     if (turn.settled) return
     turn.settled = true
     clearTimeout(turn.idle)
+    logCallInputs('codex', turn.job, turn.maxInput)
     flog('engine-turn-latency', `first_token_ms=${turn.firstAt === undefined ? 'none' : turn.firstAt - turn.startedAt} reused=${!turn.fresh}`)
     if (turn.turnId) this.completedTurns.add(turn.turnId)
     turn.controller.abort()
@@ -220,7 +223,7 @@ class CodexSession {
       const input = object(object(params['tokenUsage'])['last'])['inputTokens'] ?? usage['inputTokens']
       if (!this.firstLogged && typeof input === 'number' && Number.isSafeInteger(input) && input >= 0) { this.firstLogged = true; flog('session-tools', JSON.stringify({ engine: 'codex', firstCallInput: input })) }
       const last = object(object(params['tokenUsage'])['last'])['inputTokens']
-      if (typeof last === 'number' && Number.isSafeInteger(last) && last > 0) job.onCallInput?.(last)
+      if (typeof last === 'number' && Number.isSafeInteger(last) && last > 0) { turn.maxInput = Math.max(turn.maxInput, last); job.onCallInput?.(last) }
       job.onResponseStart?.()
       const total = usage['totalTokens'], cached = usage['cachedInputTokens']
       if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) {

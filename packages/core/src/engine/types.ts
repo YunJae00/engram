@@ -7,6 +7,7 @@ export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | '
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 export type PermissionMode = 'auto' | 'once' | 'each' | 'plan'
 export const PERMISSION_MODES: readonly PermissionMode[] = ['auto', 'once', 'each', 'plan']
+export const NATIVE_OUTPUT_BYTES = 24_000
 export const DESKTOP_TOOL_ISOLATION_MESSAGE = 'This connection cannot safely run selected-app tools yet. Use a connection with an isolated tool session, or turn off Computer access for this chat.'
 
 export interface EngineDetection {
@@ -105,6 +106,8 @@ export interface ToolSessionJob {
   onCallInput?(tokens: number): void
   give?(row: EmitterRow, text: string): string | undefined
   fresh?: boolean
+  firstCallCount?: number
+  inputCeiling?: number
   onStart?(): void
   native?: NativeTools
   onContextReset?(): void

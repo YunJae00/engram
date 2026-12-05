@@ -1,6 +1,6 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { SAFETY_LINE } from '../src/main/first-line.js'
-import { GRADED as QUICK, fewBubbles } from './eval-quick-cases.mts'
+import { GRADED as QUICK, fewBubbles, withInputSize } from './eval-quick-cases.mts'
 import { said, shown, withReplyChecks } from './reply-checks.mts'
 
 const quick = (id: string): EvalCase => QUICK.find(one => one.id === id)!
@@ -193,4 +193,4 @@ const GRADED: EvalCase[] = [
   },
 ]
 
-export const CASES = GRADED.map(one => withReplyChecks(one))
+export const CASES = GRADED.map(one => withInputSize(withReplyChecks(one)))
