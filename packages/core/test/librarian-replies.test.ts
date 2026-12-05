@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createCard, listCards } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
-import { buildJ1, buildJ3, buildJ5, buildJ6, buildJ7 } from '../src/jobs/librarian.js'
+import type { Engine } from '../src/engine/types.js'
+import { buildJ1, buildJ3, buildJ4, buildJ5, buildJ6, buildJ7 } from '../src/jobs/librarian.js'
 import { buildJ13 } from '../src/jobs/closure.js'
 import { buildJ12, resolvableCards } from '../src/jobs/resolve.js'
 import { JobRunner } from '../src/jobs/runner.js'
@@ -94,5 +95,26 @@ describe('a note field that does not apply', () => {
     expect(note!.front.triggers).toBeUndefined()
     expect(note!.front.due_at).toBeUndefined()
     expect(note!.front.open_loop).toBeUndefined()
+  })
+})
+
+describe('the replacement card names only what it retires', () => {
+  it('the engine receives a supersede schema whose targets say they are the old notes, and a card on the old note alone is raised', async () => {
+    const before = await createNote(paths, { body: '# Choir rehearsal room\n\nRehearsals are in room 4.' }, NOW)
+    const after = await createNote(paths, { body: '# Choir rehearsal room moved\n\nFrom November rehearsals are in the chapel.' }, new Date('2026-10-05T00:00:00Z'))
+    const seen: unknown[] = []
+    const engine = {
+      id: 'mock',
+      detect: async () => ({ installed: true, loggedIn: true }),
+      run: async function* (job: { jsonSchema?: unknown }) {
+        seen.push(job.jsonSchema)
+        yield { type: 'result', text: JSON.stringify({ cards: [{ cardType: 'supersede', targets: [before.front.id], rationale: 'moved to the chapel', proposed: '# Choir rehearsal room\n\nFrom November rehearsals are in the chapel.' }] }) }
+      },
+    } as unknown as Engine
+    const report = await new JobRunner(paths, [engine], { retryDelayMs: 0 }).runAll([buildJ4(paths, '', [after], [before, after], NOW, [before])])
+    expect(report.failed).toEqual([])
+    const targets = (seen[0] as { properties: { cards: { items: { properties: { targets: { description?: string } } } } } }).properties.cards.items.properties.targets
+    expect(targets.description).toMatch(/old notes the replacement retires/)
+    expect((await listCards(paths)).map((card) => card.targets)).toEqual([[before.front.id]])
   })
 })

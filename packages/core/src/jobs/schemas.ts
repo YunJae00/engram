@@ -2,6 +2,7 @@ import { DECAY_LEVELS } from '../schema.js'
 import type { JobKind } from './prompts.js'
 
 interface Schema {
+  description?: string
   type?: string | string[]
   enum?: unknown[]
   items?: Schema
@@ -14,13 +15,13 @@ const maybe: Schema = { type: ['string', 'null'] }
 const flag: Schema = { type: 'boolean' }
 const list = (items: Schema): Schema => ({ type: 'array', items })
 const object = (properties: Record<string, Schema>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
-const cards = (kind: string) => object({ cards: list(object({ cardType: { type: 'string', enum: [kind] }, targets: list(text), rationale: text, proposed: text })) })
+const cards = (kind: string, targets: Schema = list(text)) => object({ cards: list(object({ cardType: { type: 'string', enum: [kind] }, targets, rationale: text, proposed: text })) })
 
 export const JOB_SCHEMAS: Record<JobKind, Schema> = {
   J1: object({ type: text, decay: { type: 'string', enum: [...DECAY_LEVELS] }, body: text, happened_at: maybe, valid_until: maybe, salience: { type: 'string', enum: ['high', 'normal'] }, triggers: { type: ['array', 'null'], items: text }, open_loop: flag, due_at: maybe }),
   J2: object({ links: list(object({ id: text, reason: text })) }),
   J3: cards('conflict'),
-  J4: cards('supersede'),
+  J4: cards('supersede', { ...list(text), description: 'Ids of the old notes the replacement retires; never the note that says what is true now.' }),
   J5: cards('stale'),
   J6: object({ estimates: list(object({ id: text, happened_at: text })) }),
   J7: object({ ...cards('merge').properties, aliases: list(list(text)) }),
