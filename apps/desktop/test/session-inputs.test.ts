@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, EngineCwd, NativeTools, ToolSessionJob, ToolSessionResult } from 'core'
@@ -12,7 +13,7 @@ const sizeOf = (text: string): number => Buffer.byteLength(text)
 
 interface Call { at: number; bytes?: number; image?: number; native?: 'decide' | 'start'; file?: string }
 interface Response { calls: Call[]; report?: number; reportAt?: number | 'start'; endAfter?: number }
-interface Script { first: number; responses: Response[]; split?: number; lateStart?: number; messages?: { at: number; text: string }[]; lookup?: boolean }
+interface Script { first: number; responses: Response[]; split?: number; lateStart?: number; messages?: { at: number; text: string }[]; lookup?: boolean; cwd?: string }
 interface Played {
   ran: string[]
   answers: Map<string, { text: string; at: number }>
@@ -109,7 +110,7 @@ async function play(engine: (typeof ENGINES)[number], script: Script): Promise<P
       return { answer: 'done' }
     },
   }
-  const native: NativeTools = { cwd: '/tmp', readRoots: [], decide: async () => ({ behavior: 'allow' }) }
+  const native: NativeTools = { cwd: script.cwd ?? '/tmp', readRoots: [], decide: async () => ({ behavior: 'allow' }) }
   const queue = [...(script.messages ?? [])]
   let ended = false
   const session = runToolSession({ engine: fake, workdir: '/tmp' as EngineCwd, tools }, 'Read the parts and answer.', {
@@ -210,6 +211,19 @@ describe('native calls in the wrapper (test 4)', () => {
   it.each(ENGINES)('%s: a native read of a paged file is refused with the picture line and a small picture is counted as 6,000', async engine => {
     const played = await play(engine, { first: 60_000, responses: [{ calls: [{ at: 0, native: 'decide', file: '/tmp/report.pdf' }, { at: 1, native: 'decide', file: '/tmp/missing-small.png' }] }] })
     expect([...played.natives.values()]).toEqual([`refused ${PICTURE_LINE}`, 'allowed'])
+  })
+})
+
+describe('a native picture read is sized where the session reads it', () => {
+  it.each(ENGINES)('%s: a relative picture path is measured in the session folder, not the app folder', async engine => {
+    const folder = mkdtempSync(join(tmpdir(), 'picture-cwd-'))
+    try {
+      mkdirSync(join(folder, 'garden'))
+      writeFileSync(join(folder, 'garden', 'tulips.jpeg'), Buffer.alloc(1_200_000))
+      writeFileSync(join(folder, 'garden', 'seed.jpeg'), Buffer.alloc(2_000))
+      const played = await play(engine, { first: 60_000, cwd: folder, responses: [{ calls: [{ at: 0, native: 'decide', file: 'garden/tulips.jpeg' }, { at: 1, native: 'decide', file: './garden/seed.jpeg' }, { at: 2, native: 'decide', file: join(folder, 'garden', 'tulips.jpeg') }] }] })
+      expect([...played.natives.values()]).toEqual([`refused ${PICTURE_LINE}`, 'allowed', `refused ${PICTURE_LINE}`])
+    } finally { rmSync(folder, { recursive: true, force: true }) }
   })
 })
 

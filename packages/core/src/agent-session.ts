@@ -18,6 +18,7 @@ import { pageDelta } from './page-delta.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
 import { ANSWER_FROM_THIS } from './team-hire-tools.js'
 import { statSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 
 export const SESSION_MAX_CALLS = 120
@@ -190,7 +191,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const response = current(), file = name === 'Read' && typeof input['file_path'] === 'string' ? input['file_path'] : ''
     if (gateClosed) return undefined
     const picture = PICTURE.test(file)
-    if (PAGED.test(file) || picture && (response.pictures >= STEP_PICTURES || (() => { try { return statSync(file).size > PICTURE_FILE_BYTES } catch { return false } })())) return give('tool', PICTURE_LINE)
+    if (PAGED.test(file) || picture && (response.pictures >= STEP_PICTURES || (() => { try { return statSync(resolve(options.native!.cwd, file)).size > PICTURE_FILE_BYTES } catch { return false } })())) return give('tool', PICTURE_LINE)
     const cost = picture ? PICTURE_COUNT : NATIVE_OUTPUT_BYTES
     if (response.waiting || gateStopped || estimate() + cost > line.stop) return refuse() ? give('refusal', OUT_OF_CALLS) : undefined
     return cost
