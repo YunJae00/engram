@@ -29,7 +29,7 @@ import {
   listCards,
   addBotTask,
   type ScheduleDeps,
-  employeesAnswer, lateShown, lateOwed, updateTask,
+  employeesAnswer, teamFiles, lateShown, lateOwed, updateTask,
   loadBots,
   recordBotSites,
   addNotice,
@@ -1440,6 +1440,7 @@ export function registerIpc(ctx: VaultContext): void {
       clearApplicationWork(channel)
       endDesktopTurn(channel)
       await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)
+      result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => withFiles(result.answer, result.files)
       const finished = canLearnTurn(result)
       turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })

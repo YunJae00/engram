@@ -142,3 +142,18 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in t
   lateShown(job)
   expect(lateOwed(job)).toBe(false)
 })
+
+test('each file a part made is attached to the result that carries that part, once, and a late part\'s file waits for its own result', async () => {
+  const { teamFiles, lateShown, markLate } = await import('../src/company-tools.js')
+  const poster = { name: '봄축제-포스터.pptx', href: 'aaaaaaaa-0000-4000-8000-000000000001-poster.pptx' }, budget = { name: '축제-예산표.xlsx', href: 'aaaaaaaa-0000-4000-8000-000000000002-budget.xlsx' }
+  const team = { hires: 2, maxHires: 8, maxDepth: 2, big: false, members: [
+    member({ id: 'm1', role: '나래', brief: '봄 축제 포스터 만들기', result: '포스터를 만들었어요', cards: [poster] }),
+    member({ id: 'm2', role: '하온', brief: '봄 축제 예산표 만들기', state: 'working' }),
+  ] }
+  const job = { id: 't10', goal: '봄 축제 포스터랑 예산표 만들어줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team } as DelegatedTask
+  markLate(job)
+  Object.assign(job.team!.members[1]!, { state: 'done', result: '예산표를 만들었어요', cards: [budget] })
+  expect(teamFiles(job)).toEqual([poster])
+  lateShown(job)
+  expect(teamFiles(job)).toEqual([budget])
+})

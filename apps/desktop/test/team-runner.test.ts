@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -24,7 +24,7 @@ const found = (text: string, url: string, note?: string) => `${text} — ${url}$
 const made = (...items: string[]) => items.join('\n')
 const three = [{ who: 'seoul', brief: 'Seoul weather', make: true }, { who: 'jeju', brief: 'Jeju weather', make: true }, { who: 'busan', brief: 'Busan weather', make: true }]
 
-async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked: true }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}, handsBack = true) {
+async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked?: true; files?: FileCard[] }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}, handsBack = true) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'engram-team-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
@@ -45,7 +45,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
         try { return await script(turn) } finally { peak.working-- }
       })
       if (handsBack && typeof out === 'string' && out.trim() && turn.tools.some(tool => tool.name === 'hand_back')) await turn.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: out, sources: [`https://example.com/${encodeURIComponent(turn.role || 'part')}`] }], status: 'done' }, { task: '' })
-      return typeof out === 'string' ? reply(out) : { ...reply(out.answer), asked: true }
+      return typeof out === 'string' ? reply(out) : { ...reply(out.answer), ...(out.asked ? { asked: true } : {}), ...(out.files ? { files: out.files } : {}) }
     } finally { lease.end() }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, busy: channel => busy.has(channel), run, ...more })
@@ -288,6 +288,18 @@ describe('team runner', () => {
     const card = continuationPrompt(await w.task(), 'report')
     expect(card).toContain(`- helper [done]: ${text} (2026-12-12)[1:${address}]`)
     expect(handed(await w.task())).toEqual([{ who: 'helper', state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
+  })
+
+  it('every file a teammate\'s run made stays openable from the result, whether its part handed back or ended on prose', async () => {
+    const plan = { name: '플리마켓-부스-배치도.pptx', href: '11111111-2222-4333-8444-555555555555-booth.pptx' }, flyer = { name: '전단지-초안.docx', href: '66666666-7777-4888-8999-000000000000-flyer.docx', replaces: ['old-flyer.docx'] }
+    const w = await world(2, async turn => {
+      if (turn.role === '배치') { await use(turn.tools, 'hand_back', { items: [{ text: '부스 배치도를 만들었어요', sources: ['https://market.example/rules'] }], status: 'done' }); return { answer: '', files: [plan] } }
+      return { answer: '전단지 초안을 써 뒀어요.', files: [flyer] }
+    }, {}, false)
+    await w.job([{ who: '배치', brief: '주말 플리마켓 부스 배치도 만들기', make: true }, { who: '전단', brief: '플리마켓 홍보 전단지 초안', make: true }])
+    const members = await w.settled()
+    expect(members.map(m => [m.role, m.unfinished, m.cards])).toEqual([['배치', undefined, [plan]], ['전단', true, [flyer]]])
+    expect(teamFiles(await w.task())).toEqual([plan, flyer])
   })
 
   for (const engineId of ['claude', 'codex']) {

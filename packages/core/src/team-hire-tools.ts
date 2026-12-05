@@ -1,4 +1,4 @@
-import type { AgentTool } from './agent-loop.js'
+import type { AgentTool, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
 import { createMember, handedText, hireCap, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
@@ -31,7 +31,7 @@ export function skipWalls(tool: AgentTool): AgentTool {
   return { ...tool, run: async (args, context) => skip(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: skip(out.text) } } } : {}) }
 }
 
-export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack }
+export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
 export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void, made: () => ReadonlySet<string> = () => new Set()): AgentTool {
   return {
     name: 'hand_back',
@@ -95,6 +95,7 @@ export function keepRead(tool: AgentTool, into: string[]): AgentTool {
 }
 export function settleMember(member: TeamMember, outcome: MemberOutcome, at: string): void {
   member.finishedAt = at
+  if (outcome.files?.length) member.cards = structuredClone(outcome.files)
   if (outcome.handBack) {
     member.handBack = { ...structuredClone(outcome.handBack), status: new Set(outcome.handBack.items.map(item => item.text.trim())).size < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
     member.result = outcome.handBack.items.map(handedText).join('\n')

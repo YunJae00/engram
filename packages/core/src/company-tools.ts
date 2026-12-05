@@ -1,4 +1,4 @@
-import type { AgentTool } from './agent-loop.js'
+import type { AgentTool, FileCard } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
 import { loadBotMemory, memoryIds, mergeMemory, renderMemory, type BotMemoryFile } from './bot-memory.js'
 import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
@@ -145,8 +145,9 @@ function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMemb
   const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result))
   if (!all.some(m => m.late)) return all
   if (task!.team!.lateTold) return all.filter(m => m.late)
-  return all.map(m => { if (!m.late) return m; const still: TeamMember = { ...m, state: 'working' }; delete still.result; return still })
+  return all.map(m => { if (!m.late) return m; const still: TeamMember = { ...m, state: 'working' }; delete still.result; delete still.cards; return still })
 }
+export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task, true).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
 const handsIn = (members: readonly TeamMember[]): boolean => members.some(m => m.state === 'waiting' || !!m.files?.length || /\]\(engram-artifact:/.test(m.result ?? ''))
 const reportable = (task: DelegatedTask | undefined): TeamMember[] | undefined => {
   const members = partsOf(task, true)
