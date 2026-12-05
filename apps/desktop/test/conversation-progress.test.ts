@@ -3,12 +3,12 @@ import { appendBotTurn, readBotTranscript } from 'core'
 import type { EngramEvent } from '../src/shared/types.js'
 const heard = vi.hoisted(() => ({ events: [] as unknown[], tap: undefined as undefined | ((event: never) => void) }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: never) => { heard.events.push(event); heard.tap?.(event) } }))
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { conversationProgress, stopTurn } from '../src/main/conversation-progress.js'
 import { setup } from './task-runner-fixture.js'
 
 it('keeps progress and steering in chronological order through completion, reload, and the next question', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   store.begin('one', 'Read all four items')
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: 'Two items are confirmed; checking the remaining two.' })
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: '', reset: true })
@@ -26,7 +26,7 @@ it('keeps progress and steering in chronological order through completion, reloa
 })
 
 it('does not repeat a partial streamed answer when steering arrives before its final event', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   store.begin('one', 'Read the items')
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: 'Checked two. ' })
   store.noteUser('one', 'Only show titles')
@@ -36,13 +36,13 @@ it('does not repeat a partial streamed answer when steering arrives before its f
 })
 
 it('shows a progress turn followed directly by its full answer as one bubble after reload', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   store.load('one', [{ role: 'user', text: 'Q' }, { role: 'assistant', text: 'A ', progress: true }, { role: 'assistant', text: 'A B' }])
   expect(store.thread('one').messages.map(m => m.text)).toEqual(['Q', 'A B'])
 })
 
 it('keeps a mid-stream message below the answer it interrupted after reload', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const partial = 'Counted to thirty.\n\n```replies\nMore up to 50'
   store.load('one', [
     { role: 'user', text: 'Count to thirty' }, { role: 'assistant', text: partial, progress: true },
@@ -107,7 +107,7 @@ it('writes no outcome for a turn the person stopped', async () => {
 })
 
 it('keeps words the running turn absorbed in place after reload, with the host\'s reply under them', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   store.load('one', [
     { role: 'user', text: '봇 3개로 서울 부산 제주 날씨 조사해줘' }, { role: 'assistant', text: '봇들한테 나눠 맡길게요.', progress: true },
     { role: 'user', text: '아 대구도 추가해', aside: true }, { role: 'assistant', text: '대구도 넣을게요.', progress: true, aside: true },
@@ -117,12 +117,12 @@ it('keeps words the running turn absorbed in place after reload, with the host\'
 })
 
 it('keeps words that are not handed to the running turn below its answer', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   store.begin('one', 'Read the items')
   store.noteUser('one', 'Then look at this file')
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: 'The items are A and B.' })
   expect(store.thread('one').messages.map(m => m.text)).toEqual(['Read the items', 'The items are A and B.', 'Then look at this file'])
-  const other = createCometThreads()
+  const other = createBotThreads()
   other.begin('one', 'Read the items')
   other.noteUser('one', 'Only titles', [], true)
   expect(other.thread('one').messages.map(m => m.text)).toEqual(['Read the items', 'Only titles', ''])

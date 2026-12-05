@@ -37,7 +37,7 @@ export const webPane = {
   handleEvent(event: EngramEvent): boolean {
     if (!('channel' in event) || !event.channel) return false
     const lane = event.channel
-    if (event.type === 'comet:working' && event.working) set(lane, { attention: false })
+    if (event.type === 'bot:working' && event.working) set(lane, { attention: false })
     if (event.type === 'press:ask' || event.type === 'routine:submit' || ((event.type === 'chat:done' || event.type === 'chat:offer') && event.offer?.kind === 'asked')) webPane.attention(lane)
     if (event.type === 'chat:done' || event.type === 'chat:error') set(lane, { phase: 'idle' })
     if (event.type === 'routine:step') {
@@ -45,7 +45,7 @@ export const webPane = {
       set(lane, { phase: 'working', ...(entering ? { folded: false, wanted: true, floating: true, expanded: false } : {}) })
       return entering
     }
-    if (event.type !== 'comet:step') return false
+    if (event.type !== 'bot:step') return false
     const tool = /^([a-z_]+):/.exec(event.line)?.[1] ?? ''
     if (/^(open_page|search_web|read_open_page|look|press|type_text|choose|scroll|hover|press_key|press_point|reveal|click_on|type_into)$/.test(tool)) {
       const entering = state(lane).phase === 'idle'

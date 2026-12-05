@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatTurnDto } from '../src/shared/types.js'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 const BOT = 'bot-earlier-1'
 
@@ -12,7 +12,7 @@ const history = (n: number): ChatTurnDto[] => {
 const newest = (all: ChatTurnDto[], n: number) => all.slice(Math.max(0, all.length - n))
 const pageOf = (all: ChatTurnDto[], before: number, limit: number) => all.slice(Math.max(0, all.length - before - limit), all.length - before)
 const reader = (all: ChatTurnDto[]) => vi.fn((_id: string, before: number, limit: number) => Promise.resolve(pageOf(all, before, limit)))
-const keyed = (store: ReturnType<typeof createCometThreads>) => {
+const keyed = (store: ReturnType<typeof createBotThreads>) => {
   const { messages, older } = store.thread(BOT)
   return new Map(messages.map((m, i) => [m.text, -older + i]))
 }
@@ -22,10 +22,10 @@ const deferred = () => {
   return { promise, resolve }
 }
 
-describe('cometThreads earlier pages', () => {
+describe('botThreads earlier pages', () => {
   it('prepend page keeps scroll anchor ids', async () => {
     const all = history(2000)
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
     store.begin(BOT, 'still asking')
     const before = keyed(store)
@@ -49,7 +49,7 @@ describe('cometThreads earlier pages', () => {
     const all = history(560)
     all[558] = { ...all[558]!, role: 'assistant', text: 'part', progress: true }
     all[559] = { ...all[559]!, text: 'part and the rest' }
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
     expect(store.thread(BOT).messages).toHaveLength(399)
     expect(store.thread(BOT)).toMatchObject({ cursor: 400, pageDone: false })
@@ -61,7 +61,7 @@ describe('cometThreads earlier pages', () => {
     expect(store.thread(BOT)).toMatchObject({ cursor: 560, pageDone: true, older: 160 })
     expect(await store.loadEarlier(BOT, read)).toBe(0)
     expect(read).toHaveBeenCalledTimes(2)
-    const short = createCometThreads(BOT)
+    const short = createBotThreads(BOT)
     short.load(BOT, history(300))
     const none = reader(history(300))
     expect(await short.loadEarlier(BOT, none)).toBe(0)
@@ -71,7 +71,7 @@ describe('cometThreads earlier pages', () => {
 
   it('reload after prepend keeps older pages without gaps or duplicates', async () => {
     const all = history(2000)
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
     await store.loadEarlier(BOT, reader(all))
     const before = keyed(store)
@@ -94,7 +94,7 @@ describe('cometThreads earlier pages', () => {
     hidden[102] = { role: 'assistant', text: 'step', at: 'h102', progress: true }
     hidden[103] = { role: 'assistant', text: 'step final', at: 'h103' }
     const disk = hidden.slice(0, 500)
-    const quiet = createCometThreads(BOT)
+    const quiet = createBotThreads(BOT)
     quiet.load(BOT, newest(disk, 400))
     await quiet.loadEarlier(BOT, reader(disk))
     const paged = quiet.thread(BOT).messages
@@ -104,7 +104,7 @@ describe('cometThreads earlier pages', () => {
     expect(quiet.thread(BOT)).toMatchObject({ older: 100, cursor: 502 })
     expect(quiet.thread(BOT).messages.map(m => m.text)).toEqual([...paged.map(m => m.text), 'm500', 'm501'])
 
-    const race = createCometThreads(BOT)
+    const race = createBotThreads(BOT)
     race.load(BOT, newest(all, 400))
     const raceRead = reader(grown)
     expect(await race.loadEarlier(BOT, raceRead)).toBe(98)
@@ -115,7 +115,7 @@ describe('cometThreads earlier pages', () => {
     expect(race.thread(BOT).messages.map(m => m.text)).toEqual(grown.slice(1402).map(t => t.text))
 
     const burst = history(2101)
-    const late = createCometThreads(BOT)
+    const late = createBotThreads(BOT)
     late.load(BOT, newest(all, 400))
     await late.loadEarlier(BOT, reader(all))
     expect(await late.loadEarlier(BOT, reader(burst))).toBe(0)
@@ -128,7 +128,7 @@ describe('cometThreads earlier pages', () => {
 
   it('stale page after fresh or reload is ignored', async () => {
     const all = history(2000)
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
     const first = deferred()
     const pending = store.loadEarlier(BOT, () => first.promise)
@@ -152,7 +152,7 @@ describe('cometThreads earlier pages', () => {
 
   it('failed page read keeps messages and does not retry by itself', async () => {
     const all = history(2000)
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
     const messages = store.thread(BOT).messages
     const read = vi.fn(() => Promise.reject(new Error('bad page cursor')))
@@ -174,7 +174,7 @@ describe('cometThreads earlier pages', () => {
     all[99] = { role: 'user', text: 'edge', at: 't99', aside: true }
     all[100] = { role: 'assistant', text: 'ans98', at: 't100' }
     all[101] = { role: 'assistant', text: 'reply-edge', at: 't101' }
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
     const before = keyed(store)
     expect(await store.loadEarlier(BOT, reader(all))).toBe(100)

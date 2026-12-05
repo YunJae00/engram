@@ -57,8 +57,8 @@ function sendEvents(app, events) {
 
 export function showWebFrame(app, { lane, url, frame, title = 'Live overlay' }) {
   return sendEvents(app, [
-    { type: 'comet:working', channel: lane, working: true },
-    { type: 'comet:step', channel: lane, line: `read_open_page: ${title}` },
+    { type: 'bot:working', channel: lane, working: true },
+    { type: 'bot:step', channel: lane, line: `read_open_page: ${title}` },
     { type: 'agent:live', on: true, url, lane },
     { type: 'agent:frame', lane, url, data: frame.data, width: frame.width, height: frame.height },
   ])

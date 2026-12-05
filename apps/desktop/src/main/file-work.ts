@@ -48,7 +48,7 @@ function outputName(value: unknown): string {
 
 export async function ensureTaskFolder(paths: VaultPaths, folder: string): Promise<string> {
   await mkdir(taskRoot(paths), { recursive: true })
-  const escape = new Error('A comet work folder cannot redirect outside this workspace.')
+  const escape = new Error('A bot work folder cannot redirect outside this workspace.')
   if ((await lstat(taskRoot(paths))).isSymbolicLink() || !within(await realpath(paths.workspace), await realpath(taskRoot(paths)))) throw escape
   await writeFile(join(taskRoot(paths), '.gitignore'), '*\n', { flag: 'wx' }).catch((error) => { if (!exists(error)) throw error })
   await mkdir(folder, { recursive: true })
@@ -251,7 +251,7 @@ export interface FileHost {
   renderTool?: typeof renderTool
 }
 
-export function cometFileTools(paths: VaultPaths, lane: string, attachedPaths: string[] = [], handInRoots: string[] = [], consent: ReadConsent = {}, host: FileHost) {
+export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: string[] = [], handInRoots: string[] = [], consent: ReadConsent = {}, host: FileHost) {
   const { app, assertDesktopTurnNotStopped, fitImage, renderTool } = host
   const approved = new Set(attachedPaths)
   const directory = artifactDirectory(paths), folder = handInRoots[0]

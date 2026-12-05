@@ -21,7 +21,7 @@ import { firstLineNote } from './ack-prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { conversationProgress } from '../src/main/conversation-progress.js'
 import { turnGoals } from '../src/main/turn-state.js'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { displayTaskAnswer } from '../src/renderer/src/lib/threadLang.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
@@ -91,7 +91,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
       await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
       expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
       progress.observe({ type: 'chat:token', channel, text: `${SAFETY_LINE.ko}\n\n` })
-      progress.observe({ type: 'comet:step', channel, line: 'keep_in_mind: 콩떡' } as never)
+      progress.observe({ type: 'bot:step', channel, line: 'keep_in_mind: 콩떡' } as never)
       expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset && !event.drop)).toHaveLength(1)
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
       vi.useRealTimers()
@@ -110,7 +110,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
       await vi.advanceTimersByTimeAsync(500)
       expect(show).toHaveBeenCalledExactlyOnceWith('회의록부터 읽어볼게요.')
       progress.observe({ type: 'chat:token', channel, text: '회의록부터 읽어볼게요.\n\n' })
-      progress.observe({ type: 'comet:step', channel, line: 'Read: meeting-notes.md' } as never)
+      progress.observe({ type: 'bot:step', channel, line: 'Read: meeting-notes.md' } as never)
       expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset && !event.drop)).toHaveLength(1)
       firstLineSaw({ type: 'chat:token', channel, reset: true })
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
@@ -132,7 +132,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
     const { show, hide } = start('', {}, 3000)
     await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
     expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
-    const store = createCometThreads()
+    const store = createBotThreads()
     store.begin('1', ask().message)
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: `${SAFETY_LINE.ko}\n\n` })
     const answer = '이렇게 쓰면 돼요. I apologize for being late to the meeting.'
@@ -153,7 +153,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
   })
 
   it('the renderer replaces the waiting line with the answer and keeps no trace of it', () => {
-    const store = createCometThreads()
+    const store = createBotThreads()
     store.begin('1', '나 누구랑 일하지?')
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '바로 확인해 볼게요.\n\n' })
     expect(store.thread('1').messages.at(-1)?.text).toBe('바로 확인해 볼게요.\n\n')
@@ -247,7 +247,7 @@ describe('nothing is said before or between tool calls once the host has spoken'
   })
 
   it('shows and stores every interim line as the model wrote it, with no language check by the host; the Korean rule is in the prompt', async () => {
-    const store = createCometThreads()
+    const store = createBotThreads()
     store.begin('1', 'fixtures/meeting-notes.md 팀에 공유하기 좋게 정리해줘')
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: 'I\'ll read the file first.' })
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '', reset: true })

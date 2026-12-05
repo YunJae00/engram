@@ -27,7 +27,7 @@ Version 0.8.8 release criteria: full checks, Windows E2E, packaged smoke and pub
 
 ## Implementation checkpoint
 
-- Added requested reading-width alignment: Developers and Comets now share the same gutter variables, 740 px reading measure and 820 px composer measure. Reading text remains inset relative to the composer on narrow panes; tables/code scroll internally. Rebuilt E2E geometry assertions and light/dark/narrow visual checks passed.
+- Added requested reading-width alignment: Developers and Bots now share the same gutter variables, 740 px reading measure and 820 px composer measure. Reading text remains inset relative to the composer on narrow panes; tables/code scroll internally. Rebuilt E2E geometry assertions and light/dark/narrow visual checks passed.
 
 - Project files now have a bounded, workspace-scoped directory browser and CodeMirror text editor, per-file drafts, file/selection attachment, conflict fingerprints and recovery backups. Saves are blocked while any known task in the same directory is active. File saves, hunk undo and commits share a workspace mutation gate. Symlink escapes, sensitive paths, binary/non-UTF-8 files and files over 500 KB are refused. External programs do not participate in Engram's lock; revalidation narrows but cannot eliminate a cross-process race immediately before replacement.
 - File tests cover stale writes, backup contents, traversal/junction escape, binary/encoding/size checks, disabled workspaces and task locks. A Windows UI test verifies editing, saving, external changes, draft recovery and attachment; 10 Developers E2E tests passed before the latest small follow-ups.

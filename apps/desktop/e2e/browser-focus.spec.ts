@@ -50,8 +50,8 @@ test('background browser windows preserve native conversation focus and the draf
     })
     await app.evaluate(({ BrowserWindow }, lane) => {
       const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-      send({ type: 'comet:working', channel: lane, working: true })
-      send({ type: 'comet:step', channel: lane, line: 'open_page: Background browser check' })
+      send({ type: 'bot:working', channel: lane, working: true })
+      send({ type: 'bot:step', channel: lane, line: 'open_page: Background browser check' })
     }, `bot-${bot.id}`)
     await page.evaluate(() => {
       const events: string[] = []

@@ -70,7 +70,7 @@ export function newBotId(taken: ReadonlySet<string>, now: Date, random = Math.ra
     const id = `bot-${now.getTime().toString(36)}-${((start + step) % 0x10000).toString(16)}`
     if (!taken.has(id)) return id
   }
-  throw new Error('no free comet id is left for this moment; try again')
+  throw new Error('no free bot id is left for this moment; try again')
 }
 
 export function assignCharacter(id: string, previous: { id: string; avatar?: unknown } | undefined, explicit?: CharacterId): OrbId {

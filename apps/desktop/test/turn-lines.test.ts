@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../src/main/desktop-access.js', () => ({ desktopOwner: () => undefined }))
 import { readChatAttachments, saveChatAttachment } from '../src/main/chat-attachments.js'
-import { taskRecall } from '../src/main/comet-memory.js'
+import { taskRecall } from '../src/main/bot-memory.js'
 
 const TOOL_NAME = /\b[a-z]+(?:_[a-z]+)+\b/
 let root: string

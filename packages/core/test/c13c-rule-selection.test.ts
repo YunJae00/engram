@@ -6,7 +6,7 @@ import { DESKTOP_TASK_RULE, promptParts, SPEAK_RULE, type SessionFlags } from '.
 import { WORK_METHOD_RULE } from '../src/work-capabilities.js'
 import { LOOKUP_TOOLS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, NativeTools, ToolSessionJob } from '../src/engine/types.js'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 import type { WebPage } from '../src/web-types.js'
 
 const native = { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as NativeTools
@@ -53,7 +53,7 @@ describe('c13c: a session is sent the rules for its tools and its turn kind', ()
     expect(note.length).toBeLessThan(3_800)
   })
 
-  it('with no tool list or kind it is the full work set, so a session warmed ahead matches a default comet', () => {
+  it('with no tool list or kind it is the full work set, so a session warmed ahead matches a default bot', () => {
     const full = sessionRules({ ...base, workflow: true, planned: true })
     for (const rule of [SPEAK_RULE, TEAMMATES, 'short script', 'Word, Excel, PowerPoint']) expect(count(full, rule)).toBe(1)
     expect(full).toMatch(/search the web/)

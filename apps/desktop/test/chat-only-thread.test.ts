@@ -14,7 +14,7 @@ const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true 
 describe('a question the teammate asked', () => {
   it('draws no choice card or choice button anywhere in the renderer', () => {
     for (const gone of ['components/ThreadOffers.tsx', 'components/Choices.tsx']) expect(existsSync(join(SRC, gone)), gone).toBe(false)
-    const left = files(SRC).filter(file => /bots-choice|ThreadOffers|<Choices\b|sendCometReply/.test(readFileSync(file, 'utf8')))
+    const left = files(SRC).filter(file => /bots-choice|ThreadOffers|<Choices\b|sendBotReply/.test(readFileSync(file, 'utf8')))
     expect(left).toEqual([])
   })
 })
@@ -38,7 +38,7 @@ describe('an attached file in a Korean thread', () => {
     const ko = threadWords('ko').attachment, en = threadWords('en').attachment
     expect(Object.keys(ko)).toEqual(Object.keys(en))
     for (const line of Object.values(ko)) expect(typeof line === 'function' ? line('') : line).not.toMatch(/[A-Za-z]{2,}/)
-    expect(readFileSync(join(SRC, 'components/CometMessages.tsx'), 'utf8')).toContain('<UserMessage text={m.text} attachments={m.attachments} lang={lang} />')
+    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toContain('<UserMessage text={m.text} attachments={m.attachments} lang={lang} />')
     expect(renderToStaticMarkup(createElement(UserMessage, { text: 'summarize', attachments: [id], lang: 'en' }))).toContain('Loading preview…')
   })
 })

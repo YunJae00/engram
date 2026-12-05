@@ -1,13 +1,13 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { runComet, type Engine } from 'core'
+import { runBot, type Engine } from 'core'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const ipc = readFileSync(join(__dirname, '../src/main/ipc.ts'), 'utf8')
 const reply = '엔비디아는 지금 182.3달러예요. [네이버 증권](https://finance.naver.com)'
-const posted = async (ask: string, draft: string, quick = vi.fn(async () => ''), options: NonNullable<Parameters<typeof runComet>[2]> = {}) => (await runComet({ engine: { id: 'claude', quick, runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, ask, { guided: false, modelHint: 'smart', history: [{ role: 'assistant', text: reply }], ...options })).answer
+const posted = async (ask: string, draft: string, quick = vi.fn(async () => ''), options: NonNullable<Parameters<typeof runBot>[2]> = {}) => (await runBot({ engine: { id: 'claude', quick, runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, ask, { guided: false, modelHint: 'smart', history: [{ role: 'assistant', text: reply }], ...options })).answer
 
 describe('stack-10: the c10c desk paths and the c10a lane paths never share a turn', () => {
   it('no host folder sort is left in the turn, and the lane has no tidy and no shaping step left to run anywhere', () => {

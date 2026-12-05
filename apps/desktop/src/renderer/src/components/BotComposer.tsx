@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { t } from '../i18n.js'
-import { cometThreads } from '../lib/cometThreadsLive.js'
+import { botThreads } from '../lib/botThreadsLive.js'
 import { ChatComposer } from './ChatComposer.js'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
 
@@ -14,7 +14,7 @@ interface Props {
 
 export function BotComposer({ botId, initialDraft, busy, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
-  const attachments = useSyncExternalStore(cometThreads.subscribe, () => cometThreads.thread(botId).attachments)
+  const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -46,22 +46,22 @@ export function BotComposer({ botId, initialDraft, busy, onSend, onStop }: Props
 
   useEffect(() => {
     const sync = () => {
-      const draft = cometThreads.thread(botId).draft
+      const draft = botThreads.thread(botId).draft
       if (draft === valueRef.current) return
       valueRef.current = draft
       setValue(draft)
     }
-    const offDraft = cometThreads.subscribeDraft(sync)
-    const off = cometThreads.subscribe(sync)
+    const offDraft = botThreads.subscribeDraft(sync)
+    const off = botThreads.subscribe(sync)
     return () => { offDraft(); off() }
   }, [botId])
 
-  const putBack = useSyncExternalStore(cometThreads.subscribeDraft, () => !!cometThreads.thread(botId).restored)
+  const putBack = useSyncExternalStore(botThreads.subscribeDraft, () => !!botThreads.thread(botId).restored)
 
   const change = (next: string) => {
     valueRef.current = next
     setValue(next)
-    cometThreads.setDraft(botId, next)
+    botThreads.setDraft(botId, next)
   }
 
   const send = () => {
@@ -82,7 +82,7 @@ export function BotComposer({ botId, initialDraft, busy, onSend, onStop }: Props
         busy={busy}
         canQueue
         attachments={attachments}
-        onAttachmentsChange={(next) => cometThreads.setAttachments(botId, next)}
+        onAttachmentsChange={(next) => botThreads.setAttachments(botId, next)}
         onChange={change}
         onSend={send}
         onStop={onStop}

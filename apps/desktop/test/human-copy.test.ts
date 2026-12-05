@@ -15,7 +15,7 @@ import { GROUP_KO, KO, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadL
 import { englishFaults, jargonFaults, registerFaults } from '../scripts/reply-checks.mts'
 
 (globalThis as { window?: unknown }).window ??= { engram: {} }
-const { CometWork } = await import('../src/renderer/src/components/CometWork.js')
+const { BotWork } = await import('../src/renderer/src/components/BotWork.js')
 
 const jargon = (text: string): string[] => [...jargonFaults(text), ...englishFaults(text)]
 const register = (text: string): string[] => registerFaults(text)
@@ -84,13 +84,13 @@ describe('fixed copy a person reads in a conversation', () => {
 
   it('keeps English notes the model made to itself out of a Korean thread', () => {
     const lines = ['said: Now I have solid sources for all 5 items.', 'said: 확인했어요. Searching the web for results', 'said: 서울·부산 날씨는 정리했어요.', 'said: `npm run build`로 돌렸고 [Naver Finance stock quote page today](https://finance.naver.com)도 봤어요.', 'you: 대구도 추가해']
-    const ko = renderToStaticMarkup(createElement(CometWork, { busy: true, lines, lang: 'ko' }))
+    const ko = renderToStaticMarkup(createElement(BotWork, { busy: true, lines, lang: 'ko' }))
     expect(ko).not.toContain('solid sources')
     expect(ko).not.toContain('Searching the web')
     expect(ko).toContain('finance.naver.com')
     expect(ko).toContain('서울·부산 날씨는 정리했어요.')
     expect(ko).toContain('대구도 추가해')
-    expect(renderToStaticMarkup(createElement(CometWork, { busy: true, lines, lang: 'en' }))).toContain('solid sources')
+    expect(renderToStaticMarkup(createElement(BotWork, { busy: true, lines, lang: 'en' }))).toContain('solid sources')
   })
 })
 

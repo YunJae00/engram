@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { appendBotTurn, createBot, initVault, loadBots } from 'core'
-import { quickCometBounds, quickPrimary } from '../src/main/quick-comet.js'
+import { quickBotBounds, quickPrimary } from '../src/main/quick-bot.js'
 
 async function twoBots() {
   await mkdir(resolve('tmp'), { recursive: true })
@@ -12,20 +12,20 @@ async function twoBots() {
   return { paths, a, file: join(paths.cache, 'bots.json') }
 }
 
-describe('quick Comet placement', () => {
+describe('quick Bot placement', () => {
   it('opens beside the pointer', () => {
-    expect(quickCometBounds({ x: 100, y: 200 }, { x: 0, y: 0, width: 1920, height: 1080 })).toEqual({ x: 116, y: 216, width: 480, height: 88 })
+    expect(quickBotBounds({ x: 100, y: 200 }, { x: 0, y: 0, width: 1920, height: 1080 })).toEqual({ x: 116, y: 216, width: 480, height: 88 })
   })
   it('stays inside the pointer monitor, including negative coordinates and taskbar space', () => {
-    expect(quickCometBounds({ x: -5, y: 1030 }, { x: -1920, y: 0, width: 1920, height: 1040 })).toEqual({ x: -492, y: 940, width: 480, height: 88 })
+    expect(quickBotBounds({ x: -5, y: 1030 }, { x: -1920, y: 0, width: 1920, height: 1040 })).toEqual({ x: -492, y: 940, width: 480, height: 88 })
   })
   it('fits smaller displays and clamps pointers outside the work area', () => {
-    expect(quickCometBounds({ x: -100, y: -100 }, { x: 0, y: 0, width: 400, height: 180 })).toEqual({ x: 12, y: 12, width: 376, height: 88 })
+    expect(quickBotBounds({ x: -100, y: -100 }, { x: 0, y: 0, width: 400, height: 180 })).toEqual({ x: 12, y: 12, width: 376, height: 88 })
   })
 })
 
-describe('quick Comet primary', () => {
-  it('quick:comet sends to primary channel and creates no bot', async () => {
+describe('quick Bot primary', () => {
+  it('quick:bot sends to primary channel and creates no bot', async () => {
     const { paths, a, file } = await twoBots()
     await appendBotTurn(paths, a.id, { role: 'user', text: 'hi', at: '2026-01-01T00:00:00Z' })
     await appendBotTurn(paths, a.id, { role: 'assistant', text: 'hello', at: '2026-01-01T00:00:01Z' })
@@ -41,7 +41,7 @@ describe('quick Comet primary', () => {
     expect(await loadBots(paths)).toHaveLength(2)
     expect((await readFile(file)).equals(before)).toBe(true)
   })
-  it('quick:comet refuses a busy primary and a missing primary without writing', async () => {
+  it('quick:bot refuses a busy primary and a missing primary without writing', async () => {
     const { paths, a, file } = await twoBots()
     const before = await readFile(file)
     await expect(quickPrimary(paths, ch => ch === `bot-${a.id}`)).rejects.toThrow(/^This conversation is still working\. Stop it or wait for it to finish\.$/)

@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { BotDto, SidebarLayout, SidebarChange } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
-import { cometThreads, loadCometThread, selectComet } from '../lib/cometThreadsLive.js'
-import { cometOfChannel } from '../lib/cometThreads.js'
-import { useCometActivity } from '../lib/useCometActivity.js'
+import { botThreads, loadBotThread, selectBot } from '../lib/botThreadsLive.js'
+import { botOfChannel } from '../lib/botThreads.js'
+import { useBotActivity } from '../lib/useBotActivity.js'
 import { useShellState } from '../state-slices.js'
 import { SidebarStatus } from './SidebarStatus.js'
 import { SidebarMenu } from './SidebarMenu.js'
@@ -32,12 +32,12 @@ export function AppSidebar({ developer, open, onToggle, onOpenSettings }: Props)
   const [creatingBot, setCreatingBot] = useState(false)
   useEffect(() => { const open = () => setCreatingBot(true); window.addEventListener('engram:open-create-bot', open); return () => window.removeEventListener('engram:open-create-bot', open) }, [])
   const reloadGeneration = useRef(0)
-  const selectedId = useSyncExternalStore(cometThreads.subscribe, () => cometThreads.getSnapshot().selectedId)
-  const activityOf = useCometActivity()
+  const selectedId = useSyncExternalStore(botThreads.subscribe, () => botThreads.getSnapshot().selectedId)
+  const activityOf = useBotActivity()
   const reload = async () => {
     if (!vaultReady) return
     const generation = ++reloadGeneration.current
-    const selectedBefore = cometThreads.getSnapshot().selectedId
+    const selectedBefore = botThreads.getSnapshot().selectedId
     const [nextBots, nextLayout] = await Promise.all([
       api.botsList(),
       api.sidebarLayout('chat').catch(error => { setLayoutError(String(error.message ?? error)); return null }),
@@ -45,8 +45,8 @@ export function AppSidebar({ developer, open, onToggle, onOpenSettings }: Props)
     if (generation !== reloadGeneration.current) return
     setBots(nextBots)
     if (nextLayout) { setLayout(nextLayout); setLayoutError('') }
-    const current = cometThreads.getSnapshot().selectedId
-    if (current && current === selectedBefore && !nextBots.some(bot => bot.id === current)) selectComet(null)
+    const current = botThreads.getSnapshot().selectedId
+    if (current && current === selectedBefore && !nextBots.some(bot => bot.id === current)) selectBot(null)
   }
   useEffect(() => {
     if (!vaultReady) return
@@ -58,8 +58,8 @@ export function AppSidebar({ developer, open, onToggle, onOpenSettings }: Props)
     void reload().catch(error => showToast(String(error)))
     if (!vaultReady) return
     void api.chatActive().then(channels => Promise.all(channels.map(channel => {
-      const id = cometOfChannel(channel)
-      return id ? loadCometThread(id).catch(() => undefined) : undefined
+      const id = botOfChannel(channel)
+      return id ? loadBotThread(id).catch(() => undefined) : undefined
     }))).catch(() => undefined)
     let debounce: number | undefined
     const off = api.onEvent(event => {
@@ -76,7 +76,7 @@ export function AppSidebar({ developer, open, onToggle, onOpenSettings }: Props)
   const { hero, listed, hidden } = groupSidebarBots(bots)
   const shown = (bot: BotDto) => bot.id === selectedId && activity === 'bots'
   const botItem = (bot: BotDto) => ({ id: bot.id, name: bot.name, active: shown(bot), recency: live(bot) ? Number.MAX_SAFE_INTEGER : Date.parse(bot.lastMessage?.at ?? bot.createdAt), content: <SidebarConversation bot={bot} state={activityOf(bot)} active={shown(bot)} />, below: <SidebarBotTeam bot={bot} /> })
-  const openBot = (id: string) => { selectComet(id); navigate('bots') }
+  const openBot = (id: string) => { selectBot(id); navigate('bots') }
   return <aside className={`app-sidebar${open ? ' open' : ''}`} data-testid="app-sidebar" aria-hidden={!open}>
     <div className="app-sidebar-head"><SidebarMenu activity={activity} onNavigate={navigate} /><WorkspaceMode developer={developer} onChange={navigate} /><button className="sidebar-icon-button" data-testid="app-sidebar-close" title={t('rail.hide')} aria-label={t('rail.hide')} onClick={onToggle}><PanelLeftClose size={17} strokeWidth={1.8} aria-hidden /></button></div>
     {developer ? <div id="developer-sidebar" className="developer-sidebar-content" /> : <>

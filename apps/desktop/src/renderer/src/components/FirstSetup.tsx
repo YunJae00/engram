@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FirstSetupDto } from '../../../shared/types.js'
 import { api } from '../api.js'
-import { Comet } from './Icon.js'
+import { Bot } from './Icon.js'
 
 const clock = (ms: number): string => {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -18,9 +18,9 @@ const pauseText = (reason = ''): string =>
 function where(status: FirstSetupDto): { label: string; count?: string; share: number } {
   if (status.phase === 'ai') return { label: 'Connecting to your AI', share: 0.03 }
   if (status.phase === 'map') return { label: 'Finding where you work', share: 0.08 }
-  if (status.phase === 'done') return { label: 'Your Cosmos is ready', share: 1 }
+  if (status.phase === 'done') return { label: 'Your Sky is ready', share: 1 }
   const part = status.total > 0 ? status.done / status.total : 0
-  return { label: 'Organizing your Cosmos', ...(status.total > 0 ? { count: `${status.done} / ${status.total}` } : {}), share: 0.1 + 0.9 * part }
+  return { label: 'Organizing your Sky', ...(status.total > 0 ? { count: `${status.done} / ${status.total}` } : {}), share: 0.1 + 0.9 * part }
 }
 
 export function FirstSetup({ status, leaving = false }: { status: FirstSetupDto; leaving?: boolean }) {
@@ -34,7 +34,7 @@ export function FirstSetup({ status, leaving = false }: { status: FirstSetupDto;
   const paused = status.phase === 'retrying'
   return <div className={`onboarding first-setup-screen${leaving ? ' leaving' : ''}`} data-testid="first-setup">
     <div className="onboard-card first-setup">
-      <span className="first-setup-mark" aria-hidden><Comet size={30} /></span>
+      <span className="first-setup-mark" aria-hidden><Bot size={30} /></span>
       <h1>Getting to know your work</h1>
       <p className="first-setup-lead">Only the first time, about 20 minutes</p>
       <div className="first-setup-bar" data-paused={paused || undefined} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(step.share * 100)}>

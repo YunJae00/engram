@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { done, setup } from './task-runner-fixture.js'
-import { acknowledgeHanded, changeCheckpoint, readCheckpoint } from '../src/main/comet-checkpoint.js'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { acknowledgeHanded, changeCheckpoint, readCheckpoint } from '../src/main/bot-checkpoint.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 it('preserves an input arriving after the turn snapshot for the next model call', async () => {
   const t = await setup(async () => done('Done'))
@@ -13,7 +13,7 @@ it('preserves an input arriving after the turn snapshot for the next model call'
 })
 
 it('does not queue or judge instructions from retired resend events', () => {
-  const store = createCometThreads('one')
+  const store = createBotThreads('one')
   store.handleEvent({ type: 'chat:steer-returned', channel: 'bot-one', texts: ['Do not submit'] })
   store.handleEvent({ type: 'chat:steer-unapplied', channel: 'bot-one', texts: ['Do not submit'] })
   expect(store.thread('one').queued).toEqual([])
@@ -22,7 +22,7 @@ it('does not queue or judge instructions from retired resend events', () => {
 
 it('never creates another task or consumes a question from repeated returned steering', async () => {
   const t = await setup(async () => ({ ...done('Which account?'), asked: true }))
-  const store = createCometThreads('one')
+  const store = createBotThreads('one')
   await t.chat('Find the report')
   const waiting = await t.settle('waiting')
   for (let i = 0; i < 2; i++) {

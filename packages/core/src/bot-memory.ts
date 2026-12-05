@@ -72,7 +72,7 @@ export function memorableTurn(message: string, answer: string): boolean {
 
 function notAFact(text: string): boolean {
   const line = text.trim()
-  return /^(#|\||<\/?[a-z]|```)|comet-remember|[?？:：](\*\*)?$/i.test(line) || eitherForm(PROMISE, line) || OWN_REPORT.test(line)
+  return /^(#|\||<\/?[a-z]|```)|bot-remember|[?？:：](\*\*)?$/i.test(line) || eitherForm(PROMISE, line) || OWN_REPORT.test(line)
 }
 
 const OWN_REPORT = /(확인|저장|완료|수정|생성|작성)(했|하였)(어요|습니다)[\s.!]*$/
@@ -346,7 +346,7 @@ export function renderMemory(file: BotMemoryFile, now = new Date()): string {
 
 export function rememberPrompt(exchange: { user: string; answer: string; previous?: string; places?: readonly string[] }, known: readonly string[]): string {
   return [
-    'JOB: COMET-REMEMBER',
+    'JOB: BOT-REMEMBER',
     'You keep short notes about the person you assist. From the exchange below, write only what is worth remembering in later, unrelated conversations: who they are, how they like to be helped, ongoing work, decisions, dates.',
     'When the person corrects your previous answer or says how they want something done from now on, keep the rule they gave, stated so it applies next time. How to word or format this one answer is not a rule; neither is a suggestion of yours they did not take up.',
     'A value given only to be repeated, formatted or tested is not a fact. When they change a fact in "Already kept", write the new fact alone, then a line "- outdated: " with the kept line copied exactly; never write the old or wrong value in a fact, not even to say it is wrong or replaced.',

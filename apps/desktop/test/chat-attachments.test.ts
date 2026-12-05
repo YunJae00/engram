@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { join, resolve } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { attachmentError, ATTACHMENT_MAX_BYTES } from '../src/shared/attachments.js'
-import { chatMessage, sendCometMessage } from '../src/renderer/src/lib/attachments.js'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { chatMessage, sendBotMessage } from '../src/renderer/src/lib/attachments.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
-import { appendBotTurn, readBotTranscript, engineCwd, runComet, type Engine, type EngineJobInput } from 'core'
+import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type EngineJobInput } from 'core'
 
 const state = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), clipboard: vi.fn(), owner: { webContents: { mainFrame: {} } } }))
 vi.mock('electron', () => ({
@@ -27,7 +27,7 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
-it('keeps attached bytes in chat cache, includes their content in context, and leaves Cosmos untouched', async () => {
+it('keeps attached bytes in chat cache, includes their content in context, and leaves Sky untouched', async () => {
   const paths = vaultPaths(root)
   const first = await saveChatAttachment(paths, 'input.txt', Buffer.from('42'))
   const second = await saveChatAttachment(paths, 'input.txt', Buffer.from('second file'))
@@ -159,7 +159,7 @@ it('rejects NUL-containing text as evidence without changing its bytes or blocki
 })
 
 it.each(['rejection', 'event'] as const)('restores an exact draft and attachments after a send %s and retries without duplicate labels', async (mode) => {
-  const store = createCometThreads('first')
+  const store = createBotThreads('first')
   const file = { id: 'cached-file', name: 'brief.txt', size: 10 }
   let listener: ((event: EngramEvent) => void) | undefined
   const unsubscribe = vi.fn()
@@ -170,47 +170,47 @@ it.each(['rejection', 'event'] as const)('restores an exact draft and attachment
       listener?.({ type: 'chat:error', channel: 'bot-first', message: 'Connection failed' })
     }),
   }
-  await sendCometMessage(api, store, 'first', 'Read this file.', [file])
+  await sendBotMessage(api, store, 'first', 'Read this file.', [file])
   expect(store.thread('first').busy).toBe(false)
   expect(store.thread('first').draft).toBe('Read this file.')
   expect(store.thread('first').attachments).toEqual([file])
   expect(store.thread('first').messages.filter(message => message.error)).toHaveLength(1)
   vi.mocked(api.chatSend).mockResolvedValueOnce()
-  await sendCometMessage(api, store, 'first', store.thread('first').draft, store.thread('first').attachments)
+  await sendBotMessage(api, store, 'first', store.thread('first').draft, store.thread('first').attachments)
   expect(vi.mocked(api.chatSend).mock.calls[1]![0]).toMatchObject({ message: 'Read this file.\n\nAttached: brief.txt', attachments: [file.id] })
   expect(unsubscribe).toHaveBeenCalledTimes(2)
 })
 
 it('marks a put-back draft so the next message replaces it, and puts the same draft back only once', async () => {
-  const store = createCometThreads('first')
+  const store = createBotThreads('first')
   const api: Pick<EngramApi, 'chatSend' | 'onEvent'> = { onEvent: () => () => undefined, chatSend: vi.fn(async () => { throw new Error('Connection failed') }) }
-  await sendCometMessage(api, store, 'first', 'Go ahead like this')
+  await sendBotMessage(api, store, 'first', 'Go ahead like this')
   expect(store.thread('first')).toMatchObject({ draft: 'Go ahead like this', restored: true })
   store.setDraft('first', 'Continue')
   expect(store.thread('first').restored).toBe(false)
   store.setDraft('first', 'Go ahead like this', true)
-  await sendCometMessage(api, store, 'first', 'Go ahead like this')
+  await sendBotMessage(api, store, 'first', 'Go ahead like this')
   expect(store.thread('first')).toMatchObject({ draft: '', restored: false })
   expect(store.thread('first').messages.filter(message => message.role === 'user').map(message => message.text)).toEqual(['Go ahead like this', 'Go ahead like this'])
 })
 
 it('puts a draft back again when only its files changed since the last put-back', async () => {
-  const store = createCometThreads('first')
+  const store = createBotThreads('first')
   const api: Pick<EngramApi, 'chatSend' | 'onEvent'> = { onEvent: () => () => undefined, chatSend: vi.fn(async () => { throw new Error('Connection failed') }) }
   const oldFile = { id: 'old-file', name: 'old.txt', size: 10 }, newFile = { id: 'new-file', name: 'new.txt', size: 10 }
   store.setAttachments('first', [oldFile])
-  await sendCometMessage(api, store, 'first', 'Read this', [oldFile])
+  await sendBotMessage(api, store, 'first', 'Read this', [oldFile])
   expect(store.thread('first')).toMatchObject({ draft: 'Read this', attachments: [oldFile], restored: true })
   store.setAttachments('first', [newFile])
   expect(store.thread('first').restored).toBe(false)
-  await sendCometMessage(api, store, 'first', 'Read this', [newFile])
+  await sendBotMessage(api, store, 'first', 'Read this', [newFile])
   expect(store.thread('first')).toMatchObject({ draft: 'Read this', attachments: [newFile], restored: true })
-  await sendCometMessage(api, store, 'first', 'Read this', [newFile])
+  await sendBotMessage(api, store, 'first', 'Read this', [newFile])
   expect(store.thread('first')).toMatchObject({ draft: '', attachments: [], restored: false })
 })
 
 it('waits for a settled turn’s IPC cleanup before sending the next message and ignores its late rejection', async () => {
-  const store = createCometThreads('first')
+  const store = createBotThreads('first')
   const oldFile = { id: 'old-file', name: 'old.txt', size: 10 }
   const nextFile = { id: 'next-file', name: 'next.txt', size: 10 }
   const listeners = new Set<(event: EngramEvent) => void>()
@@ -223,9 +223,9 @@ it('waits for a settled turn’s IPC cleanup before sending the next message and
     onEvent: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
     chatSend: vi.fn().mockReturnValueOnce(oldRequest).mockReturnValueOnce(nextRequest),
   }
-  const oldSend = sendCometMessage(api, store, 'first', 'Old completed question', [oldFile])
+  const oldSend = sendBotMessage(api, store, 'first', 'Old completed question', [oldFile])
   emit({ type: 'chat:done', channel: 'bot-first', text: 'Completed answer' })
-  const nextSend = sendCometMessage(api, store, 'first', 'New question to restore', [nextFile])
+  const nextSend = sendBotMessage(api, store, 'first', 'New question to restore', [nextFile])
   expect(store.thread('first').queued).toHaveLength(1)
   expect(api.chatSend).toHaveBeenCalledTimes(1)
   rejectOld(new Error('Delayed old post-processing failure'))
@@ -287,7 +287,7 @@ it('keeps attachment context in both normal and fallback model requests, and no 
     yield { type: 'result', text: '{"answer":"September 22."}' }
   } }
   for (const maxCalls of [0, 1]) {
-    await runComet({ engine, workdir: engineCwd(paths), tools: [] }, 'What is the delivery date?', { maxCalls, guided: false, context: { attachments: read.context } })
+    await runBot({ engine, workdir: engineCwd(paths), tools: [] }, 'What is the delivery date?', { maxCalls, guided: false, context: { attachments: read.context } })
   }
   expect(jobs.length).toBeGreaterThanOrEqual(2)
   for (const job of jobs) {

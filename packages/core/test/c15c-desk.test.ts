@@ -3,7 +3,7 @@ import { conversation } from '../src/agent-history.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { wrapUpPrompt } from '../src/agent-prompt.js'
 import { leadPrompt } from './rules.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { nearMissSlide, officeTools, type OfficeOp } from '../src/office-tools.js'
 import { officeWriteUnverified } from '../src/office-verification.js'
@@ -45,7 +45,7 @@ describe('an item under two headings is ruled out in the prompt, not looked for 
       run: async function* () { yield { type: 'result', text: '' } },
       runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { jobs.push(job); return { answer: draft } },
     } as unknown as Engine
-    const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, '이 여객선 후기 좋은 점이랑 아쉬운 점 나눠서 정리해줘', { guided: false })
+    const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, '이 여객선 후기 좋은 점이랑 아쉬운 점 나눠서 정리해줘', { guided: false })
     expect(result.answer).toBe(draft)
     expect(jobs).toHaveLength(1)
     expect(jobs[0]!.system).toContain(SPEAK_RULE)

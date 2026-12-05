@@ -14,25 +14,25 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: {
   chatActive: async () => [],
 } }))
 vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: { handleEvent: () => {} } }))
-import { cometThreads } from '../src/renderer/src/lib/cometThreadsLive.js'
+import { botThreads } from '../src/renderer/src/lib/botThreadsLive.js'
 
 it('reloads the complete transcript after task release invalidates an adopted answer load', async () => {
   const turns = [{ role: 'user', text: 'Read the report' }, { role: 'assistant', text: 'Done' }]
   let oldRead!: (value: typeof turns) => void
   fixture.botTranscript.mockImplementationOnce(() => new Promise(resolve => { oldRead = resolve })).mockResolvedValue(turns)
-  fixture.receive({ type: 'comet:working', channel: 'bot-reloaded', working: true })
+  fixture.receive({ type: 'bot:working', channel: 'bot-reloaded', working: true })
   fixture.receive({ type: 'chat:done', channel: 'bot-reloaded', text: 'Done' })
-  fixture.receive({ type: 'comet:working', channel: 'bot-reloaded', working: false })
+  fixture.receive({ type: 'bot:working', channel: 'bot-reloaded', working: false })
   oldRead([])
-  await vi.waitFor(() => expect(cometThreads.thread('reloaded').messages.map(m => m.text)).toEqual(['Read the report', 'Done']))
-  expect(cometThreads.thread('reloaded').busy).toBe(false)
+  await vi.waitFor(() => expect(botThreads.thread('reloaded').messages.map(m => m.text)).toEqual(['Read the report', 'Done']))
+  expect(botThreads.thread('reloaded').busy).toBe(false)
 })
 
 it('waits for the full adopted transcript before dispatching a queued follow-up', async () => {
   let finishRead!: (value: { role: 'user' | 'assistant'; text: string }[]) => void
   fixture.botTranscript.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
-  cometThreads.adopt('queued-reload')
-  cometThreads.enqueue('queued-reload', 'Next question')
+  botThreads.adopt('queued-reload')
+  botThreads.enqueue('queued-reload', 'Next question')
   fixture.receive({ type: 'chat:done', channel: 'bot-queued-reload', text: 'Previous answer' })
   await Promise.resolve()
   expect(fixture.chatSend).not.toHaveBeenCalled()
@@ -42,13 +42,13 @@ it('waits for the full adopted transcript before dispatching a queued follow-up'
 })
 
 it('keeps Stop authoritative after a late completion echo and working notification', () => {
-  cometThreads.begin('stopped-echo', 'Read the app')
-  fixture.receive({ type: 'comet:working', channel: 'bot-stopped-echo', working: true })
-  cometThreads.stop('stopped-echo', 'Stopped')
+  botThreads.begin('stopped-echo', 'Read the app')
+  fixture.receive({ type: 'bot:working', channel: 'bot-stopped-echo', working: true })
+  botThreads.stop('stopped-echo', 'Stopped')
   fixture.receive({ type: 'chat:done', channel: 'bot-stopped-echo', text: 'Late answer' })
-  fixture.receive({ type: 'comet:working', channel: 'bot-stopped-echo', working: true })
-  expect(cometThreads.thread('stopped-echo').busy).toBe(false)
-  expect(cometThreads.thread('stopped-echo').messages.at(-1)?.text).toBe('Stopped')
-  cometThreads.begin('stopped-echo', 'Read again')
-  expect(cometThreads.thread('stopped-echo').busy).toBe(true)
+  fixture.receive({ type: 'bot:working', channel: 'bot-stopped-echo', working: true })
+  expect(botThreads.thread('stopped-echo').busy).toBe(false)
+  expect(botThreads.thread('stopped-echo').messages.at(-1)?.text).toBe('Stopped')
+  botThreads.begin('stopped-echo', 'Read again')
+  expect(botThreads.thread('stopped-echo').busy).toBe(true)
 })

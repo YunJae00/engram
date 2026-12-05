@@ -49,7 +49,7 @@ test('a live card covers no chat bubble', async () => {
     await app.evaluate(({ BrowserWindow }, events) => {
       const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
       for (const event of events) window.webContents.send('engram:event', event)
-    }, [{ type: 'comet:working', channel: lane, working: true }, { type: 'comet:step', channel: lane, line: 'read_open_page: news.example.com' }, { type: 'agent:live', on: true, url: 'https://news.example.com/', lane }, { type: 'agent:frame', lane, url: 'https://news.example.com/', data, ...size }])
+    }, [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: news.example.com' }, { type: 'agent:live', on: true, url: 'https://news.example.com/', lane }, { type: 'agent:frame', lane, url: 'https://news.example.com/', data, ...size }])
     const card = page.locator('.bots-chat').getByTestId('preview-card')
     await expect(card).toBeVisible()
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })

@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { removeHandler: vi.fn(), handle: (name: s
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn(), tapBroadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/task-notify.js', () => ({ taskQueued: vi.fn(), clientTaskQueued: vi.fn(), clearClientTaskQueues: vi.fn() }))
-import { acknowledgeHanded, checkpointResume, readCheckpoint } from '../src/main/comet-checkpoint.js'
+import { acknowledgeHanded, checkpointResume, readCheckpoint } from '../src/main/bot-checkpoint.js'
 
 let paths: VaultPaths
 beforeAll(async () => {

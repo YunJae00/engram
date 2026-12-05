@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { cometTools } from '../src/comet-tools.js'
+import { botTools } from '../src/bot-tools.js'
 import { evidenceFault, evidenceTools } from '../src/work-evidence.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { engineCwd } from '../src/engine/types.js'
 import { initVault } from '../src/vault.js'
@@ -24,14 +24,14 @@ it('opens a homepage with search configured and dispatches every evidence tool t
     { tool: 'answer', args: { text: 'Evidence saved and uploaded.' } },
   ]
   let next = 0
-  const engine = new MockEngine({ 'COMET-STEP': prompt => {
+  const engine = new MockEngine({ 'BOT-STEP': prompt => {
     expect(prompt).toContain('"required":["name","url"]')
     expect(prompt).toContain('"required":["id","url","ready"]')
     expect(prompt).not.toMatch(/record_start|record_stop|Start recording/)
     return JSON.stringify({ step: calls[next++] })
   } })
-  const tools = [...cometTools({ paths, retrieve: async () => [], courier: { fetchPage }, searchTemplate: async () => 'https://search.test/?q={q}', guided: false }), ...evidenceTools(host)]
-  const result = await runComet({ engine, tools, workdir: engineCwd(paths) }, 'Open the homepage, verify, capture and upload evidence.', { guided: false })
+  const tools = [...botTools({ paths, retrieve: async () => [], courier: { fetchPage }, searchTemplate: async () => 'https://search.test/?q={q}', guided: false }), ...evidenceTools(host)]
+  const result = await runBot({ engine, tools, workdir: engineCwd(paths) }, 'Open the homepage, verify, capture and upload evidence.', { guided: false })
   expect(fetchPage).toHaveBeenCalledOnce()
   expect(result.steps.map(step => step.tool)).toEqual(calls.slice(0, -1).map(call => call.tool))
   expect(result.incomplete).toBeUndefined()

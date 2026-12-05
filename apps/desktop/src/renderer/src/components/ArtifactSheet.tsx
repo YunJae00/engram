@@ -17,7 +17,7 @@ export function ArtifactSheet({ id, onClose }: { id: string; onClose: () => void
   useEffect(() => {
     let alive = true
     setView(null); setError(''); setCopied(false)
-    window.engram.artifactRead(id).then((next) => { if (alive) setView(next) }).catch(() => { if (alive) setError('This output file is unavailable. Ask the comet to check it.') })
+    window.engram.artifactRead(id).then((next) => { if (alive) setView(next) }).catch(() => { if (alive) setError('This output file is unavailable. Ask the bot to check it.') })
     return () => { alive = false }
   }, [id])
   const reveal = () => void window.engram.artifactReveal(id).catch(() => setError('Could not open the folder.'))

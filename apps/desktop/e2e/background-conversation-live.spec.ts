@@ -48,7 +48,7 @@ test('a connected conversation edits an owned app while another conversation rec
     expect(focused).toBe(true)
     await page.getByTestId('bots-input').fill('In the app window "Engram owned macOS fixture", change only the Fixture message field from "owned fixture initial" to "Background draft verified" and confirm the saved field value. Keep my keyboard focus in Engram. Also read the current Calculator display without changing it. Do not send anything or touch the password field.')
     await page.getByTestId('bots-input').press('Enter')
-    await expect.poll(() => events.some(e => e.type === 'comet:step'), { timeout: 60000 }).toBe(true)
+    await expect.poll(() => events.some(e => e.type === 'bot:step'), { timeout: 60000 }).toBe(true)
     await page.getByTestId(`bot-${human.id}`).click()
     const input = page.getByTestId('bots-input')
     await input.focus()

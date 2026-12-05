@@ -32,7 +32,7 @@ import { beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_BUDGET_MS, FIRST_LI
 import { firstLineNote } from './ack-prompt.js'
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
-import { cometNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
+import { botNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
 import { DEV_DEFAULTS } from '../src/main/dev-store.js'
 import { workerPool } from '../src/main/worker-pool.js'
 import { refreshEngines, resolveEngines } from '../src/main/vault.js'
@@ -70,7 +70,7 @@ describe('three tiers', () => {
     expect(fixture.query.mock.calls[0]![0].options.model).toBe('sonnet')
     await drain(engine.run({ prompt: 'file this', workdir: WORKDIR, modelHint: 'fast' }))
     await tierPurpose.run('memory', () => drain(engine.run({ prompt: 'remember', workdir: WORKDIR, modelHint: 'fast' })))
-    await withModelCallContext({ channel: 'background', purpose: 'comet-title' }, () => drain(engine.run({ prompt: 'title', workdir: WORKDIR, modelHint: 'fast' })))
+    await withModelCallContext({ channel: 'background', purpose: 'bot-title' }, () => drain(engine.run({ prompt: 'title', workdir: WORKDIR, modelHint: 'fast' })))
     await withModelCallContext({ channel: 'background', purpose: 'memory-maintenance' }, () => drain(engine.run({ prompt: 'absorb', workdir: WORKDIR, modelHint: 'fast' })))
     await engine.quick('say it', { workdir: WORKDIR, timeoutMs: 1000 })
     expect(tiers()).toEqual([
@@ -208,7 +208,7 @@ describe('instant first line', () => {
     expect(turn).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
     expect(turn).toContain("const now = firstLineState(channel), hold = !!now && 'pending' in now")
     expect(turn.indexOf('const decided = await quick')).toBeLessThan(turn.indexOf("lead('work'"))
-    expect(turn.indexOf('beginFirstLine({')).toBeLessThan(turn.indexOf('runComet('))
+    expect(turn.indexOf('beginFirstLine({')).toBeLessThan(turn.indexOf('runBot('))
   })
 
   it('asks the first-line voice for its sentence without thinking', () => {
@@ -390,7 +390,7 @@ describe('instant first line', () => {
   })
 
   it('skips ineligible turns without resolving the engine, and leaves every short or chatty message to the voice', async () => {
-    const skipped: Partial<FirstLineAsk>[] = [{ limited: true }, { interactive: false }, { secret: true }, { message: '/tidy the inbox now please' }, { channel: 'panel' }, { channel: 'new-comet' }]
+    const skipped: Partial<FirstLineAsk>[] = [{ limited: true }, { interactive: false }, { secret: true }, { message: '/tidy the inbox now please' }, { channel: 'panel' }, { channel: 'new-bot' }]
     for (const patch of skipped) {
       expect(wantsFirstLine(ask(patch)), JSON.stringify(patch)).not.toBeNull()
       const live = voice(async () => ({ text: '줄', handOff: '줄' }))
@@ -669,8 +669,8 @@ describe('Claude command sandbox', () => {
     const paths = vaultPaths(root)
     const options = { paths, channel: 'bot-1', cwd: join(paths.cache, 'work', 'bot-1'), mode: 'auto' as const, onStep: () => undefined, audit: () => undefined }
     await mkdir(options.cwd, { recursive: true })
-    const boxed = await cometNativeTools({ ...options, commands: 'sandboxed-ask' }), open = await cometNativeTools({ ...options, commands: 'open' })
-    expect([boxed.commands, open.commands, (await cometNativeTools({ ...options, commands: 'sandboxed' })).commands]).toEqual(['sandboxed-ask', 'open', 'sandboxed'])
+    const boxed = await botNativeTools({ ...options, commands: 'sandboxed-ask' }), open = await botNativeTools({ ...options, commands: 'open' })
+    expect([boxed.commands, open.commands, (await botNativeTools({ ...options, commands: 'sandboxed' })).commands]).toEqual(['sandboxed-ask', 'open', 'sandboxed'])
     expect(boxed.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, network: { allowedDomains: [], strictAllowlist: true }, filesystem: { denyRead: [paths.privateDir] } })
     expect((boxed.sandbox!['filesystem'] as { denyWrite: string[] }).denyWrite).not.toContain(boxed.cwd)
     expect('sandbox' in open).toBe(false)

@@ -7,7 +7,7 @@ const BOT_ID = /^[\w-]+$/
 const PAGE_CAP = 400
 
 function checkId(botId: unknown): asserts botId is string {
-  if (typeof botId !== 'string' || !BOT_ID.test(botId)) throw new Error('no such comet')
+  if (typeof botId !== 'string' || !BOT_ID.test(botId)) throw new Error('no such bot')
 }
 
 function checkPage(before: unknown, limit: unknown): number {

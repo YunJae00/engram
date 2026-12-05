@@ -92,7 +92,7 @@ test('a floating mirror watches automatic work without changing the website view
   await openActivity(page, 'bots')
   await page.locator('.bots-row', { hasText: 'Watching' }).click()
   const lane = await page.evaluate(async () => `bot-${(await window.engram.botsList()).find(bot => bot.name === 'Watching')!.id}`)
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:step', channel, line: 'read_open_page: Form' }), lane)
+  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'read_open_page: Form' }), lane)
   await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url: siteUrl })
   const preview = page.locator('.preview-card, [data-testid=preview-card-collapsed]')
   await expect(preview).toBeVisible()
@@ -293,7 +293,7 @@ test('web phases auto-open only their own conversation and folds never leak acro
   await openActivity(page, 'bots')
   await page.locator('.bots-row', { hasText: 'Watching' }).click()
   const step = (channel: string, tool: string) => app.evaluate(({ BrowserWindow }, { channel, tool }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'comet:step', channel, line: `${tool}: page` })
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bot:step', channel, line: `${tool}: page` })
   }, { channel, tool })
   const pane = page.getByTestId('web-pane')
   await expect(pane).toBeVisible()

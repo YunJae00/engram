@@ -7,13 +7,13 @@
 - Claude usage parsing skips structural fields without a utilization/reset window. Unknown actual windows remain unknown, not zero.
 - The existing account control shows its account name and a remaining-limit ring. Hover or keyboard focus shows the provider, account and reported windows. Clicking opens account management. Session-pinned accounts are separate from the selected default for new tasks.
 - AI settings group usage under each provider. Account dialogs use provider icons, a selected badge and a spaced footer. General includes version/update/support; Workspace contains computer control and developer preferences. Explanatory disclosures were removed without removing approval and computer-control safety notices.
-- Cosmos and notes retain the current workspace sidebar. Opening a development task returns to Developers; switching explicitly to Chat changes the sidebar.
+- Sky and notes retain the current workspace sidebar. Opening a development task returns to Developers; switching explicitly to Chat changes the sidebar.
 - The developer composer starts at one text row and grows with content. Top-bar controls use consistent gaps and centered hit areas.
 
 ## Verification
 
 - Catalog and usage regression tests cover ancestor-folder selection, sibling exclusion, all-provider querying, interactive catalog filtering, and structural usage fields.
-- Windows UI coverage checks Cosmos sidebar preservation, compact composer growth, top-bar spacing, grouped settings, account-limit hover, account switching, and existing task/history flows.
+- Windows UI coverage checks Sky sidebar preservation, compact composer growth, top-bar spacing, grouped settings, account-limit hover, account switching, and existing task/history flows.
 - Local typecheck, lint, unit and timing checks passed; the CSS scan passed after removing an unused class. A follow-up parent-folder import regression confirms that importing preserves the original folder without starting a runtime.
 - The packaged app found six actual parent-folder Codex sessions and read a bounded 200-message preview without creating or resuming a task. Packaged language diagnostics, keyboard completion, Unicode command output and semantic indexing passed in isolated fixtures.
 - Account dialogs, provider-grouped settings, the limit tooltip and compact composer were visually reviewed. CI and public release verification remain publication gates.

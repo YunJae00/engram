@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { pageDelta } from '../src/page-delta.js'
 import { pageReport } from '../src/page-report.js'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 import { browserReadBatch } from '../src/browser-read-batch.js'
 import { measuredCourier, type HarnessMetric } from '../src/harness-metrics.js'
 import { runToolSession } from '../src/agent-session.js'

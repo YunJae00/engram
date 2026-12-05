@@ -1,9 +1,9 @@
 import { Clock } from 'lucide-react'
 import { memo, useId, type CSSProperties, type ReactNode } from 'react'
-import type { CometMessage } from '../lib/cometThreads.js'
+import type { BotMessage } from '../lib/botThreads.js'
 import { drawnBubbles, laterFiles, linkedFiles, restatedAnswers, staleLinks } from '../markdown.js'
 import { ChatFiles } from './AnswerFiles.js'
-import { CometWork } from './CometWork.js'
+import { BotWork } from './BotWork.js'
 import { StreamingAnswer } from './StreamingAnswer.js'
 import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
@@ -12,9 +12,9 @@ import { threadLang, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
 import { dividerBefore, dividerLabel } from '../lib/timeDivider.js'
 
-const failed = (message: CometMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
+const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 
-type TurnProps = { message: CometMessage; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; work: readonly string[]; skipFiles: string; restated: boolean }
+type TurnProps = { message: BotMessage; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; work: readonly string[]; skipFiles: string; restated: boolean }
 
 const MessageTurn = memo(function MessageTurn({ message: m, live, divider: label, lang, anchor, work, skipFiles, restated }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider">{label}</div>
@@ -24,7 +24,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, live, divider: label
   </div></div>
   return <div className={`bubble-turn${m.streaming || live ? ' live' : ''}`}>
     {divider}
-    <CometWork busy={live} lines={[...work]} lang={lang} />
+    <BotWork busy={live} lines={[...work]} lang={lang} />
     {failed(m)
       ? <div className="bubble-msg assistant error"><ErrorAnswer text={m.text} kind={m.errorKind} provider={m.provider} lang={lang} /></div>
       : !restated ? drawnBubbles(m, lang).map((bubble, index, all) => <div key={index} className={`bubble-msg assistant${m.checking ? ' checking' : ''}`} style={{ '--copy-anchor': `${anchor}-${index}` } as CSSProperties}>
@@ -33,9 +33,9 @@ const MessageTurn = memo(function MessageTurn({ message: m, live, divider: label
   </div>
 }, sameTurn)
 
-export function CometMessages({ firstKey = 0, messages, busy, status, since, workLines, keptWork, children }: {
+export function BotMessages({ firstKey = 0, messages, busy, status, since, workLines, keptWork, children }: {
   firstKey?: number
-  messages: CometMessage[]
+  messages: BotMessage[]
   busy: boolean
   status: string
   since?: number

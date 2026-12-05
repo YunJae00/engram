@@ -59,7 +59,7 @@ test('connected conversations deliver visible results with isolated work surface
       await page.getByTestId(`bot-${scenario.bot.id}`).click()
       await page.getByTestId('bots-input').fill(scenario.text)
       await page.getByTestId('bots-input').press('Enter')
-      await expect.poll(() => events.some(e => (e as { type: string; channel?: string }).type === 'comet:step' && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 60000 }).toBe(true)
+      await expect.poll(() => events.some(e => (e as { type: string; channel?: string }).type === 'bot:step' && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 60000 }).toBe(true)
       if (index === 2) await expect(page.getByTestId('preview-card').locator('img').first()).toBeVisible({ timeout: 60000 })
       await page.screenshot({ path: join(data, `session-${index}-active.png`) })
       await expect.poll(() => events.some(e => ['chat:done', 'chat:error'].includes((e as { type: string }).type) && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 150000 }).toBe(true)

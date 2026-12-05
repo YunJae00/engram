@@ -30,7 +30,7 @@ describe('bot avatar ui', () => {
     const row = read('renderer/src/components/SidebarConversation.tsx')
     for (const prop of ['override={bot.avatar}', 'primary={bot.primary === true}', 'size={36}', 'state={avatarState(state)}']) expect(row).toMatch(new RegExp(`<BotAvatar [^>]*${prop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
     const sidebar = read('renderer/src/sidebar-organization.css')
-    expect(sidebar).toContain(":root:not([data-window-focused='true']) .sidebar-conversation-avatar > .comet-activity-icon { animation-play-state: paused; }")
+    expect(sidebar).toContain(":root:not([data-window-focused='true']) .sidebar-conversation-avatar > .bot-activity-icon { animation-play-state: paused; }")
     const css = read('renderer/src/bot-avatar.css')
     expect(css).toContain(".sidebar-conversation-avatar > .bot-avatar[data-size='36'] { width: 32px; height: 32px; }")
     expect(css).not.toContain('.bots-title-pill')
@@ -40,8 +40,8 @@ describe('bot avatar ui', () => {
   })
 
   it('gallery and notices wiring', () => {
-    const welcome = read('renderer/src/components/CometWelcome.tsx')
-    expect(welcome).toMatch(/primary \? <div><BotAvatar [^>]*size=\{64\}[^>]*\/><\/div> : <CometFace size=\{38\} \/>/)
+    const welcome = read('renderer/src/components/BotWelcome.tsx')
+    expect(welcome).toMatch(/primary \? <div><BotAvatar [^>]*size=\{64\}[^>]*\/><\/div> : <BotFace size=\{38\} \/>/)
     expect(welcome).toContain('bots.find(bot => bot.primary === true)')
   })
 })

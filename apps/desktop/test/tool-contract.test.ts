@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { desktopTools, evidenceTools, MEMORY_MCP_TOOLS, type AgentTool } from 'core'
-import { pageTools } from '../../../packages/core/src/comet-page-tools.js'
+import { pageTools } from '../../../packages/core/src/bot-page-tools.js'
 import { appLeadJob, appWorld, freezeDate, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))

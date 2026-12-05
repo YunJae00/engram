@@ -9,12 +9,12 @@ vi.mock('core', async (importOriginal) => {
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { rememberTurn } from '../src/main/comet-memory.js'
+import { rememberTurn } from '../src/main/bot-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 
 async function tempPaths(): Promise<VaultPaths> {
   await mkdir(resolve('tmp'), { recursive: true })
-  const root = await mkdtemp(resolve('tmp/comet-scope-'))
+  const root = await mkdtemp(resolve('tmp/bot-scope-'))
   const paths = { root, workspace: root, cache: join(root, '.engram'), notes: join(root, 'notes') } as unknown as VaultPaths
   await mkdir(paths.notes, { recursive: true })
   return paths

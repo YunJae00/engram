@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { navigationTools } from '../src/comet-navigation-tools.js'
-import type { CometToolDeps } from '../src/comet-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
+import type { BotToolDeps } from '../src/bot-tools.js'
 import { askedCount as partCount, handBacks } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import { askedCount, searchResults, withoutRepeats } from '../src/search-template.js'
@@ -11,7 +11,7 @@ const row = (n: number, title: string, host = `daily-${n}.example`): Row => ({ t
 const page = (rows: Row[]) => ({ text: rows.map(one => `${one.title}\n${one.says}\n`).join('\n'), links: rows.map(one => ({ text: one.title, url: one.url })) })
 function finder(rows: Row[], fetchPage: (url: string, signal?: AbortSignal) => Promise<unknown> = async url => ({ url, title: '', ...page(rows) })) {
   const fetched: string[] = []
-  const tool = navigationTools({ courier: { fetchPage: (url: string, signal?: AbortSignal) => { fetched.push(url); return fetchPage(url, signal) } }, guided: false, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as CometToolDeps).find(one => one.name === 'search_web')!
+  const tool = navigationTools({ courier: { fetchPage: (url: string, signal?: AbortSignal) => { fetched.push(url); return fetchPage(url, signal) } }, guided: false, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
   return { fetched, tool }
 }
 const addresses = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)

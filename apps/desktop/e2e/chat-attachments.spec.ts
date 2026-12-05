@@ -23,7 +23,7 @@ test.beforeAll(async () => {
     ENGRAM_MOCK_DIR: fileURLToPath(new URL('../../../fixtures/mock-responses', import.meta.url)),
   } })
   page = await app.firstWindow()
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
 })
 test.afterAll(async () => { await app?.close() })
 
@@ -61,14 +61,14 @@ test('one-line composer keeps one keyboard-accessible attach button and no menu 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
 })
 
-test('native picker attaches a file to a new chat without importing it into Cosmos', async () => {
+test('native picker attaches a file to a new chat without importing it into Sky', async () => {
   const chooser = page.waitForEvent('filechooser')
   await page.getByTestId('welcome-input-add').click()
   await (await chooser).setFiles(input)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
   await expect(page.getByTestId('welcome-input-send')).toBeEnabled()
   await page.getByTestId('welcome-input-send').click()
-  await expect(page.getByTestId('comet-welcome')).toHaveCount(0)
+  await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
   await expect(page.locator('.bots-view .bubble-msg.user').last().getByTestId('chat-file-card')).toContainText('request.txt')
   await expect(page.locator('.bots-view .bubble-msg.user').last().locator('.chat-user-text')).toHaveCount(0)
   await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
@@ -129,7 +129,7 @@ test('rejects unsupported inputs visibly and accepts an image', async () => {
 })
 
 test('leaving a conversation and coming back preserves and sends its multiline draft and attachments', async () => {
-  const id = await page.evaluate(() => localStorage.getItem('engram.comets.selected'))
+  const id = await page.evaluate(() => localStorage.getItem('engram.bots.selected'))
   expect(id).toBeTruthy()
   const draft = 'Review the attached image.\nKeep this second line separate.'
   await page.getByTestId('bots-input').fill(draft)

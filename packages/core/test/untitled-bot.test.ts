@@ -8,7 +8,7 @@ describe('untitled bot names', () => {
     expect(isUntitledBotName('새 코멧')).toBe(true)
     expect(UNTITLED_BOT_NAME).toBe('New bot')
     expect(isUntitledBotName('새 봇')).toBe(true)
-    expect(isUntitledBotName('New comet')).toBe(true)
+    expect(isUntitledBotName('New bot')).toBe(true)
     expect(isUntitledBotName('Deploy notes')).toBe(false)
     expect(isUntitledBotName('')).toBe(false)
     expect(isUntitledBotName(undefined)).toBe(false)

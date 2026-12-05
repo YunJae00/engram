@@ -29,7 +29,7 @@ it('keeps concurrent appends intact through compaction and serializes archiving'
   expect(await readFile(join(dir, archive), 'utf8')).toContain('before archive')
 })
 
-it('keeps a bounded origin-only website history per comet without overwriting concurrent renames', async () => {
+it('keeps a bounded origin-only website history per bot without overwriting concurrent renames', async () => {
   const paths = await initVault(await tmpVaultRoot('bot-sites'), { git: false })
   const bot = await createBot(paths, { name: 'Scout' })
   await Promise.all([
@@ -293,7 +293,7 @@ describe('bot v2 fields', () => {
     ]
     const before = await bytes()
     for (const patch of bad) await expect(updateBot(paths, bot.id, patch as never)).rejects.toThrow()
-    await expect(updateBot(paths, 'missing', { label: 'ok' })).rejects.toThrow(/no such comet/)
+    await expect(updateBot(paths, 'missing', { label: 'ok' })).rejects.toThrow(/no such bot/)
     expect(await bytes()).toEqual(before)
     for (const avatar of [{ body: 0, face: 0, accessory: 0, palette: 0 }, { image: '' }, { body: 5, face: 5, accessory: 8, palette: 7 }])
       expect((await updateBot(paths, bot.id, { avatar })).avatar).toEqual(avatar)

@@ -1,12 +1,12 @@
 import { AlertTriangle } from 'lucide-react'
-import { cometOfChannel } from '../lib/cometThreads.js'
+import { botOfChannel } from '../lib/botThreads.js'
 import { useThreadT } from '../lib/useThreadT.js'
-import { useCometState } from '../state-slices.js'
+import { useBotState } from '../state-slices.js'
 import { DecisionCard } from './DecisionCard.js'
 
 export function PressGate({ channel }: { channel: string }) {
-  const { pressAsks, answerPressAsk } = useCometState()
-  const t = useThreadT(cometOfChannel(channel))
+  const { pressAsks, answerPressAsk } = useBotState()
+  const t = useThreadT(botOfChannel(channel))
   const pressAsk = pressAsks.find((ask) => ask.channel === channel)
   if (!pressAsk) return null
   return (

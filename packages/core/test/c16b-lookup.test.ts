@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { firstFound, handBacks, makerFirst } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -30,13 +30,13 @@ async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: str
     },
   } as unknown as Engine
   const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
   return { got, answer: result.answer, jobs, sources: [...sources], kept }
 }
 async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: string): Promise<{ prompts: string[]; seen: string[]; answer: string }> {
   const prompts: string[] = [], plan = [...moves]
   const engine = new MockEngine({ default: prompt => { prompts.push(prompt); return JSON.stringify(plan.shift() ?? { tool: 'answer', args: { text: draft } }) } }, { gapMs: 0 })
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools }, ask, { guided: false })
   return { prompts, seen: result.steps.map(step => step.observation), answer: result.answer }
 }
 const Q = { tool: 'search_web', args: { query: 'q' } }

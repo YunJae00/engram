@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
 import type { Engine, ToolSessionJob } from '../src/engine/types.js'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 import { pageReport } from '../src/page-report.js'
 import type { WebCourier } from '../src/web-types.js'
 import { successfulTurnSteps } from '../src/routine-record.js'

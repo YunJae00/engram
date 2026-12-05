@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 import type { PageMove, WebCourier, WebPage } from '../src/web-types.js'
 
 function courier(log: string[]): WebCourier {

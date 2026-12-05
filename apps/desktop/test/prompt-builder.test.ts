@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runComet, sessionShape, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
+import { runBot, sessionShape, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
 import { firstLineNote } from './ack-prompt.js'
@@ -29,9 +29,9 @@ const built = (flags: SessionFlags, persona?: Persona, self?: { name: string }):
 describe('one prompt builder: every role builds its system text from the four parts of the menu it is offered', () => {
   it('lead, lookup, desk, codex, teammate, warm and helper prompts are the four parts of their own menu, and every turn note is data carried in the turn', async () => {
   const out: Record<string, { system: string; prompt: string; persona?: Persona }> = {}
-  const lead = async (name: string, engineId: string, tools: AgentTool[], task: string, options: Parameters<typeof runComet>[2]) => {
+  const lead = async (name: string, engineId: string, tools: AgentTool[], task: string, options: Parameters<typeof runBot>[2]) => {
     const jobs: ToolSessionJob[] = []
-    await runComet({ engine: recorder(engineId, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
+    await runBot({ engine: recorder(engineId, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
     out[name] = { system: jobs[0]!.system, prompt: jobs[0]!.prompt, persona: options?.persona }
     expect(jobs[0]!.system, name).toBe(built(sessionFlags(tools, { ...(options?.lookup ? { lookup: true } : {}), ...(options?.native ? { native: options.native } : {}) }), options?.persona))
   }
@@ -117,7 +117,7 @@ describe('one prompt builder: every role builds its system text from the four pa
   it('no tool description carries a reply, order-of-use or silence instruction, and no prompt line lives in a tool file', () => {
     const root = new URL('../../../', import.meta.url)
     const source = (file: string) => readFileSync(new URL(`packages/core/src/${file}`, root), 'utf8')
-    const files = ['learning-tools.ts', 'schedule-tools.ts', 'comet-tools.ts', 'comet-navigation-tools.ts', 'browser-read-batch.ts', 'collection-progress.ts', 'file-work.ts', 'document-tools.ts', 'file-workbook.ts', 'work-calculation.ts']
+    const files = ['learning-tools.ts', 'schedule-tools.ts', 'bot-tools.ts', 'bot-navigation-tools.ts', 'browser-read-batch.ts', 'collection-progress.ts', 'file-work.ts', 'document-tools.ts', 'file-workbook.ts', 'work-calculation.ts']
     const homes = [
       ['work-evidence.ts', 'Plain text, not a selector, script or loading-state name.'],
       ['work-evidence.ts', 'Save a masked picture of the page at a URL'],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { firstSearches, handBacks, partOutcome } from '../src/company-tools.js'
@@ -31,13 +31,13 @@ async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: str
     },
   } as unknown as Engine
   const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
   return { got, answer: result.answer, jobs, sources: [...sources], kept }
 }
 async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: string): Promise<{ prompts: string[]; seen: string[]; answer: string }> {
   const prompts: string[] = [], plan = [...moves]
   const engine = new MockEngine({ default: prompt => { prompts.push(prompt); return JSON.stringify(plan.shift() ?? { tool: 'answer', args: { text: draft } }) } }, { gapMs: 0 })
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools }, ask, { guided: false })
   return { prompts, seen: result.steps.map(step => step.observation), answer: result.answer }
 }
 const Q = { tool: 'search_web', args: { query: 'q' } }
@@ -284,9 +284,9 @@ describe('c18a r3 (c19a): no blind read runs; the rows are read once, by the mod
     const found = page('q', asRows([{ text: '요금표 — 기본요금은 3,000원이다' }]))
     const kinds: string[] = []
     const plan = [JSON.stringify(Q), JSON.stringify({ tool: 'answer', args: { text: '3,000원이에요.' } })]
-    const engine = new MockEngine({ 'COMET-STEP': prompt => { kinds.push(/^JOB: (\S+)/m.exec(prompt)![1]!); return plan.shift()! } }, { gapMs: 0 })
-    const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [search([found])] }, '요금 얼마야', { guided: false })
-    expect(kinds).toEqual(['COMET-STEP', 'COMET-STEP'])
+    const engine = new MockEngine({ 'BOT-STEP': prompt => { kinds.push(/^JOB: (\S+)/m.exec(prompt)![1]!); return plan.shift()! } }, { gapMs: 0 })
+    const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [search([found])] }, '요금 얼마야', { guided: false })
+    expect(kinds).toEqual(['BOT-STEP', 'BOT-STEP'])
     expect(result.answer).toBe('3,000원이에요.')
     expect(result.steps.map(step => step.observation)).toEqual([found])
   })

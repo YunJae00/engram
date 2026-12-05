@@ -11,7 +11,7 @@ const TRAIL = [
 ] as const
 const TRAIL_DETAIL_MIN = 20
 
-export function Comet({ size = 15 }: { size?: number }) {
+export function Bot({ size = 15 }: { size?: number }) {
   const dots = size >= TRAIL_DETAIL_MIN ? 3 : 2
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -30,8 +30,8 @@ const FACE_EYES =
 const FACE_SMILE =
   'M13.48 13.68A2.55 2.55 0 0 1 10.52 13.68A0.45 0.45 0 0 1 11.04 12.94A1.65 1.65 0 0 0 12.96 12.94A0.45 0.45 0 0 1 13.48 13.68Z'
 
-export function CometFace({ size = 15 }: { size?: number }) {
+export function BotFace({ size = 15 }: { size?: number }) {
   const d = FACE_BODY + (size >= 20 ? FACE_EYES + FACE_SMILE : FACE_EYES_SMALL)
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-icon="comet-face" aria-hidden><path d={d} fillRule="evenodd" /></svg>
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" data-icon="bot-face" aria-hidden><path d={d} fillRule="evenodd" /></svg>
 }
 

@@ -32,8 +32,8 @@ const ENGLISH: Record<string, string> = {
   'settingsUi.general': 'General',
   'settingsUi.appearance': 'Appearance',
   'settingsUi.app': 'App',
-  'settingsUi.newComet': 'New bot anywhere',
-  'settingsUi.newCometHint': 'Starts a conversation next to the pointer, from any app.',
+  'settingsUi.newBot': 'New bot anywhere',
+  'settingsUi.newBotHint': 'Starts a conversation next to the pointer, from any app.',
   'settingsUi.keySpace': 'Space',
   'settingsUi.aiSection': 'AI connection',
   'settingsUi.ai': 'AI & accounts',
@@ -73,7 +73,7 @@ const ENGLISH: Record<string, string> = {
   'settingsUi.computerHint': 'Engram uses your mouse and keyboard when a task needs an app. Move the mouse to pause, press Esc to stop. Passwords and sign-in pages stay off limits.',
   'settingsUi.dismiss': 'Dismiss',
   'settingsUi.stopControl': 'Stop computer control',
-  'settingsUi.theComet': 'The bot',
+  'settingsUi.theBot': 'The bot',
   'settingsUi.controlling': '{who} is controlling your computer',
   'settingsUi.aboutToUse': '{who} is about to use your computer',
   'settingsUi.attention': 'Your attention is needed',
@@ -260,7 +260,7 @@ const ENGLISH: Record<string, string> = {
 }
 
 const ALLOW = new Set([
-  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Cosmos', 'Orbit', 'GitHub', 'Obsidian',
+  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
   'Chrome', 'Edge', 'Brave', 'Windows', 'Mac', 'MCP', 'CLI', 'API', 'URL', 'JSON',
   'PNG', 'JPG', 'JPEG', 'PDF', 'Cmd', 'Ctrl', 'Shift', 'Alt', 'Esc', 'Enter',
 ])

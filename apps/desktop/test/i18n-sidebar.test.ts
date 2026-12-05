@@ -6,7 +6,7 @@ import { ko3 } from '../src/renderer/src/i18n-ko-3'
 const TABLE: [keyof typeof en, string][] = [
   ['sidebar.sectionUnknown', 'Could not tell which section was created; the bot was not moved.'],
   ['sidebar.routineBrowser', 'Browser task'],
-  ['sidebar.routineComet', 'Bot task'],
+  ['sidebar.routineBot', 'Bot task'],
   ['sidebar.routineSteps', '{n} steps'],
   ['sidebar.routineDone', 'Last run completed'],
   ['sidebar.routinePaused', 'Paused'],
@@ -97,7 +97,7 @@ const TABLE: [keyof typeof en, string][] = [
   ['sidebar.deleteWorkspace', 'Delete workspace'],
   ['sidebar.deleteWorkspaceNamed', 'Delete workspace {name}'],
   ['sidebar.workspaceMode', 'Workspace mode'],
-  ['sidebar.cometsMode', 'Bots mode'],
+  ['sidebar.botsMode', 'Bots mode'],
   ['sidebar.developersMode', 'Developers mode'],
   ['sidebar.developers', 'Developers'],
 ]
@@ -116,7 +116,7 @@ const PINNED_KO: Partial<Record<keyof typeof en, string>> = {
 
 const ALLOW_PHRASES = ['Claude Code', 'Claude Desktop']
 const ALLOW = new Set([
-  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Cosmos', 'Orbit', 'GitHub', 'Obsidian',
+  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
   'Chrome', 'Edge', 'Brave', 'Windows', 'Mac', 'MCP', 'CLI', 'API', 'URL', 'JSON',
   'PNG', 'JPG', 'JPEG', 'PDF', 'Cmd', 'Ctrl', 'Shift', 'Alt', 'Esc', 'Enter',
 ])

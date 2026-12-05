@@ -48,7 +48,7 @@ test('an old, unopened conversation in a collapsed folder opens from its folder 
   const before = await page.evaluate(() => window.engram.sidebarLayout())
   await openActivity(page, 'bots')
   await openWelcome(page)
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   const targetRow = page.getByTestId(`bot-${target.id}`)
   const otherRow = page.getByTestId(`bot-${other.id}`)
   await expect(otherRow).toBeVisible()

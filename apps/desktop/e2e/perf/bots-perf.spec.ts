@@ -365,8 +365,8 @@ test('P8 working avatars animation cost', async () => {
   test.setTimeout(300_000)
   await withApp(async ({ app, page }) => {
     const idle = mean((await sampleMetrics(app, 10)).map(t => t.renderer))
-    for (const id of SEEDED.working) await emit(app, { type: 'comet:working', channel: `bot-${id}`, working: true })
-    const working = () => page.evaluate((ids) => ids.filter(id => document.querySelector(`[data-testid="bot-${id}"] :is(.comet-activity-icon[data-state="running"], .bot-avatar[data-state="working"])`)).length, SEEDED.working)
+    for (const id of SEEDED.working) await emit(app, { type: 'bot:working', channel: `bot-${id}`, working: true })
+    const working = () => page.evaluate((ids) => ids.filter(id => document.querySelector(`[data-testid="bot-${id}"] :is(.bot-activity-icon[data-state="running"], .bot-avatar[data-state="working"])`)).length, SEEDED.working)
     await expect.poll(working).toBe(SEEDED.working.length).catch(() => undefined)
     const invariants: string[] = []
     const s: Samples = { frameMs: [], svgElements: [], cpuOverIdlePp: [], unpausedAfterBlur: [] }

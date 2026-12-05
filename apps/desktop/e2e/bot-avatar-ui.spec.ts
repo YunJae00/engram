@@ -21,7 +21,7 @@ async function square(locator: Locator, side: number): Promise<void> {
 async function emit(id: string, working: boolean): Promise<void> {
   await app!.evaluate(({ BrowserWindow }, event) => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', event)
-  }, { type: 'comet:working', channel: `bot-${id}`, working })
+  }, { type: 'bot:working', channel: `bot-${id}`, working })
 }
 
 async function showEarlier(): Promise<void> {
@@ -56,7 +56,7 @@ test.describe.serial('bot avatar ui', () => {
 
   test('welcome shows the primary bot at 80px', async () => {
     await openWelcome(page)
-    const avatar = page.locator('[data-testid="comet-welcome"] .comet-welcome-mark .bot-avatar[data-size="64"][data-state="idle"]')
+    const avatar = page.locator('[data-testid="bot-welcome"] .bot-welcome-mark .bot-avatar[data-size="64"][data-state="idle"]')
     await expect(avatar).toBeVisible()
     await square(avatar, 80)
     await expect(avatar.locator('.bot-avatar-primary')).toHaveCount(1)
@@ -65,7 +65,7 @@ test.describe.serial('bot avatar ui', () => {
     await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-ripple', 'true')
     await expect(avatar.locator('canvas')).toHaveCount(0)
     await expect(avatar.locator('img')).toHaveCount(0)
-    await expect(page.locator('.comet-welcome-mark [data-icon="comet-face"]')).toHaveCount(0)
+    await expect(page.locator('.bot-welcome-mark [data-icon="bot-face"]')).toHaveCount(0)
   })
 
   test('sidebar rows show 32px curated avatars with the activity dot', async () => {
@@ -79,7 +79,7 @@ test.describe.serial('bot avatar ui', () => {
     await expect(avatar.locator('.bot-orb')).toHaveCount(1)
     await expect(row('vis-chat').locator('.bot-avatar-primary')).toHaveCount(0)
     await emit('vis-chat', true)
-    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .comet-activity-icon[data-state="running"]')).toBeVisible()
+    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-activity-icon[data-state="running"]')).toBeVisible()
     await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-avatar[data-state="working"]')).toBeVisible()
     await expect(row('vis-chat').locator('.bot-orb')).toHaveAttribute('data-motion', 'working')
     await expect(row('vis-chat').locator('.bot-orb-work')).toHaveCSS('opacity', '1')
@@ -87,22 +87,22 @@ test.describe.serial('bot avatar ui', () => {
     await expect(row('vis-chat').locator('.bot-orb')).toHaveAttribute('data-motion', 'static')
     await expect(row('vis-chat').locator('.bot-orb-work')).toHaveCSS('opacity', '0')
     await expect(row('vis-chat').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
-    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .comet-activity-icon')).toHaveCount(0)
+    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-activity-icon')).toHaveCount(0)
     await expect(row('vis-primary').locator('.bot-avatar .bot-avatar-primary')).toBeVisible()
-    await expect(page.locator('[data-testid="app-sidebar"] .comet-avatar')).toHaveCount(0)
-    await expect(page.locator('[data-testid="app-sidebar"] .sidebar-conversation-avatar [data-icon="comet-face"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="app-sidebar"] .bot-avatar')).toHaveCount(0)
+    await expect(page.locator('[data-testid="app-sidebar"] .sidebar-conversation-avatar [data-icon="bot-face"]')).toHaveCount(0)
   })
 
   test('a working bot shows the working avatar', async () => {
     await emit('vis-budget', true)
     await expect(row('vis-budget').locator('.bot-avatar[data-state="working"]')).toBeVisible()
-    await expect(row('vis-budget').locator('.sidebar-conversation-avatar > .comet-activity-icon[data-state="running"]')).toBeVisible()
+    await expect(row('vis-budget').locator('.sidebar-conversation-avatar > .bot-activity-icon[data-state="running"]')).toBeVisible()
     await expect(row('vis-chat').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
   })
 
   test('the primary star badge stays clear of the activity indicator', async () => {
     const badge = row('vis-primary').locator('.bot-avatar .bot-avatar-primary')
-    const indicator = row('vis-primary').locator('.sidebar-conversation-avatar > .comet-activity-icon')
+    const indicator = row('vis-primary').locator('.sidebar-conversation-avatar > .bot-activity-icon')
     const clear = async (state: string) => {
       await expect(indicator).toHaveAttribute('data-state', state)
       await expect(badge).toBeVisible()

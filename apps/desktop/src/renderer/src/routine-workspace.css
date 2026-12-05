@@ -29,7 +29,7 @@
 .routine-scheduled .dialog-actions button { white-space: normal; }
 .routine-starting-pages { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-small); overflow-wrap: anywhere; }
 .routine-starting-pages a { color: var(--fg-dim); text-underline-offset: 3px; }
-.comet-keep-instructions { width: 100%; margin-top: 8px; color: var(--fg-dim); font-size: var(--fs-small); }
-.comet-keep-instructions summary { cursor: pointer; }
-.comet-keep-instructions textarea { width: 100%; min-height: 100px; margin: 10px 0 6px; padding: 10px; resize: vertical; box-sizing: border-box; font: inherit; line-height: 1.6; }
+.bot-keep-instructions { width: 100%; margin-top: 8px; color: var(--fg-dim); font-size: var(--fs-small); }
+.bot-keep-instructions summary { cursor: pointer; }
+.bot-keep-instructions textarea { width: 100%; min-height: 100px; margin: 10px 0 6px; padding: 10px; resize: vertical; box-sizing: border-box; font: inherit; line-height: 1.6; }
 @media (max-width: 700px) { .routine-overview { margin-top: 7vh; } }

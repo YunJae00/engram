@@ -103,7 +103,7 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
     const ask = policy.ask
     if (!ask) return deny('Commands are not available in this chat.')
     if (unbounded && command.length > 16_000) return deny('This command is too long to review. Use a smaller command.')
-    const words = each ? `Run this command? ${command.replace(/\s+/g, ' ')}` : policy.sandboxed ? 'Allow commands for this comet? They can read files; writes stay in the task folder and network access is blocked.' : 'Allow commands for this comet? They can read or change any accessible file and use the network; not sandboxed.'
+    const words = each ? `Run this command? ${command.replace(/\s+/g, ' ')}` : policy.sandboxed ? 'Allow commands for this bot? They can read files; writes stay in the task folder and network access is blocked.' : 'Allow commands for this bot? They can read or change any accessible file and use the network; not sandboxed.'
     const url = pathToFileURL(policy.cwd)
     if (unbounded) url.hash = createHash('sha256').update(command).digest('hex')
     const asked = (policy.asking ?? Promise.resolve()).then(() =>
@@ -117,7 +117,7 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
     if (signal?.aborted || verdict === undefined) return deny('The call was canceled.')
     if (verdict === 'approve' || verdict === 'always') { if (!each) policy.commands.allowed = true; return allow }
     if (verdict === 'later') return deny('Running commands waits for the person\'s approval. Continue with other work, or report what remains.')
-    return deny(`${each ? 'The person did not allow this command.' : 'The person did not allow commands for this comet.'} ${DECLINED}`)
+    return deny(`${each ? 'The person did not allow this command.' : 'The person did not allow commands for this bot.'} ${DECLINED}`)
   }
   if (FREE.has(name)) return allow
   if (name === 'AskUserQuestion') return deny('Ask with ask_person instead.')
@@ -263,7 +263,7 @@ async function readClaims(paths: VaultPaths): Promise<Record<string, unknown>> {
   } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw error }
 }
 function assignedFolder(paths: VaultPaths, folder: unknown): string {
-  if (typeof folder !== 'string' || ![taskRoot(paths), legacyRoot(paths)].some(root => dirname(resolve(folder)) === resolve(root)) || !/^[A-Za-z0-9_-]+$/.test(basename(folder))) throw new Error('A comet work folder must stay inside this workspace.')
+  if (typeof folder !== 'string' || ![taskRoot(paths), legacyRoot(paths)].some(root => dirname(resolve(folder)) === resolve(root)) || !/^[A-Za-z0-9_-]+$/.test(basename(folder))) throw new Error('A bot work folder must stay inside this workspace.')
   return resolve(folder)
 }
 export async function workFolderFor(paths: VaultPaths, channel: string): Promise<string> {
@@ -271,14 +271,14 @@ export async function workFolderFor(paths: VaultPaths, channel: string): Promise
   const own = join(taskRoot(paths), sanitized(channel)), legacy = join(legacyRoot(paths), sanitized(channel))
   if (!Object.hasOwn(claims, channel)) return !(await lstat(own).catch(() => null)) && (await lstat(legacy).catch(() => null))?.isDirectory() ? legacy : own
   const folder = assignedFolder(paths, claims[channel])
-  if (Object.entries(claims).some(([owner, value]) => owner !== channel && typeof value === 'string' && relative(folder, resolve(value)) === '')) throw new Error('This work folder is assigned to another comet.')
+  if (Object.entries(claims).some(([owner, value]) => owner !== channel && typeof value === 'string' && relative(folder, resolve(value)) === '')) throw new Error('This work folder is assigned to another bot.')
   return folder
 }
 let claimWrites: Promise<unknown> = Promise.resolve()
 export function rememberWorkFolder(paths: VaultPaths, channel: string, folder: string): Promise<void> {
   const pending = claimWrites.then(async () => {
     const target = assignedFolder(paths, folder), claims = await readClaims(paths)
-    if (Object.entries(claims).some(([owner, value]) => owner !== channel && typeof value === 'string' && relative(target, resolve(value)) === '')) throw new Error('This work folder is assigned to another comet.')
+    if (Object.entries(claims).some(([owner, value]) => owner !== channel && typeof value === 'string' && relative(target, resolve(value)) === '')) throw new Error('This work folder is assigned to another bot.')
     if (claims[channel] === target || [taskRoot(paths), legacyRoot(paths)].some(root => target === resolve(join(root, sanitized(channel))))) return
     claims[channel] = target
     await mkdir(join(paths.cache, 'work'), { recursive: true })
@@ -298,7 +298,7 @@ async function pruneSpares(paths: VaultPaths): Promise<void> {
   }
 }
 
-export async function cometNativeTools(options: { paths: VaultPaths; channel: string; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
+export async function botNativeTools(options: { paths: VaultPaths; channel: string; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
   const sandboxed = !!options.commands && options.commands !== 'open'
   const lead = assignedFolder(options.paths, options.cwd ?? await workFolderFor(options.paths, options.channel))
   if (basename(lead).startsWith('spare-') && !spares.has(lead)) { await pruneSpares(options.paths); spares.add(lead) }

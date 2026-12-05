@@ -55,12 +55,12 @@ describe('i18n', () => {
       expect(en[key], key).not.toMatch(PRODUCT_NAMES)
       expect(en[key], key).not.toMatch(/librarian|brain/i)
     }
-    expect(ko['tour.cometsTitle']).toContain('봇')
-    expect(en['tour.cometsTitle']).toContain('Bots')
+    expect(ko['tour.botsTitle']).toContain('봇')
+    expect(en['tour.botsTitle']).toContain('Bots')
   })
 
   it('copy in use says bot and memory, with no listed product name or librarian', () => {
-    const live = ['bots.new', 'bots.untitled', 'settingsUi.newComet', 'settingsUi.theComet', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineComet', 'sidebar.cometsMode', 'sky.empty', 'sky.emptyHint', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
+    const live = ['bots.new', 'bots.untitled', 'settingsUi.newBot', 'settingsUi.theBot', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'sky.empty', 'sky.emptyHint', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
     for (const key of live) {
       expect(ko[key], key).not.toMatch(/혜성|코멧|코스모스|사서/)
       expect(en[key], key).not.toMatch(PRODUCT_NAMES)
@@ -68,7 +68,7 @@ describe('i18n', () => {
     }
     expect(ko['bots.untitled']).toBe('새 봇')
     expect(en['bots.untitled']).toBe('New bot')
-    expect(ko['settingsUi.newComet']).toBe('어디서나 새 봇')
+    expect(ko['settingsUi.newBot']).toBe('어디서나 새 봇')
     expect(ko['settingsUi.filingHint']).toBe('보관한 내용을 기억으로 정리해요.')
   })
 

@@ -10,7 +10,7 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
-import { MEMORY_YIELDS, turnRunning, yielding } from '../src/main/comet-memory.js'
+import { MEMORY_YIELDS, turnRunning, yielding } from '../src/main/bot-memory.js'
 
 const SOURCE = '# 무선 이어폰 리뷰\n\n## 써 본 느낌\n- 무게가 4g이라 오래 껴도 귀가 안 아프다.\n- 배터리가 5시간밖에 안 간다.\n- 노이즈 캔슬링이 지하철에서도 잘 된다.\n'
 const ASK = '리뷰 메모 장점이랑 단점으로 나눠서 정리해줘'

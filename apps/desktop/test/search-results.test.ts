@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { plainPage } from '../src/main/plain-page.js'
-import { askedCount, calendarDates, cometTools, datedWithYear, inPeriod, newsPeriod, newsTemplate, resultDay, sameEvent, searchResults, withoutRepeats } from 'core'
+import { askedCount, calendarDates, botTools, datedWithYear, inPeriod, newsPeriod, newsTemplate, resultDay, sameEvent, searchResults, withoutRepeats } from 'core'
 
 const saved = (name: string, url: string) => plainPage(readFileSync(new URL(`./fixtures/search-results/${name}.html`, import.meta.url), 'utf8'), url)
 const NAVER = 'https://search.naver.com/search.naver?query=%EA%B5%AD%EB%82%B4%20AI%20%EC%8A%A4%ED%83%80%ED%8A%B8%EC%97%85%20%ED%88%AC%EC%9E%90'
@@ -53,7 +53,7 @@ it('lists the sites behind a Bing results page', () => {
 it('search_web hands over results a lookup can answer from, and a news ask is searched in the news tab', async () => {
   vi.useFakeTimers({ now: SAVED_AT, toFake: ['Date'] })
   const asked: string[] = []
-  const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage: async (url: string) => { asked.push(url); return { ...saved(url.includes('where=news') ? 'naver-news' : 'naver-web', url), url } } } as never })
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage: async (url: string) => { asked.push(url); return { ...saved(url.includes('where=news') ? 'naver-news' : 'naver-web', url), url } } } as never })
     .find(one => one.name === 'search_web')!
   const context = { task: '', steps: [], read: '' } as never
   const news = await tool.run({ query: '국내 AI 스타트업 투자 뉴스' }, context)
@@ -195,7 +195,7 @@ it('search_web searches recent news with the period, drops rows outside it and f
   const body = (rows: { text: string }[]) => rows.map(row => row.text).join('\n').padEnd(500, ' .')
   const asked: string[] = []
   const fetchPage = async (url: string) => { asked.push(url); const rows = /p:1m/.test(new URL(url).searchParams.get('nso') ?? '') ? [...fresh, ...old.slice(0, 2)] : [...old, ...fresh]; return { url, text: body(rows), links: [...menu, ...rows] } }
-  const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
   const rowsOf = (out: string) => out.split('\n').filter(line => line.startsWith('- '))
   const out = await tool.run({ query: 'AI 스타트업 투자 뉴스' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘', steps: [], read: '' } as never)
   expect(asked.map(url => new URL(url).searchParams.get('nso'))).toEqual(['so:r,p:1m,a:all', 'so:r,p:1y,a:all'])
@@ -255,7 +255,7 @@ it('c6: a counted news ask loads the period page and then the wider page, never 
   const open: string[] = []
   let together = 0
   const fetchPage = async (url: string) => { open.push(url); together = Math.max(together, open.length); await new Promise(resolve => setTimeout(resolve, 5)); open.splice(open.indexOf(url), 1); const rows = /p:1m/.test(new URL(url).searchParams.get('nso') ?? '') ? fresh : wide; return { url, text: body(rows), links: [...menu, ...rows] } }
-  const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
   const out = await tool.run({ query: 'AI 스타트업 투자 뉴스' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 5개만 출처랑 같이 정리해줘', steps: [], read: '' } as never)
   expect(together).toBe(1)
   const rows = out.split('\n').filter(line => line.startsWith('- '))
@@ -288,7 +288,7 @@ it('c7 R3 (c11b): a counted news ask hands over every row of the year, a forum o
   const wide = [...article('대학기술지주 AI 스타트업 투자 포트폴리오 성과…리벨리온 인수 사례 언급', 'https://www.economist.example/3', '2026.10.12.'), ...article('아크 AI 스타트업 시리즈A 200억 투자 유치', 'https://www.viva.example/4', '2026.10.14.'), ...article('홀리데이로보틱스 AI 스타트업 투자 유치 1550억', 'https://www.smart.example/5', '2026.07.13.'), ...article('서벌 AI 스타트업 투자 유치 120억', 'https://www.token.example/6', '2025.11.01.')]
   const body = (rows: { text: string }[]) => rows.map(row => row.text).join('\n').padEnd(500, ' .')
   const fetchPage = async (url: string) => { const rows = /p:1m/.test(new URL(url).searchParams.get('nso') ?? '') ? fresh : /p:1y/.test(new URL(url).searchParams.get('nso') ?? '') ? wide : [...fresh, ...wide]; return { url, text: body(rows), links: [...menu, ...rows] } }
-  const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
   const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: ask, steps: [], read: '' } as never)
   const urls = out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1])
   expect(urls).toEqual(['https://www.forum.example/1', 'https://www.globalnews.example/2', 'https://www.viva.example/4', 'https://www.economist.example/3', 'https://www.smart.example/5'])

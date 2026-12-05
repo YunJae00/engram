@@ -30,7 +30,7 @@ async function screenshot(name: string) {
 }
 test.beforeAll(async () => {
   await mkdir(REPO_TMP, { recursive: true })
-  const root = await mkdtemp(join(REPO_TMP, 'e2e-comet-'))
+  const root = await mkdtemp(join(REPO_TMP, 'e2e-bot-'))
   paths = await initVault(root, { git: false })
   await createNote(paths, { id: 'n-deploy-0001', body: '# Deploy procedure\n\nFully automated to production.' })
   app = await electron.launch({
@@ -52,7 +52,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await app?.close()
 })
-test('create a comet, ask it, and watch the answer stream in', async () => {
+test('create a bot, ask it, and watch the answer stream in', async () => {
   await expect(page.getByTestId('shell')).toBeVisible()
   await expect(async () => {
     await page.keyboard.press('ControlOrMeta+l')
@@ -70,15 +70,15 @@ test('create a comet, ask it, and watch the answer stream in', async () => {
 test('starts fresh without losing chats, sends from welcome, and renders long titles and code', async () => {
   const previous = await page.evaluate(() => window.engram.botsList())
   await page.reload()
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   expect((await page.evaluate(() => window.engram.botsList())).length).toBe(previous.length)
   await page.setViewportSize({ width: 1280, height: 840 })
   await screenshot('ui-welcome.png')
-  await expect(page.getByTestId('comet-welcome').getByRole('heading')).toHaveCount(0)
+  await expect(page.getByTestId('bot-welcome').getByRole('heading')).toHaveCount(0)
   await page.setViewportSize({ width: 1000, height: 750 })
-  const welcomeLayout = await page.getByTestId('comet-welcome').evaluate(node => {
+  const welcomeLayout = await page.getByTestId('bot-welcome').evaluate(node => {
     const box = node.getBoundingClientRect(), entry = node.querySelector('.chat-write')!.getBoundingClientRect()
-    const space = node.querySelector('.comet-welcome-space')!.getBoundingClientRect(), mark = node.querySelector('.comet-welcome-mark')!.getBoundingClientRect()
+    const space = node.querySelector('.bot-welcome-space')!.getBoundingClientRect(), mark = node.querySelector('.bot-welcome-mark')!.getBoundingClientRect()
     return { bottom: box.bottom - entry.bottom, center: Math.abs(space.y + space.height / 2 - mark.y - mark.height / 2) }
   })
   expect(welcomeLayout.bottom).toBeCloseTo(24, 1)
@@ -89,13 +89,13 @@ test('starts fresh without losing chats, sends from welcome, and renders long ti
   await expect(page.locator('.welcome-starters')).toHaveCount(0)
   await page.getByTestId('welcome-input').fill('Summarize our deploy procedure')
   await page.getByTestId('welcome-input-send').click()
-  await expect(page.getByTestId('comet-welcome')).toHaveCount(0)
+  await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
   await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept', { timeout: 30_000 })
   expect((await page.evaluate(() => window.engram.botsList())).length).toBe(previous.length + 1)
   const bot = await createBot(paths, { name: '팀의 주간 보고서와 제안서 작성 결과를 검토하고 수정하는 아주 긴 대화 제목' })
   await appendBotTurn(paths, bot.id, { role: 'assistant', at: new Date().toISOString(), text: '수정된 제안서의 백업은 `Engram_도입_제안.pptx.e1b9abd7fa904dd291589bfd2e0d7de6.bak`입니다.\n\n```python\nif ready:\n    run()\n```' })
   await page.reload()
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   await page.getByTestId(`bot-${bot.id}`).click()
   const title = page.getByTestId(`bot-${bot.id}`).locator('.sidebar-conversation-name')
   await expect(title).toHaveCSS('text-overflow', 'ellipsis')
@@ -126,12 +126,12 @@ test('starts fresh without losing chats, sends from welcome, and renders long ti
 })
 test('the welcome composer offers no model choice and stays inside the main surface at every window size', async () => {
   await page.reload()
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   for (const size of [{ width: 1280, height: 840 }, { width: 948, height: 620 }, { width: 620, height: 480 }]) {
     await page.setViewportSize(size)
     if (size.width <= 900 && await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-close').click()
-    await expect(page.getByTestId('comet-welcome').getByTestId('model-picker')).toHaveCount(0)
-    await expect.poll(() => page.getByTestId('comet-welcome').evaluate((node) => {
+    await expect(page.getByTestId('bot-welcome').getByTestId('model-picker')).toHaveCount(0)
+    await expect.poll(() => page.getByTestId('bot-welcome').evaluate((node) => {
       const rect = node.getBoundingClientRect()
       const host = document.querySelector('.bots-main')!.getBoundingClientRect()
       return rect.left >= host.left && rect.right <= host.right && rect.top >= host.top
@@ -167,10 +167,10 @@ test('the composer + only attaches files, and the chat has no title pill, info p
   await expect(page.getByTestId('model-picker')).toHaveCount(0)
   await expect(page.locator('.bots-write').getByRole('button', { name: 'Permissions' })).toHaveCount(0)
 })
-test('the selected comet is remembered across tabs', async () => {
+test('the selected bot is remembered across tabs', async () => {
   const count = await page.locator('.bots-row').count()
   await openWelcome(page)
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   await expect(page.locator('.bots-row')).toHaveCount(count)
   await page.locator('.bots-row', { hasText: 'What is our deploy procedure' }).click()
   await expect(page.locator('.bots-row.active')).toContainText('What is our deploy procedure')
@@ -228,23 +228,23 @@ test('conversation keeps narration between compact activity groups and shows vis
   await page.getByTestId('bots-input').press('Enter')
   const lines = ['said: I will check the source and compare the available options.', 'open_page: https://example.com/research', 'read_open_page: https://example.com/research', 'you: Keep the original document unchanged.', 'said: The source is checked. I am now preparing the review.', 'file_create_copy: review.md']
   await app.evaluate(({ BrowserWindow }, { id, lines }) => {
-    for (const line of lines) BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:step', channel: `bot-${id}`, line })
+    for (const line of lines) BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel: `bot-${id}`, line })
   }, { id: bot.id, lines })
-  const work = page.getByTestId('comet-work')
-  await expect(work.locator('.comet-work-lines > li')).toHaveCount(3)
-  await expect(work.locator('.comet-work-lines > li').nth(0)).toContainText('I will check the source')
-  await expect(work.locator('.comet-work-lines > li').nth(1)).toHaveText('Keep the original document unchanged.')
-  await expect(work.locator('.comet-work-lines > li').nth(2)).toContainText('The source is checked')
+  const work = page.getByTestId('bot-work')
+  await expect(work.locator('.bot-work-lines > li')).toHaveCount(3)
+  await expect(work.locator('.bot-work-lines > li').nth(0)).toContainText('I will check the source')
+  await expect(work.locator('.bot-work-lines > li').nth(1)).toHaveText('Keep the original document unchanged.')
+  await expect(work.locator('.bot-work-lines > li').nth(2)).toContainText('The source is checked')
   await expect(work.locator('.work-group')).toHaveCount(0)
   await expect(page.getByTestId('bots-thinking')).toHaveCount(1)
   await expect(page.locator('.bubble-msg.assistant')).toHaveCount(0)
   await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', {
     type: 'chat:done', channel: `bot-${id}`, text: '## The review is ready\n\nThe options are compared and the source is available for your review.\n\n- Check the assumptions before choosing.\n- Keep the original document unchanged.\n\nhttps://example.com/research\n\nBackup: `검토_결과.pptx.e1b9abd7fa904dd291589bfd2e0d7de6.bak`',
   }), bot.id)
-  const done = page.getByTestId('comet-work-done')
-  await expect(done.locator('.comet-work-lines > li')).toHaveText(lines.filter(line => /^(said|you): /.test(line)).map(line => line.slice(line.indexOf(': ') + 2)))
+  const done = page.getByTestId('bot-work-done')
+  await expect(done.locator('.bot-work-lines > li')).toHaveText(lines.filter(line => /^(said|you): /.test(line)).map(line => line.slice(line.indexOf(': ') + 2)))
   await expect(page.getByTestId('bots-thinking')).toHaveCount(0)
-  await expect(page.locator('.comet-work-card, .work-group, [data-testid="comet-work-toggle"], [data-testid="bots-work-steps"]')).toHaveCount(0)
+  await expect(page.locator('.bot-work-card, .work-group, [data-testid="bot-work-toggle"], [data-testid="bots-work-steps"]')).toHaveCount(0)
   for (const line of lines.filter(line => !/^(said|you): /.test(line))) await expect(page.getByTestId('bots-thread')).not.toContainText(line)
   await expect(page.locator('.answer-sites .answer-site')).toHaveText('example.com')
   await expect(page.locator('.answer-sites img.site-icon')).toBeVisible()

@@ -68,7 +68,7 @@ export const ko1 = {
   'sidebar.rename': '이름 바꾸기',
   'sidebar.changeIcon': '아이콘 바꾸기',
   'sidebar.delete': '삭제',
-  'sidebar.search': 'Cosmos 검색',
+  'sidebar.search': 'Sky 검색',
   'sidebar.settings': '설정',
   'bots.memoryTitle': '{name}이(가) 나에 대해 기억하는 것',
   'botInfo.notify': '알림',

@@ -109,7 +109,7 @@ describe('ranking and rendering', () => {
 
   it('the prompt carries the kept facts and the exchange, nothing more', () => {
     const prompt = rememberPrompt({ user: '내 자리는 4층이야', answer: '알겠습니다' }, ['Prefers short answers'])
-    expect(prompt).toContain('JOB: COMET-REMEMBER')
+    expect(prompt).toContain('JOB: BOT-REMEMBER')
     expect(prompt).toContain('- Prefers short answers')
     expect(prompt).toContain('Person: 내 자리는 4층이야')
     expect(prompt.length).toBeLessThan(1_800)
@@ -128,7 +128,7 @@ describe('ranking and rendering', () => {
     expect(change).toEqual({ added: 1, touched: 0 })
     const all = ['팀 코드명은 은하수다', '다음 스프린트 마감은 11월 25일이다']
     expect((await loadBotMemory(paths, 'bot-q')).facts.map((f) => f.text)).toEqual(all)
-    await recordFacts(paths, 'bot-q', ['# 도구를 사용하겠습니다', '<execute>', '| 사과 | 1000 |', '## COMET-REMEMBER'], T2)
+    await recordFacts(paths, 'bot-q', ['# 도구를 사용하겠습니다', '<execute>', '| 사과 | 1000 |', '## BOT-REMEMBER'], T2)
     expect((await loadBotMemory(paths, 'bot-q')).facts.map((f) => f.text)).toEqual(all)
   })
   it('qa145 r2: two events with different dates both stay', async () => {
@@ -153,7 +153,7 @@ describe('ranking and rendering', () => {
   })
 })
 
-describe('the profile every comet shares', () => {
+describe('the profile every bot shares', () => {
   it('merges shared and own facts once each, keeping the fresher clock, and forgets by text in both', async () => {
     const { mergeMemory, forgetFactText, PERSON_MEMORY } = await import('../src/bot-memory.js')
     const paths = await tempPaths()

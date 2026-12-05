@@ -47,7 +47,7 @@ import { stopDesktopControl } from './desktop-control.js'
 import { developersRunning, registerDevIpc, stopDevelopers } from './dev-ipc.js'
 import { setTaskSurface } from './task-notify.js'
 import { setDialogSurface } from './dialog-owner.js'
-import { quickCometBounds } from './quick-comet.js'
+import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
 import { mainFocus } from './away-summary.js'
 import { quickFileDialogOpen } from './quick-files.js'
@@ -268,7 +268,7 @@ function showMainWindow(): void {
 async function toggleQuickCapture(): Promise<void> {
   if (quickOpening) return
   const point = screen.getCursorScreenPoint()
-  const bounds = quickCometBounds(point, screen.getDisplayNearestPoint(point).workArea)
+  const bounds = quickBotBounds(point, screen.getDisplayNearestPoint(point).workArea)
   quickAnchor = bounds
   if (quickWin && !quickWin.isDestroyed()) {
     if (quickWin.isVisible()) quickWin.hide()
@@ -301,7 +301,7 @@ async function toggleQuickCapture(): Promise<void> {
     quickWin.focus()
   } catch (error) {
     quickWin?.destroy()
-    flog('quick-comet', error)
+    flog('quick-bot', error)
   } finally { quickOpening = false }
 }
 
@@ -329,7 +329,7 @@ async function startResidency(ctx: VaultContext): Promise<void> {
     }
     try {
       if (!globalShortcut.register(QUICK_CAPTURE_SHORTCUT, () => void toggleQuickCapture())) {
-    console.error(`global shortcut ${QUICK_CAPTURE_SHORTCUT} is taken by another app — use New Comet in the tray menu`)
+    console.error(`global shortcut ${QUICK_CAPTURE_SHORTCUT} is taken by another app — use New Bot in the tray menu`)
       }
     } catch (err) {
       console.error('global shortcut registration failed:', err)

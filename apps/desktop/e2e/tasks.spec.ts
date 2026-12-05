@@ -65,7 +65,7 @@ test('an answer does not unlock the composer while its task is still finishing',
   const task = (await listTasks(paths))[0]!
   await app.evaluate(({ BrowserWindow }, botId) => {
     for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'comet:working', channel: `bot-${botId}`, working: true })
+      window.webContents.send('engram:event', { type: 'bot:working', channel: `bot-${botId}`, working: true })
       window.webContents.send('engram:event', { type: 'chat:done', channel: `bot-${botId}`, text: 'Initial answer' })
     }
   }, task.botId)
@@ -73,8 +73,8 @@ test('an answer does not unlock the composer while its task is still finishing',
   await expect(page.getByTestId('bots-thinking')).toBeVisible()
   await app.evaluate(({ BrowserWindow }, botId) => {
     for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'comet:step', channel: `bot-${botId}`, line: 'read_open_page: ' })
-      window.webContents.send('engram:event', { type: 'comet:observed', channel: `bot-${botId}` })
+      window.webContents.send('engram:event', { type: 'bot:step', channel: `bot-${botId}`, line: 'read_open_page: ' })
+      window.webContents.send('engram:event', { type: 'bot:observed', channel: `bot-${botId}` })
     }
   }, task.botId)
   await expect(page.getByTestId('bots-thinking')).toContainText('Thinking')
@@ -82,7 +82,7 @@ test('an answer does not unlock the composer while its task is still finishing',
   await expect(page.getByTestId('bots-thinking')).toContainText('Total')
   await app.evaluate(({ BrowserWindow }, botId) => {
     for (const window of BrowserWindow.getAllWindows())
-      window.webContents.send('engram:event', { type: 'comet:working', channel: `bot-${botId}`, working: false })
+      window.webContents.send('engram:event', { type: 'bot:working', channel: `bot-${botId}`, working: false })
   }, task.botId)
   await expect(page.locator('.bots-view .bubble-stop')).toHaveCount(0)
   await expect(page.getByTestId('bots-thinking')).toHaveCount(0)
@@ -159,7 +159,7 @@ test('a question draws no choice buttons, is answered by typing, and completion 
       await new Promise(resolve => setTimeout(resolve, 300))
       return (await window.webContents.capturePage()).toPNG().toString('base64')
     })
-    await writeFile(join(REPO_TMP, `comet-question-${width}-${scheme}.png`), Buffer.from(png, 'base64'))
+    await writeFile(join(REPO_TMP, `bot-question-${width}-${scheme}.png`), Buffer.from(png, 'base64'))
   }
   await page.getByTestId('bots-input').fill('Keep the existing workflow')
   await page.getByTestId('bots-input').press('Enter')

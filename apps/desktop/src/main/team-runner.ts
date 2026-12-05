@@ -1,4 +1,4 @@
-import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runComet, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, failOnRestart, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, PRIOR_PRICE_NOTE, priorPriceQuery, figurePages, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -21,8 +21,8 @@ export const emptyRetryNote = (words: readonly string[], others: readonly string
   'Your part is the piece of their words your brief is about. Search for it again in their words: the place, thing or name exactly as the person wrote it, not as your brief or your last search spelled it.',
 ].join('\n')
 
-type Deps = Parameters<typeof runComet>[0]
-type Native = NonNullable<Parameters<typeof runComet>[2]>['native']
+type Deps = Parameters<typeof runBot>[0]
+type Native = NonNullable<Parameters<typeof runBot>[2]>['native']
 export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-(m\d+)$/.exec(lane)
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
@@ -47,7 +47,7 @@ export function teamRunner(deps: {
   memberStarted?(taskId: string, id: string): void
   stop?(channel: string): Promise<void>
   busy?(channel: string): boolean
-  run?: typeof runComet
+  run?: typeof runBot
   answerMs?: number
 }) {
   const { paths } = deps
@@ -201,7 +201,7 @@ export function teamRunner(deps: {
         let priced = false
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
-          const result = await (deps.run ?? runComet)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
+          const result = await (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
             signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used),
             onStart: begun,
             onUsage: tokens => { begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
@@ -227,7 +227,7 @@ export function teamRunner(deps: {
           break
         }
       } catch (error) { outcome = { answer: '', error: error instanceof Error ? error.message : String(error) } }
-      const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runComet)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
+      const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
         signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'deep' as const, ...drafted,
         ...(me.lookup ? { light: true } : {}),
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },

@@ -24,7 +24,7 @@ async function writeChats(paths: VaultPaths, names: string[]): Promise<string[]>
 
 const exists = (file: string) => readFile(file).then(() => true, () => false)
 
-describe('deleting a comet', () => {
+describe('deleting a bot', () => {
   it('primary cannot be deleted', async () => {
     const paths = await initVault(await tmpVaultRoot('bot-delete-primary'), { git: false })
     const solo = await createBot(paths, { name: 'Solo' })

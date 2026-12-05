@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { tidyTitle } from '../src/main/comet-title.js'
+import { tidyTitle } from '../src/main/bot-title.js'
 
-describe('a comet name from the brain is one short line', () => {
+describe('a bot name from the brain is one short line', () => {
   it('takes the first line and strips quotes, labels and a full stop', () => {
     expect(tidyTitle('"Water on Coupang"')).toBe('Water on Coupang')
     expect(tidyTitle('Title: Weekly time report.')).toBe('Weekly time report')

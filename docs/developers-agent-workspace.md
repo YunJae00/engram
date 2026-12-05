@@ -1,7 +1,7 @@
 # Agent workspace delivery — 0.8.10
 
 Scope: a conversational multi-provider coding workspace, not an IDE or a claim
-of complete parity with another desktop product. Comets and Cosmos are retained.
+of complete parity with another desktop product. Bots and Sky are retained.
 
 ## Changes
 

@@ -86,7 +86,7 @@ describe('bot character', () => {
     expect(newBotId(new Set([first]), now, 0.5)).not.toBe(first)
     const all = new Set<string>()
     for (let n = 0; n < 0x10000; n++) all.add(`bot-${now.getTime().toString(36)}-${n.toString(16)}`)
-    expect(() => newBotId(all, now, 0.5)).toThrow('no free comet id')
+    expect(() => newBotId(all, now, 0.5)).toThrow('no free bot id')
   })
 
   it('explicit picks skip the collision step', () => {

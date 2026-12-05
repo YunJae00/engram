@@ -29,7 +29,7 @@ it('opens the correct conversation when a background notification is clicked', (
   expect(surface).not.toHaveBeenCalled()
   mocks.click!()
   expect(surface).toHaveBeenCalledOnce()
-  expect(broadcast).toHaveBeenCalledWith({ type: 'comet:open', botId: 'bot-42' })
+  expect(broadcast).toHaveBeenCalledWith({ type: 'bot:open', botId: 'bot-42' })
 })
 
 it.each(['focused', 'hidden', 'unsupported'])('does not interrupt the user for %s runs', condition => {
@@ -233,7 +233,7 @@ it('lets the next report through after the bot could not be read, and opens the 
   expect(mocks.last.body).toBe('팀원 끝 (2/4)')
   mocks.click!()
   expect(surface).toHaveBeenCalledOnce()
-  expect(broadcast).toHaveBeenCalledWith({ type: 'comet:open', botId: 'bot-ms-h' })
+  expect(broadcast).toHaveBeenCalledWith({ type: 'bot:open', botId: 'bot-ms-h' })
 })
 
 it('forgets a finished task so its id starts quietly again', async () => {

@@ -46,13 +46,13 @@ async function launch(name: string): Promise<{ app: ElectronApplication; page: P
 async function startStep(app: ElectronApplication, lane: string): Promise<void> {
   await app.evaluate(({ BrowserWindow }, lane) => {
     const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-    for (const event of [{ type: 'comet:working', channel: lane, working: true }, { type: 'comet:step', channel: lane, line: 'look_desktop: KakaoTalk' }]) window.webContents.send('engram:event', event)
+    for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'look_desktop: KakaoTalk' }]) window.webContents.send('engram:event', event)
     const self = globalThis as Window
     self.__waited = undefined
     void (self.__engramPermissionWait as (lane: string, name: string, task: string) => Promise<string>)(lane, 'screenRecording', 'Read the KakaoTalk window')
       .then(result => {
         self.__waited = result
-        if (result === 'on') window.webContents.send('engram:event', { type: 'comet:step', channel: lane, line: 'read_desktop: KakaoTalk' })
+        if (result === 'on') window.webContents.send('engram:event', { type: 'bot:step', channel: lane, line: 'read_desktop: KakaoTalk' })
       })
   }, lane)
 }

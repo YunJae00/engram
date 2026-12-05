@@ -157,7 +157,7 @@ describe('ChatGPT with its own tools', () => {
   })
 })
 
-describe('a comet keeps its ChatGPT runtime between turns', () => {
+describe('a bot keeps its ChatGPT runtime between turns', () => {
   it('ignores late replies from a previous turn and opens a fresh process for another account', async () => {
     let turns = 0, processes = 0
     const rpc: CodexRpcFactory = (options, notify, request, ended) => {
@@ -208,7 +208,7 @@ describe('a comet keeps its ChatGPT runtime between turns', () => {
   })
 })
 
-describe('a spare ChatGPT session for the next comet', () => {
+describe('a spare ChatGPT session for the next bot', () => {
   it('closes an expired spare before replacing it', async () => {
     const shutdown = vi.fn(async () => undefined)
     const rpc: CodexRpcFactory = (options, notify, request, ended) => ({ ...fakeServer(async () => undefined)(options, notify, request, ended), shutdown })
@@ -222,7 +222,7 @@ describe('a spare ChatGPT session for the next comet', () => {
     } finally { closeCodexSessions(); vi.restoreAllMocks() }
   })
 
-  it('is opened ahead in a folder of its own, and the comet that takes the folder takes the session', async () => {
+  it('is opened ahead in a folder of its own, and the bot that takes the folder takes the session', async () => {
     const sent: { method: string; params: Data }[] = []
     let processes = 0
     const rpc: CodexRpcFactory = (options, notify, request, ended) => {
@@ -253,7 +253,7 @@ describe('a spare ChatGPT session for the next comet', () => {
   })
 })
 
-describe('a comet that takes a spare still starting', () => {
+describe('a bot that takes a spare still starting', () => {
   it('keeps an opening spare owned during shutdown and never starts a turn after it closes', async () => {
     const sent: { method: string; params: Data }[] = []
     let release!: () => void

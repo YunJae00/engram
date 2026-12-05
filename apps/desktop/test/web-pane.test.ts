@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 let webPane: typeof import('../src/renderer/src/lib/webPane.js').webPane
 beforeEach(async () => { vi.resetModules(); webPane = (await import('../src/renderer/src/lib/webPane.js')).webPane })
-const step = (channel: string, tool: string) => webPane.handleEvent({ type: 'comet:step', channel, line: `${tool}: page` })
+const step = (channel: string, tool: string) => webPane.handleEvent({ type: 'bot:step', channel, line: `${tool}: page` })
 it('opens actual browser tools in their own chat, preserving each fold and phase through parallel work', () => {
   expect(step('a', 'open_page')).toBe(true)
   expect(webPane.getSnapshot('a')).toEqual({ folded: false, wanted: true, expanded: false, floating: true, phase: 'working' })
@@ -67,6 +67,6 @@ it('clears attention when the next task starts without changing the chosen layou
   webPane.preview('a')
   webPane.attention('a')
   expect(webPane.getSnapshot('a').attention).toBe(true)
-  webPane.handleEvent({ type: 'comet:working', channel: 'a', working: true })
+  webPane.handleEvent({ type: 'bot:working', channel: 'a', working: true })
   expect(webPane.getSnapshot('a')).toMatchObject({ attention: false, floating: true })
 })

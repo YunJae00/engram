@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { ToolSessionJob } from 'core'
 import { conversation } from '../../../packages/core/src/agent-history.js'
-import { checkpointResume } from '../src/main/comet-checkpoint.js'
+import { checkpointResume } from '../src/main/bot-checkpoint.js'
 vi.mock('electron', () => ({ app: { getPath: () => 'tmp/replay' } }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'

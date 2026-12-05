@@ -1,7 +1,7 @@
 import { finishProgress, progressWork, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
-import { quickPrimary } from './quick-comet.js'
-import { checkpointResume, acknowledgeHanded, changeCheckpoint, readCheckpoint } from './comet-checkpoint.js'
+import { quickPrimary } from './quick-bot.js'
+import { checkpointResume, acknowledgeHanded, changeCheckpoint, readCheckpoint } from './bot-checkpoint.js'
 import { registerBrowserTabs } from './browser-tabs.js'
 import { standingApprovalsTool } from './approval-tools.js'
 import { teammateSettingsTool } from './teammate-tools.js'
@@ -94,7 +94,7 @@ import { siteIcon } from './site-icons.js'
 import { botPreviews, botUpdate } from './bot-previews.js'
 import { createFromTemplate } from './bot-templates-ipc.js'
 import { readBotTranscriptPage } from 'core/src/bot-transcript'
-import { rememberTurn, taskRecall, turnRunning } from './comet-memory.js'
+import { rememberTurn, taskRecall, turnRunning } from './bot-memory.js'
 import { approvalsStore } from './approvals.js'
 import { preferencesChat } from './preferences-chat.js'
 import { fetchClaudeModels, forgetClaudeModels, tierPurpose } from './engine-claude.js'
@@ -110,7 +110,7 @@ import { peekWatch, WATCHABLE } from './task-watch.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { activeAccountProfile } from './account-profiles.js'
-import { taskNotices, surfaceComet } from './task-notify.js'
+import { taskNotices, surfaceBot } from './task-notify.js'
 import { isKorean } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
@@ -121,7 +121,7 @@ import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
 import { beginAnswer, type AnswerOptions, type Answering } from './answer.js'
-import { cometNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
+import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
 import { desktopAgentTools, desktopContext, forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-agent.js'
@@ -144,7 +144,7 @@ import { appCourier } from './app-courier.js'
 import { agentViewGo, agentViewInput, agentViewState, laneState, lookAtLane, refreshAgentView, resetLaneView, startAgentView, watchAgentView } from './agent-view.js'
 import { browserHistory, browserNavigate, browserResize } from './browser-navigation.js'
 import { clearApplicationWork } from './application-work.js'
-import { titleFor } from './comet-title.js'
+import { titleFor } from './bot-title.js'
 import { installClaudeRuntime, CLAUDE_INSTALL_HELP } from './claude-runtime.js'
 import { loadSettings, updateSettings } from './settings.js'
 import { routineDriver } from './routine-driver.js'
@@ -528,9 +528,9 @@ const pressAskWaiters = new Map<string, (verdict: 'approve' | 'always' | 'cancel
 function askBeforePress(channel: string, approvals: ReturnType<typeof approvalsStore>, note: (detail: string) => void) {
   return async (what: { words: string; url: string }): Promise<'approve' | 'always' | 'cancel'> => {
     const host = hostOf(what.url)
-    const action: GatedAction | null = host ? { routineId: 'comet', kind: 'submit', host, fieldLabels: [what.words] } : null
+    const action: GatedAction | null = host ? { routineId: 'bot', kind: 'submit', host, fieldLabels: [what.words] } : null
     if (action && ruleCovers(await approvals.list(), action)) {
-      flog('comet', `pressing "${what.words}" under a standing approval on ${host}`)
+      flog('bot', `pressing "${what.words}" under a standing approval on ${host}`)
       note(`"${what.words}" on ${host}: under a standing approval`)
       return 'approve'
     }
@@ -646,18 +646,18 @@ export function registerIpc(ctx: VaultContext): void {
     return bot
   })
   ipcMain.handle('quick:pickFiles', (event, count: unknown) => pickQuickFiles(event.sender, paths, count))
-  ipcMain.handle('quick:comet', async (_e, input: unknown, attachments?: string[]) => {
+  ipcMain.handle('quick:bot', async (_e, input: unknown, attachments?: string[]) => {
     if (typeof input !== 'string' || !input.trim()) throw new Error('Enter a message.')
     const message = input.trim()
     await readChatAttachments(paths, attachments)
-    if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Engram Settings before starting a Comet.')
+    if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Engram Settings before starting a Bot.')
     const { bot, channel, history } = await quickPrimary(paths, lane => answering.has(lane) || tasks.activeChannels().includes(lane))
     const request = { engineId: '', botId: bot.id, channel, message, history, attachments }
     refuseLongMessage(message, threadKorean(request.message, history))
     await rememberSelections([channel])
-    broadcast({ type: 'comet:quick', botId: bot.id, message, attachments })
-    surfaceComet()
-    void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-comet', error))
+    broadcast({ type: 'bot:quick', botId: bot.id, message, attachments })
+    surfaceBot()
+    void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-bot', error))
     return bot.id
   })
   ipcMain.handle('bots:transcript', (_e, id: string) => readBotTranscript(paths, id))
@@ -727,7 +727,7 @@ export function registerIpc(ctx: VaultContext): void {
       force: opts.force === true,
       onStep: (index, total, label) => {
         broadcast({ type: 'routine:step', routineId: routine.id, ...channel, index, total, label })
-        if (channel.channel) broadcast({ type: 'comet:step', channel: lane, line: `${index + 1}/${total}: ${label}` })
+        if (channel.channel) broadcast({ type: 'bot:step', channel: lane, line: `${index + 1}/${total}: ${label}` })
       },
       onWall: (wall) =>
         new Promise((resolve) => {
@@ -833,7 +833,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   const ROUTINE_READING_CAP = 1_200
 
-  async function runProcedureForComet(id: string, slots: Record<string, string>, again: boolean, lane: string, signal?: AbortSignal): Promise<string> {
+  async function runProcedureForBot(id: string, slots: Record<string, string>, again: boolean, lane: string, signal?: AbortSignal): Promise<string> {
     const instruction = (await listRoutines(paths)).find(routine => routine.id === id)
     if (instruction?.task) {
       const blocked = again ? null : routineBlock(instruction)
@@ -904,7 +904,7 @@ export function registerIpc(ctx: VaultContext): void {
       const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: bot.id, running: true })
       broadcast({ type: 'bots:changed' })
       broadcast({ type: 'notices:changed' })
-      broadcast({ type: 'comet:scheduled', botId: bot.id, message: goal })
+      broadcast({ type: 'bot:scheduled', botId: bot.id, message: goal })
       let ran = true; void tasks.chat({ engineId: '', botId: bot.id, channel: `bot-${bot.id}`, message: goal, history, scheduled: true })
         .catch(error => { ran = !/still working/.test(String(error)); flog('standing', error) })
         .finally(async () => {
@@ -918,7 +918,7 @@ export function registerIpc(ctx: VaultContext): void {
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   const told = taskNotices(paths, broadcast)
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'comet:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c) })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c) })
   const tasks = taskRunner({
     paths,
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
@@ -967,8 +967,8 @@ export function registerIpc(ctx: VaultContext): void {
       const channel = `spare-${live.id}`
       const cwd = join(taskRoot(paths), `spare-${randomUUID()}`)
       try {
-        const native = await cometNativeTools({ paths, channel, cwd, commands: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
-        const tools = await cometToolSet({ channel, engine, settings, permission: 'auto', native, attachments: await readChatAttachments(paths, undefined, warmAbort.signal), earlierOutputs: [], recovery: null, remembered: [], guided: false, webOnly: false, audit: () => undefined })
+        const native = await botNativeTools({ paths, channel, cwd, commands: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
+        const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native, attachments: await readChatAttachments(paths, undefined, warmAbort.signal), earlierOutputs: [], recovery: null, remembered: [], guided: false, webOnly: false, audit: () => undefined })
         const shape = sessionShape({ engine, tools }, { native })
         if (!warmAbort.signal.aborted) await live.warm({ workdir: engineCwd(paths), system: shape.system, prompt: '', tools: shape.tools.map(tool => ({ ...tool, run: async () => 'not this turn' })), maxCalls: 1, native, model, signal: warmAbort.signal, ...(effort ? { effort } : {}) })
       } catch (error) { flog('spare', `${live.id}: ${error instanceof Error ? error.message : String(error)}`) }
@@ -1190,7 +1190,7 @@ export function registerIpc(ctx: VaultContext): void {
     const acks: Answering[] = []
     try {
       if (savedRoutine?.task) await markRoutineRun(paths, savedRoutine.id, 'failed')
-      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'comet:step', channel: entry.channel, line }) }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, acks, recovery, savedRoutine, turn)))
+      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }) }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, acks, recovery, savedRoutine, turn)))
     } finally {
       memoryWait?.()
       chatAborts.delete(entry)
@@ -1219,7 +1219,7 @@ export function registerIpc(ctx: VaultContext): void {
     },
   }
 
-  const cometSchedule = (botId: string, primary = false): ScheduleDeps => ({
+  const botSchedule = (botId: string, primary = false): ScheduleDeps => ({
     list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
     add: async (input) => { const task = await addBotTask(paths, botId, primary ? { ...input, chat: botId } : input); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
@@ -1227,7 +1227,7 @@ export function registerIpc(ctx: VaultContext): void {
     ...(primary ? { duty: true as const } : {}),
   })
 
-  const cometToolSet = async (input: {
+  const botToolSet = async (input: {
     named?: string
     channel: string; engine: Engine; settings: Awaited<ReturnType<typeof loadSettings>>; permission: PermissionMode; native: NativeTools | undefined
     attachments: Awaited<ReturnType<typeof readChatAttachments>>; earlierOutputs: Awaited<ReturnType<typeof linkedOutputs>>
@@ -1249,7 +1249,7 @@ export function registerIpc(ctx: VaultContext): void {
             lane: channel,
             onLook: (url, covered) => audit('look', { url, detail: `${covered} secret field${covered === 1 ? '' : 's'} covered` }),
             onAside: (phase) => {
-              broadcast({ type: 'comet:step', channel, line: `${phase}: ` })
+              broadcast({ type: 'bot:step', channel, line: `${phase}: ` })
               audit('step', { tool: phase })
             },
           })
@@ -1272,7 +1272,7 @@ export function registerIpc(ctx: VaultContext): void {
         searchTemplate: async () => (await loadSettings()).searchTemplate || null,
         runProcedure: (id, slots, signal, again) => recovery
           ? Promise.resolve('The saved replay already ran. Inspect the current page and continue only unfinished work; do not replay it again.')
-          : runProcedureForComet(id, slots, again === true, channel, signal),
+          : runProcedureForBot(id, slots, again === true, channel, signal),
         remembered: () => remembered,
         guided,
         learnSearch: async (template) => {
@@ -1281,7 +1281,7 @@ export function registerIpc(ctx: VaultContext): void {
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
-      ...(channel.startsWith('bot-') ? { bot: { schedule: cometSchedule(channel.slice('bot-'.length), input.primary === true), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'comet:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
+      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length), input.primary === true), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
     })
     const appTools = desk ? desktopOptIn([...officeAgentTools(channel, kit.office), ...desktopAgentTools(channel)], {
@@ -1290,7 +1290,7 @@ export function registerIpc(ctx: VaultContext): void {
       ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
     }) : []
     return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,
-    ...kit.team, ...team.tools(channel, { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', nativeFor: async lane => native && cometNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), ask: team.askFor(lane, async () => 'approve'), onStep: line => broadcast({ type: 'comet:step', channel: leadOf(lane), line }), audit: (tool, detail) => audit('step', { tool, detail }) }), toolsFor: (lane, own) => cometToolSet({ ...input, channel: lane, native: own }) }, () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) }),
+    ...kit.team, ...team.tools(channel, { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), ask: team.askFor(lane, async () => 'approve'), onStep: line => broadcast({ type: 'bot:step', channel: leadOf(lane), line }), audit: (tool, detail) => audit('step', { tool, detail }) }), toolsFor: (lane, own) => botToolSet({ ...input, channel: lane, native: own }) }, () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) }),
     deskActivityTool,
     notificationsTool(ctx),
     standingApprovalsTool(approvals),
@@ -1361,7 +1361,7 @@ export function registerIpc(ctx: VaultContext): void {
 
     releaseWallHold(channel)
     const guided = engine.id !== 'claude' && engine.id !== 'codex'
-    await syncPersonNote(paths).catch((error) => flog('comet-memory', error))
+    await syncPersonNote(paths).catch((error) => flog('bot-memory', error))
     const personMemory = await loadBotMemory(paths, PERSON_MEMORY)
     const botMemory = mergeMemory(personMemory, await loadBotMemory(paths, bot.id))
     const remembered = botMemory.facts.map((f) => f.text)
@@ -1393,7 +1393,7 @@ export function registerIpc(ctx: VaultContext): void {
       takeTurnScripts(channel)
       const named = [request.message, ...savedHistory.filter(one => one.role === 'user').map(one => one.text)].join('\n')
       const native = (engine.id === 'claude' || engine.id === 'codex') && settings.nativeTools !== false
-        ? await cometNativeTools({ paths, channel, cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'comet:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
+        ? await botNativeTools({ paths, channel, cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'bot:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
         : undefined
       const nativeSince = Date.now()
       const observedProgress: { tool: string; args: Record<string, unknown>; observation: string }[] = []
@@ -1401,7 +1401,7 @@ export function registerIpc(ctx: VaultContext): void {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
-      const everyTool = (await cometToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, remembered, guided, webOnly, audit, primary: bot.primary === true, named }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, remembered, guided, webOnly, audit, primary: bot.primary === true, named }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const handedBack = employeesAnswer(reporting)
       if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)
@@ -1415,7 +1415,7 @@ export function registerIpc(ctx: VaultContext): void {
         compactObservations: process.env.ENGRAM_COMPACT_OBSERVATIONS !== '0',
         onMetric: metric => flog('harness', JSON.stringify({ ...metric, channel })),
         onStep: (line) => {
-          broadcast({ type: 'comet:step', channel, line })
+          broadcast({ type: 'bot:step', channel, line })
           const said = /^([a-z_]+): ([^]*)$/.exec(line)
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
@@ -1428,8 +1428,8 @@ export function registerIpc(ctx: VaultContext): void {
           const context = resumeCheckpoint(request.message, { answer: '', steps: observedProgress, fellBack: false, incomplete: 'Interrupted work may have changed the app. Verify before repeating any action.' })
           void changeCheckpoint(paths, bot.id, state => ({ ...state, context })).catch(error => flog('checkpoint', error))
           if (process.env['ENGRAM_STEP_DETAIL'] === '1')
-            broadcast({ type: 'comet:step', channel, line: `  <- ${tool}: ${observation.slice(0, 300).replace(/\n/g, ' ')}` })
-          broadcast({ type: 'comet:observed', channel })
+            broadcast({ type: 'bot:step', channel, line: `  <- ${tool}: ${observation.slice(0, 300).replace(/\n/g, ' ')}` })
+          broadcast({ type: 'bot:observed', channel })
           audit('result', { tool, detail: observation })
         },
       })
@@ -1492,7 +1492,7 @@ export function registerIpc(ctx: VaultContext): void {
             answer: result.answer,
             ...(previousAnswer ? { previous: previousAnswer } : {}),
             places: [...new Set(visited.map(url => safeAddress(url)).filter((url): url is string => !!url))].slice(-6),
-          }))).catch(error => flog('comet-memory', error))
+          }))).catch(error => flog('bot-memory', error))
         }
       }
     } catch (err) {
@@ -1511,7 +1511,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (kind === 'outage' && !toolStarted && !outageRetried.has(request)) {
         outageRetried.add(request)
         resendAfterOutage = true
-        broadcast({ type: 'comet:step', channel, line: `outage: ${brainName(engine.id)}` })
+        broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
       }
       else {
         if (kind !== 'outage') await appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id) }).catch(error => flog('chat-error-save', error))

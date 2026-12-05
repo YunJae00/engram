@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { navigationTools } from '../src/comet-navigation-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
 import { runToolSession } from '../src/agent-session.js'
-import type { CometToolDeps } from '../src/comet-tools.js'
+import type { BotToolDeps } from '../src/bot-tools.js'
 import type { Engine, EngineCwd } from '../src/engine/types.js'
 
 it.each([
@@ -11,7 +11,7 @@ it.each([
   ['read_open_page', '저장된 보고서 읽어줘', /로그인/],
 ])('parks a login wall reached by %s for "%s" in the task language', async (name, task, expected) => {
   const page = { url: 'https://work.example/login', text: '', title: 'Login', wall: 'login' }
-  const tools = navigationTools({ courier: { fetchPage: async () => page, readOpen: async () => page }, guided: false } as unknown as CometToolDeps)
+  const tools = navigationTools({ courier: { fetchPage: async () => page, readOpen: async () => page }, guided: false } as unknown as BotToolDeps)
   const engine = { runTools: async job => {
     await job.tools.find(tool => tool.name === name)!.run({ url: 'https://work.example/report' })
     return { answer: 'Continue searching' }

@@ -72,11 +72,11 @@ export function keyEventDurations(data: ProbeData): number[] {
   return [...measured, ...Array<number>(Math.max(0, data.keydowns - measured.length)).fill(16)]
 }
 
-export const svgCount = (page: Page) => page.evaluate(() => document.querySelectorAll('.bot-avatar svg *, .comet-avatar svg *').length)
+export const svgCount = (page: Page) => page.evaluate(() => document.querySelectorAll('.bot-avatar svg *, .bot-avatar svg *').length)
 
 export const unpausedAnimations = (page: Page) => page.evaluate(() => document.getAnimations().filter(a => {
   const target = (a.effect as KeyframeEffect | null)?.target
-  return target instanceof Element && !!target.closest('.comet-activity-icon, .bot-avatar, .comet-avatar') && a.playState !== 'paused'
+  return target instanceof Element && !!target.closest('.bot-activity-icon, .bot-avatar, .bot-avatar') && a.playState !== 'paused'
 }).length)
 
 type StreamWatch = { tokens: { at: number; text: string }[]; doneAt: number | null; doneText: string | null; settledAt: number | null }

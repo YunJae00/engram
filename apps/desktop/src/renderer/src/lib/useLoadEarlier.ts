@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { loadEarlierTurns } from './cometThreadsLive.js'
+import { loadEarlierTurns } from './botThreadsLive.js'
 
 const AT_TOP = 4
 

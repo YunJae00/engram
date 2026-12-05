@@ -184,7 +184,7 @@ describe('control overlay windows', () => {
 })
 
 describe('control overlay pointer', () => {
-  it('routes a comet pointer only to the display that holds it, in that window coordinates', () => {
+  it('routes a bot pointer only to the display that holds it, in that window coordinates', () => {
     overlay.showControlOverlay(running)
     overlay.overlayPointer({ x: 1300, y: 40 })
     const [first, second] = glows()
@@ -215,7 +215,7 @@ describe('control overlay pointer', () => {
     expect(fake.screen.getCursorScreenPoint.mock.calls.length).toBeGreaterThan(0)
   })
 
-  it('ignores a comet pointer while hidden', () => {
+  it('ignores a bot pointer while hidden', () => {
     overlay.showControlOverlay(running)
     overlay.hideControlOverlay()
     const first = glows()[0]!

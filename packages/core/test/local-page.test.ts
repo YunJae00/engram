@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { navigationTools } from '../src/comet-navigation-tools.js'
-import type { CometToolDeps } from '../src/comet-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
+import type { BotToolDeps } from '../src/bot-tools.js'
 import { desktopTools } from '../src/desktop-tools.js'
 import { quietDesktopTools, type QuietCourier } from '../src/desktop-quiet-tools.js'
 import { pressCommits } from '../src/press-guard.js'
@@ -21,7 +21,7 @@ describe('local pages', () => {
   it.each([FORM, '/Users/someone/qa/form.html'])('open_page opens %s in the in-app browser', async (asked) => {
     const page = { url: FORM, title: '사내 문의 접수', text: '사내 문의 접수 (QA 로컬 폼)', controls: ['#1 [input:text] 이름', '#2 [textarea] 메시지', '#3 [button] 문의 보내기'] }
     const fetchPage = vi.fn(async () => page)
-    const open = navigationTools({ courier: { fetchPage }, guided: false } as unknown as CometToolDeps).find(tool => tool.name === 'open_page')!
+    const open = navigationTools({ courier: { fetchPage }, guided: false } as unknown as BotToolDeps).find(tool => tool.name === 'open_page')!
     const report = await open.run({ url: asked }, { task: '폼 열어줘' })
     expect(fetchPage).toHaveBeenCalledWith(FORM, undefined)
     expect(report).toContain('문의 보내기')
@@ -30,7 +30,7 @@ describe('local pages', () => {
 
   it('open_page fails closed on a local file that is not a page or does not open', async () => {
     const fetchPage = vi.fn(async () => { throw new Error('net::ERR_FILE_NOT_FOUND') })
-    const open = navigationTools({ courier: { fetchPage }, guided: false } as unknown as CometToolDeps).find(tool => tool.name === 'open_page')!
+    const open = navigationTools({ courier: { fetchPage }, guided: false } as unknown as BotToolDeps).find(tool => tool.name === 'open_page')!
     expect(await open.run({ url: 'file:///etc/passwd' }, { task: 'open' })).toMatch(/not opened in a browser, here or in another app/)
     expect(fetchPage).not.toHaveBeenCalled()
     expect(await open.run({ url: FORM }, { task: 'open' })).toMatch(/do not open it in another app or an external browser/)

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { navigationTools } from '../src/comet-navigation-tools.js'
-import type { CometToolDeps } from '../src/comet-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
+import type { BotToolDeps } from '../src/bot-tools.js'
 
-const search = (fetchPage: () => Promise<unknown>) => navigationTools({ courier: { fetchPage }, guided: false, searchTemplate: async () => 'https://search.example/?q={q}' } as unknown as CometToolDeps)
+const search = (fetchPage: () => Promise<unknown>) => navigationTools({ courier: { fetchPage }, guided: false, searchTemplate: async () => 'https://search.example/?q={q}' } as unknown as BotToolDeps)
   .find(tool => tool.name === 'search_web')!.run({ query: '부산 날씨' }, { task: '부산 날씨', steps: [], read: '' } as never)
 
 it('says the search did not run when the results page could not be loaded', async () => {
@@ -24,7 +24,7 @@ it('searches a default results page until the person\'s own search is learned, a
   expect(defaultSearchTemplate('Seoul weather')).toBe('https://www.bing.com/search?q={q}')
   const asked: string[] = []
   const prose = `${'부산 날씨 메뉴 '.repeat(60)}현재 온도 14.5° 습도 92% 약한 비`
-  const run = (searchTemplate?: () => Promise<string | null>) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '부산 날씨', text: prose, links: [{ text: '부산 날씨 예보', url: 'https://weather.example/busan' }] } } }, guided: false, ...(searchTemplate ? { searchTemplate } : {}) } as unknown as CometToolDeps)
+  const run = (searchTemplate?: () => Promise<string | null>) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '부산 날씨', text: prose, links: [{ text: '부산 날씨 예보', url: 'https://weather.example/busan' }] } } }, guided: false, ...(searchTemplate ? { searchTemplate } : {}) } as unknown as BotToolDeps)
     .find(tool => tool.name === 'search_web')!.run({ query: '부산 날씨' }, { task: '부산 날씨', steps: [], read: '' } as never)
   const said = await run(async () => null)
   await run()

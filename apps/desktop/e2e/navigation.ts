@@ -42,7 +42,7 @@ export async function openWelcome(page: Page): Promise<void> {
   await expect(page.getByTestId('shell')).toBeVisible()
   await expect(page.getByTestId('sidebar-create')).toBeEnabled()
   if (!await page.getByTestId('bots-view').isVisible()) await openActivity(page, 'bots')
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
 }
 
 export async function createBotFromPlus(page: Page, name: string): Promise<void> {

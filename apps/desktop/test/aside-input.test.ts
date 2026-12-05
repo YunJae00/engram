@@ -12,7 +12,7 @@ import { registerAsideIpc } from '../src/main/aside-ipc.js'
 import { takeAsides, turnGoals } from '../src/main/turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 import { runToolSession, type AgentLoopDeps, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
-import { acknowledgeHanded, readCheckpoint } from '../src/main/comet-checkpoint.js'
+import { acknowledgeHanded, readCheckpoint } from '../src/main/bot-checkpoint.js'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSaw, firstLineSpoke } from '../src/main/first-line.js'
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
@@ -56,7 +56,7 @@ it('acknowledges a persisted user row even when checkpoint storage fails afterwa
   await mkdir(temporary, { recursive: true })
   const cache = await mkdtemp(join(temporary, 'aside-write-failure-'))
   const paths = { cache } as VaultPaths
-  const checkpoint = await import('../src/main/comet-checkpoint.js')
+  const checkpoint = await import('../src/main/bot-checkpoint.js')
   const change = vi.spyOn(checkpoint, 'changeCheckpoint').mockRejectedValueOnce(new Error('disk unavailable'))
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
   try {
@@ -122,7 +122,7 @@ it('drops a message still being saved when a stop word lands meanwhile, so the s
   const cache = await mkdtemp(join(temporary, 'aside-stop-race-'))
   const paths = { cache } as VaultPaths
   const held: string[] = []
-  const checkpoint = await import('../src/main/comet-checkpoint.js')
+  const checkpoint = await import('../src/main/bot-checkpoint.js')
   const real = checkpoint.changeCheckpoint.bind(checkpoint)
   const gated: { args: Parameters<typeof real>; release(): void }[] = []
   const change = vi.spyOn(checkpoint, 'changeCheckpoint').mockImplementation((...args) => new Promise<void>(done => { gated.push({ args, release: () => { void real(...args).then(done) } }) }))

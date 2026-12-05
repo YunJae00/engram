@@ -87,14 +87,14 @@ test('an old pin on the open chat changes neither its place nor its row', async 
 
 test('a chat started from the welcome is listed and active at once', async () => {
   await openWelcome(page)
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   await expectNoSearch()
   const existing = await page.evaluate(() => window.engram.botsList().then(list => list.map(bot => bot.id)))
   expect(existing).toEqual(expect.arrayContaining([alpha.id, beta.id]))
   const input = page.getByTestId('welcome-input')
   await input.fill('Plan the garden layout')
   await input.press('Enter')
-  await expect(page.getByTestId('comet-welcome')).toHaveCount(0)
+  await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => window.engram.botsList().then(list => list.length))).toBe(existing.length + 1)
   const created = await page.evaluate(ids => window.engram.botsList().then(list => list.find(bot => !ids.includes(bot.id))!.id), existing)
   await expect(row(created)).toBeVisible()

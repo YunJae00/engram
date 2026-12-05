@@ -2,7 +2,7 @@ import { conversationProgress } from './conversation-progress.js'
 import { taskQueued, clientTaskQueued, clearClientTaskQueues } from './task-notify.js'
 import { ipcMain } from 'electron'
 import { appendBotTurn, readBotTranscript, withoutSecrets, type VaultPaths } from 'core'
-import { changeCheckpoint, readCheckpoint } from './comet-checkpoint.js'
+import { changeCheckpoint, readCheckpoint } from './bot-checkpoint.js'
 import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, workSoFar } from './turn-state.js'
@@ -27,7 +27,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   const progress = conversationProgress(deps.paths)
   stopListening = tapBroadcast((event) => {
     progress.observe(event)
-    if (event.type === 'comet:step') workSoFar.set(event.channel, [...(workSoFar.get(event.channel) ?? []).slice(-29), event.line])
+    if (event.type === 'bot:step') workSoFar.set(event.channel, [...(workSoFar.get(event.channel) ?? []).slice(-29), event.line])
   })
   const watching = new Set<number>()
   const stops = new Map<string, number>()

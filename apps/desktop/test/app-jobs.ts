@@ -103,7 +103,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const { toolKit } = await import('../src/main/tool-kit.js')
   const { appCourier } = await import('../src/main/app-courier.js')
   const { taskOutputs } = await import('../src/main/file-work.js')
-  const { workFolderFor, cometNativeTools, commandSandbox } = await import('../src/main/native-tools.js')
+  const { workFolderFor, botNativeTools, commandSandbox } = await import('../src/main/native-tools.js')
   const { appFileHost } = await import('../src/main/file-host.js')
   const { desktopOptIn } = await import('../src/main/desktop-opt-in.js')
   const { desktopAgentTools } = await import('../src/main/desktop-agent.js')
@@ -144,7 +144,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
     })
     const appTools = desktopOptIn([...officeAgentTools(channel, kit.office), ...desktopAgentTools(channel)], { enabled: async () => input.computerUse, enable: async () => undefined, ask: async () => 'cancel' })
     return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,
-      ...kit.team, ...team.tools(channel, { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', nativeFor: async lane => native && cometNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engineId), mode: 'auto', attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), onStep: () => undefined, audit: () => undefined }), toolsFor: (lane, own) => toolSet({ ...input, channel: lane, native: own }) }, () => undefined),
+      ...kit.team, ...team.tools(channel, { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engineId), mode: 'auto', attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), onStep: () => undefined, audit: () => undefined }), toolsFor: (lane, own) => toolSet({ ...input, channel: lane, native: own }) }, () => undefined),
       desk,
       notificationsTool(ctx),
       standingApprovalsTool(approvals),
@@ -162,13 +162,13 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const core = await import('core')
   const { leadJobOptions } = await import('../src/main/ipc.js')
   const { beginAnswer } = await import('../src/main/answer.js')
-  const { cometNativeTools, commandSandbox, workFolderFor } = await import('../src/main/native-tools.js')
+  const { botNativeTools, commandSandbox, workFolderFor } = await import('../src/main/native-tools.js')
   const { linkedOutputs, artifactDirectory } = await import('../src/main/file-work.js')
   const { officeContext } = await import('../src/main/office-live.js')
   const { desktopContext } = await import('../src/main/desktop-agent.js')
   const { DESKTOP_CONSENT_CONTEXT } = await import('../src/main/desktop-opt-in.js')
-  const { checkpointResume, readCheckpoint } = await import('../src/main/comet-checkpoint.js')
-  const { taskRecall } = await import('../src/main/comet-memory.js')
+  const { checkpointResume, readCheckpoint } = await import('../src/main/bot-checkpoint.js')
+  const { taskRecall } = await import('../src/main/bot-memory.js')
   const { workMapShortcuts } = await import('../src/main/work-map-job.js')
   const { workGuide } = await import('../src/main/work-guide-learn.js')
   const { skillShortlist } = await import('../src/main/meaning.js')
@@ -185,7 +185,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const onScreen = [computerUse ? officeContext() : '', computerUse ? desktopContext() : DESKTOP_CONSENT_CONTEXT].filter(Boolean).join('\n')
   const resume = checkpointResume(await readCheckpoint(paths, bot.id), history)
   const named = [message, ...history.filter(one => one.role === 'user').map(one => one.text)].join('\n')
-  const native = await cometNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
+  const native = await botNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
   const earlierOutputs = await linkedOutputs(artifactDirectory(paths), history)
   const everyTool = await world.toolSet({ channel, native, computerUse, attachments, primary: bot.primary === true, named })
   const handedBack = core.employeesAnswer(report)
@@ -205,12 +205,12 @@ export interface TeamJobs { reading: ToolSessionJob; maker: ToolSessionJob; writ
 
 export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   const core = await import('core')
-  const { cometNativeTools, commandSandbox, workFolderFor } = await import('../src/main/native-tools.js')
+  const { botNativeTools, commandSandbox, workFolderFor } = await import('../src/main/native-tools.js')
   const { paths, bot, channel, team } = world
   const ask = '피그마 새 기능 조사하고 엑셀로 정리한 뒤 광고 문구 3개 뽑아줘'
   const created = await core.createTask(paths, ask, bot.id)
   await core.updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
-  const native = await cometNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
+  const native = await botNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
   const tools = await world.toolSet({ channel, native, computerUse: false, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true, named: ask })
   const from = world.jobs.length
   await core.teamTool(paths, () => undefined).run({ add: [{ name: 'Haneul', role: 'research' }, { name: 'Doyun', role: 'spreadsheets' }, { name: 'Bora', role: 'copy' }] }, { task: '' })

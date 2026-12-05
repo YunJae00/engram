@@ -12,7 +12,7 @@ function fixture() {
   const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
   const schedule = { days: [], hour: 9, minute: 0, on: '2099-01-01' }
   const bots = IDS.map((id, i) => ({
-    id, name: `V1 comet ${i + 1}`, purpose: `Old purpose ${i + 1}`, createdAt: at(30 + i),
+    id, name: `V1 bot ${i + 1}`, purpose: `Old purpose ${i + 1}`, createdAt: at(30 + i),
     tasks: [{ id: `t-v1-${i + 1}`, name: `Daily ${i + 1}`, goal: `Old goal ${i + 1}`, schedule }],
   }))
   const files = { 'bots.json': `{\n    "bots": ${JSON.stringify(bots, null, 3)},\n\t"dismissed": []\n}\n\n` }

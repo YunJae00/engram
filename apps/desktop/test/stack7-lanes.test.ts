@@ -1,13 +1,13 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { runComet, type Engine } from 'core'
+import { runBot, type Engine } from 'core'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import * as firstLine from '../src/main/first-line.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const ipc = readFileSync(fileURLToPath(new URL('../src/main/ipc.ts', import.meta.url)), 'utf8')
-const posted = async (ask: string, draft: string, options: NonNullable<Parameters<typeof runComet>[2]> = {}): Promise<string> => (await runComet({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, ask, { guided: false, modelHint: 'smart', ...options })).answer
+const posted = async (ask: string, draft: string, options: NonNullable<Parameters<typeof runBot>[2]> = {}): Promise<string> => (await runBot({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, ask, { guided: false, modelHint: 'smart', ...options })).answer
 
 it('stack-7: no desk correction runs on any answer: no desk kind is left, the keep gate runs only outside the team lane, and the turn posts the model\'s words (c11b: asState went)', () => {
   const source = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')

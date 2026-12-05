@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { runAgentLoop } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
-import { cometTools } from '../src/comet-tools.js'
+import { runBot } from '../src/agent-session.js'
+import { botTools } from '../src/bot-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import type { WebPage } from '../src/web-types.js'
@@ -13,7 +13,7 @@ const paths = {} as VaultPaths
 const workdir = 'C:/tmp' as EngineCwd
 const report: WebPage = { url, title: 'Report', text: 'Saved report: North 500, South 300; total 800.' }
 const searchTemplate = async () => 'https://example.test/search?q={q}'
-const openTool = (page: Partial<WebPage> = {}, guided = false) => cometTools({
+const openTool = (page: Partial<WebPage> = {}, guided = false) => botTools({
   paths, retrieve: async () => [], guided, searchTemplate,
   courier: { fetchPage: async () => ({ ...report, ...page }) },
 }).find(tool => tool.name === 'open_page')!
@@ -62,7 +62,7 @@ it('does not certify the note after a host fails twice, and lets it be tried aga
   vi.useFakeTimers()
   try {
     const fetchPage = vi.fn(async () => { throw new Error('timed out') })
-    const open = cometTools({ paths, retrieve: async () => [], courier: { fetchPage } }).find(tool => tool.name === 'open_page')!
+    const open = botTools({ paths, retrieve: async () => [], courier: { fetchPage } }).find(tool => tool.name === 'open_page')!
     const failed = expect(open.runRich!({ url }, context)).rejects.toThrow('timed out')
     await vi.runAllTimersAsync()
     await failed
@@ -86,13 +86,13 @@ it.each([false, true])('preserves actual open_page receipts in the loop (session
     { tool: 'open_page', args: { url: 'invalid', observedAfterAction: true } },
   ]
   let index = 0
-  const engine = new MockEngine({ 'COMET-STEP': () => JSON.stringify(moves[index++] ?? { tool: 'answer', args: { text: 'Checked the report' } }) })
+  const engine = new MockEngine({ 'BOT-STEP': () => JSON.stringify(moves[index++] ?? { tool: 'answer', args: { text: 'Checked the report' } }) })
   if (session) Object.assign(engine, { runTools: async (job: ToolSessionJob) => {
     for (const move of moves) await job.tools.find(tool => tool.name === 'open_page')!.run(move.args)
     await job.tools.find(tool => tool.name === 'collect_results')!.run({ status: 'blocked', summary: 'Invalid address', evidenceStep: 2 })
     return { answer: 'Checked the report' }
   } })
-  const result = await runComet({ engine, workdir, tools: [open] }, context.task, { guided: false })
+  const result = await runBot({ engine, workdir, tools: [open] }, context.task, { guided: false })
   expect(result.steps.filter(step => step.tool === 'open_page').map(step => step.observedAfterAction)).toEqual([true, undefined])
 })
 
@@ -103,7 +103,7 @@ it.each([false, true])('preserves host receipts from automatic reads and clears 
     fails ? { ...open, run: async (...args: Parameters<typeof open.run>) => { await open.run(...args); throw new Error('read interrupted') } } : open,
   ]
   let calls = 0
-  const engine = new MockEngine({ 'COMET-STEP': () => JSON.stringify(calls++ === 0
+  const engine = new MockEngine({ 'BOT-STEP': () => JSON.stringify(calls++ === 0
     ? { tool: 'search_web', args: { query: 'report' } }
     : { tool: 'answer', args: { text: 'Checked the report' } }) })
   const result = await runAgentLoop({ engine, workdir, tools }, context.task, { guided: false })
@@ -125,7 +125,7 @@ it('shows each search result with the words beside it and leaves the choice to t
     url: 'https://example.test/search?q=report', title: 'Search', text: 'Weekly report North and South totals for the region. Unrelated advert text.',
     links: [{ text: 'Weekly report', url: 'https://reports.example/weekly' }, { text: 'Monthly report archive', url: 'https://archive.example/monthly' }],
   }
-  const search = cometTools({ paths, retrieve: async () => [], searchTemplate, courier: { fetchPage: async () => results } }).find(tool => tool.name === 'search_web')!
+  const search = botTools({ paths, retrieve: async () => [], searchTemplate, courier: { fetchPage: async () => results } }).find(tool => tool.name === 'search_web')!
   const text = await search.run({ query: 'report' }, context)
   expect(text).not.toContain('call open_page with')
   expect(text).toContain('- Weekly report — https://reports.example/weekly — North and South totals for the region.')

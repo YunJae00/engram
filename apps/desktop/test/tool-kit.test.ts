@@ -72,11 +72,11 @@ describe('the tool kit built from plain inputs', () => {
 
   it('is what the chat send path spreads, at the places its tools held in the menu', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-    const set = ipc.slice(ipc.indexOf('const cometToolSet = async'), ipc.indexOf('async function handleChatSend'))
+    const set = ipc.slice(ipc.indexOf('const botToolSet = async'), ipc.indexOf('async function handleChatSend'))
     const at = (piece: string) => { const found = set.indexOf(piece); expect(found, piece).toBeGreaterThan(0); return found }
     const order = ['const kit = toolKit({', 'return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,', '...kit.team, ...team.tools(', 'deskActivityTool,', '...kit.learning,', '...kit.files, ...appTools]'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
-    for (const gone of ['cometTools(', 'cometFileTools(', 'learningTools(', 'scheduleTool(', 'teamTool(']) expect(set).not.toContain(gone)
+    for (const gone of ['botTools(', 'botFileTools(', 'learningTools(', 'scheduleTool(', 'teamTool(']) expect(set).not.toContain(gone)
     expect(at('office: { outputs:')).toBeLessThan(at('officeAgentTools(channel, kit.office)'))
     expect(ipc).not.toMatch(/officeBuildTools\(|officeComposer\(/)
   })

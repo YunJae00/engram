@@ -7,10 +7,10 @@ import { vaultPaths, type FileCard, type TurnStep, type VaultPaths } from 'core'
 const state = vi.hoisted(() => ({ home: '' }))
 vi.mock('electron', () => ({ app: { getPath: (name: string) => `${state.home}/${name}` }, dialog: { showMessageBox: vi.fn() }, ipcMain: { removeHandler: vi.fn(), handle: vi.fn() }, shell: {}, nativeImage: {}, BrowserWindow: class {}, session: {} }))
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: () => undefined }))
-import { artifactDirectory, cometFileTools as hostFileTools, latestResultOutputs, linkedOutputs, OUTPUT_BYTES, placeInTask, resolveOutput, saveOutput, taskFile, twinsFile } from '../src/main/file-work.js'
+import { artifactDirectory, botFileTools as hostFileTools, latestResultOutputs, linkedOutputs, OUTPUT_BYTES, placeInTask, resolveOutput, saveOutput, taskFile, twinsFile } from '../src/main/file-work.js'
 import { appFileHost } from '../src/main/file-host.js'
-const cometFileTools = (paths: Parameters<typeof hostFileTools>[0], lane: string, attached: string[] = [], handIn: string[] = []) => hostFileTools(paths, lane, attached, handIn, {}, appFileHost)
-import { cometNativeTools, deliverOutputs, mentionedOutputs, nativeDecision, rememberWorkFolder, withFiles, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
+const botFileTools = (paths: Parameters<typeof hostFileTools>[0], lane: string, attached: string[] = [], handIn: string[] = []) => hostFileTools(paths, lane, attached, handIn, {}, appFileHost)
+import { botNativeTools, deliverOutputs, mentionedOutputs, nativeDecision, rememberWorkFolder, withFiles, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 
 let root: string, paths: VaultPaths
 const quiet = { onStep: vi.fn(), audit: vi.fn() }
@@ -30,16 +30,16 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 it('gives each task its own folder under tasks/, kept out of the vault history', async () => {
   expect(await workFolderFor(paths, 'bot-x')).toBe(join(paths.workspace, 'tasks', 'bot-x'))
-  const tools = await cometNativeTools({ paths, channel: 'bot-x', ...quiet })
+  const tools = await botNativeTools({ paths, channel: 'bot-x', ...quiet })
   expect(tools.cwd).toBe(join(paths.workspace, 'tasks', 'bot-x'))
   expect(existsSync(tools.cwd)).toBe(true)
   expect(await readFile(join(paths.workspace, 'tasks', '.gitignore'), 'utf8')).toBe('*\n')
 })
 
 it('puts a hired member in a subfolder of the lead task folder', async () => {
-  const lead = await cometNativeTools({ paths, channel: 'bot-x', ...quiet })
+  const lead = await botNativeTools({ paths, channel: 'bot-x', ...quiet })
   await writeFile(join(lead.cwd, 'brief.md'), 'lead file')
-  const member = await cometNativeTools({ paths, channel: 'bot-x:m1', member: 'bot-x:m1', cwd: lead.cwd, ...quiet })
+  const member = await botNativeTools({ paths, channel: 'bot-x:m1', member: 'bot-x:m1', cwd: lead.cwd, ...quiet })
   expect(member.cwd).toBe(join(lead.cwd, 'team', 'bot-x-m1'))
   expect(existsSync(member.cwd)).toBe(true)
   expect((await member.decide('Write', { file_path: 'part.md', content: '' })).behavior).toBe('allow')
@@ -51,10 +51,10 @@ it('puts a hired member in a subfolder of the lead task folder', async () => {
 it.skipIf(process.platform === 'win32')('refuses folders and files that redirect outside through a link', async () => {
   await mkdir(join(paths.workspace, 'tasks'), { recursive: true })
   await symlink(join(root, 'outside'), join(paths.workspace, 'tasks', 'bot-evil'))
-  await expect(cometNativeTools({ paths, channel: 'bot-evil', ...quiet })).rejects.toThrow('cannot redirect outside')
-  const lead = await cometNativeTools({ paths, channel: 'bot-y', ...quiet })
+  await expect(botNativeTools({ paths, channel: 'bot-evil', ...quiet })).rejects.toThrow('cannot redirect outside')
+  const lead = await botNativeTools({ paths, channel: 'bot-y', ...quiet })
   await symlink(join(root, 'outside'), join(lead.cwd, 'team'))
-  await expect(cometNativeTools({ paths, channel: 'm', member: 'm', cwd: lead.cwd, ...quiet })).rejects.toThrow('member folder must stay inside')
+  await expect(botNativeTools({ paths, channel: 'm', member: 'm', cwd: lead.cwd, ...quiet })).rejects.toThrow('member folder must stay inside')
   await writeFile(join(root, 'outside', 'key.txt'), 'secret')
   await symlink(join(root, 'outside', 'key.txt'), join(lead.cwd, 'key.txt'))
   await expect(taskFile(paths, lead.cwd, 'key.txt')).rejects.toThrow('inside the task folder')
@@ -71,7 +71,7 @@ it('keeps folders from before tasks/ existed and clears only empty unowned spare
   await Promise.all(['spare-empty', 'spare-full', 'spare-owned'].map(name => mkdir(join(tasks, name), { recursive: true })))
   await writeFile(join(tasks, 'spare-full', 'a.txt'), 'x')
   await rememberWorkFolder(paths, 'bot-owner', join(tasks, 'spare-owned'))
-  await cometNativeTools({ paths, channel: 'spare-new', cwd: join(tasks, 'spare-new'), ...quiet })
+  await botNativeTools({ paths, channel: 'spare-new', cwd: join(tasks, 'spare-new'), ...quiet })
   expect((await readdir(tasks)).filter(name => name.startsWith('spare-')).sort()).toEqual(['spare-full', 'spare-new', 'spare-owned'])
 })
 
@@ -115,7 +115,7 @@ it('never overwrites a file in the task folder', async () => {
 
 it('saves scripts and workbooks as linked outputs with a copy in the task folder', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const tools = cometFileTools(paths, 'bot-x', [], [cwd])
+  const tools = botFileTools(paths, 'bot-x', [], [cwd])
   expect(tools.map(tool => tool.name)).toContain('render_file')
   const copy = tools.find(tool => tool.name === 'file_create_copy')!
   const script = JSON.parse(await copy.run({ name: 'rename.py', content: 'import os\n' }, context))
@@ -133,7 +133,7 @@ it('saves scripts and workbooks as linked outputs with a copy in the task folder
 
 it('adds a card for every saved output, and hands in raw files only from a finished turn', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const tools = cometFileTools(paths, 'bot-x', [], [cwd])
+  const tools = botFileTools(paths, 'bot-x', [], [cwd])
   const args = { name: 'spend.xlsx', sheet: 'Spend', rows: [['Cost'], [1]] }
   const observation = await tools.find(tool => tool.name === 'file_create_workbook')!.run(args, context)
   const steps: TurnStep[] = [{ tool: 'file_create_workbook', args, observation }]
@@ -194,13 +194,13 @@ it('counts a rendered file as an output', () => {
 
 it.skipIf(process.platform === 'win32')('writes nothing through a tasks folder that links outside the workspace', async () => {
   await symlink(join(root, 'outside'), join(paths.workspace, 'tasks'))
-  await expect(cometNativeTools({ paths, channel: 'bot-z', ...quiet })).rejects.toThrow('cannot redirect outside')
+  await expect(botNativeTools({ paths, channel: 'bot-z', ...quiet })).rejects.toThrow('cannot redirect outside')
   expect(await readdir(join(root, 'outside'))).toEqual([])
 })
 
 it('hands in a revised task file again and points the answer at the new copy', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const draft = JSON.parse(await copy.run({ name: 'report.py', content: 'print(1)\n' }, context))
   const answer = `Here it is: ${draft.markdownLink}`
   const made: TurnStep = { tool: 'file_create_copy', args: { name: 'report.py', content: 'print(1)\n' }, observation: JSON.stringify(draft) }
@@ -234,7 +234,7 @@ const judged = async (result: Shown & { steps: TurnStep[] }) => {
 it('a comparison script made in the task folder is handed in beside the file it compared, and a later turn that reads them hands in nothing new', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
-  const tools = cometFileTools(paths, 'bot-x', [], [cwd])
+  const tools = botFileTools(paths, 'bot-x', [], [cwd])
   const first = JSON.parse(await tools.find(tool => tool.name === 'file_create_copy')!.run({ name: 'merged.md', content: '# merged\n' }, context)) as { markdownLink: string; path: string }
   const link = first.markdownLink, artifact = first.path
   const read: TurnStep = { tool: 'file_read', args: { path: artifact }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path: artifact }, context) }
@@ -249,7 +249,7 @@ it('a comparison script made in the task folder is handed in beside the file it 
   expect(byCommand.steps.at(-1)).toMatchObject({ tool: 'file_create_copy', args: { name: 'check_merge.py' } })
   expect((await judged(byCommand)).outputs).toEqual(['check_merge.py', 'merged.md'])
   const handedIn = JSON.parse(byCommand.steps.at(-1)!.observation).path as string
-  const later = cometFileTools(paths, 'bot-x', (await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: linked }])).map(output => output.path), [cwd])
+  const later = botFileTools(paths, 'bot-x', (await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: linked }])).map(output => output.path), [cwd])
   const reopen = async (path: string): Promise<TurnStep> => ({ tool: 'file_read', args: { path }, observation: await later.find(tool => tool.name === 'file_read')!.run({ path }, context) })
   const followUp = { answer: linked, steps: [await reopen(artifact), await reopen(handedIn), noted('Leads merged')] }
   await deliverOutputs(paths, cwd, followUp, Date.now() + 60_000, 'ask')
@@ -269,9 +269,9 @@ it('a comparison script made in the task folder is handed in beside the file it 
 it('a later turn that links no file hands in none of the files an earlier answer linked', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
-  const make = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const make = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const report = JSON.parse(await make.run({ name: 'report.md', content: '# report\n' }, context)) as { markdownLink: string; path: string }
-  const tools = cometFileTools(paths, 'bot-x', [report.path], [cwd])
+  const tools = botFileTools(paths, 'bot-x', [report.path], [cwd])
   const reread: TurnStep = { tool: 'file_read', args: { path: report.path }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path: report.path }, context) }
   const later = { answer: 'Read it again; nothing to change.', steps: [reread] }
   await deliverOutputs(paths, cwd, later, Date.now() + 60_000, 'ask')
@@ -367,7 +367,7 @@ it('a hand-in is known by its source path: same-name files with the same bytes e
 
 it('a link the answer already carries is not replaced by a same-name file from another folder', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const own = JSON.parse(await copy.run({ name: 'report.md', content: '# same\n' }, context)) as { markdownLink: string }
   for (const folder of ['one', 'two']) {
     await mkdir(join(cwd, folder), { recursive: true })
@@ -382,7 +382,7 @@ it('a link the answer already carries is not replaced by a same-name file from a
 
 it('a top-level file made on its own is handed in beside the same-byte copy of a subfolder file linked under its name', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   await mkdir(join(cwd, 'subfolder'), { recursive: true })
   for (const path of ['report.md', join('subfolder', 'report.md')]) await writeFile(join(cwd, path), '# same\n')
   const args = { name: 'report.md', fromPath: join(cwd, 'subfolder', 'report.md') }
@@ -410,7 +410,7 @@ it('a new copy under a name the answer still links from an older artifact gets i
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const older = JSON.parse(await copy.run({ name: 'report.md', content: '# older report\n' }, context)) as { markdownLink: string }
   const args = { name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }
   const result = { answer: `Saved the report.\n\n${older.markdownLink}`, steps: [{ tool: 'file_create_copy', args, observation: await copy.run(args, context) }, noted('Report saved')] as TurnStep[] }
@@ -433,7 +433,7 @@ it('two sources copied under one name in one turn, neither linked, each get thei
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true }); await mkdir(join(cwd, 'b'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n'); await writeFile(join(cwd, 'b', 'y.md'), '# from b/y\n')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const made = async (args: Record<string, unknown>): Promise<TurnStep> => ({ tool: 'file_create_copy', args, observation: await copy.run(args, context) })
   const result = { answer: 'Saved both reports.', steps: [await made({ name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }), await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') }), await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') }), noted('Reports saved')] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
@@ -454,13 +454,13 @@ it('two inputs under one name that core attached are named apart, and both are h
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true }); await mkdir(join(cwd, 'b'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n'); await writeFile(join(cwd, 'b', 'y.md'), '# from b/y\n')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const made = async (args: Record<string, unknown>): Promise<TurnStep> => ({ tool: 'file_create_copy', args, observation: await copy.run(args, context) })
   const pathOf = (step: TurnStep) => (JSON.parse(step.observation) as { path: string }).path
   const draft = await made({ name: 'report.md', fromPath: join(cwd, 'a', 'x.md') })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x, fixed\n')
   const first = await made({ name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }), second = await made({ name: 'report.md', fromPath: join(cwd, 'b', 'y.md') })
-  const reader = cometFileTools(paths, 'bot-x', [pathOf(first), pathOf(second)], [cwd]).find(tool => tool.name === 'file_read')!
+  const reader = botFileTools(paths, 'bot-x', [pathOf(first), pathOf(second)], [cwd]).find(tool => tool.name === 'file_read')!
   const reopen = async (path: string): Promise<TurnStep> => ({ tool: 'file_read', args: { path }, observation: await reader.run({ path }, context) })
   const creates = [draft, first, second]
   const seeded = outputCards(creates as unknown as Parameters<typeof outputCards>[0], 'Saved both reports.', cwd)
@@ -483,7 +483,7 @@ it('two price lists that core carded under one name leave delivery under names o
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'spring'), { recursive: true }); await mkdir(join(cwd, 'autumn'), { recursive: true })
   await writeFile(join(cwd, 'spring', 'list.txt'), 'tulips 4\n'); await writeFile(join(cwd, 'autumn', 'list.txt'), 'dahlias 7\n')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const made = async (fromPath: string): Promise<TurnStep> => ({ tool: 'file_create_copy', args: { name: 'prices.txt', fromPath }, observation: await copy.run({ name: 'prices.txt', fromPath }, context) })
   const steps = [await made(join(cwd, 'spring', 'list.txt')), await made(join(cwd, 'autumn', 'list.txt'))]
   const seeded = outputCards(steps as unknown as Parameters<typeof outputCards>[0], 'Both price lists are ready.', cwd)
@@ -541,7 +541,7 @@ it('two packages edited under one name in one turn each get their own name and l
 })
 it('a report re-rendered and re-copied in one turn is handed over once per name, at the version the answer quotes', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const rendered = async (text: string): Promise<TurnStep> => {
     const saved = await saveOutput(artifactDirectory(paths), 'report.pdf', Buffer.from(`%PDF-${text}`))
     return { tool: 'render_file', args: { name: 'report.pdf', source: 'report.md' }, observation: JSON.stringify({ ...saved, completeReadback: true }) }
@@ -598,7 +598,7 @@ it('a second file made from another input under a linked name is still handed ov
 })
 it('a content copy revised in the same turn is linked once, at its last revision', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const made = async (args: Record<string, unknown>): Promise<TurnStep> => ({ tool: 'file_create_copy', args, observation: await copy.run(args, context) })
   const result = { answer: 'Saved.', steps: [await made({ name: 'notes.md', content: '# draft\n' }), await made({ name: 'notes.md', content: '# final\n' })] }
   await deliverOutputs(paths, cwd, result, Date.now() + 60_000, 'ask')
@@ -607,11 +607,11 @@ it('a content copy revised in the same turn is linked once, at its last revision
   expect(await saved(cards(result)[0]!)).toBe('# final\n')
 })
 
-it('a new top-level file never takes over a link the comet made from another source: it gets its own name and link, and both are handed over', async () => {
+it('a new top-level file never takes over a link the bot made from another source: it gets its own name and link, and both are handed over', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(join(cwd, 'a'), { recursive: true })
   await writeFile(join(cwd, 'a', 'x.md'), '# from a/x\n')
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const args = { name: 'report.md', fromPath: join(cwd, 'a', 'x.md') }
   const own = JSON.parse(await copy.run(args, context)) as { markdownLink: string }
   const first = { answer: `Saved a/x.md as the report.\n\n${own.markdownLink}`, steps: [{ tool: 'file_create_copy', args, observation: JSON.stringify(own) }] as TurnStep[] }
@@ -650,7 +650,7 @@ it('a new top-level file never takes over a link the comet made from another sou
 it('a turn hands in a requested script it first wrote next to a linked workbook', async () => {
   const cwd = await workFolderFor(paths, 'bot-x')
   await mkdir(cwd, { recursive: true })
-  const copy = cometFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
+  const copy = botFileTools(paths, 'bot-x', [], [cwd]).find(tool => tool.name === 'file_create_copy')!
   const book = JSON.parse(await copy.run({ name: 'audit.csv', content: 'a,b\n1,2\n' }, context)) as { markdownLink: string }
   await writeFile(join(cwd, 'audit.py'), 'print("audited")\n')
   const ran: TurnStep = { tool: 'Bash', args: { command: 'python3 audit.py' }, observation: 'audited' }
@@ -691,7 +691,7 @@ it('the host hands in a linked file revised on disk at its new bytes, under the 
   expect(cards(first).map(card => card.name)).toEqual(['report.md'])
   const link = withFiles('', cards(first)).trim()
   await writeFile(join(cwd, 'report.md'), '# v2\n')
-  const tools = cometFileTools(paths, 'bot-x', [], [cwd])
+  const tools = botFileTools(paths, 'bot-x', [], [cwd])
   const read: TurnStep = { tool: 'file_read', args: { path: join(cwd, 'report.md') }, observation: await tools.find(tool => tool.name === 'file_read')!.run({ path: join(cwd, 'report.md') }, context) }
   const revised = { answer: `Corrected report.md.\n\n${link}`, steps: [read, noted('Report corrected')] }
   await deliverOutputs(paths, cwd, revised, 0, 'ask')

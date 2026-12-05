@@ -18,15 +18,15 @@
 .decision-card-more summary { cursor: pointer; list-style: none; }
 .decision-card-more summary::-webkit-details-marker { display: none; }
 .decision-card-more[open] summary { margin-bottom: 4px; }
-.decision-card .comet-keep-name { font-size: var(--fs-small); }
-.decision-card .comet-keep-instructions { margin-top: 0; }
-.decision-card .comet-keep-instructions textarea { min-height: 64px; margin: 6px 0 4px; }
+.decision-card .bot-keep-name { font-size: var(--fs-small); }
+.decision-card .bot-keep-instructions { margin-top: 0; }
+.decision-card .bot-keep-instructions textarea { min-height: 64px; margin: 6px 0 4px; }
 .decision-stack { display: flex; flex-direction: column; gap: 6px; }
 
 .bots-view .bots-chat > :is(.chat-approval, .decision-card) { width: min(var(--composer-width), calc(100% - 2 * var(--page-gutter))); margin: 0 auto 8px; box-sizing: border-box; }
 .bots-run-status:empty { display: none; }
 .bots-run-status { display: flex; flex-direction: column; gap: 6px; }
-.mini-chat-thread :is(.bots-offer, .comet-keep) { margin: 2px 0; }
+.mini-chat-thread :is(.bots-offer, .bot-keep) { margin: 2px 0; }
 
 @container (max-width: 480px) {
   .decision-card-row { flex-wrap: wrap; }

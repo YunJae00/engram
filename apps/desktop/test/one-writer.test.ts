@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { employeesAnswer, runComet, type AgentTool, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
+import { employeesAnswer, runBot, type AgentTool, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 
 vi.mock('electron', () => ({ app: { getPath: () => '', getVersion: () => '0', isPackaged: false, on: vi.fn(), whenReady: () => new Promise(() => undefined) }, BrowserWindow: { getAllWindows: () => [] }, dialog: {}, ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn() }, shell: {}, net: {}, nativeImage: {}, screen: {}, session: {}, powerMonitor: { on: vi.fn() }, Menu: {}, Notification: class {}, clipboard: {}, safeStorage: {}, systemPreferences: {}, webContents: {} }))
 
@@ -38,7 +38,7 @@ const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 describe('what the model wrote is what the thread stores, in every lane', () => {
   it('plain turn: the streamed draft, the turn answer and the stored message are the same bytes', async () => {
     const streamed: string[] = []
-    const result = await runComet({ engine: brain(async job => { for (const piece of DRAFT.match(/[^]{1,7}/g)!) job.onToken?.(piece); return DRAFT }), workdir: '.', tools: [] }, '등대 주말 개방 시간 알려줘', { guided: false, short: true, onToken: text => { streamed.push(text) } })
+    const result = await runBot({ engine: brain(async job => { for (const piece of DRAFT.match(/[^]{1,7}/g)!) job.onToken?.(piece); return DRAFT }), workdir: '.', tools: [] }, '등대 주말 개방 시간 알려줘', { guided: false, short: true, onToken: text => { streamed.push(text) } })
     expect(streamed.join('')).toBe(DRAFT)
     expect(result.answer).toBe(DRAFT)
     expect(stored(result.answer)).toBe(DRAFT)
@@ -95,7 +95,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     ])
     expect(back.note).toBeUndefined()
     let seen = ''
-    const result = await runComet({ engine: brain(async job => { seen = `${job.system}\n${job.prompt}`; return DRAFT }), workdir: '.', tools: [] }, task.goal, { guided: false, modelHint: 'smart', context: { handedBack } })
+    const result = await runBot({ engine: brain(async job => { seen = `${job.system}\n${job.prompt}`; return DRAFT }), workdir: '.', tools: [] }, task.goal, { guided: false, modelHint: 'smart', context: { handedBack } })
     for (const words of ['등대는 토요일 9시에 열어요.', 'https://harbor.example/notice/41', '방파제 산책로는 공사로 닫혀 있어요.', 'https://harbor.example/works', '다온']) expect(seen).toContain(words)
     expect(result.answer).toBe(DRAFT)
     expect(stored(result.answer)).toBe(DRAFT)

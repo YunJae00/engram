@@ -105,7 +105,7 @@ test('a finished web preview card in the single chat view leaves the answer read
   const before = await threadBox()
   const lane = `bot-${bots[0]!.id}`
 
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:step', channel, line: 'read_open_page: Halley' }), lane)
+  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'read_open_page: Halley' }), lane)
   await page.evaluate(({ url, lane }) => window.engram.agentGo(url, lane), { url: siteUrl, lane })
   const card = pane.getByTestId('preview-card')
   await expect(card).toBeVisible({ timeout: 20_000 })

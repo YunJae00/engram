@@ -5,7 +5,7 @@ import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
 const css = readFileSync(join(SRC, 'styles.css'), 'utf8')
-const chat = readFileSync(join(SRC, 'comet-chat.css'), 'utf8')
+const chat = readFileSync(join(SRC, 'bot-chat.css'), 'utf8')
 
 function block(selector: string): string {
   const start = css.indexOf(`${selector} {`)

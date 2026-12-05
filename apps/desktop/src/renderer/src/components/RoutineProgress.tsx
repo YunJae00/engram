@@ -1,12 +1,12 @@
 import { LogIn, ShieldCheck, Workflow } from 'lucide-react'
-import { cometOfChannel } from '../lib/cometThreads.js'
+import { botOfChannel } from '../lib/botThreads.js'
 import { useThreadT } from '../lib/useThreadT.js'
-import { useCometState } from '../state-slices.js'
+import { useBotState } from '../state-slices.js'
 import { DecisionCard } from './DecisionCard.js'
 
 export function RoutineProgress({ channel }: { channel?: string }) {
-  const { routine, routineWall, answerRoutineWall } = useCometState()
-  const t = useThreadT(channel ? cometOfChannel(channel) : null)
+  const { routine, routineWall, answerRoutineWall } = useBotState()
+  const t = useThreadT(channel ? botOfChannel(channel) : null)
   if (!routine.running || routine.channel !== channel) return null
   const wall = routineWall?.channel === channel ? routineWall : null
   const step = routine.step ? `${routine.step.label} · ${routine.step.index + 1}/${routine.step.total}` : undefined

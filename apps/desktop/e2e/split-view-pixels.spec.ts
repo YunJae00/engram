@@ -161,7 +161,7 @@ test('each chat in the single view shows its messages, not black voids, and no s
         await expect(page.getByTestId('bots-thread').locator('.bubble-msg').first()).toBeVisible()
         if (card && index === 0) {
           await emit([
-            { type: 'comet:working', channel: lane, working: true },
+            { type: 'bot:working', channel: lane, working: true },
             { type: 'desktop:preview', frames: [{ id: `${lane}:window:1`, lane, title: 'Split page', at: Date.now(), captureState: 'ready', current: true, data: frame }] },
           ])
           await expect(page.getByTestId('preview-card').locator('canvas[data-painted], img').first()).toBeVisible({ timeout: 20_000 })

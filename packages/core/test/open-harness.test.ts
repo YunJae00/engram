@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { openStepSchema, stepSchema } from '../src/agent-prompt.js'
 import { titleFromMessage } from '../src/bots.js'
-import { looksLikeSearchFor } from '../src/comet-navigation-tools.js'
+import { looksLikeSearchFor } from '../src/bot-navigation-tools.js'
 import type { AgentTool } from '../src/agent-loop.js'
 
 const tools: AgentTool[] = [
@@ -11,7 +11,7 @@ const tools: AgentTool[] = [
 
 const links = (count: number) => Array.from({ length: count }, (_, i) => ({ text: `result ${i}`, url: `https://x.example/${i}` }))
 
-describe('a search shape is learned only from a search the comet ran for its task', () => {
+describe('a search shape is learned only from a search the bot ran for its task', () => {
   it('a results page whose address carries the task words is the search', () => {
     expect(looksLikeSearchFor('https://find.example/results?q=electron+memory+leak', 'find the electron memory leak thread', { links: links(12) })).toBe(true)
   })
@@ -58,7 +58,7 @@ describe('the step shapes suit a hosted structured-output runtime', () => {
   })
 })
 
-describe('a comet named by its first words', () => {
+describe('a bot named by its first words', () => {
   it('cuts by whole characters, never through one', () => {
     const emoji = '🙂'.repeat(60)
     const name = titleFromMessage(emoji)
@@ -70,7 +70,7 @@ describe('a comet named by its first words', () => {
 
 describe('a results page is recognised by the shape of the person\'s search', () => {
   it('matches the host and the query parameter, whatever the words', async () => {
-    const { isResultsPage } = await import('../src/comet-navigation-tools.js')
+    const { isResultsPage } = await import('../src/bot-navigation-tools.js')
     expect(isResultsPage('https://find.example/search?q=vitest+latest&p=2', 'https://find.example/search?q={q}')).toBe(true)
     expect(isResultsPage('https://find.example/settings', 'https://find.example/search?q={q}')).toBe(false)
     expect(isResultsPage('https://www.npmjs.com/package/vitest', 'https://find.example/search?q={q}')).toBe(false)
@@ -80,12 +80,12 @@ describe('a results page is recognised by the shape of the person\'s search', ()
 
 describe('a long page is read in parts', () => {
   it('reports which part this is and how to get the next, and the last part is the last', async () => {
-    const { cometTools } = await import('../src/comet-tools.js')
+    const { botTools } = await import('../src/bot-tools.js')
     const { initVault } = await import('../src/vault.js')
     const { tmpVaultRoot } = await import('./helpers.js')
     const paths = await initVault(await tmpVaultRoot('tools-parts'), { git: false })
     const text = 'A'.repeat(3_000) + 'B'.repeat(3_000) + 'C'.repeat(100)
-    const read = cometTools({
+    const read = botTools({
       paths,
       retrieve: async () => [],
       courier: { fetchPage: async (url) => ({ url, title: 'Long', text }), readOpen: async () => ({ url: 'https://x.example/long', title: 'Long', text }) },
@@ -102,14 +102,14 @@ describe('a long page is read in parts', () => {
   })
 
   it('a word to find jumps to its part without treating an extract miss as a missing record', async () => {
-    const { cometTools } = await import('../src/comet-tools.js')
+    const { botTools } = await import('../src/bot-tools.js')
     const { initVault } = await import('../src/vault.js')
     const { tmpVaultRoot } = await import('./helpers.js')
     const paths = await initVault(await tmpVaultRoot('tools-find'), { git: false })
     const text = 'A'.repeat(3_000) + 'B'.repeat(3_000) + 'price 12 won'
     const current = { url: 'https://x.example/long', title: 'Long', text, dialog: 'Delivery details',
       controls: ['#29 [button] Close [new]'], observation: { page: 'page-1', document: 2, revision: 12 } }
-    const read = cometTools({
+    const read = botTools({
       paths,
       retrieve: async () => [],
       courier: { fetchPage: async (url) => ({ ...current, url }), readOpen: async () => current },
@@ -132,12 +132,12 @@ describe('a long page is read in parts', () => {
 
 describe('press moves around a page and refuses to commit', () => {
   it('reads what a press brought up, turns a committing press into a question, and says when nothing matched', async () => {
-    const { cometTools } = await import('../src/comet-tools.js')
+    const { botTools } = await import('../src/bot-tools.js')
     const { initVault } = await import('../src/vault.js')
     const { tmpVaultRoot } = await import('./helpers.js')
     const paths = await initVault(await tmpVaultRoot('tools-press'), { git: false })
     let shown = 'week of the 24th'
-    const tools = cometTools({
+    const tools = botTools({
       paths,
       retrieve: async () => [],
       courier: {
@@ -161,11 +161,11 @@ describe('press moves around a page and refuses to commit', () => {
   })
 
   it('is not on offer when the browser cannot press', async () => {
-    const { cometTools } = await import('../src/comet-tools.js')
+    const { botTools } = await import('../src/bot-tools.js')
     const { initVault } = await import('../src/vault.js')
     const { tmpVaultRoot } = await import('./helpers.js')
     const paths = await initVault(await tmpVaultRoot('tools-nopress'), { git: false })
-    const names = cometTools({ paths, retrieve: async () => [], courier: { fetchPage: async (url) => ({ url, title: 'x', text: 'y' }) } }).map((t) => t.name)
+    const names = botTools({ paths, retrieve: async () => [], courier: { fetchPage: async (url) => ({ url, title: 'x', text: 'y' }) } }).map((t) => t.name)
     expect(names).not.toContain('press')
   })
 })

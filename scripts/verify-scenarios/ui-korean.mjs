@@ -4,7 +4,7 @@ const ALL_REGIONS = ['sidebar', 'chat', 'info', 'create', 'settings']
 const NOTES = ['Hello note', 'Argo redesign', 'Argo palette']
 const ALLOW_PHRASES = ['Claude Code', 'Claude Desktop']
 const ALLOW = new Set([
-  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Cosmos', 'Orbit', 'GitHub', 'Obsidian',
+  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
   'Chrome', 'Edge', 'Brave', 'Windows', 'Mac', 'MCP', 'CLI', 'API', 'URL', 'JSON',
   'PNG', 'JPG', 'JPEG', 'PDF', 'Cmd', 'Ctrl', 'Shift', 'Alt', 'Esc', 'Enter',
 ])

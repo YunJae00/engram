@@ -35,7 +35,7 @@ it('retains every dispatched commit outside the recent observation window', () =
 
 it('retains a dispatched browser commit when the readback fails', async () => {
   const { runToolSession } = await import('../src/agent-session.js')
-  const { pageTools } = await import('../src/comet-page-tools.js')
+  const { pageTools } = await import('../src/bot-page-tools.js')
   const tools = pageTools({}, { fetchPage: async () => { throw new Error('unused') }, press: async () => ({ ok: true, committed: true }), readOpen: async () => { throw new Error('readback unavailable') } })
   const engine = { id: 'mock', runTools: async (job: import('../src/engine/types.js').ToolSessionJob) => {
     await job.tools.find(tool => tool.name === 'press')!.run({ target: 'Send' })

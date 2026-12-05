@@ -1388,7 +1388,7 @@ test('c9b r2: assign stores each teammate\'s own voice, the one the person gave,
   expect(m.then?.voice).toBe(voiceOf(park))
 })
 
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import type { ToolSessionJob } from '../src/engine/types.js'
 import { scheduleTool } from '../src/schedule-tools.js'
 import { readCard } from './result-card.js'
@@ -1418,7 +1418,7 @@ test('s1a: one path: the lead\'s step calls team, assign or schedule add from on
       replies.push(JSON.parse(String(await job.tools.find(tool => tool.name === name)!.run(args))) as Record<string, unknown>)
       return { answer: lead }
     } } as never
-    return (await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: menu }, message, { guided: false, role: 'deep' })).answer
+    return (await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: menu }, message, { guided: false, role: 'deep' })).answer
   }
   expect(await turn('다온 새로 뽑아, 숙소 담당', 'team', { add: [{ name: '다온', role: '숙소 담당' }] }, '다온을 숙소 담당으로 넣었어요.')).toBe('다온을 숙소 담당으로 넣었어요.')
   expect(await turn('이안을 채용해줘요. 통역 담당이에요', 'team', { add: [{ name: '이안', role: '통역 담당' }] }, '이안도 함께해요.')).toBe('이안도 함께해요.')

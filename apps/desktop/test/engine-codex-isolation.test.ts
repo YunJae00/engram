@@ -97,7 +97,7 @@ describe('text runtime desktop isolation boundary', () => {
       const quick = fixture.voice.mock.lastCall![0] as { config: string[]; env: Record<string, string>; handsOff?: boolean }
       expect(quick.handsOff).toBe(true)
       expect(quick.config.join(' ')).not.toContain('engram_tools')
-      expect(quick.env).not.toHaveProperty('ENGRAM_COMET_TOOL_TOKEN')
+      expect(quick.env).not.toHaveProperty('ENGRAM_BOT_TOOL_TOKEN')
       await collect(engine.run({ prompt: '등대 기록 요약', workdir: WORKDIR }))
       const text = fixture.voice.mock.lastCall![0] as { config: string[]; handsOff?: boolean }
       expect(text.handsOff).toBe(false)
@@ -154,7 +154,7 @@ describe('text runtime desktop isolation boundary', () => {
     await collect(engine.run({ prompt: 'Other project', workdir: 'C:/other' as EngineCwd }))
     expect(fixture.catalog).toHaveBeenCalledTimes(2)
   })
-  it('shares one catalogue reading among the folders made for comets, even when they start together', async () => {
+  it('shares one catalogue reading among the folders made for bots, even when they start together', async () => {
     const engine = new CodexEngine()
     await Promise.all(['bot-a', 'bot-b', 'spare-1'].map(folder => collect(engine.run({ prompt: 'Read', workdir: `C:/v/.engram/work/${folder}` as EngineCwd }))))
     expect(fixture.catalog).toHaveBeenCalledOnce()
@@ -218,14 +218,14 @@ describe('text runtime desktop isolation boundary', () => {
     expect(RUNTIME_TOOLS_OFF).not.toContain('features.code_mode_host=false')
     expect(fixture.ask).toHaveBeenCalledWith('Read the provided text', expect.objectContaining({ model: 'chosen-model', outputSchema: { type: 'object', properties: { answer: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, required: ['answer'], additionalProperties: false }, signal: expect.any(AbortSignal) }))
   })
-  it('runs a tool session with only the comet tools, reachable through an authenticated loopback server', async () => {
+  it('runs a tool session with only the bot tools, reachable through an authenticated loopback server', async () => {
     const seen: Record<string, unknown>[] = []
     let served = ''
     fixture.native.mockImplementationOnce(async (_job: unknown, spec: { env: Record<string, string>; config: string[] }) => {
       const url = /engram_tools=\{url="([^"]+)"/.exec(spec.config[0]!)![1]!
       const call = (auth: string) => fetch(url, { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'note_read', arguments: { id: 'n1' } } }) })
       expect((await call('Bearer wrong')).status).toBe(401)
-      served = JSON.stringify(await (await call('Bearer ' + spec.env['ENGRAM_COMET_TOOL_TOKEN'])).json())
+      served = JSON.stringify(await (await call('Bearer ' + spec.env['ENGRAM_BOT_TOOL_TOKEN'])).json())
       return { answer: 'the note says hello' }
     })
     const result = await new CodexEngine().runTools({ workdir: WORKDIR, system: 'Rules', opening: 'Earlier', prompt: 'Do it', maxCalls: 5,
@@ -237,7 +237,7 @@ describe('text runtime desktop isolation boundary', () => {
     expect(job).toEqual(expect.objectContaining({ opening: 'Earlier', prompt: 'Do it' }))
     expect(job.native).toBeUndefined()
     expect(spec.instructions).toBe('Rules')
-    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_COMET_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve"\}\}$/)
+    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_BOT_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve"\}\}$/)
     expect(spec.config.slice(1)).toEqual(RUNTIME_TOOLS_OFF)
     expect(new CodexEngine().desktopToolIsolation).toBe(true)
   })
@@ -253,7 +253,7 @@ describe('text runtime desktop isolation boundary', () => {
     expect(events).toEqual([{ type: 'error', kind: 'unknown', message: expect.stringContaining('Could not read the ChatGPT tool configuration') }])
     expect(fixture.ask).not.toHaveBeenCalled()
   })
-  it('continues with isolated comet tools when native commands are declined', async () => {
+  it('continues with isolated bot tools when native commands are declined', async () => {
     fixture.native.mockResolvedValueOnce({ answer: '', error: 'Declined', commandsDenied: true })
     const result = await new CodexEngine().runTools({ workdir: WORKDIR, system: 'Rules', prompt: 'Read a page', tools: [], maxCalls: 1,
       native: { cwd: 'C:/work/task', decide: async () => ({ behavior: 'deny' }) } })

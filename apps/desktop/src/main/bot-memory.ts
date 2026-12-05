@@ -53,7 +53,7 @@ export async function yielding<T>(call: (signal: AbortSignal) => Promise<T>, sig
       if (signal?.aborted) return undefined
     } catch (err) { if (!cut.signal.aborted || signal?.aborted) throw err } finally { opened.delete(stop); signal?.removeEventListener('abort', stop) }
   }
-  flog('comet-memory', 'dropped: turns kept running')
+  flog('bot-memory', 'dropped: turns kept running')
   return undefined
 }
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
@@ -114,24 +114,24 @@ export async function rememberTurn(deps: {
     raw = said
   } catch (err) {
     if (deps.signal?.aborted) return
-    flog('comet-memory', `remembering failed — ${errorText(err)}`)
+    flog('bot-memory', `remembering failed — ${errorText(err)}`)
     return
   }
   const { shared, own, outdated = [] } = scopeFacts(raw, known, deps.message)
-  for (const line of outdated) await forgetFactText(deps.paths, deps.botId, line).catch((err) => flog('comet-memory', `forgetting failed — ${errorText(err)}`))
+  for (const line of outdated) await forgetFactText(deps.paths, deps.botId, line).catch((err) => flog('bot-memory', `forgetting failed — ${errorText(err)}`))
   const change = { added: 0, touched: 0 }
   const kept = await Promise.allSettled([
     own.length ? recordFacts(deps.paths, deps.botId, own) : null,
     shared.length ? recordFacts(deps.paths, PERSON_MEMORY, shared) : null,
   ])
   for (const result of kept) {
-    if (result.status === 'rejected') flog('comet-memory', `keeping failed — ${errorText(result.reason)}`)
+    if (result.status === 'rejected') flog('bot-memory', `keeping failed — ${errorText(result.reason)}`)
     else if (result.value) {
       change.added += result.value.added
       change.touched += result.value.touched
     }
   }
-  if (shared.length || outdated.length) await syncPersonNote(deps.paths, new Date(), shared, outdated).catch((err) => flog('comet-memory', `profile note sync failed — ${errorText(err)}`))
-  flog('comet-memory', `kept ${change.added} new, ${change.touched} said again`)
-  broadcast({ type: 'comet:remembered', channel: deps.channel, botId: deps.botId, added: change.added, touched: change.touched })
+  if (shared.length || outdated.length) await syncPersonNote(deps.paths, new Date(), shared, outdated).catch((err) => flog('bot-memory', `profile note sync failed — ${errorText(err)}`))
+  flog('bot-memory', `kept ${change.added} new, ${change.touched} said again`)
+  broadcast({ type: 'bot:remembered', channel: deps.channel, botId: deps.botId, added: change.added, touched: change.touched })
 }

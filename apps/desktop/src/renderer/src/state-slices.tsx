@@ -16,7 +16,7 @@ type ShellState = Pick<
   | 'openNote'
 >
 
-type CometState = Pick<
+type BotState = Pick<
   AppState,
   | 'routine'
   | 'startRoutine'
@@ -41,7 +41,7 @@ type TopBarState = Pick<
 >
 
 const ShellCtx = createContext<ShellState | null>(null)
-const CometCtx = createContext<CometState | null>(null)
+const BotCtx = createContext<BotState | null>(null)
 const TopBarCtx = createContext<TopBarState | null>(null)
 
 function required<T>(value: T | null): T {
@@ -53,8 +53,8 @@ export function useShellState(): ShellState {
   return required(useContext(ShellCtx))
 }
 
-export function useCometState(): CometState {
-  return required(useContext(CometCtx))
+export function useBotState(): BotState {
+  return required(useContext(BotCtx))
 }
 
 export function useTopBarState(): TopBarState {
@@ -88,7 +88,7 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
       state.openNote,
     ],
   )
-  const comet = useMemo<CometState>(
+  const bot = useMemo<BotState>(
     () => ({
       routine: state.routine,
       startRoutine: state.startRoutine,
@@ -135,7 +135,7 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
   return (
     <ShellCtx.Provider value={shell}>
       <TopBarCtx.Provider value={topBar}>
-        <CometCtx.Provider value={comet}>{children}</CometCtx.Provider>
+        <BotCtx.Provider value={bot}>{children}</BotCtx.Provider>
       </TopBarCtx.Provider>
     </ShellCtx.Provider>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DesktopControlStatusDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
-import { Comet } from '../components/Icon.js'
+import { Bot } from '../components/Icon.js'
 
 const COMPANION_DX = 14
 const COMPANION_DY = 12
@@ -69,7 +69,7 @@ export function ControlOverlay() {
       {companion && (
         <div className="control-overlay-cursor" data-awake={awake ? 'true' : 'false'}>
           <span className="control-overlay-mark" style={place(pointer)}>
-            <span key={presses} data-pressed={presses > 0 ? 'true' : undefined}><Comet size={22} /></span>
+            <span key={presses} data-pressed={presses > 0 ? 'true' : undefined}><Bot size={22} /></span>
           </span>
         </div>
       )}

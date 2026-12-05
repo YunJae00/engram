@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DesktopControlStatusDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
-import { Comet } from '../components/Icon.js'
+import { Bot } from '../components/Icon.js'
 
 if (typeof document !== 'undefined') {
   document.getElementById('boot')?.remove()
@@ -60,18 +60,18 @@ export function ControlPill() {
     <div className="control-pill-stage" data-visible={visible} aria-hidden={!visible}>
       <div className="control-pill" data-testid="control-pill" data-state={running ? 'running' : 'paused'} data-engine={status.engine ?? 'default'}>
         <span className="control-pill-mark">
-          <Comet size={24} />
+          <Bot size={24} />
         </span>
         <div className="control-pill-copy">
           {running ? (
             <>
-              <strong>{status.application ? `Comets at work · ${status.application.name}` : 'Comets using your computer'}</strong>
+              <strong>{status.application ? `Bots at work · ${status.application.name}` : 'Bots using your computer'}</strong>
               <span>{status.application ? 'Your mouse stays yours · Esc to stop' : `${status.inputActive === false ? 'Planning the next move · ' : ''}Esc to take over`}</span>
             </>
           ) : (
             <>
               <strong>You took over</strong>
-              <span>Comets will wait for your hands to be still</span>
+              <span>Bots will wait for your hands to be still</span>
             </>
           )}
         </div>

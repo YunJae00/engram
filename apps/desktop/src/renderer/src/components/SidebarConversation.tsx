@@ -1,11 +1,11 @@
 import { memo, useMemo, useSyncExternalStore } from 'react'
 import { BellOff } from 'lucide-react'
 import type { BotDto } from '../../../shared/types.js'
-import type { CometActivity } from '../lib/cometActivity.js'
-import { cometThreads } from '../lib/cometThreadsLive.js'
+import type { BotActivity } from '../lib/botActivity.js'
+import { botThreads } from '../lib/botThreadsLive.js'
 import { isSaidLine, workLabel } from '../lib/pendingStatus.js'
 import { avatarState, BotAvatar, useAvatarTheme } from './BotAvatar.js'
-import { CometActivityIndicator, cometActivityLabel } from './CometActivityIndicator.js'
+import { BotActivityIndicator, botActivityLabel } from './BotActivityIndicator.js'
 import { SiteIcon } from './SiteIcon.js'
 import { sidebarPreview } from '../lib/sidebarPreview.js'
 import { markUnread, rowStatus } from '../lib/botRowStatus.js'
@@ -15,9 +15,9 @@ import { useTeam } from '../lib/teamLive.js'
 import { lastPreview, lineLang } from '../lib/teamView.js'
 import { SidebarTeam } from './TeamSummary.js'
 
-export const SidebarConversation = memo(function SidebarConversation({ bot, state, active }: { bot: BotDto; state: CometActivity; active: boolean }) {
+export const SidebarConversation = memo(function SidebarConversation({ bot, state, active }: { bot: BotDto; state: BotActivity; active: boolean }) {
   const theme = useAvatarTheme()
-  const thread = useSyncExternalStore(cometThreads.subscribe, () => cometThreads.thread(bot.id))
+  const thread = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(bot.id))
   const preview = useMemo(() => {
     if (state === 'waiting') return t('sidebar.waiting')
     if (thread.busy) {
@@ -41,16 +41,16 @@ export const SidebarConversation = memo(function SidebarConversation({ bot, stat
   const unread = markUnread(bot.id, bot.lastMessage, active)
   const status = rowStatus(state, unread)
   return <>
-    <span className="sidebar-conversation-avatar"><BotAvatar id={bot.id} override={bot.avatar} primary={bot.primary === true} size={36} state={avatarState(state)} theme={theme} /><CometActivityIndicator state={state} /></span>
+    <span className="sidebar-conversation-avatar"><BotAvatar id={bot.id} override={bot.avatar} primary={bot.primary === true} size={36} state={avatarState(state)} theme={theme} /><BotActivityIndicator state={state} /></span>
     <span className="sidebar-conversation-content" title={valid ? date.toLocaleString(uiLocale()) : undefined}>
       <span className="sidebar-conversation-top"><span className="sidebar-conversation-name" data-unread={unread || undefined}>{bot.name}</span>{bot.notify === 'off' && <BellOff className="sidebar-bell-off" size={12} role="img" aria-label={`${t('botInfo.notify')}: ${t('botInfo.notifyOff')}`} />}</span>
       <span className="sidebar-conversation-preview" data-active={state !== 'ready'}>{bot.webSites?.[0] && <SiteIcon origin={bot.webSites[0].origin} />}<span>{preview}</span></span>
     </span>
-    {status && <span className="sidebar-status-dot" data-status={status} role="img" aria-label={status === 'unread' ? t('sidebar.unread') : cometActivityLabel(status === 'working' ? 'running' : state)} />}
+    {status && <span className="sidebar-status-dot" data-status={status} role="img" aria-label={status === 'unread' ? t('sidebar.unread') : botActivityLabel(status === 'working' ? 'running' : state)} />}
   </>
 })
 
 export function SidebarBotTeam({ bot }: { bot: BotDto }) {
-  const messages = useSyncExternalStore(cometThreads.subscribe, () => cometThreads.thread(bot.id).messages)
+  const messages = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(bot.id).messages)
   return <SidebarTeam team={useTeam(bot.id)} lang={lineLang(messages, bot.lastMessage)} />
 }

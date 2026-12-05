@@ -1,6 +1,6 @@
 import { loadBots, readBotTranscript, type VaultPaths } from 'core'
 
-export function quickCometBounds(point: { x: number; y: number }, area: { x: number; y: number; width: number; height: number }) {
+export function quickBotBounds(point: { x: number; y: number }, area: { x: number; y: number; width: number; height: number }) {
   const margin = 12
   const width = Math.min(480, area.width - margin * 2)
   const height = Math.min(88, area.height - margin * 2)

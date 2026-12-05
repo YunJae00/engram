@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 it('batches three streams while delivering completion immediately without dropping tokens', () => {
   vi.useFakeTimers()
   try {
-    const store = createCometThreads('one')
+    const store = createBotThreads('one')
     for (const id of ['one', 'two', 'three']) store.begin(id, 'Read')
     const listener = vi.fn()
     store.subscribe(listener)

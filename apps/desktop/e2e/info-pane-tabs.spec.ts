@@ -14,8 +14,8 @@ test('there is no info pane, title pill or tabs: the bot shows in its sidebar ro
   try {
     await seedVisualVault(vault)
     await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'en' }))
-    await writeFile(join(mock, 'COMET-STEP.json'), JSON.stringify({ tool: 'teammate_settings', args: { instructions: 'Writes the Friday report by noon.', notify: 'off' } }))
-    await writeFile(join(mock, 'COMET-ANSWER.md'), 'The report is due Friday noon now, and notifications are off.')
+    await writeFile(join(mock, 'BOT-STEP.json'), JSON.stringify({ tool: 'teammate_settings', args: { instructions: 'Writes the Friday report by noon.', notify: 'off' } }))
+    await writeFile(join(mock, 'BOT-ANSWER.md'), 'The report is due Friday noon now, and notifications are off.')
     await writeFile(join(mock, 'default.md'), 'OK.')
     app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: {
       ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,

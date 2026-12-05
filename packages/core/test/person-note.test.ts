@@ -32,7 +32,7 @@ it('shows the shared profile as a note and takes the person\'s edits back', asyn
   expect(profileLines(await readFile(file, 'utf8')).sort()).toEqual(facts)
 })
 
-it('forgets old per-comet copies, preserves prose, and does not resurrect a forgotten note line', async () => {
+it('forgets old per-bot copies, preserves prose, and does not resurrect a forgotten note line', async () => {
   const paths = await tempPaths()
   await recordFacts(paths, 'bot-a', ['Works in finance'], T1)
   await syncPersonNote(paths, T1, ['Works in finance'])

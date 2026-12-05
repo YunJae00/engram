@@ -82,7 +82,7 @@ export function startRoutineChat(
         void done.then(async (result) => {
           const context = routineRecovery(saved, result, options.slots)
           if (context && deps.recover) {
-            deps.broadcast({ type: 'comet:step', channel, line: 'Checking the current page to continue the routine' })
+            deps.broadcast({ type: 'bot:step', channel, line: 'Checking the current page to continue the routine' })
             if (!await deps.recover(bot.id, message, context)) await finish(resultText(saved.name, result))
             deps.active(channel, false)
           } else await finish(resultText(saved.name, result))

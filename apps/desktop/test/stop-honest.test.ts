@@ -4,7 +4,7 @@ import { appendBotTurn, createTask, listTasks, readBotTranscript, updateTask, ty
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { setup } from './task-runner-fixture.js'
-import { cometChannel, createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { sidebarPreview } from '../src/renderer/src/lib/sidebarPreview.js'
@@ -12,10 +12,10 @@ import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const BOT = 'bot-stop-1'
-const channel = cometChannel(BOT)
+const channel = botChannel(BOT)
 
 const streaming = (ask: string, partial: string) => {
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.begin(BOT, ask)
   if (partial) store.handleEvent({ type: 'chat:token', channel, text: partial })
   return store

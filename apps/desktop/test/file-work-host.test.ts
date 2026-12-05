@@ -7,12 +7,12 @@ const state = vi.hoisted(() => ({ stopped: false, confirm: vi.fn(), dialog: vi.f
 vi.mock('electron', () => ({ app: { getPath: state.getPath }, dialog: { showMessageBox: state.dialog }, ipcMain: { removeHandler: vi.fn(), handle: vi.fn() }, shell: { showItemInFolder: vi.fn() } }))
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: () => { if (state.stopped) throw new Error('Stopped for this turn') } }))
 import { pathToFileURL } from 'node:url'
-import { cometFileTools as fileTools, linkedOutputs, placeInTask, previousVersions, taskOutputs, twinsFile } from '../src/main/file-work.js'
+import { botFileTools as fileTools, linkedOutputs, placeInTask, previousVersions, taskOutputs, twinsFile } from '../src/main/file-work.js'
 import { appFileHost, registerArtifactIpc } from '../src/main/file-host.js'
 
 const hostFileTools = (paths: Parameters<typeof fileTools>[0], lane: string, attached?: string[], handIn?: string[], consent?: Parameters<typeof fileTools>[4]) => fileTools(paths, lane, attached, handIn, consent, appFileHost)
 
-const cometFileTools = (paths: Parameters<typeof hostFileTools>[0], lane: string, attached: string[] = [], handIn: string[] = []) => hostFileTools(paths, lane, attached, handIn, { ask: state.confirm })
+const botFileTools = (paths: Parameters<typeof hostFileTools>[0], lane: string, attached: string[] = [], handIn: string[] = []) => hostFileTools(paths, lane, attached, handIn, { ask: state.confirm })
 
 let root: string
 beforeEach(async () => {
@@ -30,7 +30,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 it('does not expose the private vault even through a model-selected file path', async () => {
   const path = join(root, 'private', 'note.txt')
   await writeFile(path, 'private')
-  const tool = cometFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
+  const tool = botFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
   await expect(tool.run({ path }, { task: 'Read a file.' })).rejects.toThrow('Private vault')
   expect(state.confirm).not.toHaveBeenCalled()
 })
@@ -40,7 +40,7 @@ it.skipIf(process.platform === 'win32')('checks the canonical target after appro
   const path = join(root, 'alias.txt')
   await writeFile(target, 'private')
   await symlink(target, path)
-  const tool = cometFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
+  const tool = botFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
   await expect(tool.run({ path }, { task: 'Read a file.' })).rejects.toThrow('Private vault')
   expect(state.confirm).toHaveBeenCalledOnce()
 })
@@ -48,7 +48,7 @@ it.skipIf(process.platform === 'win32')('checks the canonical target after appro
 it('requires an exact-path native consent and honors Stop during the consent dialog', async () => {
   const path = join(root, 'input.json')
   await writeFile(path, '{"safe":true}')
-  const tool = cometFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
+  const tool = botFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
   state.confirm.mockImplementation(async () => { state.stopped = true; return 'approve' })
   await expect(tool.run({ path }, { task: 'Read a file.' })).rejects.toThrow('Stopped')
   expect(state.confirm.mock.calls[0]![0].words).toContain(path)
@@ -58,7 +58,7 @@ it('requires an exact-path native consent and honors Stop during the consent dia
 it('reads explicitly attached copies without asking to approve their contents again', async () => {
   const path = join(root, 'input.json')
   await writeFile(path, '{"safe":true}')
-  const tool = cometFileTools(vaultPaths(root), 'lane', [path]).find((tool) => tool.name === 'file_read')!
+  const tool = botFileTools(vaultPaths(root), 'lane', [path]).find((tool) => tool.name === 'file_read')!
   expect(JSON.parse(await tool.run({ path }, { task: 'Read the attached file.' })).content).toBe('{"safe":true}')
   expect(state.confirm).not.toHaveBeenCalled()
 })
@@ -69,7 +69,7 @@ it('does not carry an interrupted read approval into a fresh tool session', asyn
   let answer!: (value:'approve'|'cancel')=>void
   state.confirm.mockImplementationOnce(()=>new Promise(resolve=>{answer=resolve}))
   const controller=new AbortController()
-  const old=cometFileTools(vaultPaths(root),'lane').find(t=>t.name==='file_read')!
+  const old=botFileTools(vaultPaths(root),'lane').find(t=>t.name==='file_read')!
   const pending=old.run({path},{task:'Read the draft',signal:controller.signal})
   const rejected=expect(pending).rejects.toThrow()
   await vi.waitFor(()=>expect(state.confirm).toHaveBeenCalledOnce())
@@ -78,14 +78,14 @@ it('does not carry an interrupted read approval into a fresh tool session', asyn
   await rejected
   await writeFile(path,'draft r2')
   state.confirm.mockResolvedValueOnce('cancel')
-  const fresh=cometFileTools(vaultPaths(root),'lane').find(t=>t.name==='file_read')!
+  const fresh=botFileTools(vaultPaths(root),'lane').find(t=>t.name==='file_read')!
   await expect(fresh.run({path},{task:'Continue reading'})).rejects.toThrow()
   expect(state.confirm).toHaveBeenCalledTimes(2)
 })
 
 it('does not bypass a cancelled desktop turn by switching to file creation', async () => {
   state.stopped = true
-  const tools = cometFileTools(vaultPaths(root), 'lane')
+  const tools = botFileTools(vaultPaths(root), 'lane')
   for (const name of ['file_create_copy', 'file_create_workbook']) {
     await expect(tools.find((tool) => tool.name === name)!.run({}, { task: 'Keep working.' })).rejects.toThrow('Stopped')
   }
@@ -93,7 +93,7 @@ it('does not bypass a cancelled desktop turn by switching to file creation', asy
 })
 
 it('can inspect a workbook it just created without asking again, but does not trust another chat output', async () => {
-  const tools = cometFileTools(vaultPaths(root), 'lane')
+  const tools = botFileTools(vaultPaths(root), 'lane')
   const context = { task: 'Create and verify a workbook.' }
   const args = { name: 'budget.xlsx', sheet: 'Budget', rows: [['Cost'], [123]] }
   const created = JSON.parse(await tools.find(tool => tool.name === 'file_create_workbook')!.run(args, context))
@@ -101,14 +101,14 @@ it('can inspect a workbook it just created without asking again, but does not tr
   const inspected = JSON.parse(await tools.find(tool => tool.name === 'file_read_workbook')!.run({ path: created.path, sheet: 'Budget' }, context))
   expect(inspected.columns[0].literalSum).toBe(123)
   expect(state.confirm).not.toHaveBeenCalled()
-  const other = cometFileTools(vaultPaths(root), 'other')
+  const other = botFileTools(vaultPaths(root), 'other')
   await other.find(tool => tool.name === 'file_read_package')!.run({ path: created.path }, context)
   expect(state.confirm).toHaveBeenCalledOnce()
 })
 
 it('uses operating-system document folders for discovery without approving or reading content', async () => {
   await writeFile(join(root, 'home', 'budget.pdf'), 'content stays local')
-  const tool = cometFileTools(vaultPaths(root), 'lane').find(tool => tool.name === 'find_files')!
+  const tool = botFileTools(vaultPaths(root), 'lane').find(tool => tool.name === 'find_files')!
   const result = JSON.parse(await tool.run({ query: 'budget' }, { task: 'Find the budget file' }))
   expect(result.matches[0].path).toBe(join(root, 'home', 'budget.pdf'))
   expect(state.getPath.mock.calls.map(call => call[0])).toEqual(['documents', 'desktop', 'downloads'])
@@ -119,7 +119,7 @@ it('uses operating-system document folders for discovery without approving or re
 it('reads a file in Documents, Desktop or Downloads without asking, as the runtime file tools do', async () => {
   const path = join(root, 'home', 'issues.json')
   await writeFile(path, '{"open":3}')
-  const tool = cometFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
+  const tool = botFileTools(vaultPaths(root), 'lane').find((tool) => tool.name === 'file_read')!
   expect(JSON.parse(await tool.run({ path }, { task: 'Read the issue list.' })).content).toBe('{"open":3}')
   expect(state.confirm).not.toHaveBeenCalled()
 })
@@ -332,12 +332,12 @@ it('reads a file the person named in their workspace without asking, in their ow
   const named = join(paths.workspace, 'fixtures', 'meeting-notes.md'), store = join(paths.cache, 'bots.json')
   await writeFile(named, '# 회의록')
   await writeFile(store, '{}')
-  const read = cometFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_read')!
+  const read = botFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_read')!
   expect(JSON.parse(await read.run({ path: named }, { task: 'Summarize it.' })).content).toBe('# 회의록')
   expect(state.confirm).not.toHaveBeenCalled()
   await read.run({ path: store }, { task: 'Read it.' })
   expect(state.confirm).toHaveBeenCalledOnce()
-  await cometFileTools(paths, 'lane').find(tool => tool.name === 'file_read')!.run({ path: named }, { task: 'Summarize it.' })
+  await botFileTools(paths, 'lane').find(tool => tool.name === 'file_read')!.run({ path: named }, { task: 'Summarize it.' })
   expect(state.confirm).toHaveBeenCalledTimes(2)
   expect(hostFileTools(paths, 'lane').some(tool => tool.name === 'file_move')).toBe(false)
 })
@@ -349,7 +349,7 @@ it('moves the person\'s files inside the workspace without asking, and never ove
   for (const name of ['a.pdf', 'b.pdf', 'c.docx']) await writeFile(join(dump, name), name)
   await writeFile(join(paths.notes, 'n.md'), 'note')
   await writeFile(join(root, 'outside', 'o.txt'), 'out')
-  const move = cometFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_move')!
+  const move = botFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_move')!
   const run = (moves: { from: string; to: string }[]) => move.run({ moves }, { task: 'Sort the folder by type.' })
   const receipt = JSON.parse(await run([{ from: 'fixtures/inbox-dump/a.pdf', to: 'fixtures/inbox-dump/PDF/a.pdf' }, { from: join(dump, 'b.pdf'), to: join(dump, 'PDF', 'b.pdf') }, { from: 'fixtures/inbox-dump/c.docx', to: 'fixtures/inbox-dump/Word/c.docx' }]))
   expect(receipt).toEqual({ moved: 3, overwritten: 0, deleted: 0, folders: [{ folder: 'fixtures/inbox-dump/PDF', count: 2, files: ['a.pdf', 'b.pdf'] }, { folder: 'fixtures/inbox-dump/Word', count: 1, files: ['c.docx'] }] })
@@ -393,7 +393,7 @@ it.skipIf(process.platform === 'win32')('does not move through a link that leads
   await writeFile(join(root, 'outside', 'o.txt'), 'out')
   await writeFile(join(paths.workspace, 'fixtures', 'in.txt'), 'in')
   await symlink(join(root, 'outside'), join(paths.workspace, 'fixtures', 'door'))
-  const move = cometFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_move')!
+  const move = botFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_move')!
   await expect(move.run({ moves: [{ from: 'fixtures/in.txt', to: 'fixtures/door/in.txt' }] }, { task: 'Move it.' })).rejects.toThrow('Only the person')
   await expect(move.run({ moves: [{ from: 'fixtures/door/o.txt', to: 'fixtures/o.txt' }] }, { task: 'Move it.' })).rejects.toThrow('Only the person')
   await expect(move.run({ moves: [{ from: 'fixtures/door', to: 'fixtures/door2' }] }, { task: 'Move it.' })).rejects.toThrow('Not a file or folder')

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
-import { flushQueuedCometMessages, sendCometMessage } from '../src/renderer/src/lib/attachments.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
+import { flushQueuedBotMessages, sendBotMessage } from '../src/renderer/src/lib/attachments.js'
 import { threadLang, threadT } from '../src/renderer/src/lib/threadLang.js'
 import type { EngramEvent } from '../src/shared/types.js'
 
@@ -10,11 +10,11 @@ const api = () => {
 }
 
 it('ignores a late voice reply after stop, even after its done echo', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   let reply!: (answer: { ok: true }) => void
   const client = { ...api(), chatSay: () => new Promise<{ ok: true }>(resolve => { reply = resolve }) }
-  await sendCometMessage(client, store, 'one', 'First')
-  const pending = sendCometMessage(client, store, 'one', 'Then this')
+  await sendBotMessage(client, store, 'one', 'First')
+  const pending = sendBotMessage(client, store, 'one', 'Then this')
   store.stop('one', 'Stopped')
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: '' })
   reply({ ok: true })
@@ -24,11 +24,11 @@ it('ignores a late voice reply after stop, even after its done echo', async () =
 })
 
 it('keeps a recorded late follow-up out of automatic resend and preserves the newer draft', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   let reply!: (answer: { ok: true }) => void
   const client = { ...api(), chatSay: () => new Promise<{ ok: true }>(resolve => { reply = resolve }) }
-  await sendCometMessage(client, store, 'one', 'First')
-  const pending = sendCometMessage(client, store, 'one', 'Then this')
+  await sendBotMessage(client, store, 'one', 'First')
+  const pending = sendBotMessage(client, store, 'one', 'Then this')
   store.setDraft('one', 'Still typing')
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Done' })
   reply({ ok: true })
@@ -38,12 +38,12 @@ it('keeps a recorded late follow-up out of automatic resend and preserves the ne
 })
 
 it('shows words sent mid-reply at once above the answer still to come, with no line of the host\'s own', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const chatSay = vi.fn(async () => ({ ok: true }))
   const client = { ...api(), chatSay }
-  await sendCometMessage(client, store, 'one', 'Find the postings')
+  await sendBotMessage(client, store, 'one', 'Find the postings')
   store.setDraft('one', 'Only Seoul please')
-  await sendCometMessage(client, store, 'one', 'Only Seoul please')
+  await sendBotMessage(client, store, 'one', 'Only Seoul please')
   expect(store.thread('one').draft).toBe('')
   expect(chatSay).toHaveBeenCalledWith('bot-one', 'Only Seoul please')
   expect(store.thread('one').workLines).toEqual([])
@@ -54,25 +54,25 @@ it('shows words sent mid-reply at once above the answer still to come, with no l
 })
 
 it('queues actual attachments but does not resend recorded aside instructions', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const client = { ...api(), chatSay: vi.fn(async () => ({ ok: true })) }
-  await sendCometMessage(client, store, 'one', 'Find the postings')
-  await sendCometMessage(client, store, 'one', 'Then sum up my mail')
+  await sendBotMessage(client, store, 'one', 'Find the postings')
+  await sendBotMessage(client, store, 'one', 'Then sum up my mail')
   const file = { id: 'file-one', name: 'notes.txt', size: 5 }
-  await sendCometMessage(client, store, 'one', 'Look at this too', [file])
+  await sendBotMessage(client, store, 'one', 'Look at this too', [file])
   expect(store.thread('one').queued.map(one => one.draft)).toEqual(['Look at this too'])
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Postings found' })
-  await flushQueuedCometMessages(client, store, 'one')
+  await flushQueuedBotMessages(client, store, 'one')
   expect(client.chatSend.mock.calls[1]?.[0]).toMatchObject({ message: 'Look at this too\n\nAttached: notes.txt', attachments: ['file-one'] })
 })
 
 it('stops where it is when told to, and what was set to follow stops with it', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const chatAbort = vi.fn(async () => undefined)
   const client = { ...api(), chatAbort, chatSay: vi.fn(async (_channel: string, text: string) => text.startsWith('Stop') ? { ok: true, reply: 'Stopping.', action: 'stop' as const } : { ok: true }) }
-  await sendCometMessage(client, store, 'one', 'First')
-  await sendCometMessage(client, store, 'one', 'Then this')
-  await sendCometMessage(client, store, 'one', 'Stop that')
+  await sendBotMessage(client, store, 'one', 'First')
+  await sendBotMessage(client, store, 'one', 'Then this')
+  await sendBotMessage(client, store, 'one', 'Stop that')
   expect(chatAbort).toHaveBeenCalledWith('bot-one')
   expect(store.thread('one').busy).toBe(false)
   expect(store.thread('one').messages.at(-1)?.text).toBe('Stopping.')
@@ -80,10 +80,10 @@ it('stops where it is when told to, and what was set to follow stops with it', a
 })
 
 it('acknowledges at once without a voice, and the words go on after this turn', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const client = { ...api(), chatSay: vi.fn(async () => ({ ok: false })) }
-  await sendCometMessage(client, store, 'two', 'Find the postings')
-  await sendCometMessage(client, store, 'two', 'Nothing running to take this')
+  await sendBotMessage(client, store, 'two', 'Find the postings')
+  await sendBotMessage(client, store, 'two', 'Nothing running to take this')
   expect(store.thread('two').workLines.at(-1)).toBe(`said: ${threadT('en')('aside.next')}`)
   expect(store.thread('two').queued.map(message => message.draft)).toEqual(['Nothing running to take this'])
   store.setDraft('two', 'still typing')
@@ -93,19 +93,19 @@ it('acknowledges at once without a voice, and the words go on after this turn', 
 })
 
 it('shows a queued message immediately while the previous request settles', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const client = api()
   let release: () => void = () => undefined
   client.chatSend.mockImplementationOnce(() => new Promise<undefined>(resolve => { release = () => resolve(undefined) }))
-  const first = sendCometMessage(client, store, 'one', 'First')
+  const first = sendBotMessage(client, store, 'one', 'First')
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Done' })
   store.setDraft('one', 'Second')
-  await sendCometMessage(client, store, 'one', 'Second')
+  await sendBotMessage(client, store, 'one', 'Second')
   expect(store.thread('one').draft).toBe('')
   expect(store.thread('one').messages.filter(m => m.role === 'user').map(m => m.text)).toEqual(['First', 'Second'])
   expect(store.thread('one').queued.map(one => [one.draft, !!one.shown])).toEqual([['Second', true]])
   release(); await first
-  await flushQueuedCometMessages(client, store, 'one')
+  await flushQueuedBotMessages(client, store, 'one')
   expect(client.chatSend.mock.calls[1]?.[0]).toMatchObject({ message: 'Second' })
   expect(store.thread('one').messages.filter(m => m.role === 'user').map(m => m.text)).toEqual(['First', 'Second'])
 })
@@ -119,52 +119,52 @@ it('reads the words around a conversation in the language the person writes in',
 })
 
 it('empties the box after words sent mid-reply even when the box held spaces around them', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const client = { ...api(), chatSay: vi.fn(async () => ({ ok: true })) }
-  await sendCometMessage(client, store, 'one', 'Find the report')
+  await sendBotMessage(client, store, 'one', 'Find the report')
   store.setDraft('one', 'All of this month \n')
-  await sendCometMessage(client, store, 'one', 'All of this month')
+  await sendBotMessage(client, store, 'one', 'All of this month')
   expect(store.thread('one').draft).toBe('')
 })
 
 
 it('reports attachment queues to the host and clears them after the continuation', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   const client = { ...api(), chatQueued: vi.fn(async () => undefined) }
-  await sendCometMessage(client, store, 'one', 'First')
-  await sendCometMessage(client, store, 'one', 'Then the attached file', [{ id: 'file', name: 'report.txt', size: 1 }])
+  await sendBotMessage(client, store, 'one', 'First')
+  await sendBotMessage(client, store, 'one', 'Then the attached file', [{ id: 'file', name: 'report.txt', size: 1 }])
   expect(client.chatQueued).toHaveBeenLastCalledWith('one', true)
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Done' })
-  await flushQueuedCometMessages(client, store, 'one')
+  await flushQueuedBotMessages(client, store, 'one')
   expect(client.chatQueued).toHaveBeenLastCalledWith('one', false)
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Done' })
-  await sendCometMessage(client, store, 'one', 'Next')
-  await sendCometMessage(client, store, 'one', 'Another queued request')
+  await sendBotMessage(client, store, 'one', 'Next')
+  await sendBotMessage(client, store, 'one', 'Another queued request')
   expect(client.chatQueued).toHaveBeenLastCalledWith('one', true)
 })
 
 it('sends words said after a finished short answer as their own turn once that turn ends, and still relays words said while it streams', async () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   let wrappingUp = false
   const chatSay = vi.fn<(channel: string, text: string) => Promise<{ ok: boolean }>>(async () => ({ ok: !wrappingUp }))
   const client = { ...api(), chatSay }
-  await sendCometMessage(client, store, 'one', 'Fix the date to Dec 5')
-  store.handleEvent({ type: 'comet:working', channel: 'bot-one', working: true })
+  await sendBotMessage(client, store, 'one', 'Fix the date to Dec 5')
+  store.handleEvent({ type: 'bot:working', channel: 'bot-one', working: true })
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: 'I will fix the date' })
-  await sendCometMessage(client, store, 'one', 'Make it Dec 6')
+  await sendBotMessage(client, store, 'one', 'Make it Dec 6')
   expect(chatSay).toHaveBeenLastCalledWith('bot-one', 'Make it Dec 6')
   expect(store.thread('one').queued).toEqual([])
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: ' and remember it.\n\n' })
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: '', reset: true })
   expect(store.thread('one').busy).toBe(true)
   wrappingUp = true
-  await sendCometMessage(client, store, 'one', 'What is the date now?')
+  await sendBotMessage(client, store, 'one', 'What is the date now?')
   expect(store.thread('one').queued.map(message => message.draft)).toEqual(['What is the date now?'])
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Fixed to Dec 6.' })
-  await flushQueuedCometMessages(client, store, 'one')
+  await flushQueuedBotMessages(client, store, 'one')
   expect(client.chatSend).toHaveBeenCalledTimes(1)
-  store.handleEvent({ type: 'comet:working', channel: 'bot-one', working: false })
-  await flushQueuedCometMessages(client, store, 'one')
+  store.handleEvent({ type: 'bot:working', channel: 'bot-one', working: false })
+  await flushQueuedBotMessages(client, store, 'one')
   expect(client.chatSend).toHaveBeenCalledTimes(2)
   expect(JSON.stringify(client.chatSend.mock.calls[1])).toContain('What is the date now?')
   expect(chatSay).toHaveBeenCalledTimes(2)

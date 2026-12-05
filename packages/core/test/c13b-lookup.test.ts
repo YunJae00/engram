@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { assignTool, handBacks, type AssignHost } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { createBot } from '../src/bots.js'
@@ -39,7 +39,7 @@ async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: str
     },
   } as unknown as Engine
   const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true })
   return { got, answer: result.answer, jobs, sources: [...sources], kept }
 }
 const FIRST = '바이오 벤처 자금 유치'

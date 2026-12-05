@@ -53,7 +53,7 @@ test('a live card leaves earlier messages readable', async () => {
       await app.evaluate(({ BrowserWindow }, events) => {
         const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
         for (const event of events) window.webContents.send('engram:event', event)
-      }, [{ type: 'comet:working', channel: lane, working: true }, { type: 'comet:step', channel: lane, line: 'read_open_page: Live card' }, { type: 'agent:live', on: true, url: 'https://example.test/live', lane }, { type: 'agent:frame', lane, url: 'https://example.test/live', data, ...size }])
+      }, [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Live card' }, { type: 'agent:live', on: true, url: 'https://example.test/live', lane }, { type: 'agent:frame', lane, url: 'https://example.test/live', data, ...size }])
       await expect(card).toBeVisible()
       await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })
 

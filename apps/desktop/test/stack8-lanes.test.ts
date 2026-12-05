@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { createBot, runComet, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { createBot, runBot, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
@@ -45,7 +45,7 @@ it('stack-8: no chat turn asks for light effort; the result step is the one deep
 
 it('stack-8 (c8c run D1): a Han shorthand in a note summary is the model\'s to avoid by rule; what it writes is posted as written, shorthand or not', async () => {
   for (const draft of ['신규 온보딩 화면 시안 확정 (B안 선호 의견 多)', '多 and 少']) {
-    const result = await runComet({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, '회의 메모 한 줄로 정리해줘', { guided: false, role: 'deep' })
+    const result = await runBot({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, '회의 메모 한 줄로 정리해줘', { guided: false, role: 'deep' })
     expect(result.answer).toBe(draft)
   }
   expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)

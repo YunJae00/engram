@@ -122,7 +122,7 @@ export function stepPrompt(
     ...sharedLines(task, tools, steps, persona, history, memory, skills, resume),
     ...(desktop ? [DESKTOP_TASK_RULE] : []),
     '',
-    'JOB: COMET-STEP',
+    'JOB: BOT-STEP',
     'Pick one tool for the next move, or answer when the work is done or only the person can supply what is missing.',
     'Tools:',
     menuLines(tools, opening(steps) && (history?.length ?? 0) > 0, guided ? MENU_CAP : tools.length),
@@ -144,7 +144,7 @@ export function wrapUpPrompt(
   return [
     ...sharedLines(task, tools, steps, persona, history, memory, skills, resume),
     '',
-    'JOB: COMET-ANSWER',
+    'JOB: BOT-ANSWER',
     'The work is over. Answer from what is under "Done so far"; say plainly what is missing.',
     ...(tools.some((tool) => isDesktopTool(tool.name)) ? [DESKTOP_OUTCOME_RULE] : []),
   ].join('\n')

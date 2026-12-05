@@ -1,5 +1,5 @@
 import type { ChatAttachmentDto, EngramApi } from '../../../shared/types.js'
-import { cometChannel, type CometThreadsStore } from './cometThreads.js'
+import { botChannel, type BotThreadsStore } from './botThreads.js'
 import { threadLang, threadT } from './threadLang.js'
 
 export function chatMessage(draft: string, attachments: ChatAttachmentDto[]): string {
@@ -7,20 +7,20 @@ export function chatMessage(draft: string, attachments: ChatAttachmentDto[]): st
 }
 
 type ChatApi = Pick<EngramApi, 'chatSend' | 'onEvent'> & Partial<Pick<EngramApi, 'chatActive' | 'chatAbort' | 'chatSay' | 'chatQueued'>>
-const active = new WeakMap<CometThreadsStore, Set<string>>()
-const draining = new WeakMap<CometThreadsStore, Set<string>>()
-const seats = (map: WeakMap<CometThreadsStore, Set<string>>, store: CometThreadsStore) => { let set = map.get(store); if (!set) { set = new Set(); map.set(store, set) } return set }
+const active = new WeakMap<BotThreadsStore, Set<string>>()
+const draining = new WeakMap<BotThreadsStore, Set<string>>()
+const seats = (map: WeakMap<BotThreadsStore, Set<string>>, store: BotThreadsStore) => { let set = map.get(store); if (!set) { set = new Set(); map.set(store, set) } return set }
 
 const shownCounts = new WeakMap<object, number>()
-const bubbleCount = (store: CometThreadsStore, botId: string, text: string) => store.thread(botId).messages.filter(one => one.role === 'user' && one.text === text).length
-function enqueueShown(store: CometThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[]): void {
+const bubbleCount = (store: BotThreadsStore, botId: string, text: string) => store.thread(botId).messages.filter(one => one.role === 'user' && one.text === text).length
+function enqueueShown(store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[]): void {
   store.enqueue(botId, draft, attachments, true)
   const item = store.thread(botId).queued.at(-1)
   if (item) shownCounts.set(item, bubbleCount(store, botId, chatMessage(draft, attachments)))
 }
 
-const queueWatches = new WeakMap<CometThreadsStore, () => void>()
-function watchQueue(api: ChatApi, store: CometThreadsStore): void {
+const queueWatches = new WeakMap<BotThreadsStore, () => void>()
+function watchQueue(api: ChatApi, store: BotThreadsStore): void {
   if (!api.chatQueued || queueWatches.has(store)) return
   const sent = new Map<string, boolean>()
   const report = () => {
@@ -37,14 +37,14 @@ function watchQueue(api: ChatApi, store: CometThreadsStore): void {
   report()
 }
 
-export async function flushQueuedCometMessages(api: ChatApi, store: CometThreadsStore, botId: string): Promise<void> {
+export async function flushQueuedBotMessages(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {
   watchQueue(api, store)
   const current = store.thread(botId)
   if (current.busy || !current.queued.length || seats(active, store).has(botId) || seats(draining, store).has(botId)) return
   seats(draining, store).add(botId)
   let retry = false
   try {
-    if (api.chatActive && (await api.chatActive()).includes(cometChannel(botId))) {
+    if (api.chatActive && (await api.chatActive()).includes(botChannel(botId))) {
       retry = true
       return
     }
@@ -54,10 +54,10 @@ export async function flushQueuedCometMessages(api: ChatApi, store: CometThreads
     const still = !!message.shown && bubbleCount(store, botId, chatMessage(message.draft, message.attachments)) >= (shownCounts.get(message) ?? Infinity)
     await sendNow(api, store, botId, message.draft, message.attachments, true, still)
   } catch {}
-  finally { seats(draining, store).delete(botId); queueWatches.get(store)?.(); if (!store.thread(botId).busy && store.thread(botId).queued.length) setTimeout(() => void flushQueuedCometMessages(api, store, botId), retry ? 500 : 0) }
+  finally { seats(draining, store).delete(botId); queueWatches.get(store)?.(); if (!store.thread(botId).busy && store.thread(botId).queued.length) setTimeout(() => void flushQueuedBotMessages(api, store, botId), retry ? 500 : 0) }
 }
 
-export async function sendCometMessage(api: ChatApi, store: CometThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
+export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
   watchQueue(api, store)
   if (!chatMessage(draft, attachments)) return
   if (store.thread(botId).busy) {
@@ -73,17 +73,17 @@ export async function sendCometMessage(api: ChatApi, store: CometThreadsStore, b
       enqueueShown(store, botId, draft, attachments)
       return
     }
-    const answer = await api.chatSay(cometChannel(botId), draft.trim()).catch(() => ({ ok: false as const }))
+    const answer = await api.chatSay(botChannel(botId), draft.trim()).catch(() => ({ ok: false as const }))
     if (store.thread(botId).stopCount !== stopCount) return
     if (!answer.ok) {
       store.sinkUser(botId, said)
       store.noteWork(botId, `said: ${words('aside.next')}`)
       enqueueShown(store, botId, draft, [])
-      void flushQueuedCometMessages(api, store, botId)
+      void flushQueuedBotMessages(api, store, botId)
       return
     }
-    if (answer.action === 'stop' && store.thread(botId).busy) { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(cometChannel(botId)).catch(() => undefined); return }
-    void flushQueuedCometMessages(api, store, botId)
+    if (answer.action === 'stop' && store.thread(botId).busy) { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); return }
+    void flushQueuedBotMessages(api, store, botId)
     return
   }
   if (store.thread(botId).queued.length || seats(active, store).has(botId) || seats(draining, store).has(botId)) {
@@ -91,13 +91,13 @@ export async function sendCometMessage(api: ChatApi, store: CometThreadsStore, b
     if (store.thread(botId).draft.trim() === draft.trim()) store.setDraft(botId, '')
     if (attachments.length) store.setAttachments(botId, [])
     enqueueShown(store, botId, draft, attachments)
-    void flushQueuedCometMessages(api, store, botId)
+    void flushQueuedBotMessages(api, store, botId)
     return
   }
   await sendNow(api, store, botId, draft, attachments)
 }
 
-async function sendNow(api: ChatApi, store: CometThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], queued = false, shown = false): Promise<void> {
+async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], queued = false, shown = false): Promise<void> {
   const message = chatMessage(draft, attachments)
   seats(active, store).add(botId)
   const ids = attachments.map(one => one.id)
@@ -113,7 +113,7 @@ async function sendNow(api: ChatApi, store: CometThreadsStore, botId: string, dr
     if (store.thread(botId).busy) store.fail(botId, reason)
     if (!again && !store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
   }
-  const channel = cometChannel(botId)
+  const channel = botChannel(botId)
   const unsubscribe = api.onEvent(event => {
     if (event.type === 'chat:done' && event.channel === channel) settled = true
     else if (event.type === 'chat:error' && event.channel === channel) fail(event.message)
@@ -121,5 +121,5 @@ async function sendNow(api: ChatApi, store: CometThreadsStore, botId: string, dr
   try {
     await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId })
   } catch (cause) { fail(cause instanceof Error ? cause.message : String(cause)) }
-  finally { unsubscribe(); seats(active, store).delete(botId); void flushQueuedCometMessages(api, store, botId) }
+  finally { unsubscribe(); seats(active, store).delete(botId); void flushQueuedBotMessages(api, store, botId) }
 }

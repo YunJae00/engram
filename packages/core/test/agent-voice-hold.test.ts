@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { promptParts, SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 
-describe('a comet answers a hold in its own voice', () => {
+describe('a bot answers a hold in its own voice', () => {
   const rule = openRuleLines().join('\n').includes(SPEAK_RULE) ? SPEAK_RULE : undefined
 
   it('applies the direct-voice rule to every reply, final answers and hold acknowledgements included', () => {

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runToolSession } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'tmp/harness-wait' as EngineCwd

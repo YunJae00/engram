@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
-import { cometThreads, selectComet } from '../lib/cometThreadsLive.js'
+import { botThreads, selectBot } from '../lib/botThreadsLive.js'
 import { ChatComposer } from './ChatComposer.js'
 import { t } from '../i18n.js'
-import { CometFace } from './Icon.js'
+import { BotFace } from './Icon.js'
 import type { BotDto, ChatAttachmentDto } from '../../../shared/types.js'
 import { BotAvatar, useAvatarTheme } from './BotAvatar.js'
-import { chatMessage, sendCometMessage } from '../lib/attachments.js'
+import { chatMessage, sendBotMessage } from '../lib/attachments.js'
 
-export function CometWelcome() {
+export function BotWelcome() {
   const [draft, setDraft] = useState('')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -35,16 +35,16 @@ export function CometWelcome() {
     setError('')
     try {
       const bot = await api.botCreate({ name: t('bots.untitled'), purpose: '' })
-      const sending = sendCometMessage(api, cometThreads, bot.id, draft, attachments)
-      selectComet(bot.id)
+      const sending = sendBotMessage(api, botThreads, bot.id, draft, attachments)
+      selectBot(bot.id)
       setDraft('')
       setAttachments([])
       await sending
     } catch (cause) { setError(String(cause)) }
     finally { pending.current = false; setCreating(false) }
   }
-  return <section className="comet-welcome" data-testid="comet-welcome">
-    <div className="comet-welcome-space"><div className="comet-welcome-mark" aria-hidden><span />{primary ? <div><BotAvatar id={primary.id} override={primary.avatar} primary size={64} state="idle" theme={theme} /></div> : <CometFace size={38} />}</div></div>
+  return <section className="bot-welcome" data-testid="bot-welcome">
+    <div className="bot-welcome-space"><div className="bot-welcome-mark" aria-hidden><span />{primary ? <div><BotAvatar id={primary.id} override={primary.avatar} primary size={64} state="idle" theme={theme} /></div> : <BotFace size={38} />}</div></div>
     <ChatComposer value={draft} onChange={setDraft} onSend={() => void send()} onStop={() => undefined}
       placeholder={t('welcome.placeholder')} maxLength={2000} busy={false} disabled={creating} testId="welcome-input" autoFocus attachments={attachments} onAttachmentsChange={setAttachments} onAttachingChange={setAttaching} />
     {error && <p role="alert">{error}</p>}

@@ -21,7 +21,7 @@ export function chosenModel(hint?: string, runtimeVersion = CLAUDE_RUNTIME_VERSI
 export const tierPurpose = new AsyncLocalStorage<string>()
 function runPurpose(): string {
   const purpose = tierPurpose.getStore() ?? currentModelCallContext()?.purpose
-  return !purpose || purpose === 'memory-maintenance' ? 'librarian' : purpose === 'comet-title' ? 'title' : purpose
+  return !purpose || purpose === 'memory-maintenance' ? 'librarian' : purpose === 'bot-title' ? 'title' : purpose
 }
 const tier = (purpose: string, model: string, hint = 'work'): string => { flog('model-tier', JSON.stringify({ purpose, hint, model })); return model }
 

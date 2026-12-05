@@ -1,14 +1,14 @@
 :is(.bots-thread, .mini-chat-thread).conversation-thread { gap: 6px; }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg { position: relative; }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant,
-:is(.bots-thread, .mini-chat-thread) .comet-work-line.said { align-self: flex-start; max-width: var(--bubble-max); padding: 10px 14px; border-radius: var(--radius-bubble); background: var(--assistant-bg, var(--bubble-bg)); color: var(--fg); line-height: var(--lh-chat); }
+:is(.bots-thread, .mini-chat-thread) .bot-work-line.said { align-self: flex-start; max-width: var(--bubble-max); padding: 10px 14px; border-radius: var(--radius-bubble); background: var(--assistant-bg, var(--bubble-bg)); color: var(--fg); line-height: var(--lh-chat); }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.user { max-width: min(80%, var(--bubble-max)); padding: 10px 14px; border-radius: var(--radius-bubble); }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant.error { background: var(--bubble-bg); border: 0; color: var(--danger); }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant.error .answer-error-heading { color: var(--danger); }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant.checking { opacity: 0.55; transition: opacity 200ms ease; }
-:is(.bots-thread, .mini-chat-thread) .comet-work { gap: 6px; margin: 0; }
-:is(.bots-thread, .mini-chat-thread) .comet-work-lines { gap: 6px; }
-:is(.bots-thread, .mini-chat-thread) .comet-work-line.said { display: block; font-size: var(--fs-chat); }
+:is(.bots-thread, .mini-chat-thread) .bot-work { gap: 6px; margin: 0; }
+:is(.bots-thread, .mini-chat-thread) .bot-work-lines { gap: 6px; }
+:is(.bots-thread, .mini-chat-thread) .bot-work-line.said { display: block; font-size: var(--fs-chat); }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant { anchor-name: var(--copy-anchor); }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant .answer-actions { position: fixed; position-anchor: var(--copy-anchor); left: calc(anchor(right) + 4px); bottom: calc(anchor(bottom) + 2px); min-height: 0; margin: 0; opacity: 0; transition: opacity 120ms ease; }
 :is(.bots-thread, .mini-chat-thread) .bubble-msg.assistant:hover .answer-actions,
@@ -19,7 +19,7 @@
 .bots-thread .bubble-turn:empty { display: none; }
 .bots-thread .bubble-turn:not(.live) { content-visibility: auto; contain-intrinsic-size: auto 80px; }
 :is(.bots-thread, .mini-chat-thread) .answer-sites { margin-top: 8px; }
-.mini-chat-thread :is(.bubble-msg, .comet-work-line.said) { font-size: 13px; padding: 8px 12px; }
+.mini-chat-thread :is(.bubble-msg, .bot-work-line.said) { font-size: 13px; padding: 8px 12px; }
 :is(.bots-thread, .mini-chat-thread) .bubble-time-divider { align-self: stretch; margin: 18px 0; text-align: center; font-size: var(--fs-meta); line-height: 18px; color: var(--fg-faint); }
 
 .chat-status-line { align-self: flex-start; max-width: 100%; margin: 2px 0 0; padding: 2px 2px; background: transparent; color: var(--fg-dim); line-height: 1.5; animation: fade-in 160ms ease; }
@@ -38,21 +38,21 @@
 .answer-card dd { margin: 0; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
 
 
-.comet-work-card { display: flex; align-items: center; gap: 10px; align-self: flex-start; min-width: min(260px, 100%); max-width: min(88%, 420px); padding: 9px 12px; border-radius: 14px; background: var(--panel-bg); box-shadow: inset 0 0 0 1px var(--border-soft); color: var(--fg); text-align: left; animation: fade-in 180ms ease; }
-.comet-work-card:hover { background: var(--hover-bg); }
-.comet-work-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--hover-bg); color: var(--fg-dim); }
-.comet-work-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
-.comet-work-card-title { font-weight: 600; font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comet-work-card-text small { color: var(--fg-faint); font-size: var(--fs-micro, 11px); }
-.comet-work-card > svg { flex: 0 0 auto; color: var(--fg-faint); }
-.comet-work-steps { list-style: none; align-self: flex-start; width: min(88%, 560px); margin: 0; padding: 6px 10px; border-radius: 12px; background: var(--panel-bg); box-shadow: inset 0 0 0 1px var(--border-soft); font-size: var(--fs-small); color: var(--fg-dim); }
-.comet-work-steps .work-group summary { font-size: var(--fs-small); }
-.comet-work-steps .comet-work-line { padding: 2px 0; }
+.bot-work-card { display: flex; align-items: center; gap: 10px; align-self: flex-start; min-width: min(260px, 100%); max-width: min(88%, 420px); padding: 9px 12px; border-radius: 14px; background: var(--panel-bg); box-shadow: inset 0 0 0 1px var(--border-soft); color: var(--fg); text-align: left; animation: fade-in 180ms ease; }
+.bot-work-card:hover { background: var(--hover-bg); }
+.bot-work-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--hover-bg); color: var(--fg-dim); }
+.bot-work-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
+.bot-work-card-title { font-weight: 600; font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-work-card-text small { color: var(--fg-faint); font-size: var(--fs-micro, 11px); }
+.bot-work-card > svg { flex: 0 0 auto; color: var(--fg-faint); }
+.bot-work-steps { list-style: none; align-self: flex-start; width: min(88%, 560px); margin: 0; padding: 6px 10px; border-radius: 12px; background: var(--panel-bg); box-shadow: inset 0 0 0 1px var(--border-soft); font-size: var(--fs-small); color: var(--fg-dim); }
+.bot-work-steps .work-group summary { font-size: var(--fs-small); }
+.bot-work-steps .bot-work-line { padding: 2px 0; }
 
-@media (prefers-reduced-motion: reduce) { .comet-work-card, .chat-status-line { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bot-work-card, .chat-status-line { animation: none; } }
 
-:is(.bots-thread, .mini-chat-thread) .comet-work-line.you { display: block; align-self: flex-end; max-width: min(80%, var(--bubble-max)); padding: 10px 14px; border-radius: var(--radius-bubble); background: var(--bg-user-bubble, var(--selected-soft)); color: var(--fg-strong); font-size: var(--fs-chat); line-height: 1.6; }
-:is(.bots-thread, .mini-chat-thread) .comet-work-lines { align-items: stretch; }
-:is(.bots-thread, .mini-chat-thread) .comet-work-lines > li.said { align-self: flex-start; }
+:is(.bots-thread, .mini-chat-thread) .bot-work-line.you { display: block; align-self: flex-end; max-width: min(80%, var(--bubble-max)); padding: 10px 14px; border-radius: var(--radius-bubble); background: var(--bg-user-bubble, var(--selected-soft)); color: var(--fg-strong); font-size: var(--fs-chat); line-height: 1.6; }
+:is(.bots-thread, .mini-chat-thread) .bot-work-lines { align-items: stretch; }
+:is(.bots-thread, .mini-chat-thread) .bot-work-lines > li.said { align-self: flex-start; }
 
 :is(.bots-thread, .mini-chat-thread) .bubble-scheduled { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; color: var(--fg-faint); font-size: var(--fs-micro, 11px); }

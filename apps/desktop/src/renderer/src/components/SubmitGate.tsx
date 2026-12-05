@@ -1,12 +1,12 @@
 import { Send } from 'lucide-react'
-import { cometOfChannel } from '../lib/cometThreads.js'
+import { botOfChannel } from '../lib/botThreads.js'
 import { useThreadT } from '../lib/useThreadT.js'
-import { useCometState } from '../state-slices.js'
+import { useBotState } from '../state-slices.js'
 import { DecisionCard } from './DecisionCard.js'
 
 export function SubmitGate({ channel }: { channel?: string }) {
-  const { routineSubmit, answerRoutineSubmit } = useCometState()
-  const t = useThreadT(channel ? cometOfChannel(channel) : null)
+  const { routineSubmit, answerRoutineSubmit } = useBotState()
+  const t = useThreadT(channel ? botOfChannel(channel) : null)
   if (!routineSubmit || routineSubmit.channel !== channel) return null
   return (
     <DecisionCard

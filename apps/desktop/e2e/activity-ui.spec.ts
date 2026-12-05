@@ -72,7 +72,7 @@ test('Engram keeps navigation in its menu with aligned icons and leaves status i
   const menu = page.getByTestId('engram-menu')
   await expect(menu.getByTestId('activity-mission')).toHaveCount(0)
   await expect(page.getByTestId('activity-routines')).toHaveCount(0)
-  await expect(menu.getByRole('button', { name: 'Search Cosmos' })).toHaveCount(0)
+  await expect(menu.getByRole('button', { name: 'Search Sky' })).toHaveCount(0)
   await expect(sidebar.locator('.recent-web')).toHaveCount(0)
   const positions = await menu.locator('.sidebar-nav-row').evaluateAll((rows) => {
     return rows.map((row) => {
@@ -143,13 +143,13 @@ test('each chat row tracks running, input needed, error and completion independe
     await expect(input).toBeEnabled()
     await input.fill(text)
     await input.press('Enter')
-    await expect(page.getByTestId(`bot-${id}`).locator('.comet-activity-icon')).toHaveAttribute('data-state', 'running')
+    await expect(page.getByTestId(`bot-${id}`).locator('.bot-activity-icon')).toHaveAttribute('data-state', 'running')
   }
   for (const id of ids.slice(0, 3)) await send(id, 'Review the current task')
   await emit({ type: 'press:ask', channel: `bot-${ids[1]}`, words: 'Submit this review?', host: 'example.com' })
   await emit({ type: 'chat:error', channel: `bot-${ids[2]}`, message: 'Connection interrupted' })
   for (const [index, state, label] of [[0, 'running', 'Running'], [1, 'waiting', 'Needs input'], [2, 'error', 'Needs attention'], [3, 'ready', 'Ready']] as const) {
-    const icon = page.getByTestId(`bot-${ids[index]}`).locator('.comet-activity-icon')
+    const icon = page.getByTestId(`bot-${ids[index]}`).locator('.bot-activity-icon')
     if (state === 'ready') await expect(icon).toHaveCount(0)
     else { await expect(icon).toHaveAttribute('data-state', state); await expect(icon).toHaveAttribute('aria-label', label) }
   }
@@ -158,11 +158,11 @@ test('each chat row tracks running, input needed, error and completion independe
   await page.screenshot({ path: join(TMP, 'activity-dark.png') })
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.getByTestId(`bot-${ids[0]}`).locator('.comet-activity-icon')).toHaveCSS('animation-name', 'none')
+  await expect(page.getByTestId(`bot-${ids[0]}`).locator('.bot-activity-icon')).toHaveCSS('animation-name', 'none')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await send(ids[2]!, 'Try again')
   for (const id of ids.slice(0, 3)) await emit({ type: 'chat:done', channel: `bot-${id}`, text: 'Complete' })
-  await expect(page.locator('.sidebar-item-main .comet-activity-icon')).toHaveCount(0)
+  await expect(page.locator('.sidebar-item-main .bot-activity-icon')).toHaveCount(0)
   await send(ids[1]!, 'A new task')
   await emit({ type: 'chat:done', channel: `bot-${ids[1]}`, text: 'Complete' })
 })

@@ -227,7 +227,7 @@ describe('the person\'s hands', () => {
     expect(grants(host.request)).toHaveLength(0)
   })
 
-  it('a hand on the mouse pauses; the comet resumes with a fresh grant once the mouse is still', async () => {
+  it('a hand on the mouse pauses; the bot resumes with a fresh grant once the mouse is still', async () => {
     const host = binding()
     await control.readControlledDesktop(lane, undefined, true)
     deps.release!(lane, 'Mouse input returned control to the user')
@@ -246,7 +246,7 @@ describe('the person\'s hands', () => {
     expect(control.desktopControlStatus().state).toBe('running')
   })
 
-  it('a moving mouse keeps the comet waiting, and Resume now ends the wait', async () => {
+  it('a moving mouse keeps the bot waiting, and Resume now ends the wait', async () => {
     const host = binding()
     await control.readControlledDesktop(lane, undefined, true)
     deps.release!(lane, 'Keyboard input returned control to the user')

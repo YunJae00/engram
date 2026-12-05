@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads'
 
 describe('closing after a provider error', () => {
   it('shows the closing even when the error already settled the bubble', () => {
-    const threads = createCometThreads(null)
+    const threads = createBotThreads(null)
     threads.begin('bot-1', '정리해줘')
     threads.handleEvent({ type: 'chat:error', channel: 'bot-bot-1', message: 'Provider unavailable' })
     threads.carryOn('bot-1')

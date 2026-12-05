@@ -248,7 +248,7 @@ export async function deleteBot(paths: VaultPaths, id: string, opts: { undoCreat
     const stored = await readForWrite(paths), same = stored.bots.filter((b): b is Record<string, unknown> => typeof b === 'object' && b !== null && (b as Bot).id === id)
     if (same.length === 0) return
     const [undo, one] = [opts.undoCreate, same[0]], undoing = !!undo && same.length === 1 && one!.createdAt === undo.createdAt && one!.updatedAt === undo.updatedAt && Object.keys(one!).every((k) => ['id', 'name', 'purpose', 'createdAt', 'updatedAt', 'primary', 'avatar'].includes(k))
-    if (same.some((b) => b.primary === true) && !undoing) throw new Error('the primary comet cannot be deleted; make another comet primary first')
+    if (same.some((b) => b.primary === true) && !undoing) throw new Error('the primary bot cannot be deleted; make another bot primary first')
     await writeBotsFile(paths, { ...stored.raw, bots: stored.bots.filter((b) => !same.includes(b as Record<string, unknown>)), dismissed: stored.dismissed })
   })
   await forgetBotMemory(paths, id)
@@ -276,7 +276,7 @@ export async function addBotTask(
   }
   await mutateBots(paths, (bots) => {
     const bot = bots.find((b) => b.id === botId)
-    if (!bot) throw new Error('no such comet')
+    if (!bot) throw new Error('no such bot')
     bot.tasks = [...(bot.tasks ?? []), task]
   })
   return task
@@ -329,8 +329,8 @@ function moveBot(paths: VaultPaths, id: string, from: 'bots' | 'archived'): Prom
     const archived: unknown[] = Array.isArray(stored.raw['archived']) ? stored.raw['archived'] : []
     const source = from === 'bots' ? stored.bots : archived
     const bot = source.filter(isBot).find((b) => b.id === id)
-    if (!bot) throw new Error('no such comet')
-    if (bot.primary === true) throw new Error('the primary comet cannot be let go')
+    if (!bot) throw new Error('no such bot')
+    if (bot.primary === true) throw new Error('the primary bot cannot be let go')
     const rest = source.filter((entry) => entry !== bot)
     await writeBotsFile(paths, { ...stored.raw, bots: from === 'bots' ? rest : [...stored.bots, bot], archived: from === 'bots' ? [...archived, bot] : rest, dismissed: stored.dismissed })
     return bot
@@ -354,8 +354,8 @@ export async function updateBot(paths: VaultPaths, id: string, patch: BotPatch):
   if (copy.purpose !== undefined) copy.purpose = copy.purpose.trim().slice(0, 2000)
   return mutateBots(paths, (bots) => {
     const bot = bots.find((b) => b.id === id)
-    if (!bot) throw new Error('no such comet')
-    if (bot.primary && Object.hasOwn(copy, 'primary') && copy.primary !== true) throw new Error('the primary comet stays primary until another one is made primary')
+    if (!bot) throw new Error('no such bot')
+    if (bot.primary && Object.hasOwn(copy, 'primary') && copy.primary !== true) throw new Error('the primary bot stays primary until another one is made primary')
     if (copy.primary) for (const other of bots) if (other !== bot) delete other.primary
     const was = bot.name.trim()
     if (copy.name && copy.name !== was) bot.formerNames = [...(bot.formerNames ?? []).filter(name => name !== was && name !== copy.name), was].slice(-8)

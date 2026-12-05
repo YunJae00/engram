@@ -126,7 +126,7 @@ test('orb avatars: sidebar, no chat header or info pane, the new-bot picker, per
   await page.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
   await app!.evaluate(({ BrowserWindow }, event) => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', event)
-  }, { type: 'comet:working', channel: `bot-${two.id}`, working: true })
+  }, { type: 'bot:working', channel: `bot-${two.id}`, working: true })
   const working = `[data-testid="bot-${two.id}"] .sidebar-conversation-avatar > .bot-avatar`
   const idle = `[data-testid="bot-${old.id}"] .sidebar-conversation-avatar > .bot-avatar`
   await expect(page.locator(`${working} .bot-orb`)).toHaveAttribute('data-motion', 'working')

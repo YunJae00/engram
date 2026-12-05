@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { resumeCheckpoint, type VaultPaths } from 'core'
-import { changeCheckpoint, readCheckpoint } from '../src/main/comet-checkpoint.js'
+import { changeCheckpoint, readCheckpoint } from '../src/main/bot-checkpoint.js'
 
 it('persists concurrent requests and checkpoints without losing either, and clears only acknowledged requests', async () => {
   const cache = await mkdtemp(join(tmpdir(), 'engram-checkpoint-'))

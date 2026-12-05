@@ -13,7 +13,7 @@ export async function run(page, { app, paths, expect, openActivity }) {
   const thread = page.getByTestId('bots-thread')
   const status = thread.getByRole('status')
   const noCards = async () => {
-    await expect(thread.locator('.comet-work-card, [data-testid="comet-work-toggle"], [data-testid="bots-work-steps"]')).toHaveCount(0)
+    await expect(thread.locator('.bot-work-card, [data-testid="bot-work-toggle"], [data-testid="bots-work-steps"]')).toHaveCount(0)
     for (const line of work) await expect(thread).not.toContainText(line)
   }
   const preservedText = async () => {
@@ -44,7 +44,7 @@ export async function run(page, { app, paths, expect, openActivity }) {
       const liveWork = []
       for (const [line, label] of [['collect_results: current check', 'Checking collected details'], ['task_plan: current plan', 'Planning the steps']]) {
         liveWork.push(line)
-        await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0].webContents.send('engram:event', event), { type: 'comet:step', channel: `bot-${bot.id}`, line })
+        await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0].webContents.send('engram:event', event), { type: 'bot:step', channel: `bot-${bot.id}`, line })
         await expect(status).toHaveCount(1)
         await expect(status).toHaveAttribute('aria-label', label)
         expect(label).not.toBe(initialLabel)

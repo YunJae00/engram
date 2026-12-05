@@ -1,6 +1,6 @@
 # Capture sources and timing
 
-Cosmos is a view over filed notes, not a raw activity recorder. Data first enters the local inbox; the selected filing model turns it into notes. A disconnected account or usage limit pauses that second step without removing pending captures.
+Sky is a view over filed notes, not a raw activity recorder. Data first enters the local inbox; the selected filing model turns it into notes. A disconnected account or usage limit pauses that second step without removing pending captures.
 
 | Entry point | Data read | Route |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Cosmos is a view over filed notes, not a raw activity recorder. Data first enter
 
 ## Desk journal
 
-Ctrl+Shift+Space (Cmd+Shift+Space on macOS) opens a compact Comet composer near the pointer. Enter creates a conversation and starts its task; it does not file the text as a note. Shift+Enter adds a line. Esc or clicking outside dismisses the composer while keeping its draft until submission or app exit.
+Ctrl+Shift+Space (Cmd+Shift+Space on macOS) opens a compact Bot composer near the pointer. Enter creates a conversation and starts its task; it does not file the text as a note. Shift+Enter adds a line. Esc or clicking outside dismisses the composer while keeping its draft until submission or app exit.
 
 The journal is enabled by default and can be disabled in Settings. It does not record screen pixels, keystrokes, or document contents. Long-lived windows are checkpointed every five minutes. A long sampling gap starts a new span rather than counting sleep as work; returning to Engram closes the previous app's span.
 

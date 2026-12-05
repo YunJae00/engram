@@ -306,7 +306,7 @@ export async function ensureDesktopControl(lane: string, options: { app?: string
     if (active) {
       const wanted = options.app?.trim().toLocaleLowerCase()
       if (!wanted || active.binding.name.toLocaleLowerCase().includes(wanted)) { await beginNative(active); return active.binding }
-      stopDesktopControl('The comet moved to another app.', true)
+      stopDesktopControl('The bot moved to another app.', true)
       paused = undefined
     }
     if (paused && paused.lane === lane && !paused.resumable) throw stoppedError(lane)

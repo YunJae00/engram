@@ -114,7 +114,7 @@ async function runBrain(brain: string): Promise<any[]> {
         if (!e.channel) return
         const seen = w.__eval[e.channel] ??= { done: [], returned: [], steps: 0 }
         if (e.type === 'chat:done') seen.done.push(e.text)
-        if (e.type === 'comet:step') seen.steps += 1
+        if (e.type === 'bot:step') seen.steps += 1
         if (e.type === 'chat:steer-returned') seen.returned.push(...e.texts)
       })
     })

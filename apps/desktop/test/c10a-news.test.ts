@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { cometTools, type AgentTool, type Engine, type HarnessMetric, type ToolSessionJob } from 'core'
+import { botTools, type AgentTool, type Engine, type HarnessMetric, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 
 async function turn(page: string, ask: string, draft: string) {
@@ -41,7 +41,7 @@ function courier(second: boolean) {
 }
 async function search(second: boolean) {
   const { asked, fetchPage } = courier(second), metrics: HarnessMetric[] = []
-  const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never, onMetric: metric => { metrics.push(metric) } }).find(one => one.name === 'search_web')!
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never, onMetric: metric => { metrics.push(metric) } }).find(one => one.name === 'search_web')!
   const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: ask, steps: [], read: '' } as never)
   return { out, asked, metrics }
 }
@@ -132,7 +132,7 @@ test('c10a r3: an undated round still reaches the model, after the dated one, an
     const rows = [...article('지놈랩, 신약 플랫폼으로 120억 원 시리즈B 투자 유치', 'https://www.example-news.kr/a', '3일 전'), { text: '하모니셀, 세포치료제 80억 원 투자 유치', url: 'https://www.other-daily.kr/b' }]
     const text = ['지놈랩, 신약 플랫폼으로 120억 원 시리즈B 투자 유치', '3일 전', ' .'.repeat(200), '하모니셀, 세포치료제 80억 원 투자 유치', ' .'.repeat(200)].join('\n')
     const fetchPage = async (url: string) => ({ url, text, links: rows })
-    const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
+    const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
     const out = await tool.run({ query: '바이오 스타트업 투자 유치', kind: 'news' }, { task: asked2, steps: [], read: '' } as never)
     const items = out.split('\n').filter(line => line.startsWith('- '))
     expect(items).toHaveLength(2)

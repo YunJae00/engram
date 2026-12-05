@@ -13,7 +13,7 @@ const HAYSTACKS = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'has
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken])
 const JOINS = new Set([ts.SyntaxKind.PlusToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken])
 const ENGINE_FILE = 'packages/core/src/engine/types.ts'
-const MODEL_FUNCTIONS = { collectResult: ENGINE_FILE, runComet: 'packages/core/src/agent-session.ts', runToolSession: 'packages/core/src/agent-session.ts', runAgentLoop: 'packages/core/src/agent-loop.ts' }
+const MODEL_FUNCTIONS = { collectResult: ENGINE_FILE, runBot: 'packages/core/src/agent-session.ts', runToolSession: 'packages/core/src/agent-session.ts', runAgentLoop: 'packages/core/src/agent-loop.ts' }
 const ENGINE_METHODS = new Set(['run', 'runTools', 'quick'])
 
 const OWNERS = ['step3-pgen-b', 'step3-pgen-c', 'step3-pgen-d', 'step3-pgen-e', 'step3-pgen-f', 'step3-pgen-g', 'step3-7', 'step3-9', 'step3-10', 'step3-pf-n1', 'step3-pf-2', 'step3-pf-3', 'step3-pf-3b', 'step3-pf-4a', 'step3-pf-4b', 'step3-pf-4c', 'step3-pf-4d', 'step3-pf-4e', 'step3-pf-5', 'step3-pf-6', 'step3-pf-7a', 'step3-pf-7b', 'step3-pf-7c', 'step3-pf-7d', 'step3-pf-7e', 'step3-pf-7f', 'step3-pf-8a', 'step3-pf-8b', 'step3-pf-8c', 'step3-pf-x1', 'step3-pf-x2a', 'step3-pf-x2b', 'step3-pf-x2c', 'step3-pf-l1', 'step3-pf-l2', 'step3-pf-l3', 'step3-pf-r1', 'step3-pf-r2', 'step3-pf-r3', 'step3-pf-10', 'step3-pf-n2', 'step3-pf-n3a', 'step3-pf-n3b', 'step3-pf-n3c']
@@ -26,15 +26,15 @@ const LANE = new Set(['takesCompanyLane', 'isStatusAsk', 'isCompanyAsk', 'isAssi
 const CALL_OWNERS = [
   [/\/(answer|first-line|engine-\w+-voice|team-runner|helper-lanes|agent-loop)\.ts$|^apps\/desktop\/src\/main\/runner\.ts$/, 'step3-pgen-b'],
   [/\/jobs\/|\/(first-filing|conflict|ingest|work-map|work-map-job|team|setup-connection|dev-claude)\.ts$/, 'step3-pgen-g'],
-  [/\/(ipc|bot-memory|comet-memory|comet-title|routine-task|routine-chat|routine-driver|skills|keeper|work-guide|work-guide-learn|mcp|chat-attachments|teammate-search|delegated-tasks|task-runner)\.ts$/, 'step3-pgen-d'],
+  [/\/(ipc|bot-memory|bot-memory|bot-title|routine-task|routine-chat|routine-driver|skills|keeper|work-guide|work-guide-learn|mcp|chat-attachments|teammate-search|delegated-tasks|task-runner)\.ts$/, 'step3-pgen-d'],
   [/\/engine\/(types|trace)\.ts$|\/(agent-session|ai-selection|model-call-gate|engine-claude[\w-]*|engine-codex[\w-]*|engine-cloud)\.ts$/, 'carrier'],
 ]
 const PROSE_OWNERS = [
   [/\/(agent-history|agent-session|agent-session-shape|agent-prompt|task-proposal|native-tools|team-hire-tools|first-line|engine-\w+-voice)\.ts$/, 'step3-pgen-b'],
-  [/\/(team-tools|file-move|comet-tools|tool-args|tool-budget)\.ts$/, 'step3-pgen-c'],
+  [/\/(team-tools|file-move|bot-tools|tool-args|tool-budget)\.ts$/, 'step3-pgen-c'],
   [/\/company-tools\.ts$/, 'step3-10'],
   [/\/jobs\/|\/(conflict|ingest|work-map|team|setup-connection|agents-template|app-reset|dev-[\w-]+)\.ts$/, 'step3-pgen-g'],
-  [/\/(desktop|office|page|live-document|comet-page|comet-navigation)[\w-]*\.ts$|\/(agent-browser|agent-courier|agent-screen|agent-plan|activity-script|render-file|collection-progress|approval-tools|document-tools|file-work|file-workbook|learning-tools|preferences-tools|schedule-tools|teammate-tools|work-capabilities|work-evidence|result-check|notification-watch|external-connection|engine-codex|engine-cloud)\.ts$/, 'step3-pgen-f'],
+  [/\/(desktop|office|page|live-document|bot-page|bot-navigation)[\w-]*\.ts$|\/(agent-browser|agent-courier|agent-screen|agent-plan|activity-script|render-file|collection-progress|approval-tools|document-tools|file-work|file-workbook|learning-tools|preferences-tools|schedule-tools|teammate-tools|work-capabilities|work-evidence|result-check|notification-watch|external-connection|engine-codex|engine-cloud)\.ts$/, 'step3-pgen-f'],
 ]
 
 const inFiles = (file, names) => names.some(name => file === name || file.endsWith(`/${name}`))

@@ -10,7 +10,7 @@ vi.mock('core', async (importOriginal) => {
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { rememberTurn, taskRecall } from '../src/main/comet-memory.js'
+import { rememberTurn, taskRecall } from '../src/main/bot-memory.js'
 
 function note(id: string, body: string, status = 'current', type = 'note'): Note {
   return parseNote(`---\nid: ${id}\nstatus: ${status}\ntype: ${type}\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n${body}`)
@@ -62,7 +62,7 @@ it('carries prior routine outcome and uncertain-write state without treating the
 
 async function tempPaths(): Promise<VaultPaths> {
   await mkdir(resolve('tmp'), { recursive: true })
-  const root = await mkdtemp(resolve('tmp/comet-memory-'))
+  const root = await mkdtemp(resolve('tmp/bot-memory-'))
   const paths = { root, workspace: root, cache: join(root, '.engram'), notes: join(root, 'notes') } as unknown as VaultPaths
   await mkdir(paths.notes, { recursive: true })
   return paths

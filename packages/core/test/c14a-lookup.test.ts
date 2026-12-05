@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { navigationTools } from '../src/comet-navigation-tools.js'
-import type { CometToolDeps } from '../src/comet-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
+import type { BotToolDeps } from '../src/bot-tools.js'
 import { handBacks } from '../src/company-tools.js'
 import type { MemberData, TeamMember } from '../src/delegated-tasks.js'
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
@@ -15,7 +15,7 @@ function finder(rows: ReturnType<typeof row>[]) {
     if (signal?.aborted) throw new Error('stopped')
     return { url, title: '', text: rows.map(one => `${one.title}\n${one.says}\n`).join('\n'), links: rows.flatMap(one => [{ text: one.title, url: one.url }, { text: one.when, url: one.url }]) }
   }
-  const tool = navigationTools({ courier: { fetchPage }, guided: false, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as CometToolDeps).find(one => one.name === 'search_web')!
+  const tool = navigationTools({ courier: { fetchPage }, guided: false, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
   return { fetched, tool }
 }
 const addresses = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)

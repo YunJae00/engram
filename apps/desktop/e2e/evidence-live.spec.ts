@@ -34,7 +34,7 @@ for (const engine of ['codex', 'claude'] as const) test(`live ${engine} chat com
     const message = `Open ${url}. Wait for "Example Domain" and verify that text is visible. Save a screenshot, with the private field masked, then upload that screenshot to "Attach evidence". Verify "Attachment saved" appears. Return the saved file link and path. Use only the browser.`
     const result = await page.evaluate(async ({ engine, botId, message }) => {
       const events: unknown[] = []
-      const off = window.engram.onEvent(event => { if ('channel' in event && event.channel === `bot-${botId}`) { events.push(event); if (event.type === 'comet:step') console.log('EVIDENCE_STEP', event.line) } })
+      const off = window.engram.onEvent(event => { if ('channel' in event && event.channel === `bot-${botId}`) { events.push(event); if (event.type === 'bot:step') console.log('EVIDENCE_STEP', event.line) } })
       try { const answer = await window.engram.chatSend({ engineId: engine, botId, channel: `bot-${botId}`, message, history: [] }); return { answer, events } }
       finally { off() }
     }, { engine, botId: bot.id, message })

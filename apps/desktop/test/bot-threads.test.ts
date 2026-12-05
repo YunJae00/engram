@@ -1,60 +1,60 @@
 import { describe, expect, it } from 'vitest'
-import { cometChannel, cometOfChannel, createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { botChannel, botOfChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { answerText, drawnBubbles } from '../src/renderer/src/markdown.js'
 
 const BOT = 'bot-abc-1'
-const channel = cometChannel(BOT)
+const channel = botChannel(BOT)
 
-describe('cometThreads', () => {
+describe('botThreads', () => {
   it('says one failure once, keeps its kind, and gives the message back to send again', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Check Friday tables')
-    store.handleEvent({ type: 'comet:working', channel, working: true })
+    store.handleEvent({ type: 'bot:working', channel, working: true })
     store.handleEvent({ type: 'chat:error', channel, message: 'stream disconnected before completion', kind: 'outage', provider: 'ChatGPT' })
     store.fail(BOT, 'stream disconnected before completion')
     const failed = store.thread(BOT).messages.filter(m => m.error)
     expect(failed).toHaveLength(1)
     expect(failed[0]).toMatchObject({ errorKind: 'outage', provider: 'ChatGPT' })
-    store.handleEvent({ type: 'comet:working', channel, working: false })
+    store.handleEvent({ type: 'bot:working', channel, working: false })
     expect(store.takeFailed(BOT)).toEqual({ text: 'Check Friday tables', attachments: [] })
     expect(store.thread(BOT).messages).toEqual([])
     expect(store.takeFailed(BOT)).toBeNull()
   })
   it('stops attributing model wait to a browser read that already completed', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Inspect the report')
-    store.handleEvent({ type: 'comet:step', channel, line: 'read_open_page: ' })
+    store.handleEvent({ type: 'bot:step', channel, line: 'read_open_page: ' })
     expect(store.thread(BOT).awaitingModel).toBe(false)
-    store.handleEvent({ type: 'comet:observed', channel })
+    store.handleEvent({ type: 'bot:observed', channel })
     expect(store.thread(BOT).awaitingModel).toBe(true)
     expect(store.thread(BOT).workLines).toEqual(['read_open_page: '])
-    store.handleEvent({ type: 'comet:step', channel, line: 'look: ' })
+    store.handleEvent({ type: 'bot:step', channel, line: 'look: ' })
     expect(store.thread(BOT).awaitingModel).toBe(false)
   })
   it('receives an unattended task that starts while this view is idle', () => {
-    const store = createCometThreads(BOT)
-    store.handleEvent({ type: 'comet:working', channel, working: true })
+    const store = createBotThreads(BOT)
+    store.handleEvent({ type: 'bot:working', channel, working: true })
     store.handleEvent({ type: 'chat:token', channel, text: 'Partial' })
     store.handleEvent({ type: 'chat:done', channel, text: 'Finished' })
-    store.handleEvent({ type: 'comet:working', channel, working: false })
+    store.handleEvent({ type: 'bot:working', channel, working: false })
     expect(store.thread(BOT).messages).toEqual([{ role: 'assistant', text: 'Finished', streaming: false }])
   })
   it('keeps Stop available after an answer until the task releases its channel', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Read activity and remark')
-    store.handleEvent({ type: 'comet:working', channel, working: true })
+    store.handleEvent({ type: 'bot:working', channel, working: true })
     store.handleEvent({ type: 'chat:done', channel, text: 'Initial answer' })
     expect(store.thread(BOT).busy).toBe(true)
     store.carryOn(BOT)
     expect(store.thread(BOT).messages.at(-1)?.streaming).toBe(true)
     store.handleEvent({ type: 'chat:done', channel, text: 'Checked answer' })
     expect(store.thread(BOT).busy).toBe(true)
-    store.handleEvent({ type: 'comet:working', channel, working: false })
+    store.handleEvent({ type: 'bot:working', channel, working: false })
     expect(store.thread(BOT).busy).toBe(false)
     expect(store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)).toEqual(['Initial answer', 'Checked answer'])
   })
   it('does not replace a completed reply with an older transcript read', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.fresh(BOT)
     store.begin(BOT, 'Run the saved task')
     const before = store.thread(BOT).doneSeen
@@ -63,13 +63,13 @@ describe('cometThreads', () => {
     expect(store.thread(BOT).messages.at(-1)?.text).toBe('Connect an AI in Settings')
     expect(store.thread(BOT).doneSeen).toBeGreaterThan(before)
   })
-  it('maps a channel back to its comet', () => {
-    expect(cometOfChannel(channel)).toBe(BOT)
-    expect(cometOfChannel('panel')).toBeNull()
+  it('maps a channel back to its bot', () => {
+    expect(botOfChannel(channel)).toBe(BOT)
+    expect(botOfChannel('panel')).toBeNull()
   })
 
   it('keeps the selection and the draft without a view', () => {
-    const store = createCometThreads(null)
+    const store = createBotThreads(null)
     store.select(BOT)
     store.setDraft(BOT, 'half a question')
     expect(store.getSnapshot().selectedId).toBe(BOT)
@@ -77,7 +77,7 @@ describe('cometThreads', () => {
   })
 
   it('stores typing without notifying the conversation tree', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     let notifications = 0
     let drafts = 0
     const unsubscribeDraft = store.subscribeDraft(() => drafts++)
@@ -95,7 +95,7 @@ describe('cometThreads', () => {
   })
 
   it('keeps attachment drafts isolated across chat switches and clears only the sent chat', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     const file = { id: 'attachment-one', name: 'brief.pdf', size: 100 }
     store.setAttachments(BOT, [file])
     store.select('other')
@@ -109,33 +109,33 @@ describe('cometThreads', () => {
   })
 
   it('retains attachment IDs through sends, disk reloads and follow-up history', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Read the attached file', ['cached-id'])
     store.handleEvent({ type: 'chat:done', channel, text: 'Read it.' })
     expect(store.begin(BOT, 'Now summarize it')[0]!.attachments).toEqual(['cached-id'])
-    const reloaded = createCometThreads(BOT)
+    const reloaded = createBotThreads(BOT)
     reloaded.load(BOT, [{ role: 'user', text: 'Read the attached file', attachments: ['cached-id'] }, { role: 'assistant', text: 'Read it.' }])
     expect(reloaded.begin(BOT, 'Now summarize it')[0]!.attachments).toEqual(['cached-id'])
   })
 
   it('keeps selected conversation snapshots stable while another chat streams', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, [{ role: 'assistant', text: 'settled answer' }])
     const selected = store.thread(BOT)
     store.begin('background', 'research')
     for (let i = 0; i < 100; i++) {
-      store.handleEvent({ type: 'chat:token', channel: cometChannel('background'), text: 'word ' })
+      store.handleEvent({ type: 'chat:token', channel: botChannel('background'), text: 'word ' })
       expect(store.getSnapshot().selectedId).toBe(BOT)
       expect(store.thread(BOT)).toBe(selected)
     }
-    store.handleEvent({ type: 'chat:done', channel: cometChannel('background'), text: 'finished' })
+    store.handleEvent({ type: 'chat:done', channel: botChannel('background'), text: 'finished' })
     expect(store.thread(BOT)).toBe(selected)
     store.select('background')
     expect(store.thread(store.getSnapshot().selectedId).messages.at(-1)?.text).toBe('finished')
   })
 
   it('keeps a turn in flight on top of a disk reload', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, [{ role: 'user', text: 'old' }, { role: 'assistant', text: 'older answer' }])
     const history = store.begin(BOT, 'new question')
     expect(history).toEqual([{ role: 'user', text: 'old' }, { role: 'assistant', text: 'older answer' }])
@@ -149,9 +149,9 @@ describe('cometThreads', () => {
   })
 
   it('lands tokens, steps and done with no listener attached', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
-    expect(store.handleEvent({ type: 'comet:step', channel, line: 'searching' })).toBe(BOT)
+    expect(store.handleEvent({ type: 'bot:step', channel, line: 'searching' })).toBe(BOT)
     expect(store.handleEvent({ type: 'chat:token', channel, text: 'a' })).toBe(BOT)
     expect(store.handleEvent({ type: 'chat:token', channel, text: 'b' })).toBe(BOT)
     expect(store.thread(BOT).workLines).toEqual(['searching'])
@@ -164,7 +164,7 @@ describe('cometThreads', () => {
   })
 
   it('does not duplicate a routine request persisted before its replay finishes', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Run notices.')
     store.load(BOT, [{ role: 'user', text: 'Run notices.' }])
     expect(store.thread(BOT).messages.map((message) => message.text)).toEqual(['Run notices.', ''])
@@ -173,7 +173,7 @@ describe('cometThreads', () => {
   })
 
   it('accepts a finished transcript before its done event without replaying the pending pair', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     const completed = [{ role: 'user' as const, text: 'Run notices.' }, { role: 'assistant' as const, text: 'Finished notices.' }]
     store.begin(BOT, 'Run notices.')
     store.load(BOT, completed)
@@ -185,8 +185,8 @@ describe('cometThreads', () => {
     expect(store.thread(BOT).messages.at(-1)?.streaming).toBe(true)
   })
 
-  it('ignores events for a comet that is not busy and for other surfaces', () => {
-    const store = createCometThreads(BOT)
+  it('ignores events for a bot that is not busy and for other surfaces', () => {
+    const store = createBotThreads(BOT)
     expect(store.handleEvent({ type: 'chat:token', channel, text: 'x' })).toBeNull()
     store.begin(BOT, 'q')
     expect(store.handleEvent({ type: 'chat:token', channel: 'panel', text: 'x' })).toBeNull()
@@ -194,7 +194,7 @@ describe('cometThreads', () => {
   })
 
   it('settles the seat on stop and on error', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
     store.stop(BOT, 'Stopped.')
     expect(store.thread(BOT).busy).toBe(false)
@@ -206,7 +206,7 @@ describe('cometThreads', () => {
   })
 
   it('adopts an answer that was already running elsewhere', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, [{ role: 'user', text: 'q' }])
     store.adopt(BOT)
     expect(store.thread(BOT).busy).toBe(true)
@@ -217,8 +217,8 @@ describe('cometThreads', () => {
     expect(store.thread(BOT).messages.at(-1)?.text).toBe('late answer')
   })
 
-  it('forgets a deleted comet and drops its selection', () => {
-    const store = createCometThreads(BOT)
+  it('forgets a deleted bot and drops its selection', () => {
+    const store = createBotThreads(BOT)
     store.setDraft(BOT, 'x')
     store.forget(BOT)
     expect(store.getSnapshot().selectedId).toBeNull()
@@ -228,7 +228,7 @@ describe('cometThreads', () => {
 
 describe('stop leaves a mark the abort echo can read', () => {
   it('marks the thread stopped, ignores the echo as news, and keeps the mark until an explicit new request', () => {
-    const store = createCometThreads('a')
+    const store = createBotThreads('a')
     store.begin('a', 'what was decided?')
     store.stop('a', 'Stopped.')
     expect(store.thread('a').busy).toBe(false)
@@ -241,7 +241,7 @@ describe('stop leaves a mark the abort echo can read', () => {
   })
 
   it('counts completions nobody was waiting for, so an adopt in flight can stand down', () => {
-    const store = createCometThreads('a')
+    const store = createBotThreads('a')
     expect(store.thread('a').doneSeen).toBe(0)
     store.noteDone('a')
     expect(store.thread('a').doneSeen).toBe(1)
@@ -252,10 +252,10 @@ describe('stop leaves a mark the abort echo can read', () => {
 
 describe('what the turn did stays readable', () => {
   it('keeps the steps after the answer lands, and clears them when the next turn starts', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'what did I do last week?')
-    store.handleEvent({ type: 'comet:step', channel, line: 'open_page: https://one.example' })
-    store.handleEvent({ type: 'comet:step', channel, line: 'press: #12' })
+    store.handleEvent({ type: 'bot:step', channel, line: 'open_page: https://one.example' })
+    store.handleEvent({ type: 'bot:step', channel, line: 'press: #12' })
     store.handleEvent({ type: 'chat:token', channel, text: 'Last week you' })
     expect(store.thread(BOT).workLines).toEqual(['open_page: https://one.example', 'press: #12'])
     store.handleEvent({ type: 'chat:done', channel, text: 'Last week you fixed bugs.' })
@@ -268,16 +268,16 @@ describe('what the turn did stays readable', () => {
   })
 
   it(`keeps the whole turn's steps, not the last few`, () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
-    for (let i = 0; i < 12; i++) store.handleEvent({ type: 'comet:step', channel, line: `press: #${i}` })
+    for (let i = 0; i < 12; i++) store.handleEvent({ type: 'bot:step', channel, line: `press: #${i}` })
     expect(store.thread(BOT).workLines).toHaveLength(12)
   })
 })
 
 describe('words written before an action', () => {
   it('stay as ordered progress messages after an action begins', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
     store.handleEvent({ type: 'chat:token', channel, text: 'Let me check the page.' })
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
@@ -292,7 +292,7 @@ describe('words written before an action', () => {
 
 describe('an offer that follows its answer', () => {
   it('lands on the settled thread, and never on a stopped one', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
     store.handleEvent({ type: 'chat:done', channel, text: 'done' })
     store.handleEvent({ type: 'chat:offer', channel, offer: { kind: 'keep', name: 'Morning check', goal: 'check it', does: 'opens the page' } })
@@ -307,12 +307,12 @@ describe('an offer that follows its answer', () => {
 
 describe('a draft held for its check', () => {
   it('leaves the thread while the check runs, and the checked answer arrives once', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Summarize last week')
-    store.handleEvent({ type: 'comet:working', channel, working: true })
+    store.handleEvent({ type: 'bot:working', channel, working: true })
     store.handleEvent({ type: 'chat:token', channel, text: 'Draft total: 58 hr' })
     store.carryOn(BOT)
-    store.handleEvent({ type: 'comet:step', channel, line: 'note: Checking the result against your request' })
+    store.handleEvent({ type: 'bot:step', channel, line: 'note: Checking the result against your request' })
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true, drop: true })
     expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'Draft total: 58 hr', streaming: true, checking: true })
     expect(store.thread(BOT).workLines).toEqual(['note: Checking the result against your request'])
@@ -321,7 +321,7 @@ describe('a draft held for its check', () => {
   })
 
   it('does not repeat a question when the thread on disk also holds words sent while it was answered', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.begin(BOT, 'Find the postings')
     store.handleEvent({ type: 'chat:token', channel, text: 'Found three' })
     store.load(BOT, [{ role: 'user', text: 'Find the postings' }, { role: 'user', text: 'Only Seoul' }, { role: 'assistant', text: 'Found three' }])
@@ -330,12 +330,12 @@ describe('a draft held for its check', () => {
 })
 
 it('stops the delegated task immediately and ignores its late working notification until a new request', () => {
-  const store = createCometThreads()
+  const store = createBotThreads()
   store.begin('stop-task', 'Read the items')
-  store.handleEvent({ type: 'comet:working', channel: 'bot-stop-task', working: true })
+  store.handleEvent({ type: 'bot:working', channel: 'bot-stop-task', working: true })
   store.stop('stop-task', 'Stopped')
   expect(store.thread('stop-task').busy).toBe(false)
-  store.handleEvent({ type: 'comet:working', channel: 'bot-stop-task', working: true })
+  store.handleEvent({ type: 'bot:working', channel: 'bot-stop-task', working: true })
   expect(store.thread('stop-task').busy).toBe(false)
   store.begin('stop-task', 'A new explicit request')
   expect(store.thread('stop-task').busy).toBe(true)
@@ -343,7 +343,7 @@ it('stops the delegated task immediately and ignores its late working notificati
 })
 
 it('keeps a persisted progress prefix in place when a message came between it and the final answer', () => {
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.load(BOT, [
     { role: 'assistant', text: 'A ', progress: true },
     { role: 'user', text: 'Q' },
@@ -356,7 +356,7 @@ it('keeps a persisted progress prefix in place when a message came between it an
 })
 
 it('keeps live steering progress separate from the final answer suffix', () => {
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.begin(BOT, 'Start')
   store.handleEvent({ type: 'chat:token', channel, text: 'A ' })
   store.noteUser(BOT, 'Q')
@@ -366,7 +366,7 @@ it('keeps live steering progress separate from the final answer suffix', () => {
 })
 it('shows no suggestion tail under messages sent while the replies block streamed', () => {
   for (const cut of ['Counted.\n\n```replies\nMore', 'Counted.\n\n``']) {
-    const full = 'Counted.\n\n```replies\nMore\nThemes\n```', store = createCometThreads(BOT)
+    const full = 'Counted.\n\n```replies\nMore\nThemes\n```', store = createBotThreads(BOT)
     store.begin(BOT, 'Count')
     store.handleEvent({ type: 'chat:token', channel, text: cut })
     store.noteUser(BOT, 'Q')
@@ -379,7 +379,7 @@ it('shows no suggestion tail under messages sent while the replies block streame
   }
 })
 it('keeps the full answer suggestions as chips under a mid-stream tail', () => {
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.begin(BOT, 'Start')
   store.handleEvent({ type: 'chat:token', channel, text: 'A ' })
   store.noteUser(BOT, 'Q')
@@ -391,7 +391,7 @@ it('keeps the full answer suggestions as chips under a mid-stream tail', () => {
 })
 
 it('keeps each reply under its own question when three messages are sent back to back', () => {
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.begin(BOT, 'Q1')
   store.handleEvent({ type: 'chat:token', channel, text: '2' })
   store.noteUser(BOT, 'Q2')
@@ -399,13 +399,13 @@ it('keeps each reply under its own question when three messages are sent back to
   store.noteUser(BOT, 'Q3')
   store.handleEvent({ type: 'chat:done', channel, text: '2예요.' })
   expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['Q1', '2예요.', 'Q2', 'Q3'])
-  store.handleEvent({ type: 'comet:working', channel, working: true })
+  store.handleEvent({ type: 'bot:working', channel, working: true })
   store.handleEvent({ type: 'chat:token', channel, text: '4예요.' })
   expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['Q1', '2예요.', 'Q2', '4예요.', 'Q3'])
 })
 it('does not cut a streaming table at a follow-up, live or after a reload', () => {
   const table = '| n | item |\n|---|---|\n| 4 | 물티슈 |\n| 5 | 쓰레기봉투 |'
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.begin(BOT, 'List')
   store.handleEvent({ type: 'chat:token', channel, text: table.slice(0, 30) })
   store.noteUser(BOT, 'If it rains?')
@@ -413,7 +413,7 @@ it('does not cut a streaming table at a follow-up, live or after a reload', () =
   expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['List', table, 'If it rains?'])
   store.load(BOT, [{ role: 'user', text: 'List', at: '2026-11-15T00:00:00Z' }, { role: 'user', text: 'If it rains?', aside: true }])
   expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['List', table, 'If it rains?'])
-  const saved = createCometThreads(BOT)
+  const saved = createBotThreads(BOT)
   saved.load(BOT, [
     { role: 'user', text: 'List' },
     { role: 'user', text: 'If it rains?', aside: true },
@@ -426,7 +426,7 @@ it('does not cut a streaming table at a follow-up, live or after a reload', () =
 })
 
 it('shows a saved failed turn as an error after a reload and keeps it out of the next request', () => {
-  const store = createCometThreads(BOT)
+  const store = createBotThreads(BOT)
   store.load(BOT, [{ role: 'user', text: '회의록 정리해줘' }, { role: 'assistant', text: 'Invalid model', error: true, errorKind: 'unknown', provider: 'Claude' }])
   expect(store.thread(BOT).messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Invalid model', error: true, errorKind: 'unknown', provider: 'Claude' })
   expect(store.begin(BOT, '다시').map(turn => turn.text)).toEqual(['회의록 정리해줘'])

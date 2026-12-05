@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, removeBotTask, runComet, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, removeBotTask, runBot, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -7,7 +7,7 @@ import { toolKit } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
 import type { teamRunner } from './team-runner.js'
 
-type LoopOptions = NonNullable<Parameters<typeof runComet>[2]>
+type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
 type AckInputs = Parameters<typeof beginFirstLine>[0]
 
 function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
@@ -133,7 +133,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     let shortlist: LoopOptions['skills']
     const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
       const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
-      return runComet({ engine, workdir: engineCwd(paths), tools: menu }, message, {
+      return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {
         guided: false,
         session: botId,
         history,

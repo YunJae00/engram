@@ -1,7 +1,7 @@
 import { HANDED_BACK } from '../src/prompt.js'
 import { expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
@@ -26,7 +26,7 @@ async function lead(ask: string, draft: string, handed?: string): Promise<{ answ
       return { answer: draft }
     },
   } as unknown as Engine
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: handed === undefined ? [] : [assign] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: handed === undefined ? [] : [assign] }, ask, { guided: false })
   return { answer: result.answer, jobs, got }
 }
 

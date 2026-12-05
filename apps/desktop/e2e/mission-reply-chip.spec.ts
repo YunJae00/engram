@@ -29,7 +29,7 @@ test.beforeEach(async () => {
     await appendBotTurn(paths, bot.id, { role: 'user', text: `${name} 혜성 찾아줘`, at })
     await appendBotTurn(paths, bot.id, { role: 'assistant', text: `${name} 혜성은 단주기 혜성입니다.\n\n\`\`\`replies\n${CHIPS[index]!.join('\n')}\n\`\`\``, at })
   }
-  server = createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<html><head><title>Page ${req.url}</title></head><body><h1>Comet</h1></body></html>`) })
+  server = createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<html><head><title>Page ${req.url}</title></head><body><h1>Bot</h1></body></html>`) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('the local site did not start')
@@ -89,7 +89,7 @@ async function openChat(index: number): Promise<void> {
   await expect(row).toHaveClass(/active/)
   await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[index]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
   const lane = `bot-${bots[index]!.id}`
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:step', channel, line: 'read_open_page: Comet' }), lane)
+  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'read_open_page: Bot' }), lane)
   await page.evaluate(({ url, lane }) => window.engram.agentGo(url, lane), { url: siteUrl, lane })
   await expect(page.getByTestId('preview-card')).toBeVisible({ timeout: 20_000 })
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cometTools } from '../src/comet-tools.js'
+import { botTools } from '../src/bot-tools.js'
 import { stepPrompt, wrapUpPrompt } from '../src/agent-prompt.js'
 import { PAGE_STEPS_LINE, promptFor, promptParts, skillIndexLines, SPEAK_RULE } from '../src/prompt.js'
 
@@ -7,7 +7,7 @@ const BASE = { engineId: 'claude', desktop: false, workflow: false, browser: fal
 import { openRuleLines } from './rules.js'
 import { sessionRules } from './rules.js'
 
-describe('a comet speaks to the person, not about them', () => {
+describe('a bot speaks to the person, not about them', () => {
   it('the open rules ask for direct, first-person progress lines and forbid third-person narration', () => {
     const rule = openRuleLines().join('\n').includes(SPEAK_RULE) ? SPEAK_RULE : undefined
     expect(rule).toBeDefined()
@@ -28,7 +28,7 @@ describe('a comet speaks to the person, not about them', () => {
   })
 })
 
-describe('a comet describes its work in plain words of the thread language', () => {
+describe('a bot describes its work in plain words of the thread language', () => {
   const guided = [stepPrompt('문서 고쳐줘', [], []), wrapUpPrompt('문서 고쳐줘', [], [])]
   const open = [openRuleLines().join('\n'), stepPrompt('fix the doc', [], [], undefined, undefined, undefined, false), wrapUpPrompt('fix the doc', [], [])]
 
@@ -50,7 +50,7 @@ describe('a comet describes its work in plain words of the thread language', () 
   })
 })
 
-describe('a comet sounds like a coworker who commits to the job', () => {
+describe('a bot sounds like a coworker who commits to the job', () => {
   const system = sessionRules({ desktop: false, workflow: false, browser: false, planned: false, pageSteps: false })
   const prompts = [system, openRuleLines().join('\n'), stepPrompt('t', [], [], undefined, undefined, undefined, false), wrapUpPrompt('t', [], [])]
 
@@ -71,7 +71,7 @@ describe('a comet sounds like a coworker who commits to the job', () => {
   })
 
   it('skips a saved way or skill that does not fit without a word', () => {
-    expect(cometTools({ paths: {} as never, retrieve: async () => [] }).find(tool => tool.name === 'find_procedure')!.description).not.toMatch(/silently/)
+    expect(botTools({ paths: {} as never, retrieve: async () => [] }).find(tool => tool.name === 'find_procedure')!.description).not.toMatch(/silently/)
     expect(skillIndexLines([{ name: 'weather', description: 'd' }]).join('\n')).toContain('pass over one that does not fit without a word')
   })
 

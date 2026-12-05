@@ -1,5 +1,5 @@
 export async function run(page, { app, expect }) {
-  await page.evaluate(() => globalThis.engram.showQuickComet())
+  await page.evaluate(() => globalThis.engram.showQuickBot())
   await expect.poll(() => app.windows().some((window) => window.url().endsWith('#quick'))).toBe(true)
   const popup = app.windows().find((window) => window.url().endsWith('#quick'))
   await expect(popup.getByTestId('quick-capture')).toBeVisible()
@@ -9,5 +9,5 @@ export async function run(page, { app, expect }) {
     const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL().endsWith('#quick'))
     return win ? win.isVisible() : false
   })).toBe(false)
-  return { ok: true, evidence: 'showQuickComet opened quick-capture with quick-input; Escape hid the #quick window' }
+  return { ok: true, evidence: 'showQuickBot opened quick-capture with quick-input; Escape hid the #quick window' }
 }

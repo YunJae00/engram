@@ -3,7 +3,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { listTasks, type Engine, type ToolSessionJob } from 'core'
-import { navigationTools } from '../../../packages/core/src/comet-navigation-tools.js'
+import { navigationTools } from '../../../packages/core/src/bot-navigation-tools.js'
 import { quietDesktopTools } from '../../../packages/core/src/desktop-quiet-tools.js'
 
 const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))

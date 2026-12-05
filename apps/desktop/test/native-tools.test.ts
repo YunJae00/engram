@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { vaultPaths } from 'core'
 
 vi.mock('electron', () => ({ app: { getPath: (name: string) => join('C:/home', name) } }))
-import { cometNativeTools, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
+import { botNativeTools, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { COMMAND_DELETE_RULE, sessionFlags, sessionRules } from 'core/src/prompt'
 
@@ -19,7 +19,7 @@ beforeEach(async () => {
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 describe('native tool policy', () => {
-  it('reads where the person already lets the comet look, and nowhere else', async () => {
+  it('reads where the person already lets the bot look, and nowhere else', async () => {
     expect((await nativeDecision(policy(), 'Read', { file_path: join(documents, 'report.xlsx') })).behavior).toBe('allow')
     expect((await nativeDecision(policy(), 'Grep', { pattern: 'total' })).behavior).toBe('allow')
     expect((await nativeDecision(policy(), 'Read', { file_path: 'notes.txt' })).behavior).toBe('allow')
@@ -106,7 +106,7 @@ describe('native tool policy', () => {
     expect(outside.message).toContain('file_create_copy')
   })
 
-  it('runs commands once the person has said yes for this comet, and waits otherwise', async () => {
+  it('runs commands once the person has said yes for this bot, and waits otherwise', async () => {
     const verdicts: string[] = []
     const ask = vi.fn(async ({ words }: { words: string }) => { verdicts.push(words); return 'later' as const })
     const p = policy(ask)
@@ -206,22 +206,22 @@ describe('native tool policy', () => {
     expect(p.commands.allowed).toBe(false)
   })
 
-  it('keeps command consent separate for two workspaces with the same comet identifier', async () => {
+  it('keeps command consent separate for two workspaces with the same bot identifier', async () => {
     const ask = vi.fn(async () => 'approve' as const)
     const options = { channel: 'same-chat', ask, onStep: vi.fn(), audit: vi.fn() }
-    const one = await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'one')) })
-    const two = await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'two')) })
+    const one = await botNativeTools({ ...options, paths: vaultPaths(join(root, 'one')) })
+    const two = await botNativeTools({ ...options, paths: vaultPaths(join(root, 'two')) })
     const signal = new AbortController().signal
     expect((await one.decide('Bash', { command: 'echo one' }, signal)).behavior).toBe('allow')
     expect((await two.decide('Bash', { command: 'echo two' }, signal)).behavior).toBe('allow')
     expect(ask).toHaveBeenCalledTimes(2)
   })
 
-  it('does not reuse sandboxed consent for unsandboxed commands in the same comet', async () => {
+  it('does not reuse sandboxed consent for unsandboxed commands in the same bot', async () => {
     const ask = vi.fn<NonNullable<NativePolicy['ask']>>(async () => 'approve')
     const options = { paths: vaultPaths(join(root, 'one')), channel: 'same-chat', ask, onStep: vi.fn(), audit: vi.fn() }
-    const bounded = await cometNativeTools({ ...options, commands: 'sandboxed-ask' })
-    const full = await cometNativeTools(options)
+    const bounded = await botNativeTools({ ...options, commands: 'sandboxed-ask' })
+    const full = await botNativeTools(options)
     const signal = new AbortController().signal
     await bounded.decide('Bash', { command: 'python report.py' }, signal)
     await full.decide('Bash', { command: 'python report.py' }, signal)
@@ -270,7 +270,7 @@ describe('permission modes', () => {
     type Verdict = Awaited<ReturnType<NonNullable<NativePolicy['ask']>>>
     const live = () => new AbortController().signal
     const deferred = () => { let resolve!: (v: Verdict) => void; const promise = new Promise<Verdict>(r => { resolve = r }); return { promise, resolve } }
-    const tools = (name: string, ask: NativePolicy['ask'], mode?: 'each') => cometNativeTools({ paths: vaultPaths(join(root, name)), channel: 'bot-d', ...(mode ? { mode } : {}), ask, onStep: vi.fn(), audit: vi.fn() })
+    const tools = (name: string, ask: NativePolicy['ask'], mode?: 'each') => botNativeTools({ paths: vaultPaths(join(root, name)), channel: 'bot-d', ...(mode ? { mode } : {}), ask, onStep: vi.fn(), audit: vi.fn() })
     const ask = vi.fn<NonNullable<NativePolicy['ask']>>().mockResolvedValueOnce('cancel').mockResolvedValue('approve')
     const t1 = await tools('decline', ask, 'each')
     expect((await t1.decide('Bash', { command: 'python3 -c "import docx" || pip3 show python-docx' }, live())).message).toContain('this command')
@@ -316,7 +316,7 @@ describe('permission modes', () => {
   it('keeps host plumbing tools out of the step line but still audits them', async () => {
     const onStep = vi.fn()
     const audit = vi.fn()
-    const tools = await cometNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-free', onStep, audit })
+    const tools = await botNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-free', onStep, audit })
     tools.onCall!('ToolSearch', { query: 'select:x' })
     tools.onCall!('TodoWrite', { todos: [{ content: 'a', status: 'pending' }] })
     expect(onStep).not.toHaveBeenCalled()
@@ -327,20 +327,20 @@ describe('permission modes', () => {
   })
 
   it('carries the mode to the runtime', async () => {
-    const tools = await cometNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-1', mode: 'each', onStep: vi.fn(), audit: vi.fn() })
+    const tools = await botNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-1', mode: 'each', onStep: vi.fn(), audit: vi.fn() })
     expect(tools.mode).toBe('each')
     expect(tools.ready!()).toBe(false)
   })
 
-  it('reports commands ready only when chosen or already approved for this comet', async () => {
+  it('reports commands ready only when chosen or already approved for this bot', async () => {
     const options = { channel: 'bot-2', onStep: vi.fn(), audit: vi.fn(), ask: async () => 'approve' as const }
-    expect((await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'a')), mode: 'auto', commands: 'sandboxed' })).ready!()).toBe(true)
-    expect((await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'full')), mode: 'auto' })).ready!()).toBe(false)
-    const once = await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'b')) })
+    expect((await botNativeTools({ ...options, paths: vaultPaths(join(root, 'a')), mode: 'auto', commands: 'sandboxed' })).ready!()).toBe(true)
+    expect((await botNativeTools({ ...options, paths: vaultPaths(join(root, 'full')), mode: 'auto' })).ready!()).toBe(false)
+    const once = await botNativeTools({ ...options, paths: vaultPaths(join(root, 'b')) })
     expect(once.ready!()).toBe(false)
     await once.decide('Bash', { command: 'dir' }, new AbortController().signal)
     expect(once.ready!()).toBe(true)
-    expect((await cometNativeTools({ ...options, paths: vaultPaths(join(root, 'b')), mode: 'each' })).ready!()).toBe(false)
+    expect((await botNativeTools({ ...options, paths: vaultPaths(join(root, 'b')), mode: 'each' })).ready!()).toBe(false)
   })
 })
 
@@ -379,17 +379,17 @@ describe('outputs left in the task folder', () => {
   })
 })
 
-describe('where a comet works', () => {
+describe('where a bot works', () => {
   it('preserves concurrent assignments and refuses folders outside its workspace', async () => {
     const paths = vaultPaths(join(root, 'assignments'))
     await Promise.all(['a', 'b'].map(id => rememberWorkFolder(paths, `bot-${id}`, join(paths.cache, 'work', `spare-${id}`))))
     expect(await workFolderFor(paths, 'bot-a')).toBe(join(paths.cache, 'work', 'spare-a'))
     expect(await workFolderFor(paths, 'bot-b')).toBe(join(paths.cache, 'work', 'spare-b'))
-    await expect(rememberWorkFolder(paths, 'bot-c', join(paths.cache, 'work', 'spare-a'))).rejects.toThrow('another comet')
+    await expect(rememberWorkFolder(paths, 'bot-c', join(paths.cache, 'work', 'spare-a'))).rejects.toThrow('another bot')
     await expect(rememberWorkFolder(paths, 'bot-c', join(root, 'outside'))).rejects.toThrow('inside this workspace')
     await writeFile(join(paths.cache, 'work', 'claims.json'), JSON.stringify({ 'bot-c': join(root, 'outside') }))
     await expect(workFolderFor(paths, 'bot-c')).rejects.toThrow('inside this workspace')
-    await expect(cometNativeTools({ paths, channel: 'bot-c', cwd: join(root, 'outside'), onStep: vi.fn(), audit: vi.fn() })).rejects.toThrow('inside this workspace')
+    await expect(botNativeTools({ paths, channel: 'bot-c', cwd: join(root, 'outside'), onStep: vi.fn(), audit: vi.fn() })).rejects.toThrow('inside this workspace')
   })
   it('uses its own folder unless one was assigned to it, which it keeps across restarts', async () => {
     const paths = vaultPaths(join(root, 'one'))
@@ -399,7 +399,7 @@ describe('where a comet works', () => {
     await rememberWorkFolder(paths, 'bot-1', join(paths.cache, 'work', 'spare-x'))
     expect(await workFolderFor(paths, 'bot-1')).toBe(join(paths.cache, 'work', 'spare-x'))
     expect(await workFolderFor(paths, 'bot-2')).toBe(join(paths.workspace, 'tasks', 'bot-2'))
-    const tools = await cometNativeTools({ paths, channel: 'bot-1', onStep: vi.fn(), audit: vi.fn() })
+    const tools = await botNativeTools({ paths, channel: 'bot-1', onStep: vi.fn(), audit: vi.fn() })
     expect(tools.cwd).toBe(join(paths.cache, 'work', 'spare-x'))
   })
 })

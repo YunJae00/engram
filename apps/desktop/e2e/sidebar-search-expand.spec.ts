@@ -60,7 +60,7 @@ test.describe.serial('sidebar without search', () => {
     for (const id of ['vis-budget', 'vis-chat']) {
       await page.getByTestId(`bot-${id}`).click()
       await expect(page.getByTestId(`bot-${id}`)).toHaveClass(/active/)
-      await expect(page.getByTestId('comet-welcome')).toHaveCount(0)
+      await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
       await expect(rows()).toHaveCount(listed)
     }
     await page.getByTestId('sidebar-create').focus()

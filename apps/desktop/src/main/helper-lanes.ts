@@ -1,4 +1,4 @@
-import { HELPER_PERSONA, runComet, type AgentTool } from 'core'
+import { HELPER_PERSONA, runBot, type AgentTool } from 'core'
 import { resetLane } from './agent-browser.js'
 
 const HELPER_READS = new Set(['search_web', 'open_page', 'read_open_page', 'read_pages', 'look', 'scroll', 'reveal', 'search_memory', 'read_note', 'search_chats', 'find_skills', 'open_skill'])
@@ -6,7 +6,7 @@ const HELPER_CALLS = 30
 
 export const isHelperLane = (channel: string): boolean => /~look-\d+$/.test(channel)
 
-type Deps = Parameters<typeof runComet>[0]
+type Deps = Parameters<typeof runBot>[0]
 
 export async function lookAsHelper(input: {
   channel: string
@@ -19,7 +19,7 @@ export async function lookAsHelper(input: {
   const lane = `${input.channel}~look-${index + 1}`
   try {
     const tools = (await input.toolsFor(lane)).filter(tool => HELPER_READS.has(tool.name))
-    const result = await runComet({ engine: input.engine, workdir: input.workdir, tools }, question, {
+    const result = await runBot({ engine: input.engine, workdir: input.workdir, tools }, question, {
       ...(signal ? { signal } : {}),
       guided: input.guided,
       role: 'deep',

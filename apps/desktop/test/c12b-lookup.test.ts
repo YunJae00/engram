@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
-import { runComet, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { runBot, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 async function turn(page: string, ask: string, draft: string, quick = vi.fn(async () => '')) {
   let out = ''
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
   const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer: draft } } } as unknown as Engine
-  const result = await runComet({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
   return { out, answer: result.answer, judged: quick.mock.calls.length, rows: out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\/\/\S+)/.exec(line)?.[1] ?? line) }
 }
 

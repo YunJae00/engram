@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { avatarCharacter, SMALL_MAX_PX } from '../lib/botAvatar.js'
 import { BotOrb } from './BotOrb.js'
-import type { CometActivity } from '../lib/cometActivity.js'
+import type { BotActivity } from '../lib/botActivity.js'
 
 export type BotAvatarProps = {
   id: string
@@ -34,7 +34,7 @@ export function BotAvatar({ id, override, primary, size, state }: BotAvatarProps
   )
 }
 
-export function avatarState(activity: CometActivity): BotAvatarProps['state'] {
+export function avatarState(activity: BotActivity): BotAvatarProps['state'] {
   if (activity === 'running') return 'working'
   if (activity === 'waiting' || activity === 'error') return 'attention'
   return 'idle'

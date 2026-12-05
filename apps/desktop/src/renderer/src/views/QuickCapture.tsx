@@ -55,7 +55,7 @@ export function QuickCapture() {
     setBusy(true)
     setError('')
     try {
-      await api.quickComet(text, files.map(file => file.id))
+      await api.quickBot(text, files.map(file => file.id))
       setText('')
       setFiles([])
       setMenu(false)
@@ -98,13 +98,13 @@ export function QuickCapture() {
     {files.length > 0 && <div className="quick-files" aria-label="Attached files">{files.map(file => <button type="button" key={file.id} disabled={busy || attaching} aria-label={`Remove ${file.name}`} title={file.name} onClick={() => setFiles(prior => prior.filter(one => one.id !== file.id))}><span>{file.name}</span><X size={12} aria-hidden /></button>)}</div>}
     <div className="quick-row">
     <button type="button" ref={addRef} className="quick-add" aria-label="Quick chat actions" aria-controls="quick-actions" aria-expanded={menu} disabled={busy || attaching} onClick={() => setMenu(prior => !prior)} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setMenu(true) } }}>{attaching ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Plus size={20} aria-hidden />}</button>
-    <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label="Comet message" data-testid="quick-input" placeholder="Ask Engram…" maxLength={20_000} value={text} readOnly={busy}
+    <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label="Bot message" data-testid="quick-input" placeholder="Ask Engram…" maxLength={20_000} value={text} readOnly={busy}
       onChange={event => { setText(event.target.value); setError('') }}
       onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }
       }}
       onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void attach(Array.from(event.clipboardData.files)) } }} />
-    <button className="quick-send" aria-label="Start Comet" title="Start Comet (Enter)" disabled={busy || attaching || !text.trim()} onClick={() => void submit()}>{busy ? <LoaderCircle size={17} className="spin" aria-hidden /> : <ArrowUp size={17} aria-hidden />}</button>
+    <button className="quick-send" aria-label="Start Bot" title="Start Bot (Enter)" disabled={busy || attaching || !text.trim()} onClick={() => void submit()}>{busy ? <LoaderCircle size={17} className="spin" aria-hidden /> : <ArrowUp size={17} aria-hidden />}</button>
     <button type="button" className="quick-close" aria-label="Close quick chat" title="Close (Esc)" onClick={() => api.hideQuickCapture()}><X size={14} aria-hidden /></button></div>
     {error && <span className="quick-error" role="alert">{error}</span>}
     </div></div>

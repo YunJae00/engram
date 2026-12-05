@@ -17,7 +17,7 @@ describe('desktop control stays outside the app', () => {
     expect(render()).toBe('')
   })
 
-  it('a hands-on pause says the comet will carry on by itself', () => {
+  it('a hands-on pause says the bot will carry on by itself', () => {
     fake.session.control = { state: 'paused', lane: 'bot-one', engine: 'claude', engineLabel: 'Claude', resumable: true }
     expect(render()).toBe('')
   })

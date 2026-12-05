@@ -4,7 +4,7 @@ import { allowedToolNames, shapeOf, toolSchema } from '../src/main/engine-claude
 import { inputSchemaOf } from '../src/main/codex-tool-server.js'
 import { fileWorkTools, workbookTool } from 'core'
 
-describe('the comet tools in the runtime\'s shape', () => {
+describe('the bot tools in the runtime\'s shape', () => {
   it('keeps arithmetic operands numeric or explicit prior-result references', () => {
     const tool = fileWorkTools({ directory: 'unused', approveRead: async () => false }).find(tool => tool.name === 'work_calculate')!
     const schema = z.object(shapeOf(tool.argsSchema))

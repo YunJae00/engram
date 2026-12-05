@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
-import { runComet, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
+import { runBot, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import * as firstLine from '../src/main/first-line.js'
@@ -12,7 +12,7 @@ async function turn(page: string, ask: string, draft: string) {
   let out = ''
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
   const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer: draft } } } as unknown as Engine
-  const result = await runComet({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
   return { out, answer: result.answer, judged: quick.mock.calls.length, rows: out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\/\/\S+)/.exec(line)?.[1] ?? line) }
 }
 
@@ -24,7 +24,7 @@ describe('an answer asked for in another language reaches the thread whole (Q3 c
   ]
   it('a short ask meets no post-processor: the English line and everything under it are posted as written', async () => {
     for (const answer of answers) {
-      const result = await runComet({ engine: { id: 'claude', runTools: async () => ({ answer }) } as unknown as Engine, workdir: '.' as never, tools: [] }, '도서관 휴관 안내를 영문 문장 하나로 적어줘', { guided: false })
+      const result = await runBot({ engine: { id: 'claude', runTools: async () => ({ answer }) } as unknown as Engine, workdir: '.' as never, tools: [] }, '도서관 휴관 안내를 영문 문장 하나로 적어줘', { guided: false })
       expect(result.answer, answer).toBe(answer)
     }
     expect(Object.keys(firstLine).filter(key => typeof (firstLine as Record<string, unknown>)[key] === 'function').sort()).toEqual(['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine'])
@@ -137,7 +137,7 @@ describe('words said mid-work reach the running model as typed, and the model ju
     let left = [...said]
     const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
     const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { for (let i = 0; i < said.length; i++) prompts.push(String(await job.tools.find(one => one.name === 'search_web')!.run({}))); return { answer: '찾았어요.' } } } as unknown as Engine
-    await runComet({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0, 1) })
+    await runBot({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0, 1) })
     left = []
     const tails = prompts.map((prompt, at) => prompt.replace(JSON.stringify(said[at]), 'X'))
     expect(new Set(tails).size).toBe(1)
@@ -150,7 +150,7 @@ describe('words said mid-work reach the running model as typed, and the model ju
     let left = [...said]
     const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
     const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { seen.push(String(await job.tools.find(one => one.name === 'search_web')!.run({}))); return { answer: '배터리 소식 세 개에 일본 건 하나 넣었어요.' } } } as unknown as Engine
-    const result = await runComet({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0) })
+    const result = await runBot({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0) })
     left = []
     for (const one of said) expect(seen[0]).toContain(JSON.stringify(one))
     expect(result.answer).toBe('배터리 소식 세 개에 일본 건 하나 넣었어요.')

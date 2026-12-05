@@ -243,7 +243,7 @@ describe('desktop observations and private step records', () => {
     const payload = 'private document content'
     const action = { text: payload, kind: 'type', snapshot: SNAPSHOT }
     const prompts: string[] = []
-    const engine = new MockEngine({ 'COMET-STEP': (prompt) => {
+    const engine = new MockEngine({ 'BOT-STEP': (prompt) => {
       prompts.push(prompt)
       return JSON.stringify(prompts.length === 1 ? { tool: 'desktop_action', args: action } : { tool: 'answer', args: { text: 'Input sent; verification remains.' } })
     } })

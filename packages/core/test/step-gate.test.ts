@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PageMove, WebCourier, WebPage } from '../src/web-types.js'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 
 function budgetPortal(answer: (name: string) => PageMove | undefined) {
   let view = 'all', where = 'app'

@@ -74,7 +74,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
         <div className="settings-body"><div className="settings-scroll"><section className="settings-panel" aria-label={t('settings.title')}>
           <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><div className="settings-item"><AppearanceSettings value={settings.theme} onChange={setTheme} /></div></SettingsGroup>
           <SettingsGroup testId="settings-shortcut">
-            <SettingsItem icon={<Sparkles size={18} />} title={t('settingsUi.newComet')} description={t('settingsUi.newCometHint')}><Keys keys={[MOD_LABEL, 'Shift', t('settingsUi.keySpace')]} /></SettingsItem>
+            <SettingsItem icon={<Sparkles size={18} />} title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[MOD_LABEL, 'Shift', t('settingsUi.keySpace')]} /></SettingsItem>
           </SettingsGroup>
           <EngineSettings />
           <SettingsGroup testId="settings-start-fresh"><ResetSettings /></SettingsGroup>

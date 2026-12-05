@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runAgentLoop, type AgentTool } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { desktopTools } from '../src/desktop-tools.js'
 import type { Engine, EngineCwd, EngineJobInput } from '../src/engine/types.js'
 
@@ -22,11 +22,11 @@ const answer = (): string => call('answer', { text: 'Read the selected app.' })
 
 describe('selected desktop in a text-only step transport', () => {
   it.each([true, false])('carries selected-app scope on every step and wrap-up (guided=%s)', async (guided) => {
-    const { engine, jobs } = brain((job, index) => job.prompt.includes('JOB: COMET-ANSWER') ? 'Read the selected app.' : index === 0 ? call('read_desktop') : call('desktop_action', { kind: 'click', snapshot: 's1', element: 'e1' }))
+    const { engine, jobs } = brain((job, index) => job.prompt.includes('JOB: BOT-ANSWER') ? 'Read the selected app.' : index === 0 ? call('read_desktop') : call('desktop_action', { kind: 'click', snapshot: 's1', element: 'e1' }))
     const read = vi.fn(async () => 'snapshot: s1, e1: Open details')
     const act = vi.fn(async () => 'Input delivered; read back to verify.')
     const look = vi.fn(async () => ({ text: 'image', image: { data: 'image-data', mimeType: 'image/png' } }))
-    const result = await runComet({ engine, workdir: WORKDIR, tools: desktopTools({ read, act, look }) }, 'Open the details', {
+    const result = await runBot({ engine, workdir: WORKDIR, tools: desktopTools({ read, act, look }) }, 'Open the details', {
       guided, maxCalls: 2, onScreen: 'Selected desktop app: Fixture A; control is ready for this chat only.',
     })
     expect(result.stopped).toBe('calls')

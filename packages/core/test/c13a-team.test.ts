@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { archiveBot, createBot, updateBot } from '../src/bots.js'
-import { HOST_TODAY } from '../src/comet-navigation-tools.js'
+import { HOST_TODAY } from '../src/bot-navigation-tools.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'

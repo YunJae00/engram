@@ -49,7 +49,7 @@ beforeEach(() => {
   setDesktopReleaseHook(fake.release)
 })
 
-describe('binding the app the comet needs', () => {
+describe('binding the app the bot needs', () => {
   it('turning an app off releases existing access and rejects both selection paths', async () => {
     await bindDesktopForLane(lane, { app: 'Excel' })
     setDesktopAppsOff(['Excel'])
@@ -121,7 +121,7 @@ describe('binding the app the comet needs', () => {
     } finally { setDesktopAppsOff([]) }
   })
 
-  it('lists windows for the comet with the one in front marked, keeping one catalog helper warm until it is closed', async () => {
+  it('lists windows for the bot with the one in front marked, keeping one catalog helper warm until it is closed', async () => {
     expect(await desktopWindows()).toEqual([
       { id: 'window:100:0', name: 'Quarterly workbook - Excel', foreground: true },
       { id: 'window:101:0', name: 'Planning notes - Notepad' },
@@ -175,7 +175,7 @@ describe('the connection through hands and closures', () => {
     expect(desktopBindings()).toMatchObject([{ readable: true, stopped: false }])
   })
 
-  it('a closed host is terminal until the comet binds again', async () => {
+  it('a closed host is terminal until the bot binds again', async () => {
     await bindDesktopForLane(lane)
     fake.hosts[0]!.close()
     expect(desktopBindings()).toMatchObject([{ stopped: true }])

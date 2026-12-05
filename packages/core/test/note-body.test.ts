@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { noteBodyIn } from '../src/comet-tools.js'
+import { noteBodyIn } from '../src/bot-tools.js'
 
 const READ = [
   '[오늘 한 일] (id: n-1) 리플레이어와 제출 승인 게이트를 끝냈다. 메모리 게이트도 고쳤다. [집에서 할 일] (id: n-2) 수요일까지 자동차 보험 갱신하기.',

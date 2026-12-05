@@ -20,7 +20,7 @@ export function tidyTitle(raw: string): string | null {
 }
 
 export async function titleFor(engine: Engine, workdir: EngineCwd, message: string, answer: string): Promise<string | null> {
-  return withModelCallContext({ channel: 'background', purpose: 'comet-title' }, async () => {
+  return withModelCallContext({ channel: 'background', purpose: 'bot-title' }, async () => {
     const prompt = [
       'Name this conversation: at most four words, in the language the message is written in, saying what it is about. Reply with the name only - no quotes, no full stop.',
       '',

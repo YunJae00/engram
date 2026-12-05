@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { ANSWER_NOW, runComet, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
+import { ANSWER_NOW, runBot, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { SPEAK_RULE, whoLine } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
-import { pageTools } from '../src/comet-page-tools.js'
+import { pageTools } from '../src/bot-page-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { handBackTool } from '../src/team-hire-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
@@ -22,8 +22,8 @@ it.each([false, true])('passes only completed host observations to tools (sessio
   const engine = session ? sessionBrain(async job => {
     for (const move of moves) await job.tools.find(t => t.name === move.tool)!.run(move.args)
     return { answer: 'Done' }
-  }) : new MockEngine({ 'COMET-STEP': () => JSON.stringify(moves[index++] ?? { tool: 'answer', args: { text: 'Done' } }) })
-  const result = await runComet({ engine, workdir: WORKDIR, tools: [tool] }, 'Read twice', { guided: false })
+  }) : new MockEngine({ 'BOT-STEP': () => JSON.stringify(moves[index++] ?? { tool: 'answer', args: { text: 'Done' } }) })
+  const result = await runBot({ engine, workdir: WORKDIR, tools: [tool] }, 'Read twice', { guided: false })
   expect(observations).toEqual([[], [result.steps[0]]])
   expect(result.steps[0]!.observation).toBe('Host evidence')
 })
@@ -51,9 +51,9 @@ it.each([false, true])('preserves host post-action evidence, never model argumen
   const engine = session ? sessionBrain(async job => {
     for (const move of plan) await job.tools.find(tool => tool.name === move.tool)!.run(move.args)
     return { answer: 'Total 800' }
-  }) : new MockEngine({ 'COMET-STEP': () => JSON.stringify(moves[index++] ?? { tool: 'answer', args: { text: 'Total 800' } }) })
+  }) : new MockEngine({ 'BOT-STEP': () => JSON.stringify(moves[index++] ?? { tool: 'answer', args: { text: 'Total 800' } }) })
   const started: string[] = []
-  const result = await runComet({ engine, workdir: WORKDIR, tools: available }, 'Read the regional report', { guided: false, onToolStart: name => started.push(name) })
+  const result = await runBot({ engine, workdir: WORKDIR, tools: available }, 'Read the regional report', { guided: false, onToolStart: name => started.push(name) })
   expect(result.steps.map(step => step.observedAfterAction)).toEqual([true, true, undefined, undefined, undefined])
   expect(started).toEqual(plan.map(move => move.tool))
   expect(result.steps[1]!.observation).toContain('Done in order:')
@@ -72,7 +72,7 @@ it.each([false, true])('marks tool dispatch before an interrupted receipt (rich=
     await job.tools.find(t => t.name === 'press')!.run({})
     return { answer: '', error: 'usage limit reached' }
   })
-  await expect(runComet({ engine, workdir: WORKDIR, tools: [action] }, 'Save once', { guided: false, onToolStart: name => started.push(name) })).rejects.toThrow('usage limit')
+  await expect(runBot({ engine, workdir: WORKDIR, tools: [action] }, 'Save once', { guided: false, onToolStart: name => started.push(name) })).rejects.toThrow('usage limit')
   expect(effects).toBe(1)
 })
 
@@ -341,8 +341,8 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
       seen.push({ system: job.system, prompt: job.prompt, ...(job.opening ? { opening: job.opening } : {}) })
       return { answer: 'ok' }
     })
-    await runToolSession({ engine, workdir: WORKDIR, tools }, '회의록 정리해줘', { guided: false, session: 'comet-1', history: [{ role: 'user', text: 'earlier' }] })
-    await runToolSession({ engine, workdir: WORKDIR, tools }, '좀 더 자세히 알려줘', { guided: false, session: 'comet-1' })
+    await runToolSession({ engine, workdir: WORKDIR, tools }, '회의록 정리해줘', { guided: false, session: 'bot-1', history: [{ role: 'user', text: 'earlier' }] })
+    await runToolSession({ engine, workdir: WORKDIR, tools }, '좀 더 자세히 알려줘', { guided: false, session: 'bot-1' })
     expect(seen[1]!.opening).toBeUndefined()
     for (const turn of seen) {
       expect(turn.system.split(SPEAK_RULE)).toHaveLength(2)
@@ -367,11 +367,11 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
   it('a brain without a session, or a guided turn, goes through the step loop', async () => {
     const stepOnly = sessionBrain(async () => ({ answer: 'session answer' }))
     delete (stepOnly as { runTools?: unknown }).runTools
-    const viaLoop = await runComet({ engine: stepOnly, workdir: WORKDIR, tools }, 'hello', { guided: false })
+    const viaLoop = await runBot({ engine: stepOnly, workdir: WORKDIR, tools }, 'hello', { guided: false })
     expect(viaLoop.answer).toContain('step loop answer')
-    const guided = await runComet({ engine: sessionBrain(async () => ({ answer: 'session answer' })), workdir: WORKDIR, tools }, 'hello', { guided: true })
+    const guided = await runBot({ engine: sessionBrain(async () => ({ answer: 'session answer' })), workdir: WORKDIR, tools }, 'hello', { guided: true })
     expect(guided.answer).toContain('step loop answer')
-    const session = await runComet({ engine: sessionBrain(async () => ({ answer: 'session answer' })), workdir: WORKDIR, tools }, 'hello', { guided: false })
+    const session = await runBot({ engine: sessionBrain(async () => ({ answer: 'session answer' })), workdir: WORKDIR, tools }, 'hello', { guided: false })
     expect(session.answer).toBe('session answer')
   })
 

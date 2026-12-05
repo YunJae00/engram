@@ -91,7 +91,7 @@ it('keeps a quick answer out of the notes, and takes the next message as the ans
 it.each(['approve', 'approve-task'])('lets a card be answered with %s while the turn runs', async answer => {
   const t = await setup(async (request, _turn, _extra, runner) => {
     const ask = runner.askFor(request.channel!, async () => 'approve', 5000)!
-    return done(`commands: ${await ask({ words: 'Run commands in this comet\'s work folder', url: 'file:///C:/work' })}`)
+    return done(`commands: ${await ask({ words: 'Run commands in this bot\'s work folder', url: 'file:///C:/work' })}`)
   })
   const running = t.chat('Summarise the workbook')
   const waiting = await vi.waitFor(async () => {
@@ -386,7 +386,7 @@ it('keeps a saved decline and a saved task allowance after a restart', async () 
 it('scopes a command allowance to its file host and sandbox side, not its folder', async () => {
   const t = await setup(async (request, turn, _extra, runner) => {
     const ask = runner.askFor(request.channel!, async () => 'approve', 0)!
-    const asks = turn === 1 ? [command('pwd')] : [command('pwd'), command('ls', 'file:///tmp/other'), command('ls', 'file://server/tmp/work'), { words: 'Allow commands for this comet?', url: 'file:///tmp/work' }]
+    const asks = turn === 1 ? [command('pwd')] : [command('pwd'), command('ls', 'file:///tmp/other'), command('ls', 'file://server/tmp/work'), { words: 'Allow commands for this bot?', url: 'file:///tmp/work' }]
     const verdicts: string[] = []
     for (const one of asks) verdicts.push(await ask(one))
     return done(verdicts.join(' '))

@@ -11,7 +11,7 @@ import { AppProvider } from './state.js'
 import { useShellState } from './state-slices.js'
 import { t } from './i18n.js'
 import { threadLang, threadWords } from './lib/threadLang.js'
-import { cometThreads, selectComet } from './lib/cometThreadsLive.js'
+import { botThreads, selectBot } from './lib/botThreadsLive.js'
 import { ArtifactSheet } from './components/ArtifactSheet.js'
 import type { FirstSetupDto, UpdateCheckDto } from '../../shared/types.js'
 import { FirstSetup } from './components/FirstSetup.js'
@@ -65,11 +65,11 @@ function Shell() {
         setUpdate(e.update)
       }
       else if (e.type === 'note:open') openNote(e.id)
-      else if (e.type === 'task:notice') showToast(e.foreground ? threadWords(threadLang(cometThreads.thread(e.foreground.lane.replace(/^bot-/, '')).messages)).foregroundTaken(e.foreground.app) : e.message)
+      else if (e.type === 'task:notice') showToast(e.foreground ? threadWords(threadLang(botThreads.thread(e.foreground.lane.replace(/^bot-/, '')).messages)).foregroundTaken(e.foreground.app) : e.message)
       else if (e.type === 'brain:setup') setSettingsOpen(true)
-      else if (e.type === 'routine:chat' || e.type === 'comet:open' || e.type === 'comet:quick') {
-        if (e.type === 'comet:quick') setSettingsOpen(false)
-        selectComet(e.botId); setActivity('bots')
+      else if (e.type === 'routine:chat' || e.type === 'bot:open' || e.type === 'bot:quick') {
+        if (e.type === 'bot:quick') setSettingsOpen(false)
+        selectBot(e.botId); setActivity('bots')
         if (window.innerWidth <= 900) setSidebarOpen(false)
       }
     })

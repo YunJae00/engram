@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runComet, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
+import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -124,7 +124,7 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
   try {
     const text = as === 'helper'
       ? await lookAsHelper({ ...deps, channel: `bot-${world.botId}`, guided: false, toolsFor: async () => worldTools(world, message, signal), onStep }, message, 0, signal)
-      : (await runComet({ ...deps, tools: worldTools(world, message, signal).filter(tool => LOOKUP_TOOLS.has(tool.name)) }, message, {
+      : (await runBot({ ...deps, tools: worldTools(world, message, signal).filter(tool => LOOKUP_TOOLS.has(tool.name)) }, message, {
         guided: false, role: 'deep', lookup: true, signal, onStep,
         persona: memberPersona({ id: 'member-1', parentId: null, depth: 1, role: MEMBER_NAME, brief: message, lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: new Date().toISOString() }),
       })).answer

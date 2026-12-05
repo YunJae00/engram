@@ -75,7 +75,7 @@ describe('prompt budget per layer', () => {
 
 describe('qa145 memory pollution', () => {
   it('keeps nothing from a reply that is an answer, not a list of facts', () => {
-    const derailed = '# 도구를 사용하겠습니다\n<execute>\n<command>date</command>\n</execute>\n지금 **오후 2시 정도**예요.\n## COMET-REMEMBER\n- 채팅 이름은 기다릴게요'
+    const derailed = '# 도구를 사용하겠습니다\n<execute>\n<command>date</command>\n</execute>\n지금 **오후 2시 정도**예요.\n## BOT-REMEMBER\n- 채팅 이름은 기다릴게요'
     expect(scopeFacts(derailed, [])).toEqual({ shared: [], own: [] })
     const table = ['- 수정된 구조:', '- | 날짜 | 항목 | 금액 |', '- |---|---|---|', '- 날짜 열 추가', '- 합계 수식 조정됨', '- 더 고칠까요?', '- 합계를 금액 열로 옮김'].join('\n')
     expect(scopeFacts(table, [])).toEqual({ shared: [], own: [] })
@@ -130,7 +130,7 @@ describe('qa145 memory pollution', () => {
     expect(scopeFacts('- everyone: 프로젝트 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 출시일은 11월 28일이다', other).outdated).toEqual(other)
   })
 
-  it('qa146 r2: what the comet found out about the app or a file is not a fact about the person', () => {
+  it('qa146 r2: what the bot found out about the app or a file is not a fact about the person', () => {
     expect(scopeFacts('- everyone: 앱 보관 폴더의 이전 버전 파일은 삭제가 불가능하다\n- everyone: 사용자메모 파일은 workspace 폴더에 있다', [], '파일을 만들어 줘')).toEqual({ shared: [], own: [] })
     expect(scopeFacts('- everyone: Office app cannot delete archived files', [], '보고서를 정리해 줘')).toEqual({ shared: [], own: [] })
     expect(scopeFacts('- everyone: Office app cannot delete archived files', [])).toEqual({ shared: [], own: [] })
@@ -148,7 +148,7 @@ describe('qa145 memory pollution', () => {
     for (const [fact, said] of told) expect(scopeFacts(`- everyone: ${fact}`, [], said).shared).toEqual([fact])
   })
 
-  it('qa146: a one-off request and the comet reporting its own work are not facts about the person', () => {
+  it('qa146: a one-off request and the bot reporting its own work are not facts about the person', () => {
     const said = '보고서를 워드 파일로 만들어 줘. 관련 앱을 열지 말고 저장만 해줘.'
     for (const junk of ['파일을 만들 때는 관련 앱을 열지 말고 저장만 해줘', '메모 마감 12/03이 11/28 출시 목표와 다른 것을 확인했어요', '작업 중에는 워드를 열지 마세요'])
       expect(scopeFacts(`- everyone: ${junk}`, [], said)).toEqual({ shared: [], own: [] })

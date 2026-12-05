@@ -61,14 +61,14 @@ export type EngramEvent =
   | { type: 'chat:steer-unapplied'; channel: string; texts: string[] }
   | { type: 'agent:frame'; data: string; width: number; height: number; url: string; lane: string }
   | { type: 'mission:frame'; frame: MissionFrameDto }
-  | { type: 'comet:step'; channel: string; line: string }
-  | { type: 'comet:remembered'; channel: string; botId: string; added: number; touched: number }
+  | { type: 'bot:step'; channel: string; line: string }
+  | { type: 'bot:remembered'; channel: string; botId: string; added: number; touched: number }
   | { type: 'bots:changed' }
   | { type: 'tasks:changed' }
   | { type: 'task:notice'; message: string; foreground?: { lane: string; app: string } }
-  | { type: 'comet:continue'; channel: string; botId: string }
-  | { type: 'comet:working'; channel: string; working: boolean }
-  | { type: 'comet:observed'; channel: string }
+  | { type: 'bot:continue'; channel: string; botId: string }
+  | { type: 'bot:working'; channel: string; working: boolean }
+  | { type: 'bot:observed'; channel: string }
   | {
       type: 'routine:submit'
       routineId: string
@@ -81,9 +81,9 @@ export type EngramEvent =
   | { type: 'routine:passed'; routineId: string; host: string }
   | { type: 'press:ask'; channel: string; words: string; host: string | null }
   | { type: 'note:open'; id: string }
-  | { type: 'comet:open'; botId: string }
-  | { type: 'comet:quick'; botId: string; message: string; attachments?: string[] }
-  | { type: 'comet:scheduled'; botId: string; message: string }
+  | { type: 'bot:open'; botId: string }
+  | { type: 'bot:quick'; botId: string; message: string; attachments?: string[] }
+  | { type: 'bot:scheduled'; botId: string; message: string }
   | { type: 'brain:setup' }
   | { type: 'settings:changed'; settings: AppSettingsDto }
   | { type: 'notices:changed' }

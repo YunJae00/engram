@@ -135,7 +135,7 @@ test('two running chats each fill the single chat view with conversation, not bl
     return nativeImage.createFromBuffer(pixels, size).toDataURL()
   }, size)
   const appFrame = () => ({ type: 'desktop:preview', frames: [{ id: `${lanes[0]}:window:1`, lane: lanes[0], title: 'Split page', at: Date.now(), captureState: 'ready', current: true, data: frame }] })
-  await emit(lanes.map((lane) => ({ type: 'comet:working', channel: lane, working: true })))
+  await emit(lanes.map((lane) => ({ type: 'bot:working', channel: lane, working: true })))
 
   for (const theme of ['dark', 'light']) {
     await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme)

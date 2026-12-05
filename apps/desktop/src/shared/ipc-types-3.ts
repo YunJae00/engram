@@ -86,12 +86,12 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
     accountProfileUse(provider: 'claude' | 'codex', id: string): Promise<void>
   onEvent(listener: (event: EngramEvent) => void): () => void
   hideQuickCapture(): void
-  quickComet(message: string, attachments?: string[]): Promise<string>
+  quickBot(message: string, attachments?: string[]): Promise<string>
   quickLayout(height: number): Promise<void>
   quickOpenApp(): Promise<void>
   quickPickFiles(count: number): Promise<ChatAttachmentDto[]>
   resetApp(): Promise<boolean>
-  showQuickComet(): Promise<void>
+  showQuickBot(): Promise<void>
   readonly developerUiEnabled: boolean
   pathForFile(file: File): string
   chatSend(request: ChatRequestDto): Promise<void>

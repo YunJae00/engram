@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DIVIDER_GAP_MS, dividerBefore, dividerLabel } from '../src/renderer/src/lib/timeDivider'
-import { createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 const iso = (y: number, mo: number, d: number, h: number, mi: number, s = 0, ms = 0) => new Date(y, mo, d, h, mi, s, ms).toISOString()
 const A = iso(2026, 0, 7, 10, 0)
@@ -58,7 +58,7 @@ describe('dividerLabel', () => {
 describe('loaded threads keep their times', () => {
   const BOT = 'bot-abc-1'
   it('keeps at on a loaded turn and adds none where there was none', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     store.load(BOT, [{ role: 'user', text: 'a', at: A }, { role: 'assistant', text: 'b' }])
     const [first, second] = store.thread(BOT).messages
     expect(first!.at).toBe(A)
@@ -66,7 +66,7 @@ describe('loaded threads keep their times', () => {
   })
 
   it('marks the seed gap over loaded messages', () => {
-    const store = createCometThreads(BOT)
+    const store = createBotThreads(BOT)
     const times = ['2026-01-06T09:00:00Z', '2026-01-06T09:00:06Z', '2026-01-07T10:30:00Z', '2026-01-07T10:30:04Z']
     store.load(BOT, times.map((at, i) => ({ role: i % 2 ? 'assistant' as const : 'user' as const, text: `t${i}`, at })))
     expect(dividerBefore(store.thread(BOT).messages)).toEqual([false, false, true, false])

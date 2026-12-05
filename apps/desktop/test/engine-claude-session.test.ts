@@ -366,8 +366,8 @@ describe('the reply streams as it is written', () => {
   })
 })
 
-describe('a spare session for the next comet', () => {
-  it('reserves explicitly warmed folders and refuses sharing across comets, workspaces and accounts', async () => {
+describe('a spare session for the next bot', () => {
+  it('reserves explicitly warmed folders and refuses sharing across bots, workspaces and accounts', async () => {
     const { sdk, processes, optionsSeen } = fakeSdk([])
     const pool = new SessionPool(), base = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }
     const work = join(tmpdir(), 'engram-spare-fixture')
@@ -397,8 +397,8 @@ describe('a spare session for the next comet', () => {
   })
 })
 
-describe('a spare opened before any comet', () => {
-  it('is taken by the first comet without creating a second preparation path', async () => {
+describe('a spare opened before any bot', () => {
+  it('is taken by the first bot without creating a second preparation path', async () => {
     const { sdk, processes, optionsSeen } = fakeSdk([])
     const pool = new SessionPool(), base = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }
     const work = join(tmpdir(), 'engram-spare-fixture')

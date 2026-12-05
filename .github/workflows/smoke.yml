@@ -1,7 +1,7 @@
 name: Desktop smoke
 
 # The desktop smoke the orchestrator used to run on a local Mac after a release:
-# boot, note-open, cosmos and ui-activity-status through scripts/verify-cli.mjs.
+# boot, note-open, sky and ui-activity-status through scripts/verify-cli.mjs.
 # The Release workflow calls it; run it on demand from the Actions tab.
 
 on:
@@ -33,7 +33,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 35
     env:
-      SCENARIOS: boot note-open cosmos ui-activity-status
+      SCENARIOS: boot note-open sky ui-activity-status
     steps:
       - uses: actions/checkout@v4
         with:

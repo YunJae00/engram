@@ -23,7 +23,7 @@ export async function run(page, { app, paths, expect, openActivity }) {
     await expect.poll(() => app.evaluate(() => globalThis.statusLineFixture.request?.message)).toBe(question)
     await app.evaluate(({ BrowserWindow }, event) => {
       BrowserWindow.getAllWindows()[0].webContents.send('engram:event', event)
-    }, { type: 'comet:step', channel: `bot-${bot.id}`, line: 'task_plan: checking status' })
+    }, { type: 'bot:step', channel: `bot-${bot.id}`, line: 'task_plan: checking status' })
 
     const status = thread.getByTestId('bots-thinking')
     await expect(status).toBeVisible()
@@ -45,7 +45,7 @@ export async function run(page, { app, paths, expect, openActivity }) {
         await expect(status).toBeVisible()
         evidence.push(await status.evaluate(element => {
           const threadElement = element.closest('[data-testid="bots-thread"]')
-          const bubbleSelector = '.bubble-msg, .bubble-typing, .comet-work-line.said'
+          const bubbleSelector = '.bubble-msg, .bubble-typing, .bot-work-line.said'
           const ancestors = []
           for (let node = element; node && node !== threadElement; node = node.parentElement) {
             const style = globalThis.getComputedStyle(node)

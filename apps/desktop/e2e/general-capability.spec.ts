@@ -16,8 +16,8 @@ async function ask(message: string, step: { tool: string; args: Record<string, u
   await mkdir(TMP, { recursive: true })
   const root = await mkdtemp(join(TMP, 'e2e-general-'))
   const mock = await mkdtemp(join(TMP, 'e2e-general-mock-'))
-  await writeFile(join(mock, 'COMET-STEP.json'), JSON.stringify(step))
-  await writeFile(join(mock, 'COMET-ANSWER.md'), '만들었어요.')
+  await writeFile(join(mock, 'BOT-STEP.json'), JSON.stringify(step))
+  await writeFile(join(mock, 'BOT-ANSWER.md'), '만들었어요.')
   await writeFile(join(mock, 'default.md'), '네.')
   paths = await initVault(root, { git: false })
   app = await electron.launch({

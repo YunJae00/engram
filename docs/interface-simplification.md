@@ -7,7 +7,7 @@
 
 ## Changes
 
-- One Comets/Developers mode toggle, using the existing Comet mark. Remove duplicate mode entries from the Engram menu; retain Cosmos, notes, routines and search.
+- One Bots/Developers mode toggle, using the existing Bot mark. Remove duplicate mode entries from the Engram menu; retain Sky, notes, routines and search.
 - Keep GitHub backup in Memory & data instead of duplicating it inside workspace management.
 - Replace long activity-log and backup instructions with aligned action rows. Remove the non-interactive coding-session explanation duplicated by the actual Workspace control.
 - Shorten Workspace labels and status text, remove empty saved-decision sections and the redundant account-dialog introduction.

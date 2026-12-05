@@ -7,7 +7,7 @@ export interface GuideAnswer { question: string; answer: string; rejected?: bool
 
 const GUIDE_CHARS = 12000
 const HEADER = '# How I work'
-const INTRO = 'My own answers about my work. Every comet reads this; edit or delete anything.'
+const INTRO = 'My own answers about my work. Every bot reads this; edit or delete anything.'
 
 const clip = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().slice(0, max)
 const GUIDE_HEADINGS = ['Recurring work', 'Where things are', 'Outputs', 'Terms (use exactly)', 'Rules', 'People', 'Examples']

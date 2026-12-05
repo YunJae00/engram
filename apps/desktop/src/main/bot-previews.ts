@@ -36,7 +36,7 @@ export async function botPreviews(paths: VaultPaths, bots: Bot[]): Promise<BotDt
 const BOT_ID = /^[\w-]+$/
 
 export async function botUpdate(paths: VaultPaths, id: unknown, patch: unknown, changed: () => void): Promise<BotDto> {
-  if (typeof id !== 'string' || !BOT_ID.test(id)) throw new Error('no such comet')
+  if (typeof id !== 'string' || !BOT_ID.test(id)) throw new Error('no such bot')
   const bot = await updateBot(paths, id, patch as BotPatch)
   changed()
   return bot

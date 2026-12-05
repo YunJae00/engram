@@ -7,7 +7,7 @@ import { cloudErrorKind } from '../src/main/usage-limit.js'
 import { disableMcpOverrides, mcpListJson, readLoginStatus, restoreOptionalFields, strictSchema } from '../src/main/engine-codex.js'
 import { openStepSchema } from '../../../packages/core/src/agent-prompt.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
-import { cometTools } from '../../../packages/core/src/comet-tools.js'
+import { botTools } from '../../../packages/core/src/bot-tools.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { initVault } from '../../../packages/core/src/vault.js'
 import type { WebCourier } from '../../../packages/core/src/web-types.js'
@@ -177,7 +177,7 @@ describe('the schema handed to the strict runtime', () => {
     const paths = await initVault(root, { git: false })
     const unavailable = async (): Promise<never> => { throw new Error('This schema probe must not execute tools') }
     const courier = new Proxy({} as WebCourier, { get: () => unavailable })
-    const schema = openStepSchema([...cometTools({ paths, retrieve: unavailable, courier, runProcedure: unavailable }), taskPlan([]).tool])
+    const schema = openStepSchema([...botTools({ paths, retrieve: unavailable, courier, runProcedure: unavailable }), taskPlan([]).tool])
     const thread = new Codex({ codexPathOverride: binary!, env: withHelpersOnPath(binary!) }).startThread({
       workingDirectory: root, model: process.env['ENGRAM_CODEX_SCHEMA_MODEL'],
       sandboxMode: 'read-only', approvalPolicy: 'never', skipGitRepoCheck: true, networkAccessEnabled: false, webSearchMode: 'disabled',

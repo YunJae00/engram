@@ -7,7 +7,7 @@ import { closingLang } from './task-closing.js'
 
 let surface = (): void => undefined
 export function setTaskSurface(show: () => void): void { surface = show }
-export function surfaceComet(): void { surface() }
+export function surfaceBot(): void { surface() }
 
 const held = new Map<string, { tell(): void; timer: NodeJS.Timeout }>()
 const queued = new Set<string>()
@@ -73,7 +73,7 @@ function tell(task: DelegatedTask, broadcast: (event: EngramEvent) => void, leve
   if (level === 'off' || (level === 'attention' && task.state !== 'failed' && (task.state !== 'waiting' || paused))) return
   if (!Notification.isSupported()) return
   const note = new Notification({ title, body })
-  note.on('click', () => { surface(); broadcast({ type: 'comet:open', botId: task.botId }) })
+  note.on('click', () => { surface(); broadcast({ type: 'bot:open', botId: task.botId }) })
   note.show()
 }
 
@@ -99,7 +99,7 @@ export async function teamReported(tasks: readonly DelegatedTask[], voice: (botI
     if (v.level === 'off' || v.level === 'attention' || BrowserWindow.getFocusedWindow()) continue
     const ko = closingLang(v.transcript, task.goal) === 'ko'
     const note = new Notification({ title: `${label(v.name)}: ${WORDS[ko ? 'ko' : 'en'].paused[0]}`, body: `${ko ? '팀원 끝' : 'Team member finished'} (${done.length}/${lead.length})` })
-    note.on('click', () => { surface(); broadcast({ type: 'comet:open', botId: task.botId }) })
+    note.on('click', () => { surface(); broadcast({ type: 'bot:open', botId: task.botId }) })
     note.show()
   }
 }

@@ -1,7 +1,7 @@
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot } from './worker-pool.js'
 import { EMPLOYEES_REPORT_LOG } from '../shared/task-waits.js'
-import { readCheckpoint } from './comet-checkpoint.js'
+import { readCheckpoint } from './bot-checkpoint.js'
 import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
@@ -70,11 +70,11 @@ export function taskRunner(deps: {
   const acquire = (channel: string) => {
     if (channels.has(channel)) return
     channels.add(channel)
-    deps.broadcast({ type: 'comet:working', channel, working: true })
+    deps.broadcast({ type: 'bot:working', channel, working: true })
   }
   const release = (channel: string) => {
     if (!channels.delete(channel)) return
-    deps.broadcast({ type: 'comet:working', channel, working: false })
+    deps.broadcast({ type: 'bot:working', channel, working: false })
     const next = [...reports].find(([, one]) => one === channel)
     if (next) void report(next[0], channel).catch(error => flog('tasks', error))
   }
@@ -120,7 +120,7 @@ export function taskRunner(deps: {
       if (started?.state === 'failed') await close(started)
       return started
     }
-    if (extra?.quiet) deps.broadcast({ type: 'comet:continue', channel: channelOf(started), botId: started.botId })
+    if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
     await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, { ...extra, tokenBudget: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)) }))

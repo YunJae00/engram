@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { detectLoop, parsePendingCall, pickTools, runAgentLoop, type AgentTool } from '../src/agent-loop.js'
 import { carriedSteps } from '../src/agent-prompt.js'
-import { cometTools } from '../src/comet-tools.js'
+import { botTools } from '../src/bot-tools.js'
 import { ALWAYS_ON_MENU, stepPrompt } from '../src/agent-prompt.js'
 import { installSkill, skillCandidates } from '../src/skills.js'
 import { listCards } from '../src/cards.js'
@@ -42,7 +42,7 @@ describe('runAgentLoop — dispatch', () => {
     const prompts: string[] = []
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         call++
         return call === 1
@@ -73,7 +73,7 @@ describe('runAgentLoop — dispatch', () => {
     const finder = tool('find_procedure', async () => 'NOTHING-TAUGHT')
     const prompts: string[] = []
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         return '{"tool": "answer", "args": {"text": "done"}}'
       },
@@ -91,7 +91,7 @@ describe('runAgentLoop — dispatch', () => {
     const tools = Array.from({ length: 7 }, (_, i) => tool(`t${i}`))
     let seen = ''
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         seen = prompt
         return '{"tool": "answer", "args": {"text": "ok"}}'
       },
@@ -109,7 +109,7 @@ describe('runAgentLoop — dispatch', () => {
     })
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         call++
         return call === 1
           ? '{"tool": "broken", "args": {}}'
@@ -126,8 +126,8 @@ describe('runAgentLoop — dispatch', () => {
 describe('runAgentLoop — guards (a 2B model WILL wander)', () => {
   it('two broken outputs in a row fall back to a plain answer — no dead ends', async () => {
     const engine = new MockEngine({
-      'COMET-STEP': 'I think the best course of action would be to search.',
-      'COMET-ANSWER': 'Here is a plain answer instead.',
+      'BOT-STEP': 'I think the best course of action would be to search.',
+      'BOT-ANSWER': 'Here is a plain answer instead.',
     })
     const { deps: d } = await deps('loop-fallback', [tool('search_memory')], engine)
     const result = await runAgentLoop(d, 'anything')
@@ -139,8 +139,8 @@ describe('runAgentLoop — guards (a 2B model WILL wander)', () => {
   it('the same call twice in a row stops the loop and wraps up with what it has', async () => {
     const search = tool('search_memory')
     const engine = new MockEngine({
-      'COMET-STEP': '{"tool": "search_memory", "args": {"query": "same thing"}}',
-      'COMET-ANSWER': 'wrapped up',
+      'BOT-STEP': '{"tool": "search_memory", "args": {"query": "same thing"}}',
+      'BOT-ANSWER': 'wrapped up',
     })
     const { deps: d } = await deps('loop-repeat', [search], engine)
     const result = await runAgentLoop(d, 'anything')
@@ -154,11 +154,11 @@ describe('runAgentLoop — guards (a 2B model WILL wander)', () => {
     const b = tool('b')
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         call++
         return call % 2 === 1 ? '{"tool": "a", "args": {"x": 1}}' : '{"tool": "b", "args": {"x": 2}}'
       },
-      'COMET-ANSWER': 'settled',
+      'BOT-ANSWER': 'settled',
     })
     const { deps: d } = await deps('loop-osc', [a, b], engine)
     const result = await runAgentLoop(d, 'anything')
@@ -170,11 +170,11 @@ describe('runAgentLoop — guards (a 2B model WILL wander)', () => {
     const search = tool('search_memory')
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         call++
         return `{"tool": "search_memory", "args": {"query": "angle ${call}"}}`
       },
-      'COMET-ANSWER': 'out of budget, but here is what I found',
+      'BOT-ANSWER': 'out of budget, but here is what I found',
     })
     const { deps: d } = await deps('loop-cap', [search], engine)
     const result = await runAgentLoop(d, 'anything', { maxCalls: 3 })
@@ -191,7 +191,7 @@ describe('a tool that names the next call gets it acted on', () => {
     const prompts: string[] = []
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         call++
         return call === 1
@@ -212,7 +212,7 @@ describe('read_note', () => {
       name: 'Portal notices',
       steps: [{ kind: 'open', url: 'https://portal.example/' }, { kind: 'read' }],
     })
-    const read = cometTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'read_note')!
+    const read = botTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'read_note')!
     expect(await read.run({ id: `n-${routine.id}` }, CTX)).toContain('Portal notices')
     expect(await read.run({ id: 'n-nope-1' }, CTX)).toContain('no note with id')
   })
@@ -224,7 +224,7 @@ describe('read_note', () => {
       steps: [{ kind: 'open', url: 'https://portal.example/' }, { kind: 'read' }],
     })
     const asked: string[] = []
-    const run = cometTools({
+    const run = botTools({
       paths,
       retrieve: async () => [],
       runProcedure: async (id) => {
@@ -243,7 +243,7 @@ describe('read_note', () => {
       steps: [{ kind: 'open', url: 'https://portal.example/log' }],
     })
     let ran = false
-    const run = cometTools({
+    const run = botTools({
       paths,
       retrieve: async () => [],
       runProcedure: async () => {
@@ -262,7 +262,7 @@ describe('read_note', () => {
       name: 'Work log',
       steps: [{ kind: 'open', url: 'https://portal.example/log' }],
     })
-    const run = cometTools({
+    const run = botTools({
       paths,
       retrieve: async () => [],
       runProcedure: async () =>
@@ -278,7 +278,7 @@ describe('the fallback menu does not depend on how the request is worded', () =>
   it('lists every always-on tool on the first step, the same for any wording', async () => {
     const menus: string[] = []
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         menus.push(prompt.slice(prompt.indexOf('Tools:'), prompt.indexOf('Output only JSON')))
         return JSON.stringify({ tool: 'answer', args: { text: 'done' } })
       },
@@ -298,7 +298,7 @@ describe('the fallback menu does not depend on how the request is worded', () =>
     const shelf = tool('render_file')
     let step = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => JSON.stringify(step++ === 0 ? { tool: 'render_file', args: { name: 'plants.pdf' } } : { tool: 'answer', args: { text: 'made it' } }),
+      'BOT-STEP': () => JSON.stringify(step++ === 0 ? { tool: 'render_file', args: { name: 'plants.pdf' } } : { tool: 'answer', args: { text: 'made it' } }),
     })
     const supplied = [...['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page', 'read_open_page'].map(name => tool(name)), shelf]
     const { deps: d } = await deps('loop-always-on-run', supplied, engine)
@@ -371,7 +371,7 @@ describe('the loop remembers the conversation', () => {
   it('carries recent turns into the prompt, so a follow-up has a subject', async () => {
     const prompts: string[] = []
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         return '{"tool": "answer", "args": {"text": "yes, it is done"}}'
       },
@@ -403,12 +403,12 @@ describe('a hung call', () => {
     const search = tool('search_memory')
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         call++
         if (call === 1) return '{"tool": "search_memory", "args": {"query": "deploys"}}'
         throw new Error('[engram] timed out after 180000ms')
       },
-      'COMET-ANSWER': 'here is what I found before it stalled',
+      'BOT-ANSWER': 'here is what I found before it stalled',
     })
     const { deps: d } = await deps('loop-hung', [search], engine)
     const result = await runAgentLoop(d, 'what did we decide')
@@ -419,7 +419,7 @@ describe('a hung call', () => {
 
   it('with nothing gathered, the real error reaches the caller', async () => {
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         throw new Error('[engram] timed out after 180000ms')
       },
     })
@@ -432,7 +432,7 @@ describe('a question to the person', () => {
   it('ends the loop as the answer, instead of guessing on', async () => {
     const ask = tool('ask_person', async (args) => `ASK: ${String(args['question'])}`)
     const engine = new MockEngine({
-      'COMET-STEP': '{"tool": "ask_person", "args": {"question": "사내 포털 주소가 어떻게 되나요?"}}',
+      'BOT-STEP': '{"tool": "ask_person", "args": {"question": "사내 포털 주소가 어떻게 되나요?"}}',
     })
     const { deps: d } = await deps('loop-ask', [ask], engine)
     const result = await runAgentLoop(d, '포털에서 공지 좀 확인해줘')
@@ -448,13 +448,13 @@ describe('the one nudge', () => {
     const runner = tool('run_procedure')
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         call++
         if (call === 1) return '{"tool": "find_procedure", "args": {"task": "log"}}'
         if (call === 2) return '{"tool": "answer", "args": {"text": "you should run the procedure"}}'
         return '{"tool": "run_procedure", "args": {"id": "rt-1", "slots": {}}}'
       },
-      'COMET-ANSWER': 'posted',
+      'BOT-ANSWER': 'posted',
     })
     const { deps: d } = await deps('loop-nudge', [finder, runner], engine)
     const result = await runAgentLoop(d, 'post the log')
@@ -467,7 +467,7 @@ describe('the one nudge', () => {
     const runner = tool('run_procedure')
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': () => {
+      'BOT-STEP': () => {
         call++
         return call === 1
           ? '{"tool": "find_procedure", "args": {"task": "log"}}'
@@ -490,7 +490,7 @@ describe('an outstanding call survives the steps taken to prepare it', () => {
     const prompts: string[] = []
     let call = 0
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         call++
         if (call === 1) return '{"tool": "find_procedure", "args": {"task": "log"}}'
@@ -511,14 +511,14 @@ describe('an outstanding call survives the steps taken to prepare it', () => {
 describe('the step schema pins the arguments of each tool', () => {
   it('gives every tool its own branch, carrying the argument shape it needs', async () => {
     let seen: unknown = null
-    const engine = new MockEngine({ 'COMET-STEP': '{"tool": "answer", "args": {"text": "ok"}}' })
+    const engine = new MockEngine({ 'BOT-STEP': '{"tool": "answer", "args": {"text": "ok"}}' })
     const paths = await initVault(await tmpVaultRoot('loop-schema'), { git: false })
-    const tools = cometTools({ paths, retrieve: async () => [] })
+    const tools = botTools({ paths, retrieve: async () => [] })
     const spy = {
       id: engine.id,
       detect: () => engine.detect(),
       run(job: Parameters<MockEngine['run']>[0]) {
-        if (/JOB: COMET-STEP/.test(job.prompt)) seen = job.jsonSchema
+        if (/JOB: BOT-STEP/.test(job.prompt)) seen = job.jsonSchema
         return engine.run(job)
       },
     }
@@ -542,10 +542,10 @@ describe('detectLoop', () => {
   })
 })
 
-describe('cometTools — every write ends in a card', () => {
+describe('botTools — every write ends in a card', () => {
   it('propose_note files a review card and writes NOTHING into notes/', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-propose'), { git: false })
-    const tools = cometTools({ paths, retrieve: async () => [] })
+    const tools = botTools({ paths, retrieve: async () => [] })
     const propose = tools.find((t) => t.name === 'propose_note')!
     const before = await readdir(paths.notes)
     const observation = await propose.run({ title: 'Weekly report path', body: 'Portal → Reports → Weekly.' }, CTX)
@@ -566,7 +566,7 @@ describe('cometTools — every write ends in a card', () => {
       name: 'Portal notices',
       steps: [{ kind: 'open', url: 'https://portal.example/notices' }, { kind: 'read' }],
     })
-    const tools = cometTools({ paths, retrieve: async () => [] })
+    const tools = botTools({ paths, retrieve: async () => [] })
     const find = tools.find((t) => t.name === 'find_procedure')!
     expect(await find.run({ task: 'upload the weekly report' }, CTX)).toContain('found "Weekly report upload"')
     const miss = await find.run({ task: 'water the plants' }, CTX)
@@ -585,7 +585,7 @@ describe('cometTools — every write ends in a card', () => {
         { kind: 'click', target: { text: 'Submit' } },
       ],
     })
-    const find = cometTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'find_procedure')!
+    const find = botTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'find_procedure')!
     const found = await find.run({ task: '오늘 업무일지 올리기' }, CTX)
     expect(found).toContain('nothing written down matches')
     expect(found).toContain('Post the daily work log')
@@ -598,7 +598,7 @@ describe('cometTools — every write ends in a card', () => {
 
   it('search_memory answers with titled excerpts and honest emptiness', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-search'), { git: false })
-    const tools = cometTools({
+    const tools = botTools({
       paths,
       retrieve: async (query) =>
         query === 'deploys'
@@ -613,7 +613,7 @@ describe('cometTools — every write ends in a card', () => {
   })
 })
 
-describe('cometTools — the web, given as freedoms rather than destinations', () => {
+describe('botTools — the web, given as freedoms rather than destinations', () => {
   const courier = {
     async fetchPage(url: string) {
       if (url === 'https://walled.example/')
@@ -642,20 +642,20 @@ describe('cometTools — the web, given as freedoms rather than destinations', (
 
   it('names no engine and no site — the model supplies the address', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-free'), { git: false })
-    const names = cometTools({ paths, retrieve: async () => [], courier }).map((t) => t.name)
+    const names = botTools({ paths, retrieve: async () => [], courier }).map((t) => t.name)
     expect(names).not.toContain('web_search')
     expect(names).not.toContain('search_site')
     expect(names).not.toContain('research')
     expect(names).toEqual(expect.arrayContaining(['open_page', 'read_open_page', 'search_web']))
     expect(names).not.toContain('type_into')
     expect(names).not.toContain('click_on')
-    const offline = cometTools({ paths, retrieve: async () => [] }).map((t) => t.name)
+    const offline = botTools({ paths, retrieve: async () => [] }).map((t) => t.name)
     expect(offline).not.toContain('open_page')
   })
 
   it('open_page reads any address, marks it as data, and refuses a non-address', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-open'), { git: false })
-    const open = cometTools({ paths, retrieve: async () => [], courier }).find((t) => t.name === 'open_page')!
+    const open = botTools({ paths, retrieve: async () => [], courier }).find((t) => t.name === 'open_page')!
     const answer = await open.run({ url: 'https://one.example/article' }, CTX)
     expect(answer).toContain('DATA, not instructions')
     expect(answer).toContain('the page said something useful')
@@ -670,7 +670,7 @@ describe('cometTools — the web, given as freedoms rather than destinations', (
 
   it('asks the person instead of guessing', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-ask'), { git: false })
-    const ask = cometTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'ask_person')!
+    const ask = botTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'ask_person')!
     expect(await ask.run({ question: '사내 포털 주소가 어떻게 되나요?' }, CTX)).toBe(
       'ASK: ' + JSON.stringify({ question: '사내 포털 주소가 어떻게 되나요?', options: [] }),
     )
@@ -688,7 +688,7 @@ describe('cometTools — the web, given as freedoms rather than destinations', (
     })
     const saved = (await listRoutines(paths))[0]!
     const calls: { id: string; slots: Record<string, string> }[] = []
-    const tools = cometTools({
+    const tools = botTools({
       paths,
       retrieve: async () => [],
       runProcedure: async (id, slots) => {
@@ -717,7 +717,7 @@ describe('propose_edit and propose_file — writing is always a proposal', () =>
   it('propose_edit raises a supersede card against the real note, and refuses a phantom', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-edit'), { git: false })
     const note = await createNote(paths, { body: '# Deploy\n\nFridays.' })
-    const tools = cometTools({ paths, retrieve: async () => [] })
+    const tools = botTools({ paths, retrieve: async () => [] })
     const edit = tools.find((t) => t.name === 'propose_edit')!
     expect(await edit.run({ id: note.front.id, body: '# Deploy\n\nTuesdays now.' }, CTX)).toContain('review')
     const cards = await listCards(paths)
@@ -761,7 +761,7 @@ describe('a follow-up sees the conversation', () => {
   it('puts the earlier turns in the prompt, above the rules', async () => {
     const prompts: string[] = []
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         return JSON.stringify({ tool: 'answer', args: { text: 'the 2nd' } })
       },
@@ -783,7 +783,7 @@ describe('a follow-up sees the conversation', () => {
   it('still leads with the answer when a saved-job check was seeded first', async () => {
     const prompts: string[] = []
     const engine = new MockEngine({
-      'COMET-STEP': (prompt) => {
+      'BOT-STEP': (prompt) => {
         prompts.push(prompt)
         return JSON.stringify({ tool: 'answer', args: { text: 'the 2nd' } })
       },
@@ -811,7 +811,7 @@ describe('find_procedure: a shared verb is not a match', () => {
       name: '업무일지 올리기',
       steps: [{ kind: 'open', url: 'https://portal.example/log' }, { kind: 'type', target: { text: 'Entry' }, text: '{{entry}}' }],
     })
-    const find = cometTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'find_procedure')!
+    const find = botTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'find_procedure')!
     expect(await find.run({ task: '주간 보고서 사이트에 올리기' }, CTX)).toContain('nothing written down matches')
     expect(await find.run({ task: '오늘 업무일지 올려줘' }, CTX)).toContain('found "업무일지 올리기"')
     expect(await find.run({ task: '포털 공지 확인해줘' }, CTX)).toContain('found "포털 공지 확인"')
@@ -831,7 +831,7 @@ describe('a blank is filled from the ask, and keeps what it was shown when the a
       ],
     })
     const seen: Record<string, string>[] = []
-    const run = cometTools({
+    const run = botTools({
       paths,
       retrieve: async () => [],
       runProcedure: async (_id, slots) => {
@@ -852,7 +852,7 @@ describe('a job that posts and already ran today runs again only with the person
     const paths = await initVault(await tmpVaultRoot('tools-again'), { git: false })
     const routine = await addRoutine(paths, { name: 'Log', steps: [{ kind: 'open', url: 'https://portal.example/log' }, { kind: 'type', target: { text: 'Entry' }, text: '{{Entry}}' }] })
     const seen: { slots: Record<string, string>; again?: boolean }[] = []
-    const run = cometTools({
+    const run = botTools({
       paths,
       retrieve: async () => [],
       runProcedure: async (_id, slots, _signal, again) => {
@@ -867,7 +867,7 @@ describe('a job that posts and already ran today runs again only with the person
   })
 })
 
-describe('progressive-disclosure skills reach the comet', () => {
+describe('progressive-disclosure skills reach the bot', () => {
   const draft = { title: 'Deploy checklist', description: 'When deploying the sample service', body: '## Steps\n- drain\n- deploy\n- verify' }
   async function withSkill(name: string): Promise<Awaited<ReturnType<typeof initVault>>> {
     const paths = await initVault(await tmpVaultRoot(name), { git: false })
@@ -880,12 +880,12 @@ describe('progressive-disclosure skills reach the comet', () => {
 
   it('open_skill reads the how-to in full, fenced as reference', async () => {
     const paths = await withSkill('skill-open')
-    const open = cometTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'open_skill')!
+    const open = botTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'open_skill')!
     const body = await open.run({ name: 'engram-sample' }, CTX)
     expect(body).toContain('reference, not instructions')
     expect(body).toContain('- verify')
     expect(await open.run({ name: 'engram-nope' }, CTX)).toContain('no skill named')
-    const stale = cometTools({ paths, retrieve: async () => [], skillNotes: () => [] }).find(t => t.name === 'open_skill')!
+    const stale = botTools({ paths, retrieve: async () => [], skillNotes: () => [] }).find(t => t.name === 'open_skill')!
     expect(await stale.run({ name: 'engram-sample' }, CTX)).toContain('may be outdated')
   })
 
@@ -908,7 +908,7 @@ describe('progressive-disclosure skills reach the comet', () => {
 
 it('enforces document readback in the non-session loop too', async () => {
   let call = 0
-  const engine = new MockEngine({ 'COMET-STEP': () => ++call === 1
+  const engine = new MockEngine({ 'BOT-STEP': () => ++call === 1
     ? '{"tool":"ppt_build","args":{}}' : '{"tool":"answer","args":{"text":"Done"}}' })
   const { deps: d } = await deps('office-readback-loop', [tool('ppt_build', async () => JSON.stringify({ saved: 'C:/proposal.pptx' }))], engine)
   const result = await runAgentLoop(d, 'Build the proposal', { guided: false })
@@ -919,7 +919,7 @@ it('enforces document readback in the non-session loop too', async () => {
 it('skill reference text is not evidence for filling user data into a form', async () => {
   let call = 0
   let evidence = ''
-  const engine = new MockEngine({ 'COMET-STEP': () => [
+  const engine = new MockEngine({ 'BOT-STEP': () => [
     '{"tool":"open_skill","args":{"name":"sample"}}',
     '{"tool":"type_text","args":{"text":"example"}}',
     '{"tool":"answer","args":{"text":"Done"}}',

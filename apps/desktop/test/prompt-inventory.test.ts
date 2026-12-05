@@ -32,9 +32,9 @@ import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.j
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { collectionProgress } from '../../../packages/core/src/collection-progress.js'
 import { browserReadBatch } from '../../../packages/core/src/browser-read-batch.js'
-import { navigationTools } from '../../../packages/core/src/comet-navigation-tools.js'
-import { pageTools } from '../../../packages/core/src/comet-page-tools.js'
-import { cometTools } from '../../../packages/core/src/comet-tools.js'
+import { navigationTools } from '../../../packages/core/src/bot-navigation-tools.js'
+import { pageTools } from '../../../packages/core/src/bot-page-tools.js'
+import { botTools } from '../../../packages/core/src/bot-tools.js'
 import { assignTool, steerTool, stopTool } from '../../../packages/core/src/company-tools.js'
 import { quietDesktopTools } from '../../../packages/core/src/desktop-quiet-tools.js'
 import { desktopTools } from '../../../packages/core/src/desktop-tools.js'
@@ -61,8 +61,8 @@ import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
-import { taskRecall } from '../src/main/comet-memory.js'
-import { titleFor } from '../src/main/comet-title.js'
+import { taskRecall } from '../src/main/bot-memory.js'
+import { titleFor } from '../src/main/bot-title.js'
 import { devInstructions } from '../src/main/dev-instructions.js'
 import { DESKTOP_CONSENT_CONTEXT, PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
@@ -235,7 +235,7 @@ async function inventory(): Promise<Record<string, string>> {
   const member1 = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
   const menus: Record<string, AgentTool[]> = {
     world: worldMenu,
-    comet: cometTools(stub as never), navigation: navigationTools(stub as never), page: pageTools(stub as never, stub as never),
+    bot: botTools(stub as never), navigation: navigationTools(stub as never), page: pageTools(stub as never, stub as never),
     desktop: desktopTools(stub as never), quiet: quietDesktopTools(stub as never), office: officeTools(stub as never), officeEdit: officeEditTools(stub as never),
     document: documentTools(stub as never, stub as never, stub as never), liveDocument: [...liveDocumentTools(stub as never), liveDocumentCompose(stub as never)],
     fileWork: [...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w')], evidence: evidenceTools(stub as never),
@@ -285,8 +285,8 @@ const SWEEP = /engine\.run\(|collectResult\(|\.quick!?\(|runTools\.call\(|sdk\.q
 
 const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
-  'apps/desktop/src/main/comet-memory.ts': ['memory.remember'],
-  'apps/desktop/src/main/comet-title.ts': ['title'],
+  'apps/desktop/src/main/bot-memory.ts': ['memory.remember'],
+  'apps/desktop/src/main/bot-title.ts': ['title'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
   'apps/desktop/src/main/dev-claude.ts': ['dev.plan', 'dev.project-instructions'],
   'apps/desktop/src/main/dev-codex.ts': ['dev.plan', 'dev.project-instructions'],
@@ -330,7 +330,7 @@ describe('no model call outside the closed list of call-site files', () => {
   })
 
   it('fails on a call site planted in any other file', () => {
-    expect(strays([['apps/desktop/src/main/new-feature.ts', 'const said = await collectResult(engine, { prompt })'], ['apps/desktop/src/main/comet-title.ts', 'engine.run({ prompt })'], ['apps/desktop/src/main/office-agent.ts', 'const fixed = await engine.quick!(text, { timeoutMs: 5000 })']])).toEqual(['apps/desktop/src/main/new-feature.ts', 'apps/desktop/src/main/office-agent.ts'])
+    expect(strays([['apps/desktop/src/main/new-feature.ts', 'const said = await collectResult(engine, { prompt })'], ['apps/desktop/src/main/bot-title.ts', 'engine.run({ prompt })'], ['apps/desktop/src/main/office-agent.ts', 'const fixed = await engine.quick!(text, { timeoutMs: 5000 })']])).toEqual(['apps/desktop/src/main/new-feature.ts', 'apps/desktop/src/main/office-agent.ts'])
     expect(strays(sources())).toEqual([])
   })
 })

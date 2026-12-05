@@ -205,8 +205,8 @@ test('Create stays visible while long conversations scroll', async () => {
   const count = () => page.evaluate(() => window.engram.botsList().then(list => list.length))
   const listedBefore = await count()
   await openWelcome(page)
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
-  await expect(page.locator('.comet-welcome-mark .bot-avatar .bot-orb')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
+  await expect(page.locator('.bot-welcome-mark .bot-avatar .bot-orb')).toBeVisible()
   await capture('restored-conversation-icons.png')
   expect(await count()).toBe(listedBefore)
 })
@@ -329,7 +329,7 @@ test('rows have no menu and draw no date; an old pin keeps its row in place and 
 test('the welcome has no Web button; a bot made from + opens selected with nothing sent', async () => {
   await showSidebar()
   await openWelcome(page)
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   const draft = 'Check the release checklist on the project website.'
   await page.getByTestId('welcome-input').fill(draft)
   await expect(page.getByTestId('welcome-web')).toHaveCount(0)
@@ -337,20 +337,20 @@ test('the welcome has no Web button; a bot made from + opens selected with nothi
   await expect(page.getByTestId('welcome-input')).toHaveValue(draft)
   const before = await page.evaluate(() => window.engram.botsList())
   await createBotFromPlus(page, 'Release checklist')
-  await expect(page.getByTestId('comet-welcome')).toHaveCount(0)
+  await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
   await expect(page.locator('[data-testid="bots-view"] [data-testid="bots-input"]')).toBeFocused()
   const after = await page.evaluate(() => window.engram.botsList())
   expect(after).toHaveLength(before.length + 1)
   const created = after.find(bot => !before.some(old => old.id === bot.id))!
   await expect(page.getByTestId(`bot-${created.id}`)).toHaveClass(/active/)
-  expect(await page.evaluate(id => localStorage.getItem('engram.comets.selected') === id, created.id)).toBe(true)
+  expect(await page.evaluate(id => localStorage.getItem('engram.bots.selected') === id, created.id)).toBe(true)
   expect(await page.evaluate(id => window.engram.botTranscript(id), created.id)).toEqual([])
   expect(await page.evaluate(() => window.engram.chatActive())).toEqual([])
   await capture('new-bot-from-plus.png')
 })
 
 test('there are no split controls; each conversation keeps its own draft in the single view', async () => {
-  const current = await page.evaluate(() => localStorage.getItem('engram.comets.selected'))
+  const current = await page.evaluate(() => localStorage.getItem('engram.bots.selected'))
   expect(current).toBeTruthy()
   for (const id of ['mission-layout-1', 'mission-layout-2', 'mission-layout-4', 'mission-control', 'mission-add-menu']) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect(page.locator('.mission-tile, .mini-chat')).toHaveCount(0)

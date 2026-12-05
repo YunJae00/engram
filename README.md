@@ -28,12 +28,12 @@ No Engram account. No Engram subscription.
 ## Surfaces
 
 - **Developers** — an opt-in coding workspace with Claude and Codex tasks, isolated worktrees, structured questions and approvals, file review, and provider-reported usage. Ordinary chats remain separate. See [capabilities and safety boundaries](docs/developers.md).
-- **Mission Control** — work in one, two, or four persistent panels, each pairing a comet conversation with its live web view. Finished work stays in place; use a panel's title to replace it or start another chat. Moving pages stream directly to the canvas, then settle into a lossless high-resolution frame. Hidden panels stop encoding without stopping their work.
-- **Comets** — small helpers, each with a charter and its own conversation over the same memory. Work you repeat is saved on a comet as a task and run with one press.
-- **Cosmos** — every memory a star; brightness is memory strength, constellations are topics, gold halos mark recent recall. Chat is docked on its right edge: ask your memory, with hybrid retrieval (lexical + semantic + spreading activation) and instant source cards.
+- **Mission Control** — work in one, two, or four persistent panels, each pairing a bot conversation with its live web view. Finished work stays in place; use a panel's title to replace it or start another chat. Moving pages stream directly to the canvas, then settle into a lossless high-resolution frame. Hidden panels stop encoding without stopping their work.
+- **Bots** — small helpers, each with a charter and its own conversation over the same memory. Work you repeat is saved on a bot as a task and run with one press.
+- **Sky** — every memory a star; brightness is memory strength, constellations are topics, gold halos mark recent recall. Chat is docked on its right edge: ask your memory, with hybrid retrieval (lexical + semantic + spreading activation) and instant source cards.
 - **Brain** — topics as readable pages, warm topics first, with the librarian's synthesis on top.
 - **List / Timeline** — the raw memories, filterable.
-- **Computer** (Windows and macOS, Claude connection) — enable computer use in Settings to let a comet work in an open app with your real mouse and keyboard. A screen glow and status pill identify the active connection; moving the mouse or typing pauses control, and work can resume after your hands are still. Esc or Stop ends control for the turn. Sign-in pages, passwords and security settings require manual interaction.
+- **Computer** (Windows and macOS, Claude connection) — enable computer use in Settings to let a bot work in an open app with your real mouse and keyboard. A screen glow and status pill identify the active connection; moving the mouse or typing pauses control, and work can resume after your hands are still. Esc or Stop ends control for the turn. Sign-in pages, passwords and security settings require manual interaction.
 - **Routines** — the pages and clicks you walk every day, saved once and replayed verbatim in a dedicated browser profile. No model runs, so a routine works on a machine too busy for inference; what it reads comes back as a review card, and one that types into a page asks before it repeats itself.
 - **MCP server** — connect AI tools to your memory: context injection, search, capture, and graph traversal over the Model Context Protocol.
 

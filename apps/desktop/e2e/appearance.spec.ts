@@ -141,8 +141,8 @@ test('native window activation fades only the sidebar tint, without recoloring c
 
 test('compact navigation and settings retain clear actions, safety guidance and narrow layouts', async () => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const comets = page.getByRole('button', { name: 'Bots mode', exact: true })
-  await expect(comets.locator('svg path[stroke-linejoin="round"]')).toHaveCount(1)
+  const bots = page.getByRole('button', { name: 'Bots mode', exact: true })
+  await expect(bots.locator('svg path[stroke-linejoin="round"]')).toHaveCount(1)
   await page.getByTestId('engram-menu-button').click()
   const menu = page.getByTestId('engram-menu')
   await expect(menu.getByTestId('activity-bots')).toBeVisible()
@@ -151,9 +151,9 @@ test('compact navigation and settings retain clear actions, safety guidance and 
   await screenshot('compact-menu.png')
   await page.keyboard.press('Escape')
   await page.getByTestId('app-sidebar-close').click()
-  await expect(comets).toBeVisible()
-  await comets.click()
-  await expect(comets).toHaveAttribute('aria-pressed', 'true')
+  await expect(bots).toBeVisible()
+  await bots.click()
+  await expect(bots).toHaveAttribute('aria-pressed', 'true')
   await openActivity(page, 'settings')
   const settings = page.getByTestId('settings-view')
   await screenshot('compact-settings-general.png')

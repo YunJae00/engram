@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { cometTools, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { botTools, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
@@ -93,7 +93,7 @@ test('c9a r2: search_web still hands every row over unmarked; with no round amon
     const article = (title: string, url: string, date: string) => [{ text: title, url }, { text: date, url }]
     const page = [...article('올해 1~3분기 국내 벤처투자 12조6248억 원 역대 최대', 'https://news.mt.co.kr/2', '1일 전'), ...article('정부, 기업가치 1조 AI 스타트업 20곳 육성', 'https://biz.heraldcorp.com/3', '6일 전'), ...article('AI 스타트업 투자 한파 계속', 'https://www.chosun.com/4', '2일 전')]
     const fetchPage = async (url: string) => ({ url, text: page.map(row => row.text).join('\n').padEnd(500, ' .'), links: page })
-    const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
+    const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
     const said = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: ask, steps: [], read: '' } as never)
     for (const url of ['https://news.mt.co.kr/2', 'https://biz.heraldcorp.com/3', 'https://www.chosun.com/4']) expect(said).toContain(url)
     expect(said).not.toMatch(/Background only|The rows that are the event asked for/)
@@ -111,7 +111,7 @@ test('c9a R3 (c11b): a counted investment ask loads the period page, then the wi
     const body = (rows: { text: string }[]) => rows.map(row => row.text).join('\n').padEnd(500, ' .')
     const asked: string[] = []
     const fetchPage = async (url: string) => { asked.push(url); const query = new URL(url).searchParams.get('query') ?? '', rows = /시리즈/.test(query) ? event : /p:1y/.test(new URL(url).searchParams.get('nso') ?? '') ? [] : period; return { url, text: body(rows), links: [...menu, ...rows] } }
-    const tool = cometTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
+    const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage } as never }).find(one => one.name === 'search_web')!
     const out = await tool.run({ query: '국내 AI 스타트업 투자 유치', kind: 'news' }, { task: '요즘 국내 AI 스타트업 투자 뉴스 3개만 찾아줘', steps: [], read: '' } as never)
     expect(asked).toHaveLength(2)
     expect(asked.some(url => /시리즈/.test(new URL(url).searchParams.get('query') ?? ''))).toBe(false)

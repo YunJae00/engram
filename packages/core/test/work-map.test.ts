@@ -35,7 +35,7 @@ it('keeps the places a person returns to, with the page they land on and the hou
   expect(map.places.find((place) => place.host === 'tracker.example')!.bookmarks).toEqual(['Dev / Tracker'])
 })
 
-it('names places with one labelled call and gives comets a short list of work places only', () => {
+it('names places with one labelled call and gives bots a short list of work places only', () => {
   const map = buildWorkMap([...on('https://time.example/r', 'Time Report', weekdays, 17), ...on('https://video.example/w', 'Fireplace sounds', weekdays, 21)], [{ title: 'Learning', url: 'https://learn.example/', folder: 'Company', managed: true }], NOW)
   expect(labelPrompt(map)).toContain('1. time.example | bookmarks: - | pages: Time Report')
   const labelled = applyLabels(map, 'Here: [{"n": 1, "purpose": "Log working hours", "work": true}, {"n": 2, "purpose": "Videos", "work": false}, {"n": 9, "purpose": "ignored"}]')

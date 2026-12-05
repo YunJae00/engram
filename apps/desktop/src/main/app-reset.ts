@@ -27,7 +27,7 @@ export function registerAppReset(window: () => BrowserWindow | null, restart: ()
       await resetTargets()
       const choice = await dialog.showMessageBox(owner, {
         type: 'warning', title: 'Reset Engram?', message: 'Start again from the first setup screen?',
-        detail: `Permanently delete all local Engram conversations, Cosmos notes, saved outputs and settings. No backup will be created. Running tasks will stop.\n\nOriginal files outside these workspaces, AI sign-ins and installed runtimes stay unchanged. Remote backups are not deleted.${roots.length ? `\n\nWorkspaces to delete:\n${roots.join('\n')}` : ''}`,
+        detail: `Permanently delete all local Engram conversations, Sky notes, saved outputs and settings. No backup will be created. Running tasks will stop.\n\nOriginal files outside these workspaces, AI sign-ins and installed runtimes stay unchanged. Remote backups are not deleted.${roots.length ? `\n\nWorkspaces to delete:\n${roots.join('\n')}` : ''}`,
         buttons: ['Cancel', 'Reset Engram'], defaultId: 0, cancelId: 0, noLink: true,
       })
       if (choice.response !== 1) return false

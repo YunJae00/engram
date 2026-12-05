@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
@@ -11,7 +11,7 @@ async function turn(ask: string, draft: string): Promise<{ answer: string; jobs:
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { jobs.push(job); return { answer: draft } },
   } as unknown as Engine
-  const result = await runComet({ engine, workdir: WORKDIR, tools: [] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: WORKDIR, tools: [] }, ask, { guided: false })
   return { answer: result.answer, jobs }
 }
 

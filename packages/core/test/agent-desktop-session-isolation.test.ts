@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runComet, runToolSession } from '../src/agent-session.js'
+import { runBot, runToolSession } from '../src/agent-session.js'
 import { desktopScopeTools, desktopTools } from '../src/desktop-tools.js'
 import { DESKTOP_TOOL_ISOLATION_MESSAGE, type Engine, type EngineCwd, type ToolSessionJob } from '../src/engine/types.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
-const routes = [{ name: 'direct tool session', run: runToolSession }, { name: 'comet warm route', run: runComet }]
+const routes = [{ name: 'direct tool session', run: runToolSession }, { name: 'bot warm route', run: runBot }]
 
 describe.each(routes)('$name desktop capability boundary', ({ run }) => {
   it('keeps the browser and the computer on one menu for an isolated session', async () => {

@@ -26,7 +26,7 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "apps/desktop/src/main/comet-title.ts#tidyTitle": {
+    "apps/desktop/src/main/bot-title.ts#tidyTitle": {
       "hits": 1,
       "class": "debt",
       "against": [
@@ -617,15 +617,7 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/collection-progress.ts#collectionProgress": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "context.task + args.summary"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/comet-navigation-tools.ts#navigationTools": {
+    "packages/core/src/bot-navigation-tools.ts#navigationTools": {
       "hits": 2,
       "class": "debt",
       "against": [
@@ -633,7 +625,7 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/comet-navigation-tools.ts#signInAsk": {
+    "packages/core/src/bot-navigation-tools.ts#signInAsk": {
       "hits": 1,
       "class": "debt",
       "against": [
@@ -641,11 +633,19 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/comet-page-tools.ts#pageTools": {
+    "packages/core/src/bot-page-tools.ts#pageTools": {
       "hits": 1,
       "class": "debt",
       "against": [
         "context.task ?? ''"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/collection-progress.ts#collectionProgress": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "context.task + args.summary"
       ],
       "owner": "step3-pgen-e"
     },
@@ -1181,7 +1181,7 @@
       "hits": 5,
       "class": "parse",
       "against": [
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(page.text.slice(0, RESULTS_PROSE_CAP))",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(page.text.slice(0, RESULTS_PROSE_CAP))",
         "packages/core/src/search-template.ts#searchResults(date)",
         "packages/core/src/search-template.ts#searchResults(snippet)",
         "per",
@@ -1196,7 +1196,7 @@
       "class": "parse",
       "against": [
         "date",
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(one.date)"
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(one.date)"
       ],
       "owner": "none"
     },
@@ -1204,7 +1204,7 @@
       "hits": 1,
       "class": "parse",
       "against": [
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(query)",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(query)",
         "query"
       ],
       "owner": "none"
@@ -1222,7 +1222,7 @@
       "class": "parse",
       "against": [
         "ask",
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(asked)"
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(asked)"
       ],
       "owner": "none"
     },
@@ -1266,8 +1266,8 @@
       "against": [
         "after",
         "link.text",
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(from.text)",
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(query)",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(from.text)",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(query)",
         "packages/core/src/search-template.ts#searchResults(label)",
         "packages/core/src/search-template.ts#searchResults(labels.find(isDate) ?? '')",
         "packages/core/src/search-template.ts#searchResults(text.slice(Math.max(0, at - 120), at))",
@@ -1560,7 +1560,7 @@
       "hits": 1,
       "class": "owned",
       "against": [
-        "packages/core/src/comet-navigation-tools.ts#navigationTools(asked)",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(asked)",
         "text"
       ],
       "owner": "step3-10"
@@ -1705,15 +1705,15 @@
       "owner": "step3-pgen-f"
     },
     "apps/desktop/src/main/app-reset.ts": {
-      "prose": 269,
+      "prose": 266,
       "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/bot-title.ts": {
+      "prose": 163,
+      "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/chat-attachments.ts": {
       "prose": 160,
-      "owner": "step3-pgen-d"
-    },
-    "apps/desktop/src/main/comet-title.ts": {
-      "prose": 163,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/desktop-agent.ts": {
@@ -1832,21 +1832,21 @@
       "prose": 1318,
       "owner": "step3-pgen-d"
     },
-    "packages/core/src/collection-progress.ts": {
-      "prose": 676,
-      "owner": "step3-pgen-f"
-    },
-    "packages/core/src/comet-navigation-tools.ts": {
+    "packages/core/src/bot-navigation-tools.ts": {
       "prose": 2514,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/comet-page-tools.ts": {
+    "packages/core/src/bot-page-tools.ts": {
       "prose": 2741,
       "owner": "step3-pgen-f"
     },
-    "packages/core/src/comet-tools.ts": {
+    "packages/core/src/bot-tools.ts": {
       "prose": 1277,
       "owner": "step3-pgen-c"
+    },
+    "packages/core/src/collection-progress.ts": {
+      "prose": 676,
+      "owner": "step3-pgen-f"
     },
     "packages/core/src/company-tools.ts": {
       "prose": 1092,
@@ -1998,11 +1998,11 @@
       "calls": 1,
       "owner": "step3-pgen-b"
     },
-    "apps/desktop/src/main/comet-memory.ts#rememberTurn": {
+    "apps/desktop/src/main/bot-memory.ts#rememberTurn": {
       "calls": 1,
       "owner": "step3-pgen-d"
     },
-    "apps/desktop/src/main/comet-title.ts#titleFor": {
+    "apps/desktop/src/main/bot-title.ts#titleFor": {
       "calls": 1,
       "owner": "step3-pgen-d"
     },
@@ -2050,7 +2050,7 @@
       "calls": 1,
       "owner": "step3-pgen-b"
     },
-    "packages/core/src/agent-session.ts#runComet": {
+    "packages/core/src/agent-session.ts#runBot": {
       "calls": 2,
       "owner": "carrier"
     },

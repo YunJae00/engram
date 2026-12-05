@@ -1,9 +1,9 @@
 import type { AgentTool } from './agent-loop.js'
-import type { CometToolDeps } from './comet-tools.js'
+import type { BotToolDeps } from './bot-tools.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, NEWS_ASK, newsPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
-import { pageTools } from './comet-page-tools.js'
+import { pageTools } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
 import { formatAsk } from './ask.js'
@@ -62,7 +62,7 @@ export function isResultsPage(url: string, template: string): boolean {
   }
 }
 
-export function navigationTools(deps: CometToolDeps): AgentTool[] {
+export function navigationTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = []
   const slow = new Set<string>()
   const insisted = new Set<string>()

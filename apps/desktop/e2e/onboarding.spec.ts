@@ -79,7 +79,7 @@ test('a fresh workspace requires verified AI before browsing', async () => {
   await expect(page.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')).toBeVisible()
   await app.evaluate(() => { process.env['ENGRAM_ENGINE'] = 'none' })
   const titled = await page.evaluate(async () => {
-    const bot = await window.engram.botCreate({ name: 'New comet', purpose: '' })
+    const bot = await window.engram.botCreate({ name: 'New bot', purpose: '' })
     await window.engram.chatSend({ message: 'Review the project plan', history: [], engineId: 'claude', botId: bot.id, channel: `bot-${bot.id}` })
     return (await window.engram.botsList()).find(row => row.id === bot.id)?.name
   })

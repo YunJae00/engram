@@ -14,7 +14,7 @@ const codexLog = vi.hoisted(() => {
       initialize: async () => {
         const url = /url="([^"]+)"/.exec(options.config.join(','))?.[1]
         if (!url) return
-        const listed = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${options.env['ENGRAM_COMET_TOOL_TOKEN']}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
+        const listed = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${options.env['ENGRAM_BOT_TOOL_TOKEN']}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
         log.tools = ((await listed.json()) as { result: { tools: Listed[] } }).result.tools
       },
       shutdown: async () => undefined,

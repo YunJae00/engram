@@ -1,4 +1,4 @@
-import { navigationTools } from './comet-navigation-tools.js'
+import { navigationTools } from './bot-navigation-tools.js'
 import { createCard } from './cards.js'
 import { readNote } from './notes.js'
 import { noteTitle, type Note } from './schema.js'
@@ -44,7 +44,7 @@ export function toRetrievedNote(note: Note): RetrievedNote {
   return { id: note.front.id, title: noteTitle(note), body: note.body, created: note.front.created }
 }
 
-export interface CometToolDeps {
+export interface BotToolDeps {
   onMetric?(metric: HarnessMetric): void
   batchReads?: boolean
   paths: VaultPaths
@@ -81,7 +81,7 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
   return out
 }
 
-export function cometTools(deps: CometToolDeps): AgentTool[] {
+export function botTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = [
     {
       name: 'search_memory',
@@ -228,7 +228,7 @@ ${note.body.slice(0, 2_000)}`
         const card = await createCard(deps.paths, {
           cardType: 'new-note',
           targets: [],
-          rationale: `comet: ${title}`.slice(0, 160),
+          rationale: `bot: ${title}`.slice(0, 160),
           proposed: `# ${title}\n\n${body}`.slice(0, PROPOSE_BODY_CAP),
           job: 'J1',
         })
@@ -255,7 +255,7 @@ ${note.body.slice(0, 2_000)}`
         const card = await createCard(deps.paths, {
           cardType: 'supersede',
           targets: [id],
-          rationale: 'comet: proposed edit'.slice(0, 160),
+          rationale: 'bot: proposed edit'.slice(0, 160),
           proposed: body.slice(0, PROPOSE_BODY_CAP),
           job: 'J1',
         })

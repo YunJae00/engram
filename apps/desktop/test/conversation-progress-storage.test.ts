@@ -47,9 +47,9 @@ it('flushes pending words before recording the next observed operation', async (
   const paths = await initVault(root, { git: false })
   const progress = conversationProgress(paths)
   bus.receive = event => progress.observe(event as Parameters<typeof progress.observe>[0])
-  progress.observe({ type: 'comet:step', channel: 'bot-order', line: 'app_read: Fixture' })
+  progress.observe({ type: 'bot:step', channel: 'bot-order', line: 'app_read: Fixture' })
   progress.observe({ type: 'chat:token', channel: 'bot-order', text: 'The first item is confirmed.' })
-  progress.observe({ type: 'comet:step', channel: 'bot-order', line: 'app_read: Next region' })
+  progress.observe({ type: 'bot:step', channel: 'bot-order', line: 'app_read: Next region' })
   await appendBotTurn(paths, 'order', { role: 'assistant', text: 'Final', at: 'end' })
   const turns = await readBotTranscript(paths, 'order')
   expect(turns[0]).toMatchObject({ progress: true, text: 'The first item is confirmed.', work: ['app_read: Fixture'] })
@@ -63,7 +63,7 @@ it('masks secrets introduced by steering in persisted progress and final output'
   const channel = 'bot-private'
   asides.set(channel, [{ role: 'user', text: 'My password is hunter2' }])
   try {
-    progress.observe({ type: 'comet:step', channel, line: 'Checked hunter2' })
+    progress.observe({ type: 'bot:step', channel, line: 'Checked hunter2' })
     progress.observe({ type: 'chat:token', channel, text: 'I saw hunter2.' })
     await progress.flush(channel)
     expect(JSON.stringify(await readBotTranscript(paths, 'private'))).not.toContain('hunter2')

@@ -120,14 +120,14 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
     }
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
-      await emit([{ type: 'desktop:preview', frames }, { type: 'comet:working', channel: lane, working: true }])
+      await emit([{ type: 'desktop:preview', frames }, { type: 'bot:working', channel: lane, working: true }])
       await expand()
       await expect(preview.locator('.preview-card-stage')).toBeVisible()
       await expect(preview.locator('.preview-card-caption')).toHaveCSS('color', 'rgb(255, 255, 255)')
       await expect(preview.locator('.preview-card-actions button').first()).toHaveCSS('color', 'rgb(255, 255, 255)')
       await check(full, `${theme}-app-only`)
       await page.getByTestId('bots-input').fill('Keep this draft focused')
-      await emit([{ type: 'desktop:preview', frames }, { type: 'comet:working', channel: lane, working: true }, { type: 'comet:step', channel: lane, line: 'read_open_page: Preview' }, web])
+      await emit([{ type: 'desktop:preview', frames }, { type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Preview' }, web])
       await expect(page.getByTestId('bots-input')).toBeFocused()
       await expand()
       await expect(full.getByTestId('preview-deck').locator('[data-position]')).toHaveCount(2)
@@ -177,19 +177,19 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       await full.getByTestId('preview-card-collapsed').click()
       await preview.hover()
       await preview.getByRole('button', { name: 'Hide preview' }).click()
-      await emit([web, { type: 'desktop:preview', frames }, { type: 'comet:working', channel: lane, working: false }])
+      await emit([web, { type: 'desktop:preview', frames }, { type: 'bot:working', channel: lane, working: false }])
       await page.waitForTimeout(100)
-      await emit([{ type: 'comet:working', channel: lane, working: true }])
+      await emit([{ type: 'bot:working', channel: lane, working: true }])
       await expect(preview).toHaveCount(0)
       await expect(page.getByTestId('preview-card-reopen')).toBeVisible()
       const shot = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!.webContents.capturePage()).toPNG().toString('base64'))
       await writeFile(join(TMP, 'preview-captures-109', `${theme}-hidden.png`), Buffer.from(shot, 'base64'))
       await page.getByTestId('preview-card-reopen').click()
       await expect(preview).toBeVisible()
-      await emit([{ type: 'comet:working', channel: lane, working: true }])
+      await emit([{ type: 'bot:working', channel: lane, working: true }])
       await expect(page.getByTestId('bots-input')).toBeVisible()
       await page.waitForTimeout(100)
-      await emit([{ type: 'comet:working', channel: lane, working: false }])
+      await emit([{ type: 'bot:working', channel: lane, working: false }])
       await expect(preview).toBeVisible()
       await expect(preview).toContainText('Last snapshot')
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
@@ -202,7 +202,7 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       await expect(full).not.toContainText('Owned app 1')
       await check(full, `${theme}-split`)
       await page.getByTestId(`bot-${bots[0]!.id}`).click()
-      await emit([{ type: 'comet:working', channel: lane, working: true }])
+      await emit([{ type: 'bot:working', channel: lane, working: true }])
       await expand()
       await expect(full).toContainText('Owned app 1')
       await expect(full).not.toContainText('Owned app 2')
@@ -257,7 +257,7 @@ test('a finished web card in the chat view keeps its label and snapshot age apar
     await app.evaluate(({ BrowserWindow }, events) => {
       const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
       for (const event of events) window.webContents.send('engram:event', event)
-    }, [{ type: 'comet:working', channel: lane, working: true }, { type: 'comet:step', channel: lane, line: 'read_open_page: Page' },
+    }, [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Page' },
       { type: 'agent:frame', lane, url, data: data.split(',')[1], ...size }])
     const card = mini.getByTestId('preview-card')
     const collapsed = mini.getByTestId('preview-card-collapsed')
@@ -266,7 +266,7 @@ test('a finished web card in the chat view keeps its label and snapshot age apar
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '')
     await app.evaluate(({ BrowserWindow }, lane) => {
       const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-      window.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: false })
+      window.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false })
     }, lane)
     await expect(card.locator('.preview-card-stale')).toBeVisible()
     await expect.poll(() => card.evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(320)

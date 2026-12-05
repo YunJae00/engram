@@ -99,10 +99,10 @@ test('two typed messages queued behind an unresolved send each show once, in ord
 test('a draft typed before a background busy blip is kept, no chips come back after it, and it is sent once', async () => {
   const input = page.getByTestId('bots-input')
   await input.fill(DEFER)
-  await broadcast({ type: 'comet:working', channel: `bot-${botId}`, working: true })
+  await broadcast({ type: 'bot:working', channel: `bot-${botId}`, working: true })
   await expect(page.getByTestId('bots-typing')).toBeVisible()
   await expect(chips()).toHaveCount(0)
-  await broadcast({ type: 'comet:working', channel: `bot-${botId}`, working: false })
+  await broadcast({ type: 'bot:working', channel: `bot-${botId}`, working: false })
   await expect(page.getByTestId('bots-typing')).toBeHidden()
   await expect(chips()).toHaveCount(0)
   await expect(input).toHaveValue(DEFER)

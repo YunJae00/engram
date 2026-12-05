@@ -1,7 +1,7 @@
 import type { ChatAttachmentDto, ChatTurnDto, EngramEvent } from '../../../shared/types.js'
 import { askOrder, shownTexts } from './transcriptOrder.js'
 
-export interface CometMessage extends ChatTurnDto {
+export interface BotMessage extends ChatTurnDto {
   streaming?: boolean
   error?: boolean
   errorKind?: string
@@ -10,26 +10,26 @@ export interface CometMessage extends ChatTurnDto {
   work?: string[]
 }
 
-function withWork(messages: CometMessage[], work: string[]): CometMessage[] {
+function withWork(messages: BotMessage[], work: string[]): BotMessage[] {
   if (!work.length) return messages
   const at = messages.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
   if (at < 0 || messages[at]!.work) return messages
   return messages.map((message, index) => index === at ? { ...message, work } : message)
 }
 
-type CometOffer = NonNullable<Extract<EngramEvent, { type: 'chat:done' }>['offer']>
+type BotOffer = NonNullable<Extract<EngramEvent, { type: 'chat:done' }>['offer']>
 
-export interface CometThread {
+export interface BotThread {
   unapplied: string[]
   queued: { id: string; draft: string; attachments: ChatAttachmentDto[]; shown?: boolean }[]
-  messages: CometMessage[]
+  messages: BotMessage[]
   loaded: boolean
   busy: boolean
   taskWorking?: boolean
   awaitingModel?: boolean
   workLines: string[]
   keptWork: string[]
-  offer: CometOffer | null
+  offer: BotOffer | null
   draft: string
   restored?: boolean
   attachments: ChatAttachmentDto[]
@@ -42,14 +42,14 @@ export interface CometThread {
   window: string[]; coverage: string[]; unseenAppend: number
 }
 
-interface CometThreadsSnapshot {
+interface BotThreadsSnapshot {
   selectedId: string | null
-  threads: Readonly<Record<string, CometThread>>
+  threads: Readonly<Record<string, BotThread>>
 }
 
-export type CometThreadsStore = ReturnType<typeof createCometThreads>
+export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
-const EMPTY: CometThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], keptWork: [], offer: null, draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
+const EMPTY: BotThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], keptWork: [], offer: null, draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
 const CHANNEL_PREFIX = 'bot-'
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
@@ -59,7 +59,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-const toMessage = (turn: ChatTurnDto): CometMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}) })
+const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -70,15 +70,15 @@ function alignAt(coverage: string[], next: string[]): number {
   return -1
 }
 
-export function cometChannel(botId: string): string {
+export function botChannel(botId: string): string {
   return `${CHANNEL_PREFIX}${botId}`
 }
 
-export function cometOfChannel(channel: string): string | null {
+export function botOfChannel(channel: string): string | null {
   return channel.startsWith(CHANNEL_PREFIX) ? channel.slice(CHANNEL_PREFIX.length) : null
 }
 
-function streamingAt(list: CometMessage[]): number {
+function streamingAt(list: BotMessage[]): number {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i]
     if (m && m.role === 'assistant' && m.streaming) return i
@@ -86,28 +86,28 @@ function streamingAt(list: CometMessage[]): number {
   return -1
 }
 
-function seated(list: CometMessage[]): CometMessage[] {
+function seated(list: BotMessage[]): BotMessage[] {
   let at = list.length
   while (at > 0 && list[at - 1]!.role === 'user') at--
   if (at < list.length) at++
   return [...list.slice(0, at), { role: 'assistant', text: '', streaming: true }, ...list.slice(at)]
 }
 
-const asidesEnd = (list: CometMessage[], at: number): number => { let to = at + 1; while (list[to]?.aside) to++; return to }
-function underAsides(list: CometMessage[], at: number): CometMessage[] {
+const asidesEnd = (list: BotMessage[], at: number): number => { let to = at + 1; while (list[to]?.aside) to++; return to }
+function underAsides(list: BotMessage[], at: number): BotMessage[] {
   const to = asidesEnd(list, at)
   return to === at + 1 ? list : [...list.slice(0, at), ...list.slice(at + 1, to), list[at]!, ...list.slice(to)]
 }
 
-function pendingTail(list: CometMessage[]): CometMessage[] {
+function pendingTail(list: BotMessage[]): BotMessage[] {
   const at = streamingAt(list)
   if (at < 0) return []
   const before = list[at - 1]
   return before && before.role === 'user' ? list.slice(at - 1) : list.slice(at)
 }
 
-export function createCometThreads(initialSelected: string | null = null) {
-  let snapshot: CometThreadsSnapshot = { selectedId: initialSelected, threads: {} }
+export function createBotThreads(initialSelected: string | null = null) {
+  let snapshot: BotThreadsSnapshot = { selectedId: initialSelected, threads: {} }
   let queueSerial = 0
   let pageSerial = 0
   const pageTokens = new Map<string, number>()
@@ -125,8 +125,8 @@ export function createCometThreads(initialSelected: string | null = null) {
       emit()
     })
   }
-  const thread = (id: string | null): CometThread => (id ? (snapshot.threads[id] ?? EMPTY) : EMPTY)
-  const patch = (id: string, next: Partial<CometThread>, soon = false) => {
+  const thread = (id: string | null): BotThread => (id ? (snapshot.threads[id] ?? EMPTY) : EMPTY)
+  const patch = (id: string, next: Partial<BotThread>, soon = false) => {
     snapshot = { ...snapshot, threads: { ...snapshot.threads, [id]: { ...thread(id), ...next } } }
     if (soon) emitSoon()
     else {
@@ -137,12 +137,12 @@ export function createCometThreads(initialSelected: string | null = null) {
       emit()
     }
   }
-  const settle = (id: string, messages: CometMessage[], extra: Partial<CometThread> = {}) =>
+  const settle = (id: string, messages: BotMessage[], extra: Partial<BotThread> = {}) =>
     patch(id, { busy: !!thread(id).taskWorking, adopted: false, workLines: [], keptWork: thread(id).workLines, startedAt: thread(id).taskWorking ? thread(id).startedAt : null, messages: withWork(messages, thread(id).workLines), doneSeen: thread(id).doneSeen + 1, ...extra })
   const fail = (id: string, text: string, kind?: string, provider?: string) => {
     const kept = thread(id).messages.filter((m) => !(m.role === 'assistant' && m.streaming))
     const earlier = kept.at(-1)?.error ? kept.at(-1)! : undefined
-    const said: CometMessage = { role: 'assistant', text: text || earlier?.text || '', error: true, ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
+    const said: BotMessage = { role: 'assistant', text: text || earlier?.text || '', error: true, ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
     settle(id, [...(earlier ? kept.slice(0, -1) : kept), said], { queued: [] })
   }
 
@@ -158,14 +158,14 @@ export function createCometThreads(initialSelected: string | null = null) {
       draftListeners.add(listener)
       return () => { draftListeners.delete(listener) }
     },
-    getSnapshot: (): CometThreadsSnapshot => snapshot,
+    getSnapshot: (): BotThreadsSnapshot => snapshot,
     thread,
     enqueue(id: string, draft: string, attachments: ChatAttachmentDto[] = [], shown = false): boolean {
       const current = thread(id)
       patch(id, { queued: [...current.queued, { id: `q-${Date.now()}-${++queueSerial}`, draft, attachments: [...attachments], ...(shown ? { shown } : {}) }], ...(!shown ? { draft: '', attachments: [] } : {}) })
       return true
     },
-    takeQueued(id: string): CometThread['queued'][number] | undefined {
+    takeQueued(id: string): BotThread['queued'][number] | undefined {
       const current = thread(id)
       const first = current.queued[0]
       if (first) patch(id, { queued: current.queued.slice(1) })
@@ -199,14 +199,14 @@ export function createCometThreads(initialSelected: string | null = null) {
         }
         shown = shown.slice(0, cut)
       }
-      const window = turns.map(identity), fromDisk: CometMessage[] = []
+      const window = turns.map(identity), fromDisk: BotMessage[] = []
       let firstShown: string | undefined
       const said = shownTexts(shown)
       for (let at = 0; at < shown.length; at++) if (said[at] !== null) { fromDisk.push({ ...toMessage(shown[at]!), text: said[at]! }); firstShown ??= identity(shown[at]!) }
       const start = current.older > 0 && window.length ? alignAt(current.coverage, window) : -1
       const keep = start >= 0 && firstShown !== undefined ? current.messages.findIndex((message, at) => at >= current.older && identity(message) === firstShown) : -1
       const arrived = window.length - (current.coverage.length - start)
-      const paging: Partial<CometThread> = keep >= 0
+      const paging: Partial<BotThread> = keep >= 0
         ? { cursor: current.cursor + Math.max(0, arrived - current.unseenAppend), coverage: [...current.coverage.slice(0, start), ...window], unseenAppend: 0 }
         : { older: 0, cursor: turns.length, pageDone: turns.length < TRANSCRIPT_CAP, coverage: window, unseenAppend: 0 }
       if (paging.cursor !== current.cursor || window.length !== current.window.length || window.some((one, at) => one !== current.window[at])) {
@@ -235,13 +235,13 @@ export function createCometThreads(initialSelected: string | null = null) {
       const late: ChatTurnDto[] = []
       const ordered = askOrder(fresh, late)
       const said = shownTexts([...ordered, ...current.messages])
-      const added: CometMessage[] = []
+      const added: BotMessage[] = []
       for (let at = 0; at < ordered.length; at++) {
         const key = identity(ordered[at]!)
         if (!had.has(key) && said[at] !== null) { had.add(key); added.push({ ...toMessage(ordered[at]!), text: said[at]! }) }
       }
       const waiting = late.filter(turn => !had.has(identity(turn))).map(toMessage), moved = waiting.length
-      const rest: CometMessage[] = []
+      const rest: BotMessage[] = []
       let open = true
       for (const message of current.messages) {
         if (open && message.role === 'user') { open = false; rest.push(...waiting.splice(0)) }
@@ -264,7 +264,7 @@ export function createCometThreads(initialSelected: string | null = null) {
       patch(id, { attachments, ...(changed && thread(id).restored ? { restored: false } : {}) })
       if (changed) for (const listener of draftListeners) listener()
     },
-    append(id: string, message: CometMessage): void {
+    append(id: string, message: BotMessage): void {
       patch(id, { messages: [...thread(id).messages, message] })
     },
     forget(id: string): void {
@@ -321,9 +321,9 @@ export function createCometThreads(initialSelected: string | null = null) {
     },
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
       const current = thread(id), at = current.busy && absorbed ? streamingAt(current.messages) : -1
-      const said: CometMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}) }
+      const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}) }
       const above = at >= 0 && !current.messages[at]!.text.trim()
-      const messages: CometMessage[] = above ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
+      const messages: BotMessage[] = above ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
       if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })
       patch(id, { messages })
     },
@@ -355,10 +355,10 @@ export function createCometThreads(initialSelected: string | null = null) {
     },
     handleEvent(event: EngramEvent): string | null {
       if (!('channel' in event) || !event.channel) return null
-      const id = cometOfChannel(event.channel)
+      const id = botOfChannel(event.channel)
       if (!id) return null
       const current = thread(id)
-      if (event.type === 'comet:working') {
+      if (event.type === 'bot:working') {
         if (current.stopped && event.working) return id
         patch(id, {
           taskWorking: event.working, busy: event.working,
@@ -375,11 +375,11 @@ export function createCometThreads(initialSelected: string | null = null) {
         return id
       }
       if (!current.busy) return null
-      if (event.type === 'comet:observed') {
+      if (event.type === 'bot:observed') {
         patch(id, { awaitingModel: true })
         return id
       }
-      if (event.type === 'comet:step') {
+      if (event.type === 'bot:step') {
         patch(id, { awaitingModel: false, workLines: [...current.workLines.slice(1 - WORK_LINES_KEPT), event.line] }, true)
         return id
       }

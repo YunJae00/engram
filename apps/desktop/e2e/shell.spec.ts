@@ -209,7 +209,7 @@ test('the app sidebar lists chats only, shows a rename made through the app, has
   await expect(page.getByTestId('app-sidebar')).toBeVisible()
 
   await openWelcome(page)
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   await expect(page.getByTestId('bots-suggestion')).toHaveCount(0)
   await page.reload()
   await expect(page.getByTestId('shell')).toBeVisible()
@@ -303,7 +303,7 @@ test('folders made through the app hold their items, fold, persist, offer no dra
   await openActivity(page, 'sky')
 })
 
-test('Ctrl+L opens nothing; the comets tab is reached from the workspace menu', async () => {
+test('Ctrl+L opens nothing; the bots tab is reached from the workspace menu', async () => {
   await expect(page.getByTestId('sky-view')).toBeVisible()
   await page.keyboard.press('ControlOrMeta+l')
   await expect(palette()).toHaveCount(0)
@@ -315,7 +315,7 @@ test('Ctrl+L opens nothing; the comets tab is reached from the workspace menu', 
   await expect(page.getByTestId('sky-view')).toBeVisible()
 })
 
-test('clicking a star in the cosmos opens the note sheet with editor and meta bar', async () => {
+test('clicking a star in the sky opens the note sheet with editor and meta bar', async () => {
   await openActivity(page, 'sky')
   await expect(page.getByTestId('sky-view')).toBeVisible()
   await page.locator('[data-node-id="n-hello-0001"]').click()

@@ -50,7 +50,7 @@ test('words sent during a reply stay in chronological conversation order without
   await input.fill('Then sum it up'); await input.press('Enter')
   await expect(input).toHaveValue('')
   await expect(page.locator('.bubble-msg.user')).toHaveText(['First', 'Only the recent ones', 'Then sum it up'])
-  await expect(page.locator('.comet-work-lines')).toHaveCount(0)
+  await expect(page.locator('.bot-work-lines')).toHaveCount(0)
   await expect(page.getByTestId('queued-messages')).toHaveCount(0)
   await input.fill('Draft still being typed')
   expect(await requests()).toEqual(['First'])

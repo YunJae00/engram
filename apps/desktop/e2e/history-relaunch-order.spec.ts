@@ -115,10 +115,10 @@ test('a relaunch reopens the chat that was open at quit, and falls back to the w
   await expect(page.locator('.bots-view .bubble-msg').filter({ hasText: 'Line remembered.' }), 'LAST-OPEN history').toBeVisible()
   await expect(page.getByTestId(`bot-${other}`)).toBeVisible()
 
-  await page.evaluate(() => localStorage.setItem('engram.comets.selected', 'bot-that-was-deleted'))
+  await page.evaluate(() => localStorage.setItem('engram.bots.selected', 'bot-that-was-deleted'))
   await app.close()
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: baseEnv(root, data, env) })
   page = await app.firstWindow()
-  await expect(page.getByTestId('comet-welcome'), 'LAST-OPEN gone').toBeVisible({ timeout: 8000 })
+  await expect(page.getByTestId('bot-welcome'), 'LAST-OPEN gone').toBeVisible({ timeout: 8000 })
   await expect(page.getByTestId('welcome-input')).toBeVisible()
 })

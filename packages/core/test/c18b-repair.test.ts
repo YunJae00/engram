@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runAgentLoop } from '../src/agent-loop.js'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import { handBacks, handedFrom, handoffBrief, partOutcome } from '../src/company-tools.js'
@@ -25,13 +25,13 @@ async function lead(ask: string, draft: string, handed?: string): Promise<{ answ
       return { answer: draft }
     },
   } as unknown as Engine
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: handed === undefined ? [] : [assign] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: handed === undefined ? [] : [assign] }, ask, { guided: false })
   return { answer: result.answer, jobs, got }
 }
 async function stepped(ask: string, draft: string): Promise<{ answer: string; prompts: string[] }> {
   const prompts: string[] = []
   const engine = new MockEngine({ default: prompt => { prompts.push(prompt); return JSON.stringify({ tool: 'answer', args: { text: draft } }) } }, { gapMs: 0 })
-  const result = await runComet({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask, { guided: false })
   return { answer: result.answer, prompts }
 }
 const back = (handed: string): HandBack => JSON.parse(handed) as HandBack
@@ -50,7 +50,7 @@ test('no line of the draft is rewritten on the step path either: one model step,
   const { answer, prompts } = await stepped('영업팀 회의록 정리해줘', MEETING)
   expect(answer).toBe(MEETING)
   expect(prompts).toHaveLength(1)
-  expect(prompts[0]).toMatch(/^JOB: COMET-STEP/m)
+  expect(prompts[0]).toMatch(/^JOB: BOT-STEP/m)
 })
 
 test('register: a copied 한다체 line stays as the model wrote it, and the turn that wrote it was told the -요 form', async () => {
@@ -270,7 +270,7 @@ test('r3 D3: a deck built clean is answered with no read-back asked by the host,
   const prompts: string[] = []
   let call = 0
   const engine = new MockEngine({
-    'COMET-STEP': prompt => {
+    'BOT-STEP': prompt => {
       prompts.push(prompt)
       return ++call === 1
         ? JSON.stringify({ tool: 'ppt_build', args: { slides: [{ title: '분기 실적', subtitle: '영업팀' }, { title: '지역별 매출', bullets: ['수도권: 수치 입력'] }] } })

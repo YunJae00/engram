@@ -122,6 +122,6 @@ test.describe('create bot dialog', () => {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     expect((await bots(page)).length).toBe(count)
-    await expect(page.getByTestId('comet-welcome')).toBeVisible()
+    await expect(page.getByTestId('bot-welcome')).toBeVisible()
   })
 })

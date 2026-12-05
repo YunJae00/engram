@@ -63,14 +63,14 @@ test('paints an owned app stream within two seconds of binding and keeps it afte
       ipcMain.handle('desktop:bindings', () => [{ lane, source: 'window:42:0', name: 'Owned stream', readable: true }])
       BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'desktop:changed' })
     }, lane)
-    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: true }), lane)
+    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: true }), lane)
     const painted = page.getByTestId('preview-card').locator('canvas[data-painted]')
     await expect(painted).toBeVisible({ timeout: 2000 })
     await expect(page.getByTestId('preview-card')).toContainText('Live')
     await expect(page.getByTestId('bots-input')).toBeFocused()
     await app.evaluate(({ BrowserWindow }, lane) => {
       const contents = BrowserWindow.getAllWindows()[0]!.webContents
-      contents.send('engram:event', { type: 'comet:step', channel: lane, line: 'read_open_page: Preview' })
+      contents.send('engram:event', { type: 'bot:step', channel: lane, line: 'read_open_page: Preview' })
       contents.send('engram:event', { type: 'agent:frame', lane, url: 'https://example.test/stream', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', width: 320, height: 200 })
     }, lane)
     const deck = page.getByTestId('preview-deck')
@@ -83,7 +83,7 @@ test('paints an owned app stream within two seconds of binding and keeps it afte
     expect(await page.evaluate(() => (window as unknown as { streamCounts: { opened: number; closed: number } }).streamCounts)).toEqual({ opened: 1, closed: 0 })
 
     await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'chat:done', channel: lane, text: 'Done.' }), lane)
-    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: false }), lane)
+    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false }), lane)
     await expect(page.getByTestId('preview-card')).toContainText('Live')
     expect(await page.evaluate(() => (window as unknown as { streamCounts: { opened: number; closed: number } }).streamCounts)).toEqual({ opened: 1, closed: 0 })
     await expect(page.getByTestId('preview-card').locator('canvas[data-painted], img')).toBeVisible()
@@ -93,7 +93,7 @@ test('paints an owned app stream within two seconds of binding and keeps it afte
     await page.getByTestId('preview-card').getByRole('button', { name: 'Collapse preview' }).click()
     await expect(painted).toHaveCount(0)
     await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'chat:done', channel: lane, text: 'Done.' }), lane)
-    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: true }), lane)
+    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: true }), lane)
     await expect(page.getByTestId('preview-card-collapsed')).toBeVisible()
     await page.getByTestId('preview-card-collapsed').click()
     await expect(painted).toBeVisible()
@@ -110,7 +110,7 @@ test('rebinding the lane to another window keeps the earlier card on its own app
   }, { lane, source, name })
   try {
     await bind('window:42:0', 'Owned stream')
-    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: true }), lane)
+    await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: true }), lane)
     const deck = page.getByTestId('preview-deck')
     const front = deck.locator('[data-position="0"] [data-testid="preview-card"]')
     await expect(front.locator('canvas[data-painted]')).toBeVisible({ timeout: 2000 })

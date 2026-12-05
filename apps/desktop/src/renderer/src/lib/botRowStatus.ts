@@ -1,9 +1,9 @@
 import type { BotDto } from '../../../shared/types.js'
-import type { CometActivity } from './cometActivity.js'
+import type { BotActivity } from './botActivity.js'
 
 type RowStatus = 'attention' | 'working' | 'unread' | null
 
-export function rowStatus(activity: CometActivity, unread: boolean): RowStatus {
+export function rowStatus(activity: BotActivity, unread: boolean): RowStatus {
   if (activity === 'waiting' || activity === 'error') return 'attention'
   if (activity === 'running') return 'working'
   return unread ? 'unread' : null

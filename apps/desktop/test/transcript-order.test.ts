@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { askOrder } from '../src/renderer/src/lib/transcriptOrder.js'
-import { cometChannel, createCometThreads } from '../src/renderer/src/lib/cometThreads.js'
+import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { ChatTurnDto } from '../src/shared/types.js'
 
 const user = (text: string, aside = false): ChatTurnDto => ({ role: 'user', text, ...(aside ? { aside } : {}) })
@@ -34,9 +34,9 @@ it('hands words whose answer is on a newer page back to the caller', () => {
 })
 
 it('keeps a first line where it was shown: ask, first line, the change, the answer', () => {
-  const BOT = 'bot-order', channel = cometChannel(BOT)
-  const said = (store: ReturnType<typeof createCometThreads>): string[] => store.thread(BOT).messages.map(m => m.text)
-  const start = () => { const store = createCometThreads(BOT); store.begin(BOT, '테슬라 오늘 주가 알려줘'); store.handleEvent({ type: 'chat:token', channel, text: '지금 시세 확인할게요.\n\n' }); return store }
+  const BOT = 'bot-order', channel = botChannel(BOT)
+  const said = (store: ReturnType<typeof createBotThreads>): string[] => store.thread(BOT).messages.map(m => m.text)
+  const start = () => { const store = createBotThreads(BOT); store.begin(BOT, '테슬라 오늘 주가 알려줘'); store.handleEvent({ type: 'chat:token', channel, text: '지금 시세 확인할게요.\n\n' }); return store }
   const live = start()
   live.noteUser(BOT, '아 그냥 도요타로 봐 줘', [], true)
   expect(said(live)).toEqual(['테슬라 오늘 주가 알려줘', '지금 시세 확인할게요.\n\n', '아 그냥 도요타로 봐 줘'])
@@ -48,7 +48,7 @@ it('keeps a first line where it was shown: ask, first line, the change, the answ
   replaced.handleEvent({ type: 'chat:token', channel, text: '', reset: true, drop: true })
   replaced.handleEvent({ type: 'chat:done', channel, text: '도요타는 2,950엔이에요.' })
   expect(said(replaced)).toEqual(['테슬라 오늘 주가 알려줘', '아 그냥 도요타로 봐 줘', '도요타는 2,950엔이에요.'])
-  const early = createCometThreads(BOT)
+  const early = createBotThreads(BOT)
   early.begin(BOT, '광주 전주 여수 날씨')
   early.noteUser(BOT, '아 순천도 넣어 줘', [], true)
   expect(said(early)).toEqual(['광주 전주 여수 날씨', '아 순천도 넣어 줘', ''])
@@ -63,7 +63,7 @@ it('reads a saved first line back above the words said after it was shown, whene
 })
 
 it('shows a reloaded room the same interim lines the live room showed, as the model wrote them, wherever the load window starts', async () => {
-  const live = createCometThreads()
+  const live = createBotThreads()
   live.begin('5', '견적서 세 건 금액 비교해줘')
   for (const text of ['Let me open the three quotes now.', '두 건은 다 봤어요.']) {
     live.handleEvent({ type: 'chat:token', channel: 'bot-5', text })
@@ -74,11 +74,11 @@ it('shows a reloaded room the same interim lines the live room showed, as the mo
   const shownLive = live.thread('5').messages.map(message => message.text).filter(Boolean)
   expect(shownLive).toEqual(['견적서 세 건 금액 비교해줘', 'Let me open the three quotes now.', '두 건은 다 봤어요.', 'B 업체가 제일 싸요.'])
   const turn = [user('견적서 세 건 금액 비교해줘'), line('Let me open the three quotes now.'), line('두 건은 다 봤어요.'), answer('B 업체가 제일 싸요.')]
-  const reloaded = createCometThreads()
+  const reloaded = createBotThreads()
   reloaded.load('5', turn)
   expect(reloaded.thread('5').messages.map(message => message.text)).toEqual(shownLive)
   const stored = [...turn, ...Array.from({ length: 397 }, (_, n) => n % 2 ? answer(`답 ${n}`) : user(`질문 ${n}`))].map((one, n) => ({ ...one, at: `t${String(n).padStart(4, '0')}` }))
-  const paged = createCometThreads()
+  const paged = createBotThreads()
   paged.load('5', stored.slice(-400))
   expect(paged.thread('5').messages.slice(0, 3).map(message => message.text)).toEqual(['Let me open the three quotes now.', '두 건은 다 봤어요.', 'B 업체가 제일 싸요.'])
   expect(await paged.loadEarlier('5', async (_id, before, limit) => stored.slice(Math.max(0, stored.length - before - limit), stored.length - before))).toBe(1)

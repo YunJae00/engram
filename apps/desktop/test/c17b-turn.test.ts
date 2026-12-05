@@ -9,7 +9,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: logged }))
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
-import { turnRunning, yielding } from '../src/main/comet-memory.js'
+import { turnRunning, yielding } from '../src/main/bot-memory.js'
 import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'

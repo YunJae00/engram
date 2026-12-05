@@ -50,7 +50,7 @@ test('page work with no website open shows no browser card beside the chat', asy
   const empty = await page.evaluate(async () => (await window.engram.botCreate({ name: 'Empty browser', purpose: '' })).id)
   await page.getByTestId(`bot-${empty}`).click()
   await expect(page.getByTestId('composer-web')).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:step', channel, line: 'open_page: page' }), `bot-${empty}`)
+  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'open_page: page' }), `bot-${empty}`)
   await page.waitForTimeout(1000)
   await expect(page.getByTestId('preview-card')).toHaveCount(0)
   await expect(page.getByTestId('preview-card-collapsed')).toHaveCount(0)
@@ -63,8 +63,8 @@ test('page work with no website open shows no browser card beside the chat', asy
 test('automatic work keeps chat wide and switches between preview, split and full without navigation', async () => {
   await app.evaluate(({ BrowserWindow }, lane) => {
     const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-    send({ type: 'comet:working', channel: lane, working: true })
-    send({ type: 'comet:step', channel: lane, line: 'read_open_page: Weekly summary' })
+    send({ type: 'bot:working', channel: lane, working: true })
+    send({ type: 'bot:step', channel: lane, line: 'read_open_page: Weekly summary' })
   }, lane)
   await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url })
   const preview = page.locator('.preview-card')
@@ -119,13 +119,13 @@ test('automatic work keeps chat wide and switches between preview, split and ful
   await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'press:ask', channel: lane, words: 'Submit report', host: 'example.com' }), lane)
   await expect(page.getByTestId('press-ask')).toBeVisible()
   await expect(page.getByTestId('preview-card')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: false }), lane)
+  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false }), lane)
   await expect(page.getByTestId('preview-card')).toBeVisible()
 })
 
 test('small windows show the page as a preview and expand only on request', async () => {
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: true }), lane)
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: false }), lane)
+  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: true }), lane)
+  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false }), lane)
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(970, 730))
   const preview = page.locator('.preview-card')
   const collapsed = page.getByTestId('preview-card-collapsed')
@@ -188,8 +188,8 @@ test('preview stays within a narrow window, stays above the thread and supports 
 test('finished work keeps its preview expanded with the last screen', async () => {
   await app.evaluate(({ BrowserWindow }, lane) => {
     const contents = BrowserWindow.getAllWindows()[0]!.webContents
-    contents.send('engram:event', { type: 'comet:working', channel: lane, working: true })
-    contents.send('engram:event', { type: 'comet:step', channel: lane, line: 'read_open_page: Final page' })
+    contents.send('engram:event', { type: 'bot:working', channel: lane, working: true })
+    contents.send('engram:event', { type: 'bot:step', channel: lane, line: 'read_open_page: Final page' })
   }, lane)
   await expect(page.locator('.preview-card')).toBeVisible()
   await appendBotTurn(paths, lane.slice(4), { role: 'assistant', text: 'The result is ready to read.', at: new Date().toISOString() })
@@ -197,7 +197,7 @@ test('finished work keeps its preview expanded with the last screen', async () =
     const win = BrowserWindow.getAllWindows()[0]!
     win.setSize(1400, 900)
     win.webContents.send('engram:event', { type: 'chat:done', channel: lane, text: 'The result is ready to read.' })
-    win.webContents.send('engram:event', { type: 'comet:working', channel: lane, working: false })
+    win.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false })
   }, lane)
   await expect(page.getByTestId('bots-thread')).toContainText('The result is ready to read.')
   await expect(page.getByTestId('preview-card')).toBeVisible()

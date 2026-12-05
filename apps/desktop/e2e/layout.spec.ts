@@ -68,7 +68,7 @@ async function navigate(view: string) {
 async function pageWork() {
   const lane = (await page.locator('.bots-row.active').getAttribute('data-testid'))!
   await app.evaluate(({ BrowserWindow }, channel) => {
-    for (const line of ['excel_write: sheet', 'open_page: page']) for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'comet:step', channel, line })
+    for (const line of ['excel_write: sheet', 'open_page: page']) for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bot:step', channel, line })
   }, lane)
   const reopen = page.getByTestId('preview-card-reopen')
   await expect(page.getByTestId('preview-card').or(reopen)).toBeVisible()
@@ -114,7 +114,7 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
     await expect(page.getByTestId('composer-web')).toHaveCount(0)
     const lane = (await page.locator('.bots-row.active').getAttribute('data-testid'))!
     await app.evaluate(({ BrowserWindow }, channel) => {
-      for (const line of ['excel_write: sheet', 'open_page: page']) for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'comet:step', channel, line })
+      for (const line of ['excel_write: sheet', 'open_page: page']) for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bot:step', channel, line })
     }, lane)
     const reopen = page.getByTestId('preview-card-reopen')
     await expect(page.getByTestId('preview-card').or(reopen)).toBeVisible()
@@ -311,7 +311,7 @@ test('the last answer stays above the composer and its soft scroll edge as the d
   await expect.poll(() => page.locator('.bots-thread').evaluate((node) => node.scrollTop)).toBe(0)
   await input.fill('')
   await navigate('sky')
-  await screenshot('cosmos-compact.png')
+  await screenshot('sky-compact.png')
 })
 
 test('tool activity follows smoothly, readers keep their place, and sending returns to the newest turn', async () => {

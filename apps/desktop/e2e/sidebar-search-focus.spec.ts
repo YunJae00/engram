@@ -47,7 +47,7 @@ test('keys pressed on the sidebar reach no hidden search field, and Escape keeps
   await expect(page.getByTestId('create-bot-dialog')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(sidebar()).toHaveAttribute('aria-hidden', 'false')
-  await expect(page.getByTestId('comet-welcome')).toBeVisible()
+  await expect(page.getByTestId('bot-welcome')).toBeVisible()
   await page.getByTestId('welcome-input').fill('')
 })
 
@@ -56,7 +56,7 @@ test('a thread started from the welcome is listed and active at once, with no se
   const input = page.getByTestId('welcome-input')
   await input.fill('Plan the garden layout')
   await input.press('Enter')
-  await expect(page.getByTestId('comet-welcome')).toHaveCount(0)
+  await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
   const created = await page.evaluate(() => window.engram.botsList().then(list => list.filter(bot => !bot.primary).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]!.id))
   await expect(page.getByTestId(`bot-${created}`)).toBeVisible()
   await expect(page.getByTestId(`bot-${created}`)).toHaveClass(/active/)

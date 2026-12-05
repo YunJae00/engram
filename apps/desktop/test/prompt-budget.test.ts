@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, UTILITY_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runComet, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, UTILITY_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runBot, updateTask, WRITER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
@@ -12,7 +12,7 @@ import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { DESKTOP_SEQUENCE_LINE, DESKTOP_TASK_RULE, PAGE_STEPS_LINE, PLANNED_BROWSER_LINE, promptParts, sessionFlags, SPEAK_RULE, TASK_PLAN_LINE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
-import { cometTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
+import { botTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { permissionStateTool } from '../src/main/desktop-permission-state.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
@@ -20,7 +20,7 @@ import { renderTool } from '../src/main/render-file.js'
 import { WORK_METHOD_RULE } from '../../../packages/core/src/work-capabilities.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
 import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
-import { titleFor } from '../src/main/comet-title.js'
+import { titleFor } from '../src/main/bot-title.js'
 import { appLeadJob, appWorld, scratchRoot, teamJobs } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -54,9 +54,9 @@ const ruleText = (job: ToolSessionJob, task: string) => `${job.system}${job.prom
 const askOf = (key: string) => JSON.parse(parent[key]!.split('\n').pop()!.slice('Request: '.length)) as string
 const flagsOf = (names: readonly string[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => sessionFlags(names.map(name => ({ name })), options)
 
-async function lead(engine: EngineId, task: string, tools: AgentTool[], options: Parameters<typeof runComet>[2]): Promise<ToolSessionJob> {
+async function lead(engine: EngineId, task: string, tools: AgentTool[], options: Parameters<typeof runBot>[2]): Promise<ToolSessionJob> {
   const jobs: ToolSessionJob[] = []
-  await runComet({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
+  await runBot({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools }, task, { guided: false, ...options })
   return jobs[0]!
 }
 
@@ -88,7 +88,7 @@ async function measureLive(engine: EngineId): Promise<void> {
   const seen: { persona: Persona; task: string; job: ToolSessionJob; menu: string[] }[] = []
   const run = async (deps: { tools: AgentTool[] }, prompt: string, options: Record<string, unknown> = {}) => {
     const jobs: ToolSessionJob[] = []
-    await runComet({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools: deps.tools }, prompt, options as never)
+    await runBot({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools: deps.tools }, prompt, options as never)
     seen.push({ persona: options['persona'] as Persona, task: prompt, job: jobs[0]!, menu: deps.tools.map(one => one.name) })
     return { answer: seen.length === 1 ? 'Figma ships auto layout for slides https://figma.example/releases' : 'x', steps: [], fellBack: false }
   }
@@ -162,7 +162,7 @@ async function measure(engine: EngineId): Promise<void> {
   shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names), menu: jobs[0]!.tools.map(one => one.name), self: { name: 'Engram' } }
   const tools = worldTools(world, task)
   const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
-  await runComet({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'deep', lookup: true, persona })
+  await runBot({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'deep', lookup: true, persona })
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helps), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => tools, onStep: () => {} }, task, 0)
   out['teammate-reads-tools'] = toolText(reads[0]!.tools)
   out['helper-tools'] = toolText(helps[0]!.tools)
@@ -183,7 +183,7 @@ async function measure(engine: EngineId): Promise<void> {
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helper), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '부산 날씨', 0)
   out['helper'] = ruleText(helper[0]!, '부산 날씨')
   shape['helper'] = { system: helper[0]!.system, flags: flagsOf(helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
-  const extra = [teamTool({} as VaultPaths, () => undefined), ...cometTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
+  const extra = [teamTool({} as VaultPaths, () => undefined), ...botTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
   const always = ALWAYS_ON_MENU.map(name => extra.find(one => one.name === name)!)
   const routed = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page'].map(tool)
   const menu = pickTools([...routed, ...always], [])

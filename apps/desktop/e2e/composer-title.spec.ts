@@ -126,8 +126,8 @@ for (const theme of ['light', 'dark'] as const) {
 
       await openWelcome(page)
       await expect(page.getByTestId('welcome-input')).toBeVisible()
-      await expect(page.locator('.comet-welcome .chat-write')).toHaveCSS('border-radius', '22px')
-      const welcomeSend = await box(page, '.comet-welcome .chat-send-btn')
+      await expect(page.locator('.bot-welcome .chat-write')).toHaveCSS('border-radius', '22px')
+      const welcomeSend = await box(page, '.bot-welcome .chat-send-btn')
       expect([Math.round(welcomeSend.width), Math.round(welcomeSend.height)]).toEqual([32, 32])
     } finally {
       await closeTestApp(app)

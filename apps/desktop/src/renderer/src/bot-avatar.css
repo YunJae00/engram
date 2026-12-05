@@ -11,7 +11,7 @@
 .bot-avatar[data-size='64'] { width: 64px; height: 64px; }
 .bot-avatar[data-size='96'] { width: 96px; height: 96px; }
 .sidebar-conversation-avatar > .bot-avatar[data-size='36'] { width: 32px; height: 32px; }
-.bot-empty > .bot-avatar[data-size='64'], .comet-welcome-mark .bot-avatar[data-size='64'], .create-bot-preview > .bot-avatar[data-size='64'] { width: 80px; height: 80px; }
+.bot-empty > .bot-avatar[data-size='64'], .bot-welcome-mark .bot-avatar[data-size='64'], .create-bot-preview > .bot-avatar[data-size='64'] { width: 80px; height: 80px; }
 
 .bot-avatar-art { display: block; width: 100%; height: 100%; }
 

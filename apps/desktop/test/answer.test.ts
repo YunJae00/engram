@@ -201,9 +201,9 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(own.indexOf('beginFirstLine({')).toBeLessThan(own.indexOf('const run = async'))
   })
 
-  it('ipc makes a bot\'s answer through answer, with no runComet call of its own', () => {
+  it('ipc makes a bot\'s answer through answer, with no runBot call of its own', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-    expect(ipc).not.toMatch(/\brunComet\b/)
+    expect(ipc).not.toMatch(/\brunBot\b/)
     expect(ipc).not.toMatch(/beginFirstLine|endFirstLine|firstLineReady/)
     expect(ipc).toContain('const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine),')
     expect(ipc).toContain('await begun!.run({')
@@ -228,7 +228,7 @@ describe('answer is the one entry the app and the runner share', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     const turn = ipc.slice(ipc.indexOf('async function handleChatSend('))
     const begin = turn.indexOf('beginAnswer(')
-    for (const work of ['readChatAttachments(', 'await cometToolSet({ channel, engine, settings, permission', 'await skillShortlist(', 'await begun!.run({'])
+    for (const work of ['readChatAttachments(', 'await botToolSet({ channel, engine, settings, permission', 'await skillShortlist(', 'await begun!.run({'])
       expect(turn.indexOf(work), work).toBeGreaterThan(begin)
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8'), run = own.indexOf('const run = async')
     expect(own).not.toMatch(/namedText|namedBy|fileGiven|deskLane|deskKind|deskLight|closingBuilds/)
@@ -386,6 +386,6 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
   it('answer.ts has no reply of its own', () => {
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
     expect(own).not.toMatch(/desk-lane|keptFix|plainKeep|slideTitleFix|fixSlideTitle|sortByKind|keepAsk|const host/)
-    expect(own).toContain("return runComet({ engine, workdir: engineCwd(paths), tools: menu }, message, {")
+    expect(own).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {")
   })
 })

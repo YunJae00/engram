@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { runComet } from '../src/agent-session.js'
+import { runBot } from '../src/agent-session.js'
 import { withoutReplies } from '../src/agent-history.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -13,13 +13,13 @@ async function session(ask: string, draft: string): Promise<{ answer: string; jo
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { jobs.push(job); return { answer: draft } },
   } as unknown as Engine
-  const result = await runComet({ engine, workdir: WORKDIR, tools: [] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: WORKDIR, tools: [] }, ask, { guided: false })
   return { answer: result.answer, jobs }
 }
 async function stepped(ask: string, draft: string): Promise<{ answer: string; prompts: string[] }> {
   const prompts: string[] = []
   const engine = new MockEngine({ default: prompt => { prompts.push(prompt); return JSON.stringify({ tool: 'answer', args: { text: draft } }) } }, { gapMs: 0 })
-  const result = await runComet({ engine, workdir: WORKDIR, tools: [] }, ask, { guided: false })
+  const result = await runBot({ engine, workdir: WORKDIR, tools: [] }, ask, { guided: false })
   return { answer: result.answer, prompts }
 }
 const fences = (text: string): number => text.split('\n').filter(line => /^\s*```/.test(line)).length
@@ -43,7 +43,7 @@ test('item 1: the opener, a chip line and the closer come back byte-identical fr
   const two = await stepped('장보기 목록만 뽑아줘', plain)
   expect(two.answer).toBe(plain)
   expect(two.prompts).toHaveLength(1)
-  expect(two.prompts[0]).toMatch(/^JOB: COMET-STEP/m)
+  expect(two.prompts[0]).toMatch(/^JOB: BOT-STEP/m)
 })
 
 test('item 1: a real code block between prose lines is delivered with the prose around it, the closing question included', async () => {

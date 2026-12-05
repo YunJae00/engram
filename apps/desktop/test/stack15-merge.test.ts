@@ -6,7 +6,7 @@ import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
-import { turnRunning, yielding } from '../src/main/comet-memory.js'
+import { turnRunning, yielding } from '../src/main/bot-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
