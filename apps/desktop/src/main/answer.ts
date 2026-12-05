@@ -38,6 +38,7 @@ export interface AnswerTrace {
 export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' | 'onToken' | 'onReset' | 'onStep' | 'context' | 'skills'> {
   signal?: AbortSignal
   internal?: boolean
+  waits?: boolean
   result?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
@@ -99,15 +100,15 @@ const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !t
 const replyRow = (trace: AnswerTrace, result?: boolean): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
-  const { signal, ack, internal, result, ...rest } = options
-  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}), ...(internal ? { internal } : {}), ...(result ? { result } : {}) })
+  const { signal, ack, internal, waits, result, ...rest } = options
+  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}), ...(internal ? { internal } : {}), ...(waits ? { waits } : {}), ...(result ? { result } : {}) })
   try { return await answering.run(rest) } finally { answering.end() }
 }
 
-export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal' | 'result'> = {}): Answering {
+export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal' | 'waits' | 'result'> = {}): Answering {
   const { paths, botId } = world
   const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
-  const { signal, ack: asked = {}, internal, result: resultRow } = options
+  const { signal, ack: asked = {}, internal, waits, result: resultRow } = options
   const history = world.history.filter(one => !one.progress && !one.error)
   if (!internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
@@ -175,7 +176,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       shortlist = skills ? await skills() : undefined
       const up = firstLineState(channel)
       const jobs = await listTasks(paths)
-      if (internal && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
+      if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
       const roster = await teamContext(paths, botId, jobs)
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
       const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }

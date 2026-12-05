@@ -22,7 +22,7 @@ it('a job with no parts continues with one lead step that gets its record card a
   expect(t.sent).toHaveLength(1)
   expect(t.sent[0]!.request.message).toContain('Left: Two photos still to move.')
   expect(t.sent[0]!.request.message).toContain('- file_move {"from":"a.jpg","to":"화분/a.jpg"}')
-  expect(t.sent[0]!.extra).toMatchObject({ quiet: true })
+  expect(t.sent[0]!.extra).toMatchObject({ quiet: true, waits: true })
 })
 
 it('an always-for-this-job approval given before the restart does not cover the same kind of action after it', async () => {

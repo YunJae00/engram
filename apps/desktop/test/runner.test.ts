@@ -50,28 +50,29 @@ describe('case loading', () => {
 })
 
 describe('a lead step while its teammates are at work', () => {
-  it('a step the host starts on a job whose teammates still work gets only the tools that change that job and writes no result, while the person keeps the whole menu', async () => {
+  it('only a step that waits for working teammates is narrowed to the tools that change the job; a hidden step carrying the lead\'s own approved, answered or unfinished action keeps the whole menu', async () => {
     const seen: { tools: string[]; native: boolean }[] = []
     const engine = fakeEngine(async job => {
       seen.push({ tools: job.tools.map(tool => tool.name).sort(), native: !!job.native })
       return job.tools.some(tool => tool.name === 'open_page') ? '| 빵집 | 여는 시간 |\n|---|---|\n| 밀밭 | 6:30 |' : '계속 알아보는 중이에요.'
     })
     const world = await openWorld(await temp(), engine)
-    const tools = ['open_page', 'search_web', 'search_chats', 'assign', 'steer', 'stop'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
+    const tools = ['open_page', 'search_web', 'search_chats', 'assign', 'steer', 'stop', 'send_message'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
     const native = { cwd: world.paths.workspace } as NativeTools
-    const task = await createTask(world.paths, '새벽에 여는 빵집 두 곳 알아봐줘', world.botId)
+    const task = await createTask(world.paths, '새벽에 여는 빵집 두 곳 알아보고 그동안 단골집 사장님께 문자 보내줘', world.botId)
     const mate = (role: string, state: TeamMember['state']): TeamMember => ({ id: role, parentId: null, depth: 1, role, brief: '새벽 빵집 조사', background: true, state, sessionKey: `team-${role}`, hiredAt: new Date().toISOString() })
     const setTeam = (one: TeamMember['state']) => updateTask(world.paths, task.id, t => { t.state = 'running'; t.team = { members: [mate('지민', one), mate('서연', 'done')], hires: 2, maxHires: 6, maxDepth: 2, big: false } })
+    const current = async () => (await listTasks(world.paths))[0]!
     await setTeam('working')
-    await answer(world, continuationPrompt((await listTasks(world.paths))[0]!, 'limit'), { internal: true, tools, native })
+    await answer(world, continuationPrompt(await current(), 'restart'), { internal: true, waits: true, tools, native })
+    for (const reason of ['approved', 'answer', 'limit'] as const) await answer(world, continuationPrompt(await current(), reason), { internal: true, tools, native })
     await answer(world, '빵은 몇 시에 다 구워져?', { tools, native })
     await setTeam('done')
-    await answer(world, continuationPrompt((await listTasks(world.paths))[0]!, 'limit'), { internal: true, tools, native })
+    await answer(world, continuationPrompt(await current(), 'report'), { internal: true, waits: true, tools, native })
+    expect(seen).toHaveLength(6)
     expect(seen[0]).toEqual({ tools: ['escalate', 'steer', 'stop'], native: false })
     for (const whole of seen.slice(1)) expect(whole).toEqual({ tools: expect.arrayContaining(tools.map(tool => tool.name)), native: true })
-    expect(seen).toHaveLength(3)
     expect(world.history.filter(one => one.result)).toEqual([])
-    expect(world.history.find(one => one.role === 'assistant')?.text).toBe('계속 알아보는 중이에요.')
   })
 })
 

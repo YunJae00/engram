@@ -144,6 +144,8 @@ it('leaves committing presses for the person, one per page, and makes exactly th
   await t.settle('done')
   expect(verdicts).toEqual(['later', 'later', 'approve', 'cancel'])
   expect(t.sent[1]!.request.message).toContain('Approved: "Place on hold" on portal.example (https://portal.example/invoices/1)')
+  expect(t.sent[1]!.extra).toMatchObject({ quiet: true })
+  expect(t.sent[1]!.extra?.waits).toBeUndefined()
 })
 
 it('refuses a second message while the work runs, stops on request, and continues interrupted work after a restart', async () => {

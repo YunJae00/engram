@@ -231,7 +231,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         if (decision !== 'resume') return undefined
         const current = await toWork()
         leadRunning = true
-        const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, ack: { interactive: false } })).trace
+        const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, waits: true, ack: { interactive: false } })).trace
         leadRunning = false
         await team?.turnEnded(`bot-${world.botId}`)
         return resumed
@@ -308,7 +308,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         if (current) {
           const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
           const reportStartedAt = performance.now()
-          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, result: true, ack: { interactive: false } })).trace
+          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true, ack: { interactive: false } })).trace
           turns.push(result)
           if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
           deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
