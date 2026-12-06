@@ -111,7 +111,7 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   const next = [...list]
   if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
   if (event.type === 'chat:done') {
-    if (row) return event.text.trim() || row.text.trim() ? next.map((m, i) => i === at ? { ...m, text: event.text || m.text, streaming: false } : m) : [...next.slice(0, at), ...next.slice(at + 1)]
+    if (row) return event.text.trim() ? next.map((m, i) => i === at ? { ...m, text: event.text || m.text, streaming: false } : m) : [...next.slice(0, at), ...next.slice(at + 1)]
     return next.some(m => m.by?.id === event.by.id && m.text === event.text) || !event.text.trim() ? next : [...next, { role: 'assistant', text: event.text, by: event.by }]
   }
   if (event.reset) {
@@ -366,7 +366,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         cut
           ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, checking: undefined, progress: true, work: current.workLines }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker!, work: [] }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
-          : current.messages.map((m) => (m.role === 'assistant' && m.streaming ? { ...m, streaming: false, text: m.text || fallback } : m)),
+          : current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m)),
         { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, queued: [] },
       )
       return cut ? marker! : fallback

@@ -200,9 +200,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       const at = performance.now() - startedAt
       const called = await callIn(world, text, { signal: stop.signal })
       if (!called) return undefined
-      const traces = (await Promise.all(called.answers)).map(one => one.trace)
-      traces.forEach((one, index) => speakers.push({ name: called.called[index]!.name, text: one.final.text, ...(one.first ? { firstMs: Math.round(at + one.first.ms) } : {}), doneMs: Math.round(at + one.final.ms) }))
-      return traces.sort((a, b) => (a.first?.ms ?? Infinity) - (b.first?.ms ?? Infinity))
+      const answers = await Promise.all(called.answers)
+      answers.forEach(({ trace: one, rows }, index) => { if (rows.length) speakers.push({ name: called.called[index]!.name, text: one.final.text, ...(one.first ? { firstMs: Math.round(at + one.first.ms) } : {}), doneMs: Math.round(at + one.final.ms) }) })
+      return answers.map(one => one.trace).sort((a, b) => (a.first?.ms ?? Infinity) - (b.first?.ms ?? Infinity))
     }
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })

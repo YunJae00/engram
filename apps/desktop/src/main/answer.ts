@@ -221,7 +221,9 @@ export interface CallInOptions {
   each?(bot: Bot, world: World): Promise<Pick<AnswerOptions, 'tools' | 'ack' | 'onToken' | 'onReset' | 'onStep'>> | Pick<AnswerOptions, 'tools' | 'ack' | 'onToken' | 'onReset' | 'onStep'>
 }
 
-export async function callIn(world: World, message: string, options: CallInOptions = {}): Promise<{ called: Bot[]; answers: Promise<Answered>[] } | undefined> {
+export interface CalledAnswer extends Answered { rows: World['history'] }
+
+export async function callIn(world: World, message: string, options: CallInOptions = {}): Promise<{ called: Bot[]; answers: Promise<CalledAnswer>[] } | undefined> {
   const bots = await loadBots(world.paths)
   const called = calledIn(message, bots, world.botId)
   if (!called.length) return undefined
@@ -234,9 +236,14 @@ export async function callIn(world: World, message: string, options: CallInOptio
     const memory = renderMemory(mergeMemory(person, await loadBotMemory(world.paths, bot.id)))
     return { speaking, own, memory }
   }))
-  const answers = prepared.map(({ speaking, own, memory }) => {
+  const before = new Set(world.history)
+  const answers = prepared.map(async ({ speaking, own, memory }) => {
     const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(CALLED_IN_MS)])
-    return answer(speaking, message, { ...own, internal: true, signal, maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)), ...(memory ? { memory } : {}) })
+    const done = await answer(speaking, message, { ...own, internal: true, signal, maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)), ...(memory ? { memory } : {}) })
+    const rows = world.history.filter(row => !before.has(row) && row.by?.id === speaking.botId)
+    if (!options.signal?.aborted) return { ...done, rows }
+    for (const row of rows) world.history.splice(world.history.indexOf(row), 1)
+    return { ...done, rows: [] }
   })
   world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) })
   return { called, answers }

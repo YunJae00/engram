@@ -120,7 +120,7 @@ import { isHelperLane } from './helper-lanes.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
-import { beginAnswer, callIn, greet, laneOf, type Answered, type AnswerOptions, type Answering, type World } from './answer.js'
+import { beginAnswer, callIn, greet, laneOf, type CalledAnswer, type AnswerOptions, type Answering, type World } from './answer.js'
 import { stopAsked } from './locale/stop-words.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
@@ -1227,9 +1227,10 @@ export function registerIpc(ctx: VaultContext): void {
       },
     })
     if (!called) return false
-    const deliver = async (bot: { id: string; name: string }, { trace }: Answered): Promise<void> => {
+    const deliver = async (bot: { id: string; name: string }, { trace, rows }: CalledAnswer): Promise<void> => {
       const by = { id: bot.id, name: bot.name.trim() }
-      for (const row of world.history.filter(one => one.by?.id === bot.id && one.text.trim()))
+      if (!rows.length) return void broadcast({ type: 'chat:done', channel, by, text: '' })
+      for (const row of rows.filter(one => one.text.trim()))
         await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.progress ? { progress: true } : {}), ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
       broadcast(trace.error ? { type: 'chat:error', channel, by, message: trace.error, provider: brainName(engine.id) } : { type: 'chat:done', channel, by, text: trace.final.text })
       const filing = ctx.engines[0]

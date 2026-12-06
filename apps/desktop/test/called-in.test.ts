@@ -98,6 +98,33 @@ describe('a bot the person calls in with @ answers in the room as itself', () =>
     expect(performance.now() - started).toBeLessThan(1_000)
     expect(one!.trace.end).toBe('stop')
     expect(one!.trace.final.text).toBe('지금 장미 시세는')
+    expect(one!.rows).toEqual([])
+    expect(world.history.filter(row => row.role === 'assistant')).toEqual([])
+  })
+
+  it('a stop after the first line showed leaves no row of that answer, while the other speaker\'s finished reply stays', async () => {
+    const stop = new AbortController()
+    const engine = fake(job => job.system.includes('새솔')
+      ? Promise.resolve('포장은 크라프트지로 할게요.')
+      : new Promise((_, fail) => { job.onToken?.('영수증을 맞춰 보니\n'); job.onToken?.('지난주보다'); job.signal?.addEventListener('abort', () => fail(new Error('aborted'))) }))
+    const { world } = await florist(engine)
+    const called = await callIn(world, '@새솔 포장지 골라 주고 @보람 지난주 지출 비교해줘', { signal: stop.signal, each: () => ({ tools: [] }) })
+    const [design] = await Promise.all([called!.answers[0]!, wait(30)])
+    stop.abort()
+    const [, books] = await Promise.all(called!.answers)
+    expect(design!.rows.map(row => row.text)).toEqual(['포장은 크라프트지로 할게요.'])
+    expect(books!.rows).toEqual([])
+    expect(world.history.filter(row => row.role === 'assistant').map(row => row.by?.name)).toEqual(['새솔'])
+  })
+
+  it('a teammate called in a second time hands back only the new reply, not its earlier ones', async () => {
+    const replies = ['작약은 다음 주에 들어와요.', '수국은 이번 주 금요일이에요.']
+    const engine = fake(async () => replies.shift()!)
+    const { world } = await florist(engine)
+    const first = await Promise.all((await callIn(world, '@다온 작약 언제 들어와?', { each: () => ({ tools: [] }) }))!.answers)
+    const second = await Promise.all((await callIn(world, '@다온 수국은?', { each: () => ({ tools: [] }) }))!.answers)
+    expect(first[0]!.rows.map(row => row.text)).toEqual(['작약은 다음 주에 들어와요.'])
+    expect(second[0]!.rows.map(row => row.text)).toEqual(['수국은 이번 주 금요일이에요.'])
   })
 
   it('the time cap aborts an answer that ignores the step cap', async () => {
@@ -112,6 +139,7 @@ describe('a bot the person calls in with @ answers in the room as itself', () =>
     const [one] = await Promise.all(called!.answers)
     expect(one!.trace.final.text).toBe('배송 기록을 보면')
     expect(one!.trace.error).toBeUndefined()
+    expect(one!.rows.map(row => row.text)).toEqual(['배송 기록을 보면'])
   })
 
   it('the room\'s bot reads the called-in exchange with the speaker\'s name on its next turn', async () => {
