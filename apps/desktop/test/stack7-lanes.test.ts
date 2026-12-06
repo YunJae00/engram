@@ -13,7 +13,7 @@ it('stack-7: no desk correction runs on any answer: no desk kind is left, the ke
   const source = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
   expect(source).not.toMatch(/keepAsk|hostable|plainAsk/)
   expect(source).not.toMatch(/deskKind|deskLane|const short =/)
-  expect(ipc).toContain('result.asked ? askText(result.answer, result.options) : result.answer,')
+  expect(ipc).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
   expect(ipc).not.toContain('asState(')
   expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
   expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)

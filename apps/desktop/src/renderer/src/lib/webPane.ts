@@ -38,7 +38,7 @@ export const webPane = {
     if (!('channel' in event) || !event.channel) return false
     const lane = event.channel
     if (event.type === 'bot:working' && event.working) set(lane, { attention: false })
-    if (event.type === 'press:ask' || event.type === 'routine:submit' || ((event.type === 'chat:done' || event.type === 'chat:offer') && event.offer?.kind === 'asked')) webPane.attention(lane)
+    if (event.type === 'press:ask' || event.type === 'routine:submit' || (event.type === 'chat:done' && !!event.options?.length)) webPane.attention(lane)
     if (event.type === 'chat:done' || event.type === 'chat:error') set(lane, { phase: 'idle' })
     if (event.type === 'routine:step') {
       const entering = state(lane).phase === 'idle'

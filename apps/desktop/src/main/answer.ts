@@ -101,7 +101,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
 }
 
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
-const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}) })
+const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: string[]): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}), ...(options?.length ? { options } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
   const { signal, ack, internal, waits, result, ...rest } = options
@@ -206,8 +206,9 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     if (signal?.aborted) trace.end = 'stop'
     const apart = firstApart(trace)
     if (firstRow && apart) firstRow.text = apart
-    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by))
-    else world.history.push(replyRow(trace, resultRow, by))
+    const choices = result?.asked ? result.options : undefined
+    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))
+    else world.history.push(replyRow(trace, resultRow, by, choices))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }

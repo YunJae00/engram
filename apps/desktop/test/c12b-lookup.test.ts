@@ -77,7 +77,7 @@ describe('the rows go to the writing model as they came; no item verdict stands 
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     const at = (text: string): number => { const i = ipc.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i }
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/keepRead|skipWalls|LANE_TOOLS/)
-    expect(at('await begun!.run({')).toBeLessThan(at('result.asked ? askText(result.answer, result.options) : result.answer'))
+    expect(at('await begun!.run({')).toBeLessThan(at('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)'))
     expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
     expect(ipc).not.toMatch(/listShortfall|itemsOff/)
   })

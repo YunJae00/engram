@@ -52,7 +52,7 @@ it('starts automatic work in preview but keeps a chosen layout during that work'
 it('brings chat back for approvals and questions without interrupting the work', () => {
   for (const event of [
     { type: 'press:ask', channel: 'a', words: 'Submit', host: 'example.com' },
-    { type: 'chat:offer', channel: 'a', offer: { kind: 'asked', question: 'Which file?', options: ['A', 'B'] } },
+    { type: 'chat:done', channel: 'a', text: 'Which file?', options: ['A', 'B'] },
   ] as const) {
     webPane.expand('a', true)
     webPane.handleEvent(event)

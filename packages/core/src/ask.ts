@@ -8,8 +8,9 @@ export interface Ask {
 const OPTIONS_MIN = 2
 const OPTIONS_MAX = 4
 const OPTION_CHARS = 40
+export const WHO_MAX = 6
 
-export function cleanOptions(raw: unknown): string[] {
+export function cleanOptions(raw: unknown, most = OPTIONS_MAX): string[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
   const kept: string[] = []
@@ -21,7 +22,7 @@ export function cleanOptions(raw: unknown): string[] {
     if (seen.has(key)) continue
     seen.add(key)
     kept.push(label)
-    if (kept.length === OPTIONS_MAX) break
+    if (kept.length === most) break
   }
   return kept.length >= OPTIONS_MIN ? kept : []
 }
@@ -39,7 +40,7 @@ export function parseAsk(observation: string): Ask | null {
   if (body.startsWith('{')) {
     try {
       const parsed = JSON.parse(body) as Partial<Ask>
-      if (typeof parsed.question === 'string') return parsed.question.trim() ? { question: normalizeProse(parsed.question.trim()), options: cleanOptions(parsed.options) } : null
+      if (typeof parsed.question === 'string') return parsed.question.trim() ? { question: normalizeProse(parsed.question.trim()), options: cleanOptions(parsed.options, WHO_MAX) } : null
     } catch {}
   }
   const split = body.lastIndexOf(`\n${OPTIONS_HEAD}`)
@@ -55,10 +56,4 @@ export function parseAsk(observation: string): Ask | null {
     }
   }
   return { question, options }
-}
-
-export function askText(question: string, options: string[] = []): string {
-  const said = question.toLowerCase()
-  const rest = options.filter(one => !said.includes(one.toLowerCase()))
-  return rest.length ? `${question}\n\n${rest.map(one => `- ${one}`).join('\n')}` : question
 }

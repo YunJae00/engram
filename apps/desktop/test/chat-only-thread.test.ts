@@ -12,10 +12,10 @@ const SRC = resolve(import.meta.dirname, '../src/renderer/src')
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? files(join(dir, one.name)) : /\.(tsx?|css)$/.test(one.name) ? [join(dir, one.name)] : [])
 
 describe('a question the teammate asked', () => {
-  it('draws no choice card or choice button anywhere in the renderer', () => {
-    for (const gone of ['components/ThreadOffers.tsx', 'components/Choices.tsx']) expect(existsSync(join(SRC, gone)), gone).toBe(false)
-    const left = files(SRC).filter(file => /bots-choice|ThreadOffers|<Choices\b|sendBotReply/.test(readFileSync(file, 'utf8')))
-    expect(left).toEqual([])
+  it('draws its options only as chips in the chat column of the room, and no choice card anywhere', () => {
+    expect(existsSync(join(SRC, 'components/ThreadOffers.tsx'))).toBe(false)
+    expect(files(SRC).filter(file => /bots-choice|ThreadOffers|sendBotReply/.test(readFileSync(file, 'utf8')))).toEqual([])
+    expect(files(SRC).filter(file => /<Choices\b/.test(readFileSync(file, 'utf8')))).toEqual([join(SRC, 'views/BotsView.tsx')])
   })
 })
 

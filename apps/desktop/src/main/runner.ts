@@ -26,6 +26,7 @@ export interface CaseRun {
   turns: AnswerTrace[]
   thread: World['history']
   speakers: { name: string; text: string; firstMs?: number; doneMs: number }[]
+  choices: string[]
   members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; runs: string[]; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
@@ -51,6 +52,7 @@ export interface EvalCase {
   judged?: boolean
   desk?: [string, string, number][]
   restart?: { afterMs: number; from: 'part' | 'file' }
+  tap?: number
   grade(run: CaseRun): Record<string, boolean>
 }
 
@@ -181,6 +183,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let leadRunning = false
   let thread: World['history'] = []
   const speakers: CaseRun['speakers'] = []
+  let choices: string[] = []
   let trace: AnswerTrace | undefined, checks: Record<string, boolean> = {}, failure: string | undefined, parts: CaseRun['members'] = []
   let startedAt = performance.now(), doneMs = 0
   let stopped: Promise<void> | undefined
@@ -310,24 +313,38 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     }
     await team?.turnEnded(`bot-${world.botId}`)
     let nextReport = 0
-    while (!stop.signal.aborted) {
-      const open = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
-      const pending = team?.reportPending(task.id)
-      if (nextReport >= reports.length && !open && !pending && !restarting) break
-      if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), ...(pending ? [pending] : []), ...(restarting ? [restarting] : []), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
-      if (restarting && crash.signal.aborted) { const resumed = await restarting; restarting = undefined; if (resumed) turns.push(resumed); continue }
-      while (nextReport < reports.length && !stop.signal.aborted) {
-        const id = reports[nextReport++]!
-        const current = await toWork(id)
-        if (current) {
-          const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
-          const reportStartedAt = performance.now()
-          const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true, ack: { interactive: false } })).trace
-          turns.push(result)
-          if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
-          deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
+    const drain = async (): Promise<void> => {
+      while (!stop.signal.aborted) {
+        const open = (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
+        const pending = team?.reportPending(task.id)
+        if (nextReport >= reports.length && !open && !pending && !restarting) break
+        if (nextReport >= reports.length) await Promise.race([new Promise<void>(resolve => { wakeReport = resolve }), ...(pending ? [pending] : []), ...(restarting ? [restarting] : []), new Promise<void>(resolve => stop.signal.addEventListener('abort', () => resolve(), { once: true }))])
+        if (restarting && crash.signal.aborted) { const resumed = await restarting; restarting = undefined; if (resumed) turns.push(resumed); continue }
+        while (nextReport < reports.length && !stop.signal.aborted) {
+          const id = reports[nextReport++]!
+          const current = await toWork(id)
+          if (current) {
+            const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
+            const reportStartedAt = performance.now()
+            const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true, ack: { interactive: false } })).trace
+            turns.push(result)
+            if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
+            deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
+          }
         }
       }
+    }
+    await drain()
+    const shownChoices = (): string[] => { const last = world.history.at(-1); return last?.role === 'assistant' && last.options ? last.options : [] }
+    choices = shownChoices()
+    const pick = one.tap ? choices[one.tap - 1] : undefined
+    if (pick) {
+      await toWork()
+      leadRunning = true
+      turns.push(...(await hear(pick) ?? [(await answer(world, pick, { signal: stop.signal })).trace]))
+      leadRunning = false
+      await team?.turnEnded(`bot-${world.botId}`)
+      await drain()
     }
     if (armSecond) { armSecond = undefined; skipSecond?.() }
     await secondDone
@@ -343,7 +360,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     thread = world.history.slice(from)
     const bots = await loadBots(world.paths), nameOf = (id: string) => bots.find(bot => bot.id === id)?.name ?? id
     const links = (await readLinks(world.paths)).log.map(one => ({ from: nameOf(one.from), to: nameOf(one.to), outcome: one.outcome, ...(one.reason ? { reason: one.reason } : {}) }))
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, speakers, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, speakers, choices, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

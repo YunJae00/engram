@@ -85,7 +85,7 @@ import {
   type RoutineRunResult,
   type RunReport,
   type ViewLines,
- appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard, askText } from 'core'
+ appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
 import { notificationsTool } from './notification-watch.js'
@@ -1197,7 +1197,7 @@ export function registerIpc(ctx: VaultContext): void {
     const engine = await chatEngine(ctx.engines)
     if (!engine || isLimited('claude', channel)) return false
     const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error)
-    const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}) })) }
+    const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }
     const korean = threadKorean(request.message, saved)
     const settings = await loadSettings()
     const run = { controller: new AbortController(), channel, ended: Promise.resolve() }
@@ -1388,18 +1388,18 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'chat:done', channel, text: said })
       return
     }
-    const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments })) }, request.message, { signal, internal: !!turn?.quiet, waits: !!turn?.waits, ack: { channel, korean: threadKorean(request.message, request.history ?? []), interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !recovery, limited: isLimited('claude', channel), secret: secretsIn(request.message).length > 0, engine: () => chatEngine(ctx.engines), said: async () => (await readBotTranscript(paths, bot.id, 12)).filter(one => one.role === 'assistant' && one.progress && !one.error && !one.text.trim().includes('\n')).map(one => one.text.trim()), show: line => broadcast({ type: 'chat:token', channel, text: `${line}\n\n` }), hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true }) } })
+    const begun = beginAnswer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, { signal, internal: !!turn?.quiet, waits: !!turn?.waits, ack: { channel, korean: threadKorean(request.message, request.history ?? []), interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !recovery, limited: isLimited('claude', channel), secret: secretsIn(request.message).length > 0, engine: () => chatEngine(ctx.engines), said: async () => (await readBotTranscript(paths, bot.id, 12)).filter(one => one.role === 'assistant' && one.progress && !one.error && !one.text.trim().includes('\n')).map(one => one.text.trim()), show: line => broadcast({ type: 'chat:token', channel, text: `${line}\n\n` }), hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true }) } })
     acks.push(begun)
     const attachmentIds = chatAttachmentIds(request.attachments, savedHistory)
     const attachments = await readChatAttachments(paths, attachmentIds, signal)
     const earlierOutputs = await linkedOutputs(artifactDirectory(paths), savedHistory)
     const deliverAnswer = async (
       rawText: string,
-      offer?: Extract<EngramEvent, { type: 'chat:done' }>['offer'],
+      options: readonly string[] = [],
       files: readonly FileCard[] = [],
     ): Promise<void> => {
       const cleaned = finishProgress(channel, rawText)
-      await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}) }).catch(() => undefined)
+      await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).catch(() => undefined)
       if (firstTitle) {
         void asBackground(() => titleFor(engine, engineCwd(paths), request.message, cleaned))
           .then(async (name) => {
@@ -1412,7 +1412,7 @@ export function registerIpc(ctx: VaultContext): void {
           .catch(() => undefined)
       }
       answering.delete(channel)
-      broadcast({ type: 'chat:done', channel, text: cleaned, ...(offer ? { offer } : {}), ...(files.length ? { files: [...files] } : {}) })
+      broadcast({ type: 'chat:done', channel, text: cleaned, ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
       markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
     }
 
@@ -1494,13 +1494,7 @@ export function registerIpc(ctx: VaultContext): void {
       const finished = canLearnTurn(result)
       turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
       if (result.answer.trim()) {
-        await deliverAnswer(
-          result.asked ? askText(result.answer, result.options) : result.answer,
-          result.asked && result.options?.length
-            ? { kind: 'asked', question: result.answer, options: result.options }
-            : undefined,
-          result.files,
-        )
+        await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (!turn?.quiet) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { askText, cleanOptions, formatAsk, parseAsk } from '../src/ask.js'
+import { cleanOptions, formatAsk, parseAsk } from '../src/ask.js'
+import { conversation } from '../src/agent-history.js'
+
+const askText = (question: string, options?: string[]): string => conversation([{ role: 'assistant', text: question, ...(options ? { options } : {}) }]).at(-1)!.replace(/^You: /, '')
 
 describe('cleanOptions', () => {
   it('keeps short distinct ways forward, at most four', () => {
@@ -37,7 +40,7 @@ describe('formatAsk / parseAsk', () => {
   })
 })
 
-describe('askText', () => {
+describe('a stored question as the model reads it', () => {
   it('puts the ways forward under the question as plain lines', () => {
     expect(askText('어느 쪽으로 할까요?', ['포털', '메일'])).toBe('어느 쪽으로 할까요?\n\n- 포털\n- 메일')
   })

@@ -50,13 +50,12 @@ export type EngramEvent =
       evidence?: import('core').TurnEvidence
       files?: import('core').FileCard[]
       by?: TurnSpeaker
-      offer?: { kind: 'asked'; question: string; options: string[] }
+      options?: string[]
     }
   | { type: 'chat:error'; channel: string; message: string; kind?: EngineHealthReason; provider?: string; by?: TurnSpeaker }
   | { type: 'firstSetup:changed'; status: FirstSetupDto }
   | { type: 'agent:live'; on: boolean; url?: string; lane?: string }
   | { type: 'agent:pointer'; x: number; y: number; kind: 'move' | 'press' }
-  | { type: 'chat:offer'; channel: string; offer: NonNullable<Extract<EngramEvent, { type: 'chat:done' }>['offer']> }
   | { type: 'chat:steer-returned'; channel: string; texts: string[] }
   | { type: 'chat:steer-unapplied'; channel: string; texts: string[] }
   | { type: 'agent:frame'; data: string; width: number; height: number; url: string; lane: string }

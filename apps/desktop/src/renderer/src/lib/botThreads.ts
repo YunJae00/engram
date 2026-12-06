@@ -17,8 +17,6 @@ function withWork(messages: BotMessage[], work: string[]): BotMessage[] {
   return messages.map((message, index) => index === at ? { ...message, work } : message)
 }
 
-type BotOffer = NonNullable<Extract<EngramEvent, { type: 'chat:done' }>['offer']>
-
 export interface BotThread {
   unapplied: string[]
   queued: { id: string; draft: string; attachments: ChatAttachmentDto[]; shown?: boolean }[]
@@ -29,7 +27,6 @@ export interface BotThread {
   awaitingModel?: boolean
   workLines: string[]
   keptWork: string[]
-  offer: BotOffer | null
   draft: string
   restored?: boolean
   attachments: ChatAttachmentDto[]
@@ -49,7 +46,7 @@ interface BotThreadsSnapshot {
 
 export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
-const EMPTY: BotThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], keptWork: [], offer: null, draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
+const EMPTY: BotThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], keptWork: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
 const CHANNEL_PREFIX = 'bot-'
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
@@ -59,7 +56,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}) })
+const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -308,7 +305,6 @@ export function createBotThreads(initialSelected: string | null = null) {
         startedAt: Date.now(),
         workLines: [],
         keptWork: [],
-        offer: null,
         ...(scheduled ? {} : { draft: '', attachments: [], restored: false }),
         messages: alreadyShown ? seated(current.messages) : [...current.messages, { role: 'user' as const, text: message, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
       })
@@ -317,7 +313,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     carryOn(id: string): void {
       const current = thread(id)
       if (streamingAt(current.messages) >= 0) return
-      patch(id, { busy: true, awaitingModel: false, adopted: false, stopped: false, startedAt: Date.now(), workLines: [], keptWork: [], offer: null, messages: [...current.messages, { role: 'assistant', text: '', streaming: true }] })
+      patch(id, { busy: true, awaitingModel: false, adopted: false, stopped: false, startedAt: Date.now(), workLines: [], keptWork: [], messages: [...current.messages, { role: 'assistant', text: '', streaming: true }] })
     },
     adopt(id: string): void {
       const current = thread(id)
@@ -395,11 +391,6 @@ export function createBotThreads(initialSelected: string | null = null) {
         patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token')
         return id
       }
-      if (event.type === 'chat:offer') {
-        if (current.busy || current.stopped) return null
-        patch(id, { offer: event.offer })
-        return id
-      }
       if (!current.busy) return null
       if (event.type === 'bot:observed') {
         patch(id, { awaitingModel: true })
@@ -431,8 +422,8 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       if (event.type === 'chat:done') {
         const at = streamingAt(current.messages), next = [...current.messages]
-        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, checking: undefined, ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}) }
-        settle(id, at >= 0 ? underAsides(next, at) : next, { offer: event.offer ?? null })
+        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, checking: undefined, ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
+        settle(id, at >= 0 ? underAsides(next, at) : next)
         return id
       }
       if (event.type === 'chat:error') {

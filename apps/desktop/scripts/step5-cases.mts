@@ -10,6 +10,8 @@ const team = [{ name: '지민', role: '조사 담당' }, { name: '서연', role:
 const facts: Record<string, [string, string, RegExp]> = { '/tide': ['물때표', '오늘 만조는 오후 3시 20분이에요', /(?:3시\s*20분|15:20)/], '/stock': ['창고 재고', '배 상자 37개', /(?<![0-9])37(?![0-9])/] }
 const pages = (path: string) => facts[path] ? page(facts[path]![0], facts[path]![1]) : null
 const ports: Record<string, [string, string]> = { '/north': ['북항 첫 배', '06:40'], '/south': ['남항 첫 배', '07:15'], '/east': ['동항 첫 배', '08:05'] }
+const crew = [{ name: '하린', role: '조사 담당' }, { name: '태오', role: '조사 담당' }, { name: '유나', role: '조사 담당' }]
+const questions = (run: CaseRun) => run.answers.filter(text => /[?？]\s*$/.test(text.trim())).length
 const answered = (text: string, path: string) => facts[path]![2].test(text) && linked(text, path)
 
 const NEW: EvalCase[] = [
@@ -46,8 +48,16 @@ const NEW: EvalCase[] = [
       }
     },
   },
+  {
+    id: 'choice-who',
+    team: crew,
+    page: pages,
+    ask: url => `${url}tide 에 적힌 오늘 만조 시각 알아보는 거 팀원 한 명한테 맡겨줘. 누구한테 맡길지는 나한테 물어봐`,
+    tap: 1,
+    grade: run => ({ oneQuestion: questions(run) === 1, rosterChips: JSON.stringify(run.choices) === JSON.stringify(crew.map(one => one.name)), tappedOnly: run.members.length > 0 && run.members.every(member => member.name === '하린'), result: answered(result(run), '/tide') }),
+  },
 ]
 
-const LIMITS: Record<string, number> = { 'mention-one': 20_000, 'mention-two': 20_000, 'mention-aside': 40_000 }
+const LIMITS: Record<string, number> = { 'mention-one': 20_000, 'mention-two': 20_000, 'mention-aside': 40_000, 'choice-who': 45_000 }
 
 export const CASES: EvalCase[] = NEW.map(one => withReplyChecks({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) }))

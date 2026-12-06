@@ -141,7 +141,7 @@ describe('the first line is a waiting line, not part of the answer', () => {
     expect(hide).not.toHaveBeenCalled()
     expect(functionsOf(firstLine)).toEqual(FIRST_LINE_FUNCTIONS)
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
-    expect(source('ipc.ts')).toContain('result.asked ? askText(result.answer, result.options) : result.answer,')
+    expect(source('ipc.ts')).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
     const rules = sessionRules({ engineId: 'claude', desktop: false, tools: [] })
     expect(rules).toContain(SPEAK_RULE)
     expect(answerBubbles(`${answer}\n\n- ${answer}`)).toHaveLength(1)

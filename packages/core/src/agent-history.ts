@@ -20,7 +20,13 @@ export function withoutReplies(text: string): string {
 }
 
 function turnText(turn: Turn): string {
-  return turn.role === 'user' ? turn.text : withoutReplies(turn.text)
+  return turn.role === 'user' ? turn.text : askText(withoutReplies(turn.text), turn.options)
+}
+
+function askText(question: string, options: string[] = []): string {
+  const said = question.toLowerCase()
+  const rest = options.filter(one => !said.includes(one.toLowerCase()))
+  return rest.length ? `${question}\n\n${rest.map(one => `- ${one}`).join('\n')}` : question
 }
 
 type Turn = NonNullable<AgentLoopOptions['history']>[number]

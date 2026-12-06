@@ -154,6 +154,7 @@ export interface ChatTurnDto {
   files?: import('core').FileCard[]
   by?: TurnSpeaker
   mentions?: string[]
+  options?: string[]
 }
 
 export interface TurnSpeaker { id: string; name: string }

@@ -3,6 +3,7 @@ import type { BotDto, ChatAttachmentDto } from '../../../shared/types.js'
 import { sendBotMessage } from '../lib/attachments.js'
 import { api } from '../api.js'
 import { BotMessages } from '../components/BotMessages.js'
+import { Choices, openChoices } from '../components/Choices.js'
 import { isSaidLine, isYouLine, pendingStatus, stepLabel } from '../lib/pendingStatus.js'
 import { stoppedText, threadLang, threadT } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
@@ -26,7 +27,8 @@ export const BotsView = memo(function BotsView({ active }: { active: boolean }) 
   const listRef = useRef<HTMLDivElement | null>(null)
   const selectedId = useSyncExternalStore(botThreads.subscribe, () => botThreads.getSnapshot().selectedId)
   const selected = bots.find((b) => b.id === selectedId) ?? null
-  const { messages, loaded: threadLoaded, busy, workLines, keptWork, offer, draft, startedAt } = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(selected?.id ?? null))
+  const { messages, loaded: threadLoaded, busy, workLines, keptWork, draft, startedAt } = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(selected?.id ?? null))
+  const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(selected?.id ?? ''))
   const { compact } = useCompactBrowser()
 
@@ -90,10 +92,11 @@ export const BotsView = memo(function BotsView({ active }: { active: boolean }) 
         {selected ? (
           <>
           <div className="bots-chat" key={selected.id}>
-            <PreviewDeck overlay active={active} frames={frames} compact={compact} key={selected.id} lane={botChannel(selected.id)} busy={busy} lang={threadLang(messages)} state={messages.at(-1)?.error ? 'stopped' : offer?.kind === 'asked' ? 'waiting' : 'recorded'} />
+            <PreviewDeck overlay active={active} frames={frames} compact={compact} key={selected.id} lane={botChannel(selected.id)} busy={busy} lang={threadLang(messages)} state={messages.at(-1)?.error ? 'stopped' : choices.length ? 'waiting' : 'recorded'} />
             <div className="bots-thread conversation-thread" data-testid="bots-thread" ref={listRef}>
               {messages.length === 0 && threadLoaded && <BotEmpty bot={selected} />}
               <BotMessages firstKey={-older} messages={messages} bots={bots} busy={busy} status={status} since={startedAt ?? undefined} workLines={workLines} keptWork={keptWork}> 
+                <Choices options={choices} onPick={text => void sendText(text)} />
                 <ThreadAsks botId={selected.id} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
                 <PermissionCard lane={botChannel(selected.id)} />
               </BotMessages>

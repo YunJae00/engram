@@ -8,7 +8,9 @@ import { listRoutines, routineSlotExamples, routineSlots, routineStepLabel } fro
 import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, readSkillsLedger, staleSkills } from './skills.js'
 import type { WebCourier } from './web-types.js'
 import { answersTheQuestion, contentWords, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
-import { cleanOptions, formatAsk } from './ask.js'
+import { cleanOptions, formatAsk, WHO_MAX } from './ask.js'
+import { isUntitledBotName } from './untitled-bot.js'
+import { loadBots } from './bots.js'
 import { carriesSecret } from './secrets.js'
 import { str } from './page-report.js'
 import { type HarnessMetric } from './harness-metrics.js'
@@ -284,12 +286,16 @@ ${note.body.slice(0, 2_000)}`
       'Ask the person something only they can answer; options holds up to four short answers.',
     argsSchema: {
       type: 'object',
-      properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, maxItems: 4 } },
+      properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, maxItems: 4 }, who: { type: 'boolean', description: 'Which teammate: the team names become the options.' } },
       required: ['question'],
     },
     async run(args) {
       const question = str(args, 'question')
-      return question ? formatAsk(question, cleanOptions(args['options'])) : 'ask_person needs the question'
+      if (!question) return 'ask_person needs the question'
+      if (args['who'] !== true) return formatAsk(question, cleanOptions(args['options']))
+      const team = (await loadBots(deps.paths)).filter(bot => !bot.primary && !bot.hidden && bot.name.trim() && !isUntitledBotName(bot.name.trim())).map(bot => bot.name.trim())
+      if (team.length < 2) return 'Not asked: fewer than two teammates, so choose yourself.'
+      return formatAsk(question, team.length > WHO_MAX ? [] : team)
     },
   })
 

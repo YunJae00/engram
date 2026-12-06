@@ -70,6 +70,7 @@ export interface BotTurn {
   files?: FileCard[]
   by?: { id: string; name: string }
   mentions?: string[]
+  options?: string[]
 }
 
 interface BotSuggestion {
@@ -403,8 +404,8 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
 
 const speaker = (value: unknown): value is { id: string; name: string } => !!value && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
 const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every(one => typeof one === 'string')
-function readTurn({ by, mentions, ...turn }: BotTurn): BotTurn {
-  return { ...turn, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}) }
+function readTurn({ by, mentions, options, ...turn }: BotTurn): BotTurn {
+  return { ...turn, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : {}) }
 }
 
 export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP): Promise<BotTurn[]> {

@@ -155,12 +155,11 @@ describe('botThreads', () => {
     expect(store.handleEvent({ type: 'chat:token', channel, text: 'a' })).toBe(BOT)
     expect(store.handleEvent({ type: 'chat:token', channel, text: 'b' })).toBe(BOT)
     expect(store.thread(BOT).workLines).toEqual(['searching'])
-    expect(store.handleEvent({ type: 'chat:done', channel, text: 'ab!', offer: { kind: 'teach' } })).toBe(BOT)
+    expect(store.handleEvent({ type: 'chat:done', channel, text: 'ab?', options: ['a', 'b'] })).toBe(BOT)
     const thread = store.thread(BOT)
     expect(thread.busy).toBe(false)
     expect(thread.workLines).toEqual([])
-    expect(thread.offer).toEqual({ kind: 'teach' })
-    expect(thread.messages.at(-1)).toEqual({ role: 'assistant', text: 'ab!', streaming: false, work: ['searching'] })
+    expect(thread.messages.at(-1)).toEqual({ role: 'assistant', text: 'ab?', streaming: false, options: ['a', 'b'], work: ['searching'] })
   })
 
   it('does not duplicate a routine request persisted before its replay finishes', () => {
@@ -290,18 +289,17 @@ describe('words written before an action', () => {
   })
 })
 
-describe('an offer that follows its answer', () => {
-  it('lands on the settled thread, and never on a stopped one', () => {
+describe('a question\'s options', () => {
+  it('land on the question\'s own row, and never on a stopped thread', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
-    store.handleEvent({ type: 'chat:done', channel, text: 'done' })
-    store.handleEvent({ type: 'chat:offer', channel, offer: { kind: 'keep', name: 'Morning check', goal: 'check it', does: 'opens the page' } })
-    expect(store.thread(BOT).offer).toEqual({ kind: 'keep', name: 'Morning check', goal: 'check it', does: 'opens the page' })
+    store.handleEvent({ type: 'chat:done', channel, text: 'Morning or evening?', options: ['Morning', 'Evening'] })
+    expect(store.thread(BOT).messages.at(-1)?.options).toEqual(['Morning', 'Evening'])
 
     store.begin(BOT, 'q2')
     store.stop(BOT, 'stopped')
-    store.handleEvent({ type: 'chat:offer', channel, offer: { kind: 'keep', name: 'x', goal: 'y', does: 'z' } })
-    expect(store.thread(BOT).offer).toBeNull()
+    store.handleEvent({ type: 'chat:done', channel, text: 'Which one?', options: ['x', 'y'] })
+    expect(store.thread(BOT).messages.some(message => message.text === 'Which one?')).toBe(false)
   })
 })
 

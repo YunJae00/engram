@@ -60,7 +60,7 @@ describe('a structured desk answer is the model\'s own, posted as written (D1 cl
     expect(quick).not.toHaveBeenCalled()
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     expect(answerSetInTurn(ipc)).toBe(0)
-    expect(ipc).toContain('result.asked ? askText(result.answer, result.options) : result.answer,')
+    expect(ipc).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
   })
   it('two short sections go out as written too (r2)', async () => {
     const two = '장점: 가벼워요.\n\n단점: 가벼워요.'

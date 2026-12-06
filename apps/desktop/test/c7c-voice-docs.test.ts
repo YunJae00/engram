@@ -80,7 +80,7 @@ describe('decisions and tasks are said once (D1)', () => {
   it('no correction is called on a desk note answer: the chat turn posts it, and the repeat check stays with the quick voice', () => {
     const ipc = source('ipc.ts')
     expect(answerSetInTurn(ipc)).toBe(0)
-    expect(ipc.indexOf('await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)')).toBeLessThan(ipc.indexOf('result.asked ? askText(result.answer, result.options) : result.answer,'))
+    expect(ipc.indexOf('await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)')).toBeLessThan(ipc.indexOf('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)'))
     expect(source('first-line.ts')).not.toMatch(/saidBefore|laneLine|FILE_WORK/)
   })
 })

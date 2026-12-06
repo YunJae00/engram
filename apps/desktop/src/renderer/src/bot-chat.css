@@ -57,3 +57,6 @@
 :is(.bots-thread, .mini-chat-thread) .bot-work-lines > li.said { align-self: flex-start; }
 
 :is(.bots-thread, .mini-chat-thread) .bubble-scheduled { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; color: var(--fg-faint); font-size: var(--fs-micro, 11px); }
+.reply-chips { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; max-width: min(88%, 560px); margin: 2px 0 8px; }
+.reply-chip { padding: 6px 12px; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--panel-bg); color: var(--fg); font-size: var(--fs-small); cursor: pointer; }
+.reply-chip:hover { background: var(--hover-bg); }

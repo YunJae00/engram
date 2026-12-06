@@ -59,7 +59,7 @@ export interface AgentLoopOptions {
   context?: PromptContext
   role?: Exclude<PromptRole, 'quick'>
   persona?: Persona
-  history?: { role: 'user' | 'assistant'; text: string; at?: string; attachments?: string[]; by?: string }[]
+  history?: { role: 'user' | 'assistant'; text: string; at?: string; attachments?: string[]; by?: string; options?: string[] }[]
   memory?: string
   skills?: { name: string; description: string }[]
   resume?: string

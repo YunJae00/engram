@@ -8,7 +8,7 @@
     },
     "runner-lead": {
       "claude": { "system": 1721, "tools": 29, "toolChars": 14472, "turn": 408, "conversation": 36410, "fixedTypical": 16596, "fixedCap": 53008, "withMessage": 55008, "withAttachments": null },
-      "codex": { "system": 1960, "tools": 29, "toolChars": 13458, "turn": 408, "conversation": 36410, "fixedTypical": 15584, "fixedCap": 51634, "withMessage": 53634, "withAttachments": null }
+      "codex": { "system": 1960, "tools": 29, "toolChars": 13542, "turn": 408, "conversation": 36410, "fixedTypical": 15668, "fixedCap": 51634, "withMessage": 53634, "withAttachments": null }
     },
     "app-lead-every-tool-computer-use-off": {
       "claude": { "system": 8881, "tools": 75, "toolChars": 69703, "turn": 1384, "conversation": 36410, "fixedTypical": 79963, "fixedCap": 116375, "withMessage": 118375, "withAttachments": 239179 },
@@ -35,8 +35,8 @@
       "codex": { "system": 8452, "tools": 65, "toolChars": 59688, "turn": 671, "conversation": 0, "fixedTypical": 68756, "fixedCap": 68756, "withMessage": null, "withAttachments": null }
     },
     "teammate-writer": {
-      "claude": { "system": 736, "tools": 11, "toolChars": 3337, "turn": 694, "conversation": 0, "fixedTypical": 4767, "fixedCap": 4767, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 736, "tools": 11, "toolChars": 3194, "turn": 694, "conversation": 0, "fixedTypical": 4626, "fixedCap": 4626, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 736, "tools": 11, "toolChars": 3429, "turn": 694, "conversation": 0, "fixedTypical": 4859, "fixedCap": 4859, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 736, "tools": 11, "toolChars": 3286, "turn": 694, "conversation": 0, "fixedTypical": 4718, "fixedCap": 4718, "withMessage": null, "withAttachments": null }
     },
     "helper": {
       "claude": { "system": 415, "tools": 9, "toolChars": 2963, "turn": 97, "conversation": 0, "fixedTypical": 3475, "fixedCap": 3475, "withMessage": null, "withAttachments": null },

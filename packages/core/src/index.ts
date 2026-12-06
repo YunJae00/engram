@@ -83,7 +83,7 @@ export { readSidebarLayout, changeSidebarLayout, type SidebarLayout, type Sideba
 export { recordBotSites } from './bots.js'
 export { isUntitledBotName } from './untitled-bot.js'
 export { botTools, toRetrievedNote, type BotToolDeps } from './bot-tools.js'
-export { askText, formatAsk, parseAsk, type Ask } from './ask.js'
+export { formatAsk, parseAsk, type Ask } from './ask.js'
 export { hostOf, parseRule, ruleCovers, ruleFor, type ApprovalRule, type GatedAction } from './approval.js'
 export { addReviewRule, evaluate, parseReviewRules, ROUTINE_CARD_TTL_MS, routineCardExpired, type ReviewAction, type ReviewRule } from './review-rules.js'
 export { dueNow, localDay, scheduleOver, type Schedule } from './schedule.js'
