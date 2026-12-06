@@ -14,7 +14,7 @@ const scripted = (): Engine => ({ id: 'claude', desktopToolIsolation: true, dete
   if (said.invite) return { answer: `이 링크를 보내 주세요. ${said.invite.link}` }
   if (said.accept?.reply) return { answer: `이 답장 링크를 보내 주세요. ${said.accept.reply}` }
   if (said.accept?.friend) return { answer: `이제 ${said.accept.friend.owner} 님 봇과 친구예요.` }
-  if (said.accept?.not_confirmed) return { answer: '상대가 누구인지 확인하지 못했어요.' }
+  if (said.accept?.refused) return { answer: '상대가 누구인지 확인하지 못했어요.' }
   return { answer: `친구는 ${said.list.friends.map((one: { name: string }) => one.name).join(', ')}예요.` }
 } } as unknown as Engine)
 

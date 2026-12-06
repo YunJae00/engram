@@ -92,7 +92,7 @@ it('when the end that answered holds another key than its reply names, no one be
   const other = memorySecrets()
   await identity(other, true)
   await nuri.secrets.set(FRIEND_KEY, (await other.get(FRIEND_KEY))!)
-  expect(await sodam.desk.accept(reply)).toEqual({ not_confirmed: true })
+  expect(await sodam.desk.accept(reply)).toEqual({ refused: expect.stringContaining('could not prove') })
   await new Promise(done => setTimeout(done, 20))
   expect(await friendsOf(sodam.paths)).toEqual([])
   expect(await friendsOf(nuri.paths)).toEqual([])
@@ -102,14 +102,14 @@ it('an offer whose only address is outside the range yields no channel', async (
   const hub = pairedHub()
   const sodam = await side(hub, '192.168.0.9', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
   const { link } = await sodam.desk.invite() as { link: string }
-  expect(await nuri.desk.accept(link)).toEqual({ unreachable: true })
+  expect(await nuri.desk.accept(link)).toEqual({ refused: expect.stringContaining('could not be reached') })
   expect(await friendsOf(nuri.paths)).toEqual([])
 })
 
 it('with no secure storage the invite returns the fact and nothing is written', async () => {
   const hub = pairedHub(), sealing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
   const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', sealing)
-  expect(await sodam.desk.invite()).toEqual({ error: 'no_secure_storage' })
+  expect(await sodam.desk.invite()).toEqual({ refused: expect.stringContaining('no secure place') })
   expect((await readdir(sodam.paths.cache)).filter(name => name.startsWith('friend'))).toEqual([])
 })
 
@@ -159,4 +159,21 @@ it('a reply whose opening broke in the connection window lets go of the invite i
   await expect(mast.desk.accept(reply)).rejects.toThrow('window gone')
   expect(drops).toEqual(['drop'])
   expect(await friendsOf(mast.paths)).toEqual([])
+})
+
+it('every way a link fails to open comes back as one reason in words, never a bare flag or a state name', async () => {
+  const hub = pairedHub(), sealing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
+  const pine = await side(hub, '127.0.0.1', '솔방울', '가람'), cedar = await side(hub, '127.0.0.2', '향나무', '바다')
+  const far = await side(hub, '10.20.0.4', '먼산', '하늘'), locked = await side(hub, '127.0.0.3', '자물쇠', '보람', sealing)
+  const { link } = await pine.desk.invite() as { link: string }
+  const { reply } = await cedar.desk.accept(link) as { reply: string }
+  const swapped = memorySecrets()
+  await identity(swapped, true)
+  await cedar.secrets.set(FRIEND_KEY, (await swapped.get(FRIEND_KEY))!)
+  const { link: distant } = await far.desk.invite() as { link: string }
+  const results = [await pine.desk.accept(reply), await pine.desk.accept(reply), await pine.desk.accept(link), await cedar.desk.accept(link), await pine.desk.accept(`${link}x`), await locked.desk.invite(), await locked.desk.accept(link), await cedar.desk.accept(distant)]
+  for (const result of results) {
+    expect(Object.keys(result)).toEqual(['refused'])
+    expect(String(result['refused'])).toMatch(/^[A-Z][^_]* [^_]*\.$/)
+  }
 })

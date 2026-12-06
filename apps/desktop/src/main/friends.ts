@@ -1,6 +1,8 @@
 import { allowedAddress, changeFriends, DEFAULT_RANGES, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, loadBots, makeLink, newToken, openLink, openSession, readFriends, type Channel, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Invitation, type Outcome, type Session, type Transport, type VaultPaths } from 'core'
 
 export const INVITES_MAX = 3
+const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.' }
+const FAR = { refused: 'The other bot could not be reached from this computer.' }
 
 export interface FriendDeskDeps {
   paths: VaultPaths
@@ -74,7 +76,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
   async function invite(): Promise<Record<string, unknown>> {
     await ready
     const me = await identity(deps.secrets, true)
-    if (me === 'no_secure_storage' || !me) return { error: 'no_secure_storage' }
+    if (me === 'no_secure_storage' || !me) return NO_KEY
     await book()
     const invitation = await transport.invite()
     const token = newToken(), expires = new Date(now().getTime() + INVITE_MINUTES * 60_000)
@@ -94,7 +96,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
     const link = openLink(text, now())
     if ('refused' in link) return link
     const me = await identity(deps.secrets, true)
-    if (me === 'no_secure_storage' || !me) return { error: 'no_secure_storage' }
+    if (me === 'no_secure_storage' || !me) return NO_KEY
     if (link.id === me.id) return { refused: 'This link was made here.' }
     const known = (await book()).friends.find(one => one.id === link.id)
     if (known?.status === 'blocked') return { refused: 'That friend is blocked.' }
@@ -103,8 +105,8 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
       if (!invited) return { refused: 'This reply does not answer a friend link made here, or it was already used.' }
       invites.delete(link.token); clearTimeout(invited.timer); timers.delete(invited.timer)
       const channel = await invited.invitation.open(link.wire).catch(error => { invited.invitation.drop(); throw error })
-      if (channel === 'unreachable') return { unreachable: true }
-      if (!await connect(channel, id => id === link.id)) return { not_confirmed: true }
+      if (channel === 'unreachable') return FAR
+      if (!await connect(channel, id => id === link.id)) return { refused: 'The bot that answered could not prove it is the one that made this reply, so nobody was added.' }
       const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { sessions.get(link.id)?.close(); throw error })
       if ('refused' in friend) { sessions.get(link.id)?.close(); return friend }
       await noteUp(friend.id, channel)
@@ -120,7 +122,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
 
   async function answerInvite(me: Identity, link: OpenedLink): Promise<Record<string, unknown>> {
     const accepted = await transport.accept(link.wire)
-    if (accepted === 'unreachable') return { unreachable: true }
+    if (accepted === 'unreachable') return FAR
     const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'pending')
     if ('refused' in friend) return friend
     const { person, bot } = await names()
