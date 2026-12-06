@@ -211,7 +211,6 @@
       "hits": 3,
       "class": "debt",
       "against": [
-        "apps/desktop/src/main/desktop-agent.ts#desktopAgentTools(task)",
         "name",
         "task"
       ],
@@ -1079,6 +1078,10 @@
     "packages/core/src/conflict.ts": {
       "prose": 212,
       "owner": "step3-pgen-g"
+    },
+    "packages/core/src/connectors.ts": {
+      "prose": 353,
+      "owner": "step3-pgen-d"
     },
     "packages/core/src/delegated-tasks.ts": {
       "prose": 166,

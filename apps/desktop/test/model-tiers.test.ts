@@ -712,7 +712,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
   })
   it('no wording picks a lane: every chat turn of a bot gets the whole menu, team tools included, and the live team comes in the turn context', () => {
     expect(chat).not.toMatch(/takesCompanyLane|COMPANY_LANE_TOOLS|companyNote|lastReplyOf/)
-    expect(chat).toContain('audit, primary: bot.primary === true, named }))\n')
+    expect(chat).toContain('audit, primary: bot.primary === true, named, said: request.message }))\n')
     expect(source('answer.ts')).toContain('const jobs = await listTasks(paths)\n')
     expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))\n')
     expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],')
