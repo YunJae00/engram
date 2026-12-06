@@ -3,14 +3,16 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, LOOKUP_TOOLS, memberPersona, mergeMemory, PERSON_MEMORY, readLinks, restartJob, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
-import { answer, callIn, greet, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
+import { addBotTask, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, PERSON_MEMORY, readLinks, readRuns, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import type { teamRunner } from './team-runner.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
+import { standingTick, type RunEnd, type ScheduledRun } from './standing.js'
+import { keepTask } from './watch-files.js'
 
 const SETTLE_MS = 3_000
 const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
@@ -20,7 +22,8 @@ export interface SiteLog { visits: string[]; posts: string[] }
 export interface CaseRun {
   answers: string[]
   site: SiteLog
-  tasks: { schedule?: { hour?: number; days?: number[] } }[]
+  tasks: { goal: string; schedule?: { hour?: number; days?: number[] }; watch?: { tool: string } }[]
+  runs: RunLine[]
   steps: string[]
   files: string[]
   trace: AnswerTrace
@@ -58,8 +61,15 @@ export interface EvalCase {
   desk?: [string, string, number][]
   restart?: { afterMs: number; from: 'part' | 'file' }
   tap?: number
+  clock?: string
+  keptTasks?: KeptTask[]
+  ranBefore?: { task: number; daysAgo: number; state: RunLine['state'] }[]
+  wake?: Ticks[]
+  then?: Ticks[]
   grade(run: CaseRun): Record<string, boolean>
 }
+export interface KeptTask { what: string; time?: string; days?: number[]; date?: number; keptDaysAgo?: number; ranDaysAgo?: number; old?: true; folder?: string }
+export interface Ticks { ticks: number; files?: Record<string, string> }
 
 export interface CaseRow {
   id: string
@@ -140,6 +150,29 @@ async function seedKept(world: World, kept: NonNullable<EvalCase['kept']>): Prom
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, `${id}.json`), JSON.stringify({ facts, turns: 0 }, null, 2))
   }
+}
+
+const at = (base: Date, daysAgo: number, time = '00:00'): Date => {
+  const [hour, minute] = time.split(':').map(Number)
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() - daysAgo, hour, minute)
+}
+
+async function seedTasks(world: World, kept: KeptTask[], now: Date): Promise<{ id: string; what: string; time?: string }[]> {
+  const made = []
+  for (const one of kept) {
+    const schedule: Schedule | undefined = one.time ? { days: one.date === undefined ? one.days ?? [0, 1, 2, 3, 4, 5, 6] : [], hour: Number(one.time.slice(0, 2)), minute: Number(one.time.slice(3)), ...(one.date === undefined ? {} : { on: localDay(at(now, -one.date)) }) } : undefined
+    const input = { name: one.what.slice(0, 60), goal: one.what, ...(schedule ? { schedule } : {}), ...(one.folder ? { watch: { tool: 'files', args: { folder: one.folder } } } : {}) }
+    const since = at(now, one.keptDaysAgo ?? 7, one.time)
+    const task = one.folder ? await keepTask(world.paths, world.botId, input, peekIn(world.paths), since) : await addBotTask(world.paths, world.botId, input, since)
+    if (one.ranDaysAgo !== undefined) await markBotTask(world.paths, world.botId, task.id, { lastRunAt: new Date(at(now, one.ranDaysAgo, one.time).getTime() + 60_000).toISOString() })
+    if (one.old) {
+      const file = join(world.paths.cache, 'bots.json'), stored = JSON.parse(await readFile(file, 'utf8')) as { bots: { tasks?: Record<string, unknown>[] }[] }
+      for (const saved of stored.bots.flatMap(bot => bot.tasks ?? [])) if (saved['id'] === task.id) delete saved['since']
+      await writeFile(file, JSON.stringify(stored, null, 2))
+    }
+    made.push({ id: task.id, what: one.what, ...(one.time ? { time: one.time } : {}) })
+  }
+  return made
 }
 
 async function rememberAfter(world: World, message: string, said: string, signal: AbortSignal): Promise<void> {
@@ -241,6 +274,29 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const own = await seedFiles(world.paths, one.files ?? {})
     if (one.team) await teamTool(world.paths, () => {}).run({ add: one.team }, { task: '' })
     if (one.kept) await seedKept(world, one.kept)
+    let clock = one.clock ? at(new Date(), 0, one.clock) : new Date()
+    if (one.clock) world.clock = () => clock
+    const seeded = one.keptTasks ? await seedTasks(world, one.keptTasks, clock) : []
+    if (one.ranBefore) await noteRuns(world.paths, one.ranBefore.map(line => {
+      const task = seeded[line.task]!, due = at(clock, line.daysAgo, task.time)
+      return { task: task.id, bot: world.botId, what: task.what, due: due.toISOString(), at: new Date(due.getTime() + (line.state === 'missed' ? 0 : 60_000)).toISOString(), state: line.state }
+    }))
+    const scheduled = async (run: ScheduledRun): Promise<RunEnd> => {
+      const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.late) }), ack: { interactive: false } })
+      turns.push(done.trace)
+      return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done', ...(done.result?.files ? { files: done.result.files.map(file => file.name) } : {}) }
+    }
+    const runTicks = async (steps: Ticks[] = []): Promise<void> => {
+      for (const step of steps) {
+        if (step.files) await seedFiles(world.paths, step.files)
+        for (let n = 0; n < step.ticks && !stop.signal.aborted; n++) {
+          clock = new Date(clock.getTime() + 60_000)
+          const finishing: Promise<void>[] = []
+          await standingTick({ paths: world.paths, runRoutine: async () => ({ ok: false }), peek: peekIn(world.paths), now: () => clock, runPrompt: async run => ({ ok: true, ended: scheduled(run) }), track: finish => finishing.push(finish) })
+          await Promise.all(finishing)
+        }
+      }
+    }
     for (const ask of one.before ?? []) {
       const said = (await answer(world, ask, { signal: stop.signal })).trace
       before.push(said)
@@ -250,6 +306,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     if (one.newRoom) world.history.splice(0)
     const message = one.ask(served.url)
     const from = world.history.length
+    await runTicks(one.wake)
     const task = await createTask(world.paths, message, world.botId)
     const toWork = (id = task.id) => updateTask(world.paths, id, current => { if (['queued', 'running', 'waiting'].includes(current.state)) current.state = 'running' })
     await toWork()
@@ -382,6 +439,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     await watched
     inputReady = inputBeforeReport(replyAt, reportVisibleAt, secondWhileOpen)
     doneMs ||= Math.round(performance.now() - startedAt)
+    await runTicks(one.then)
     const rooms: CaseRun['rooms'] = {}, made = await loadBots(world.paths)
     await Promise.all((world.added ?? []).map(id => greet(world, id, async row => { (rooms[made.find(bot => bot.id === id)?.name ?? id] ??= []).push(row) })))
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
@@ -393,7 +451,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const bots = await loadBots(world.paths), nameOf = (id: string) => bots.find(bot => bot.id === id)?.name ?? id
     const links = (await readLinks(world.paths)).log.map(one => ({ from: nameOf(one.from), to: nameOf(one.to), outcome: one.outcome, ...(one.reason ? { reason: one.reason } : {}) }))
     const kept = mergeMemory(await loadBotMemory(world.paths, PERSON_MEMORY), await loadBotMemory(world.paths, world.botId)).facts.map(fact => fact.text)
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}), kept })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, runs: await readRuns(world.paths), steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}), kept })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

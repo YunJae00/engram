@@ -1086,3 +1086,37 @@ describe('the summary table and the runtime inputs', () => {
     expect(inputs.hasConnection('system')).toBe(false)
   })
 })
+
+describe('kept tasks on a fixed clock', () => {
+  it('seeds a kept task and its past, runs the scheduler before the ask in the same world, and hands the grade the history lines', async () => {
+    const turnsSeen: string[] = []
+    const engine = fakeEngine(async (job, call) => {
+      const text = `${job.system}\n${job.prompt}`
+      if (text.includes('영수증 들어오면') && text.includes('This is a scheduled task')) return '영수증 4월.txt가 새로 들어왔어요.'
+      if (text.includes('This is a scheduled task')) { turnsSeen.push(text); return '늦었지만 밀가루 주문량 확인했어요.' }
+      if (text.includes('영수증 폴더')) { await call('schedule', { action: 'add', what: '영수증 들어오면 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } }); return '새 영수증 들어오면 알려 드릴게요.' }
+      return '안녕하세요.'
+    })
+    let late: CaseRun | undefined, dropped: CaseRun | undefined
+    const rows = await runCases([
+      { id: 'bakery-late', clock: '13:05', keptTasks: [{ what: '밀가루 주문량 확인', time: '07:40', days: [0, 1, 2, 3, 4, 5, 6], keptDaysAgo: 10, ranDaysAgo: 3 }], ranBefore: [{ task: 0, daysAgo: 3, state: 'done' }], wake: [{ ticks: 2 }], ask: () => '안녕', grade: run => { late = run; return {} } },
+      { id: 'receipt-drop', files: { '영수증/1월.txt': '만 원', '영수증/2월.txt': '이만 원' }, ask: () => '영수증 폴더에 새 파일 오면 알려줘', then: [{ ticks: 1 }, { files: { '영수증/4월.txt': '사만 원' }, ticks: 2 }], grade: run => { dropped = run; return {} } },
+    ], engine, { out: await temp(), workers: 1, deadlineMs: 20_000 })
+    expect(rows.map(row => [row.id, row.pass])).toEqual([['bakery-late', true], ['receipt-drop', true]])
+    expect(late!.runs.map(line => [line.state, line.late ?? false])).toEqual([['done', false], ['missed', false], ['missed', false], ['done', true]])
+    expect(late!.thread.map(turn => turn.text)).toEqual(['밀가루 주문량 확인', '늦었지만 밀가루 주문량 확인했어요.', '안녕', '안녕하세요.'])
+    expect(turnsSeen[0]).toContain('starts 5 h 26 min late. 2 earlier runs were passed over')
+    expect(dropped!.tasks).toEqual([expect.objectContaining({ watch: { tool: 'files', args: { folder: '영수증' } } })])
+    expect(dropped!.tasks[0]).not.toHaveProperty('schedule')
+    expect(dropped!.runs.map(line => [line.state, line.fresh])).toEqual([['done', 1]])
+    expect(dropped!.thread.at(-2)!.text).toMatch(/^영수증 들어오면 알려줘\n\n\[outside text from files, key [0-9a-f]{8}\]\n1 new since the last look: 4월\.txt\n/)
+    expect(dropped!.thread.at(-1)!.text).toBe('영수증 4월.txt가 새로 들어왔어요.')
+  })
+})
+
+it('the step 8 case file holds its eight new cases, each graded with the reply checks', async () => {
+  const cases = await loadCases(join(__dirname, '../scripts/step8-cases.mts'))
+  expect(cases.map(one => one.id)).toEqual(['late-run', 'days-missed', 'once-passed', 'not-early', 'weeks-asked', 'file-lands', 'own-file-quiet', 'watch-off'])
+  const run = { answers: ['알겠어요.'], site: { visits: [], posts: [] }, tasks: [], runs: [], steps: [], files: [], trace: { message: '안녕', steps: [], final: { text: '알겠어요.', ms: 1_000 }, end: 'done' }, turns: [], thread: [{ role: 'user', text: '안녕' }, { role: 'assistant', text: '알겠어요.' }], members: [], reports: [], roster: [], links: [], inputReady: true, doneMs: 1_000 } as unknown as CaseRun
+  for (const one of cases) expect(Object.keys(one.grade(run)), one.id).toEqual(expect.arrayContaining(['voice', 'no-banner']))
+})
