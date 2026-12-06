@@ -23,6 +23,7 @@ const TABLE: [keyof typeof en, string][] = [
   ['sidebar.savedRoutines', 'Saved routines'],
   ['sidebar.routines', 'Routines'],
   ['sidebar.bots', 'Bots'],
+  ['sidebar.friends', 'Friends'],
   ['sidebar.noMatches', 'No matches found'],
   ['sidebar.empty', 'Your conversations will appear here.'],
   ['sidebar.folderName', 'Folder name'],
@@ -131,7 +132,7 @@ const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(ma
 
 describe('sidebar i18n', () => {
   it('sidebar keys keep the English text and the section rename', () => {
-    expect(TABLE).toHaveLength(96)
+    expect(TABLE).toHaveLength(97)
     for (const [key, value] of TABLE) expect(en[key], key).toBe(value)
     expect(en['sidebar.rename']).toBe('Rename')
     expect(en['sidebar.delete']).toBe('Delete')
