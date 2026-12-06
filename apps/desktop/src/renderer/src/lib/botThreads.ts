@@ -7,6 +7,7 @@ export interface BotMessage extends ChatTurnDto {
   errorKind?: string
   provider?: string
   checking?: boolean
+  open?: boolean
   work?: string[]
 }
 
@@ -109,15 +110,18 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   while (at >= 0 && !(list[at]!.streaming && list[at]!.by?.id === event.by.id)) at--
   const row = list[at]
   const next = [...list]
-  if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
+  const mine = (m: BotMessage) => m.open && m.by?.id === event.by.id
+  const closed = next.map(m => mine(m) ? { ...m, open: undefined } : m)
+  if (event.type === 'chat:error') return [...(row ? [...closed.slice(0, at), ...closed.slice(at + 1)] : closed), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
   if (event.type === 'chat:done') {
-    if (row) return event.text.trim() ? next.map((m, i) => i === at ? { ...m, text: event.text || m.text, streaming: false } : m) : [...next.slice(0, at), ...next.slice(at + 1)]
-    return next.some(m => m.by?.id === event.by.id && m.text === event.text) || !event.text.trim() ? next : [...next, { role: 'assistant', text: event.text, by: event.by }]
+    if (!event.text.trim()) return next.filter((m, i) => i !== at && !mine(m))
+    if (row) return closed.map((m, i) => i === at ? { ...m, text: event.text, streaming: false } : m)
+    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? closed : [...closed, { role: 'assistant', text: event.text, by: event.by }]
   }
   if (event.reset) {
     if (!row?.text.trim()) return next
     if (event.drop) { next[at] = { ...row, checking: true }; return next }
-    next[at] = { ...row, streaming: false, progress: true }
+    next[at] = { ...row, streaming: false, progress: true, open: true }
     return [...next, { role: 'assistant', text: '', streaming: true, by: event.by }]
   }
   if (!row) return [...next, { role: 'assistant', text: event.text, streaming: true, by: event.by }]
