@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   const mock = await mkdtemp(join(REPO_TMP, 'e2e-chat-save-mock-'))
   paths = await initVault(root, { git: false })
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
-  await writeFile(join(mock, 'BOT-STEP.json'), JSON.stringify({ tool: 'keep_in_mind', args: { facts: [DECISION] } }))
+  await writeFile(join(mock, 'BOT-STEP.json'), JSON.stringify({ tool: 'keep_in_mind', args: { facts: [DECISION], kind: 'project' } }))
   await writeFile(join(mock, 'BOT-ANSWER.md'), REPLY)
   await writeFile(join(mock, 'default.md'), 'OK.')
   app = await electron.launch({
