@@ -21,7 +21,7 @@ import { buildJ11 } from '../../../packages/core/src/jobs/session-harvest.js'
 import { buildJ12 } from '../../../packages/core/src/jobs/resolve.js'
 import { buildJ13 } from '../../../packages/core/src/jobs/closure.js'
 import { MEMORY_MCP_TOOLS } from '../../../packages/core/src/mcp.js'
-import { ESCALATE_TOOL, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
+import { ESCALATE_TOOL, FRIEND_PERSONA, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
@@ -57,7 +57,7 @@ import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { fileMoveTool } from '../src/main/file-move.js'
 import { notificationsTool } from '../src/main/host-tools.js'
 import { connectorTools } from '../../../packages/core/src/connectors.js'
-import { friendTool } from '../../../packages/core/src/friend-tools.js'
+import { askOwnerTool, friendTool } from '../../../packages/core/src/friend-tools.js'
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
@@ -185,6 +185,8 @@ async function inventory(): Promise<Record<string, string>> {
   add('session.retry-step', RETRY_STEP)
   add('session.commands-allowed', COMMANDS_ALLOWED)
   add('helper.persona', HELPER_PERSONA.who)
+  add('friend.persona', FRIEND_PERSONA.who)
+  add('tool.ask_owner', toolText(askOwnerTool({ ask: async () => false })))
   add('teammate.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))
