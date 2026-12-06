@@ -1,0 +1,54 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import { ROOM_STATES } from '../src/shared/rooms.js'
+
+const fake = vi.hoisted(() => ({ api: { roomTurns: vi.fn(async () => []), roomSend: vi.fn(async () => undefined), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
+vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
+vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: ({ children }: { children?: unknown }) => react.createElement('div', { 'data-testid': 'bot-messages' }, children as never) } })
+vi.mock('../src/renderer/src/components/TaskApprovals.js', async () => { const react = await import('react'); return { TaskApprovals: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
+vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
+import { RoomView } from '../src/renderer/src/views/RoomView.js'
+import { tIn } from '../src/renderer/src/i18n.js'
+import { closeRoom, openRoom, setRoomShell } from '../src/main/room-window.js'
+
+it('a room view holds one thread view and the input, and no list, top bar or pane', () => {
+  const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef' }))
+  expect(html).toContain('data-testid="room-view"')
+  expect(html.match(/data-testid="room-thread"/g)).toHaveLength(1)
+  expect(html.match(/data-testid="bot-messages"/g)).toHaveLength(1)
+  expect(html).toContain('data-testid="room-cards" data-room="friend-0123456789abcdef"')
+  expect(html).toContain('data-testid="bots-input" data-room="friend-0123456789abcdef"')
+  for (const absent of ['app-sidebar', 'sidebar-friends', 'topbar', 'web-pane', 'bot-info', 'bots-view"']) expect(html).not.toContain(absent)
+})
+
+it('every state a friend\'s end can give has a chip line in Korean and in English', () => {
+  for (const state of ROOM_STATES) {
+    const ko = tIn('ko', `room.${state}`), en = tIn('en', `room.${state}`)
+    expect(ko, state).toMatch(/[가-힣]/)
+    expect(en, state).toMatch(/^[\x20-\x7e]+$/)
+    expect(ko).not.toBe(`room.${state}`)
+  }
+})
+
+it('a room id opened twice gives one window, focused the second time, and closing the room closes it', async () => {
+  type Win = { events: Record<string, () => void>; closed: boolean; focused: number; on(name: string, run: () => void): void; isDestroyed(): boolean; isMinimized(): boolean; restore(): void; show(): void; focus(): void; close(): void; destroy(): void }
+  const made: Win[] = [], loaded: string[] = []
+  const make = (): Win => {
+    const win: Win = { events: {}, closed: false, focused: 0, on: (name, run) => { win.events[name] = run }, isDestroyed: () => win.closed, isMinimized: () => false, restore: () => undefined, show: () => undefined, focus: () => { win.focused++ }, close: () => { win.closed = true; win.events['closed']?.() }, destroy: () => { win.closed = true } }
+    made.push(win)
+    return win
+  }
+  setRoomShell({ make: make as never, load: async (_win, hash) => { loaded.push(hash) } })
+  await Promise.all([openRoom('friend-aa'), openRoom('friend-aa')])
+  await openRoom('friend-aa')
+  expect(made).toHaveLength(1)
+  expect(loaded).toEqual(['room/friend-aa'])
+  expect(made[0]!.focused).toBeGreaterThanOrEqual(2)
+  await openRoom('friend-bb')
+  expect(made).toHaveLength(2)
+  closeRoom('friend-aa')
+  expect(made[0]!.closed).toBe(true)
+  await openRoom('friend-aa')
+  expect(made).toHaveLength(3)
+})

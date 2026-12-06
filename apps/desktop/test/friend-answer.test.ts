@@ -3,7 +3,8 @@ import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, listTasks, loadBots, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
-import { friendDesk, roomOf, stateTurn, type Desk, type OwnerSaid } from '../src/main/friends.js'
+import { friendDesk, roomOf, type Desk, type OwnerSaid } from '../src/main/friends.js'
+import { stateTurn } from '../src/shared/rooms.js'
 
 const open: Desk[] = []
 afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })

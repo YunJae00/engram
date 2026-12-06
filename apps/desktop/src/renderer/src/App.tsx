@@ -23,6 +23,7 @@ const InboxOverlay = lazy(() => import('./views/InboxOverlay.js').then((m) => ({
 const ListView = lazy(() => import('./views/ListView.js').then((m) => ({ default: m.ListView })))
 const NoteSheet = lazy(() => import('./views/NoteSheet.js').then((m) => ({ default: m.NoteSheet })))
 const Onboarding = lazy(() => import('./views/Onboarding.js').then((m) => ({ default: m.Onboarding })))
+const RoomView = lazy(() => import('./views/RoomView.js').then((m) => ({ default: m.RoomView })))
 const QuickCapture = lazy(() => import('./views/QuickCapture.js').then((m) => ({ default: m.QuickCapture })))
 const ReviewOverlay = lazy(() => import('./views/ReviewOverlay.js').then((m) => ({ default: m.ReviewOverlay })))
 const SettingsView = lazy(() => import('./views/SettingsView.js').then((m) => ({ default: m.SettingsView })))
@@ -221,6 +222,12 @@ function Shell() {
 }
 
 export function App() {
+  if (window.location.hash.startsWith('#room/'))
+    return (
+      <Suspense fallback={null}>
+        <RoomView room={decodeURIComponent(window.location.hash.slice('#room/'.length))} />
+      </Suspense>
+    )
   if (window.location.hash === '#quick')
     return (
       <Suspense fallback={null}>

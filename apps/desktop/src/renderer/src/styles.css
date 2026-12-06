@@ -373,6 +373,12 @@ button.sidebar-status-row:hover { color: var(--fg); background: var(--hover-bg);
 .sidebar-item-main > span:last-child { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-item:hover .sidebar-item-main, .sidebar-item.active .sidebar-item-main { color: var(--fg); }
 .sidebar-empty { padding: 7px 9px; color: var(--fg-faint); font-size: var(--fs-small); }
+.sidebar-friend-title { padding: 0 9px; color: var(--fg-faint); font-size: var(--fs-small); font-weight: 600; }
+.sidebar-friend-dot { flex: none; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--fg-faint); }
+.sidebar-friend-dot.on { background: var(--success); }
+.sidebar-friend-owner { color: var(--fg-faint); font-size: var(--fs-small); }
+.sidebar-friend-unread { flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--cta-fg); font-size: var(--fs-small); text-align: center; }
+.room-state { color: var(--fg-faint); font-size: var(--fs-small); }
 .sidebar-footer { flex: none; padding: var(--space-2) var(--space-3); display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; align-items: start; }
 .sidebar-footer button { min-height: 32px; padding: 5px 9px; display: flex; align-items: center; gap: 10px; color: var(--fg-dim); text-align: left; }
 .sidebar-footer button:hover { background: var(--hover-bg); color: var(--fg); }

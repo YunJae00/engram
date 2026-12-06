@@ -1,14 +1,13 @@
 import { allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readBotTranscript, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { stateTurn, type RoomState } from '../shared/rooms.js'
 
 export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, ROOM_TURNS = 12
 const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.' }
 const FAR = { refused: 'The other bot could not be reached from this computer.' }
-export type RoomState = Refusal | 'waiting' | 'off'
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
 const ROOM = 'friend-'
 export const roomOf = (friend: Pick<Friend, 'id'>): string => `${ROOM}${friend.id.slice(0, 16)}`
 export const isRoom = (id: string): boolean => id.startsWith(ROOM)
-export const stateTurn = (turn: Pick<BotTurn, 'progress' | 'work' | 'text'>): RoomState | undefined => turn.progress && !turn.text && turn.work?.length === 1 ? turn.work[0] as RoomState : undefined
 
 export interface AnswerPorts {
   engine(): Promise<{ engine: Engine; guided: boolean } | undefined>

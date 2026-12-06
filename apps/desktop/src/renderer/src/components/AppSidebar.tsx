@@ -16,6 +16,7 @@ import { WorkspaceMode } from './WorkspaceMode.js'
 import { SidebarPrimary } from './SidebarPrimary.js'
 import { groupSidebarBots } from '../lib/sidebarBots.js'
 import { CreateBotDialog } from './CreateBotDialog.js'
+import { SidebarFriends } from './SidebarFriends.js'
 
 interface Props {
   developer: boolean
@@ -90,6 +91,7 @@ export function AppSidebar({ developer, open, onToggle, onOpenSettings }: Props)
           onChange={change} onError={showToast} onOpen={openBot} /></div>
         {!(listed.length + hidden.length) && <p className="sidebar-empty">{t('sidebar.empty')}</p>}
       </section>
+      <SidebarFriends ready={vaultReady} />
     </div>
     </>}
     <footer className="sidebar-footer">
