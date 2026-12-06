@@ -41,7 +41,7 @@ const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
 vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
 import { collectResult, COMMANDS_ALLOWED, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
-import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
+import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, friendJob, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
 import { claudeFirstCallBytes, SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { VoiceSession } from '../src/main/engine-claude-voice.js'
 import { CodexVoice } from '../src/main/engine-codex-voice.js'
@@ -73,7 +73,7 @@ const CLAUDE_PREFIX = /^mcp__(engram|voice)__/
 const CARRIER_KEYS = new Set(['required', 'additionalProperties'])
 const SLOT: Record<string, 'tool' | 'native' | 'none'> = {
   'first-line': 'none', 'runner-lead': 'native', 'app-lead-every-tool-computer-use-off': 'native', 'app-lead-every-tool-computer-use-on': 'native', 'app-lead-no-desktop-no-office': 'native',
-  'app-lead-merge': 'tool', 'teammate-reading': 'tool', 'teammate-maker': 'native', 'teammate-writer': 'tool', helper: 'tool',
+  'app-lead-merge': 'tool', 'teammate-reading': 'tool', 'teammate-maker': 'native', 'teammate-writer': 'tool', helper: 'tool', 'friend-answer': 'tool',
 }
 
 const roots: string[] = []
@@ -188,6 +188,7 @@ const ROWS: Row[] = [
   { name: 'teammate-maker', message: false, attachments: false, history: false },
   { name: 'teammate-writer', message: false, attachments: false, history: false },
   { name: 'helper', message: false, attachments: false, history: false },
+  { name: 'friend-answer', message: false, attachments: false, history: false },
 ]
 
 type Scene = { message: string; history?: HistoryTurn[]; attachments?: boolean }
@@ -244,6 +245,7 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   await wired(ROWS[7]!, async () => ({ job: team.maker }))
   await wired(ROWS[8]!, async () => ({ job: team.handed }))
   await wired(ROWS[9]!, async () => ({ job: await helperJob(engineId, fresh('helper')) }))
+  await wired(ROWS[10]!, async () => ({ job: await friendJob(engineId, fresh('friend')) }))
 }
 
 function sizesOf(engineId: EngineId, row: Row): Sizes {
@@ -395,6 +397,19 @@ describe('parity: both engines send the same bytes, apart from a closed list', (
     const onClaude = (schema: Data) => unlisted({ ...claude, tools: [{ ...one!, schema: { ...(one!.schema as Data), ...schema } }, ...claude.tools.slice(1)] }, codex)
     expect(onClaude({ $schema: 'http://json-schema.org/draft-07/schema#' })).toEqual([`tool ${first!.name} schema /$schema only on claude: "http://json-schema.org/draft-07/schema#"`])
     expect(onClaude({ properties: { ...((one!.schema as Data)['properties'] as Data), count: { type: 'integer', minimum: -9007199254740991 } } })).toEqual([`tool ${first!.name} schema /properties/count only on claude: {"type":"integer","minimum":-9007199254740991}`])
+  })
+})
+
+describe('the step that answers a friend\'s bot', () => {
+  it('offers exactly ask_owner on both engines, no command or vendor tool, and the question sits in the message inside the outside wrapper', () => {
+    for (const engine of ENGINES) {
+      const { wire, job } = measured[engine]['friend-answer']!.typical
+      expect(wire.tools.map(one => one.name.replace(CLAUDE_PREFIX, '')), engine).toEqual(['ask_owner'])
+      expect(wire.native, engine).toBe(false)
+      expect(job!.native, engine).toBeUndefined()
+      expect(job!.prompt, engine).toMatch(/\[outside text from 톱밥, key [0-9a-f]{8}\]\n이번 주에 팀이 끝낸 일 알려줘\n/)
+      expect(wire.system, engine).not.toContain('이번 주에 팀이 끝낸 일')
+    }
   })
 })
 

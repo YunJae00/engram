@@ -458,6 +458,51 @@
           "ceiling": 10300
         }
       }
+    },
+    "friend-answer": {
+      "cap": {
+        "system": 1575,
+        "tools": 1,
+        "toolChars": 281,
+        "turn": 190,
+        "conversation": 0,
+        "fixedTypical": 2046,
+        "fixedCap": 2100,
+        "withMessage": null,
+        "withAttachments": null
+      },
+      "claude": {
+        "system": 1575,
+        "tools": 1,
+        "toolChars": 281,
+        "turn": 190,
+        "conversation": 0,
+        "fixedTypical": 2046,
+        "fixedCap": 2046,
+        "withMessage": null,
+        "withAttachments": null,
+        "layer3": {
+          "firstCallInput": null,
+          "measured": "not run here",
+          "ceiling": 10300
+        }
+      },
+      "codex": {
+        "system": 1575,
+        "tools": 1,
+        "toolChars": 268,
+        "turn": 190,
+        "conversation": 0,
+        "fixedTypical": 2035,
+        "fixedCap": 2035,
+        "withMessage": null,
+        "withAttachments": null,
+        "layer3": {
+          "firstCallInput": null,
+          "measured": "not run here",
+          "ceiling": 10300
+        }
+      }
     }
   },
   "overToday": [

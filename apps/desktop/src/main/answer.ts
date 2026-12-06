@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type FriendDesk, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
 import { botNativeTools, commandSandbox, workFolderFor } from './native-tools.js'
@@ -22,7 +23,7 @@ function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
 }
 
 type Speaker = { id: string; name: string }
-export interface Machine { desk: DeskPort; office: OfficePort; home: string[]; ask: Ask; onCommand(line: string): void; connectors: { client: ConnectorClient; allowed(address: string): string | undefined }; friends: FriendDesk }
+export interface Machine { desk: DeskPort; office: OfficePort; home: string[]; ask: Ask; onCommand(line: string): void; connectors: { client: ConnectorClient; allowed(address: string): string | undefined }; friends: Desk }
 export interface World {
   added?: string[]
   paths: VaultPaths

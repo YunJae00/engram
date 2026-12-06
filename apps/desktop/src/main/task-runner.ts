@@ -402,6 +402,22 @@ export function taskRunner(deps: {
         }
       }) as Ask
     },
+    async lend(botId: string, goal: string, what: { words: string; url: string }, waitMs: number, signal: AbortSignal): Promise<'approve' | 'always' | 'cancel' | 'later'> {
+      const channel = `bot-${botId}`
+      if (channels.has(channel)) return 'cancel'
+      const task = await createTask(paths, goal, botId)
+      await edit(task.id, t => { t.state = 'running' })
+      owners.set(channel, task.id)
+      acquire(channel)
+      const stop = () => void edit(task.id, t => { if (t.state === 'running') t.state = 'stopped' })
+      signal.addEventListener('abort', stop, { once: true })
+      try { return await this.askFor(channel, async () => 'approve', waitMs)!(what) } finally {
+        signal.removeEventListener('abort', stop)
+        await edit(task.id, t => { if (t.state === 'running') t.state = 'done' })
+        owners.delete(channel)
+        release(channel)
+      }
+    },
     register(): void {
       ipcMain.handle('tasks:list', () => listTasks(paths))
       ipcMain.handle('tasks:decide', async (_e, id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline') => {

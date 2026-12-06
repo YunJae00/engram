@@ -1235,6 +1235,10 @@
       "calls": 1,
       "owner": "step3-pgen-b"
     },
+    "apps/desktop/src/main/friends.ts#friendDesk": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
     "apps/desktop/src/main/helper-lanes.ts#lookAsHelper": {
       "calls": 1,
       "owner": "step3-pgen-b"

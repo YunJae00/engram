@@ -12,7 +12,7 @@ async function side(hub: PairedHub, address: string, bot: string, person: string
   const root = await realpath(await mkdtemp(resolve('tmp/friend-desk-')))
   const paths = await initVault(join(root, 'vault'), { git: false })
   await createBot(paths, { name: bot })
-  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => shape(pairedTransport(hub, address, allowed)) })
+  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => shape(pairedTransport(hub, address, allowed)), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(desk)
   return { paths, desk, secrets, address }
 }
@@ -47,8 +47,9 @@ it('an invite, its reply and the reply opened make both sides friends, and each 
   expect(await sodam.desk.list()).toEqual({ friends: [{ name: '대패', owner: '누리', connected: true }], waiting: [], blocked: [] })
 })
 
-it('a question from an active friend comes back not shared, and after a block or a removal the friend is closed at the hello', async () => {
+it('a question from an active friend with nothing shared comes back not shared, and after a block or a removal the friend is closed at the hello', async () => {
   const hub = pairedHub(), { sodam, nuri } = await befriend(hub)
+  await changeFriends(sodam.paths, friends => { for (const one of friends) one.scopes = [] })
   const asking = await knock(hub, nuri.secrets, sodam.address, '127.0.0.3')
   expect(await asking!.ask('의자 다리 몇 개 남았어?')).toMatchObject({ state: 'TASK_STATE_REJECTED', refused: 'not_shared' })
   const [friend] = (await readFriends(sodam.paths)).friends
@@ -118,7 +119,7 @@ it('with no secure storage the invite returns the fact and nothing is written', 
 it('a desk that starts again reaches its active friends through the saved link, and the other end checks it at the hello', async () => {
   const hub = pairedHub(), { sodam } = await befriend(hub)
   await sodam.desk.close()
-  const again = friendDesk({ paths: sodam.paths, secrets: sodam.secrets, loopback: true, transport: allowed => pairedTransport(hub, sodam.address, allowed) })
+  const again = friendDesk({ paths: sodam.paths, secrets: sodam.secrets, loopback: true, transport: allowed => pairedTransport(hub, sodam.address, allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(again)
   await again.ready
   expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] })

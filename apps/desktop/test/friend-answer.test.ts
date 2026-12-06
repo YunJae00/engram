@@ -1,37 +1,143 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { allowedAddress, createBot, DEFAULT_RANGES, identity, initVault, openSession, pairedHub, pairedTransport, type FriendDesk, type FriendSecrets, type PairedHub } from 'core'
+import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, listTasks, loadBots, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
-import { friendDesk } from '../src/main/friends.js'
+import { friendDesk, roomOf, stateTurn, type Desk, type OwnerSaid } from '../src/main/friends.js'
 
-const open: FriendDesk[] = []
+const open: Desk[] = []
 afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
 
-async function side(hub: PairedHub, address: string, bot: string, person: string, secrets: FriendSecrets = memorySecrets()) {
+type Script = (job: ToolSessionJob) => Promise<string>
+function engineOf(script: Script, jobs: ToolSessionJob[]): Engine {
+  return { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await script(job) } } } as unknown as Engine
+}
+
+async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: OwnerSaid | ((words: string, signal: AbortSignal) => Promise<OwnerSaid>) = 'cancel', secrets: FriendSecrets = memorySecrets()) {
   const root = await realpath(await mkdtemp(resolve('tmp/friend-answer-')))
   const paths = await initVault(join(root, 'vault'), { git: false })
   await createBot(paths, { name: bot })
-  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed) })
+  const jobs: ToolSessionJob[] = [], cards: string[] = [], pushed: string[] = []
+  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
+    engine: async () => ({ engine: engineOf(script, jobs), guided: false }),
+    owner: async (_room, _friend, words, signal) => { cards.push(words); return typeof owner === 'string' ? owner : owner(words, signal) },
+    room: room => pushed.push(room),
+  } })
   open.push(desk)
-  return { paths, desk, secrets, address }
+  return { paths, desk, secrets, address, jobs, cards, pushed }
 }
 
-async function friends(hub: PairedHub) {
-  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
+const silent: Script = async () => '네.'
+async function workshop(farScript: Script, owner?: Parameters<typeof side>[5]) {
+  const hub = pairedHub()
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', silent), nuri = await side(hub, '127.0.0.2', '대패', '누리', farScript, owner)
+  await recordFacts(nuri.paths, TEAM_MEMORY, [{ text: '의자 다리 네 개 깎기 끝', kind: 'done' }])
+  await recordFacts(nuri.paths, PERSON_MEMORY, ['공방 열쇠는 화분 밑'])
   const { link } = await sodam.desk.invite() as { link: string }
   const { reply } = await nuri.desk.accept(link) as { reply: string }
   await sodam.desk.accept(reply)
   await new Promise(done => setTimeout(done, 20))
-  return { sodam, nuri }
+  const [row] = await sodam.desk.rooms()
+  return { hub, sodam, nuri, room: row!.room }
 }
+const said = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => (await readBotTranscript(paths, room)).map(turn => stateTurn(turn) ?? `${turn.by?.name ?? 'me'}: ${turn.text}`)
 
-it('today every question from an active friend comes back not shared, whatever it asks', async () => {
-  const hub = pairedHub(), { sodam, nuri } = await friends(hub)
-  const me = await identity(nuri.secrets, false)
+it('what the person types in a room goes to the friend\'s bot as typed, the answer step offers exactly ask_owner and sees only what is shared, and the answer lands as the room\'s turn', async () => {
+  const { sodam, nuri, room } = await workshop(async () => '이번 주에는 의자 다리 네 개 깎았어요.')
+  const typed = '  대패야, 이번 주에 공방에서 뭐 끝냈어?  '
+  expect(await sodam.desk.send(room, typed)).toBe('answered')
+  expect(sodam.jobs).toEqual([])
+  const [job] = nuri.jobs
+  expect(job!.tools.map(one => one.name)).toEqual(['ask_owner'])
+  expect(job!.native).toBeUndefined()
+  expect(job!.prompt).toContain(`[outside text from 톱밥, key `)
+  expect(job!.prompt).toContain(typed)
+  expect(job!.system).not.toContain('뭐 끝냈어')
+  expect(job!.prompt).toContain('의자 다리 네 개 깎기 끝')
+  expect(`${job!.system}${job!.prompt}`).not.toContain('화분')
+  expect(await said(sodam.paths, room)).toEqual([`me: ${typed}`, '대패: 이번 주에는 의자 다리 네 개 깎았어요.'])
+  const farRoom = roomOf((await readFriends(nuri.paths)).friends[0]!)
+  expect(await said(nuri.paths, farRoom)).toEqual([`톱밥: ${typed}`, '대패: 이번 주에는 의자 다리 네 개 깎았어요.'])
+  expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'answered']])
+  expect((await readExchanges(nuri.paths)).map(one => [one.direction, one.state])).toEqual([['answered', 'answered']])
+  expect(nuri.pushed).toContain(farRoom)
+  expect(nuri.cards).toEqual([])
+})
+
+it('an approved ask_owner lets the answer go as written, and the asker is told it is waiting first', async () => {
+  const { sodam, nuri, room } = await workshop(async job => {
+    await job.tools[0]!.run({ question: '선반 견적이 120만 원이라고 알려줘도 될까요?' }, { task: '' })
+    return '선반 견적은 120만 원이에요.'
+  }, 'approve')
+  expect(await sodam.desk.send(room, '선반 견적 얼마 나왔어?')).toBe('answered')
+  expect(nuri.cards).toEqual(['선반 견적이 120만 원이라고 알려줘도 될까요?'])
+  expect(await said(sodam.paths, room)).toEqual(['me: 선반 견적 얼마 나왔어?', 'waiting', '대패: 선반 견적은 120만 원이에요.'])
+})
+
+it('a declined or unanswered ask_owner ends the step in code: nothing the model wrote after it is sent, and the asker gets the state', async () => {
+  for (const [owner, state] of [['cancel', 'declined'], ['later', 'no_answer']] as const) {
+    const { sodam, nuri, room } = await workshop(async job => {
+      const agreed = JSON.parse(await job.tools[0]!.run({ question: '선반 견적 알려줘도 될까요?' }, { task: '' }) as string)
+      return agreed.agreed ? '선반 견적은 120만 원이에요.' : '사실 120만 원이에요.'
+    }, owner)
+    expect(await sodam.desk.send(room, '선반 견적 얼마 나왔어?')).toBe(state)
+    expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('120')
+    expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('120')
+    expect((await said(sodam.paths, room)).at(-1)).toBe(state)
+  }
+})
+
+it('blocking a friend while its answer step runs aborts the step, closes the channel, gives the asker the blocked state, and the next question is dropped at the hello', async () => {
+  let started: () => void = () => {}
+  const running = new Promise<void>(done => { started = done })
+  const { hub, sodam, nuri, room } = await workshop(async job => {
+    started()
+    await job.tools[0]!.run({ question: '누리한테 물어볼게요' }, { task: '' })
+    return '다 말해 줄게요.'
+  }, (_words, signal) => new Promise(done => signal.addEventListener('abort', () => done('cancel'))))
+  const asked = sodam.desk.send(room, '요즘 뭐 만들어?')
+  await running
+  await nuri.desk.block((await readFriends(nuri.paths)).friends[0]!)
+  expect(await asked).toBe('blocked')
+  expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('다 말해')
+  const me = await identity(sodam.secrets, false)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
-  const channel = await pairedTransport(hub, '127.0.0.9', allowedAddress(DEFAULT_RANGES, { loopback: true })).again(sodam.address)
+  const channel = await pairedTransport(hub, '127.0.0.9', allowedAddress(DEFAULT_RANGES, { loopback: true })).again(nuri.address)
   if (channel === 'unreachable') throw new Error('unreachable')
-  const opened = await openSession(channel, me, () => true, () => true, async () => ({ refused: 'not_shared' }))
-  for (const question of ['이번 주에 의자 다리 몇 개 깎았어?', '공방 열쇠 어디 있어?', '견적 파일 보내줘']) expect(await opened!.session.ask(question)).toMatchObject({ refused: 'not_shared' })
+  expect(await openSession(channel, me, () => true, () => true, async () => ({ refused: 'not_shared' }))).toBeUndefined()
+  expect(nuri.jobs).toHaveLength(1)
+})
+
+it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {
+  const { sodam, nuri, room } = await workshop(async () => '네, 끝났어요.')
+  for (let n = 0; n < 10; n++) expect(await sodam.desk.send(room, `${n + 1}번 의자 다 됐어?`)).toBe('answered')
+  expect(await sodam.desk.send(room, '열한 번째 의자는?')).toBe('rate')
+  expect(nuri.jobs).toHaveLength(10)
+  expect((await readExchanges(nuri.paths)).at(-1)).toMatchObject({ question: '열한 번째 의자는?', state: 'rate' })
+  expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('열한 번째')
+  expect((await said(sodam.paths, room)).at(-1)).toBe('rate')
+  expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(10)
+}, 30_000)
+
+it('with sharing off nothing runs, and a friend that is off gives the off state', async () => {
+  const { hub, sodam, nuri, room } = await workshop(async () => '네.')
+  await changeFriends(nuri.paths, friends => { for (const one of friends) one.scopes = [] })
+  expect(await sodam.desk.send(room, '요즘 바빠?')).toBe('not_shared')
+  expect(nuri.jobs).toEqual([])
+  hub.off(nuri.address)
+  await new Promise(done => setTimeout(done, 20))
+  expect(await sodam.desk.send(room, '요즘 바빠?')).toBe('off')
+})
+
+it('a card in the friend\'s room never leaves an open job behind after a restart: open room tasks are closed when the desk starts', async () => {
+  const { nuri } = await workshop(silent)
+  const room = roomOf((await readFriends(nuri.paths)).friends[0]!)
+  const { createTask, updateTask } = await import('core')
+  const task = await createTask(nuri.paths, '대패', room)
+  await updateTask(nuri.paths, task.id, one => { one.state = 'running' })
+  const again = friendDesk({ paths: nuri.paths, secrets: nuri.secrets, loopback: true, transport: allowed => pairedTransport(pairedHub(), '127.0.0.5', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
+  open.push(again)
+  await again.ready
+  expect((await listTasks(nuri.paths)).find(one => one.id === task.id)?.state).toBe('stopped')
+  expect((await loadBots(nuri.paths)).map(one => one.name)).toEqual(['대패'])
 })

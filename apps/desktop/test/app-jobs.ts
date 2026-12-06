@@ -114,7 +114,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   await mkdir(host.home, { recursive: true })
   const paths = await core.initVault(join(root, 'vault'), { git: false })
   const made = await core.createBot(paths, { name: 'Engram' })
-  const friends = friendDesk({ paths, secrets: memorySecrets(), transport: allowed => core.pairedTransport(core.pairedHub(), '10.156.0.1', allowed) })
+  const friends = friendDesk({ paths, secrets: memorySecrets(), transport: allowed => core.pairedTransport(core.pairedHub(), '10.156.0.1', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   const bot = await updateBot(paths, made.id, { primary: true })
   const jobs: ToolSessionJob[] = [], quick: string[] = []
   const engine = recorder(engineId, jobs, quick)
@@ -236,4 +236,26 @@ export async function helperJob(engineId: EngineId, root: string, question = '�
 export async function quickJob(message = GREETING, said: readonly string[] = []): Promise<{ system: string; prompt: string; tools: AgentTool[] }> {
   const core = await import('core')
   return { system: core.QUICK_BASE, prompt: core.promptFor('quick', { message, said }), tools: [core.HAND_OFF_TOOL as AgentTool] }
+}
+
+export async function friendJob(engineId: EngineId, root: string, question = '이번 주에 팀이 끝낸 일 알려줘'): Promise<ToolSessionJob> {
+  await loadCounters()
+  const core = await import('core')
+  const { friendDesk } = await import('../src/main/friends.js')
+  const { memorySecrets } = await import('../src/main/connectors.js')
+  const hub = core.pairedHub(), jobs: ToolSessionJob[] = []
+  const side = async (name: string, person: string, address: string, engine: Engine) => {
+    const paths = await core.initVault(join(root, name), { git: false })
+    await core.createBot(paths, { name })
+    return friendDesk({ paths, secrets: memorySecrets(), person, loopback: true, transport: allowed => core.pairedTransport(hub, address, allowed), answer: { engine: async () => ({ engine, guided: false }), owner: async () => 'cancel' } })
+  }
+  const near = await side('톱밥', '소담', '127.0.0.1', recorder(engineId, [])), far = await side('대패', '누리', '127.0.0.2', recorder(engineId, jobs))
+  try {
+    const { link } = await near.invite() as { link: string }
+    const { reply } = await far.accept(link) as { reply: string }
+    await near.accept(reply)
+    const [friend] = await near.rooms()
+    await near.send(friend!.room, question)
+    return jobs[0]!
+  } finally { await Promise.all([near.close(), far.close()]) }
 }

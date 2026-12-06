@@ -41,6 +41,10 @@
     "helper": {
       "claude": { "system": 421, "tools": 9, "toolChars": 2963, "turn": 97, "conversation": 0, "fixedTypical": 3475, "fixedCap": 3475, "withMessage": null, "withAttachments": null },
       "codex": { "system": 654, "tools": 9, "toolChars": 2412, "turn": 97, "conversation": 0, "fixedTypical": 3108, "fixedCap": 3108, "withMessage": null, "withAttachments": null }
+    },
+    "friend-answer": {
+      "claude": { "system": 1575, "tools": 1, "toolChars": 281, "turn": 190, "conversation": 0, "fixedTypical": 2046, "fixedCap": 2046, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 1575, "tools": 1, "toolChars": 268, "turn": 190, "conversation": 0, "fixedTypical": 2035, "fixedCap": 2035, "withMessage": null, "withAttachments": null }
     }
   }
 }

@@ -28,7 +28,7 @@ async function runnerWorld(root: string, machine?: World['machine']): Promise<Wo
 const machineWith = async (root: string, desk: NonNullable<World['machine']>['desk'], office: NonNullable<World['machine']>['office']): Promise<NonNullable<World['machine']>> => {
   const home = ['documents', 'desktop', 'downloads'].map(name => join(root, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined }), allowed: connectorAddressRule() }, friends: friendDesk({ paths: { cache: join(root, 'cache') } as never, secrets: memorySecrets(), transport: allowed => pairedTransport(pairedHub(), '127.0.0.1', allowed) }) }
+  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined }), allowed: connectorAddressRule() }, friends: friendDesk({ paths: { cache: join(root, 'cache') } as never, secrets: memorySecrets(), transport: allowed => pairedTransport(pairedHub(), '127.0.0.1', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } }) }
 }
 
 it('with the same courier, desk and office the runner menu is the app menu, tool for tool, apart from the tools that need the app\'s own browser window', async () => {

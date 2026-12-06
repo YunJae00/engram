@@ -14,7 +14,7 @@ export interface FriendDesk {
 
 const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 
-export const FRIEND_LOG_CARD = 'engram://friends/log'
+export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner'
 
 export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<boolean> }): AgentTool {
   const pick = async (who: string): Promise<Friend | { refused: string }> => {

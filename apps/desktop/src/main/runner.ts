@@ -241,7 +241,7 @@ async function watchFamily(list: string, withinMs: number): Promise<CaseRun['fam
 export async function fitMachine(world: World, dir: string, one: Pick<EvalCase, 'apps' | 'office' | 'cards'>, cards: string[], command: () => void, link: { hub: PairedHub; address: string; person?: string; secrets?: SecretStore } = { hub: pairedHub(), address: NEAR }): Promise<() => CaseRun['apps']> {
   const machine = scriptedDesk(one.apps), home = ['documents', 'desktop', 'downloads'].map(name => join(dir, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  const friends = friendDesk({ paths: world.paths, secrets: link.secrets ?? memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed), loopback: true, ...(link.person ? { person: link.person } : {}) })
+  const friends = friendDesk({ paths: world.paths, secrets: link.secrets ?? memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed), loopback: true, ...(link.person ? { person: link.person } : {}), answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, words) => { cards.push(words); return one.cards ?? 'cancel' } } })
   world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => { throw new Error('No browser here.') }, loopback: true }), allowed: connectorAddressRule({ loopback: true }) }, friends }
   return machine.record
 }
