@@ -1,18 +1,18 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { allowedAddress, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, identity, initVault, openSession, pairedHub, pairedTransport, readFriends, type FriendDesk, type FriendSecrets, type PairedHub } from 'core'
+import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
 
 const open: FriendDesk[] = []
 afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
 
-async function side(hub: PairedHub, address: string, bot: string, person: string, secrets: FriendSecrets = memorySecrets()) {
+async function side(hub: PairedHub, address: string, bot: string, person: string, secrets: FriendSecrets = memorySecrets(), shape: (real: Transport) => Transport = real => real) {
   const root = await realpath(await mkdtemp(resolve('tmp/friend-desk-')))
   const paths = await initVault(join(root, 'vault'), { git: false })
   await createBot(paths, { name: bot })
-  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed) })
+  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => shape(pairedTransport(hub, address, allowed)) })
   open.push(desk)
   return { paths, desk, secrets, address }
 }
@@ -120,4 +120,43 @@ it('a desk that starts again reaches its active friends through the saved link, 
   open.push(again)
   await again.ready
   expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] })
+})
+
+const failsOnce = <T extends unknown[], R>(real: (...args: T) => Promise<R>) => {
+  let left = 1
+  return (...args: T): Promise<R> => left-- > 0 ? Promise.reject(new Error('window gone')) : real(...args)
+}
+
+it('a link whose answer broke in the connection window can be opened again once it recovers', async () => {
+  const hub = pairedHub()
+  const lamp = await side(hub, '127.0.0.1', '등불', '하람'), wick = await side(hub, '127.0.0.2', '심지', '도담', memorySecrets(), real => ({ ...real, accept: failsOnce(real.accept) }))
+  const { link } = await lamp.desk.invite() as { link: string }
+  await expect(wick.desk.accept(link)).rejects.toThrow('window gone')
+  expect(await friendsOf(wick.paths)).toEqual([])
+  const { reply } = await wick.desk.accept(link) as { reply: string }
+  expect(await lamp.desk.accept(reply)).toEqual({ friend: { name: '심지', owner: '도담' } })
+})
+
+it('a link refused for a full friend list is not spent, so it opens after a friend is let go', async () => {
+  const hub = pairedHub()
+  const kite = await side(hub, '127.0.0.1', '연살', '바람'), reel = await side(hub, '127.0.0.2', '얼레', '구름')
+  await changeFriends(reel.paths, (_friends, all) => {
+    for (let at = 0; at < FRIENDS_MAX; at++) all.push({ id: fingerprint(`key-${at}`), key: `key-${at}`, name: `실패${at}`, bot: `실패${at}`, owner: '들판', status: 'active', scopes: ['work'], addedAt: new Date(0).toISOString() } satisfies Friend)
+  })
+  const { link } = await kite.desk.invite() as { link: string }
+  expect(await reel.desk.accept(link)).toEqual({ refused: `At most ${FRIENDS_MAX} friends.` })
+  await reel.desk.remove((await readFriends(reel.paths)).friends[0]!)
+  const { reply } = await reel.desk.accept(link) as { reply: string }
+  expect(await kite.desk.accept(reply)).toEqual({ friend: { name: '얼레', owner: '구름' } })
+})
+
+it('a reply whose opening broke in the connection window lets go of the invite it used', async () => {
+  const hub = pairedHub(), drops: string[] = []
+  const mast = await side(hub, '127.0.0.1', '돛', '이랑', memorySecrets(), real => ({ ...real, invite: async () => { const made = await real.invite(); return { ...made, open: failsOnce(made.open), drop: () => { drops.push('drop'); made.drop() } } } }))
+  const sail = await side(hub, '127.0.0.2', '키', '너울')
+  const { link } = await mast.desk.invite() as { link: string }
+  const { reply } = await sail.desk.accept(link) as { reply: string }
+  await expect(mast.desk.accept(reply)).rejects.toThrow('window gone')
+  expect(drops).toEqual(['drop'])
+  expect(await friendsOf(mast.paths)).toEqual([])
 })

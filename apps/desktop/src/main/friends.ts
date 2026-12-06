@@ -1,4 +1,4 @@
-import { allowedAddress, changeFriends, DEFAULT_RANGES, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, loadBots, makeLink, newToken, openLink, openSession, readFriends, type Channel, type Friend, type FriendDesk, type FriendSecrets, type Invitation, type Outcome, type Session, type Transport, type VaultPaths } from 'core'
+import { allowedAddress, changeFriends, DEFAULT_RANGES, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, loadBots, makeLink, newToken, openLink, openSession, readFriends, type Channel, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Invitation, type Outcome, type Session, type Transport, type VaultPaths } from 'core'
 
 export const INVITES_MAX = 3
 
@@ -102,10 +102,10 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
       const invited = invites.get(link.token)
       if (!invited) return { refused: 'This reply does not answer a friend link made here, or it was already used.' }
       invites.delete(link.token); clearTimeout(invited.timer); timers.delete(invited.timer)
-      const channel = await invited.invitation.open(link.wire)
+      const channel = await invited.invitation.open(link.wire).catch(error => { invited.invitation.drop(); throw error })
       if (channel === 'unreachable') return { unreachable: true }
       if (!await connect(channel, id => id === link.id)) return { not_confirmed: true }
-      const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active')
+      const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { sessions.get(link.id)?.close(); throw error })
       if ('refused' in friend) { sessions.get(link.id)?.close(); return friend }
       await noteUp(friend.id, channel)
       return { friend: { name: friend.name, owner: friend.owner } }
@@ -113,8 +113,14 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
     if (known?.status === 'active') return { already: { name: known.name, owner: known.owner } }
     if (opened.has(link.token)) return { refused: 'This friend link was already opened.' }
     opened.add(link.token)
+    const answered = await answerInvite(me, link).catch(error => { opened.delete(link.token); throw error })
+    if (!('reply' in answered)) opened.delete(link.token)
+    return answered
+  }
+
+  async function answerInvite(me: Identity, link: OpenedLink): Promise<Record<string, unknown>> {
     const accepted = await transport.accept(link.wire)
-    if (accepted === 'unreachable') { opened.delete(link.token); return { unreachable: true } }
+    if (accepted === 'unreachable') return { unreachable: true }
     const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'pending')
     if ('refused' in friend) return friend
     const { person, bot } = await names()
