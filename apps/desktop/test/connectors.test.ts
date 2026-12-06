@@ -262,3 +262,54 @@ it('a sign-in another room is still adding survives a listing; a sign-in nobody 
   await run(room(), { list: true })
   expect(await secrets.keys()).toEqual([record!.id])
 })
+
+it('a listing that reads sign-ins while another room finishes adding keeps the finished sign-in', async () => {
+  const paths = await vault(), secrets = memorySecrets()
+  let finish: () => void = () => undefined
+  const finished = new Promise<void>(resolve => { finish = resolve })
+  let looked: () => void = () => undefined
+  const looking = new Promise<void>(resolve => { looked = resolve })
+  let slowLook = false
+  const client: ConnectorClient = {
+    reach: async connector => { await secrets.set(connector.id, 'fresh tokens'); return [{ name: 'shift_roster', description: '', schema: { type: 'object' }, readOnly: true }] },
+    call: async () => '',
+    forget: connector => secrets.delete(connector.id),
+    signedIn: async () => { const keys = await secrets.keys(); if (slowLook) { looked(); await finished } return keys },
+  }
+  const room = () => connectorTools({ paths, named: () => '근무표는 https://roster.example/mcp 에서 봐', client, allowed: connectorAddressRule() })[0]!
+  let held: () => void = () => undefined
+  const gate = new Promise<void>(resolve => { held = resolve })
+  const slowReach = client.reach
+  client.reach = async (...args) => { const tools = await slowReach(...args); await gate; return tools }
+  const adding = run(room(), { add: { name: '근무표', address: 'https://roster.example/mcp' } })
+  while (!(await secrets.keys()).length) await new Promise(resolve => setTimeout(resolve, 1))
+  slowLook = true
+  const listing = run(room(), { list: true })
+  await looking
+  held()
+  expect((await adding).add.connected).toMatchObject({ name: '근무표', tools: 1 })
+  finish()
+  await listing
+  const [record] = await readConnectors(paths)
+  expect(await secrets.keys()).toEqual([record!.id])
+})
+
+it('two rooms naming one service at two addresses at once keep one record and no stray sign-in', async () => {
+  const paths = await vault(), secrets = memorySecrets()
+  const client: ConnectorClient = {
+    reach: async connector => { await secrets.set(connector.id, 'tokens'); await new Promise(resolve => setTimeout(resolve, 5)); return [{ name: 'menu_today', description: '', schema: { type: 'object' }, readOnly: true }] },
+    call: async () => '',
+    forget: connector => secrets.delete(connector.id),
+    signedIn: () => secrets.keys(),
+  }
+  const room = () => connectorTools({ paths, named: () => '식단 https://lunch-a.example/mcp https://lunch-b.example/mcp', client, allowed: connectorAddressRule() })[0]!
+  const [first, second] = await Promise.all([
+    run(room(), { add: { name: '구내식당', address: 'https://lunch-a.example/mcp' } }),
+    run(room(), { add: { name: '구내식당', address: 'https://lunch-b.example/mcp' } }),
+  ])
+  expect([first.add.connected, second.add.connected].filter(Boolean)).toHaveLength(1)
+  expect(first.add.refused ?? second.add.refused).toMatch(/another address/)
+  const records = await readConnectors(paths)
+  expect(records).toHaveLength(1)
+  expect(await secrets.keys()).toEqual([records[0]!.id])
+})

@@ -23,6 +23,7 @@ export interface ConnectorClient {
 export const CONNECTORS_MAX = 8, CONNECTOR_TOOLS_MAX = 40, CONNECTOR_DESCRIPTION_CHARS = 600, CONNECTOR_SCHEMA_CHARS = 2_000
 
 const KEY_REFUSAL = 'The service asks for a key to be typed in; keys are not typed into chat.'
+const OTHER_ADDRESS = 'A service with that name is connected at another address.', TOO_MANY = `At most ${CONNECTORS_MAX} connected services.`
 const connectorsPath = (paths: VaultPaths) => join(paths.cache, 'connectors.json')
 
 const isConnector = (value: unknown): value is Connector => {
@@ -70,9 +71,10 @@ function changeConnectors<T>(paths: VaultPaths, work: (connectors: unknown[]) =>
 
 export function addConnector(paths: VaultPaths, input: { id?: string; name: string; address: string }): Promise<Connector> {
   return changeConnectors(paths, connectors => {
-    const kept = connectors.filter(isConnector), same = kept.find(one => one.name === input.name && one.address === input.address)
-    if (same) return same
-    if (kept.length >= CONNECTORS_MAX) throw new Error(`At most ${CONNECTORS_MAX} connected services.`)
+    const kept = connectors.filter(isConnector), same = kept.find(one => one.name === input.name)
+    if (same?.address === input.address) return same
+    if (same) throw new Error(OTHER_ADDRESS)
+    if (kept.length >= CONNECTORS_MAX) throw new Error(TOO_MANY)
     const made = { id: input.id ?? randomUUID(), name: input.name, address: input.address, addedAt: new Date().toISOString() }
     connectors.push(made)
     return made
@@ -131,8 +133,8 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
     const same = stored.find(one => one.name === name), again = same?.address === address ? same : undefined
     const named = (deps.named().match(/https?:\/\/[\w.~:%@!$&*+;=/?#-]+/gi) ?? []).map(hostOf)
     if (!again && !named.includes(hostOf(address) ?? '')) return { refused: 'The address is not in the person\'s own words.' }
-    if (same && !again) return { refused: 'A service with that name is connected at another address.' }
-    if (!again && stored.length >= CONNECTORS_MAX) return { refused: `At most ${CONNECTORS_MAX} connected services.` }
+    if (same && !again) return { refused: OTHER_ADDRESS }
+    if (!again && stored.length >= CONNECTORS_MAX) return { refused: TOO_MANY }
     const refused = deps.allowed(address)
     if (refused) return { refused }
     const id = again?.id ?? randomUUID()
@@ -143,15 +145,20 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
         if (!again) await deps.client.forget({ id })
         return failed(error)
       }
-      const record = await addConnector(deps.paths, { id, name, address })
+      let record: Connector
+      try { record = await addConnector(deps.paths, { id, name, address }) } catch (error) {
+        if (!again) await deps.client.forget({ id })
+        return { refused: (error as Error).message }
+      }
       listed.set(record.id, tools)
       return { connected: summary(record, tools) }
     } finally { adding.delete(id) }
   }
 
   async function list(signal?: AbortSignal): Promise<Record<string, unknown>[]> {
+    const signed = await deps.client.signedIn(), busy = new Set(adding)
     const stored = await readConnectors(deps.paths), ids = new Set(stored.map(one => one.id))
-    for (const id of await deps.client.signedIn()) if (!ids.has(id) && !adding.has(id)) await deps.client.forget({ id })
+    for (const id of signed) if (!ids.has(id) && !busy.has(id)) await deps.client.forget({ id })
     return Promise.all(stored.map(async connector => {
       try { return { ...summary(connector, await toolsOf(connector, signal)), reachable: true } } catch (error) {
         return { name: connector.name, host: hostOf(connector.address), reachable: false, ...failed(error) }
