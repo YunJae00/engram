@@ -295,3 +295,15 @@ it('pauses a running procedure at a human wall, then spends only its remaining e
   expect(observation).toContain('run_procedure took longer than 420s')
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('hands back a refusal the host gives for a native write it never decided, and none for one it allowed', async () => {
+  let job!: ToolSessionJob
+  const engine = { id: 'codex', runTools: (next: ToolSessionJob) => { job = next; return new Promise(() => {}) } } as unknown as Engine
+  void runToolSession({ engine, workdir: process.cwd(), tools: [] } as never, 'Save', {
+    native: { cwd: process.cwd(), readRoots: [], decide: async () => ({ behavior: 'allow' }), onCall: (_name, input) => `route ${String(input['file_path'])}` },
+  })
+  await vi.waitFor(() => expect(job).toBeDefined())
+  expect(job.native!.onCall!('Write', { file_path: 'a/b.md' })).toBe('route a/b.md')
+  await job.native!.decide('Write', { file_path: 'a/c.md' }, new AbortController().signal)
+  expect(job.native!.onCall!('Write', { file_path: 'a/c.md' })).toBeUndefined()
+})

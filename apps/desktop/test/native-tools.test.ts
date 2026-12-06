@@ -76,6 +76,35 @@ describe('native tool policy', () => {
     expect(await write(asked('오늘 정리한 거 아무 데나 둬'), join(mine, '3월.txt'))).toBe('allow')
   })
 
+  it('turns a new file aimed at one of the person\'s folders but resolved inside the task folder into the route that saves it there', async () => {
+    const workspace = join(root, 'ws'), mine = join(workspace, 'tasks', 'bot-1'), store = join(workspace, '.engram')
+    await Promise.all([join(workspace, '가마일지', '유약'), mine, store, join(mine, '초안')].map(path => mkdir(path, { recursive: true })))
+    const asked: NativePolicy = { cwd: mine, roots: [mine], workspace, cacheDir: store, privateDir, commands: { allowed: false }, named: '가마일지 유약 폴더에 오늘 온도 적어둬' }
+    const refused = await nativeDecision(asked, 'Write', { file_path: '가마일지/유약/온도.txt', content: '1230도' })
+    expect(refused.behavior).toBe('deny')
+    expect(refused.message).toContain('file_create_copy, name "가마일지/유약/온도.txt"')
+    expect((await nativeDecision(asked, 'Write', { file_path: join(mine, '초안', '온도.txt'), content: 'x' })).behavior).toBe('allow')
+    expect((await nativeDecision(asked, 'Write', { file_path: '온도.txt', content: 'x' })).behavior).toBe('allow')
+    expect((await nativeDecision(asked, 'Write', { file_path: '.engram/온도.txt', content: 'x' })).behavior).toBe('allow')
+    expect((await nativeDecision(asked, 'Write', { file_path: join(workspace, '가마일지', '유약', '온도.txt'), content: 'x' })).behavior).toBe('allow')
+  })
+
+  it('answers a sandboxed write it never decided with the route to the person\'s folder, wherever the runtime aimed it', async () => {
+    const paths = vaultPaths(join(root, 'box'))
+    const tools = async (mode?: 'auto') => botNativeTools({ paths, channel: 'bot-n', home: HOME, commands: 'sandboxed', ...(mode ? { mode } : {}), onStep: vi.fn(), audit: vi.fn() })
+    const auto = await tools('auto')
+    await mkdir(join(paths.workspace, '납품'), { recursive: true })
+    const call = (native: Awaited<ReturnType<typeof tools>>, path: string) => native.onCall?.('Write', { file_path: path })
+    expect(call(auto, join(auto.cwd, '납품', '3월.md'))).toContain('name "납품/3월.md"')
+    expect(call(auto, `${join(auto.cwd, '메모.md')}, ${join(paths.workspace, '납품', '3월.md')}`)).toContain('name "납품/3월.md"')
+    expect(call(auto, join(auto.cwd, '3월.md'))).toBeUndefined()
+    expect(call(auto, join(paths.workspace, '3월.md'))).toBeUndefined()
+    expect(auto.onCall?.('Bash', { command: 'ls 납품' })).toBeUndefined()
+    const asking = await tools()
+    expect(call(asking, join(paths.workspace, '납품', '3월.md'))).toBeUndefined()
+    expect(call(asking, join(asking.cwd, '납품', '3월.md'))).toContain('name "납품/3월.md"')
+  })
+
   it('changes in place only a workspace file the person named: not one they did not name, not one outside, and never a delete', async () => {
     const workspace = join(root, 'ws'), mine = join(workspace, 'tasks', 'bot-1'), outside = join(root, 'elsewhere')
     await Promise.all([join(workspace, 'fixtures'), mine, outside].map(path => mkdir(path, { recursive: true })))

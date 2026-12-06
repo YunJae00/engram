@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { realpathSync, statSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rmdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -49,6 +50,17 @@ export function nativeSummary(name: string, input: Record<string, unknown>): str
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 160) : ''
 }
 
+const actualSync = (path: string): string => { try { return realpathSync(path) } catch { return dirname(path) === path ? path : join(actualSync(dirname(path)), basename(path)) } }
+const routeText = (place: string) => `${place} is a path in the person's workspace, not in the task folder, so the file was not saved there. Make it there with file_create_copy, name "${place}".`
+export function workspaceRoute(policy: Pick<NativePolicy, 'cwd' | 'workspace' | 'cacheDir' | 'privateDir'>, target: string, outside: boolean): string | undefined {
+  if (!policy.workspace) return undefined
+  const cwd = actualSync(policy.cwd), box = actualSync(policy.workspace), path = actualSync(resolve(cwd, target))
+  const place = within(cwd, path) ? relative(cwd, path) : outside && within(box, path) ? relative(box, path) : ''
+  const folder = join(box, dirname(place))
+  if (!place || dirname(place) === '.' || [join(box, 'tasks'), policy.privateDir, ...(policy.cacheDir ? [policy.cacheDir] : [])].some(own => within(actualSync(own), folder))) return undefined
+  return statSync(folder, { throwIfNoEntry: false })?.isDirectory() ? routeText(place.split(/[\\/]/).join('/')) : undefined
+}
+
 async function actualPath(path: string): Promise<string> {
   try { return await realpath(path) }
   catch (error) {
@@ -74,10 +86,12 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
         const box = policy.workspace ? await actualPath(policy.workspace) : undefined, store = policy.cacheDir ? await actualPath(policy.cacheDir) : undefined
         const inBox = (target: string): boolean => !!box && within(box, target) && !(store && within(store, target)) && !within(join(box, 'tasks'), target) && !within(privateDir, target)
         const found = await lstat(path).catch(() => undefined), folder = dirname(path)
+        const route = !found && within(cwd, path) ? workspaceRoute(policy, path, false) : undefined
+        if (route) return deny(route)
         const theirs = inBox(path) && (found ? found.isFile() && namedBy(policy.named, path) : inBox(folder) && namedBy(policy.named, folder) && await lstat(folder).then(info => info.isDirectory(), () => false))
         return within(cwd, path) || theirs
           ? { behavior: 'allow', updatedInput: { ...input, [key]: path } }
-          : deny(`Write and Edit make new files only inside the task folder ${policy.cwd}; a file the person named that they already keep in their workspace can be changed where it is. Save deliverables with file_create_copy, file_create_workbook or render_file so they are linked and checked.`)
+          : deny(`Write and Edit make new files only inside the task folder ${policy.cwd}; a file the person named that they already keep in their workspace can be changed where it is. Save deliverables with file_create_copy, file_create_workbook or render_file so they are linked and checked; a name with folders puts the new file at that path in the person's workspace.`)
       }
       const roots = await Promise.all(policy.roots.map(actualPath))
       const cache = policy.cacheDir ? await actualPath(policy.cacheDir) : undefined
@@ -317,6 +331,7 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
   let commands = consent.get(consentKey)
   if (!commands) consent.set(consentKey, commands = { allowed: false })
   const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}), ...(options.member ? { member: true } : {}) }
+  const ready = () => (policy.mode === 'auto' && policy.sandboxed === true) || ((policy.mode ?? 'once') === 'once' && policy.commands.allowed)
   return {
     cwd,
     workspace: options.paths.workspace,
@@ -328,13 +343,15 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
       filesystem: { denyRead: [options.paths.privateDir], denyWrite: roots.filter(root => root !== cwd && !within(root, cwd)) },
     } } : {}),
     ...(options.mode ? { mode: options.mode } : {}),
-    ready: () => (policy.mode === 'auto' && policy.sandboxed === true) || ((policy.mode ?? 'once') === 'once' && policy.commands.allowed),
+    ready,
     decide: (name, input, signal) => nativeDecision(policy, name, input, signal),
     onCall(name, input) {
+      const route = WRITES.has(name) && typeof input['file_path'] === 'string' ? input['file_path'].split(', ').map(path => workspaceRoute(policy, path, sandboxed && ready())).find(Boolean) : undefined
       const line = nativeSummary(name, input)
       if (!FREE.has(name)) options.onStep(`${name}: ${line}`)
       options.audit(name, line)
       noteScript(options.channel, name, input)
+      return route
     },
   }
 }

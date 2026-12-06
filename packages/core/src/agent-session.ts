@@ -506,8 +506,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
           ? { tool: name, args: { ...input }, observation: 'that did not work: Dispatched; completion is unconfirmed. Do not repeat this action.', committed: true } : undefined
         if (step) steps.push(step)
         running.add({ name, at: Date.now(), native: true, step }); queued++
-        options.native!.onCall?.(name, input)
-        return undefined
+        const refused = options.native!.onCall?.(name, input)
+        return asked < 0 && refused ? refused : undefined
       },
       onResult: (name, ok) => {
         const active = [...running].find(call => call.native && call.name === name)
