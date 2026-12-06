@@ -48,6 +48,23 @@ describe('a bot the person calls in with @ answers in the room as itself', () =>
     expect(world.history.slice(1).map(row => row.by?.name).sort()).toEqual(['다온', '한결'])
   })
 
+  it('a called-in bot speaks by the room\'s own rules, links included, and is told to take only its part', async () => {
+    const systems: Record<string, string> = {}
+    const engine = fake(async job => { systems[job.sessionKey!] = job.system; return '확인했어요.' })
+    const { world, ids } = await florist(engine)
+    await answer(world, '꽃집 주말 영업시간 정리해줘', { tools: MENU.slice(0, 3) })
+    await Promise.all((await callIn(world, '@새솔 포장지 색 고르는 거 도와주고 @보람 지난주 매출 알려줘', { each: () => ({ tools: MENU.slice(0, 3) }) }))!.answers)
+    const rules = (system: string) => system.split('\n').slice(1)
+    const room = systems[world.botId]!
+    for (const id of [ids['새솔'], ids['보람']]) {
+      const own = systems[`${world.botId}@${id}`]!
+      expect(rules(own)).toEqual(rules(room))
+      expect(own.split('\n')[0]).toMatch(/only your part/)
+      expect(own.split('\n')[0]).not.toMatch(/in a few words/)
+    }
+    expect(room).toMatch(/Markdown link/)
+  })
+
   it('routes and filters the same way on Claude and on ChatGPT', async () => {
     const seen: Record<string, string[]> = {}
     for (const id of ['claude', 'codex']) {

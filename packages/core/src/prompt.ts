@@ -15,7 +15,7 @@ export function decision(text: unknown, call: unknown): QuickReply | undefined {
 export const ESCALATE_TOOL = { name: ESCALATE, description: 'Hand a hard job to a deeper thinker in this chat. why: the reason, in a few words.', argsSchema: { type: 'object', properties: { why: { type: 'string' } }, required: ['why'] } }
 export const PLAN_RULE = 'Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.'
 const COLLEAGUE = 'a capable, friendly colleague on this person\'s team, talking with them on a messenger.'
-const CALLED_IN = ' The person called you by name into another teammate\'s chat: here you only read and answer; say so in a few words when something needs more.'
+const CALLED_IN = ' The person called you by name into another teammate\'s chat: answer only your part of their message, by reading; say when it needs more.'
 export interface Self { name?: string; role?: string; brief?: string; calledIn?: boolean }
 export function whoLine({ name, role, calledIn }: Self = {}): string {
   return `You are ${name ? `${name}, ${role ? `${role}, ` : ''}` : ''}${COLLEAGUE}${calledIn ? CALLED_IN : ''}`
