@@ -101,3 +101,10 @@ it('a teammate part in the runner gets its own command policy in its member fold
   expect(member!.readRoots).toEqual(expect.arrayContaining(world.machine!.home))
   expect(await commandsFor({ ...world, machine: undefined }, `bot-${world.botId}`, '가마일지 정리해줘')).toBeUndefined()
 })
+
+it('asking for an app that is not open, or reading with none named, answers with the apps that are open', async () => {
+  const { tool } = menu([], 'cancel')
+  await expect(tool('open_app').run({ app: '가마관리' }, { task: '가마관리 열어줘' })).rejects.toThrow('Open windows: 장부.')
+  await expect(tool('app_read').run({ app: 'Kiln Log' }, { task: '가마 기록 봐줘' })).rejects.toThrow('Open windows: 장부.')
+  await expect(tool('read_desktop').run({}, { task: '지금 화면 봐줘' })).rejects.toThrow('Name the app to observe. Open windows: 장부.')
+})

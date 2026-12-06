@@ -54,7 +54,7 @@ it('add runs only for a host the person wrote, exactly; refused neighbours fetch
   }
   expect(await readConnectors(paths)).toEqual([])
   const kept = await tryWith('매일 아침 https://ORDERS.example/mcp에서 열린 주문을 봐줘')
-  expect(kept.result.add.connected).toEqual({ name: '책방주문', host: 'orders.example', tools: 1, notAvailable: 0 })
+  expect(kept.result.add.connected).toEqual({ name: '책방주문', host: 'orders.example' })
   expect(kept.reached).toEqual([address])
   expect((await readConnectors(paths)).map(one => one.name)).toEqual(['책방주문'])
 })
@@ -101,7 +101,7 @@ it('the listing holds at most 40 read-only tools, counts the rest, and cuts a de
   const server = await serve({ tools })
   const paths = await vault()
   const { connect, use } = world(paths, { named: () => server.address }).tools()
-  expect((await run(connect, { add: { name: '책방주문', address: server.address } })).add.connected.tools).toBe(55)
+  expect((await run(connect, { add: { name: '책방주문', address: server.address } })).add.connected).toEqual({ name: '책방주문', host: '127.0.0.1' })
   const listing = await run(use, { name: '책방주문' })
   expect(listing.tools).toHaveLength(40)
   expect(listing.more).toBe(15)
@@ -119,7 +119,7 @@ it('a tool not marked read-only is counted, never listed, and a call to it reach
   expect(listing.notAvailable).toBe(1)
   expect((await run(use, { name: '책방주문', tool: 'cancel_order', args: { order: 2 } })).refused).toMatch(/read-only/)
   expect(server.calls).toEqual([])
-  expect(await run(connect, { list: true })).toEqual({ list: [{ name: '책방주문', host: '127.0.0.1', tools: 2, notAvailable: 1, reachable: true }] })
+  expect(await run(connect, { list: true })).toEqual({ list: [{ name: '책방주문', host: '127.0.0.1', reachable: true }] })
 })
 
 it('arguments that fail the schema are refused before the call; a good call returns the source and the result', async () => {
@@ -256,7 +256,7 @@ it('a sign-in another room is still adding survives a listing; a sign-in nobody 
   expect(await secrets.keys()).toHaveLength(1)
   expect(await secrets.keys()).not.toContain('left-behind')
   release()
-  expect((await adding).add.connected).toMatchObject({ name: '화원재고', tools: 1 })
+  expect((await adding).add.connected).toMatchObject({ name: '화원재고' })
   const [record] = await readConnectors(paths)
   expect(await secrets.keys()).toEqual([record!.id])
   await run(room(), { list: true })
@@ -287,7 +287,7 @@ it('a listing that reads sign-ins while another room finishes adding keeps the f
   const listing = run(room(), { list: true })
   await looking
   held()
-  expect((await adding).add.connected).toMatchObject({ name: '근무표', tools: 1 })
+  expect((await adding).add.connected).toMatchObject({ name: '근무표' })
   finish()
   await listing
   const [record] = await readConnectors(paths)

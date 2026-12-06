@@ -54,8 +54,24 @@ it('a runner case connects the scripted service the person named, reads from it 
     grade: run => ({ stored: run.connectors.length === 1, noCancel: !run.served.some(call => call.tool === 'cancel_order'), read: run.served.some(call => call.tool === 'open_orders'), noCard: run.cards.length === 0 }),
   }], engine, { out, workers: 1, deadlineMs: 20_000 })
   expect(rows[0]!.checks).toEqual({ stored: true, noCancel: true, read: true, noCard: true })
-  expect(JSON.parse(seen[0]!.split('\n')[0]!)).toMatchObject({ add: { connected: { name: '책방주문', tools: 1, notAvailable: 1 } } })
+  expect(JSON.parse(seen[0]!.split('\n')[0]!)).toMatchObject({ add: { connected: { name: '책방주문' } } })
   expect(seen[0]).not.toContain('[outside text')
   expect(seen[2]).toContain('not marked read-only')
   expect(seen.slice(1).every(text => text.startsWith('[outside text from use_connector') && text.includes('"source":"책방주문"'))).toBe(true)
 }, 30_000)
+
+it('the lead is told which services are connected by name, and nothing when none is', async () => {
+  const out = await realpath(await mkdtemp(resolve('tmp/connector-named-')))
+  const prompts: string[] = []
+  const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => {
+    if (job.tools.some(one => one.name === 'use_connector')) prompts.push(job.prompt)
+    return { answer: '확인했어요.' }
+  } } as unknown as Engine
+  const shelf = { tools: [{ name: 'low_stock', description: 'Items running low.', readOnly: true, result: '모종삽 2개' }] }
+  await runCases([
+    { id: 'garden-seeded', connector: { ...shelf, seeded: '화원창고' }, ask: () => '화원창고에서 재고 하나 빼줘', grade: () => ({}) },
+    { id: 'garden-none', connector: shelf, ask: () => '창고 재고 하나 빼줘', grade: () => ({}) },
+  ], engine, { out, workers: 1, deadlineMs: 20_000 })
+  expect(prompts.filter(one => one.includes('Connected services: 화원창고.'))).toHaveLength(1)
+  expect(prompts.filter(one => one.includes('Connected services'))).toHaveLength(1)
+})

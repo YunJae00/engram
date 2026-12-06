@@ -15,7 +15,7 @@ export function scriptedDesk(apps: ScriptedApp[] = []): { desk: DeskPort; record
   const state = apps.map(app => ({ name: app.name, controls: app.controls.map((control, at) => ({ ...control, id: `c${at + 1}`, value: control.value ?? '' })), presses: [] as string[] }))
   const issued = new Map<string, QuietObservationDto>()
   const scanned = new Set<string>()
-  const find = (name: string) => state.find(app => app.name.toLowerCase() === name.trim().toLowerCase()) ?? (() => { throw new Error(`No app named ${name} is open.`) })()
+  const find = (name: string) => state.find(app => app.name.toLowerCase() === name.trim().toLowerCase()) ?? (() => { throw new Error(`No open window matches "${name}". Open windows: ${state.map(app => app.name).join(', ') || 'none'}.`) })()
   const observe = (name: string, wanted?: string): QuietObservationDto => {
     const app = find(name), index = state.indexOf(app)
     scanned.add(app.name)

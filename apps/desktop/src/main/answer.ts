@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
 import { botNativeTools, commandSandbox, workFolderFor } from './native-tools.js'
@@ -216,7 +216,8 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
       const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
-      const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
+      const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
+      const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
       const escalate: AgentTool = { ...ESCALATE_TOOL, facts: true, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
       try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }

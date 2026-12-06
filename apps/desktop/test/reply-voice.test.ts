@@ -47,6 +47,8 @@ describe('nothing technical: no internal words, tool names, ids, paths, raw stat
     expect(jargonFaults('결과는 {"ok": true}예요.')).toEqual(['dump: {"'])
     expect(jargonFaults('턴테이블은 다른 매장에 있어요. [재고표](https://shop.example/stock_list/a_b) 봤어요. `mix_soil`은 코드예요.')).toEqual([])
     expect(jargonFaults('세븐일레븐에 있어요. [재고표](https://shop.example/stock_list/a_b) 봤어요. `mix_soil`은 코드예요.')).toEqual([])
+    expect(jargonFaults('화분 목록은 [분갈이 일정.md](engram-artifact:9c1e4b2a-77d0-4f1e-8a3b-5d2c6e7f8a90-%EB%B6%84%EA%B0%88%EC%9D%B4.md)로 만들었어요.')).toEqual([])
+    expect(jargonFaults('화분 목록은 9c1e4b2a-77d0-4f1e 파일로 만들었어요.')).toEqual(['id: 9c1e4b2a-77d0-'])
   })
 
   it('flags an internal word standing alone or with a particle, never an ordinary word that starts with the same letters', () => {

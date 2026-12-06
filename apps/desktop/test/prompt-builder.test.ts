@@ -128,7 +128,7 @@ describe('one prompt builder: every role builds its system text from the four pa
       for (const file of files) expect(source(file), `${file}: ${sentence}`).not.toContain(sentence)
     }
     for (const sentence of ['Keep what will matter later as you go', 'A chore on a website starts', 'offer_study is for', 'For browser evidence:', 'Page deltas replace', 'For a request to collect details', 'Before a final answer after browser work']) expect(prompt).not.toContain(sentence)
-    expect(prompt).toContain('press that control like any other: the app asks them first')
+    expect(prompt).toContain('press it: the app asks them first')
   })
 
   it('shared prompt sentences live only in core/prompt.ts; tool-owned rules live with their tools', () => {

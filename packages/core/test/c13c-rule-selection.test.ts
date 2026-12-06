@@ -181,7 +181,7 @@ describe('pgen: abilities are named only for the tool groups on the menu', () =>
       expect(count(withTools, row), `${row} ${kind}`).toBe(1)
       expect(count(without, row)).toBe(0)
       const added = withTools.split('\n').filter(line => !without.split('\n').includes(line))
-      expect(added.filter(line => !line.startsWith('You can ') && !line.startsWith('Words for people stay typed for them to send.')), `${row} ${kind}`).toEqual([])
+      expect(added.filter(line => !line.startsWith('You can ') && !line.startsWith('Words for people take reader people and stay for them to send.')), `${row} ${kind}`).toEqual([])
       for (const name of tools) expect(withTools, name).not.toContain(name)
     }
   })

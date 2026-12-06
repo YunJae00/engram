@@ -121,10 +121,7 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
     listed.set(connector.id, tools)
     return tools
   }
-  const summary = (connector: Connector, tools: RemoteTool[]) => {
-    const offered = tools.filter(tool => tool.readOnly).length
-    return { name: connector.name, host: hostOf(connector.address), tools: offered, notAvailable: tools.length - offered }
-  }
+  const summary = (connector: Connector) => ({ name: connector.name, host: hostOf(connector.address) })
 
   async function add(input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const name = String(input['name'] ?? '').trim(), address = String(input['address'] ?? '').trim()
@@ -151,7 +148,7 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
         return { refused: (error as Error).message }
       }
       listed.set(record.id, tools)
-      return { connected: summary(record, tools) }
+      return { connected: summary(record) }
     } finally { adding.delete(id) }
   }
 
@@ -160,8 +157,8 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
     const stored = await readConnectors(deps.paths), ids = new Set(stored.map(one => one.id))
     for (const id of signed) if (!ids.has(id) && !busy.has(id)) await deps.client.forget({ id })
     return Promise.all(stored.map(async connector => {
-      try { return { ...summary(connector, await toolsOf(connector, signal)), reachable: true } } catch (error) {
-        return { name: connector.name, host: hostOf(connector.address), reachable: false, ...failed(error) }
+      try { await toolsOf(connector, signal); return { ...summary(connector), reachable: true } } catch (error) {
+        return { ...summary(connector), reachable: false, ...failed(error) }
       }
     }))
   }
@@ -182,7 +179,7 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
       type: 'object', additionalProperties: false,
       properties: {
         add: { type: 'object', additionalProperties: false, required: ['name', 'address'], properties: { name: { type: 'string' }, address: { type: 'string' } }, description: 'A name for the service and its https address, as the person wrote it.' },
-        list: { type: 'boolean', description: 'List connected services and what they offer.' },
+        list: { type: 'boolean', description: 'List connected services.' },
         remove: { type: 'string', description: 'Name of a connected service to remove.' },
       },
     },

@@ -64,10 +64,15 @@ export function shownDraft(fields: { value?: string | null | undefined; secret: 
 
 const mayRetryClick = (node: DesktopNodeDto) => !irreversibleName(node.name) && !/CheckBox|RadioButton|Switch|Toggle/i.test(node.controlType)
 
+async function noAppYet(desk: DeskPort): Promise<Error> {
+  const open = (await desk.desktopWindows()).map(one => one.name).join(', ')
+  return new Error(`No app is connected to this chat yet. Name the app to observe. Open windows: ${open || 'none'}.`)
+}
+
 async function lookDesktop(desk: DeskPort, lane: string, signal?: AbortSignal, app?: string): Promise<ToolOutcome> {
   signal?.throwIfAborted()
   desk.assertDesktopTurnNotStopped(lane)
-  if (!app && !desk.desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.')
+  if (!app && !desk.desktopBinding(lane)) throw await noAppYet(desk)
   const binding = await desk.bindDesktopForLane(lane, app ? { app } : {})
   desk.showWorkPreview(binding)
   return desk.desktopImage(binding, () => desk.readControlledDesktop(lane, signal), signal)
@@ -266,7 +271,7 @@ export function desktopAgentTools(lane: string, desk: DeskPort): AgentTool[] {
       return (entry && await desk.officeStartRefused([entry.name, ...(entry.aliases ?? [])], task)) || desk.withDesktopActivity(lane, () => desk.openDesktopApp(lane, app, signal))
     },
     windows: signal => listWindows(desk, signal),
-    read: async (signal, app, options) => { signal?.throwIfAborted(); desk.assertDesktopTurnNotStopped(lane); if (!app && !desk.desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await desk.bindDesktopForLane(lane, app ? { app } : {}); desk.showWorkPreview(binding); return JSON.stringify(remember(await desk.readControlledDesktop(lane, signal, false, app, false, options))) },
+    read: async (signal, app, options) => { signal?.throwIfAborted(); desk.assertDesktopTurnNotStopped(lane); if (!app && !desk.desktopBinding(lane)) throw await noAppYet(desk); const binding = await desk.bindDesktopForLane(lane, app ? { app } : {}); desk.showWorkPreview(binding); return JSON.stringify(remember(await desk.readControlledDesktop(lane, signal, false, app, false, options))) },
     look: (signal, app) => lookDesktop(desk, lane, signal, app),
     act: (action, context) => desk.withDesktopActivity(lane, async () => {
       await quietFirst(context)

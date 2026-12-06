@@ -2,7 +2,7 @@ import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { threadLang } from '../src/renderer/src/lib/threadLang.js'
 
-const LINK = /\[[^\]\n]+\]\((?:https?:\/\/|file:)[^)\s]+\)/g
+const LINK = /\[[^\]\n]+\]\((?:https?:\/\/|file:|engram-artifact:)[^)\s]+\)/g
 const URL_TEXT = /https?:\/\/[^\s)\]]+/g
 const FORMAL = /(?:니다|니까)[.!?…]*$/
 const PLAIN = /[다어아해야지냐니자라게래대걸네군][.!?]+$/
