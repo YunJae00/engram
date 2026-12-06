@@ -1,3 +1,4 @@
+import { mockedDesk } from './desk-mocks.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopObservationDto } from '../src/shared/desktop.js'
 
@@ -14,7 +15,8 @@ vi.mock('../src/main/desktop-sequence.js', () => ({ desktopSequence: fake.sequen
 vi.mock('../src/main/desktop-host.js', () => ({ DesktopHost: { available: () => true } }))
 vi.mock('../src/main/desktop-quiet.js', () => ({ quietVerdict: () => ({ verdict: 'bare', title: 'ChatGPT' }), quietScan: vi.fn(), quietSnapshot: vi.fn(), quietSet: vi.fn(), quietPress: vi.fn(), quietText: vi.fn(), quietControlName: vi.fn() }))
 let { desktopAgentTools } = await import('../src/main/desktop-agent.js')
-const freshAgent = async (): Promise<void> => { vi.resetModules(); ({ desktopAgentTools } = await import('../src/main/desktop-agent.js')) }
+let desk = await mockedDesk()
+const freshAgent = async (): Promise<void> => { vi.resetModules(); ({ desktopAgentTools } = await import('../src/main/desktop-agent.js')); (desk = await mockedDesk()) }
 import { desktopInputArgs } from '../src/main/desktop-input-args.js'
 import { outcomeChain } from '../src/main/desktop-outcome.js'
 import { STILL_CHANGING } from '../src/main/desktop-settle.js'
@@ -28,7 +30,7 @@ const view = (value: string, name = 'Message'): DesktopObservationDto => ({
 type Json = Record<string, unknown> & { outcome?: { done: boolean; stillMoving: boolean; reason?: string } }
 const approveAppAction = vi.fn(async () => true)
 const turn = (task = TASK) => {
-  const tools = desktopAgentTools('bot-one')
+  const tools = desktopAgentTools('bot-one', desk)
   return async (name: string, args: Record<string, unknown>): Promise<Json> => JSON.parse(await tools.find(one => one.name === name)!.run(args, { task, approveAppAction } as never)) as Json
 }
 const pressed = () => [...fake.act.mock.calls.map(([, action]) => action as { kind: string }), ...fake.binding.host.request.mock.calls.map(([method]) => ({ kind: method as string }))].filter(one => one.kind === 'key')

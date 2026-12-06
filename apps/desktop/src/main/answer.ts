@@ -1,10 +1,15 @@
 import { join } from 'node:path'
-import { backgroundOpen, keptItem, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { approvalsStore } from './approvals.js'
+import type { DeskPort } from './desktop-agent.js'
+import { botNativeTools, commandSandbox, workFolderFor } from './native-tools.js'
+import type { OfficePort } from './office-live.js'
+import type { Ask } from './page-actions.js'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
-import { taskRoot } from './file-work.js'
+import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
-import { toolKit } from './tool-kit.js'
-import { keepTask, peekFiles, type Peek } from './watch-files.js'
+import { fullMenu } from './tool-kit.js'
+import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import { threadKorean } from './usage-limit.js'
 import type { teamRunner } from './team-runner.js'
 
@@ -17,6 +22,7 @@ function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
 }
 
 type Speaker = { id: string; name: string }
+export interface Machine { desk: DeskPort; office: OfficePort; home: string[]; ask: Ask; onCommand(line: string): void }
 export interface World {
   added?: string[]
   paths: VaultPaths
@@ -27,6 +33,7 @@ export interface World {
   team?: ReturnType<typeof teamRunner>
   room?: Speaker & { speaker: string }
   clock?(): Date
+  machine?: Machine
 }
 
 export const peekIn = (paths: VaultPaths): Peek => async watch => watch.tool === 'files' ? peekFiles(paths, watch.args['folder']) : null
@@ -74,11 +81,27 @@ export async function openWorld(dir: string, engine: Engine, courier: WebCourier
   return { paths, botId: bot.id, engine, courier, history: [] }
 }
 
-export function worldTools(world: World, message: string, signal?: AbortSignal): AgentTool[] {
-  const { paths, botId } = world
-  const kit = toolKit({
+const quietPreferences: PreferenceHost = {
+  autoStart: async () => {}, learning: async () => {}, rescanWork: async () => {}, apps: async () => [], setApp: async () => {}, reviewRules: async () => [], setReviewRule: async () => {}, audit: async () => [], exportLogs: async () => '',
+  backup: { available: () => false, connected: async () => false, connect: async () => ({ ok: false }), disconnect: async () => {}, now: async () => {}, auto: async () => {} },
+  stopComputerControl: () => {}, theme: async () => {},
+}
+
+const engineCommands = (engine: Engine): boolean => engine.id === 'claude' || engine.id === 'codex'
+
+export async function commandsFor(world: World, channel: string, message: string, member?: { lead: string }): Promise<NativeTools | undefined> {
+  const machine = world.machine
+  if (!machine || !engineCommands(world.engine)) return undefined
+  return botNativeTools({ paths: world.paths, channel, home: machine.home, ...(member ? { member: channel, cwd: await workFolderFor(world.paths, member.lead) } : {}), commands: commandSandbox(world.engine.id), mode: 'auto', named: message, ask: machine.ask, onStep: line => machine.onCommand(line), audit: () => {} })
+}
+
+function menuFor(world: World, channel: string, message: string, signal: AbortSignal | undefined, own?: NativeTools): AgentTool[] {
+  const { paths, botId, machine } = world
+  const lead = `bot-${laneOf(world)}`
+  const workFolder = own?.cwd ?? join(taskRoot(paths), `bot-${botId}`)
+  return fullMenu({
     paths,
-    channel: `bot-${laneOf(world)}`,
+    channel,
     courier: world.courier ?? plainCourier,
     retrieve: async () => [],
     log: () => {},
@@ -87,25 +110,23 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
         list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
         runs: () => readRuns(paths),
         add: input => keepTask(paths, botId, input, peekIn(paths), world.clock?.()),
-        watchable: ['files'],
+        watchable: WATCHABLE,
         ...(world.clock ? { now: world.clock } : {}),
         remove: async id => { const owner = (await loadBots(paths)).find(bot => bot.tasks?.some(task => task.id === id && keptItem(task))); if (owner) await removeBotTask(paths, owner.id, id); return !!owner },
       },
       changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
       said: () => message,
     },
-    files: { readable: [], workFolder: join(taskRoot(paths), `bot-${botId}`), consent: {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
+    files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
+    ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), personal: message, assertActive: () => signal?.throwIfAborted() } } : {}),
+    host: { activity: async () => null, notifications: async () => [], approvals: approvalsStore(paths.cache), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
+    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, nativeFor: lane => commandsFor(world, lane, message, { lead: channel }), toolsFor: async (lane, native) => menuFor(world, lane, message, signal, native) }, changed: () => {} } } : {}),
+    ...(machine ? { apps: { desk: machine.desk, office: machine.office, consent: { enabled: async () => true, enable: async () => {}, ask: machine.ask } } } : {}),
   })
-  const base = [...kit.web, ...kit.files, ...kit.team, ...kit.learning]
-  const team = world.team?.tools(`bot-${botId}`, {
-    engine: world.engine,
-    workdir: engineCwd(paths),
-    guided: false,
-    said: () => message,
-    nativeFor: async () => undefined,
-    toolsFor: async () => base,
-  }, () => {}) ?? []
-  return [...base, ...team]
+}
+
+export function worldTools(world: World, message: string, signal?: AbortSignal): AgentTool[] {
+  return menuFor(world, `bot-${laneOf(world)}`, message, signal)
 }
 
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
@@ -149,7 +170,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     let streamed = '', said = '', spoke = false, firstLine = false, result: AgentLoopResult | undefined, failure: unknown
     const heard: string[] = []
     const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) void ack(words.at(-1)!, undefined); return words })
-    let everyTool = tools ?? worldTools(world, message, signal), native = offered
+    let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room ? undefined : await commandsFor(world, channel, message))
     let shortlist: LoopOptions['skills'], memory: string | undefined
     const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
       const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal

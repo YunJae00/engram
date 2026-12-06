@@ -56,46 +56,46 @@
     },
     "runner-lead": {
       "cap": {
-        "system": 1730,
-        "tools": 29,
-        "toolChars": 16000,
+        "system": 2450,
+        "tools": 76,
+        "toolChars": 50000,
         "turn": 30000,
         "conversation": 44259,
-        "fixedTypical": 14800,
-        "fixedCap": 92000,
-        "withMessage": 94000,
-        "withAttachments": 214000
+        "fixedTypical": 46000,
+        "fixedCap": 126800,
+        "withMessage": 128800,
+        "withAttachments": 248800
       },
       "claude": {
-        "system": 1726,
-        "tools": 28,
-        "toolChars": 14300,
+        "system": 2152,
+        "tools": 48,
+        "toolChars": 27401,
         "turn": 408,
         "conversation": 34385,
-        "fixedTypical": 16429,
-        "fixedCap": 50816,
-        "withMessage": 52816,
+        "fixedTypical": 29956,
+        "fixedCap": 64030,
+        "withMessage": 66030,
         "withAttachments": null,
         "layer3": {
           "firstCallInput": null,
           "measured": "not run here",
-          "ceiling": 14000
+          "ceiling": 36400
         }
       },
       "codex": {
-        "system": 1726,
-        "tools": 28,
-        "toolChars": 13936,
+        "system": 2152,
+        "tools": 48,
+        "toolChars": 26777,
         "turn": 408,
         "conversation": 34385,
-        "fixedTypical": 16067,
-        "fixedCap": 50454,
-        "withMessage": 52454,
+        "fixedTypical": 29332,
+        "fixedCap": 63408,
+        "withMessage": 65408,
         "withAttachments": null,
         "layer3": {
           "firstCallInput": null,
           "measured": "not run here",
-          "ceiling": 14000
+          "ceiling": 36400
         }
       }
     },
@@ -474,20 +474,6 @@
       "column": "fixedTypical",
       "measured": 1161,
       "cap": 1070
-    },
-    {
-      "row": "runner-lead",
-      "engine": "claude",
-      "column": "fixedTypical",
-      "measured": 16429,
-      "cap": 14800
-    },
-    {
-      "row": "runner-lead",
-      "engine": "codex",
-      "column": "fixedTypical",
-      "measured": 16067,
-      "cap": 14800
     },
     {
       "row": "app-lead-every-tool-computer-use-off",

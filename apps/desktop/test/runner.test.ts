@@ -256,13 +256,13 @@ describe('jobs reached through the answer path', () => {
   })
 
   it('sends a second message after the first answer word, after the answer ended, or after a command started, and records where each one went', async () => {
-    const engine = fakeEngine(async job => {
+    const engine = { ...fakeEngine(async job => {
       if (job.prompt.includes('앵두')) return '앵두는 유월에 익어요.'
       job.onToken?.('감 따는 날을 ')
       job.native?.onCall?.('Bash', { command: 'sh family.sh' })
       await new Promise(resolve => setTimeout(resolve, 300))
       return '감은 시월 둘째 주에 따요.'
-    })
+    }), id: 'claude' } as Engine
     const out = await temp()
     const plum = '앵두 익는 달도 알려줘'
     const timed = (id: string, from: 'token' | 'end' | 'command'): EvalCase => ({ id, ask: () => '감 따는 날 찾아줘', second: { afterMs: 50, text: plum, from }, grade: run => ({ inLeadTurn: run.turns[0]?.message === plum && /유월/.test(run.trace.final.text), ownTurn: /유월/.test(run.turns[0]?.final.text ?? '') && /시월/.test(run.trace.final.text) }) })

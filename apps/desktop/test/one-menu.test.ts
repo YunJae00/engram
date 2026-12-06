@@ -1,23 +1,52 @@
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { openWorld, worldTools } from '../src/main/answer.js'
+import { openWorld, worldTools, type World } from '../src/main/answer.js'
+import { appCourier } from '../src/main/app-courier.js'
+import { appDesk } from '../src/main/desk-port.js'
+import { appOffice } from '../src/main/office-port.js'
+import { scriptedDesk, scriptedOffice } from '../src/main/scripted-desk.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { appWorld, recorder, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
-const size = (tools: { description: string; argsSchema: object }[]) => tools.reduce((sum, one) => sum + one.description.length + JSON.stringify(one.argsSchema).length, 0)
-const APP = ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'press', 'type_text', 'choose', 'scroll', 'hover', 'press_key', 'reveal', 'press_point', 'page_steps', 'page_each', 'look', 'ask_person', 'run_procedure', 'wait_for', 'verify', 'capture_evidence', 'upload_file', 'schedule', 'team', 'assign', 'steer', 'stop', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'keep_in_mind', 'keep_how_to', 'search_chats', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'render_file', 'excel_workbooks', 'excel_read', 'excel_write', 'outlook_mail', 'outlook_read', 'outlook_draft', 'outlook_calendar', 'word_write', 'ppt_build', 'ppt_read', 'ppt_edit', 'word_read', 'word_edit', 'app_read', 'app_set', 'app_press', 'app_text', 'list_apps', 'open_app', 'list_windows', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document', 'system_volume', 'permission_state']
-const RUNNER = ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'schedule', 'team', 'keep_in_mind', 'keep_how_to', 'search_chats', 'assign', 'steer', 'stop']
+const shape = (tools: { name: string; description: string; argsSchema: object }[]) => tools.map(one => ({ name: one.name, description: one.description, schema: JSON.stringify(one.argsSchema) }))
+const DESKTOP = ['app_read', 'app_set', 'app_press', 'app_text', 'list_apps', 'open_app', 'list_windows', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'system_volume']
+const BROWSER_LANE = ['run_procedure', 'wait_for', 'verify', 'capture_evidence', 'upload_file', 'render_file']
 
-it('measures the app menu and the runner menu as they are built today', async () => {
+async function runnerWorld(root: string, machine?: World['machine']): Promise<World> {
+  const world = await openWorld(root, recorder('claude', []))
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  if (machine) world.machine = machine
+  return world
+}
+const machineWith = async (root: string, desk: NonNullable<World['machine']>['desk'], office: NonNullable<World['machine']>['office']): Promise<NonNullable<World['machine']>> => {
+  const home = ['documents', 'desktop', 'downloads'].map(name => join(root, 'home', name))
+  await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
+  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined }
+}
+
+it('with the same courier, desk and office the runner menu is the app menu, tool for tool, apart from the tools that need the app\'s own browser window', async () => {
   const root = await scratchRoot('one-menu')
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, computerUse: true, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
-  const world = await openWorld(join(root, 'runner'), recorder('claude', []))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  const world = await runnerWorld(join(root, 'runner'), await machineWith(join(root, 'runner'), appDesk, appOffice))
+  world.courier = { ...appCourier({ askBeforePress: async () => 'approve', lane: 'x', onLook: () => undefined, onAside: () => undefined }), fetchPage: async () => { throw new Error('offline') } }
   const runnerMenu = worldTools(world, '가마일지 정리해줘')
-  expect({ names: appMenu.map(one => one.name), size: size(appMenu) }).toEqual({ names: APP, size: 45271 })
-  expect({ names: runnerMenu.map(one => one.name), size: size(runnerMenu) }).toEqual({ names: RUNNER, size: 14748 })
+  expect(shape(runnerMenu)).toEqual(shape(appMenu.filter(one => !BROWSER_LANE.includes(one.name))))
+  expect(appMenu.map(one => one.name)).toEqual(expect.arrayContaining(BROWSER_LANE))
+}, 60_000)
+
+it('a desktop tool is on the runner menu only when a desk is given, and a mail tool only when the office has mail', async () => {
+  const root = await scratchRoot('one-menu-ports')
+  const bare = worldTools(await runnerWorld(join(root, 'bare')), '장부 열어줘').map(one => one.name)
+  expect(bare.filter(name => DESKTOP.includes(name) || /^(excel|outlook|word|ppt)_/.test(name))).toEqual([])
+  const sheetOnly = await machineWith(join(root, 'sheet'), scriptedDesk([{ name: '장부', controls: [] }]).desk, scriptedOffice({ excel: { workbook: '가마일지.xlsx', sheet: '3월', cells: [[1]] } }))
+  const names = worldTools(await runnerWorld(join(root, 'sheet'), sheetOnly), '장부 열어줘').map(one => one.name)
+  expect(names).toEqual(expect.arrayContaining([...DESKTOP, 'excel_read', 'excel_workbooks']))
+  expect(names.filter(name => /^(outlook|word|ppt)_/.test(name))).toEqual([])
+  const noOffice = await machineWith(join(root, 'none'), scriptedDesk().desk, scriptedOffice())
+  expect(worldTools(await runnerWorld(join(root, 'none'), noOffice), '장부 열어줘').filter(one => /^(excel|outlook|word|ppt)_/.test(one.name))).toEqual([])
 }, 60_000)

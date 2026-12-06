@@ -5,7 +5,8 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('../src/main/app-icons.js', () => ({ appPaths: async () => ({ 'ms-teams': 'C:\\Program Files\\WindowsApps\\MSTeams_1.0_x64__8wekyb3d8bbwe\\ms-teams.exe' }) }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { notificationsTool, onToastLine, peekToasts, setToastAppsOff, startToastLog } from '../src/main/notification-watch.js'
+import { fromApp, onToastLine, peekToasts, setToastAppsOff, startToastLog } from '../src/main/notification-watch.js'
+import { notificationsTool } from '../src/main/host-tools.js'
 import type { VaultContext } from '../src/main/vault.js'
 
 const line = (key: string, app: string, aumid: string, texts: string[]) => JSON.stringify({ key, app, aumid, at: new Date().toISOString(), texts })
@@ -27,13 +28,13 @@ it('keeps each notification once, hides codes, and leaves out apps turned off', 
   const kept = (await readFile(file, 'utf8')).trim().split('\n').map(one => JSON.parse(one) as { app: string; title: string; text: string })
   expect(kept.map(one => [one.app, one.title, one.text])).toEqual([['Microsoft Teams', 'Mina', 'Lunch at noon?'], ['Bank', '(private)', '']])
 
-  const read = await notificationsTool(ctx).run({ app: 'Teams' }, {} as never)
+  const read = await notificationsTool((app, days) => fromApp(ctx, app, days)).run({ app: 'Teams' }, {} as never)
   expect(read).toMatch(/^- \[[0-9a-f]{12}\] \d{4}-\d{2}-\d{2} \d{2}:\d{2} Microsoft Teams: Mina - Lunch at noon\?$/)
   expect(await peekToasts({ app: 'ms-teams' })).toHaveLength(1)
   expect(await peekToasts({ app: 'Outlook' })).toEqual([])
   setToastAppsOff(['Microsoft Teams'])
   expect(await peekToasts({ app: 'ms-teams' })).toEqual([])
-  expect(await notificationsTool(ctx).run({ app: 'Teams' }, {} as never)).toContain('No notifications')
+  expect(await notificationsTool((app, days) => fromApp(ctx, app, days)).run({ app: 'Teams' }, {} as never)).toContain('No notifications')
 })
 
 it('bounds watched notifications to the scheduler history so unchanged items stay seen', async () => {

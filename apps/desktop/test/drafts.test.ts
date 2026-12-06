@@ -1,3 +1,4 @@
+import { mockedDesk } from './desk-mocks.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QuietControlDto, QuietObservationDto } from '../src/shared/desktop.js'
 
@@ -13,6 +14,7 @@ vi.mock('../src/main/desktop-quiet.js', () => ({
 }))
 vi.mock('../src/main/desktop-quiet-confirm.js', async original => ({ ...await original<typeof import('../src/main/desktop-quiet-confirm.js')>(), prepareQuietConfirmation: fake.prepare, pressQuietConfirmed: fake.confirmed }))
 let { desktopAgentTools } = await import('../src/main/desktop-agent.js')
+let desk = await mockedDesk()
 let { jobEnded } = await import('core')
 
 const NOTE = '집주인님, 이번 달 관리비는 25일에 보낼게요.'
@@ -24,14 +26,14 @@ const field = (value: string | null, id = 'c9') => control(id, 'Message', { type
 const screen = (controls: QuietControlDto[], title = 'Messenger'): QuietObservationDto => ({
   window: '7', pid: 70, title, snapshot: SNAP, controls, texts: [], skippedControls: 0, skippedTexts: 0, ms: 50, state: { foreground: false, idleMs: 9000, minimized: false },
 })
-const tool = (name: string, lane = 'bot-one') => desktopAgentTools(lane).find(one => one.name === name)!
+const tool = (name: string, lane = 'bot-one') => desktopAgentTools(lane, desk).find(one => one.name === name)!
 const set = (text: string, reader?: string, app = 'Messenger', lane = 'bot-one', id = 'c9') => tool('app_set', lane).run({ app, snapshot: SNAP, control: id, text, ...(reader ? { reader } : {}) }, { task: '집주인한테 관리비 보낸다고 써줘' })
 const press = (id: string, approveAppAction: (...args: unknown[]) => Promise<boolean>, extra: { key?: string; app?: string; lane?: string } = {}) => tool('app_press', extra.lane)
   .run({ app: extra.app ?? 'Messenger', snapshot: SNAP, control: id, ...(extra.key ? { key: extra.key } : {}) }, Object.assign({ task: '집주인한테 관리비 보낸다고 써줘' }, { approveAppAction }))
 
 beforeEach(async () => {
   vi.resetModules()
-  ;({ desktopAgentTools } = await import('../src/main/desktop-agent.js'))
+  ;({ desktopAgentTools } = await import('../src/main/desktop-agent.js')); (desk = await mockedDesk())
   ;({ jobEnded } = await import('core'))
   vi.clearAllMocks()
   fake.prepare.mockResolvedValue({ scope: 'scope' })

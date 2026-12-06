@@ -21,7 +21,7 @@ it('stack-8: a slide title for a teammate and a word to someone outside get the 
     expect(new Set(menus.map(menu => menu.join()))).toHaveLength(1)
   } finally { await rm(dir, { recursive: true, force: true }) }
   expect(ipc).not.toMatch(/takesCompanyLane|COMPANY_LANE_TOOLS|companyNote/)
-  const planBlocked = new RegExp(/const PLAN_BLOCKED = \/(.+)\/\n/.exec(ipc)![1]!)
+  const planBlocked = new RegExp(/const PLAN_BLOCKED = \/(.+)\/\n/.exec(readFileSync(new URL('../src/main/tool-kit.ts', import.meta.url), 'utf8'))![1]!)
   expect(['team', 'keep_in_mind'].map(name => planBlocked.test(name))).toEqual([true, true])
   expect(['teammate_settings', 'schedule', 'search_web'].map(name => planBlocked.test(name))).toEqual([false, false, false])
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/slideTitleFix|plainKeep|keepAsk/)

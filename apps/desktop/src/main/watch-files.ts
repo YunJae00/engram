@@ -3,6 +3,8 @@ import { join, relative, sep } from 'node:path'
 import { addBotTask, loadBots, SEEN_CAP, type BotTask, type ScheduleDeps, type TaskWatch, type VaultPaths } from 'core'
 import { inBoxPath, placedBy, type Placed } from './file-move.js'
 
+export const WATCHABLE = ['files', 'notifications', 'outlook_mail', 'outlook_calendar']
+
 export interface WatchItem { key: string; id?: string; made?: Placed }
 export type Peek = (watch: TaskWatch) => Promise<WatchItem[] | null>
 export const EVENT_TASKS = 5

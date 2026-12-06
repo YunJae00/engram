@@ -3,8 +3,6 @@ import { availableMemory } from './available-memory.js'
 import { quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, clearUnread, readResume, turnRecord } from './record-store.js'
 import { registerBrowserTabs } from './browser-tabs.js'
-import { standingApprovalsTool } from './approval-tools.js'
-import { teammateSettingsTool } from './teammate-tools.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { stopper } from './turn-stop.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, storedUnread, takeFollowUps } from './midstream-followup.js'
@@ -84,7 +82,7 @@ import {
  appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
-import { notificationsTool } from './notification-watch.js'
+import { fromApp } from './notification-watch.js'
 import { flog } from './flog.js'
 import { siteIcon } from './site-icons.js'
 import { botPreviews, botUpdate } from './bot-previews.js'
@@ -102,8 +100,8 @@ import { engineStates } from './vault.js'
 import { registerAccountIpc } from './account-ipc.js'
 import { claudeInputs, closeClaudeSession, cloudEngine } from './engine-cloud.js'
 import { startStanding } from './standing.js'
-import { peekWatch, WATCHABLE } from './task-watch.js'
-import { keepTask } from './watch-files.js'
+import { peekWatch } from './task-watch.js'
+import { keepTask, WATCHABLE } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { activeAccountProfile } from './account-profiles.js'
@@ -113,7 +111,6 @@ import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
 import { startFirstFiling } from './first-filing.js'
 import { registerFirstSetupIpc } from './first-setup.js'
-import { isHelperLane } from './helper-lanes.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
@@ -122,12 +119,12 @@ import { stopAsked } from './locale/stop-words.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
-import { desktopAgentTools, forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-agent.js'
-import { desktopOptIn } from './desktop-opt-in.js'
-import { officeAgentTools } from './office-live.js'
+import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
+import { appDesk } from './desk-port.js'
+import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
 import { appFileHost, registerArtifactIpc } from './file-host.js'
-import { noteSearch, toolKit } from './tool-kit.js'
+import { fullMenu, noteSearch } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { chatAttachmentIds, readChatAttachments, registerChatAttachmentIpc } from './chat-attachments.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
@@ -270,8 +267,8 @@ export function leadJobOptions(input: LeadJobInput): LeadJob {
 }
 
 const WALL_HOLD_MS = 10 * 60_000
+const homeFolders = (): string[] => (['documents', 'desktop', 'downloads'] as const).map(name => app.getPath(name))
 const OUTAGE_RESEND_MS = 15_000
-const PLAN_BLOCKED = /^(team$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
 const wallHolds = new Map<string, () => void>()
 function releaseWallHold(channel: string): void {
   const release = wallHolds.get(channel)
@@ -1003,7 +1000,7 @@ export function registerIpc(ctx: VaultContext): void {
       const channel = `spare-${live.id}`
       const cwd = join(taskRoot(paths), `spare-${randomUUID()}`)
       try {
-        const native = await botNativeTools({ paths, channel, cwd, commands: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
+        const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd, commands: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
         const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native, attachments: await readChatAttachments(paths, undefined, warmAbort.signal), earlierOutputs: [], recovery: null, guided: false, webOnly: false, audit: () => undefined })
         const shape = sessionShape({ engine, tools }, { native })
         if (!warmAbort.signal.aborted) await live.warm({ workdir: engineCwd(paths), system: shape.system, prompt: '', tools: shape.tools.map(tool => ({ ...tool, run: async () => 'not this turn' })), maxCalls: 1, native, model, signal: warmAbort.signal, ...(effort ? { effort } : {}) })
@@ -1287,16 +1284,6 @@ export function registerIpc(ctx: VaultContext): void {
     }
   }
 
-  const deskActivityTool: AgentTool = {
-    name: 'desk_activity',
-    description: 'Read what the person had open on this computer over 1 to 7 days: apps and window titles with times and hours per app.',
-    argsSchema: { type: 'object', additionalProperties: false, properties: { days: { type: 'integer', minimum: 1, maximum: 7 } } },
-    async run(args) {
-      const days = typeof args['days'] === 'number' ? Math.min(7, Math.max(1, Math.round(args['days']))) : 1
-      return await activitySummary(ctx, days) ?? 'Nothing is recorded for that time: the activity journal is off in Settings or nothing was in use. Say so; do not guess what they did.'
-    },
-  }
-
   const botSchedule = (botId: string): ScheduleDeps => ({
     list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
     runs: () => readRuns(paths),
@@ -1317,7 +1304,7 @@ export function registerIpc(ctx: VaultContext): void {
     const composed = new Set<string>(), turnId = randomUUID()
     const desk = !webOnly && permission !== 'plan' && engine.desktopToolIsolation === true
     const changed = (created: readonly string[] = []) => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); if (created.length) greetNew(created, [...chatAborts].find(entry => entry.channel === channel)?.ended) }
-    const kit = toolKit({
+    return fullMenu({
       paths,
       channel,
       log: flog,
@@ -1360,21 +1347,24 @@ export function registerIpc(ctx: VaultContext): void {
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
       ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length)), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
+      host: {
+        activity: days => activitySummary(ctx, days),
+        notifications: (app, days) => fromApp(ctx, app, days),
+        approvals,
+        preferences: settingsChat,
+        confirm: async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve',
+        changed: () => broadcast({ type: 'bots:changed' }),
+      },
+      evidence: workEvidenceTools(paths, channel),
+      attachments: attachments.tools,
+      team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, home: homeFolders(), commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), ask: team.askFor(lane, async () => 'approve'), onStep: line => broadcast({ type: 'bot:step', channel: leadOf(lane), line }), audit: (tool, detail) => audit('step', { tool, detail }) }), toolsFor: (lane, own) => botToolSet({ ...input, channel: lane, native: own }) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
+      ...(desk ? { apps: { desk: appDesk, office: appOffice, consent: {
+        enabled: async () => (await loadSettings()).computerUse === true,
+        enable: async () => { const next = await updateSettings(current => ({ ...current, computerUse: true })); audit('approval', { tool: 'desktop', detail: 'App control enabled by explicit approval' }); broadcast({ type: 'settings:changed', settings: next }) },
+        ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
+      } } } : {}),
+      plan: permission === 'plan',
     })
-    const appTools = desk ? desktopOptIn([...officeAgentTools(channel, kit.office), ...desktopAgentTools(channel)], {
-      enabled: async () => (await loadSettings()).computerUse === true,
-      enable: async () => { const next = await updateSettings(current => ({ ...current, computerUse: true })); audit('approval', { tool: 'desktop', detail: 'App control enabled by explicit approval' }); broadcast({ type: 'settings:changed', settings: next }) },
-      ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
-    }) : []
-    return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,
-    ...kit.team, ...team.tools(channel, { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), ask: team.askFor(lane, async () => 'approve'), onStep: line => broadcast({ type: 'bot:step', channel: leadOf(lane), line }), audit: (tool, detail) => audit('step', { tool, detail }) }), toolsFor: (lane, own) => botToolSet({ ...input, channel: lane, native: own }) }, () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) }),
-    deskActivityTool,
-    notificationsTool(ctx),
-    standingApprovalsTool(approvals),
-    ...(channel.startsWith('bot-') && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), () => broadcast({ type: 'bots:changed' }))] : []),
-    ...(channel.startsWith('bot-') && !channel.includes('~') ? [settingsChat.tool(async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve')] : []),
-    ...kit.learning,
-    ...kit.files, ...appTools].filter((tool) => permission !== 'plan' || !PLAN_BLOCKED.test(tool.name))
   }
 
   async function handleChatSend(request: ChatRequestDto, signal: AbortSignal, acks: Answering[], recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {
@@ -1460,7 +1450,7 @@ export function registerIpc(ctx: VaultContext): void {
       takeTurnScripts(channel)
       const named = [request.message, ...savedHistory.filter(one => one.role === 'user').map(one => one.text)].join('\n')
       const native = (engine.id === 'claude' || engine.id === 'codex') && settings.nativeTools !== false
-        ? await botNativeTools({ paths, channel, cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'bot:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
+        ? await botNativeTools({ paths, channel, home: homeFolders(), cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'bot:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
         : undefined
       const nativeSince = Date.now()
       await record.start()

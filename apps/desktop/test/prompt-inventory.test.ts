@@ -55,7 +55,7 @@ import { standingApprovalsTool } from '../src/main/approval-tools.js'
 import { permissionStateTool } from '../src/main/desktop-permission-state.js'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { fileMoveTool } from '../src/main/file-move.js'
-import { notificationsTool } from '../src/main/notification-watch.js'
+import { notificationsTool } from '../src/main/host-tools.js'
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
@@ -89,7 +89,7 @@ const UNREACHABLE: Record<string, string> = {
   'connection.key-probe': 'apps/desktop/src/main/brain-connections.ts:checkConnection',
   'mcp.instructions': 'packages/core/src/mcp.ts:startMcpServer',
   'tool.external': 'apps/desktop/src/main/external-connection.ts:BEGIN,FINISH,ROUTINE,KEEP',
-  'tool.desk_activity': 'apps/desktop/src/main/ipc.ts:registerIpc',
+  'tool.desk_activity': 'apps/desktop/src/main/host-tools.ts:deskActivityTool',
   'tool.read_attachment': 'apps/desktop/src/main/chat-attachments.ts:readChatAttachments',
 }
 

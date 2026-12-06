@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, realpath, rmdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -298,7 +297,7 @@ async function pruneSpares(paths: VaultPaths): Promise<void> {
   }
 }
 
-export async function botNativeTools(options: { paths: VaultPaths; channel: string; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
+export async function botNativeTools(options: { paths: VaultPaths; channel: string; home: string[]; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
   const sandboxed = !!options.commands && options.commands !== 'open'
   const lead = assignedFolder(options.paths, options.cwd ?? await workFolderFor(options.paths, options.channel))
   if (basename(lead).startsWith('spare-') && !spares.has(lead)) { await pruneSpares(options.paths); spares.add(lead) }
@@ -311,7 +310,7 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
       if ((await lstat(cwd)).isSymbolicLink() || !within(await realpath(lead), await realpath(cwd))) throw new Error('A member folder must stay inside its task folder.')
     }
   }
-  const roots = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...(['documents', 'desktop', 'downloads'] as const).map((name) => app.getPath(name))]
+  const roots = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...options.home]
   const consentKey = `${await realpath(cwd)}:${sandboxed ? 'sandboxed' : 'full'}`
   let commands = consent.get(consentKey)
   if (!commands) consent.set(consentKey, commands = { allowed: false })

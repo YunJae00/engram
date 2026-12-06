@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { appKey, toastApp, toastFrom, type AgentTool, type Toast } from 'core'
+import { appKey, toastApp, toastFrom, type Toast } from 'core'
 import { appPaths } from './app-icons.js'
 import { flog } from './flog.js'
 import type { VaultContext } from './vault.js'
@@ -84,7 +84,7 @@ export function onToastLine(json: string): void {
   }).catch(error => flog('toast-write-failed', error))
 }
 
-async function fromApp(ctx: VaultContext, named: string, days: number): Promise<Toast[]> {
+export async function fromApp(ctx: VaultContext, named: string, days: number): Promise<Toast[]> {
   const paths = await appPaths()
   return (await readToasts(ctx, Date.now() - days * DAY_MS))
     .filter(toast => { const key = toastApp(toast, paths); return !appsOff.has(key) && !appsOff.has(appKey(toast.app)) && toastFrom(toast, key, named) })
@@ -94,19 +94,4 @@ async function fromApp(ctx: VaultContext, named: string, days: number): Promise<
 export async function peekToasts(args: Record<string, unknown>): Promise<{ key: string; id: string }[] | null> {
   if (!vault) return null
   return (await fromApp(vault, typeof args['app'] === 'string' ? args['app'] : '', 2)).slice(0, 200).map(toast => ({ key: toast.id, id: toast.id }))
-}
-
-export function notificationsTool(ctx: VaultContext): AgentTool {
-  return {
-    name: 'notifications',
-    description: 'List notifications the apps on this computer showed in the last 1 to 7 days, for one app or all: time, app, title and text, newest first.',
-    argsSchema: { type: 'object', additionalProperties: false, properties: { app: { type: 'string' }, days: { type: 'integer', minimum: 1, maximum: 7 } } },
-    async run(args) {
-      const days = typeof args['days'] === 'number' ? Math.min(7, Math.max(1, Math.round(args['days']))) : 1
-      const toasts = (await fromApp(ctx, typeof args['app'] === 'string' ? args['app'] : '', days)).slice(0, 100)
-      if (!toasts.length) return 'No notifications are kept for that. They are kept while Engram runs with activity recording on, from the apps turned on in Settings. Say so; do not guess.'
-      const clock = (iso: string): string => { const at = new Date(iso); return `${at.toLocaleDateString('en-CA')} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` }
-      return toasts.map(toast => `- [${toast.id}] ${clock(toast.at)} ${toast.app}: ${toast.title}${toast.text ? ` - ${toast.text.replace(/\s+/g, ' ')}` : ''}`).join('\n')
-    },
-  }
 }

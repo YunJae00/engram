@@ -3,7 +3,7 @@ import type { AgentTool } from 'core'
 
 type VolumeRunner = (args: string[], signal?: AbortSignal) => Promise<string>
 
-const osascript: VolumeRunner = (args, signal) => new Promise((resolve, reject) => {
+export const osascript: VolumeRunner = (args, signal) => new Promise((resolve, reject) => {
   execFile('osascript', args, { timeout: 5_000, ...(signal ? { signal } : {}) }, (error, stdout) => error ? reject(error) : resolve(String(stdout)))
 })
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { QuietControlDto, QuietObservationDto, QuietPressResultDto } from '../shared/desktop.js'
 import type { QuietPressOptions } from 'core'
-import { quietPress, quietScan } from './desktop-quiet.js'
+import type { DeskPort } from './desktop-agent.js'
 import { desktopFailure } from './desktop-failure.js'
 import { flog } from './flog.js'
 
@@ -36,12 +36,12 @@ function locate(view: QuietObservationDto, wanted: Identity): QuietControlDto | 
 const mismatch = (field: Field): void => { flog('harness', JSON.stringify({ kind: 'host', operation: 'confirm-mismatch', field })) }
 export const confirmationFailure = () => ({ ...desktopFailure('This snapshot is stale. No input was sent.'), retry: 'unsafe' as const, hint: 'No input was sent. Stop this action; do not request approval again.' })
 
-export async function prepareQuietConfirmation(lane: string, app: string, before: QuietObservationDto, id: string, sending: boolean, signal?: AbortSignal): Promise<QuietConfirmation | undefined> {
+export async function prepareQuietConfirmation(desk: Pick<DeskPort, 'quietScan'>, lane: string, app: string, before: QuietObservationDto, id: string, sending: boolean, signal?: AbortSignal): Promise<QuietConfirmation | undefined> {
   const control = before.controls.find(item => item.id === id)
   if (!control) { mismatch('control'); return undefined }
   let editorView = before
   if (sending && !before.controls.some(item => item.can.set && !item.secret)) {
-    editorView = await quietScan(lane, app, undefined, signal)
+    editorView = await desk.quietScan(lane, app, undefined, signal)
     if (editorView.window !== before.window || editorView.pid !== before.pid) { mismatch(editorView.window !== before.window ? 'window' : 'pid'); return undefined }
   }
   const editors = sending ? editorView.controls.filter(item => item.can.set && !item.secret).map(item => ({ identity: identity(editorView, item), value: item.value })) : []
@@ -67,18 +67,18 @@ export function checkQuietConfirmation(approval: QuietConfirmation, current: Qui
   return target
 }
 
-export async function pressQuietConfirmed(lane: string, app: string, approval: QuietConfirmation, signal?: AbortSignal, options?: QuietPressOptions): Promise<QuietPressResultDto> {
+export async function pressQuietConfirmed(desk: Pick<DeskPort, 'quietScan' | 'quietPress'>, lane: string, app: string, approval: QuietConfirmation, signal?: AbortSignal, options?: QuietPressOptions): Promise<QuietPressResultDto> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const current = await quietScan(lane, app, approval.before.find ?? (approval.target.name || undefined), signal)
+    const current = await desk.quietScan(lane, app, approval.before.find ?? (approval.target.name || undefined), signal)
     const editors: QuietObservationDto[] = []
-    for (const editor of approval.editors) editors.push(await quietScan(lane, app, editor.identity.name || undefined, signal))
+    for (const editor of approval.editors) editors.push(await desk.quietScan(lane, app, editor.identity.name || undefined, signal))
     let failed: Field | undefined
     const target = checkQuietConfirmation(approval, current, editors, field => { failed = field })
     if (!target) {
       if (failed && ['window', 'pid', 'name', 'value'].includes(failed)) break
       continue
     }
-    try { return await quietPress(lane, app, current.snapshot, target.id, signal, options) }
+    try { return await desk.quietPress(lane, app, current.snapshot, target.id, signal, options) }
     catch (error) {
       signal?.throwIfAborted()
       const failure = desktopFailure(error)

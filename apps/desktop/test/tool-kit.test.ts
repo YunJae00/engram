@@ -17,8 +17,8 @@ const { appFileHost } = await import('../src/main/file-host.js')
 const { appCourier } = await import('../src/main/app-courier.js')
 const { agentCourier } = await import('../src/main/agent-courier.js')
 const { officeAgentTools } = await import('../src/main/office-live.js')
+const { appOffice } = await import('../src/main/office-port.js')
 const { taskOutputs } = await import('../src/main/file-work.js')
-const { readFileSync } = await import('node:fs')
 
 type Inputs = Parameters<typeof toolKit>[0]
 type Ask = NonNullable<NonNullable<Inputs['files']>['consent']['ask']>
@@ -52,7 +52,7 @@ function kitFor(how: 'app' | 'plain', ask: Ask = async () => 'approve', korean =
   })
 }
 
-const appOffice = (kit: ReturnType<typeof kitFor>) => officeAgentTools('bot-orchard', kit.office).filter(tool => tool.name === 'word_write' || tool.name === 'ppt_build')
+const officeBuilders = (kit: ReturnType<typeof kitFor>) => officeAgentTools('bot-orchard', kit.office, appOffice).filter(tool => tool.name === 'word_write' || tool.name === 'ppt_build')
 
 const facts = (text: string) => JSON.parse(text.split(root).join('<root>').replace(/[0-9a-f]{64}/g, '<sha>').replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<id>')) as unknown
 
@@ -66,29 +66,18 @@ describe('the tool kit built from plain inputs', () => {
     expect(shape(plain.files)).toEqual(shape(app.files.filter(tool => tool.name !== 'render_file')))
     expect(app.files.map(tool => tool.name).filter(name => !plain.files.some(tool => tool.name === name))).toEqual(['render_file'])
     expect(plain.team.map(tool => tool.name)).toEqual(['schedule', 'team'])
-    expect(shape(kitFor('plain').office)).toEqual(shape(appOffice(kitFor('app'))))
+    expect(shape(kitFor('plain').office)).toEqual(shape(officeBuilders(kitFor('app'))))
     expect(kitFor('plain').web.map(tool => tool.name)).toEqual(expect.arrayContaining(['search_web', 'open_page', 'search_memory']))
-  })
-
-  it('is what the chat send path spreads, at the places its tools held in the menu', () => {
-    const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-    const set = ipc.slice(ipc.indexOf('const botToolSet = async'), ipc.indexOf('async function handleChatSend'))
-    const at = (piece: string) => { const found = set.indexOf(piece); expect(found, piece).toBeGreaterThan(0); return found }
-    const order = ['const kit = toolKit({', 'return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,', '...kit.team, ...team.tools(', 'deskActivityTool,', '...kit.learning,', '...kit.files, ...appTools]'].map(at)
-    expect(order).toEqual([...order].sort((a, b) => a - b))
-    for (const gone of ['botTools(', 'botFileTools(', 'learningTools(', 'scheduleTool(', 'teamTool(']) expect(set).not.toContain(gone)
-    expect(at('office: { outputs:')).toBeLessThan(at('officeAgentTools(channel, kit.office)'))
-    expect(ipc).not.toMatch(/officeBuildTools\(|officeComposer\(/)
   })
 
   it('puts the kit\'s own document builders into the app\'s office menu and builds no second pair', () => {
     const kit = kitFor('plain')
-    const menu = officeAgentTools('bot-orchard', kit.office)
+    const menu = officeAgentTools('bot-orchard', kit.office, appOffice)
     const builders = menu.filter(tool => tool.name === 'word_write' || tool.name === 'ppt_build')
     expect(builders).toHaveLength(2)
     for (const tool of builders) expect(kit.office).toContain(tool)
     expect(menu.length).toBeGreaterThan(builders.length)
-    const bare = officeAgentTools('bot-orchard', [])
+    const bare = officeAgentTools('bot-orchard', [], appOffice)
     expect(bare.map(tool => tool.name)).toEqual(menu.map(tool => tool.name).filter(name => name !== 'word_write' && name !== 'ppt_build'))
   })
 
@@ -109,7 +98,7 @@ describe('the tool kit built from plain inputs', () => {
       return [...[read, moved, sheet].map(facts), stamped]
     }
     const appKit = kitFor('app')
-    const app = await runAll(appKit, appOffice(appKit))
+    const app = await runAll(appKit, officeBuilders(appKit))
     const plain = await runAll(kitFor('plain'), kitFor('plain').office)
     expect(plain).toEqual(app)
     expect((plain[1] as { moved: number }).moved).toBe(1)

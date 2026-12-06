@@ -99,6 +99,12 @@ describe('the tool kit and the files it builds from', () => {
   })
 })
 
+describe('the files that hold the gates behind the desk, office and command ports', () => {
+  it.each(['src/main/desktop-agent.ts', 'src/main/office-live.ts', 'src/main/native-tools.ts', 'src/main/desktop-opt-in.ts', 'src/main/desktop-quiet-confirm.ts', 'src/main/scripted-desk.ts', 'src/main/host-tools.ts'])('%s never reaches the shell through its imports', file => {
+    expect(shellPath(file)).toBeNull()
+  })
+})
+
 describe('the model engine and the files it builds from', () => {
   it.each(['src/main/engine-claude.ts', 'src/main/engine-claude-session.ts', 'src/main/engine-claude-voice.ts', 'src/main/run-text.ts', 'src/main/usage-limit.ts'])('%s never reaches the shell through its imports', file => {
     expect(shellPath(file)).toBeNull()

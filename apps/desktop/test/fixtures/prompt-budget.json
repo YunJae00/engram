@@ -12,12 +12,12 @@
     "ceiling": 1089
   },
   "lead-runner": {
-    "size": 1813,
-    "ceiling": 1814
+    "size": 2221,
+    "ceiling": 2221
   },
   "lead-runner-tools": {
-    "size": 14093,
-    "ceiling": 14098
+    "size": 27632,
+    "ceiling": 27632
   },
   "teammate-reads-tools": {
     "size": 2271,
@@ -28,8 +28,8 @@
     "ceiling": 2412
   },
   "lead-full": {
-    "size": 2126,
-    "ceiling": 2157
+    "size": 2239,
+    "ceiling": 2239
   },
   "lead-bare": {
     "size": 1345,

@@ -7,8 +7,9 @@ vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn(), office
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: vi.fn() }))
 vi.mock('../src/main/application-work.js', () => ({ applicationWork: vi.fn(), clearApplicationWork: vi.fn() }))
 import { officeAgentTools } from '../src/main/office-live.js'
+import { appOffice } from '../src/main/office-port.js'
 it('a mail draft needs no recipient: the draft tool takes a body alone and goes to the draft command only', async () => {
-  const draft = officeAgentTools('bot-one', []).find(tool => tool.name === 'outlook_draft')!
+  const draft = officeAgentTools('bot-one', [], appOffice).find(tool => tool.name === 'outlook_draft')!
   expect(draft.argsSchema).toMatchObject({ required: ['body'] })
   await draft.run({ body: 'The club meets on Friday at 7 in room 3.' }, { task: 'Draft the club notice mail' })
   expect(host.request).toHaveBeenCalledTimes(1)
@@ -17,5 +18,5 @@ it('a mail draft needs no recipient: the draft tool takes a body alone and goes 
 })
 it('no office tool is offered when no office apps are available', () => {
   host.apps = null
-  expect(officeAgentTools('bot-one', [])).toEqual([])
+  expect(officeAgentTools('bot-one', [], appOffice)).toEqual([])
 })

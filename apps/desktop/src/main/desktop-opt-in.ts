@@ -1,5 +1,6 @@
 import type { AgentTool } from 'core'
 import { systemVolumeTool } from './desktop-volume.js'
+import type { DeskPort } from './desktop-agent.js'
 
 type AgentToolContext = Parameters<AgentTool['run']>[1]
 export interface DesktopActionContext extends AgentToolContext {
@@ -7,13 +8,13 @@ export interface DesktopActionContext extends AgentToolContext {
   approveAppAction?(app: string, control: string, snapshot: string, scope?: string, shown?: { app?: string; sending?: string }): Promise<boolean>
 }
 
-interface Consent {
+export interface Consent {
   enabled(): Promise<boolean>
   enable(): Promise<void>
   ask?: (what: { words: string; url: string; scope?: string }) => Promise<'approve' | 'always' | 'cancel' | 'later'>
 }
 
-export function desktopOptIn(tools: AgentTool[], consent: Consent): AgentTool[] {
+export function desktopOptIn(tools: AgentTool[], consent: Consent, desk: Pick<DeskPort, 'volume' | 'permissionState'>): AgentTool[] {
   let refused = false
   let declined = false
   const allow = async (signal?: AbortSignal) => {
@@ -49,16 +50,13 @@ export function desktopOptIn(tools: AgentTool[], consent: Consent): AgentTool[] 
     run: async (args, context) => { await allow(context.signal); return tool.run(args, scoped(context)) },
     ...(tool.runRich ? { runRich: async (args, context) => { await allow(context.signal); return tool.runRich!(args, scoped(context)) } } : {}),
   }))
-  const volume = systemVolumeTool()
+  const volume = systemVolumeTool(desk.volume)
   if (process.platform !== 'darwin' || !tools.some(tool => tool.name === 'list_apps')) return [...wrapped, volume]
   return [...wrapped, volume, {
     name: 'permission_state',
     description: PERMISSION_STATE_DESCRIPTION,
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
-    run: async (args, context) => {
-      const [{ permissionStateTool }, { catalogHost }] = await Promise.all([import('./desktop-permission-state.js'), import('./desktop-access.js')])
-      return permissionStateTool(catalogHost).run(args, context)
-    },
+    run: (args, context) => desk.permissionState(args, context),
   }]
 }
 

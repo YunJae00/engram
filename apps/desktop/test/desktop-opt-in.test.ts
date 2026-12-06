@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentTool } from 'core'
 import { desktopOptIn, type DesktopActionContext } from '../src/main/desktop-opt-in.js'
+
+const machine = { volume: async () => '', permissionState: async () => '' }
 import { appGateTitle, commandGate } from '../src/renderer/src/lib/threadLang.js'
 
 function fixture() {
@@ -9,7 +11,7 @@ function fixture() {
   const rich = vi.fn(async () => ({ text: 'App image' }))
   const tool: AgentTool = { name: 'read_desktop', description: 'Read app', argsSchema: {}, run, runRich: rich }
   const consent = { enabled: vi.fn(async () => enabled), enable: vi.fn(async () => { enabled = true }), ask: vi.fn(async () => 'approve' as 'approve' | 'cancel' | 'later') }
-  return { tools: desktopOptIn([tool], consent), consent, run, rich }
+  return { tools: desktopOptIn([tool], consent, machine), consent, run, rich }
 }
 it('asks before any desktop read, then reuses explicit consent for rich and text calls', async () => {
   const f = fixture()
@@ -37,7 +39,7 @@ it('does not grant control after Stop while approval is pending', async () => {
 it('does not access apps without an approval route and checks revocation on every call', async () => {
   const run = vi.fn(async () => 'text')
   let enabled = true
-  const [tool] = desktopOptIn([{ name: 'list_apps', description: '', argsSchema: {}, run }], { enabled: async () => enabled, enable: vi.fn() })
+  const [tool] = desktopOptIn([{ name: 'list_apps', description: '', argsSchema: {}, run }], { enabled: async () => enabled, enable: vi.fn() }, machine)
   await tool!.run({}, { task: 'Find app' })
   enabled = false
   await expect(tool!.run({}, { task: 'Find app' })).rejects.toThrow('Control apps in Settings')
@@ -51,7 +53,7 @@ it('uses a separate one-shot structured approval for consequential actions while
     if (await (context as import('../src/main/desktop-opt-in.js').DesktopActionContext).approveAppAction?.('Fixture', 'Send', 'observed-snapshot', 'private-scope-hash')) delivered++
     return 'checked'
   } }
-  const [wrapped] = desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask })
+  const [wrapped] = desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)
   await wrapped!.run({}, { task: 'Read only' })
   await wrapped!.run({}, { task: 'Send if approved' })
   expect(ask).toHaveBeenCalledTimes(2)
@@ -65,7 +67,7 @@ it('never delivers after Stop while a consequential approval is pending', async 
     if (await (context as import('../src/main/desktop-opt-in.js').DesktopActionContext).approveAppAction?.('Fixture', 'Send', 'observed-snapshot')) delivered()
     return 'checked'
   } }
-  const [wrapped] = desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask: async () => { abort.abort(); return 'approve' } })
+  const [wrapped] = desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask: async () => { abort.abort(); return 'approve' } }, machine)
   await expect(wrapped!.run({}, { task: 'Send if approved', signal: abort.signal })).rejects.toThrow()
   expect(delivered).not.toHaveBeenCalled()
 })
@@ -78,7 +80,7 @@ function gated(answers: ('approve' | 'cancel')[]) {
     seen.push(args['hands'] ? !!await c.approveComputerControl?.('bot-1') : !!await c.approveAppAction?.('window:85669:0', 'Send', 'snap', undefined, { app: 'Safari', sending: 'file:///tmp/form.html' }))
     return ''
   } }
-  return { tool: desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask })[0]!, ask, seen }
+  return { tool: desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)[0]!, ask, seen }
 }
 it('words the send gate with the app name and what is being sent, keyed by the same app and control', async () => {
   const g = gated(['approve'])

@@ -12,7 +12,8 @@ vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn(), office
 vi.mock('../src/main/application-work.js', () => ({ applicationWork: () => ({ signal: undefined, show: vi.fn() }), clearApplicationWork: vi.fn() }))
 import { officeBuildTools, type OfficeOutputs } from '../src/main/office-agent.js'
 import { officeAgentTools } from '../src/main/office-live.js'
-const officeFor = (lane: string, outputs?: OfficeOutputs) => officeAgentTools(lane, officeBuildTools(outputs, '', () => {}))
+import { appOffice } from '../src/main/office-port.js'
+const officeFor = (lane: string, outputs?: OfficeOutputs) => officeAgentTools(lane, officeBuildTools(outputs, '', () => {}), appOffice)
 import { createRequire } from 'node:module'
 const JSZip = createRequire(resolve('packages/core/package.json'))('jszip') as typeof import('../../../packages/core/node_modules/jszip')
 import { taskOutputs } from '../src/main/file-work.js'

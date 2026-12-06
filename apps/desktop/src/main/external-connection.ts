@@ -12,6 +12,7 @@ import { workEvidenceTools } from './work-evidence.js'
 import { evidenceFault } from 'core'
 import { resetLane } from './agent-browser.js'
 import { officeAgentTools } from './office-live.js'
+import { appOffice } from './office-port.js'
 import { officeBuildTools } from './office-agent.js'
 import { assertDesktopTurnNotStopped } from './desktop-control.js'
 import { clearApplicationWork } from './application-work.js'
@@ -52,7 +53,7 @@ const KEEP = { name: 'engram_keep', description: 'After a task\'s result is reco
 function availableTools(ctx: VaultContext, lane: string, office: boolean): AgentTool[] {
   return [
     ...botTools({ paths: ctx.paths, skillNotes: () => ctx.store.getAll(), retrieve: async () => [], courier: appCourier({ lane, awaitCompletion: true }) }).filter(tool => !['search_memory', 'run_procedure', 'ask_person'].includes(tool.name)),
-    ...workEvidenceTools(ctx.paths, lane), ...botFileTools(ctx.paths, lane, [], [], {}, appFileHost), ...(office ? officeAgentTools(lane, officeBuildTools(taskOutputs(ctx.paths), '', () => assertDesktopTurnNotStopped(lane))) : []),
+    ...workEvidenceTools(ctx.paths, lane), ...botFileTools(ctx.paths, lane, [], [], {}, appFileHost), ...(office ? officeAgentTools(lane, officeBuildTools(taskOutputs(ctx.paths), '', () => assertDesktopTurnNotStopped(lane)), appOffice) : []),
   ]
 }
 

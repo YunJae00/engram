@@ -1,3 +1,4 @@
+import { mockedDesk } from './desk-mocks.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QuietControlDto, QuietObservationDto } from '../src/shared/desktop.js'
 
@@ -13,6 +14,7 @@ vi.mock('../src/main/desktop-quiet.js', () => ({
 }))
 vi.mock('../src/main/desktop-quiet-confirm.js', async original => ({ ...await original<typeof import('../src/main/desktop-quiet-confirm.js')>(), prepareQuietConfirmation: fake.prepare, pressQuietConfirmed: fake.confirmed }))
 import { desktopAgentTools, irreversibleName } from '../src/main/desktop-agent.js'
+const desk = await mockedDesk()
 
 const control = (id: string, name: string, over: Partial<QuietControlDto> = {}): QuietControlDto => ({
   id, type: 'Button', name, value: null, placeholder: null, can: { set: false, press: true, text: false }, enabled: true, offscreen: false, focused: false, secret: false, ...over,
@@ -21,7 +23,7 @@ const field = (value: string | null) => control('c9', 'Message', { type: 'Edit',
 const screen = (controls: QuietControlDto[]): QuietObservationDto => ({
   window: '7', pid: 70, title: 'Messenger', snapshot: 'a'.repeat(32), controls, texts: [], skippedControls: 0, skippedTexts: 0, ms: 50, state: { foreground: false, idleMs: 9000, minimized: false },
 })
-const press = (control: string, approveAppAction: (...args: unknown[]) => Promise<boolean>, key?: string) => desktopAgentTools('bot-one').find(tool => tool.name === 'app_press')!
+const press = (control: string, approveAppAction: (...args: unknown[]) => Promise<boolean>, key?: string) => desktopAgentTools('bot-one', desk).find(tool => tool.name === 'app_press')!
   .run({ app: 'Messenger', snapshot: 'a'.repeat(32), control, ...(key ? { key } : {}) }, Object.assign({ task: '팀 채팅방에 회의 시간 알려줘' }, { approveAppAction }))
 
 beforeEach(() => {

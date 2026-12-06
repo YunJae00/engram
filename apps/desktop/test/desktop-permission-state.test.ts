@@ -7,6 +7,8 @@ vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
 vi.mock('../src/main/desktop-access.js', () => ({ catalogHost: () => fake.host }))
 import { permissionStateTool, readPermissionState } from '../src/main/desktop-permission-state.js'
 import { desktopOptIn } from '../src/main/desktop-opt-in.js'
+import { catalogHost } from '../src/main/desktop-access.js'
+import { osascript } from '../src/main/desktop-volume.js'
 import { permissionFailure } from '../src/main/desktop-permission.js'
 
 beforeEach(() => { vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin'); fake.ax = false; fake.screen = 'denied' })
@@ -75,12 +77,13 @@ it('permission read needs no app-control consent', async () => {
   fake.host = host({ accessibility: true, screenRecording: false, inputMonitoring: false })
   const consent = { enabled: vi.fn(async () => false), enable: vi.fn(async () => undefined), ask: vi.fn(async () => 'cancel' as const) }
   const listRun = vi.fn(async () => '[]')
-  const tools = desktopOptIn([{ name: 'list_apps', description: 'List app launchers.', argsSchema: {}, run: listRun }], consent)
+  const machine = { volume: osascript, permissionState: (args: Record<string, unknown>, context: { task: string }) => permissionStateTool(catalogHost).run(args, context) }
+  const tools = desktopOptIn([{ name: 'list_apps', description: 'List app launchers.', argsSchema: {}, run: listRun }], consent, machine)
   const read = tools.find(tool => tool.name === 'permission_state')!
   const ko = await read.run({}, { task: '권한 뭐 켜져 있어?' })
   for (const line of ['손쉬운 사용: 켜짐', '화면 기록: 꺼짐', '입력 모니터링: 꺼짐']) expect(ko).toContain(line)
   expect(consent.ask).not.toHaveBeenCalled(); expect(consent.enable).not.toHaveBeenCalled(); expect(consent.enabled).not.toHaveBeenCalled()
   expect(listRun).not.toHaveBeenCalled()
   await expect(tools.find(tool => tool.name === 'list_apps')!.run({}, { task: 'list apps' })).rejects.toThrow('not approved')
-  expect(desktopOptIn([{ name: 'read_desktop', description: 'Read app', argsSchema: {}, run: vi.fn() }], consent).some(tool => tool.name === 'permission_state')).toBe(false)
+  expect(desktopOptIn([{ name: 'read_desktop', description: 'Read app', argsSchema: {}, run: vi.fn() }], consent, machine).some(tool => tool.name === 'permission_state')).toBe(false)
 })

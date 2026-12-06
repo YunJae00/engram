@@ -14,6 +14,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { mistypedWords, officeBuildTools } from '../src/main/office-agent.js'
 import { officeAgentTools } from '../src/main/office-live.js'
+import { appOffice } from '../src/main/office-port.js'
 import { artifactDirectory, botFileTools, placeInTask, saveOutput, taskOutputs, twinsFile } from '../src/main/file-work.js'
 import { appFileHost } from '../src/main/file-host.js'
 import { deliverOutputs, withFiles } from '../src/main/native-tools.js'
@@ -38,7 +39,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 const turnTools = (turn: string, attached: string[] = [], personal = '') => {
   const made = new Set<string>()
-  return [...officeAgentTools('bot-sales', officeBuildTools(taskOutputs(paths(), async () => task, made, turn), personal, () => {})), ...botFileTools(paths(), 'bot-sales', attached, [task], { turn, made }, appFileHost)]
+  return [...officeAgentTools('bot-sales', officeBuildTools(taskOutputs(paths(), async () => task, made, turn), personal, () => {}), appOffice), ...botFileTools(paths(), 'bot-sales', attached, [task], { turn, made }, appFileHost)]
 }
 const use = async (tools: ReturnType<typeof turnTools>, name: string, args: Record<string, unknown>) => JSON.parse(await tools.find(tool => tool.name === name)!.run(args, { task: 'x' })) as Record<string, unknown> & { path: string; taskPath: string; artifact: string; sha256: string }
 const files = async (ext: string) => (await readdir(task)).filter(file => file.endsWith(ext)).sort()

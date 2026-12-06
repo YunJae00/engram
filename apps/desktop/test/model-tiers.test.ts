@@ -667,7 +667,7 @@ describe('Claude command sandbox', () => {
 
   it('confines the session: no network, private folder unreadable, writes only in the task folder', async () => {
     const paths = vaultPaths(root)
-    const options = { paths, channel: 'bot-1', cwd: join(paths.cache, 'work', 'bot-1'), mode: 'auto' as const, onStep: () => undefined, audit: () => undefined }
+    const options = { paths, channel: 'bot-1', home: [join('C:/home', 'documents')], cwd: join(paths.cache, 'work', 'bot-1'), mode: 'auto' as const, onStep: () => undefined, audit: () => undefined }
     await mkdir(options.cwd, { recursive: true })
     const boxed = await botNativeTools({ ...options, commands: 'sandboxed-ask' }), open = await botNativeTools({ ...options, commands: 'open' })
     expect([boxed.commands, open.commands, (await botNativeTools({ ...options, commands: 'sandboxed' })).commands]).toEqual(['sandboxed-ask', 'open', 'sandboxed'])

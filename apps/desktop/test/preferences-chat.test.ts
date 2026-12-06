@@ -108,5 +108,7 @@ it('the chat handler has no settings reply of its own: every sentence reaches th
   const handler = ipc.slice(ipc.indexOf('async function handleChatSend('))
   expect(ipc).not.toMatch(/settingsChat\.(say|opening)\(/)
   expect(handler).not.toContain('isPersonSentence(')
-  expect(ipc).toContain("settingsChat.tool(async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve')")
+  expect(ipc).toContain("preferences: settingsChat,")
+  expect(ipc).toContain("confirm: async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve',")
+  expect(await readFile('apps/desktop/src/main/tool-kit.ts', 'utf8')).toContain('[host.preferences.tool(host.confirm)]')
 })

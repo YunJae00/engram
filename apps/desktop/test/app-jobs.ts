@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { AgentTool, DelegatedTask, Engine, ToolSessionJob, VaultPaths } from 'core'
@@ -13,6 +13,7 @@ export const GREETING = '안녕하세요'
 export const MESSAGE_BOUND = 2_000
 export const ATTACHMENT_BOUND = 120_000
 export const TEAM_REPLY = 'Figma ships auto layout for slides https://figma.example/releases'
+export const homeFolders = (): string[] => ['documents', 'desktop', 'downloads'].map(name => join(host.home, name))
 export const host = { home: '', office: true, desktop: true, handlers: new Map<string, (...args: unknown[]) => unknown>() }
 
 const stub = (): unknown => new Proxy(function () {}, { get: (_t, key) => typeof key === 'symbol' || key === 'then' ? undefined : stub(), apply: () => stub(), construct: () => stub() as object })
@@ -74,13 +75,6 @@ export async function scratchRoot(name: string): Promise<string> {
   return await mkdtemp(join(base, `${name}-`))
 }
 
-async function deskActivityTool(): Promise<AgentTool> {
-  const source = (await readFile(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')).split('\n')
-  const at = source.findIndex(line => line.includes("name: 'desk_activity'"))
-  const shape = new Function(`return ({${source.slice(at, at + 3).join('\n')}})`)() as Omit<AgentTool, 'run'>
-  return { ...shape, run: async () => '' }
-}
-
 export interface AppWorld {
   engineId: EngineId
   root: string
@@ -100,23 +94,18 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const core = await import('core')
   const { updateBot } = await import('../../../packages/core/src/bots.js')
   const { teamRunner } = await import('../src/main/team-runner.js')
-  const { toolKit } = await import('../src/main/tool-kit.js')
+  const { fullMenu } = await import('../src/main/tool-kit.js')
   const { appCourier } = await import('../src/main/app-courier.js')
   const { taskOutputs } = await import('../src/main/file-work.js')
   const { workFolderFor, botNativeTools, commandSandbox } = await import('../src/main/native-tools.js')
   const { appFileHost } = await import('../src/main/file-host.js')
-  const { desktopOptIn } = await import('../src/main/desktop-opt-in.js')
-  const { desktopAgentTools } = await import('../src/main/desktop-agent.js')
+  const { appDesk } = await import('../src/main/desk-port.js')
+  const { appOffice } = await import('../src/main/office-port.js')
   const { DesktopHost } = await import('../src/main/desktop-host.js')
-  const { officeAgentTools } = await import('../src/main/office-live.js')
   const { workEvidenceTools } = await import('../src/main/work-evidence.js')
-  const { notificationsTool } = await import('../src/main/notification-watch.js')
-  const { standingApprovalsTool } = await import('../src/main/approval-tools.js')
   const { approvalsStore } = await import('../src/main/approvals.js')
-  const { teammateSettingsTool } = await import('../src/main/teammate-tools.js')
   const { preferencesChat } = await import('../src/main/preferences-chat.js')
-  const { WATCHABLE } = await import('../src/main/task-watch.js')
-  const { isHelperLane } = await import('../src/main/helper-lanes.js')
+  const { WATCHABLE } = await import('../src/main/watch-files.js')
   vi.spyOn(DesktopHost, 'available').mockImplementation(() => host.desktop)
   host.home = join(root, 'home')
   await mkdir(host.home, { recursive: true })
@@ -127,13 +116,12 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const engine = recorder(engineId, jobs, quick)
   const ctx = { paths, git: null, engines: [engine], store: { getAll: () => [], search: () => [], get: () => undefined } } as unknown as VaultContext
   const approvals = approvalsStore(host.home)
-  const desk = await deskActivityTool()
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
   const offline = async (): Promise<never> => { throw new Error('offline') }
   const toolSet: AppWorld['toolSet'] = async input => {
     const { channel, native, attachments } = input
     const composed = new Set<string>(), turnId = 'turn'
-    const kit = toolKit({
+    return fullMenu({
       paths, channel, log: () => undefined,
       courier: { ...appCourier({ askBeforePress: async () => 'approve', lane: channel, onLook: () => undefined, onAside: () => undefined }), fetchPage: offline },
       web: { batchReads: true, skillNotes: () => [], wallMet: () => undefined, searchTemplate: async () => null, runProcedure: async () => '', guided: false, learnSearch: async () => undefined },
@@ -141,17 +129,12 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => undefined },
       ...(channel.startsWith('bot-') ? { bot: { schedule: { list: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, watchable: WATCHABLE, ...(input.primary ? { duty: true as const } : {}) }, changed: () => undefined, said: () => '', kept: () => undefined } } : {}),
       files: { readable: [...attachments.paths], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: async () => 'cancel', korean: () => true, made: composed, turn: turnId }, host: appFileHost },
+      host: { activity: async () => null, notifications: async () => [], approvals, preferences: preferencesChat(ctx, approvals), confirm: async () => false, changed: () => undefined },
+      evidence: workEvidenceTools(paths, channel),
+      attachments: attachments.tools,
+      team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, home: homeFolders(), commands: commandSandbox(engineId), mode: 'auto', attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), onStep: () => undefined, audit: () => undefined }), toolsFor: (lane, own) => toolSet({ ...input, channel: lane, native: own }) }, changed: () => undefined },
+      apps: { desk: appDesk, office: appOffice, consent: { enabled: async () => input.computerUse, enable: async () => undefined, ask: async () => 'cancel' } },
     })
-    const appTools = desktopOptIn([...officeAgentTools(channel, kit.office), ...desktopAgentTools(channel)], { enabled: async () => input.computerUse, enable: async () => undefined, ask: async () => 'cancel' })
-    return [...kit.web, ...workEvidenceTools(paths, channel), ...attachments.tools,
-      ...kit.team, ...team.tools(channel, { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, commands: commandSandbox(engineId), mode: 'auto', attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), onStep: () => undefined, audit: () => undefined }), toolsFor: (lane, own) => toolSet({ ...input, channel: lane, native: own }) }, () => undefined),
-      desk,
-      notificationsTool(ctx),
-      standingApprovalsTool(approvals),
-      ...(channel.startsWith('bot-') && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), () => undefined)] : []),
-      ...(channel.startsWith('bot-') && !channel.includes('~') ? [preferencesChat(ctx, approvals).tool(async () => false)] : []),
-      ...kit.learning,
-      ...kit.files, ...appTools]
   }
   return { engineId, root, paths, ctx, bot, channel: `bot-${bot.id}`, engine, jobs, quick, team, toolSet }
 }
@@ -181,7 +164,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const onScreen = screenLine({ on: false }, undefined)
   const resume = (await readResume(paths, bot.id, history)).text
   const named = [message, ...history.filter(one => one.role === 'user').map(one => one.text)].join('\n')
-  const native = await botNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
+  const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
   const earlierOutputs = await linkedOutputs(artifactDirectory(paths), history)
   const everyTool = await world.toolSet({ channel, native, computerUse, attachments, primary: bot.primary === true, named })
   const handedBack = core.employeesAnswer(report)
@@ -206,7 +189,7 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   const ask = '피그마 새 기능 조사하고 엑셀로 정리한 뒤 광고 문구 3개 뽑아줘'
   const created = await core.createTask(paths, ask, bot.id)
   await core.updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
-  const native = await botNativeTools({ paths, channel, cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
+  const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
   const tools = await world.toolSet({ channel, native, computerUse: false, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true, named: ask })
   const from = world.jobs.length
   await core.teamTool(paths, () => undefined).run({ add: [{ name: 'Haneul', role: 'research' }, { name: 'Doyun', role: 'spreadsheets' }, { name: 'Bora', role: 'copy' }] }, { task: '' })
@@ -222,8 +205,10 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
 export async function runnerLeadJob(engineId: EngineId, root: string, message = GREETING, history: HistoryTurn[] = []): Promise<{ job: ToolSessionJob; quick?: string; paths: VaultPaths }> {
   await loadCounters()
   const { answer, openWorld } = await import('../src/main/answer.js')
+  const { fitMachine } = await import('../src/main/runner.js')
   const jobs: ToolSessionJob[] = [], quick: string[] = []
   const world = await openWorld(root, recorder(engineId, jobs, quick))
+  await fitMachine(world, root, {}, [], () => undefined)
   world.history.push(...history)
   await answer(world, message)
   return { job: jobs[0]!, ...(quick[0] ? { quick: quick[0] } : {}), paths: world.paths }
@@ -234,8 +219,10 @@ export async function helperJob(engineId: EngineId, root: string, question = '�
   const core = await import('core')
   const { openWorld, worldTools } = await import('../src/main/answer.js')
   const { lookAsHelper } = await import('../src/main/helper-lanes.js')
+  const { fitMachine } = await import('../src/main/runner.js')
   const jobs: ToolSessionJob[] = []
   const world = await openWorld(root, recorder(engineId, []))
+  await fitMachine(world, root, {}, [], () => undefined)
   await lookAsHelper({ channel: `bot-${world.botId}`, engine: recorder(engineId, jobs), workdir: core.engineCwd(world.paths), guided: false, toolsFor: async () => worldTools(world, question), onStep: () => undefined }, question, 0)
   return jobs[0]!
 }

@@ -3,10 +3,11 @@ import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises
 import { join, resolve } from 'node:path'
 import { vaultPaths } from 'core'
 
-vi.mock('electron', () => ({ app: { getPath: (name: string) => join('C:/home', name) } }))
 import { botNativeTools, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { COMMAND_DELETE_RULE, sessionFlags, sessionRules } from 'core/src/prompt'
+
+const HOME = ['documents', 'desktop', 'downloads'].map(name => join('C:/home', name))
 
 let root: string, cwd: string, documents: string, cache: string, privateDir: string
 const policy = (ask?: NativePolicy['ask']): NativePolicy => ({ cwd, roots: [cwd, join(cache, 'artifacts'), documents], cacheDir: cache, privateDir, commands: { allowed: false }, ...(ask ? { ask } : {}) })
@@ -208,7 +209,7 @@ describe('native tool policy', () => {
 
   it('keeps command consent separate for two workspaces with the same bot identifier', async () => {
     const ask = vi.fn(async () => 'approve' as const)
-    const options = { channel: 'same-chat', ask, onStep: vi.fn(), audit: vi.fn() }
+    const options = { channel: 'same-chat', home: HOME, ask, onStep: vi.fn(), audit: vi.fn() }
     const one = await botNativeTools({ ...options, paths: vaultPaths(join(root, 'one')) })
     const two = await botNativeTools({ ...options, paths: vaultPaths(join(root, 'two')) })
     const signal = new AbortController().signal
@@ -219,7 +220,7 @@ describe('native tool policy', () => {
 
   it('does not reuse sandboxed consent for unsandboxed commands in the same bot', async () => {
     const ask = vi.fn<NonNullable<NativePolicy['ask']>>(async () => 'approve')
-    const options = { paths: vaultPaths(join(root, 'one')), channel: 'same-chat', ask, onStep: vi.fn(), audit: vi.fn() }
+    const options = { paths: vaultPaths(join(root, 'one')), channel: 'same-chat', home: HOME, ask, onStep: vi.fn(), audit: vi.fn() }
     const bounded = await botNativeTools({ ...options, commands: 'sandboxed-ask' })
     const full = await botNativeTools(options)
     const signal = new AbortController().signal
@@ -270,7 +271,7 @@ describe('permission modes', () => {
     type Verdict = Awaited<ReturnType<NonNullable<NativePolicy['ask']>>>
     const live = () => new AbortController().signal
     const deferred = () => { let resolve!: (v: Verdict) => void; const promise = new Promise<Verdict>(r => { resolve = r }); return { promise, resolve } }
-    const tools = (name: string, ask: NativePolicy['ask'], mode?: 'each') => botNativeTools({ paths: vaultPaths(join(root, name)), channel: 'bot-d', ...(mode ? { mode } : {}), ask, onStep: vi.fn(), audit: vi.fn() })
+    const tools = (name: string, ask: NativePolicy['ask'], mode?: 'each') => botNativeTools({ paths: vaultPaths(join(root, name)), channel: 'bot-d', home: HOME, ...(mode ? { mode } : {}), ask, onStep: vi.fn(), audit: vi.fn() })
     const ask = vi.fn<NonNullable<NativePolicy['ask']>>().mockResolvedValueOnce('cancel').mockResolvedValue('approve')
     const t1 = await tools('decline', ask, 'each')
     expect((await t1.decide('Bash', { command: 'python3 -c "import docx" || pip3 show python-docx' }, live())).message).toContain('this command')
@@ -316,7 +317,7 @@ describe('permission modes', () => {
   it('keeps host plumbing tools out of the step line but still audits them', async () => {
     const onStep = vi.fn()
     const audit = vi.fn()
-    const tools = await botNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-free', onStep, audit })
+    const tools = await botNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-free', home: HOME, onStep, audit })
     tools.onCall!('ToolSearch', { query: 'select:x' })
     tools.onCall!('TodoWrite', { todos: [{ content: 'a', status: 'pending' }] })
     expect(onStep).not.toHaveBeenCalled()
@@ -327,13 +328,13 @@ describe('permission modes', () => {
   })
 
   it('carries the mode to the runtime', async () => {
-    const tools = await botNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-1', mode: 'each', onStep: vi.fn(), audit: vi.fn() })
+    const tools = await botNativeTools({ paths: vaultPaths(join(root, 'one')), channel: 'bot-1', home: HOME, mode: 'each', onStep: vi.fn(), audit: vi.fn() })
     expect(tools.mode).toBe('each')
     expect(tools.ready!()).toBe(false)
   })
 
   it('reports commands ready only when chosen or already approved for this bot', async () => {
-    const options = { channel: 'bot-2', onStep: vi.fn(), audit: vi.fn(), ask: async () => 'approve' as const }
+    const options = { channel: 'bot-2', home: HOME, onStep: vi.fn(), audit: vi.fn(), ask: async () => 'approve' as const }
     expect((await botNativeTools({ ...options, paths: vaultPaths(join(root, 'a')), mode: 'auto', commands: 'sandboxed' })).ready!()).toBe(true)
     expect((await botNativeTools({ ...options, paths: vaultPaths(join(root, 'full')), mode: 'auto' })).ready!()).toBe(false)
     const once = await botNativeTools({ ...options, paths: vaultPaths(join(root, 'b')) })
@@ -389,7 +390,7 @@ describe('where a bot works', () => {
     await expect(rememberWorkFolder(paths, 'bot-c', join(root, 'outside'))).rejects.toThrow('inside this workspace')
     await writeFile(join(paths.cache, 'work', 'claims.json'), JSON.stringify({ 'bot-c': join(root, 'outside') }))
     await expect(workFolderFor(paths, 'bot-c')).rejects.toThrow('inside this workspace')
-    await expect(botNativeTools({ paths, channel: 'bot-c', cwd: join(root, 'outside'), onStep: vi.fn(), audit: vi.fn() })).rejects.toThrow('inside this workspace')
+    await expect(botNativeTools({ paths, channel: 'bot-c', home: HOME, cwd: join(root, 'outside'), onStep: vi.fn(), audit: vi.fn() })).rejects.toThrow('inside this workspace')
   })
   it('uses its own folder unless one was assigned to it, which it keeps across restarts', async () => {
     const paths = vaultPaths(join(root, 'one'))
@@ -399,7 +400,7 @@ describe('where a bot works', () => {
     await rememberWorkFolder(paths, 'bot-1', join(paths.cache, 'work', 'spare-x'))
     expect(await workFolderFor(paths, 'bot-1')).toBe(join(paths.cache, 'work', 'spare-x'))
     expect(await workFolderFor(paths, 'bot-2')).toBe(join(paths.workspace, 'tasks', 'bot-2'))
-    const tools = await botNativeTools({ paths, channel: 'bot-1', onStep: vi.fn(), audit: vi.fn() })
+    const tools = await botNativeTools({ paths, channel: 'bot-1', home: HOME, onStep: vi.fn(), audit: vi.fn() })
     expect(tools.cwd).toBe(join(paths.cache, 'work', 'spare-x'))
   })
 })

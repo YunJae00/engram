@@ -72,7 +72,7 @@ const pinned = JSON.parse(readFileSync(new URL('fixtures/plan-pinned.json', impo
 const CLAUDE_PREFIX = /^mcp__(engram|voice)__/
 const CARRIER_KEYS = new Set(['required', 'additionalProperties'])
 const SLOT: Record<string, 'tool' | 'native' | 'none'> = {
-  'first-line': 'none', 'runner-lead': 'tool', 'app-lead-every-tool-computer-use-off': 'native', 'app-lead-every-tool-computer-use-on': 'native', 'app-lead-no-desktop-no-office': 'native',
+  'first-line': 'none', 'runner-lead': 'native', 'app-lead-every-tool-computer-use-off': 'native', 'app-lead-every-tool-computer-use-on': 'native', 'app-lead-no-desktop-no-office': 'native',
   'app-lead-merge': 'tool', 'teammate-reading': 'tool', 'teammate-maker': 'native', 'teammate-writer': 'tool', helper: 'tool',
 }
 

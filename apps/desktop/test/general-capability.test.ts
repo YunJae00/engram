@@ -13,7 +13,7 @@ const botFileTools = (paths: Parameters<typeof hostFileTools>[0], lane: string, 
 import { botNativeTools, deliverOutputs, mentionedOutputs, nativeDecision, rememberWorkFolder, withFiles, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 
 let root: string, paths: VaultPaths
-const quiet = { onStep: vi.fn(), audit: vi.fn() }
+const quiet = { onStep: vi.fn(), audit: vi.fn(), get home() { return ['documents', 'desktop', 'downloads'].map(name => `${state.home}/${name}`) } }
 const context = { task: 'Make a file.' }
 type Shown = { answer: string; files?: FileCard[] }
 const cards = (result: Shown): FileCard[] => result.files ?? []

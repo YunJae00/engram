@@ -1,3 +1,4 @@
+import { mockedDesk } from './desk-mocks.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopObservationDto } from '../src/shared/desktop.js'
 
@@ -14,7 +15,8 @@ vi.mock('../src/main/desktop-sequence.js', () => ({ desktopSequence: fake.sequen
 vi.mock('../src/main/desktop-host.js', () => ({ DesktopHost: { available: () => true } }))
 vi.mock('../src/main/desktop-quiet.js', () => ({ quietVerdict: () => ({ verdict: 'bare', title: 'Fixture' }), quietScan: vi.fn(), quietSnapshot: vi.fn(), quietSet: vi.fn(), quietPress: vi.fn(), quietText: vi.fn(), quietControlName: vi.fn() }))
 let { desktopAgentTools } = await import('../src/main/desktop-agent.js')
-const freshAgent = async (): Promise<void> => { vi.resetModules(); ({ desktopAgentTools } = await import('../src/main/desktop-agent.js')) }
+let desk = await mockedDesk()
+const freshAgent = async (): Promise<void> => { vi.resetModules(); ({ desktopAgentTools } = await import('../src/main/desktop-agent.js')); (desk = await mockedDesk()) }
 import { desktopInputArgs } from '../src/main/desktop-input-args.js'
 import { typeArgs, typedReport } from '../src/main/desktop-text-insert.js'
 
@@ -23,7 +25,7 @@ const field = (value: string | null): DesktopObservationDto => ({
   snapshot: 'after', truncated: false, focusedControl: 'f1', bounds: { x: 0, y: 0, width: 100, height: 100 },
   nodes: [{ id: 'e1', runtimeId: 'f1', controlType: 'AXTextArea', name: 'Message', value, bounds: { x: 0, y: 0, width: 100, height: 20 } }],
 })
-const tool = (name: string) => desktopAgentTools('bot-one').find(one => one.name === name)!
+const tool = (name: string) => desktopAgentTools('bot-one', desk).find(one => one.name === name)!
 const run = async (name: string, args: unknown, approve?: () => Promise<boolean>) =>
   JSON.parse(await tool(name).run(args as Record<string, unknown>, { task: 'Write a draft', ...(approve ? { approveAppAction: approve } : {}) } as never)) as Record<string, unknown>
 const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/

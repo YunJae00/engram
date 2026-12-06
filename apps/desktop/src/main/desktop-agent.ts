@@ -1,25 +1,58 @@
 import type { DesktopActionContext } from './desktop-opt-in.js'
-import { showWorkPreview } from './work-preview.js'
+import type { showWorkPreview } from './work-preview.js'
 import type { DesktopNodeDto, DesktopObservationDto, QuietObservationDto } from '../shared/desktop.js'
 import { clickSettled, observationKey, quietKey, scrollPages, settle, STILL_CHANGING } from './desktop-settle.js'
 import { desktopTools, heldForPerson, LEFT_FOR_PERSON, liveDocumentTools, quietDesktopTools, sent, typedFor, typedUnsent, type AgentTool, type DesktopAction, type ToolOutcome } from 'core'
-import { permissionFailure } from './desktop-permission.js'
-import { retryOnPermission } from './desktop-permission-retry.js'
+import type { permissionFailure } from './desktop-permission.js'
+import type { retryOnPermission } from './desktop-permission-retry.js'
 import { desktopFailure } from './desktop-failure.js'
-import { desktopImage } from './desktop-image.js'
-import { bindDesktopForLane, catalogHost, desktopBinding, desktopWindows } from './desktop-access.js'
-import { officeStartRefused } from './office-mac.js'
-import { accessLiveDocument, desktopObservation, setDesktopHandoverReset, assertDesktopTurnNotStopped, actOnDesktop, desktopControlStatus, startDesktopControl, openDesktopApp, readControlledDesktop, withDesktopActivity } from './desktop-control.js'
-import { DesktopHost } from './desktop-host.js'
-import { desktopSequence } from './desktop-sequence.js'
-import { quietControlName, quietSnapshot, quietPress, quietScan, quietSet, quietText, quietVerdict } from './desktop-quiet.js'
+import type { desktopImage } from './desktop-image.js'
+import type { bindDesktopForLane, desktopBinding, desktopWindows } from './desktop-access.js'
+import type { officeStartRefused } from './office-mac.js'
+import type { accessLiveDocument, desktopObservation, setDesktopHandoverReset, assertDesktopTurnNotStopped, actOnDesktop, desktopControlStatus, startDesktopControl, openDesktopApp, readControlledDesktop, withDesktopActivity } from './desktop-control.js'
+import type { desktopSequence } from './desktop-sequence.js'
+import type { quietControlName, quietSnapshot, quietPress, quietScan, quietSet, quietText, quietVerdict } from './desktop-quiet.js'
 import { formatPress, formatScan, formatSet, formatText } from './desktop-quiet-format.js'
 import { prepareQuietConfirmation, pressQuietConfirmed, confirmationFailure } from './desktop-quiet-confirm.js'
 import { flog } from './flog.js'
-import { permissionDenied } from './desktop-permission-state.js'
-export { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
+import type { permissionDenied } from './desktop-permission-state.js'
 import { outcomeChain } from './desktop-outcome.js'
+import type { systemVolumeTool } from './desktop-volume.js'
 import { sendsKey, typeArgs, typedReport, typedUnverified, withTypeReceipt, type TypeReceipt } from './desktop-text-insert.js'
+
+export interface DeskPort {
+  available(): boolean
+  listApps(): Promise<unknown>
+  volume: NonNullable<Parameters<typeof systemVolumeTool>[0]>
+  permissionState: AgentTool['run']
+  showWorkPreview: typeof showWorkPreview
+  permissionFailure: typeof permissionFailure
+  retryOnPermission: typeof retryOnPermission
+  permissionDenied: typeof permissionDenied
+  desktopImage: typeof desktopImage
+  bindDesktopForLane: typeof bindDesktopForLane
+  desktopBinding: typeof desktopBinding
+  desktopWindows: typeof desktopWindows
+  officeStartRefused: typeof officeStartRefused
+  accessLiveDocument: typeof accessLiveDocument
+  desktopObservation: typeof desktopObservation
+  setDesktopHandoverReset: typeof setDesktopHandoverReset
+  assertDesktopTurnNotStopped: typeof assertDesktopTurnNotStopped
+  actOnDesktop: typeof actOnDesktop
+  desktopControlStatus: typeof desktopControlStatus
+  startDesktopControl: typeof startDesktopControl
+  openDesktopApp: typeof openDesktopApp
+  readControlledDesktop: typeof readControlledDesktop
+  withDesktopActivity: typeof withDesktopActivity
+  desktopSequence: typeof desktopSequence
+  quietControlName: typeof quietControlName
+  quietSnapshot: typeof quietSnapshot
+  quietPress: typeof quietPress
+  quietScan: typeof quietScan
+  quietSet: typeof quietSet
+  quietText: typeof quietText
+  quietVerdict: typeof quietVerdict
+}
 
 const IRREVERSIBLE = /\b(send|submit|post|publish|delete|remove|pay|purchase|buy|save|apply|confirm order|sign out|log out)\b|보내기|전송|제출|게시|삭제|제거|결제|구매|저장|적용|주문|로그아웃/i
 export const irreversibleName = (name: string): boolean => IRREVERSIBLE.test(name)
@@ -31,27 +64,27 @@ export function shownDraft(fields: { value?: string | null | undefined; secret: 
 
 const mayRetryClick = (node: DesktopNodeDto) => !irreversibleName(node.name) && !/CheckBox|RadioButton|Switch|Toggle/i.test(node.controlType)
 
-async function lookDesktop(lane: string, signal?: AbortSignal, app?: string): Promise<ToolOutcome> {
+async function lookDesktop(desk: DeskPort, lane: string, signal?: AbortSignal, app?: string): Promise<ToolOutcome> {
   signal?.throwIfAborted()
-  assertDesktopTurnNotStopped(lane)
-  if (!app && !desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.')
-  const binding = await bindDesktopForLane(lane, app ? { app } : {})
-  showWorkPreview(binding)
-  return desktopImage(binding, () => readControlledDesktop(lane, signal), signal)
+  desk.assertDesktopTurnNotStopped(lane)
+  if (!app && !desk.desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.')
+  const binding = await desk.bindDesktopForLane(lane, app ? { app } : {})
+  desk.showWorkPreview(binding)
+  return desk.desktopImage(binding, () => desk.readControlledDesktop(lane, signal), signal)
 }
 
-async function listWindows(signal?: AbortSignal): Promise<string> {
+async function listWindows(desk: DeskPort, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted()
-  const windows = await desktopWindows()
+  const windows = await desk.desktopWindows()
   signal?.throwIfAborted()
   if (windows.length === 0) return 'No app windows are open.'
   return windows.map((one) => `- ${one.id} ${one.name}${one.foreground ? ' (in front)' : ''}`).join('\n')
 }
 
-async function readAgain(lane: string, app: string, receipt: string, observed?: () => void, signal?: AbortSignal, before?: QuietObservationDto, field?: { runtimeId?: string; name: string; type: string }): Promise<string> {
+async function readAgain(desk: DeskPort, lane: string, app: string, receipt: string, observed?: () => void, signal?: AbortSignal, before?: QuietObservationDto, field?: { runtimeId?: string; name: string; type: string }): Promise<string> {
   const result = JSON.parse(receipt) as Record<string, unknown>
   try {
-    const { view: reading, settled } = await settle(() => quietScan(lane, app, undefined, signal), quietKey, signal ? { signal } : {})
+    const { view: reading, settled } = await settle(() => desk.quietScan(lane, app, undefined, signal), quietKey, signal ? { signal } : {})
     const appNow = formatScan(reading, undefined)
     const unchangedContainer = settled && before && quietKey(before) === quietKey(reading)
     const nearby = Array.isArray(result.nearby) ? result.nearby.map((button: { id: string; runtimeId?: string; name: string }) => {
@@ -64,38 +97,39 @@ async function readAgain(lane: string, app: string, receipt: string, observed?: 
     return JSON.stringify({ ...result, ...(nearby ? { nearby } : {}), appNow, ...(field ? { valueNow: valueNow ?? null, setField: { name: field.name, type: field.type } } : {}), ...(settled ? {} : { stillChanging: STILL_CHANGING }), ...(unchangedContainer ? desktopFailure('No observed effect', { delivered: true, container: true }) : {}) })
   } catch (error) {
     signal?.throwIfAborted()
-    return JSON.stringify({ ...result, observationMayBeStale: true, ...await permissionFailure(error, lane, { delivered: true }) })
+    return JSON.stringify({ ...result, observationMayBeStale: true, ...await desk.permissionFailure(error, lane, { delivered: true }) })
   }
 }
 
 const CATALOG_MS = 10 * 60_000
-let catalog: { at: number; list: Promise<string> } | null = null
-function appCatalog(): Promise<string> {
+const catalogs = new WeakMap<DeskPort, { at: number; list: Promise<string> }>()
+function appCatalog(desk: DeskPort): Promise<string> {
+  let catalog = catalogs.get(desk)
   if (!catalog || Date.now() - catalog.at > CATALOG_MS) {
-    const list = catalogHost().request('listApps', {}).then(apps => JSON.stringify(apps))
-    catalog = { at: Date.now(), list }
-    list.catch(() => { if (catalog?.list === list) catalog = null })
+    const list = desk.listApps().then(apps => JSON.stringify(apps))
+    catalogs.set(desk, catalog = { at: Date.now(), list })
+    list.catch(() => { if (catalogs.get(desk)?.list === list) catalogs.delete(desk) })
   }
   return catalog.list
 }
 
 const leftForPerson = JSON.stringify({ [LEFT_FOR_PERSON]: true, pressed: false, delivery: 'not_delivered' })
-export function desktopAgentTools(lane: string): AgentTool[] {
-  if (!DesktopHost.available()) return []
-  const surface = (): string => desktopBinding(lane)?.name ?? ''
+export function desktopAgentTools(lane: string, desk: DeskPort): AgentTool[] {
+  if (!desk.available()) return []
+  const surface = (): string => desk.desktopBinding(lane)?.name ?? ''
   const quiet = quietDesktopTools({
-    scan: async (app, find, signal, options) => formatScan(await quietScan(lane, app, find, signal, options), find),
+    scan: async (app, find, signal, options) => formatScan(await desk.quietScan(lane, app, find, signal, options), find),
     set: async (app, snapshot, control, text, expected, reader, context) => {
-      const target = quietSnapshot(snapshot)?.controls.find(item => item.id === control)
-      const receipt = await quietSet(lane, app, snapshot, control, text, expected, context.signal)
+      const target = desk.quietSnapshot(snapshot)?.controls.find(item => item.id === control)
+      const receipt = await desk.quietSet(lane, app, snapshot, control, text, expected, context.signal)
       const result = formatSet(receipt, text)
       if (receipt.landed) typedFor(lane, app, reader, receipt.exact ? control : undefined)
-      return readAgain(lane, app, result, context.onObservedAfterAction, context.signal, undefined, target && { ...(target.runtimeId ? { runtimeId: target.runtimeId } : {}), name: target.name, type: target.type })
+      return readAgain(desk, lane, app, result, context.onObservedAfterAction, context.signal, undefined, target && { ...(target.runtimeId ? { runtimeId: target.runtimeId } : {}), name: target.name, type: target.type })
     },
     press: async (app, snapshot, control, context, options) => {
-      const name = quietControlName(snapshot, control)
+      const name = desk.quietControlName(snapshot, control)
       if (name === undefined) return JSON.stringify(desktopFailure('This snapshot is stale. Read the app again before acting.'))
-      const previous = quietSnapshot(snapshot)
+      const previous = desk.quietSnapshot(snapshot)
       const container = /treeitem|row|group/i.test(previous?.controls.find(item => item.id === control)?.type ?? '')
       const field = previous?.controls.find(item => item.id === control)
       const activationKey = ['Enter', 'Control+Enter'].includes(options?.key ?? '')
@@ -107,59 +141,59 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       let confirmedResult
       if (consequential) {
         if (!previous) return JSON.stringify(desktopFailure('This snapshot is stale.'))
-        const approval = await prepareQuietConfirmation(lane, app, previous, control, !!sendsKey || draftButton || /send|submit|post|publish|보내기|전송|제출|게시/i.test(name), context.signal)
+        const approval = await prepareQuietConfirmation(desk, lane, app, previous, control, !!sendsKey || draftButton || /send|submit|post|publish|보내기|전송|제출|게시/i.test(name), context.signal)
         if (!approval) return JSON.stringify(confirmationFailure())
-        if (!await (context as DesktopActionContext).approveAppAction?.(app, sendsKey ? 'Send' : name || 'Unnamed control', snapshot, approval.scope, { app: desktopBinding(lane)?.name, sending: shownDraft(previous.controls.map(item => ({ value: item === (sendsKey ? field : previous.controls.find(one => one.can.set && !!one.value)) ? item.value : undefined, secret: !!item.secret }))) }))
+        if (!await (context as DesktopActionContext).approveAppAction?.(app, sendsKey ? 'Send' : name || 'Unnamed control', snapshot, approval.scope, { app: desk.desktopBinding(lane)?.name, sending: shownDraft(previous.controls.map(item => ({ value: item === (sendsKey ? field : previous.controls.find(one => one.can.set && !!one.value)) ? item.value : undefined, secret: !!item.secret }))) }))
           return JSON.stringify({ error: 'policy_denied', delivery: 'not_delivered', retry: 'unsafe', hint: 'This consequential action was not approved. No input was sent. Do not try it another way (no foreground control, no other key, button or app): tell the person it was not done and end the turn, or keep to reading.' })
-        try { confirmedResult = await pressQuietConfirmed(lane, app, approval, context.signal, options) }
+        try { confirmedResult = await pressQuietConfirmed(desk, lane, app, approval, context.signal, options) }
         catch (error) {
           if (/snapshot is stale/i.test(String(error))) return JSON.stringify(confirmationFailure())
           throw error
         }
       }
-      const result = formatPress(confirmedResult ?? await quietPress(lane, app, snapshot, control, context.signal, options))
+      const result = formatPress(confirmedResult ?? await desk.quietPress(lane, app, snapshot, control, context.signal, options))
       if (consequential) context.onCommitted?.()
-      return readAgain(lane, app, result, context.onObservedAfterAction, context.signal, container ? previous : undefined)
+      return readAgain(desk, lane, app, result, context.onObservedAfterAction, context.signal, container ? previous : undefined)
     },
-    text: async (app, snapshot, control, settleSeconds, signal) => formatText(await quietText(lane, app, snapshot, control, settleSeconds * 1000, signal)),
+    text: async (app, snapshot, control, settleSeconds, signal) => formatText(await desk.quietText(lane, app, snapshot, control, settleSeconds * 1000, signal)),
   })
   let handover: Promise<void> | undefined
   const chain = outcomeChain()
   let seen: DesktopObservationDto[] = []
   const remember = (view: DesktopObservationDto) => { seen = [...seen.slice(-1), view]; return view }
-  setDesktopHandoverReset(lane, () => { handover = undefined })
+  desk.setDesktopHandoverReset(lane, () => { handover = undefined })
   const quietFirst = async (context: DesktopActionContext, app?: string): Promise<void> => {
     context.signal?.throwIfAborted()
-    try { assertDesktopTurnNotStopped(lane) }
+    try { desk.assertDesktopTurnNotStopped(lane) }
     catch (error) { handover = undefined; throw error }
-    const found = quietVerdict(lane, app ?? desktopBinding(lane)?.name)
+    const found = desk.quietVerdict(lane, app ?? desk.desktopBinding(lane)?.name)
     if (found.verdict === 'unknown') throw new Error('Read the app with app_read first. The hands tools, which take the mouse and keyboard, are only for an app whose controls app_read reports without any action.')
     if (found.truncated && !found.searched) throw new Error('The last quiet scan was truncated. Use app_read with find first, then root and snapshot if searchComplete is false, before requesting hands control.')
-    const control = desktopControlStatus()
+    const control = desk.desktopControlStatus()
     if (control.lane === lane && ['ready', 'running'].includes(control.state)) return
     if (control.lane === lane && control.state === 'paused') {
       handover = undefined
       throw new Error(`Computer control stopped: ${(control.reason ?? 'control is paused').replace(/[.]+$/, '')}. Ask the person before requesting it again.`)
     }
     handover ??= (async () => {
-      const binding = desktopBinding(lane)
+      const binding = desk.desktopBinding(lane)
       flog('harness', JSON.stringify({ kind: 'host', operation: 'hands-handover', lane, reason: found.verdict === 'bare' ? 'quiet-provider-unavailable' : 'quiet-action-needs-hands' }))
       if (!await context.approveComputerControl?.(lane)) throw new Error('Foreground control was declined by the person. No input was sent.')
       context.signal?.throwIfAborted()
-      assertDesktopTurnNotStopped(lane)
-      if (desktopBinding(lane) !== binding) throw new Error('The app changed. Read it again before requesting control.')
-      await startDesktopControl(lane)
+      desk.assertDesktopTurnNotStopped(lane)
+      if (desk.desktopBinding(lane) !== binding) throw new Error('The app changed. Read it again before requesting control.')
+      await desk.startDesktopControl(lane)
     })()
     try { await handover }
     catch (error) {
-      try { assertDesktopTurnNotStopped(lane) }
+      try { desk.assertDesktopTurnNotStopped(lane) }
       catch (stopped) { handover = undefined; throw stopped }
       throw error
     }
     context.signal?.throwIfAborted()
-    try { assertDesktopTurnNotStopped(lane) }
+    try { desk.assertDesktopTurnNotStopped(lane) }
     catch (error) { handover = undefined; throw error }
-    const current = desktopControlStatus()
+    const current = desk.desktopControlStatus()
     if (current.lane !== lane || !['ready', 'running'].includes(current.state)) {
       handover = undefined
       throw new Error(`Computer control stopped: ${current.reason ?? 'control is no longer active'}. Ask the person before requesting it again.`)
@@ -167,9 +201,9 @@ export function desktopAgentTools(lane: string): AgentTool[] {
   }
   const FIELD = /Text(Area|Field)|ComboBox|SearchField|TextEdit|Edit\b/i
   const askSend = async (context: DesktopActionContext, snapshot: string): Promise<boolean> => {
-    const name = desktopBinding(lane)?.name
+    const name = desk.desktopBinding(lane)?.name
     let fields: Parameters<typeof shownDraft>[0]
-    try { fields = desktopObservation(lane, snapshot).nodes.map(node => ({ value: FIELD.test(node.controlType) ? node.value : undefined, secret: !!(node.password || node.isPassword) })) } catch {}
+    try { fields = desk.desktopObservation(lane, snapshot).nodes.map(node => ({ value: FIELD.test(node.controlType) ? node.value : undefined, secret: !!(node.password || node.isPassword) })) } catch {}
     return !!await context.approveAppAction?.(name ?? 'this app', 'Send', snapshot, undefined, { app: name, sending: shownDraft(fields) })
   }
   const sends = (action: { kind: string; key?: string; element?: string; x?: number; y?: number; snapshot: string; target?: { name: string; controlType?: string; element?: string } }, afterTyping = typedUnsent(lane)): boolean => {
@@ -178,7 +212,7 @@ export function desktopAgentTools(lane: string): AgentTool[] {
     if (action.kind !== 'click' && action.kind !== 'key') return false
     if (action.target && irreversibleName(action.target.name)) return true
     try {
-      const view = desktopObservation(lane, action.snapshot)
+      const view = desk.desktopObservation(lane, action.snapshot)
       if (action.kind === 'key') {
         const focused = view.nodes.find(node => node.runtimeId && node.runtimeId === view.focusedControl)
         return afterTyping || !focused || !FIELD.test(focused.controlType) && (/Button|Link|MenuItem/i.test(focused.controlType) || irreversibleName(focused.name ?? ''))
@@ -201,20 +235,20 @@ export function desktopAgentTools(lane: string): AgentTool[] {
   }
   const notSent = JSON.stringify({ error: 'policy_denied', delivery: 'not_delivered', retry: 'unsafe', hint: 'Pressing Enter may send. The person did not approve it; no key was sent.' })
   const blocked = <T>(error: unknown, context: { task?: string; signal?: AbortSignal }, again: () => Promise<T>, wrap: (json: string) => T): Promise<T> =>
-    retryOnPermission(lane, error, context, again, wrap)
+    desk.retryOnPermission(lane, error, context, again, wrap)
   const settledAction = async (action: DesktopAction, known: DesktopObservationDto[], context: DesktopActionContext): Promise<string> => {
-    const read = async () => remember(await readControlledDesktop(lane, context.signal, true))
+    const read = async () => remember(await desk.readControlledDesktop(lane, context.signal, true))
     const signal = context.signal ? { signal: context.signal } : {}
     let result
     try {
       result = action.kind === 'scroll'
-        ? await scrollPages({ delta: action.delta, snapshot: action.snapshot, ...(known.length ? { since: known.at(-1)! } : {}), read, scroll: (snapshot, sign) => actOnDesktop(lane, { kind: 'scroll', snapshot, delta: sign }, context.signal), ...signal })
+        ? await scrollPages({ delta: action.delta, snapshot: action.snapshot, ...(known.length ? { since: known.at(-1)! } : {}), read, scroll: (snapshot, sign) => desk.actOnDesktop(lane, { kind: 'scroll', snapshot, delta: sign }, context.signal), ...signal })
         : await clickSettled({ views: known, element: 'element' in action ? action.element : '', read, ...signal,
-          click: (view, element) => actOnDesktop(lane, { kind: 'click', snapshot: view.snapshot, element }, context.signal),
+          click: (view, element) => desk.actOnDesktop(lane, { kind: 'click', snapshot: view.snapshot, element }, context.signal),
           mayRetry: mayRetryClick })
-    } catch (error) { context.signal?.throwIfAborted(); if (permissionDenied(error)) throw error; return JSON.stringify(await permissionFailure(error, lane, { ask: context.task })) }
+    } catch (error) { context.signal?.throwIfAborted(); if (desk.permissionDenied(error)) throw error; return JSON.stringify(await desk.permissionFailure(error, lane, { ask: context.task })) }
     if ('clicks' in result && result.clicks === 0) return JSON.stringify({ ...desktopFailure(result.message), delivery: 'not_delivered', observation: result.view })
-    if (result.error) return JSON.stringify({ dispatched: true, ...await permissionFailure(result.error, lane, { delivered: true, ask: context.task }), observationMayBeStale: true, requiresVerification: true })
+    if (result.error) return JSON.stringify({ dispatched: true, ...await desk.permissionFailure(result.error, lane, { delivered: true, ask: context.task }), observationMayBeStale: true, requiresVerification: true })
     const extra = 'clicks' in result
       ? { ...(result.retried ? { retried: 1 } : {}), ...(result.message ? { [result.settled ? 'noEffect' : 'stillChanging']: result.message } : {}) }
       : { steps: result.steps, ...(result.reachedEnd ? { reachedEnd: true } : {}), ...(result.message ? { stillChanging: result.message } : {}) }
@@ -225,16 +259,16 @@ export function desktopAgentTools(lane: string): AgentTool[] {
     catch (error) { return blocked(error, context, () => tool.run(args, context), json => json) }
   } } satisfies AgentTool))
   const tools: AgentTool[] = [...guardedQuiet, ...desktopTools({
-    apps: async (signal) => { signal?.throwIfAborted(); return appCatalog() },
-    attach: (app, signal) => withDesktopActivity(lane, () => openDesktopApp(lane, app, signal, true)),
+    apps: async (signal) => { signal?.throwIfAborted(); return appCatalog(desk) },
+    attach: (app, signal) => desk.withDesktopActivity(lane, () => desk.openDesktopApp(lane, app, signal, true)),
     open: async (app, signal, task) => {
-      const entry = process.platform === 'darwin' ? (JSON.parse(await appCatalog()) as { id: string; name: string; aliases?: string[] }[]).find(one => one.id === app || one.name === app) : undefined
-      return (entry && await officeStartRefused([entry.name, ...(entry.aliases ?? [])], task)) || withDesktopActivity(lane, () => openDesktopApp(lane, app, signal))
+      const entry = process.platform === 'darwin' ? (JSON.parse(await appCatalog(desk)) as { id: string; name: string; aliases?: string[] }[]).find(one => one.id === app || one.name === app) : undefined
+      return (entry && await desk.officeStartRefused([entry.name, ...(entry.aliases ?? [])], task)) || desk.withDesktopActivity(lane, () => desk.openDesktopApp(lane, app, signal))
     },
-    windows: listWindows,
-    read: async (signal, app, options) => { signal?.throwIfAborted(); assertDesktopTurnNotStopped(lane); if (!app && !desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await bindDesktopForLane(lane, app ? { app } : {}); showWorkPreview(binding); return JSON.stringify(remember(await readControlledDesktop(lane, signal, false, app, false, options))) },
-    look: (signal, app) => lookDesktop(lane, signal, app),
-    act: (action, context) => withDesktopActivity(lane, async () => {
+    windows: signal => listWindows(desk, signal),
+    read: async (signal, app, options) => { signal?.throwIfAborted(); desk.assertDesktopTurnNotStopped(lane); if (!app && !desk.desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await desk.bindDesktopForLane(lane, app ? { app } : {}); desk.showWorkPreview(binding); return JSON.stringify(remember(await desk.readControlledDesktop(lane, signal, false, app, false, options))) },
+    look: (signal, app) => lookDesktop(desk, lane, signal, app),
+    act: (action, context) => desk.withDesktopActivity(lane, async () => {
       await quietFirst(context)
       if (action.kind === 'type') typeArgs(action.text)
       if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader)
@@ -248,20 +282,20 @@ export function desktopAgentTools(lane: string): AgentTool[] {
         return settled
       }
       let receipt: TypeReceipt | undefined
-      try { [, receipt] = await withTypeReceipt(action.kind === 'type' ? desktopBinding(lane)?.host : undefined, action.kind === 'type' ? typeArgs(action.text).text : '', () => actOnDesktop(lane, action, context.signal)) }
-      catch (error) { context.signal?.throwIfAborted(); if (permissionDenied(error)) throw error; return JSON.stringify(await permissionFailure(error, lane, { ask: context.task, ...(typedUnverified(error) ? { delivered: true } : {}) })) }
+      try { [, receipt] = await withTypeReceipt(action.kind === 'type' ? desk.desktopBinding(lane)?.host : undefined, action.kind === 'type' ? typeArgs(action.text).text : '', () => desk.actOnDesktop(lane, action, context.signal)) }
+      catch (error) { context.signal?.throwIfAborted(); if (desk.permissionDenied(error)) throw error; return JSON.stringify(await desk.permissionFailure(error, lane, { ask: context.task, ...(typedUnverified(error) ? { delivered: true } : {}) })) }
       if (approvedSend) sent(lane)
       if (action.kind === 'key' && action.key === 'Escape') return 'Computer control ended. Do not continue this turn.'
       try {
-        const read = async () => remember(await readControlledDesktop(lane, context.signal, true))
+        const read = async () => remember(await desk.readControlledDesktop(lane, context.signal, true))
         const after = action.kind === 'click' || action.kind === 'type' ? await settle(read, observationKey, context.signal ? { signal: context.signal } : {}) : { view: await read(), settled: true }
         return JSON.stringify({ dispatched: true, observation: after.view, requiresVerification: true, ...(after.settled ? {} : { stillChanging: STILL_CHANGING }), ...(action.kind === 'type' ? { typed: typedReport(action.text, receipt, after.view) } : {}) })
       } catch (error) {
         context.signal?.throwIfAborted()
-        return JSON.stringify({ dispatched: true, ...await permissionFailure(error, lane, { delivered: true, ask: context.task }), observationMayBeStale: true, requiresVerification: true })
+        return JSON.stringify({ dispatched: true, ...await desk.permissionFailure(error, lane, { delivered: true, ask: context.task }), observationMayBeStale: true, requiresVerification: true })
       }
     }),
-    sequence: (all, context) => withDesktopActivity(lane, async () => {
+    sequence: (all, context) => desk.withDesktopActivity(lane, async () => {
       await quietFirst(context)
       const typedBefore = (index: number) => all.slice(0, index).some(one => one.kind === 'type')
       const first = all.findIndex((action, index) => sends(action, typedUnsent(lane) || typedBefore(index)))
@@ -274,16 +308,16 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       try {
         const typed = actions.filter(action => action.kind === 'type').map(action => typeArgs(action.text).text)
         for (const action of actions) if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader)
-        const [raw, receipt] = await withTypeReceipt(typed.length ? desktopBinding(lane)?.host : undefined, typed.at(-1) ?? '', () => desktopSequence(lane, actions, context.signal, mayRetryClick))
+        const [raw, receipt] = await withTypeReceipt(typed.length ? desk.desktopBinding(lane)?.host : undefined, typed.at(-1) ?? '', () => desk.desktopSequence(lane, actions, context.signal, mayRetryClick))
         const result = JSON.parse(raw) as Record<string, unknown>
         if (typed.length && !result['error'] && result['observation']) result['typed'] = typedReport(typed.at(-1)!, receipt, result['observation'] as DesktopObservationDto)
         if (send >= 0 && !typed.length && !result['error']) sent(lane)
-        if (result['error'] && !(Number(result['dispatched']) > 0) && permissionDenied(result['error'])) throw new Error(String(result['error']))
+        if (result['error'] && !(Number(result['dispatched']) > 0) && desk.permissionDenied(result['error'])) throw new Error(String(result['error']))
         if (result['error']) return JSON.stringify({ ...result, ...desktopFailure(result['error']), ...(Number(result['dispatched']) > 0 || typedUnverified(result['error']) ? { delivery: 'delivery_uncertain', retry: 'unsafe' } : {}) })
         return JSON.stringify(left ? { ...result, [LEFT_FOR_PERSON]: true } : result)
-      } catch (error) { context.signal?.throwIfAborted(); if (permissionDenied(error)) throw error; return JSON.stringify(await permissionFailure(error, lane, { ask: context.task })) }
+      } catch (error) { context.signal?.throwIfAborted(); if (desk.permissionDenied(error)) throw error; return JSON.stringify(await desk.permissionFailure(error, lane, { ask: context.task })) }
     }),
-  }), ...liveDocumentTools((method, args, context) => withDesktopActivity(lane, async () => { await quietFirst(context); return accessLiveDocument(lane, method, args, context.signal) }))].map(tool => {
+  }), ...liveDocumentTools((method, args, context) => desk.withDesktopActivity(lane, async () => { await quietFirst(context); return desk.accessLiveDocument(lane, method, args, context.signal) }))].map(tool => {
     if (!['read_desktop', 'look_desktop', 'list_windows', 'open_app', 'desktop_action', 'desktop_sequence', 'edit_live_document', 'compose_live_document'].includes(tool.name)) return tool
     return { ...tool, ...(tool.runRich ? { async runRich(args, context) {
       try { return await tool.runRich!(args, context) }

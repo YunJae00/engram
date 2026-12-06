@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import type { TaskWatch, VaultPaths } from 'core'
 import { peekToasts } from './notification-watch.js'
 import { officeAgentTools } from './office-live.js'
+import { appOffice } from './office-port.js'
 import { loadSettings } from './settings.js'
-import { peekFiles, type WatchItem } from './watch-files.js'
+import { peekFiles, WATCHABLE, type WatchItem } from './watch-files.js'
 
-export const WATCHABLE = ['files', 'notifications', 'outlook_mail', 'outlook_calendar']
 const LOOK_MS = 60_000
 
 function listed(value: unknown): unknown[] {
@@ -32,7 +32,7 @@ export async function peekWatch(paths: VaultPaths, watch: TaskWatch): Promise<Wa
   if (settings.computerUse !== true) return null
   const app = watch.tool.split('_')[0] ?? ''
   if (settings.appsOff.some(one => one.app.includes(app) || one.label.toLowerCase().includes(app))) return null
-  const tool = officeAgentTools('standing-watch', []).find(one => one.name === watch.tool)
+  const tool = officeAgentTools('standing-watch', [], appOffice).find(one => one.name === watch.tool)
   if (!tool) return null
   return watchKeys(await tool.run(watch.args, { task: 'Look for new items', signal: AbortSignal.timeout(LOOK_MS) }))
 }
