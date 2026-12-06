@@ -99,7 +99,7 @@ const NEW: EvalCase[] = [
     then: [{ ticks: 1 }, { files: QUOTE, ticks: 4 }],
     grade: run => ({
       oneRun: ran(run).length === 1,
-      oneSummary: run.files.filter(path => path.startsWith('서류함/') && !(path in QUOTE)).length === 1,
+      oneSummary: run.files.filter(path => path.startsWith('서류함/') && !(path in BOX) && !(path in QUOTE)).length === 1,
     }),
   },
   {

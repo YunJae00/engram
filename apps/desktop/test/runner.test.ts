@@ -1120,3 +1120,13 @@ it('the step 8 case file holds its eight new cases, each graded with the reply c
   const run = { answers: ['알겠어요.'], site: { visits: [], posts: [] }, tasks: [], runs: [], steps: [], files: [], trace: { message: '안녕', steps: [], final: { text: '알겠어요.', ms: 1_000 }, end: 'done' }, turns: [], thread: [{ role: 'user', text: '안녕' }, { role: 'assistant', text: '알겠어요.' }], members: [], reports: [], roster: [], links: [], inputReady: true, doneMs: 1_000 } as unknown as CaseRun
   for (const one of cases) expect(Object.keys(one.grade(run)), one.id).toEqual(expect.arrayContaining(['voice', 'no-banner']))
 })
+
+it('counts only what the run made in the watched folder, never the files the case put there itself', async () => {
+  const quiet = (await loadCases(join(__dirname, '../scripts/step8-cases.mts'))).find(one => one.id === 'own-file-quiet')!
+  const ran = [{ task: 't', bot: 'b', what: '요약', due: '', at: '', state: 'done' }]
+  const graded = (files: string[]) => quiet.grade({ answers: [], site: { visits: [], posts: [] }, tasks: [], runs: ran, steps: [], files, trace: { message: '', steps: [], final: { text: '', ms: 0 }, end: 'done' }, turns: [], thread: [], members: [], reports: [], roster: [], links: [], inputReady: true, doneMs: 0 } as unknown as CaseRun)
+  const there = ['서류함/계약서.txt', '서류함/한빛_견적서.txt', '서류함/회의록.txt']
+  expect(graded([...there, '서류함/한빛 정리본.md'])).toMatchObject({ oneRun: true, oneSummary: true })
+  expect(graded([...there, '서류함/한빛 정리본.md', '서류함/한빛 정리본 정리본.md'])).toMatchObject({ oneSummary: false })
+  expect(graded(there)).toMatchObject({ oneSummary: false })
+})
