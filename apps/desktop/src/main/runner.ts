@@ -562,7 +562,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   if (stopped) await settle()
   const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
+  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
   return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 

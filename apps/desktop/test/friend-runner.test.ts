@@ -27,4 +27,6 @@ it('the three friend cases run on two worlds joined in one process, and each wor
   expect(failed('friend-stranger')).toEqual([])
   expect(rows.map(row => row.end)).toEqual(['done', 'done', 'done'])
   expect(JSON.parse(await readFile(join(out, 'friend-add.json'), 'utf8')).thread.length).toBeGreaterThan(2)
+  const farSide = JSON.parse(await readFile(join(out, 'friend-wrong-key.json'), 'utf8')).farThread as { role: string; text: string }[]
+  expect(farSide.some(row => row.role === 'assistant' && LINK.test(row.text))).toBe(true)
 }, 120_000)
