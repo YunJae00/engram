@@ -106,6 +106,8 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const { approvalsStore } = await import('../src/main/approvals.js')
   const { preferencesChat } = await import('../src/main/preferences-chat.js')
   const { WATCHABLE } = await import('../src/main/watch-files.js')
+  const { connectorAddressRule, connectorClient, memorySecrets } = await import('../src/main/connectors.js')
+  const connectors = connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined })
   vi.spyOn(DesktopHost, 'available').mockImplementation(() => host.desktop)
   host.home = join(root, 'home')
   await mkdir(host.home, { recursive: true })
@@ -134,6 +136,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, home: homeFolders(), commands: commandSandbox(engineId), mode: 'auto', attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), onStep: () => undefined, audit: () => undefined }), toolsFor: (lane, own) => toolSet({ ...input, channel: lane, native: own }) }, changed: () => undefined },
       apps: { desk: appDesk, office: appOffice, consent: { enabled: async () => input.computerUse, enable: async () => undefined, ask: async () => 'cancel' } },
+      connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.named ?? '' },
     })
   }
   return { engineId, root, paths, ctx, bot, channel: `bot-${bot.id}`, engine, jobs, quick, team, toolSet }

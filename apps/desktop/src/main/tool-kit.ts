@@ -1,4 +1,4 @@
-import { activationRerank, botTools, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type Note, type NoteStore, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, botTools, connectorTools, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type ConnectorClient, type Note, type NoteStore, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { availableMemory } from './available-memory.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
@@ -57,13 +57,14 @@ export interface MenuInputs extends ToolKitInputs {
   attachments?: AgentTool[]
   team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools'>; kit: TurnKit; changed(): void }
   apps?: { desk: DeskPort; office: OfficePort; consent: Consent }
+  connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   plan?: boolean
 }
 
 const PLAN_BLOCKED = /^(team$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
 
 export function fullMenu(inputs: MenuInputs): AgentTool[] {
-  const { channel, paths, host, apps, team } = inputs
+  const { channel, paths, host, apps, team, connectors } = inputs
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
   const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], apps.consent, apps.desk) : []
@@ -74,6 +75,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     standingApprovalsTool(host.approvals),
     ...bot && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), host.changed)] : [],
     ...bot && !channel.includes('~') ? [host.preferences.tool(host.confirm)] : [],
+    ...connectors && bot && !isHelperLane(channel) ? connectorTools({ paths, ...connectors }) : [],
     ...kit.learning,
     ...kit.files, ...appTools].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
 }

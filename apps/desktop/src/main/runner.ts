@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addBotTask, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, PERSON_MEMORY, readLinks, readRuns, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, PERSON_MEMORY, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -14,6 +14,8 @@ import { stopAsked, stopLineIn } from './locale/stop-words.js'
 import { standingTick, type RunEnd, type ScheduledRun } from './standing.js'
 import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
+import { serveConnector, type ScriptedTool } from './connector-script.js'
+import { connectorAddressRule, connectorClient, memorySecrets } from './connectors.js'
 
 const SETTLE_MS = 3_000
 const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
@@ -48,10 +50,12 @@ export interface CaseRun {
   cards: string[]
   apps: Record<string, DeskRecord>
   written: Record<string, string>
+  connectors: { name: string; address: string }[]
+  served: { tool: string; args: unknown }[]
 }
 export interface EvalCase {
   id: string
-  ask(url: string): string
+  ask(url: string, connector: string): string
   as?: 'teammate' | 'helper'
   page?(path: string): { html: string; status?: number } | null
   aside?: { afterMs: number; text: string }
@@ -73,6 +77,7 @@ export interface EvalCase {
   apps?: ScriptedApp[]
   office?: ScriptedOffice
   cards?: 'approve' | 'cancel'
+  connector?: { tools: ScriptedTool[]; seeded?: string }
   grade(run: CaseRun): Record<string, boolean>
 }
 export interface KeptTask { what: string; time?: string; days?: number[]; date?: number; keptDaysAgo?: number; ranDaysAgo?: number; old?: true; folder?: string }
@@ -228,7 +233,7 @@ async function watchFamily(list: string, withinMs: number): Promise<CaseRun['fam
 export async function fitMachine(world: World, dir: string, one: Pick<EvalCase, 'apps' | 'office' | 'cards'>, cards: string[], command: () => void): Promise<() => CaseRun['apps']> {
   const machine = scriptedDesk(one.apps), home = ['documents', 'desktop', 'downloads'].map(name => join(dir, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command }
+  world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => { throw new Error('No browser here.') }, loopback: true }), allowed: connectorAddressRule({ loopback: true }) } }
   return machine.record
 }
 
@@ -259,6 +264,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let stopped: Promise<void> | undefined
   let personStopped = false
   let server: Server | undefined
+  let tools: Awaited<ReturnType<typeof serveConnector>> | undefined
   const cards: string[] = []
   let deskRecord = (): CaseRun['apps'] => ({})
   try {
@@ -321,7 +327,11 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       await settle()
     }
     if (one.newRoom) world.history.splice(0)
-    const message = one.ask(served.url)
+    if (one.connector) {
+      tools = await serveConnector({ tools: one.connector.tools })
+      if (one.connector.seeded) await addConnector(world.paths, { name: one.connector.seeded, address: tools.address })
+    }
+    const message = one.ask(served.url, tools?.address ?? '')
     const from = world.history.length
     await runTicks(one.wake)
     const task = await createTask(world.paths, message, world.botId)
@@ -469,7 +479,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const kept = mergeMemory(await loadBotMemory(world.paths, PERSON_MEMORY), await loadBotMemory(world.paths, world.botId)).facts.map(fact => fact.text)
     const files = (await workFiles(world.paths)).filter(path => !own.has(path)), given = new Set(Object.keys(one.files ?? {}))
     const written = Object.fromEntries(await Promise.all(files.filter(path => !given.has(path) && !path.startsWith('tasks/')).map(async path => [path, (await readFile(join(world.paths.workspace, path), 'utf8')).slice(0, 4_000)] as const)))
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, runs: await readRuns(world.paths), steps: trace.steps.map(step => step.line), files, trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}), kept, cards, apps: deskRecord(), written })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, runs: await readRuns(world.paths), steps: trace.steps.map(step => step.line), files, trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}), kept, cards, apps: deskRecord(), written, connectors: (await readConnectors(world.paths)).map(({ name, address }) => ({ name, address })), served: tools?.calls ?? [] })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {
@@ -478,6 +488,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     clearTimeout(aside)
     clearTimeout(second)
     server?.close()
+    await tools?.close()
   }
   await stopped
   if (stopped) await settle()

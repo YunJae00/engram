@@ -100,7 +100,7 @@ describe('the tool kit and the files it builds from', () => {
 })
 
 describe('the files that hold the gates behind the desk, office and command ports', () => {
-  it.each(['src/main/desktop-agent.ts', 'src/main/office-live.ts', 'src/main/native-tools.ts', 'src/main/desktop-opt-in.ts', 'src/main/desktop-quiet-confirm.ts', 'src/main/scripted-desk.ts', 'src/main/host-tools.ts'])('%s never reaches the shell through its imports', file => {
+  it.each(['src/main/desktop-agent.ts', 'src/main/office-live.ts', 'src/main/native-tools.ts', 'src/main/desktop-opt-in.ts', 'src/main/desktop-quiet-confirm.ts', 'src/main/scripted-desk.ts', 'src/main/host-tools.ts', 'src/main/connectors.ts', 'src/main/connector-script.ts'])('%s never reaches the shell through its imports', file => {
     expect(shellPath(file)).toBeNull()
   })
 })

@@ -37,7 +37,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 2221, 'lead-runner-tools': 27632, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2239, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2580, 'app-lead-full': 2580, 'app-merge': 5201, 'app-teammate': 1199, 'app-writer': 1525, 'voice-system': 837, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 2221, 'lead-runner-tools': 28795, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2239, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2580, 'app-lead-full': 2580, 'app-merge': 5201, 'app-teammate': 1199, 'app-writer': 1525, 'voice-system': 837, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -229,7 +229,7 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'keep_in_mind', 'keep_how_to', 'search_chats', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document', 'system_volume', 'permission_state', 'escalate', 'collect_results', 'task_plan'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'keep_in_mind', 'keep_how_to', 'search_chats', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document', 'system_volume', 'permission_state', 'escalate', 'collect_results', 'task_plan'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }
@@ -375,13 +375,13 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
     expect(Object.fromEntries(Object.entries(runner.menus).map(([menu, tools]) => [menu, tools.map(one => one.name)]))).toEqual(MENUS)
   })
 
-  it('each description is at most 220 characters and each argument description at most 120, with no tool aside, and the lead menu\'s together at most 7,212', () => {
+  it('each description is at most 220 characters and each argument description at most 120, with no tool aside, and the lead menu\'s together at most 7,565', () => {
     for (const { name, description, argsSchema } of menuTools()) {
       expect(description.length, name).toBeLessThanOrEqual(220)
       for (const text of argTexts(argsSchema)) expect(text.length, name).toBeLessThanOrEqual(120)
     }
     expect(argTexts({ properties: { q: { type: 'string', description: 'x'.repeat(121) } } })[0]!.length).toBe(121)
-    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(7212)
+    expect(runner.menus['lead']!.reduce((total, { description }) => total + description.length, 0)).toBeLessThanOrEqual(7565)
   })
 
   it('every tool on every runner and app menu is at its pinned description and argument sizes, at most 220 and 120 apart from today\'s pinned offenders, which can only shrink', () => {

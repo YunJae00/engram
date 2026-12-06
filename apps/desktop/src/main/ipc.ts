@@ -121,6 +121,8 @@ import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
 import { appDesk } from './desk-port.js'
+import { connectorAddressRule, connectorClient } from './connectors.js'
+import { connectorSecrets } from './connector-secrets.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
 import { appFileHost, registerArtifactIpc } from './file-host.js'
@@ -696,6 +698,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   const approvals = approvalsStore(app.getPath('userData'))
   const settingsChat = preferencesChat(ctx, approvals)
+  const connectors = connectorClient({ secrets: connectorSecrets(paths), openBrowser: async url => { if (new URL(url).protocol !== 'https:') throw new Error('Only https sign-in pages are opened.'); await shell.openExternal(url) } })
   registerArtifactIpc(ctx.paths)
   registerChatAttachmentIpc(ctx.paths)
 
@@ -1294,6 +1297,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   const botToolSet = async (input: {
     named?: string
+    said?: string
     channel: string; engine: Engine; settings: Awaited<ReturnType<typeof loadSettings>>; permission: PermissionMode; native: NativeTools | undefined
     attachments: Awaited<ReturnType<typeof readChatAttachments>>; earlierOutputs: Awaited<ReturnType<typeof linkedOutputs>>
     recovery: string | null | undefined; guided: boolean; webOnly: boolean; audit: (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }) => void
@@ -1363,6 +1367,7 @@ export function registerIpc(ctx: VaultContext): void {
         enable: async () => { const next = await updateSettings(current => ({ ...current, computerUse: true })); audit('approval', { tool: 'desktop', detail: 'App control enabled by explicit approval' }); broadcast({ type: 'settings:changed', settings: next }) },
         ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
       } } } : {}),
+      connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       plan: permission === 'plan',
     })
   }
@@ -1457,7 +1462,7 @@ export function registerIpc(ctx: VaultContext): void {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: request.message }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const handedBack = employeesAnswer(reporting)
       if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)

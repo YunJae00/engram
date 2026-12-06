@@ -8,7 +8,7 @@ vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron()
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
-const FACTS = ['ask_person', 'assign', 'hand_back', 'keep_how_to', 'keep_in_mind', 'preferences', 'schedule', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings']
+const FACTS = ['ask_person', 'assign', 'connect', 'hand_back', 'keep_how_to', 'keep_in_mind', 'preferences', 'schedule', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings']
 
 it('the tools whose whole result the host writes are exactly the pinned list, over the full app menu, the runner menu and the teammate\'s hand-back', async () => {
   const root = await scratchRoot('outside-facts')
@@ -21,5 +21,5 @@ it('the tools whose whole result the host writes are exactly the pinned list, ov
   const facts = [...new Set([...appMenu, ...runnerMenu, hand].filter(tool => tool.facts).map(tool => tool.name))].sort()
   expect(facts).toEqual(FACTS)
   expect(runnerMenu.some(tool => tool.name === 'assign')).toBe(true)
-  expect(appMenu.filter(tool => !tool.facts).map(tool => tool.name)).toEqual(expect.arrayContaining(['search_web', 'open_page', 'file_read', 'notifications', 'desk_activity', 'search_chats', 'file_move', 'app_read']))
+  expect(appMenu.filter(tool => !tool.facts).map(tool => tool.name)).toEqual(expect.arrayContaining(['search_web', 'open_page', 'file_read', 'notifications', 'desk_activity', 'search_chats', 'file_move', 'app_read', 'use_connector']))
 }, 60_000)

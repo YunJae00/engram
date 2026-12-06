@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { access, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { initVault } from 'core'
+import { addConnector, initVault, vaultPaths } from 'core'
 
 const fake = vi.hoisted(() => ({ base: '', handler: undefined as unknown as (event: { sender: { id: number } }) => Promise<boolean>, confirm: vi.fn(), storage: vi.fn(), restart: vi.fn() }))
 vi.mock('electron', () => ({
@@ -42,6 +42,8 @@ it('cancels without touching data and rejects a request outside the settings win
 
 it('erases app-owned workspaces and settings only on next boot, preserving sign-ins, runtimes and external files', async () => {
   const first = await vault(), second = await vault('second')
+  await addConnector(vaultPaths(first), { name: '책방주문', address: 'https://orders.example/tools' })
+  await writeFile(join(vaultPaths(first).cache, 'connector-sign-ins.json'), '{"sealed":"fixture"}')
   await writeFile(data('settings.json'), '{"theme":"dark"}')
   await writeFile(data('connections.json'), '{"encrypted":"fixture"}')
   await writeFile(join(fake.base, 'original.txt'), 'keep')
@@ -55,6 +57,7 @@ it('erases app-owned workspaces and settings only on next boot, preserving sign-
   expect(await finishAppReset()).toBe(true)
   await expect(access(data('connections.json'))).rejects.toThrow()
   for (const path of [first, second, data('settings.json'), data('vaults.json'), data('reset-request.json')]) await expect(access(path)).rejects.toThrow()
+  for (const file of ['connectors.json', 'connector-sign-ins.json']) await expect(access(join(vaultPaths(first).cache, file))).rejects.toThrow()
   for (const name of ['account-profiles', 'runtimes', 'webview2-profile', 'Network']) expect(await readFile(data(`${name}/keep.txt`), 'utf8')).toBe('keep')
   expect(await readFile(join(fake.base, 'original.txt'), 'utf8')).toBe('keep')
   expect(fake.storage).toHaveBeenCalledWith({ storages: ['localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] })

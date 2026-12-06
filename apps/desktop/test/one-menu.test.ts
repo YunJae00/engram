@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { openWorld, worldTools, type World } from '../src/main/answer.js'
 import { appCourier } from '../src/main/app-courier.js'
+import { connectorAddressRule, connectorClient, memorySecrets } from '../src/main/connectors.js'
 import { appDesk } from '../src/main/desk-port.js'
 import { appOffice } from '../src/main/office-port.js'
 import { scriptedDesk, scriptedOffice } from '../src/main/scripted-desk.js'
@@ -25,7 +26,7 @@ async function runnerWorld(root: string, machine?: World['machine']): Promise<Wo
 const machineWith = async (root: string, desk: NonNullable<World['machine']>['desk'], office: NonNullable<World['machine']>['office']): Promise<NonNullable<World['machine']>> => {
   const home = ['documents', 'desktop', 'downloads'].map(name => join(root, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined }
+  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined }), allowed: connectorAddressRule() } }
 }
 
 it('with the same courier, desk and office the runner menu is the app menu, tool for tool, apart from the tools that need the app\'s own browser window', async () => {
