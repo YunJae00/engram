@@ -21,6 +21,7 @@ export interface PendingWorkDto {
 export interface BrowserTabDto { id: string; url: string; title?: string; active: boolean }
 
 export type EngramEvent =
+  | { type: 'room:changed'; room: string }
   | { type: 'dev:changed'; update: DevUpdate | null }
   | { type: 'agent:tabs'; lane: string; tabs: BrowserTabDto[] }
   | { type: 'desktop:preview'; frames: import('./desktop.js').WorkPreviewDto[] }

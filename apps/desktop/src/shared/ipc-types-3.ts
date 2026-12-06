@@ -58,6 +58,10 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   firstSetupStatus(): Promise<FirstSetupDto>
   firstSetupSkip(): Promise<void>
   taskDecide(id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void>
+  roomsList(): Promise<{ room: string; name: string; owner: string; connected: boolean; unread: number }[]>
+  roomOpen(room: string): Promise<void>
+  roomTurns(room: string): Promise<BotTurnDto[]>
+  roomSend(room: string, text: string): Promise<void>
   routineRun(
     id: string,
     force?: boolean,

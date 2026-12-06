@@ -49,6 +49,7 @@ import { setTaskSurface } from './task-notify.js'
 import { setDialogSurface } from './dialog-owner.js'
 import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
+import { setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
 import { quickFileDialogOpen } from './quick-files.js'
 import { verifySetupConnection } from './setup-connection.js'
@@ -365,6 +366,14 @@ async function startResidency(ctx: VaultContext): Promise<void> {
 }
 
 function registerBaseIpc(): void {
+  setRoomShell({
+    make: () => {
+      const win = new BrowserWindow({ width: 440, height: 680, minWidth: 340, minHeight: 420, show: false, title: 'Engram', webPreferences })
+      hardenWebContents(win.webContents)
+      return win
+    },
+    load: loadRenderer,
+  })
   registerAppReset(() => mainWin, () => { quitting = true; app.relaunch(); app.quit() })
   ipcMain.handle('quick:show', () => toggleQuickCapture())
   ipcMain.handle('quick:openApp', event => { if (event.sender.id !== quickWin?.webContents.id) return; quickWin.hide(); surfaceMain() })

@@ -42,6 +42,7 @@ import {
   processCapture,
   readCard,
   readBotTranscript,
+  FRIEND_OWNER_CARD,
   readNote,
   recordRecall,
   rejectCard,
@@ -123,7 +124,8 @@ import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } 
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
-import { friendDesk } from './friends.js'
+import { friendDesk, isRoom, OWNER_MS } from './friends.js'
+import { closeRoom, onRoomFocus, openRoom, roomFocused } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
@@ -701,7 +703,24 @@ export function registerIpc(ctx: VaultContext): void {
   const approvals = approvalsStore(app.getPath('userData'))
   const settingsChat = preferencesChat(ctx, approvals)
   const connectors = connectorClient({ secrets: connectorSecrets(paths), openBrowser: async url => { if (new URL(url).protocol !== 'https:') throw new Error('Only https sign-in pages are opened.'); await shell.openExternal(url) } })
-  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback() })
+  const unread = new Map<string, number>()
+  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), answer: {
+    engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
+    owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
+    left: room => closeRoom(room),
+    room: (room, turn) => {
+      if (turn.role !== 'user' && !roomFocused(room)) unread.set(room, (unread.get(room) ?? 0) + 1)
+      broadcast({ type: 'room:changed', room })
+    },
+  } })
+  onRoomFocus(room => { if (unread.delete(room)) broadcast({ type: 'room:changed', room }) })
+  ipcMain.handle('rooms:list', async () => (await friends.rooms()).map(row => ({ ...row, unread: unread.get(row.room) ?? 0 })))
+  ipcMain.handle('rooms:open', async (_e, room: unknown) => { if (typeof room === 'string' && (await friends.rooms()).some(row => row.room === room)) await openRoom(room) })
+  ipcMain.handle('rooms:turns', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? readBotTranscript(paths, room) : [])
+  ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown) => {
+    if (typeof room !== 'string' || typeof text !== 'string' || !text.trim() || text.length > MESSAGE_CHARS) return
+    void friends.send(room, text).catch(error => flog('friends', error))
+  })
   registerArtifactIpc(ctx.paths)
   registerChatAttachmentIpc(ctx.paths)
 
