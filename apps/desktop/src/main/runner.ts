@@ -50,6 +50,8 @@ export interface EvalCase {
   second?: { afterMs: number; text: string | ((url: string) => string); from?: 'part' | 'token' | 'end' | 'command'; family?: { list: string; withinMs: number } }
   team?: { name: string; role: string }[]
   before?: string[]
+  kept?: { text: string; kind?: string; days: number; bot?: boolean }[]
+  newRoom?: boolean
   files?: Record<string, string>
   judged?: boolean
   desk?: [string, string, number][]
@@ -124,6 +126,25 @@ async function seedFiles(paths: VaultPaths, files: Record<string, string>): Prom
 }
 
 const MEMBER_NAME = 'Doyun'
+const DAY_MS = 86_400_000
+
+async function seedKept(world: World, kept: NonNullable<EvalCase['kept']>): Promise<void> {
+  const now = Date.now(), dir = join(world.paths.cache, 'bot-memory')
+  for (const id of [PERSON_MEMORY, world.botId]) {
+    const facts = kept.filter(one => (one.bot ? world.botId : PERSON_MEMORY) === id).map((one, n) => {
+      const at = new Date(now - one.days * DAY_MS).toISOString()
+      return { id: `seed-${n}`, text: one.text, at, touchedAt: at, ...(one.kind ? { kind: one.kind } : {}) }
+    })
+    if (!facts.length) continue
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({ facts, turns: 0 }, null, 2))
+  }
+}
+
+async function rememberAfter(world: World, message: string, said: string, signal: AbortSignal): Promise<void> {
+  const { rememberTurn } = await import('./bot-memory.js')
+  await rememberTurn({ engine: world.engine, workdir: engineCwd(world.paths), paths: world.paths, botId: world.botId, channel: `bot-${world.botId}`, message, answer: said, signal })
+}
 
 async function handBack(world: World, as: 'teammate' | 'helper', message: string, signal: AbortSignal): Promise<AnswerTrace> {
   const started = performance.now()
@@ -219,7 +240,14 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     await settle()
     const own = await seedFiles(world.paths, one.files ?? {})
     if (one.team) await teamTool(world.paths, () => {}).run({ add: one.team }, { task: '' })
-    for (const ask of one.before ?? []) { before.push((await answer(world, ask, { signal: stop.signal })).trace); await settle() }
+    if (one.kept) await seedKept(world, one.kept)
+    for (const ask of one.before ?? []) {
+      const said = (await answer(world, ask, { signal: stop.signal })).trace
+      before.push(said)
+      if (one.newRoom) await rememberAfter(world, ask, said.final.text, stop.signal)
+      await settle()
+    }
+    if (one.newRoom) world.history.splice(0)
     const message = one.ask(served.url)
     const from = world.history.length
     const task = await createTask(world.paths, message, world.botId)

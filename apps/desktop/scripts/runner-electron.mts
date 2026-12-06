@@ -15,3 +15,4 @@ export const safeStorage = {
   encryptString: () => { throw new Error('Secure key storage requires the desktop app.') },
   decryptString: () => { throw new Error('Secure key storage requires the desktop app.') },
 }
+export const BrowserWindow = { getAllWindows: () => [] }
