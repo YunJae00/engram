@@ -18,6 +18,7 @@ const AREAS = [
   [/markdown|Answer|BotWork|BotsView|ReplyChips|Choices|Thinking/, ['chat.spec.ts', 'conversation-polish.spec.ts', 'queued-messages.spec.ts', 'routines.spec.ts', 'shell.spec.ts']],
   [/developer|workspace|artifact/, ['developers.spec.ts', 'tasks.spec.ts', 'artifact.spec.ts', 'workspace-delete.spec.ts']],
   [/index\.ts$|ipc\.ts$|vault|settings\.ts|reset|quit|boot/, ['shell.spec.ts', 'app-reset.spec.ts', 'background-workers.spec.ts', 'chat.spec.ts']],
+  [/friend|engine\/mock\.ts$|electron\.vite\.config/, ['friend-link.spec.ts']],
 ]
 
 const base = process.env.ENGRAM_CHECK_BASE || 'origin/main'

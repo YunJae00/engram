@@ -55,7 +55,7 @@ export class MockEngine implements Engine {
       yield { type: 'error', message: `mock: no canned response for job kind "${kind}"` }
       return
     }
-    const text = (typeof canned === 'function' ? canned(job.prompt) : canned).replaceAll('{{task}}', /^Task: (.*)$/m.exec(job.prompt)?.[1] ?? '')
+    const text = (typeof canned === 'function' ? canned(job.prompt) : canned).replaceAll('{{task}}', /^Task: (.*)$/m.exec(job.prompt)?.[1] ?? '').replaceAll('{{done}}', /\nDone so far:\n([\s\S]*?)\n\nJOB:/.exec(job.prompt)?.[1] ?? '')
     const step = Math.max(1, Math.ceil(text.length / 4))
     for (let i = 0; i < text.length; i += step) {
       yield { type: 'token', text: text.slice(i, i + step) }
