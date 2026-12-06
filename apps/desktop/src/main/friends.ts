@@ -1,4 +1,4 @@
-import { allowedAddress, changeFriends, DEFAULT_RANGES, identity, INVITE_MINUTES, isUntitledBotName, keepFriend, LINK_CHARS, loadBots, makeLink, newToken, openLink, openSession, readFriends, type Channel, type Friend, type FriendDesk, type FriendSecrets, type Invitation, type Outcome, type Session, type Transport, type VaultPaths } from 'core'
+import { allowedAddress, changeFriends, DEFAULT_RANGES, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, loadBots, makeLink, newToken, openLink, openSession, readFriends, type Channel, type Friend, type FriendDesk, type FriendSecrets, type Invitation, type Outcome, type Session, type Transport, type VaultPaths } from 'core'
 
 export const INVITES_MAX = 3
 
@@ -25,10 +25,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
     if (read.ranges.join() !== ranges.join()) { ranges = read.ranges; allowed = allowedAddress(ranges, { loopback: deps.loopback }) }
     return read
   }
-  const names = async () => {
-    const bot = (await loadBots(deps.paths)).find(one => one.primary)?.name.trim() ?? ''
-    return { person: deps.person ?? '', bot: isUntitledBotName(bot) ? '' : bot }
-  }
+  const names = async () => ({ person: deps.person ?? '', bot: (await loadBots(deps.paths)).find(one => one.primary)?.name.trim() ?? '' })
   const later = (ms: number, work: () => void) => {
     const timer = setTimeout(() => { timers.delete(timer); work() }, ms)
     timers.add(timer)

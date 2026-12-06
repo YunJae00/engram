@@ -211,11 +211,12 @@ export function pairedHub(): PairedHub {
 export function pairedTransport(hub: PairedHub, address: string, allowed: (address: string) => boolean): Transport {
   const state = hub as HubState
   const pair = (other: string, binding: string): [Channel, Channel] => {
-    let mine: ReturnType<typeof channelEnd>, theirs: ReturnType<typeof channelEnd>
+    const halves: ReturnType<typeof channelEnd>[] = []
     const record = (at: string, frame: string) => state.frames.set(at, [...state.frames.get(at) ?? [], frame])
-    const shut = () => { mine.ended(); theirs.ended(); state.open.get(address)?.delete(shut); state.open.get(other)?.delete(shut) }
-    mine = channelEnd(binding, other, frame => queueMicrotask(() => { record(other, frame); theirs.deliver(frame) }), shut)
-    theirs = channelEnd(binding, address, frame => queueMicrotask(() => { record(address, frame); mine.deliver(frame) }), shut)
+    const shut = () => { for (const half of halves) half.ended(); state.open.get(address)?.delete(shut); state.open.get(other)?.delete(shut) }
+    const mine = channelEnd(binding, other, frame => queueMicrotask(() => { record(other, frame); theirs.deliver(frame) }), shut)
+    const theirs = channelEnd(binding, address, frame => queueMicrotask(() => { record(address, frame); mine.deliver(frame) }), shut)
+    halves.push(mine, theirs)
     for (const at of [address, other]) state.open.set(at, new Set([...state.open.get(at) ?? [], shut]))
     return [mine.channel, theirs.channel]
   }

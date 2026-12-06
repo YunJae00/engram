@@ -14,10 +14,11 @@ const notShared = async (): Promise<Outcome> => ({ refused: 'not_shared' })
 
 function wire(binding = randomBytes(8).toString('hex'), remotes: [string, string] = ['127.0.0.2', '127.0.0.1']) {
   const seen: [string[], string[]] = [[], []]
-  let a: ReturnType<typeof channelEnd>, b: ReturnType<typeof channelEnd>
-  const shut = () => { a.ended(); b.ended() }
-  a = channelEnd(binding, remotes[0], frame => queueMicrotask(() => { seen[1].push(frame); b.deliver(frame) }), shut)
-  b = channelEnd(binding, remotes[1], frame => queueMicrotask(() => { seen[0].push(frame); a.deliver(frame) }), shut)
+  const halves: ReturnType<typeof channelEnd>[] = []
+  const shut = () => { for (const half of halves) half.ended() }
+  const a = channelEnd(binding, remotes[0], frame => queueMicrotask(() => { seen[1].push(frame); b.deliver(frame) }), shut)
+  const b = channelEnd(binding, remotes[1], frame => queueMicrotask(() => { seen[0].push(frame); a.deliver(frame) }), shut)
+  halves.push(a, b)
   const closed = [new Promise<void>(done => { const listen = a.channel.listen; a.channel.listen = (f, c) => listen(f, () => { c(); done() }) }), new Promise<void>(done => { const listen = b.channel.listen; b.channel.listen = (f, c) => listen(f, () => { c(); done() }) })]
   return { near: a.channel, far: b.channel, seen, closed }
 }
