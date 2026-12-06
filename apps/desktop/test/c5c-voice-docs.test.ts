@@ -213,7 +213,7 @@ describe('a source link goes with a fact from the web, never with a file the per
     const linking = SPEAK_RULE.split(/(?<=\.)\s/).filter(clause => /link/i.test(clause))
     expect(linking).toHaveLength(1)
     expect(linking[0]).toMatch(/\bweb\b/)
-    expect(linking[0]).toMatch(/^A fact from a web page /)
+    expect(linking[0]).toMatch(/^A fact from any web page, even one they gave, /)
     expect(linking[0]).not.toMatch(/\bfile\b/)
   })
 })

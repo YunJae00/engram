@@ -216,7 +216,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
   const inspectText = (content: string, sha256: string, bytes: number, path: string, offset = 0) => {
     const tableValidation = validateTextTable(content, path)
     const words = content.trim() ? content.trim().split(/\s+/).length : 0
-    return { sha256, bytes, characters: content.length, words, lines: content ? content.split(/\r?\n/).length : 0, offset,
+    return { sha256, bytes, characters: content.length, words, lines: (content.match(/\n/g)?.length ?? 0) + (content && !content.endsWith('\n') ? 1 : 0), offset,
       content: content.slice(offset, offset + MAX_CHARS), truncated: content.length > offset + MAX_CHARS,
       nextOffset: content.length > offset + MAX_CHARS ? offset + MAX_CHARS : null,
       ...(tableValidation ? { tableValidation } : {}),

@@ -38,8 +38,17 @@ it('hands in a file a script built in the task folder, and nothing from elsewher
 
 it('reports measured words, characters and lines for a saved text file', async () => {
   const output = await tools()('file_create_copy', { name: 'email.txt', content: 'UNSENT\nTo: the team\n\nThree  more\twords here.\n' })
-  expect(output).toMatchObject({ words: 8, characters: 45, lines: 5 })
+  expect(output).toMatchObject({ words: 8, characters: 45, lines: 4 })
   expect((await tools()('file_create_copy', { name: 'empty.txt', content: '' })).words).toBe(0)
+})
+
+it('counts lines the way a person reads them, whether or not the last one ends with a newline', async () => {
+  const lines = async (content: string) => (await tools()('file_create_copy', { name: 'pantry.txt', content })).lines
+  expect(await lines('flour\nrice\nbeans\n')).toBe(3)
+  expect(await lines('flour\nrice\nbeans')).toBe(3)
+  expect(await lines('flour\r\nrice\r\n\r\nbeans\r\n')).toBe(4)
+  expect(await lines('\n')).toBe(1)
+  expect(await lines('')).toBe(0)
 })
 
 it('reads an approved revision, creates and verifies a copy, and never changes the source', async () => {
