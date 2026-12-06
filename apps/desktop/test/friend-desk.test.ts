@@ -1,0 +1,100 @@
+import { mkdtemp, readdir, realpath } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { allowedAddress, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, identity, initVault, openSession, pairedHub, pairedTransport, readFriends, type FriendDesk, type FriendSecrets, type PairedHub } from 'core'
+import { memorySecrets } from '../src/main/connectors.js'
+import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
+
+const open: FriendDesk[] = []
+afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
+
+async function side(hub: PairedHub, address: string, bot: string, person: string, secrets: FriendSecrets = memorySecrets()) {
+  const root = await realpath(await mkdtemp(resolve('tmp/friend-desk-')))
+  const paths = await initVault(join(root, 'vault'), { git: false })
+  await createBot(paths, { name: bot })
+  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed) })
+  open.push(desk)
+  return { paths, desk, secrets, address }
+}
+const friendsOf = async (paths: Awaited<ReturnType<typeof side>>['paths']) => (await readFriends(paths)).friends.map(one => ({ name: one.name, owner: one.owner, status: one.status }))
+
+async function befriend(hub: PairedHub) {
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
+  const { link } = await sodam.desk.invite() as { link: string }
+  const accepted = await nuri.desk.accept(link) as { reply: string; from: unknown }
+  expect(accepted.from).toEqual({ name: '톱밥', owner: '소담' })
+  expect(await sodam.desk.accept(accepted.reply)).toEqual({ friend: { name: '대패', owner: '누리' } })
+  await new Promise(done => setTimeout(done, 20))
+  return { sodam, nuri }
+}
+
+async function knock(hub: PairedHub, as: FriendSecrets, at: string, address: string) {
+  const me = await identity(as, false)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const channel = await pairedTransport(hub, address, allowedAddress(DEFAULT_RANGES, { loopback: true })).again(at)
+  if (channel === 'unreachable') return undefined
+  const asked: string[] = []
+  const opened = await openSession(channel, me, () => true, () => true, async (_from, text) => { asked.push(text); return { refused: 'not_shared' } })
+  return opened?.session
+}
+
+it('an invite, its reply and the reply opened make both sides friends, and each side lists the other', async () => {
+  const hub = pairedHub(), { sodam, nuri } = await befriend(hub)
+  expect(await friendsOf(sodam.paths)).toEqual([{ name: '대패', owner: '누리', status: 'active' }])
+  expect(await friendsOf(nuri.paths)).toEqual([{ name: '톱밥', owner: '소담', status: 'active' }])
+  expect(await sodam.desk.list()).toEqual({ friends: [{ name: '대패', owner: '누리', connected: true }], waiting: [], blocked: [] })
+})
+
+it('a question from an active friend comes back not shared, and after a block or a removal the friend is closed at the hello', async () => {
+  const hub = pairedHub(), { sodam, nuri } = await befriend(hub)
+  const asking = await knock(hub, nuri.secrets, sodam.address, '127.0.0.3')
+  expect(await asking!.ask('의자 다리 몇 개 남았어?')).toMatchObject({ state: 'TASK_STATE_REJECTED', refused: 'not_shared' })
+  const [friend] = (await readFriends(sodam.paths)).friends
+  await sodam.desk.block(friend!)
+  await asking!.closed
+  expect(await knock(hub, nuri.secrets, sodam.address, '127.0.0.4')).toBeUndefined()
+  expect(await friendsOf(sodam.paths)).toEqual([{ name: '대패', owner: '누리', status: 'blocked' }])
+  await sodam.desk.remove(friend!)
+  expect(await friendsOf(sodam.paths)).toEqual([])
+  expect(await knock(hub, nuri.secrets, sodam.address, '127.0.0.5')).toBeUndefined()
+})
+
+it('a fourth invite drops the first, so its reply is refused; an invite cannot be opened twice', async () => {
+  const hub = pairedHub()
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
+  const links: string[] = []
+  for (let at = 0; at <= INVITES_MAX; at++) links.push((await sodam.desk.invite() as { link: string }).link)
+  const accepted = await nuri.desk.accept(links[0]!) as { reply: string }
+  expect(await nuri.desk.accept(links[0]!)).toEqual({ refused: 'This friend link was already opened.' })
+  expect(await sodam.desk.accept(accepted.reply)).toEqual({ refused: 'This reply does not answer a friend link made here, or it was already used.' })
+  expect(await friendsOf(sodam.paths)).toEqual([])
+})
+
+it('when the end that answered holds another key than its reply names, no one becomes a friend', async () => {
+  const hub = pairedHub()
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
+  const { link } = await sodam.desk.invite() as { link: string }
+  const { reply } = await nuri.desk.accept(link) as { reply: string }
+  const other = memorySecrets()
+  await identity(other, true)
+  await nuri.secrets.set(FRIEND_KEY, (await other.get(FRIEND_KEY))!)
+  expect(await sodam.desk.accept(reply)).toEqual({ not_confirmed: true })
+  await new Promise(done => setTimeout(done, 20))
+  expect(await friendsOf(sodam.paths)).toEqual([])
+  expect(await friendsOf(nuri.paths)).toEqual([])
+})
+
+it('an offer whose only address is outside the range yields no channel', async () => {
+  const hub = pairedHub()
+  const sodam = await side(hub, '192.168.0.9', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
+  const { link } = await sodam.desk.invite() as { link: string }
+  expect(await nuri.desk.accept(link)).toEqual({ unreachable: true })
+  expect(await friendsOf(nuri.paths)).toEqual([])
+})
+
+it('with no secure storage the invite returns the fact and nothing is written', async () => {
+  const hub = pairedHub(), sealing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', sealing)
+  expect(await sodam.desk.invite()).toEqual({ error: 'no_secure_storage' })
+  expect((await readdir(sodam.paths.cache)).filter(name => name.startsWith('friend'))).toEqual([])
+})

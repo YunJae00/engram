@@ -178,6 +178,7 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     result({ id: fingerprint(theirs.key), key: theirs.key, session: { ...session, id: fingerprint(theirs.key) } })
   }
 
+  channel.send(JSON.stringify({ hello: { key: me.key, nonce } }))
   channel.listen(frame => {
     const parsed = Buffer.byteLength(frame) <= FRAME_BYTES ? parse(frame) : undefined
     if (!parsed) return accepted ? channel.close() : fail()
@@ -186,7 +187,6 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     if (typeof parsed['method'] === 'string') request(parsed)
     else response(parsed)
   }, () => { clearTimeout(timer); endClosed(); result(undefined) })
-  channel.send(JSON.stringify({ hello: { key: me.key, nonce } }))
   return done
 }
 

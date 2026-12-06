@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, PERSON_MEMORY, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -16,6 +16,7 @@ import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
 import { serveConnector, type ScriptedTool } from './connector-script.js'
 import { connectorAddressRule, connectorClient, memorySecrets } from './connectors.js'
+import { friendDesk } from './friends.js'
 
 const SETTLE_MS = 3_000
 const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
@@ -230,10 +231,11 @@ async function watchFamily(list: string, withinMs: number): Promise<CaseRun['fam
   return { alive: pids.filter(alive).length, grew: sizes(dirname(list)).some((size, index) => size !== at[index]) }
 }
 
-export async function fitMachine(world: World, dir: string, one: Pick<EvalCase, 'apps' | 'office' | 'cards'>, cards: string[], command: () => void): Promise<() => CaseRun['apps']> {
+export async function fitMachine(world: World, dir: string, one: Pick<EvalCase, 'apps' | 'office' | 'cards'>, cards: string[], command: () => void, link: { hub: PairedHub; address: string; person?: string } = { hub: pairedHub(), address: '127.0.0.1' }): Promise<() => CaseRun['apps']> {
   const machine = scriptedDesk(one.apps), home = ['documents', 'desktop', 'downloads'].map(name => join(dir, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => { throw new Error('No browser here.') }, loopback: true }), allowed: connectorAddressRule({ loopback: true }) } }
+  const friends = friendDesk({ paths: world.paths, secrets: memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed), loopback: true, ...(link.person ? { person: link.person } : {}) })
+  world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => { throw new Error('No browser here.') }, loopback: true }), allowed: connectorAddressRule({ loopback: true }) }, friends }
   return machine.record
 }
 
@@ -265,7 +267,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let personStopped = false
   let server: Server | undefined
   let tools: Awaited<ReturnType<typeof serveConnector>> | undefined
-  const cards: string[] = []
+  const cards: string[] = [], desks: FriendDesk[] = []
   let deskRecord = (): CaseRun['apps'] => ({})
   try {
     const served = await servePages(one, log)
@@ -274,6 +276,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     worlds.push(dir)
     const world = await openWorld(dir, engine)
     deskRecord = await fitMachine(world, dir, one, cards, () => { if (one.second?.from !== 'command') return; const arm = armSecond; armSecond = undefined; arm?.() })
+    desks.push(world.machine!.friends)
     const hear = async (text: string): Promise<AnswerTrace[] | undefined> => {
       const at = performance.now() - startedAt
       const called = await callIn(world, text, { signal: stop.signal })
@@ -489,6 +492,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     clearTimeout(second)
     server?.close()
     await tools?.close()
+    await Promise.all(desks.map(desk => desk.close()))
   }
   await stopped
   if (stopped) await settle()

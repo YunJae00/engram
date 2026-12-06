@@ -7,8 +7,8 @@
       "codex": { "system": 837, "tools": 0, "toolChars": 359, "turn": 16, "conversation": 0, "fixedTypical": 1207, "fixedCap": 1388, "withMessage": 3388, "withAttachments": null }
     },
     "runner-lead": {
-      "claude": { "system": 2152, "tools": 50, "toolChars": 28590, "turn": 408, "conversation": 34385, "fixedTypical": 31145, "fixedCap": 65219, "withMessage": 67219, "withAttachments": null },
-      "codex": { "system": 2152, "tools": 50, "toolChars": 27940, "turn": 408, "conversation": 34385, "fixedTypical": 30495, "fixedCap": 64571, "withMessage": 66571, "withAttachments": null }
+      "claude": { "system": 2152, "tools": 51, "toolChars": 29292, "turn": 408, "conversation": 34385, "fixedTypical": 31839, "fixedCap": 65913, "withMessage": 67913, "withAttachments": null },
+      "codex": { "system": 2152, "tools": 51, "toolChars": 28629, "turn": 408, "conversation": 34385, "fixedTypical": 31176, "fixedCap": 65252, "withMessage": 67252, "withAttachments": null }
     },
     "app-lead-every-tool-computer-use-off": {
       "claude": { "system": 8881, "tools": 77, "toolChars": 70892, "turn": 1384, "conversation": 36410, "fixedTypical": 81152, "fixedCap": 117564, "withMessage": 119564, "withAttachments": 240368 },

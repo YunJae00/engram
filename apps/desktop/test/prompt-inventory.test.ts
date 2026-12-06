@@ -57,6 +57,7 @@ import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { fileMoveTool } from '../src/main/file-move.js'
 import { notificationsTool } from '../src/main/host-tools.js'
 import { connectorTools } from '../../../packages/core/src/connectors.js'
+import { friendTool } from '../../../packages/core/src/friend-tools.js'
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
@@ -236,6 +237,7 @@ async function inventory(): Promise<Record<string, string>> {
     learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never)],
     team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined), askTeammateTool({ ask: async () => '' })],
     connectors: connectorTools({ paths: PATHS, named: () => '', client: stub as never, allowed: () => undefined }),
+    friends: [friendTool({ paths: PATHS, desk: stub as never, named: () => '' })],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageEachTool(stub as never)! as AgentTool],
     app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, 'bot-b-1', () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
   }

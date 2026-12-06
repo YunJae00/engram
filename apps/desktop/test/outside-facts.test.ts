@@ -8,7 +8,7 @@ vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron()
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
-const FACTS = ['ask_person', 'assign', 'connect', 'hand_back', 'keep_how_to', 'keep_in_mind', 'preferences', 'schedule', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings']
+const FACTS = ['ask_person', 'assign', 'connect', 'friend', 'hand_back', 'keep_how_to', 'keep_in_mind', 'preferences', 'schedule', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings']
 
 it('the tools whose whole result the host writes are exactly the pinned list, over the full app menu, the runner menu and the teammate\'s hand-back', async () => {
   const root = await scratchRoot('outside-facts')

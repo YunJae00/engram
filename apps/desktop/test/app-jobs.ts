@@ -108,11 +108,13 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const { WATCHABLE } = await import('../src/main/watch-files.js')
   const { connectorAddressRule, connectorClient, memorySecrets } = await import('../src/main/connectors.js')
   const connectors = connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined })
+  const { friendDesk } = await import('../src/main/friends.js')
   vi.spyOn(DesktopHost, 'available').mockImplementation(() => host.desktop)
   host.home = join(root, 'home')
   await mkdir(host.home, { recursive: true })
   const paths = await core.initVault(join(root, 'vault'), { git: false })
   const made = await core.createBot(paths, { name: 'Engram' })
+  const friends = friendDesk({ paths, secrets: memorySecrets(), transport: allowed => core.pairedTransport(core.pairedHub(), '10.156.0.1', allowed) })
   const bot = await updateBot(paths, made.id, { primary: true })
   const jobs: ToolSessionJob[] = [], quick: string[] = []
   const engine = recorder(engineId, jobs, quick)
@@ -137,6 +139,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', nativeFor: async lane => native && botNativeTools({ paths, channel: lane, member: lane, cwd: native.cwd, home: homeFolders(), commands: commandSandbox(engineId), mode: 'auto', attachedPaths: attachments.paths, ...(input.named ? { named: input.named } : {}), onStep: () => undefined, audit: () => undefined }), toolsFor: (lane, own) => toolSet({ ...input, channel: lane, native: own }) }, changed: () => undefined },
       apps: { desk: appDesk, office: appOffice, consent: { enabled: async () => input.computerUse, enable: async () => undefined, ask: async () => 'cancel' } },
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.named ?? '' },
+      friends: { desk: friends, named: () => input.named ?? '' },
     })
   }
   return { engineId, root, paths, ctx, bot, channel: `bot-${bot.id}`, engine, jobs, quick, team, toolSet }

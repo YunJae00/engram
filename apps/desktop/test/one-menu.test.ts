@@ -1,10 +1,12 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { pairedHub, pairedTransport } from 'core'
 import { openWorld, worldTools, type World } from '../src/main/answer.js'
 import { appCourier } from '../src/main/app-courier.js'
 import { connectorAddressRule, connectorClient, memorySecrets } from '../src/main/connectors.js'
 import { appDesk } from '../src/main/desk-port.js'
+import { friendDesk } from '../src/main/friends.js'
 import { appOffice } from '../src/main/office-port.js'
 import { scriptedDesk, scriptedOffice } from '../src/main/scripted-desk.js'
 import { teamRunner } from '../src/main/team-runner.js'
@@ -26,7 +28,7 @@ async function runnerWorld(root: string, machine?: World['machine']): Promise<Wo
 const machineWith = async (root: string, desk: NonNullable<World['machine']>['desk'], office: NonNullable<World['machine']>['office']): Promise<NonNullable<World['machine']>> => {
   const home = ['documents', 'desktop', 'downloads'].map(name => join(root, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined }), allowed: connectorAddressRule() } }
+  return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined }), allowed: connectorAddressRule() }, friends: friendDesk({ paths: { cache: join(root, 'cache') } as never, secrets: memorySecrets(), transport: allowed => pairedTransport(pairedHub(), '127.0.0.1', allowed) }) }
 }
 
 it('with the same courier, desk and office the runner menu is the app menu, tool for tool, apart from the tools that need the app\'s own browser window', async () => {
