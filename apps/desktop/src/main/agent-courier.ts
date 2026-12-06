@@ -1,4 +1,4 @@
-import { heldForPerson, markNewControls, readBack, typedFor, type PageMove, type WebCourier, type WebPage } from 'core'
+import { heldForPerson, markNewControls, typedFor, type PageMove, type WebCourier, type WebPage } from 'core'
 import { armIdleClose, agentAbortable as withAbort, DEFAULT_LANE, ensureAgentPage, laneLastUrl, lanePage, NAV_TIMEOUT_MS, readPage } from './agent-browser.js'
 import { routineDriver } from './routine-driver.js'
 import { chooseOption, hoverOn, pressKey, pressOn, pressPoint, scrollPage, typeText, type Ask } from './page-actions.js'
@@ -105,9 +105,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
         throw new Error('This conversation\'s browser has closed. Use open_page to reopen the relevant address, then read_open_page. Do not treat a new blank tab as the previous page or switch to computer use because it closed.')
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
-      const read = await withAbort(readWhenReady(page, reading => readPage(page, reading), signal), signal)
-      readBack(lane, page.url(), read.text)
-      return markReading(read)
+      return markReading(await withAbort(readWhenReady(page, reading => readPage(page, reading), signal), signal))
     },
     async typeInto(field, text, signal) {
       await aside(signal)
@@ -138,7 +136,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
       const move = await inTurnOn(lane, page.url(), () => withinBudget(typeText(page, target, text, enter, signal, reader), deps.awaitCompletion), signal)
-      if (move.ok) typedFor(lane, page.url(), reader, text, target)
+      if (move.ok) typedFor(lane, page.url(), reader, target)
       return move
     },
     async choose(target, option, signal) {

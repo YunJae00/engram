@@ -5,46 +5,50 @@ import { pageTools } from '../src/bot-page-tools.js'
 import { desktopTools } from '../src/desktop-tools.js'
 import { quietDesktopTools } from '../src/desktop-quiet-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
-import { heldForPerson, jobEnded, READER, readBack, readerOf, sent, typedFor, typedUnsent } from '../src/people-text.js'
+import { heldForPerson, jobEnded, READER, readerOf, sent, typedFor, typedUnsent } from '../src/people-text.js'
 import { unwrapped } from './outside-text.js'
 
-const NOTE = '집주인님, 이번 달 관리비는 25일에 보낼게요.'
-
-describe('text typed for another person is held on its surface until something clears it', () => {
-  it('holds people text on its own surface and lane only', () => {
-    typedFor('lane-a', 'Messenger', 'people', NOTE, 'c3')
+describe('text typed for another person stays held until that same field is overwritten or the job ends', () => {
+  it('holds people text on its own surface and lane, and looking at another window does not drop it', () => {
+    typedFor('lane-a', 'Messenger', 'people', 'c3')
     expect(heldForPerson('lane-a', 'Messenger')).toBe(true)
     expect(heldForPerson('lane-b', 'Messenger')).toBe(false)
-    typedFor('lane-c', 'Messenger', 'people', NOTE)
-    expect(heldForPerson('lane-c', 'Inventory')).toBe(false)
-    expect(heldForPerson('lane-c', 'Messenger')).toBe(false)
+    expect(heldForPerson('lane-a', 'Inventory')).toBe(false)
+    typedFor('lane-a', 'Inventory', 'app', 'c1')
+    expect(heldForPerson('lane-a', 'Messenger')).toBe(true)
   })
 
-  it('a parts search typed for the program holds nothing, and setting the same field for the program clears the hold while another field leaves it', () => {
-    typedFor('lane-d', 'Inventory', 'app', 'M8 볼트')
+  it('a parts search typed for the program holds nothing, and only setting the same known field for the program clears the hold', () => {
+    typedFor('lane-d', 'Inventory', 'app')
     expect(heldForPerson('lane-d', 'Inventory')).toBe(false)
-    typedFor('lane-d', 'Messenger', 'people', NOTE, 'c3')
-    typedFor('lane-d', 'Messenger', 'app', '관리비', 'c7')
+    typedFor('lane-d', 'Messenger', 'people', 'c3')
+    typedFor('lane-d', 'Messenger', 'app', 'c7')
+    typedFor('lane-d', 'Messenger', 'app')
     expect(heldForPerson('lane-d', 'Messenger')).toBe(true)
-    typedFor('lane-d', 'Messenger', 'app', '관리비', 'c3')
+    typedFor('lane-d', 'Messenger', 'app', 'c3')
     expect(heldForPerson('lane-d', 'Messenger')).toBe(false)
   })
 
-  it('a read that still shows the words keeps the hold, one that shows them gone clears it, and the end of the job clears it', () => {
-    typedFor('lane-e', 'Messenger', 'people', NOTE)
-    readBack('lane-e', 'Messenger', `{"value":${JSON.stringify(NOTE)}}`)
-    readBack('lane-e', 'Notes', 'nothing here')
+  it('people text typed where no field is known is cleared by no later typing, only by the end of the job', () => {
+    typedFor('lane-e', 'Messenger', 'people')
+    typedFor('lane-e', 'Messenger', 'app', 'c3')
+    typedFor('lane-e', 'Messenger', 'app')
     expect(heldForPerson('lane-e', 'Messenger')).toBe(true)
-    readBack('lane-e', 'Messenger', '{"value":""}')
-    expect(heldForPerson('lane-e', 'Messenger')).toBe(false)
-    typedFor('lane-e', 'Messenger', 'people', NOTE)
     jobEnded('lane-e')
     expect(heldForPerson('lane-e', 'Messenger')).toBe(false)
   })
 
+  it('two drafts on two pages are both held, and overwriting one keeps the other', () => {
+    typedFor('lane-g', 'https://club.test/a', 'people', '댓글')
+    typedFor('lane-g', 'https://club.test/b', 'people', '댓글')
+    typedFor('lane-g', 'https://club.test/a', 'app', '댓글')
+    expect(heldForPerson('lane-g', 'https://club.test/a')).toBe(false)
+    expect(heldForPerson('lane-g', 'https://club.test/b')).toBe(true)
+  })
+
   it('anything typed stays unsent for the lane until a send goes through, whoever it was for', () => {
     expect(typedUnsent('lane-f')).toBe(false)
-    typedFor('lane-f', 'Inventory', 'app', 'M8 볼트')
+    typedFor('lane-f', 'Inventory', 'app')
     expect(typedUnsent('lane-f')).toBe(true)
     jobEnded('lane-f')
     expect(typedUnsent('lane-f')).toBe(true)

@@ -2,7 +2,7 @@ import type { DesktopActionContext } from './desktop-opt-in.js'
 import { showWorkPreview } from './work-preview.js'
 import type { DesktopNodeDto, DesktopObservationDto, QuietObservationDto } from '../shared/desktop.js'
 import { clickSettled, observationKey, quietKey, scrollPages, settle, STILL_CHANGING } from './desktop-settle.js'
-import { desktopTools, heldForPerson, LEFT_FOR_PERSON, liveDocumentTools, quietDesktopTools, readBack, sent, typedFor, typedUnsent, type AgentTool, type DesktopAction, type ToolOutcome } from 'core'
+import { desktopTools, heldForPerson, LEFT_FOR_PERSON, liveDocumentTools, quietDesktopTools, sent, typedFor, typedUnsent, type AgentTool, type DesktopAction, type ToolOutcome } from 'core'
 import { permissionFailure } from './desktop-permission.js'
 import { retryOnPermission } from './desktop-permission-retry.js'
 import { desktopFailure } from './desktop-failure.js'
@@ -84,11 +84,12 @@ export function desktopAgentTools(lane: string): AgentTool[] {
   if (!DesktopHost.available()) return []
   const surface = (): string => desktopBinding(lane)?.name ?? ''
   const quiet = quietDesktopTools({
-    scan: async (app, find, signal, options) => { const read = formatScan(await quietScan(lane, app, find, signal, options), find); readBack(lane, app, read); return read },
+    scan: async (app, find, signal, options) => formatScan(await quietScan(lane, app, find, signal, options), find),
     set: async (app, snapshot, control, text, expected, reader, context) => {
       const target = quietSnapshot(snapshot)?.controls.find(item => item.id === control)
-      const result = formatSet(await quietSet(lane, app, snapshot, control, text, expected, context.signal), text)
-      typedFor(lane, app, reader, text, control)
+      const receipt = await quietSet(lane, app, snapshot, control, text, expected, context.signal)
+      const result = formatSet(receipt, text)
+      if (receipt.landed) typedFor(lane, app, reader, receipt.exact ? control : undefined)
       return readAgain(lane, app, result, context.onObservedAfterAction, context.signal, undefined, target && { ...(target.runtimeId ? { runtimeId: target.runtimeId } : {}), name: target.name, type: target.type })
     },
     press: async (app, snapshot, control, context, options) => {
@@ -231,12 +232,12 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       return (entry && await officeStartRefused([entry.name, ...(entry.aliases ?? [])], task)) || withDesktopActivity(lane, () => openDesktopApp(lane, app, signal))
     },
     windows: listWindows,
-    read: async (signal, app, options) => { signal?.throwIfAborted(); assertDesktopTurnNotStopped(lane); if (!app && !desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await bindDesktopForLane(lane, app ? { app } : {}); showWorkPreview(binding); const read = JSON.stringify(remember(await readControlledDesktop(lane, signal, false, app, false, options))); readBack(lane, surface(), read); return read },
+    read: async (signal, app, options) => { signal?.throwIfAborted(); assertDesktopTurnNotStopped(lane); if (!app && !desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await bindDesktopForLane(lane, app ? { app } : {}); showWorkPreview(binding); return JSON.stringify(remember(await readControlledDesktop(lane, signal, false, app, false, options))) },
     look: (signal, app) => lookDesktop(lane, signal, app),
     act: (action, context) => withDesktopActivity(lane, async () => {
       await quietFirst(context)
       if (action.kind === 'type') typeArgs(action.text)
-      if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader, action.text)
+      if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader)
       const approvedSend = sends(action)
       if (approvedSend && heldForPerson(lane, surface())) return leftForPerson
       if (approvedSend && !await askSend(context, action.snapshot)) return notSent
@@ -272,7 +273,7 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       if (send >= 0 && !await askSend(context, actions[0]!.snapshot)) return notSent
       try {
         const typed = actions.filter(action => action.kind === 'type').map(action => typeArgs(action.text).text)
-        for (const action of actions) if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader, action.text)
+        for (const action of actions) if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader)
         const [raw, receipt] = await withTypeReceipt(typed.length ? desktopBinding(lane)?.host : undefined, typed.at(-1) ?? '', () => desktopSequence(lane, actions, context.signal, mayRetryClick))
         const result = JSON.parse(raw) as Record<string, unknown>
         if (typed.length && !result['error'] && result['observation']) result['typed'] = typedReport(typed.at(-1)!, receipt, result['observation'] as DesktopObservationDto)
