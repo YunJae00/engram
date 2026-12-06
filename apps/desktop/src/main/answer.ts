@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type FriendDesk, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type FriendDesk, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
 import { botNativeTools, commandSandbox, workFolderFor } from './native-tools.js'
@@ -227,7 +227,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
         streamed = ''
         result = await lead('deep', { ...notes, ...(passed.said ? { firstLine: { shown: passed.said } } : {}), escalated: { why: passed.why, heard } }, everyTool)
       }
-      result = result.answer.trim() ? result : { ...result, answer: streamed.trim() }
+      result = { ...result, answer: withMadeLinks(result.answer.trim() ? result.answer : streamed.trim(), result.steps.map(step => step.observation), message) }
       trace.final = { text: result.answer, ms: ms() }
     } catch (cause) {
       failure = cause

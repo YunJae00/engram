@@ -21,9 +21,11 @@ const friendsOf = async (paths: Awaited<ReturnType<typeof side>>['paths']) => (a
 async function befriend(hub: PairedHub) {
   const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
   const { link } = await sodam.desk.invite() as { link: string }
-  const accepted = await nuri.desk.accept(link) as { reply: string; from: unknown }
+  const accepted = await nuri.desk.accept(link) as { reply: string; from: unknown; done: string }
   expect(accepted.from).toEqual({ name: '톱밥', owner: '소담' })
-  expect(await sodam.desk.accept(accepted.reply)).toEqual({ friend: { name: '대패', owner: '누리' } })
+  expect(accepted.done).toBe('Not friends yet. The person must send this reply link back to 소담; friends only once they open it on their side.')
+  expect(await friendsOf(nuri.paths)).toEqual([{ name: '톱밥', owner: '소담', status: 'pending' }])
+  expect(await sodam.desk.accept(accepted.reply)).toEqual({ friend: { name: '대패', owner: '누리' }, done: 'Friends now, on both sides.' })
   await new Promise(done => setTimeout(done, 20))
   return { sodam, nuri }
 }
@@ -80,8 +82,8 @@ it('two invites made at once on a fresh slow store both lead to a friendship, an
   expect(both.filter(one => 'refused' in one)).toEqual([{ refused: 'This friend link was already opened.' }])
   const reply = (both.find(one => 'reply' in one) as { reply: string }).reply
   const { reply: other } = await dock.desk.accept(second!.link) as { reply: string }
-  expect(await harbor.desk.accept(reply)).toEqual({ friend: { name: '닻줄', owner: '바다' } })
-  expect(await harbor.desk.accept(other)).toEqual({ friend: { name: '부표', owner: '물결' } })
+  expect(await harbor.desk.accept(reply)).toEqual({ friend: { name: '닻줄', owner: '바다' }, done: 'Friends now, on both sides.' })
+  expect(await harbor.desk.accept(other)).toEqual({ friend: { name: '부표', owner: '물결' }, done: 'Friends now, on both sides.' })
 })
 
 it('when the end that answered holds another key than its reply names, no one becomes a friend', async () => {
@@ -134,7 +136,7 @@ it('a link whose answer broke in the connection window can be opened again once 
   await expect(wick.desk.accept(link)).rejects.toThrow('window gone')
   expect(await friendsOf(wick.paths)).toEqual([])
   const { reply } = await wick.desk.accept(link) as { reply: string }
-  expect(await lamp.desk.accept(reply)).toEqual({ friend: { name: '심지', owner: '도담' } })
+  expect(await lamp.desk.accept(reply)).toEqual({ friend: { name: '심지', owner: '도담' }, done: 'Friends now, on both sides.' })
 })
 
 it('a link refused for a full friend list is not spent, so it opens after a friend is let go', async () => {
@@ -147,7 +149,7 @@ it('a link refused for a full friend list is not spent, so it opens after a frie
   expect(await reel.desk.accept(link)).toEqual({ refused: `At most ${FRIENDS_MAX} friends.` })
   await reel.desk.remove((await readFriends(reel.paths)).friends[0]!)
   const { reply } = await reel.desk.accept(link) as { reply: string }
-  expect(await kite.desk.accept(reply)).toEqual({ friend: { name: '얼레', owner: '구름' } })
+  expect(await kite.desk.accept(reply)).toEqual({ friend: { name: '얼레', owner: '구름' }, done: 'Friends now, on both sides.' })
 })
 
 it('a reply whose opening broke in the connection window lets go of the invite it used', async () => {

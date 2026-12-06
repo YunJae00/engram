@@ -75,6 +75,17 @@ export function makeLink(me: Pick<Identity, 'key'>, body: Omit<LinkBody, 'v' | '
 
 export const newToken = (): string => randomBytes(9).toString('base64url')
 
+const LINK_TEXT = new RegExp(`${FRIEND_LINK}[\\w-]+(?:\\.[\\w-]+)?`, 'g')
+const linksIn = (text: string): string[] => text.match(LINK_TEXT) ?? []
+
+export function withMadeLinks(answer: string, observations: string[], said: string): string {
+  const made = [...new Set(observations.flatMap(linksIn))].filter(link => !said.includes(link))
+  const missing = made.filter(link => !linksIn(answer).includes(link))
+  if (!missing.length) return answer
+  const text = answer.replace(LINK_TEXT, link => made.includes(link) || said.includes(link) ? link : missing.shift() ?? '')
+  return [text.trim(), ...missing].filter(Boolean).join('\n\n')
+}
+
 export function openLink(link: string, now: Date): OpenedLink | { refused: string } {
   if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
   if (!link.startsWith(FRIEND_LINK)) return { refused: 'Not a friend link.' }

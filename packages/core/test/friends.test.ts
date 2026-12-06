@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, type FriendSecrets } from '../src/index.js'
+import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, withMadeLinks, type FriendSecrets } from '../src/index.js'
 import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -124,4 +124,23 @@ it('the address filter keeps the range and drops the rest; loopback passes only 
   expect(['10.157.0.1', '192.168.0.3', '127.0.0.1', '::1', 'fe80::1', 'abc.local', ''].some(app)).toBe(false)
   expect(['127.0.0.1', '127.0.0.9', '::1'].every(runner)).toBe(true)
   expect(runner('192.168.0.3')).toBe(false)
+})
+
+it('a link a tool made always reaches the person exactly, whether the reply dropped it, mangled it or kept it', async () => {
+  const store = secrets(), me = await identity(store, true)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const at = new Date(Date.now() + 600_000).toISOString()
+  const invite = makeLink(me, { kind: 'invite', person: '다온', bot: '모과', token: newToken(), expires: at, wire: '{"at":["10.156.3.4"]}' })
+  const reply = makeLink(me, { kind: 'reply', person: '여름', bot: '자두', token: newToken(), expires: at, wire: '{"at":["10.156.3.9"]}' })
+  const made = (link: string) => [JSON.stringify({ accept: { reply: link, from: { name: '모과', owner: '다온' } } })]
+  expect(withMadeLinks('자두랑 이어졌어요.', made(reply), `${invite} 받아줘`)).toBe(`자두랑 이어졌어요.\n\n${reply}`)
+  expect(withMadeLinks(`이 링크를 다온 님께 돌려주세요.\n${reply.slice(0, -9)}${reply.slice(-8)}`, made(reply), invite)).toBe(`이 링크를 다온 님께 돌려주세요.\n${reply}`)
+  expect(withMadeLinks(`보낼 링크예요: ${invite.slice(0, 200)}`, [JSON.stringify({ invite: { link: invite } })], '링크 하나 줘')).toBe(`보낼 링크예요: ${invite}`)
+  expect(withMadeLinks(`여기 있어요.\n\n${invite}`, [JSON.stringify({ invite: { link: invite } })], '')).toBe(`여기 있어요.\n\n${invite}`)
+})
+
+it('a reply with no link from a tool this turn is left exactly as written, even one quoting the person\'s own link', () => {
+  const pasted = `${FRIEND_LINK}abc_DEF-123.xyZ9`
+  expect(withMadeLinks('오늘 비가 와요.', ['{"rain":true}'], '날씨 어때?')).toBe('오늘 비가 와요.')
+  expect(withMadeLinks(`보내주신 ${pasted} 은 열리지 않았어요.`, ['{"accept":{"refused":"The link is damaged."}}'], `이거 받아 ${pasted}`)).toBe(`보내주신 ${pasted} 은 열리지 않았어요.`)
 })

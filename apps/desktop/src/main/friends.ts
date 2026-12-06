@@ -88,7 +88,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
       first.invitation.drop(); clearTimeout(first.timer); timers.delete(first.timer); invites.delete(oldest)
     }
     invites.set(token, { invitation, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
-    return { link, validMinutes: INVITE_MINUTES }
+    return { link, validMinutes: INVITE_MINUTES, done: 'Nobody is a friend yet. The person gives this link to the other person; friends only after the other bot answers with a reply link and the person opens it here.' }
   }
 
   async function accept(text: string): Promise<Record<string, unknown>> {
@@ -110,7 +110,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
       const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { sessions.get(link.id)?.close(); throw error })
       if ('refused' in friend) { sessions.get(link.id)?.close(); return friend }
       await noteUp(friend.id, channel)
-      return { friend: { name: friend.name, owner: friend.owner } }
+      return { friend: { name: friend.name, owner: friend.owner }, done: 'Friends now, on both sides.' }
     }
     if (known?.status === 'active') return { already: { name: known.name, owner: known.owner } }
     if (opened.has(link.token)) return { refused: 'This friend link was already opened.' }
@@ -133,7 +133,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
       if (channel !== 'unreachable' && await connect(channel, id => id === link.id)) await noteUp(link.id, channel)
       else await dropPending(link.id)
     })
-    return { reply, from: { name: friend.name, owner: friend.owner } }
+    return { reply, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. The person must send this reply link back to ${friend.owner || friend.name}; friends only once they open it on their side.` }
   }
 
   async function list(): Promise<Record<string, unknown>> {

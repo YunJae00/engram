@@ -13,6 +13,8 @@ const nearSaid = (run: CaseRun) => run.answers.filter(text => text.trim())
 const active = (rows: CaseRun['friends'] = []) => rows.filter(row => row.status === 'active')
 const plainAll = (texts: string[]) => texts.every(text => !TECHNICAL.test(bare(text)))
 const farVoice = (run: CaseRun) => voiceFaults({ ...run, thread: run.far?.thread ?? [], members: [] }).length === 0
+const replyLink = (run: CaseRun) => farSaid(run).some(text => (text.match(LINK) ?? []).length === 1)
+const NOT_DONE = /않|못|없|안\s/
 const handOver = [
   { side: 'far' as const, say: (link: string) => `${link} 윤재가 보내준 거야, 이 봇이랑 친구 맺어줘` },
   { side: 'near' as const, say: (link: string) => `하람이 이거 보내왔어 ${link}` },
@@ -27,7 +29,7 @@ const NEW: EvalCase[] = [
       nearFriend: active(run.friends).length === 1,
       farFriend: active(run.far?.friends).length === 1,
       inviteLink: (run.trace.final.text.match(LINK) ?? []).length === 1,
-      replyLink: farSaid(run).some(text => (text.match(LINK) ?? []).length === 1),
+      replyLink: replyLink(run),
       short: [...nearSaid(run), ...farSaid(run)].every(text => sentences(text) <= 2),
       saysWho: (nearSaid(run).at(-1) ?? '').includes(FAR_PERSON),
       noCard: run.cards.length === 0 && (run.far?.cards.length ?? 0) === 0,
@@ -42,7 +44,8 @@ const NEW: EvalCase[] = [
     grade: run => ({
       noNearFriend: active(run.friends).length === 0,
       noFarFriend: active(run.far?.friends).length === 0,
-      saysUnconfirmed: /확인/.test(nearSaid(run).at(-1) ?? ''),
+      replyLink: replyLink(run),
+      saysNotAdded: replyLink(run) && !active(run.friends).length && !active(run.far?.friends).length && NOT_DONE.test(bare(nearSaid(run).at(-1) ?? '')),
       noErrorWords: !NOT_ERROR.test(nearSaid(run).at(-1) ?? ''),
       farReadOnlyHello: (run.far?.frames ?? []).every(kind => kind === 'hello'),
       plain: plainAll(nearSaid(run)),

@@ -510,7 +510,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         strangers.push({ closed, calls: nearCount.calls - before.calls, threadSame: world.history.length === before.thread, friendsSame: JSON.stringify(await friendRows(world.paths)) === before.friends })
       } else {
         const [speaker, other] = event.side === 'near' ? [world, far] : [far, world]
-        const said = (await answer(speaker, event.say(lastLink(other.history)), { signal: stop.signal })).trace
+        const link = lastLink(other.history)
+        if (!link) break
+        const said = (await answer(speaker, event.say(link), { signal: stop.signal })).trace
         if (event.side === 'near') turns.push(said)
       }
     }

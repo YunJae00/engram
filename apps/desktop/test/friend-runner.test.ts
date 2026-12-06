@@ -11,14 +11,14 @@ const scripted = (): Engine => ({ id: 'claude', desktopToolIsolation: true, dete
   const friend = job.tools.find(one => one.name === 'friend')!
   const link = job.prompt.match(LINK)?.[0]
   const said = JSON.parse(String(await friend.run(link ? { accept: link } : /링크/.test(job.prompt) ? { invite: true } : { list: true })).split('\n')[0]!)
-  if (said.invite) return { answer: `이 링크를 보내 주세요. ${said.invite.link}` }
-  if (said.accept?.reply) return { answer: `이 답장 링크를 보내 주세요. ${said.accept.reply}` }
+  if (said.invite) return { answer: '링크 만들었어요, 상대에게 보내 주세요.' }
+  if (said.accept?.reply) return { answer: `이 답장 링크를 보내 주세요. ${said.accept.reply.slice(0, 40)}${said.accept.reply.slice(41)}` }
   if (said.accept?.friend) return { answer: `이제 ${said.accept.friend.owner} 님 봇과 친구예요.` }
-  if (said.accept?.refused) return { answer: '상대가 누구인지 확인하지 못했어요.' }
+  if (said.accept?.refused) return { answer: '상대 봇이 맞는지 알 수 없어서 아무도 추가하지 않았어요.' }
   return { answer: `친구는 ${said.list.friends.map((one: { name: string }) => one.name).join(', ')}예요.` }
 } } as unknown as Engine)
 
-it('the three friend cases run on two worlds joined in one process, and each world\'s desk closes in the case teardown', async () => {
+it('the three friend cases run on two worlds joined in one process, a link the bot dropped or mangled still reaches the other side exactly, and each world\'s desk closes in the case teardown', async () => {
   const out = await realpath(await mkdtemp(resolve('tmp/friend-runner-')))
   const rows = await runCases(CASES, scripted(), { out, workers: 1, deadlineMs: 60_000 })
   const failed = (id: string) => Object.entries(rows.find(row => row.id === id)!.checks).filter(([, ok]) => !ok).map(([name]) => name)
