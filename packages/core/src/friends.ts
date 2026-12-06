@@ -14,7 +14,7 @@ export interface FriendSecrets {
 export interface Identity { key: string; id: string; sign(data: string): string }
 
 export type FriendStatus = 'pending' | 'active' | 'blocked'
-export interface Friend { id: string; key: string; name: string; bot: string; owner: string; status: FriendStatus; scopes: 'work'[]; addedAt: string; link?: string; seen?: string }
+export interface Friend { id: string; key: string; name: string; bot: string; owner: string; status: FriendStatus; scopes: 'work'[]; addedAt: string; link?: string; seen?: string; day?: { date: string; asked: number } }
 
 export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
 export interface OpenedLink extends LinkBody { id: string }
@@ -116,8 +116,8 @@ export async function readFriends(paths: VaultPaths): Promise<FriendBook> {
   return { friends: stored.records.filter(isFriend), ranges: Array.isArray(ranges) && ranges.every(one => typeof one === 'string') ? ranges : DEFAULT_RANGES }
 }
 
-export function changeFriends<T>(paths: VaultPaths, work: (friends: Friend[], all: unknown[]) => T): Promise<T> {
-  return changeRecordFile(friendsPath(paths), 'friends', stored => work(stored.records.filter(isFriend), stored.records))
+export function changeFriends<T>(paths: VaultPaths, work: (friends: Friend[], all: unknown[], rest: Record<string, unknown>) => T): Promise<T> {
+  return changeRecordFile(friendsPath(paths), 'friends', stored => work(stored.records.filter(isFriend), stored.records, stored.rest))
 }
 
 export function keepFriend(paths: VaultPaths, from: Pick<Friend, 'key' | 'bot' | 'owner'>, status: FriendStatus): Promise<Friend | { refused: string }> {

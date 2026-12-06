@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import type { Guarded } from './friend-exchange.js'
 import { fingerprint, signedBy, type Identity } from './friends.js'
 
 export interface Channel {
@@ -39,13 +40,13 @@ export function channelEnd(binding: string, remote: string, out: (frame: string)
   }
 }
 
-export type Refusal = 'not_shared' | 'too_long' | 'not_text' | 'blocked'
+export type Refusal = Guarded | 'not_text' | 'declined' | 'no_answer'
 export type Outcome = { answer: string } | { refused: Refusal }
 export interface TaskView { id: string; state: string; answer?: string; refused?: string }
 export interface Session {
   readonly id: string
   readonly remote: string
-  ask(text: string, messageId?: string): Promise<TaskView>
+  ask(text: string, messageId?: string, onWaiting?: () => void): Promise<TaskView>
   get(taskId: string): Promise<TaskView>
   close(): void
   readonly closed: Promise<void>
@@ -68,9 +69,10 @@ const view = (task: Task): TaskView => {
   return { id: task.id, state: task.status.state, ...typeof part?.text === 'string' ? { answer: part.text } : {}, ...typeof part?.data?.reason === 'string' ? { refused: part.data.reason } : {} }
 }
 
-const statusOf = (outcome: Outcome | undefined): Status => {
+const statusOf = (outcome: Outcome | 'waiting' | undefined): Status => {
   const timestamp = new Date().toISOString()
   if (!outcome) return { state: A2A.working, timestamp }
+  if (outcome === 'waiting') return { state: A2A.working, message: { messageId: randomUUID(), role: A2A.agent, parts: [{ data: { reason: outcome } }] }, timestamp }
   const part: Part = 'answer' in outcome ? { text: outcome.answer } : { data: { reason: outcome.refused } }
   return { state: 'answer' in outcome ? A2A.completed : A2A.rejected, message: { messageId: randomUUID(), role: A2A.agent, parts: [part] }, timestamp }
 }
@@ -81,7 +83,7 @@ const parse = (frame: string): Record<string, unknown> | undefined => {
 
 export interface Opened { id: string; key: string; session: Session }
 
-export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: (from: string, text: string) => Promise<Outcome>, ms = HELLO_MS): Promise<Opened | undefined> {
+export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: (from: string, text: string, waiting: () => void) => Promise<Outcome>, ms = HELLO_MS): Promise<Opened | undefined> {
   if (!allowed(channel.remote)) { channel.close(); return Promise.resolve(undefined) }
   const nonce = randomBytes(32).toString('base64url')
   let theirs: { key: string; nonce: string } | undefined, proven = false, accepted = false
@@ -115,13 +117,14 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     const known = byMessage.get(message.messageId)
     if (known) return reply(id, { result: { task: known } })
     const text = message.parts.length === 1 && typeof message.parts[0]?.text === 'string' ? message.parts[0].text : undefined
-    const task: Task = { id: randomUUID(), contextId: randomUUID(), status: statusOf(text === undefined ? { refused: 'not_text' } : text.length > QUESTION_CHARS ? { refused: 'too_long' } : undefined) }
+    const task: Task = { id: randomUUID(), contextId: randomUUID(), status: statusOf(text === undefined ? { refused: 'not_text' } : undefined) }
     keep(message.messageId, task)
     reply(id, { result: { task } })
-    if (text === undefined || text.length > QUESTION_CHARS) return
-    void serve(fingerprint(theirs!.key), text).catch((): Outcome => ({ refused: 'not_shared' })).then(outcome => {
+    if (text === undefined) return
+    const push = () => reply(id, { result: { statusUpdate: { taskId: task.id, contextId: task.contextId, status: task.status } } })
+    void serve(fingerprint(theirs!.key), text, () => { task.status = statusOf('waiting'); push() }).catch((): Outcome => ({ refused: 'not_shared' })).then(outcome => {
       task.status = statusOf('answer' in outcome && outcome.answer.length > ANSWER_CHARS ? { refused: 'too_long' } : outcome)
-      reply(id, { result: { statusUpdate: { taskId: task.id, contextId: task.contextId, status: task.status } } })
+      push()
     })
   }
 
@@ -150,11 +153,11 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     id: '', remote: channel.remote, closed,
     close: () => channel.close(),
     get: async taskId => view(await call(A2A.get, { id: taskId })),
-    ask: async (text, messageId = randomUUID()) => {
+    ask: async (text, messageId = randomUUID(), onWaiting) => {
       const task = await call(A2A.send, { message: { messageId, role: A2A.user, parts: [{ text }] } })
       if (A2A.final.includes(task.status.state as never)) return view(task)
       return new Promise<TaskView>((resolve, reject) => {
-        watchers.set(task.id, current => { if (A2A.final.includes(current.status.state as never)) { watchers.delete(task.id); resolve(view(current)) } })
+        watchers.set(task.id, current => { if (A2A.final.includes(current.status.state as never)) { watchers.delete(task.id); resolve(view(current)) } else if (view(current).refused === 'waiting') onWaiting?.() })
         void closed.then(() => { if (watchers.delete(task.id)) reject(new Error('closed')) })
       })
     },

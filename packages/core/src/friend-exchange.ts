@@ -1,0 +1,71 @@
+import { appendFile, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { redactSecrets } from './audit-log.js'
+import { loadBots } from './bots.js'
+import { teamContext, teamDone } from './company-tools.js'
+import type { DelegatedTask } from './delegated-tasks.js'
+import { QUESTION_CHARS } from './friend-link.js'
+import type { Friend } from './friends.js'
+import { localDay } from './schedule.js'
+import type { VaultPaths } from './vault.js'
+
+export type Guarded = 'removed' | 'blocked' | 'rate' | 'too_long' | 'not_shared'
+export const RATE_MINUTE = 10, RATE_DAY = 200, SHARED_DAYS = 14, LOG_LIST = 200, LOG_CHARS = 2_000
+
+export function guard(friend: Friend | undefined, question: string, now: Date, lastMinute: readonly number[]): Guarded | undefined {
+  if (!friend || friend.status === 'pending') return 'removed'
+  if (friend.status !== 'active') return 'blocked'
+  const today = friend.day?.date === localDay(now) ? friend.day.asked : 0
+  if (lastMinute.filter(at => at > now.getTime() - 60_000).length >= RATE_MINUTE || today >= RATE_DAY) return 'rate'
+  if (question.length > QUESTION_CHARS) return 'too_long'
+  if (!friend.scopes.includes('work')) return 'not_shared'
+  return undefined
+}
+
+const PATH = /(?<![\w:/.\\])(?:~|\/|[A-Za-z]:\\)[^\s'"()<>]*/g
+const FILE = /(?<![\w/.:\\-])[^\s/\\'"()<>[\]]+\.[A-Za-z][A-Za-z0-9]{0,4}\b/g
+export const scrubbed = (text: string): string => redactSecrets(text).replace(PATH, '[path]').replace(FILE, '[file]')
+
+export async function sharedWith(paths: VaultPaths, friend: Friend, tasks: readonly DelegatedTask[], now: Date): Promise<string> {
+  if (!friend.scopes.includes('work')) return ''
+  const self = (await loadBots(paths)).find(bot => bot.primary)?.id ?? ''
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - SHARED_DAYS)
+  const live = await teamContext(paths, self, tasks)
+  const { done } = await teamDone(paths, localDay(from), localDay(now))
+  return scrubbed([live, ...done.length ? ['Finished, last two weeks:', ...done.map(line => `- ${line}`)] : []].filter(Boolean).join('\n'))
+}
+
+export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; state: string }
+
+const logPath = (paths: VaultPaths) => join(paths.cache, 'friend-log.jsonl')
+const writing = new Map<string, Promise<unknown>>()
+function queued<T>(paths: VaultPaths, work: () => Promise<T>): Promise<T> {
+  const file = logPath(paths), run = (writing.get(file) ?? Promise.resolve()).then(work)
+  writing.set(file, run.catch(() => undefined))
+  return run
+}
+const cut = (text: string) => redactSecrets(text).slice(0, LOG_CHARS)
+const isExchange = (value: unknown): value is Exchange => {
+  const one = value as Exchange | null
+  return typeof one === 'object' && one !== null && ['at', 'friend', 'name', 'direction', 'question', 'state'].every(field => typeof one[field as keyof Exchange] === 'string')
+}
+const lines = async (paths: VaultPaths): Promise<string[]> => (await readFile(logPath(paths), 'utf8').catch(() => '')).split('\n').filter(Boolean)
+const parsed = (line: string): Exchange | undefined => { try { const value = JSON.parse(line) as unknown; return isExchange(value) ? value : undefined } catch { return undefined } }
+
+export function appendExchange(paths: VaultPaths, line: Exchange): Promise<void> {
+  const kept: Exchange = { ...line, question: cut(line.question), ...line.answer === undefined ? {} : { answer: cut(line.answer) } }
+  return queued(paths, () => appendFile(logPath(paths), `${JSON.stringify(kept)}\n`))
+}
+
+export async function readExchanges(paths: VaultPaths, friend?: string): Promise<Exchange[]> {
+  return (await lines(paths)).map(parsed).filter((one): one is Exchange => !!one && (!friend || one.friend === friend)).slice(-LOG_LIST)
+}
+
+export function dropExchanges(paths: VaultPaths, friend?: string): Promise<number> {
+  return queued(paths, async () => {
+    const all = await lines(paths)
+    const kept = all.filter(line => friend !== undefined && parsed(line)?.friend !== friend)
+    if (kept.length !== all.length) await writeFile(logPath(paths), kept.map(line => `${line}\n`).join(''))
+    return all.length - kept.length
+  })
+}
