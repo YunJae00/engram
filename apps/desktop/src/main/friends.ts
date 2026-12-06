@@ -69,7 +69,7 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
     if (session) await noteUp(session.id, channel)
   })())
 
-  const ready = book().then(async read => { await Promise.all(read.friends.filter(one => one.status === 'active').map(reach)) })
+  const ready = book().then(async read => { await Promise.all(read.friends.filter(one => one.status === 'active').map(friend => reach(friend).catch(() => undefined))) })
 
   async function invite(): Promise<Record<string, unknown>> {
     await ready

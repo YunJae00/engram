@@ -98,3 +98,12 @@ it('with no secure storage the invite returns the fact and nothing is written', 
   expect(await sodam.desk.invite()).toEqual({ error: 'no_secure_storage' })
   expect((await readdir(sodam.paths.cache)).filter(name => name.startsWith('friend'))).toEqual([])
 })
+
+it('a desk that starts again reaches its active friends through the saved link, and the other end checks it at the hello', async () => {
+  const hub = pairedHub(), { sodam } = await befriend(hub)
+  await sodam.desk.close()
+  const again = friendDesk({ paths: sodam.paths, secrets: sodam.secrets, loopback: true, transport: allowed => pairedTransport(hub, sodam.address, allowed) })
+  open.push(again)
+  await again.ready
+  expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] })
+})
