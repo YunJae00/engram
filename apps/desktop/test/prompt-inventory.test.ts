@@ -9,7 +9,7 @@ import { stepPrompt, wrapUpPrompt } from '../../../packages/core/src/agent-promp
 import { screenPrompt } from '../../../packages/core/src/agent-screen.js'
 import { ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, withSteer } from '../../../packages/core/src/agent-session.js'
 import { AGENTS_MD_V1 } from '../../../packages/core/src/agents-template.js'
-import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
+import { rememberPrompt, sortPrompt } from '../../../packages/core/src/bot-memory.js'
 import { handoffBrief } from '../../../packages/core/src/company-tools.js'
 import { resolveConflicts } from '../../../packages/core/src/conflict.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../../../packages/core/src/delegated-tasks.js'
@@ -192,6 +192,7 @@ async function inventory(): Promise<Record<string, string>> {
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
   add('title', title.prompts[0]!)
   add('memory.remember', rememberPrompt({ user: '{user}', answer: '{answer}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
+  add('memory.sort', sortPrompt(['{line}']))
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))
   add('skill.from-notes', distillPrompt({ slug: '{slug}', folder: '{folder}', notes: [note('n-1')] }))
   add('skill.from-turn', turnSkillPrompt('{goal}', ['{step}'], [{ name: '{script}', text: '{script text}' }]))
@@ -277,7 +278,7 @@ const SWEEP = /engine\.run\(|collectResult\(|\.quick!?\(|runTools\.call\(|sdk\.q
 
 const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
-  'apps/desktop/src/main/bot-memory.ts': ['memory.remember'],
+  'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
   'apps/desktop/src/main/dev-claude.ts': ['dev.plan', 'dev.project-instructions'],

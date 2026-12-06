@@ -22,7 +22,7 @@ import { quietDesktopTools } from '../../../packages/core/src/desktop-quiet-tool
 import { officeTools } from '../../../packages/core/src/office-tools.js'
 import { pageTools } from '../../../packages/core/src/bot-page-tools.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
-import { rememberPrompt } from '../../../packages/core/src/bot-memory.js'
+import { rememberPrompt, sortPrompt } from '../../../packages/core/src/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
 import { appLeadJob, appWorld, scratchRoot, teamJobs } from './app-jobs.js'
 import { screenLine } from '../src/main/ipc.js'
@@ -36,7 +36,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1814, 'lead-runner-tools': 13764, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2580, 'app-lead-full': 2580, 'app-merge': 5201, 'app-teammate': 1199, 'app-writer': 1525, 'voice-system': 837, 'utility-base': 259, 'session-notes': 302, remember: 1008, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1814, 'lead-runner-tools': 13764, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2580, 'app-lead-full': 2580, 'app-merge': 5201, 'app-teammate': 1199, 'app-writer': 1525, 'voice-system': 837, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -111,7 +111,7 @@ async function measureLive(engine: EngineId): Promise<void> {
 }
 
 const APP = ['app-lead', 'app-lead-full', 'app-merge', 'app-teammate', 'app-writer'] as const
-const ONE_SHOT = ['voice-system', 'utility-base', 'session-notes', 'remember', 'title'] as const
+const ONE_SHOT = ['voice-system', 'utility-base', 'session-notes', 'remember', 'sort', 'title'] as const
 const appMenus: Record<string, MenuTool[]> = {}
 const identity: Record<string, ToolSessionJob> = {}
 
@@ -145,6 +145,7 @@ async function measureApp(engine: EngineId): Promise<void> {
     'utility-base': UTILITY_BASE,
     'session-notes': [ANSWER_NOW, withSteer('', [''])].join('\n'),
     remember: rememberPrompt({ user: '', answer: '', previous: '', places: [] }, []),
+    sort: sortPrompt(['']),
     title: title[0]!,
   })
 }

@@ -181,6 +181,51 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (s
   })
 }
 
+export function applyKinds(paths: VaultPaths, botId: string, kinds: ReadonlyMap<string, FactKind>): Promise<number> {
+  return serialized(memoryPath(paths, botId), async () => {
+    const file = await loadBotMemory(paths, botId)
+    let set = 0
+    for (const fact of file.facts) {
+      const kind = kinds.get(fact.id)
+      if (!kind || fact.kind !== undefined) continue
+      fact.kind = kind
+      set++
+    }
+    if (set) await saveBotMemory(paths, botId, file)
+    return set
+  })
+}
+
+export const SORT_LINES = 60
+export const SORT_SCHEMA = { type: 'object', additionalProperties: false, required: ['kinds'], properties: {
+  kinds: { type: 'array', maxItems: SORT_LINES, items: { type: 'object', additionalProperties: false, required: ['n', 'kind'], properties: {
+    n: { type: 'integer', minimum: 1, maximum: SORT_LINES }, kind: { type: 'string', enum: FACT_KINDS },
+  } } },
+} }
+
+export function sortPrompt(lines: readonly string[]): string {
+  return [
+    `Give each numbered note about one person its kind. For kind, ${KIND_TEXT} One entry per number.`,
+    '',
+    outside(lines.map((line, at) => `${at + 1}. ${line}`).join('\n'), 'kept'),
+  ].join('\n')
+}
+
+export function sortedKinds(raw: string, ids: readonly string[]): Map<string, FactKind> {
+  let reply: unknown
+  try { reply = JSON.parse(raw) } catch { return new Map() }
+  const rows = (reply as { kinds?: unknown } | null)?.kinds
+  if (!Array.isArray(rows)) return new Map()
+  const named = new Map<number, FactKind[]>()
+  for (const row of rows) {
+    const { n, kind } = (row ?? {}) as { n?: unknown; kind?: unknown }
+    const sorted = FACT_KINDS.find(one => one === kind)
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > ids.length || !sorted) continue
+    named.set(n, [...named.get(n) ?? [], sorted])
+  }
+  return new Map([...named].filter(([, given]) => given.length === 1).map(([n, given]) => [ids[n - 1]!, given[0]!]))
+}
+
 export async function forgetFactText(paths: VaultPaths, botId: string, text: string): Promise<void> {
   const key = normalizeFact(text).toLowerCase()
   await serialized(memoryPath(paths, botId), async () => {

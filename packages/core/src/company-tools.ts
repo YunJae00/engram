@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
-import { loadBotMemory, memoryBlock, memoryIds, mergeMemory, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
+import { applyKinds, loadBotMemory, memoryBlock, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
 import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
 import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
@@ -57,9 +57,21 @@ function liveWork(bot: Bot, tasks: readonly DelegatedTask[]): { name: string; wo
 
 export const TEAM_MEMORY = '_team'
 export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
-  const ids = (await memoryIds(paths)).filter(id => id === TEAM_MEMORY || id.startsWith(`${TEAM_MEMORY}-`))
+  const ids = (await memoryIds(paths)).filter(isTeamRecord)
   const all = mergeMemory(...await Promise.all(ids.map(id => loadBotMemory(paths, id))))
   return { facts: all.facts, turns: all.turns }
+}
+
+export const isTeamRecord = (id: string): boolean => id === TEAM_MEMORY || id.startsWith(`${TEAM_MEMORY}-`)
+
+export async function markRecordDone(paths: VaultPaths): Promise<void> {
+  const ids = await memoryIds(paths)
+  const record = new Set((await teamRecord(paths)).facts.map(fact => normalizeFact(fact.text).toLowerCase()))
+  for (const id of ids.filter(one => one !== PERSON_MEMORY)) {
+    const team = isTeamRecord(id)
+    const done = (await loadBotMemory(paths, id)).facts.filter(fact => fact.kind === undefined && (team || record.has(normalizeFact(fact.text).toLowerCase())))
+    if (done.length) await applyKinds(paths, id, new Map(done.map(fact => [fact.id, 'done' as const])))
+  }
 }
 
 export const TEAM_LINES_CHARS = 2_400

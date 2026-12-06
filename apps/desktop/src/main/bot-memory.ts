@@ -17,8 +17,10 @@ import {
   type NoteStore,
   noteTitle,
   outside,
+  isTeamRecord,
+  markRecordDone,
 } from 'core'
-import { scopeFacts } from 'core/src/bot-memory'
+import { applyKinds, memoryIds, scopeFacts, SORT_LINES, SORT_SCHEMA, sortedKinds, sortPrompt } from 'core/src/bot-memory'
 import { flog } from './flog.js'
 
 type EngineCwd = Parameters<typeof collectResult>[1]['workdir']
@@ -134,4 +136,27 @@ export async function rememberTurn(deps: {
   }
   if (shared.length || outdated.length) await syncPersonNote(deps.paths, new Date(), outdated).catch((err) => flog('bot-memory', `profile note sync failed — ${errorText(err)}`))
   flog('bot-memory', `kept ${change.added} new, ${change.touched} said again`)
+}
+
+const SORT_TIMEOUT_MS = 120_000
+const sorting = new Map<string, Promise<void>>()
+export function sortOldFacts(deps: { engine: Engine; workdir: EngineCwd; paths: VaultPaths; signal?: AbortSignal }): Promise<void> {
+  const known = sorting.get(deps.paths.cache)
+  if (known) return known
+  const run = sortOnce(deps).catch(err => { if (!deps.signal?.aborted) flog('bot-memory', `sorting failed — ${errorText(err)}`) })
+  sorting.set(deps.paths.cache, run)
+  return run
+}
+
+async function sortOnce(deps: { engine: Engine; workdir: EngineCwd; paths: VaultPaths; signal?: AbortSignal }): Promise<void> {
+  await markRecordDone(deps.paths)
+  for (const id of (await memoryIds(deps.paths)).filter(one => !isTeamRecord(one))) {
+    const open = (await loadBotMemory(deps.paths, id)).facts.filter(fact => fact.kind === undefined)
+    for (let at = 0; at < open.length; at += SORT_LINES) {
+      const part = open.slice(at, at + SORT_LINES)
+      const said = await yielding(signal => collectResult(deps.engine, { prompt: sortPrompt(part.map(fact => fact.text)), jsonSchema: SORT_SCHEMA, workdir: deps.workdir, timeoutMs: SORT_TIMEOUT_MS, modelHint: 'fast', effort: 'low', signal }), deps.signal)
+      if (said === undefined) return
+      await applyKinds(deps.paths, id, sortedKinds(said, part.map(fact => fact.id)))
+    }
+  }
 }

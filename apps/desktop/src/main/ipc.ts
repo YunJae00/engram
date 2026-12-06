@@ -90,7 +90,7 @@ import { siteIcon } from './site-icons.js'
 import { botPreviews, botUpdate } from './bot-previews.js'
 import { createFromTemplate } from './bot-templates-ipc.js'
 import { readBotTranscriptPage } from 'core/src/bot-transcript'
-import { rememberTurn, taskRecall, turnRunning } from './bot-memory.js'
+import { rememberTurn, sortOldFacts, taskRecall, turnRunning } from './bot-memory.js'
 import { approvalsStore } from './approvals.js'
 import { preferencesChat } from './preferences-chat.js'
 import { fetchClaudeModels, forgetClaudeModels, tierPurpose } from './engine-claude.js'
@@ -1541,6 +1541,7 @@ export function registerIpc(ctx: VaultContext): void {
             ...(previousAnswer ? { previous: previousAnswer } : {}),
             places: [...new Set(visited.map(url => safeAddress(url)).filter((url): url is string => !!url))].slice(-6),
           }))).catch(error => flog('bot-memory', error))
+          void asBackground(() => tierPurpose.run('memory', () => sortOldFacts({ engine: filingEngine, workdir: engineCwd(paths), paths })))
         }
       }
     } catch (err) {

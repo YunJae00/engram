@@ -95,6 +95,10 @@
     "size": 1008,
     "ceiling": 1008
   },
+  "sort": {
+    "size": 264,
+    "ceiling": 264
+  },
   "title": {
     "size": 156,
     "ceiling": 160

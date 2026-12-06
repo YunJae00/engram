@@ -1053,7 +1053,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-memory.ts": {
-      "prose": 665,
+      "prose": 676,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/bot-navigation-tools.ts": {
@@ -1113,7 +1113,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/learning-tools.ts": {
-      "prose": 380,
+      "prose": 181,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/live-document-compose.ts": {
@@ -1207,6 +1207,10 @@
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/bot-memory.ts#rememberTurn": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/bot-memory.ts#sortOnce": {
       "calls": 1,
       "owner": "step3-pgen-d"
     },
