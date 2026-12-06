@@ -1,0 +1,6 @@
+{"role":"user","text":"꽃집 다음 주 일정 정리해줘","at":"2026-12-01T01:00:00.000Z"}
+{"role":"assistant","text":"일정표 확인할게요.","progress":true,"at":"2026-12-01T01:00:01.000Z"}
+{"role":"assistant","text":"어느 지점 일정이 먼저 필요하세요?\n\n- 성수점\n- 연남점","work":["search_memory: 꽃집"],"at":"2026-12-01T01:00:09.000Z","asked":"꽃집 다음 주 일정 정리해줘"}
+{"role":"user","text":"성수점","at":"2026-12-01T01:01:00.000Z","aside":true}
+{"role":"assistant","text":"성수점은 화요일과 금요일에 납품이 있어요.\n\n```replies\n고마워\n```","at":"2026-12-01T01:01:20.000Z","files":[{"name":"일정.docx","href":"file:///x/일정.docx"}]}
+{"role":"assistant","text":"처리 한도에 도달했어요.","at":"2026-12-01T01:02:00.000Z","error":true,"errorKind":"quota","provider":"Claude"}
