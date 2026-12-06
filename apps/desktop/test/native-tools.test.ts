@@ -53,6 +53,29 @@ describe('native tool policy', () => {
     expect(await decide('Read', { file_path: join(root, 'outside', 'x.txt') })).toBe('deny')
   })
 
+  it('writes a new file into an in-box folder the person named, and refuses every neighbour', async () => {
+    const workspace = join(root, 'ws'), mine = join(workspace, 'tasks', 'bot-1'), store = join(workspace, '.engram'), privateBox = join(workspace, 'private'), outside = join(root, 'elsewhere')
+    await Promise.all([join(workspace, '가마일지', '유약'), join(workspace, '납품'), mine, join(workspace, 'tasks', 'bot-2'), store, privateBox, join(outside, '가마일지')].map(path => mkdir(path, { recursive: true })))
+    await writeFile(join(workspace, '가마일지', '2월.txt'), 'x')
+    const asked = (named?: string): NativePolicy => ({ cwd: mine, roots: [mine], workspace, cacheDir: store, privateDir: privateBox, commands: { allowed: false }, ...(named ? { named } : {}) })
+    const write = async (policy: NativePolicy, path: string) => (await nativeDecision(policy, 'Write', { file_path: path, content: '1230도' })).behavior
+    const said = '오늘 가마 기록을 가마일지에 3월.txt로 남겨줘'
+    expect(await write(asked(said), join(workspace, '가마일지', '3월.txt'))).toBe('allow')
+    expect(await write(asked('가마일지 폴더 안에 새 메모 하나 만들어'), join(workspace, '가마일지', '메모.txt'))).toBe('allow')
+    expect(await write(asked('오늘 가마 기록 남겨줘'), join(workspace, '가마일지', '3월.txt'))).toBe('deny')
+    expect(await write(asked(), join(workspace, '가마일지', '3월.txt'))).toBe('deny')
+    expect(await write(asked(said), join(workspace, '납품', '3월.txt'))).toBe('deny')
+    expect(await write(asked(said), join(workspace, '가마일지', '2월.txt'))).toBe('deny')
+    expect(await write(asked(said), join(workspace, '가마일지', '새폴더', '3월.txt'))).toBe('deny')
+    expect(await write(asked(said), join(workspace, '가마일지', '..', '납품', '3월.txt'))).toBe('deny')
+    expect(await write(asked(said), join(outside, '가마일지', '3월.txt'))).toBe('deny')
+    expect(await write(asked('.engram에 3월.txt 남겨줘'), join(store, '3월.txt'))).toBe('deny')
+    expect(await write(asked('private에 3월.txt 남겨줘'), join(privateBox, '3월.txt'))).toBe('deny')
+    expect(await write(asked('bot-2에 3월.txt 남겨줘'), join(workspace, 'tasks', 'bot-2', '3월.txt'))).toBe('deny')
+    expect(await write(asked('유약 폴더에 3월.txt 남겨줘'), join(workspace, '가마일지', '유약', '3월.txt'))).toBe('allow')
+    expect(await write(asked('오늘 정리한 거 아무 데나 둬'), join(mine, '3월.txt'))).toBe('allow')
+  })
+
   it('changes in place only a workspace file the person named: not one they did not name, not one outside, and never a delete', async () => {
     const workspace = join(root, 'ws'), mine = join(workspace, 'tasks', 'bot-1'), outside = join(root, 'elsewhere')
     await Promise.all([join(workspace, 'fixtures'), mine, outside].map(path => mkdir(path, { recursive: true })))

@@ -72,7 +72,9 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
       const privateDir = await actualPath(policy.privateDir)
       if (WRITES.has(name)) {
         const box = policy.workspace ? await actualPath(policy.workspace) : undefined, store = policy.cacheDir ? await actualPath(policy.cacheDir) : undefined
-        const theirs = !!box && within(box, path) && !(store && within(store, path)) && !within(join(box, 'tasks'), path) && !within(privateDir, path) && namedBy(policy.named, path) && await lstat(path).then(info => info.isFile(), () => false)
+        const inBox = (target: string): boolean => !!box && within(box, target) && !(store && within(store, target)) && !within(join(box, 'tasks'), target) && !within(privateDir, target)
+        const found = await lstat(path).catch(() => undefined), folder = dirname(path)
+        const theirs = inBox(path) && (found ? found.isFile() && namedBy(policy.named, path) : inBox(folder) && namedBy(policy.named, folder) && await lstat(folder).then(info => info.isDirectory(), () => false))
         return within(cwd, path) || theirs
           ? { behavior: 'allow', updatedInput: { ...input, [key]: path } }
           : deny(`Write and Edit make new files only inside the task folder ${policy.cwd}; a file the person named that they already keep in their workspace can be changed where it is. Save deliverables with file_create_copy, file_create_workbook or render_file so they are linked and checked.`)
