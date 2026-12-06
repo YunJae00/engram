@@ -1,7 +1,7 @@
-import { allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readBotTranscript, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
-import { stateTurn, type RoomState } from '../shared/rooms.js'
+import { allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import type { RoomState } from '../shared/rooms.js'
 
-export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, ROOM_TURNS = 12
+export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000
 const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.' }
 const FAR = { refused: 'The other bot could not be reached from this computer.' }
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
@@ -65,7 +65,6 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function answerFriend(friend: Friend, question: string, waiting: () => void): Promise<Outcome> {
     const room = roomOf(friend), mine = (await loadBots(deps.paths)).find(one => one.primary)
-    const history = (await readBotTranscript(deps.paths, room, ROOM_TURNS)).filter(turn => turn.text && !stateTurn(turn)).map(turn => ({ role: turn.by?.id === room ? 'user' as const : 'assistant' as const, text: turn.text, at: turn.at }))
     await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name } })
     const abort = new AbortController()
     let ended: Refusal | undefined, clock: NodeJS.Timeout | undefined
@@ -86,7 +85,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       if (!ready) return { refused: 'no_answer' }
       const shared = await sharedWith(deps.paths, friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
       tick()
-      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside(question, friend.name), { role: 'deep', persona: FRIEND_PERSONA, guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, history, ...shared ? { context: { team: shared } } : {} })
+      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside(question, friend.name), { role: 'deep', persona: FRIEND_PERSONA, guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
     })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))

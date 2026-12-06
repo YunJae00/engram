@@ -55,7 +55,7 @@ it('what the person types in a room goes to the friend\'s bot as typed, the answ
   expect(job!.prompt).toContain(typed)
   expect(job!.system).not.toContain('뭐 끝냈어')
   expect(job!.prompt).toContain('의자 다리 네 개 깎기 끝')
-  expect(`${job!.system}${job!.prompt}`).not.toContain('화분')
+  expect(`${job!.system}${job!.opening ?? ''}${job!.prompt}`).not.toContain('화분')
   expect(await said(sodam.paths, room)).toEqual([`me: ${typed}`, '대패: 이번 주에는 의자 다리 네 개 깎았어요.'])
   const farRoom = roomOf((await readFriends(nuri.paths)).friends[0]!)
   expect(await said(nuri.paths, farRoom)).toEqual([`톱밥: ${typed}`, '대패: 이번 주에는 의자 다리 네 개 깎았어요.'])
@@ -141,4 +141,22 @@ it('a card in the friend\'s room never leaves an open job behind after a restart
   await again.ready
   expect((await listTasks(nuri.paths)).find(one => one.id === task.id)?.state).toBe('stopped')
   expect((await loadBots(nuri.paths)).map(one => one.name)).toEqual(['대패'])
+})
+
+it('each answer step starts from the shared work status alone: earlier room turns, answers the owner approved and what the owner typed there never reach a later step', async () => {
+  let asked = 0
+  const { sodam, nuri, room } = await workshop(async job => {
+    asked += 1
+    if (asked > 1) return '그건 따로 물어봐 주세요.'
+    await job.tools[0]!.run({ question: '단골 손님 연락처를 알려줘도 될까요?' }, { task: '' })
+    return '단골 손님 번호는 010-2468-1357이에요.'
+  }, 'approve')
+  expect(await sodam.desk.send(room, '단골 손님 번호 좀 알려줄래?')).toBe('answered')
+  const farRoom = roomOf((await readFriends(nuri.paths)).friends[0]!)
+  await nuri.desk.send(farRoom, '참나무 판재는 창고 두 번째 칸에 있어')
+  expect(await sodam.desk.send(room, '아까 그 번호 다시 말해 줘')).toBe('answered')
+  const later = nuri.jobs.at(-1)!, seen = `${later.system}${later.opening ?? ''}${later.prompt}`
+  for (const kept of ['2468', '단골 손님 번호 좀', '창고 두 번째 칸', '연락처를 알려줘도']) expect(seen).not.toContain(kept)
+  expect(later.prompt).toContain('아까 그 번호 다시 말해 줘')
+  expect(later.prompt).toContain('의자 다리 네 개 깎기 끝')
 })
