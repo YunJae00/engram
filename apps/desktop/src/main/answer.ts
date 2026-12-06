@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, backgroundOpen, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, mergeMemory, PERSON_MEMORY, removeBotTask, renderMemory, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, backgroundOpen, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, mergeMemory, PERSON_MEMORY, readBotTranscript, removeBotTask, renderMemory, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -17,6 +17,7 @@ function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
 
 type Speaker = { id: string; name: string }
 export interface World {
+  added?: string[]
   paths: VaultPaths
   botId: string
   engine: Engine
@@ -83,7 +84,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
         add: input => addBotTask(paths, botId, input),
         remove: async id => { const had = (await loadBots(paths)).some(bot => bot.tasks?.some(task => task.id === id)); await removeBotTask(paths, botId, id); return had },
       },
-      changed: () => {},
+      changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
       said: () => message,
     },
     files: { readable: [], workFolder: join(taskRoot(paths), `bot-${botId}`), consent: {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
@@ -239,4 +240,19 @@ export async function callIn(world: World, message: string, options: CallInOptio
   })
   world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) })
   return { called, answers }
+}
+
+const greeting = new Set<string>()
+
+export async function greet(world: Pick<World, 'paths' | 'engine' | 'courier'>, botId: string, keep: (row: World['history'][number]) => Promise<void>): Promise<void> {
+  if (greeting.has(botId)) return
+  greeting.add(botId)
+  try {
+    const bot = (await loadBots(world.paths)).find(one => one.id === botId)
+    if (!bot || bot.primary || (await readBotTranscript(world.paths, botId, 1)).length) return
+    const own: World = { paths: world.paths, botId, engine: world.engine, ...(world.courier ? { courier: world.courier } : {}), history: [] }
+    const { trace } = await answer(own, GREETING, { internal: true, ack: { interactive: false }, tools: worldTools(own, GREETING).filter(tool => tool.name === 'ask_person') })
+    const row = own.history.at(-1)
+    if (!trace.error && row?.role === 'assistant' && row.text.trim() && !(await readBotTranscript(world.paths, botId, 1)).length) await keep(row)
+  } finally { greeting.delete(botId) }
 }

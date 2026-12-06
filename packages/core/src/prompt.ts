@@ -105,6 +105,7 @@ export function memoryLines(memory?: string): string[] {
 }
 
 export const HELPER_PERSONA: Persona = { who: 'You look into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.', rule: '' }
+export const GREETING = 'The person has just added you to their team, and this opens your own chat with them. In one message, say hello as yourself in a sentence or two and ask one question that helps you start on your role; when you offer short answers with ask_person, its question is that message in full.'
 export const HANDED_BACK = 'Your teammates\' parts are back or out of time. Write the one result for the person from the ask card and what was handed back, not how it was made. Send it as one message with no blank line: the answer first in a line or two, then, for two or more parts, one table, a row per part: its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.'
 const ASK_MAX = 2000
 

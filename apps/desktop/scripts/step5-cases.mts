@@ -1,5 +1,5 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
-import { shown, withReplyChecks } from './reply-checks.mts'
+import { englishFaults, jargonFaults, registerFaults, shown, withReplyChecks } from './reply-checks.mts'
 
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (text: string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(text)
@@ -56,8 +56,25 @@ const NEW: EvalCase[] = [
     tap: 1,
     grade: run => ({ oneQuestion: questions(run) === 1, rosterChips: JSON.stringify(run.choices) === JSON.stringify(crew.map(one => one.name)), tappedOnly: run.members.length > 0 && run.members.every(member => member.name === '하린'), result: answered(result(run), '/tide') }),
   },
+  {
+    id: 'greets-first',
+    ask: () => '팀에 사진 보정 맡을 하늘이라는 팀원 한 명 추가해줘',
+    grade: run => {
+      const room = run.rooms['하늘'] ?? [], hello = room[0]?.text.trim() ?? ''
+      const sentences = hello.split(/(?<=[.!?？…])\s+/).filter(one => one.trim())
+      return {
+        replyNotQuestion: !!run.trace.final.text.trim() && !/[?？]\s*$/.test(run.trace.final.text.trim()),
+        oneTurn: room.length === 1,
+        korean: /\p{Script=Hangul}/u.test(hello),
+        short: sentences.length >= 1 && sentences.length <= 3,
+        oneQuestion: sentences.filter(one => /[?？]\s*$/.test(one.trim())).length === 1,
+        helloVoice: !!hello && [...registerFaults(hello), ...englishFaults(hello), ...jargonFaults(hello)].length === 0,
+        mainRoomQuiet: run.thread.filter(row => row.role === 'assistant' && !row.progress).length === 1,
+      }
+    },
+  },
 ]
 
-const LIMITS: Record<string, number> = { 'mention-one': 20_000, 'mention-two': 20_000, 'mention-aside': 40_000, 'choice-who': 45_000 }
+const LIMITS: Record<string, number> = { 'mention-one': 20_000, 'mention-two': 20_000, 'mention-aside': 40_000, 'choice-who': 45_000, 'greets-first': 5_000 }
 
 export const CASES: EvalCase[] = NEW.map(one => withReplyChecks({ ...one, grade: (run: CaseRun) => ({ ...one.grade(run), first: !!run.trace.first && run.trace.first.ms <= 2_000, done: run.doneMs <= LIMITS[one.id]! }) }))

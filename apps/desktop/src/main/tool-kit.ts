@@ -12,7 +12,7 @@ export interface ToolKitInputs {
   retrieve: BotToolDeps['retrieve']
   log(tag: string, detail: unknown): void
   web?: Omit<BotToolDeps, 'paths' | 'courier' | 'retrieve' | 'onMetric'>
-  bot?: { schedule: ScheduleDeps; changed(): void; said(): string; kept?(added: number): void }
+  bot?: { schedule: ScheduleDeps; changed(created?: string[]): void; said(): string; kept?(added: number): void }
   files?: { readable: string[]; workFolder: string; consent: ReadConsent; host: FileHost }
   office?: { outputs: OfficeOutputs; personal: string; assertActive(): void }
 }

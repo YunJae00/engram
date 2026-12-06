@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBots, LOOKUP_TOOLS, memberPersona, readLinks, restartJob, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
-import { answer, callIn, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
+import { answer, callIn, greet, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
@@ -27,6 +27,7 @@ export interface CaseRun {
   thread: World['history']
   speakers: { name: string; text: string; firstMs?: number; doneMs: number }[]
   choices: string[]
+  rooms: Record<string, World['history']>
   members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; runs: string[]; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
   reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
   roster: string[]
@@ -352,6 +353,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     await watched
     inputReady = inputBeforeReport(replyAt, reportVisibleAt, secondWhileOpen)
     doneMs ||= Math.round(performance.now() - startedAt)
+    const rooms: CaseRun['rooms'] = {}, made = await loadBots(world.paths)
+    await Promise.all((world.added ?? []).map(id => greet(world, id, async row => { (rooms[made.find(bot => bot.id === id)?.name ?? id] ??= []).push(row) })))
     const tasks = (await loadBots(world.paths)).find(bot => bot.id === world.botId)?.tasks ?? []
     const members = parts = (await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.map(member => {
       const from = handedFrom(member.brief)?.from
@@ -360,7 +363,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     thread = world.history.slice(from)
     const bots = await loadBots(world.paths), nameOf = (id: string) => bots.find(bot => bot.id === id)?.name ?? id
     const links = (await readLinks(world.paths)).log.map(one => ({ from: nameOf(one.from), to: nameOf(one.to), outcome: one.outcome, ...(one.reason ? { reason: one.reason } : {}) }))
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, speakers, choices, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, steps: trace.steps.map(step => step.line), files: (await workFiles(world.paths)).filter(path => !own.has(path)), trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}) })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

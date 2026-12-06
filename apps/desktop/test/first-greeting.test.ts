@@ -1,0 +1,79 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { appendBotTurn, loadBots, teamTool, type Engine, type ToolSessionJob } from 'core'
+import { answer, greet, openWorld, worldTools, type World } from '../src/main/answer.js'
+
+const scratch: string[] = []
+afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
+const fake = (lead: (job: ToolSessionJob) => Promise<string>): Engine => ({
+  id: 'mock', desktopToolIsolation: true,
+  detect: async () => ({ installed: true, loggedIn: true }),
+  run: async function* () { yield { type: 'result', text: '' } },
+  runTools: async (job: ToolSessionJob) => ({ answer: await lead(job) }),
+}) as unknown as Engine
+const world = async (engine: Engine) => { const dir = await mkdtemp(join(tmpdir(), 'greeting-')); scratch.push(dir); return openWorld(dir, engine) }
+const idOf = async (one: World, name: string) => (await loadBots(one.paths)).find(bot => bot.name === name)!.id
+
+describe('a teammate the person adds opens its own chat once', () => {
+  it('a teammate added by the team tool says hello in its own room after the tool returned, as itself and with no other room\'s words', async () => {
+    const events: string[] = []
+    let told = ''
+    const engine = fake(async job => {
+      if (job.prompt.includes('추가해')) { await job.tools.find(one => one.name === 'team')!.run({ add: [{ name: '다온', role: '꽃 시세 담당', how: '매일 아침 경매가를 본다' }] }); events.push('tool returned'); return '다온을 팀에 넣었어요.' }
+      events.push('greeting'); told = job.system + job.opening + job.prompt
+      return '안녕하세요, 다온이에요. 주로 어떤 꽃 시세가 궁금하세요?'
+    })
+    const main = await world(engine)
+    await answer(main, '꽃 시세 볼 다온 팀에 추가해줘')
+    expect(main.added).toHaveLength(1)
+    const kept: World['history'] = []
+    await greet(main, main.added![0]!, async row => { kept.push(row) })
+    expect(events).toEqual(['tool returned', 'greeting'])
+    expect(kept).toEqual([{ role: 'assistant', text: '안녕하세요, 다온이에요. 주로 어떤 꽃 시세가 궁금하세요?' }])
+    expect(told).toContain('다온')
+    expect(told).toContain('꽃 시세 담당')
+    expect(told).toContain('매일 아침 경매가를 본다')
+    expect(told).not.toContain('꽃 시세 볼 다온 팀에 추가해줘')
+    expect(main.history.filter(row => row.role === 'assistant')).toHaveLength(1)
+  })
+
+  it('a restored teammate, the primary, a room that already has a turn and a second racing call get no greeting', async () => {
+    let calls = 0
+    const engine = fake(async () => { calls++; return '안녕하세요, 뭐부터 할까요?' })
+    const main = await world(engine)
+    const created: string[][] = []
+    const team = teamTool(main.paths, ids => { created.push(ids) })
+    await team.run({ add: [{ name: '한결', role: '배송 기사' }, { name: '보람', role: '회계' }] }, { task: '' })
+    await team.run({ remove: ['한결'] }, { task: '' })
+    await team.run({ add: [{ name: '한결', role: '배송 기사' }] }, { task: '' })
+    expect(created).toEqual([[expect.any(String), expect.any(String)], [], []])
+    const kept: string[] = []
+    await greet(main, main.botId, async row => { kept.push(row.text) })
+    await appendBotTurn(main.paths, await idOf(main, '한결'), { role: 'user', text: '내일 배송 몇 건이야?', at: new Date().toISOString() })
+    await greet(main, await idOf(main, '한결'), async row => { kept.push(row.text) })
+    const boram = await idOf(main, '보람')
+    await Promise.all([greet(main, boram, async row => { kept.push(row.text) }), greet(main, boram, async row => { kept.push(row.text) })])
+    expect(kept).toEqual(['안녕하세요, 뭐부터 할까요?'])
+    expect(calls).toBe(1)
+  })
+
+  it('a failed model call leaves the room empty', async () => {
+    const main = await world(fake(async () => { throw new Error('overloaded') }))
+    await teamTool(main.paths, () => {}).run({ add: [{ name: '새솔', role: '디자인' }] }, { task: '' })
+    const kept: string[] = []
+    await greet(main, await idOf(main, '새솔'), async row => { kept.push(row.text) })
+    expect(kept).toEqual([])
+  })
+
+  it('a greeting that offers short answers keeps them on its row', async () => {
+    const engine = fake(async job => { await job.tools.find(one => one.name === 'ask_person')!.run({ question: '안녕하세요, 새솔이에요. 어떤 디자인부터 볼까요?', options: ['로고', '포스터'] }); return '' })
+    const main = await world(engine)
+    await teamTool(main.paths, () => {}).run({ add: [{ name: '새솔', role: '디자인' }] }, { task: '' })
+    const kept: World['history'] = []
+    await greet(main, await idOf(main, '새솔'), async row => { kept.push(row) })
+    expect(kept).toEqual([{ role: 'assistant', text: '안녕하세요, 새솔이에요. 어떤 디자인부터 볼까요?', options: ['로고', '포스터'] }])
+    expect(worldTools(main, '').some(tool => tool.name === 'ask_person')).toBe(true)
+  })
+})

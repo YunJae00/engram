@@ -12,7 +12,7 @@ const text = { type: 'string' } as const
 const voice = { type: 'string', description: 'How they speak, if said.' } as const
 const end = { type: 'string', description: 'Who asks, a teammate name or a role; to is who is asked.' } as const
 
-export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
+export function teamTool(paths: VaultPaths, changed: (created: string[]) => void): AgentTool {
   return {
     name: 'team',
     description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
@@ -97,10 +97,13 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
         const work = how ?? workOf(bot.purpose), kept = spoken ?? voiceOf(bot)
         await updateBot(paths, bot.id, { ...(name ? { name } : {}), ...(role ? { label: role } : {}), ...(how || spoken ? { purpose: kept ? withVoice(work, kept) : work } : {}) })
       }
+      const created: string[] = []
       for (const { name, role, how, voice: spoken, back } of adding) {
         if (back) await restoreBot(paths, back.id)
         const kept = spoken ?? (back && voiceOf(back))
-        await updateBot(paths, (back ?? await createBot(paths, { name, purpose: how })).id, { label: role, purpose: kept ? withVoice(how, kept) : how })
+        const id = back?.id ?? (await createBot(paths, { name, purpose: how })).id
+        if (!back) created.push(id)
+        await updateBot(paths, id, { label: role, purpose: kept ? withVoice(how, kept) : how })
       }
       const gonePeople = new Set(removing.map(bot => bot.id))
       if (gonePeople.size || linking.length || unlinking.length) {
@@ -111,7 +114,7 @@ export function teamTool(paths: VaultPaths, changed: () => void): AgentTool {
           links.rules = links.rules.filter(rule => !gonePeople.has(rule.from) && !gonePeople.has(rule.to) && !unlinking.some(({ keys }) => keys[0] === rule.from && keys[1] === rule.to) && !fresh.some(one => one.from === rule.from && one.to === rule.to)).concat(fresh)
         })
       }
-      changed()
+      changed(created)
       return JSON.stringify({
         changed: true,
         ...(linking.length ? { linked: linking.map(({ from, to, rule }) => ({ ...rule, from: shape(from), to: shape(to) })) } : {}),

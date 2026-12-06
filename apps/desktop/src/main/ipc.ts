@@ -120,7 +120,7 @@ import { isHelperLane } from './helper-lanes.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
-import { beginAnswer, callIn, laneOf, type Answered, type AnswerOptions, type Answering, type World } from './answer.js'
+import { beginAnswer, callIn, greet, laneOf, type Answered, type AnswerOptions, type Answering, type World } from './answer.js'
 import { stopAsked } from './locale/stop-words.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
@@ -656,10 +656,21 @@ export function registerIpc(ctx: VaultContext): void {
     if (shortcut !== true && !visitedOrigins.has(origin) && !browserOrigins.has(origin)) return null
     return siteIcon(origin)
   })
+  const greetNew = (ids: readonly string[], after: Promise<unknown> = Promise.resolve()): void => {
+    void after.then(async () => {
+      const engine = await chatEngine(ctx.engines)
+      if (engine) await Promise.all(ids.map(id => greet({ paths, engine }, id, async row => {
+        await appendBotTurn(paths, id, { role: 'assistant', text: row.text, at: new Date().toISOString(), ...(row.options ? { options: row.options } : {}) })
+        broadcast({ type: 'chat:done', channel: `bot-${id}`, text: row.text, ...(row.options ? { options: row.options } : {}) })
+        broadcast({ type: 'bots:changed' })
+      })))
+    }).catch(error => flog('greeting', error))
+  }
   ipcMain.handle('bots:create', async (_e, input: Parameters<typeof createBot>[1]) => {
     const bot = await createBot(paths, { name: input.name, purpose: input.purpose, ...(Object.hasOwn(input, 'character') ? { character: input.character } : {}) })
     await rememberSelections([`bot-${bot.id}`])
     broadcast({ type: 'bots:changed' })
+    greetNew([bot.id])
     return bot
   })
   ipcMain.handle('quick:pickFiles', (event, count: unknown) => pickQuickFiles(event.sender, paths, count))
@@ -683,6 +694,7 @@ export function registerIpc(ctx: VaultContext): void {
   const templateCreated = async (bot: { id: string }) => {
     await rememberSelections([`bot-${bot.id}`])
     broadcast({ type: 'bots:changed' })
+    greetNew([bot.id])
   }
   ipcMain.handle('bots:createFromTemplate', (_e, templateId: unknown, options: unknown) => createFromTemplate(paths, templateId, options, templateCreated))
 
@@ -1295,7 +1307,7 @@ export function registerIpc(ctx: VaultContext): void {
     await loadBrainConnections()
     const composed = new Set<string>(), turnId = randomUUID()
     const desk = !webOnly && permission !== 'plan' && engine.desktopToolIsolation === true
-    const changed = () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) }
+    const changed = (created: readonly string[] = []) => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); if (created.length) greetNew(created, [...chatAborts].find(entry => entry.channel === channel)?.ended) }
     const kit = toolKit({
       paths,
       channel,
