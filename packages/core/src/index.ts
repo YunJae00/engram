@@ -158,3 +158,4 @@ export { BUILTIN_TEMPLATES, exportTemplate, importTemplate, type BotTemplate } f
 export { outside } from './outside.js'
 export { heldForPerson, jobEnded, LEFT_FOR_PERSON, sent, typedFor, typedUnsent, type Reader } from './people-text.js'
 export * from './connectors.js'
+export * from './friends.js'

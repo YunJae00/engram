@@ -1,8 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { AgentTool } from './agent-loop.js'
-import { renameWithRetry } from './rename-with-retry.js'
+import { changeRecordFile, readRecordFile } from './record-file.js'
 import type { VaultPaths } from './vault.js'
 
 export interface Connector { id: string; name: string; address: string; addedAt: string }
@@ -31,43 +30,11 @@ const isConnector = (value: unknown): value is Connector => {
   return typeof one === 'object' && one !== null && typeof one.id === 'string' && typeof one.name === 'string' && typeof one.address === 'string' && typeof one.addedAt === 'string'
 }
 
-async function readStored(paths: VaultPaths): Promise<{ connectors: unknown[]; broken?: Buffer }> {
-  let bytes: Buffer
-  try { bytes = await readFile(connectorsPath(paths)) } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { connectors: [] }
-    throw error
-  }
-  try {
-    const connectors = (JSON.parse(bytes.toString('utf8')) as { connectors?: unknown })?.connectors
-    if (Array.isArray(connectors)) return { connectors }
-  } catch {}
-  return { connectors: [], broken: bytes }
-}
-
 export async function readConnectors(paths: VaultPaths): Promise<Connector[]> {
-  return (await readStored(paths)).connectors.filter(isConnector)
+  return (await readRecordFile(connectorsPath(paths), 'connectors')).records.filter(isConnector)
 }
 
-let queue: Promise<unknown> = Promise.resolve()
-
-function changeConnectors<T>(paths: VaultPaths, work: (connectors: unknown[]) => T): Promise<T> {
-  const next = queue.then(async () => {
-    const stored = await readStored(paths)
-    const target = connectorsPath(paths)
-    if (stored.broken) {
-      const copy = `${target}.corrupt-${createHash('sha256').update(stored.broken).digest('hex').slice(0, 16)}`
-      if (!(await readFile(copy).catch(() => undefined))?.equals(stored.broken)) await writeFile(copy, stored.broken)
-    }
-    const result = work(stored.connectors)
-    await mkdir(paths.cache, { recursive: true })
-    const scratch = `${target}.${process.pid}.tmp`
-    await writeFile(scratch, JSON.stringify({ connectors: stored.connectors }, null, 2))
-    await renameWithRetry(scratch, target)
-    return result
-  })
-  queue = next.catch(() => undefined)
-  return next
-}
+const changeConnectors = <T>(paths: VaultPaths, work: (connectors: unknown[]) => T): Promise<T> => changeRecordFile(connectorsPath(paths), 'connectors', stored => work(stored.records))
 
 export function addConnector(paths: VaultPaths, input: { id?: string; name: string; address: string }): Promise<Connector> {
   return changeConnectors(paths, connectors => {

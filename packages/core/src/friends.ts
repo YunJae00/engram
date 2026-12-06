@@ -1,0 +1,118 @@
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
+import { BlockList, isIP } from 'node:net'
+import { join } from 'node:path'
+import { ConnectorError } from './connectors.js'
+import { changeRecordFile, readRecordFile } from './record-file.js'
+import type { VaultPaths } from './vault.js'
+
+export interface FriendSecrets {
+  get(key: string): Promise<string | undefined>
+  set(key: string, value: string): Promise<void>
+  delete(key: string): Promise<void>
+}
+
+export interface Identity { key: string; id: string; sign(data: string): string }
+
+export type FriendStatus = 'pending' | 'active' | 'blocked'
+export interface Friend { id: string; key: string; name: string; bot: string; owner: string; status: FriendStatus; scopes: 'work'[]; addedAt: string; link?: string; seen?: string }
+
+export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
+export interface OpenedLink extends LinkBody { id: string }
+
+export const FRIEND_LINK = 'engram://friend/'
+export const FRIEND_KEY = 'friend-identity'
+export const DEFAULT_RANGES = ['10.156.0.0/16']
+export const LINK_VERSION = 1, LINK_CHARS = 1_500, INVITE_MINUTES = 10, FRIENDS_MAX = 50
+
+const friendsPath = (paths: VaultPaths) => join(paths.cache, 'friends.json')
+const base64url = (data: Buffer | string) => Buffer.from(data).toString('base64url')
+
+export const fingerprint = (key: string): string => createHash('sha256').update(Buffer.from(key, 'base64url')).digest('hex')
+
+const publicKey = (key: string): KeyObject | undefined => {
+  try { return createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: key }, format: 'jwk' }) } catch { return undefined }
+}
+
+export function signedBy(key: string, data: string, signature: string): boolean {
+  const object = publicKey(key)
+  return !!object && Buffer.from(key, 'base64url').length === 32 && verify(null, Buffer.from(data), object, Buffer.from(signature, 'base64url'))
+}
+
+export async function identity(secrets: FriendSecrets, make: boolean): Promise<Identity | 'no_secure_storage' | undefined> {
+  let stored = await secrets.get(FRIEND_KEY)
+  if (!stored) {
+    if (!make) return undefined
+    const jwk = generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' })
+    stored = JSON.stringify({ x: jwk.x, d: jwk.d })
+    try { await secrets.set(FRIEND_KEY, stored) } catch (error) {
+      if (error instanceof ConnectorError && error.fault === 'no_secure_storage') return 'no_secure_storage'
+      throw error
+    }
+  }
+  const { x, d } = JSON.parse(stored) as { x: string; d: string }
+  const own = createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', x, d }, format: 'jwk' })
+  return { key: x, id: fingerprint(x), sign: data => sign(null, Buffer.from(data), own).toString('base64url') }
+}
+
+export function makeLink(me: Identity, body: Omit<LinkBody, 'v' | 'key'>): string {
+  const encoded = base64url(JSON.stringify({ v: LINK_VERSION, ...body, key: me.key }))
+  return `${FRIEND_LINK}${encoded}.${me.sign(encoded)}`
+}
+
+export const newToken = (): string => randomBytes(16).toString('base64url')
+
+export function openLink(link: string, now: Date): OpenedLink | { refused: string } {
+  if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
+  if (!link.startsWith(FRIEND_LINK)) return { refused: 'Not a friend link.' }
+  const [encoded = '', signature = '', ...extra] = link.slice(FRIEND_LINK.length).split('.')
+  let body: LinkBody
+  try { body = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as LinkBody } catch { return { refused: 'The link is damaged.' } }
+  if (extra.length || typeof body !== 'object' || body === null || !['key', 'token', 'expires', 'wire', 'person', 'bot'].every(field => typeof body[field as keyof LinkBody] === 'string') || !['invite', 'reply'].includes(body.kind)) return { refused: 'The link is damaged.' }
+  if (body.v !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
+  if (!signedBy(body.key, encoded, signature)) return { refused: 'The link is damaged.' }
+  if (!(Date.parse(body.expires) > now.getTime())) return { refused: 'The link has expired.' }
+  return { ...body, id: fingerprint(body.key) }
+}
+
+const isFriend = (value: unknown): value is Friend => {
+  const one = value as Friend | null
+  return typeof one === 'object' && one !== null && ['id', 'key', 'name', 'bot', 'owner', 'addedAt'].every(field => typeof one[field as keyof Friend] === 'string') && ['pending', 'active', 'blocked'].includes(one.status) && Array.isArray(one.scopes) && fingerprint(one.key) === one.id
+}
+
+export interface FriendBook { friends: Friend[]; ranges: string[] }
+
+export async function readFriends(paths: VaultPaths): Promise<FriendBook> {
+  const stored = await readRecordFile(friendsPath(paths), 'friends')
+  const ranges = stored.rest['ranges']
+  return { friends: stored.records.filter(isFriend), ranges: Array.isArray(ranges) && ranges.every(one => typeof one === 'string') ? ranges : DEFAULT_RANGES }
+}
+
+export function changeFriends<T>(paths: VaultPaths, work: (friends: Friend[], all: unknown[]) => T): Promise<T> {
+  return changeRecordFile(friendsPath(paths), 'friends', stored => work(stored.records.filter(isFriend), stored.records))
+}
+
+export function keepFriend(paths: VaultPaths, from: Pick<Friend, 'key' | 'bot' | 'owner'>, status: FriendStatus): Promise<Friend | { refused: string }> {
+  return changeFriends(paths, (friends, all) => {
+    const id = fingerprint(from.key), same = friends.find(one => one.id === id)
+    if (same?.status === 'blocked') return { refused: 'That friend is blocked.' }
+    if (same) { same.status = status === 'active' ? 'active' : same.status; return same }
+    if (friends.length >= FRIENDS_MAX) return { refused: `At most ${FRIENDS_MAX} friends.` }
+    const taken = new Set(friends.map(one => one.name))
+    const name = !taken.has(from.bot) ? from.bot : [`${from.bot} (${from.owner})`, `${from.bot} ${friends.length + 1}`].find(one => !taken.has(one))!
+    const made: Friend = { id, key: from.key, name, bot: from.bot, owner: from.owner, status, scopes: ['work'], addedAt: new Date().toISOString() }
+    all.push(made)
+    return made
+  })
+}
+
+export function allowedAddress(ranges: string[], options: { loopback?: boolean } = {}): (address: string) => boolean {
+  const list = new BlockList()
+  for (const range of [...ranges, ...options.loopback ? ['127.0.0.0/8', '::1/128'] : []]) {
+    const [network = '', prefix = ''] = range.split('/'), family = isIP(network)
+    if (family && /^\d+$/.test(prefix)) list.addSubnet(network, Number(prefix), family === 4 ? 'ipv4' : 'ipv6')
+  }
+  return address => {
+    const host = address.replace(/^\[|\]$/g, '').replace(/^::ffff:(?=\d+\.)/i, ''), family = isIP(host)
+    return !!family && list.check(host, family === 4 ? 'ipv4' : 'ipv6')
+  }
+}

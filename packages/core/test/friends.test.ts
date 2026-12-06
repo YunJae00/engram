@@ -1,0 +1,89 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, type FriendSecrets } from '../src/index.js'
+import { tmpVaultRoot } from './helpers.js'
+
+const secrets = (): FriendSecrets & { kept: Map<string, string> } => {
+  const kept = new Map<string, string>()
+  return { kept, get: async key => kept.get(key), set: async (key, value) => { kept.set(key, value) }, delete: async key => { kept.delete(key) } }
+}
+const shop = async () => initVault(await tmpVaultRoot('friends-shop'), { git: false })
+const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+const body = { kind: 'invite' as const, person: '소담', bot: '톱밥', token: newToken(), expires: later(10), wire: '{"at":["10.156.3.4"]}' }
+
+it('the key is made once, read back the same, and lives only in the store it is given', async () => {
+  const paths = await shop(), store = secrets()
+  expect(await identity(store, false)).toBeUndefined()
+  const first = await identity(store, true), again = await identity(store, true)
+  if (!first || first === 'no_secure_storage' || !again || again === 'no_secure_storage') throw new Error('no key')
+  expect(again.key).toBe(first.key)
+  expect(first.id).toBe(fingerprint(first.key))
+  expect([...store.kept.keys()]).toEqual([FRIEND_KEY])
+  const secret = JSON.parse(store.kept.get(FRIEND_KEY)!).d as string
+  await keepFriend(paths, { key: first.key, bot: '대패', owner: '누리' }, 'active')
+  const files = await readdir(paths.cache, { recursive: true })
+  for (const file of files) expect((await readFile(join(paths.cache, file)).catch(() => Buffer.alloc(0))).toString('utf8')).not.toContain(secret)
+})
+
+it('with a store that refuses to seal, no key is made and the fact says why', async () => {
+  const refusing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
+  expect(await identity(refusing, true)).toBe('no_secure_storage')
+})
+
+it('a link opens with its sender and refuses an expired, changed, other-version or too long one', async () => {
+  const store = secrets(), me = await identity(store, true)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const link = makeLink(me, body)
+  expect(link.startsWith(FRIEND_LINK)).toBe(true)
+  expect(link.length).toBeLessThan(LINK_CHARS)
+  expect(openLink(link, new Date())).toMatchObject({ kind: 'invite', person: '소담', bot: '톱밥', id: me.id, token: body.token })
+  expect(openLink(link, new Date(Date.now() + 11 * 60_000))).toEqual({ refused: 'The link has expired.' })
+  const [encoded, signature] = link.slice(FRIEND_LINK.length).split('.') as [string, string]
+  const changed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
+  changed.bot = '끌'
+  expect(openLink(`${FRIEND_LINK}${Buffer.from(JSON.stringify(changed)).toString('base64url')}.${signature}`, new Date())).toEqual({ refused: 'The link is damaged.' })
+  const flipped = `${link.slice(0, -2)}${link.at(-2) === 'A' ? 'B' : 'A'}${link.at(-1)}`
+  expect(openLink(flipped, new Date())).toEqual({ refused: 'The link is damaged.' })
+  const older = Buffer.from(JSON.stringify({ ...changed, bot: '톱밥', v: 0 })).toString('base64url')
+  expect(openLink(`${FRIEND_LINK}${older}.${me.sign(older)}`, new Date())).toEqual({ refused: 'The link was made by another version of the app.' })
+  expect(openLink(makeLink(me, { ...body, wire: 'x'.repeat(1_400) }), new Date())).toEqual({ refused: 'The link is longer than a friend link can be.' })
+  expect(openLink('https://example.com/friend', new Date())).toEqual({ refused: 'Not a friend link.' })
+})
+
+it('friends.json keeps records it cannot read, reads the rest, and copies a file that is not JSON before writing over it', async () => {
+  const paths = await shop(), store = secrets(), other = secrets()
+  const nuri = await identity(store, true), stranger = await identity(other, true)
+  if (!nuri || nuri === 'no_secure_storage' || !stranger || stranger === 'no_secure_storage') throw new Error('no key')
+  const file = join(paths.cache, 'friends.json')
+  expect(await readFriends(paths)).toEqual({ friends: [], ranges: DEFAULT_RANGES })
+  const good = { id: nuri.id, key: nuri.key, name: '대패', bot: '대패', owner: '누리', status: 'active', scopes: ['work'], addedAt: new Date().toISOString() }
+  const noKey = { ...good, key: undefined }, wrongId = { ...good, key: stranger.key }
+  await writeFile(file, JSON.stringify({ friends: [noKey, wrongId, good] }))
+  expect((await readFriends(paths)).friends).toEqual([good])
+  await changeFriends(paths, friends => { friends[0]!.seen = 'today' })
+  expect(JSON.parse(await readFile(file, 'utf8')).friends).toHaveLength(3)
+  await writeFile(file, 'not json {')
+  expect((await readFriends(paths)).friends).toEqual([])
+  await keepFriend(paths, { key: nuri.key, bot: '대패', owner: '누리' }, 'pending')
+  const copies = (await readdir(paths.cache)).filter(name => name.startsWith('friends.json.corrupt-'))
+  expect(copies).toHaveLength(1)
+  expect(await readFile(join(paths.cache, copies[0]!), 'utf8')).toBe('not json {')
+})
+
+it('a second friend whose bot has the same name is stored under a name that tells them apart', async () => {
+  const paths = await shop()
+  const one = await identity(secrets(), true), two = await identity(secrets(), true)
+  if (!one || one === 'no_secure_storage' || !two || two === 'no_secure_storage') throw new Error('no key')
+  await keepFriend(paths, { key: one.key, bot: '대패', owner: '누리' }, 'active')
+  const second = await keepFriend(paths, { key: two.key, bot: '대패', owner: '보람' }, 'active')
+  expect(second).toMatchObject({ name: '대패 (보람)', bot: '대패', owner: '보람' })
+})
+
+it('the address filter keeps the range and drops the rest; loopback passes only with the loopback input', () => {
+  const app = allowedAddress(DEFAULT_RANGES), runner = allowedAddress(DEFAULT_RANGES, { loopback: true })
+  expect(['10.156.0.1', '10.156.255.254', '::ffff:10.156.7.7'].every(app)).toBe(true)
+  expect(['10.157.0.1', '192.168.0.3', '127.0.0.1', '::1', 'fe80::1', 'abc.local', ''].some(app)).toBe(false)
+  expect(['127.0.0.1', '127.0.0.9', '::1'].every(runner)).toBe(true)
+  expect(runner('192.168.0.3')).toBe(false)
+})
