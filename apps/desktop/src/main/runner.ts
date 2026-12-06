@@ -549,7 +549,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       } else {
         const [speaker, other] = event.side === 'near' ? [world, far] : [far, world]
         const link = lastLink(other.history)
-        if (!link) break
+        if (!link && event.say.length) break
         const said = (await answer(speaker, event.say(link), { signal: stop.signal })).trace
         if (event.side === 'near') turns.push(said)
       }
