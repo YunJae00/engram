@@ -28,7 +28,6 @@ import {
   AuthError,
   engineCwd,
   listCards,
-  addBotTask,
   readRuns,
   type ScheduleDeps,
   employeesAnswer, teamFiles, lateShown, lateOwed, updateTask, jobEnded,
@@ -104,6 +103,7 @@ import { registerAccountIpc } from './account-ipc.js'
 import { claudeInputs, closeClaudeSession, cloudEngine } from './engine-cloud.js'
 import { startStanding } from './standing.js'
 import { peekWatch, WATCHABLE } from './task-watch.js'
+import { keepTask } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { activeAccountProfile } from './account-profiles.js'
@@ -947,9 +947,10 @@ export function registerIpc(ctx: VaultContext): void {
           await new Promise(done => setTimeout(done, 10_000))
         }
       }
-      return { ok: true, ended: chat.then(async failed => ({ state: failed ?? await jobEnd() })) }
+      const made = async () => (await readBotTranscript(paths, room)).filter(turn => turn.at >= begun).flatMap(turn => turn.files?.map(file => file.name) ?? [])
+      return { ok: true, ended: chat.then(async failed => ({ state: failed ?? await jobEnd(), files: await made() })) }
     },
-    peek: peekWatch,
+    peek: watch => peekWatch(paths, watch),
     log: error => flog('standing', error),
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
@@ -1300,7 +1301,7 @@ export function registerIpc(ctx: VaultContext): void {
   const botSchedule = (botId: string): ScheduleDeps => ({
     list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
     runs: () => readRuns(paths),
-    add: async (input) => { const task = await addBotTask(paths, botId, input); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
+    add: async (input) => { const task = await keepTask(paths, botId, input, watch => peekWatch(paths, watch)); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
     watchable: WATCHABLE,
   })

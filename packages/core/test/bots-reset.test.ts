@@ -58,7 +58,7 @@ async function expectBackedUp(paths: VaultPaths, folder: string, files: Record<s
 
 const task = (schedule?: object, paused = false) => ({ id: 't', prompt: 'p', ...(schedule ? { schedule } : {}), ...(paused ? { paused } : {}) })
 const V1 = {
-  'bots.json': JSON.stringify({ bots: [{ id: 'a', name: 'A', tasks: [task({ every: 'day' }), task({ every: 'week' }, true), task()] }, { id: 'b', name: 'B' }] }),
+  'bots.json': JSON.stringify({ bots: [{ id: 'a', name: 'A', tasks: [task({ every: 'day' }), task({ every: 'week' }, true), task(), { id: 'w', prompt: 'p', since: '2026-12-01T00:00:00.000Z', watch: { tool: 'files', args: { folder: '영수증' } }, seen: ['a.pdf\u00001\u00002'] }] }, { id: 'b', name: 'B' }] }),
   'bot-chats/a.jsonl': '{"role":"user","text":"hi"}\n',
   'bot-chats/b.jsonl': '{"role":"user","text":"yo"}\n',
   'bot-chats/a.2026-01-01T00-00-00.jsonl': '{"role":"user","text":"old"}\n',

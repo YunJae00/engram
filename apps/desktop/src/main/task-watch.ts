@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import type { TaskWatch } from 'core'
+import type { TaskWatch, VaultPaths } from 'core'
 import { peekToasts } from './notification-watch.js'
 import { officeAgentTools } from './office-live.js'
 import { loadSettings } from './settings.js'
+import { peekFiles, type WatchItem } from './watch-files.js'
 
-export const WATCHABLE = ['notifications', 'outlook_mail', 'outlook_calendar']
+export const WATCHABLE = ['files', 'notifications', 'outlook_mail', 'outlook_calendar']
 const LOOK_MS = 60_000
 
 function listed(value: unknown): unknown[] {
@@ -16,15 +17,16 @@ function listed(value: unknown): unknown[] {
   return inner === undefined ? [] : listed(inner)
 }
 
-export function watchKeys(raw: string): { key: string; id?: string }[] {
+export function watchKeys(raw: string): WatchItem[] {
   return listed(JSON.parse(raw)).map(item => {
     const id = typeof item === 'object' && item !== null ? (item as Record<string, unknown>)['id'] : undefined
     return typeof id === 'string' && id ? { key: id, id } : { key: createHash('sha1').update(JSON.stringify(item)).digest('hex') }
   })
 }
 
-export async function peekWatch(watch: TaskWatch): Promise<{ key: string; id?: string }[] | null> {
+export async function peekWatch(paths: VaultPaths, watch: TaskWatch): Promise<WatchItem[] | null> {
   if (!WATCHABLE.includes(watch.tool)) return null
+  if (watch.tool === 'files') return peekFiles(paths, watch.args['folder'])
   if (watch.tool === 'notifications') return peekToasts(watch.args)
   const settings = await loadSettings()
   if (settings.computerUse !== true) return null

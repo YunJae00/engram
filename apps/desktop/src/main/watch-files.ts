@@ -1,0 +1,40 @@
+import { readdir, stat } from 'node:fs/promises'
+import { join, relative, sep } from 'node:path'
+import { addBotTask, loadBots, SEEN_CAP, type BotTask, type ScheduleDeps, type TaskWatch, type VaultPaths } from 'core'
+import { inBoxPath } from './file-move.js'
+
+export interface WatchItem { key: string; id?: string }
+export type Peek = (watch: TaskWatch) => Promise<WatchItem[] | null>
+export const EVENT_TASKS = 5
+
+async function folderOf(paths: VaultPaths, folder: unknown): Promise<{ root: string; real: string }> {
+  try { return await inBoxPath(paths, folder) } catch {
+    throw new Error(`Only a folder inside their own files can be watched, not ${typeof folder === 'string' ? folder : 'that'}.`)
+  }
+}
+
+export async function peekFiles(paths: VaultPaths, folder: unknown): Promise<WatchItem[]> {
+  const { real } = await folderOf(paths, folder)
+  const entries = await readdir(real, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    throw new Error(error.code === 'ENOENT' ? `There is no folder ${String(folder)} in their files.` : error.code === 'ENOTDIR' ? `${String(folder)} is a file, not a folder.` : `${String(folder)} could not be read.`)
+  })
+  return Promise.all(entries.filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(async entry => {
+    const info = await stat(join(real, entry.name))
+    return { key: `${entry.name}\0${info.size}\0${info.mtimeMs}`, id: entry.name }
+  }))
+}
+
+export async function keepTask(paths: VaultPaths, botId: string, input: Parameters<ScheduleDeps['add']>[0], peek: Peek, now: Date = new Date()): Promise<BotTask> {
+  if (!input.watch) return addBotTask(paths, botId, input, now)
+  let watch = input.watch
+  if (watch.tool === 'files') {
+    const { root, real } = await folderOf(paths, watch.args['folder'])
+    watch = { tool: 'files', args: { folder: relative(root, real).split(sep).join('/') } }
+  }
+  const events = ((await loadBots(paths)).find(bot => bot.id === botId)?.tasks ?? []).filter(task => task.watch && !task.schedule)
+  if (!input.schedule && events.length >= EVENT_TASKS) throw new Error(`${EVENT_TASKS} things are already watched here; remove one first.`)
+  const items = await peek(watch)
+  if (!items) throw new Error('That could not be looked at now, so nothing was kept.')
+  if (items.length > SEEN_CAP) throw new Error(`That holds more than ${SEEN_CAP} items; watch a smaller folder.`)
+  return addBotTask(paths, botId, { ...input, watch, seen: items.map(item => item.key) }, now)
+}

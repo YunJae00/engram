@@ -6,7 +6,7 @@ import type { RunLine } from './schedule-runs.js'
 export interface ScheduleDeps {
   list(): Promise<BotTask[]>
   runs?(): Promise<RunLine[]>
-  add(input: { name: string; goal: string; schedule: Schedule; watch?: TaskWatch }): Promise<BotTask>
+  add(input: { name: string; goal: string; schedule?: Schedule; watch?: TaskWatch }): Promise<BotTask>
   remove(id: string): Promise<boolean>
   watchable?: string[]
   now?(): Date
@@ -22,6 +22,10 @@ export function scheduleWords(schedule: Schedule): string {
   const when = days.length === 7 ? 'every day' : days.length === 5 && days.every(d => d >= 1 && d <= 5) ? 'weekdays' : days.map(d => DAY_NAMES[d]).join(', ')
   return schedule.every ? `${when} every ${schedule.every} min from ${time}` : `${when} ${time}`
 }
+
+export const keptItem = (task: BotTask): boolean => !!(task.schedule || task.watch) && !task.routineId
+
+const watchWords = (watch: TaskWatch): string => watch.tool === 'files' && typeof watch.args['folder'] === 'string' ? `files in ${watch.args['folder']}` : watch.tool
 
 const RUNS_SHOWN = 5
 const EARLIER_SHOWN = 10
@@ -39,8 +43,8 @@ function described(task: BotTask, lines: RunLine[], now: Date): Record<string, u
   const next = task.schedule && nextDue(task.schedule, now)
   const missed = own.filter(line => ENDS.has(line.state)).at(-1)?.missed
   return {
-    id: task.id, what: task.goal, when: task.schedule ? scheduleWords(task.schedule) : 'not scheduled',
-    ...(task.watch ? { onlyWhenNew: task.watch.tool } : {}),
+    id: task.id, what: task.goal, when: task.schedule ? scheduleWords(task.schedule) : 'when something new appears',
+    ...(task.watch ? { onlyWhenNew: watchWords(task.watch) } : {}),
     ...(next ? { next: short(next.toISOString()) } : {}),
     ...(own.length ? { lastState: own.at(-1)!.state, ...(missed ? { missed } : {}), runs: own.slice(-RUNS_SHOWN).map(shown) } : task.lastRunAt ? { lastRun: short(task.lastRunAt) } : {}),
   }
@@ -67,7 +71,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
   return {
     name: 'schedule',
     facts: true,
-    description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Returns what is kept.',
+    description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating, or whenever something new appears; list what is kept or remove one by id. Returns what is kept.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {
@@ -76,13 +80,13 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
         date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
         every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
-        ...(watchable.length ? { onlyWhenNew: { type: 'object', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
+        ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'Run only when this shows something new; with no time, whenever it does. files looks at args.folder, a folder of theirs.', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
       },
     },
     async run(args) {
       const action = args['action']
       if (action === 'list') {
-        const kept = (await deps.list()).filter(task => task.schedule && !task.routineId)
+        const kept = (await deps.list()).filter(keptItem)
         const lines = await deps.runs?.() ?? [], ids = new Set(kept.map(task => task.id)), now = deps.now?.() ?? new Date()
         const earlier = lines.filter(line => !ids.has(line.task)).slice(-EARLIER_SHOWN).map(line => ({ what: line.what.slice(0, 80), run: shown(line) }))
         return JSON.stringify({ scheduled: kept.map(task => described(task, lines, now)), ...(earlier.length ? { earlier } : {}) })
@@ -95,8 +99,8 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
       if (action !== 'add') throw new Error('action is "add", "list" or "remove".')
       const what = typeof args['what'] === 'string' ? args['what'].trim() : ''
       if (!what || what.length > 500) throw new Error('what is the request to run, 1 to 500 characters.')
-      const schedule = scheduleFrom(args, deps.now?.() ?? new Date())
       const asked = args['onlyWhenNew']
+      const schedule = asked !== undefined && ['time', 'days', 'date', 'every'].every(key => args[key] === undefined) ? undefined : scheduleFrom(args, deps.now?.() ?? new Date())
       let watch: TaskWatch | undefined
       if (asked !== undefined) {
         const record = typeof asked === 'object' && asked !== null && !Array.isArray(asked) ? asked as Record<string, unknown> : {}
@@ -106,7 +110,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         if (typeof toolArgs !== 'object' || toolArgs === null || Array.isArray(toolArgs)) throw new Error('onlyWhenNew.args is an object.')
         watch = { tool, args: toolArgs as Record<string, unknown> }
       }
-      const task = await deps.add({ name: what.slice(0, 60), goal: what, schedule, ...(watch ? { watch } : {}) })
+      const task = await deps.add({ name: what.slice(0, 60), goal: what, ...(schedule ? { schedule } : {}), ...(watch ? { watch } : {}) })
       return JSON.stringify({ scheduled: described(task, [], deps.now?.() ?? new Date()), note: 'Say back in one line what will run and when.' })
     },
   }

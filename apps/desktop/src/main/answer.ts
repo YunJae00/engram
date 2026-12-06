@@ -1,9 +1,10 @@
 import { join } from 'node:path'
-import { addBotTask, backgroundOpen, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { backgroundOpen, keptItem, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { toolKit } from './tool-kit.js'
+import { keepTask, peekFiles, type Peek } from './watch-files.js'
 import { threadKorean } from './usage-limit.js'
 import type { teamRunner } from './team-runner.js'
 
@@ -25,7 +26,10 @@ export interface World {
   history: (Omit<NonNullable<LoopOptions['history']>[number], 'by'> & { progress?: boolean; error?: string; result?: boolean; by?: Speaker; mentions?: string[] })[]
   team?: ReturnType<typeof teamRunner>
   room?: Speaker & { speaker: string }
+  clock?(): Date
 }
+
+export const peekIn = (paths: VaultPaths): Peek => async watch => watch.tool === 'files' ? peekFiles(paths, watch.args['folder']) : null
 
 export const laneOf = (world: Pick<World, 'botId' | 'room'>): string => world.room ? `${world.room.id}@${world.botId}` : world.botId
 
@@ -82,8 +86,10 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
       schedule: {
         list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
         runs: () => readRuns(paths),
-        add: input => addBotTask(paths, botId, input),
-        remove: async id => { const had = (await loadBots(paths)).some(bot => bot.tasks?.some(task => task.id === id)); await removeBotTask(paths, botId, id); return had },
+        add: input => keepTask(paths, botId, input, peekIn(paths), world.clock?.()),
+        watchable: ['files'],
+        ...(world.clock ? { now: world.clock } : {}),
+        remove: async id => { const owner = (await loadBots(paths)).find(bot => bot.tasks?.some(task => task.id === id && keptItem(task))); if (owner) await removeBotTask(paths, owner.id, id); return !!owner },
       },
       changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
       said: () => message,

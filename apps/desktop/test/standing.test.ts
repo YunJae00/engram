@@ -33,8 +33,9 @@ describe('run history', () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: '라온' })
     const task = await addBotTask(paths, bot.id, { name: '밀가루', goal: '밀가루 주문량 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, new Date(2026, 7, 20, 9, 0))
-    await standingTick({ paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 21, 7, 41) })
     const finishing: Promise<void>[] = []
+    await standingTick({ paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 21, 7, 41), track: finish => finishing.push(finish) })
+    await Promise.all(finishing)
     await standingTick({ paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 25, 12, 0), track: finish => finishing.push(finish) })
     await Promise.all(finishing)
     const lines = (await readRuns(paths)).filter(line => line.task === task.id)
@@ -49,9 +50,9 @@ describe('run history', () => {
     const bot = await createBot(paths, { name: '라온' })
     await addBotTask(paths, bot.id, { name: '하나', goal: '반죽 확인', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
     await addBotTask(paths, bot.id, { name: '둘', goal: '오븐 예열', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
-    const ends: Promise<RunEnd>[] = [Promise.resolve({ state: 'stopped' }), Promise.reject(new Error('no model'))]
+    const ends: (() => Promise<RunEnd>)[] = [async () => ({ state: 'stopped' }), async () => { throw new Error('no model') }]
     const finishing: Promise<void>[] = []
-    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt: async () => ({ ok: true as const, ended: ends.shift()! }), now: () => new Date(2026, 7, 27, 9, 5), track: (finish: Promise<void>) => finishing.push(finish) }
+    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt: async () => ({ ok: true as const, ended: ends.shift()!() }), now: () => new Date(2026, 7, 27, 9, 5), track: (finish: Promise<void>) => finishing.push(finish) }
     await standingTick(deps)
     await standingTick(deps)
     await Promise.all(finishing)
@@ -217,8 +218,10 @@ describe('standingTick', () => {
     let listing: { key: string; id?: string }[] | null = [{ key: 'a', id: 'a' }]
     let clock = new Date(2026, 7, 25, 9, 0)
     const { said, runPrompt } = runs()
-    const deps = { paths, now: () => clock, runRoutine: async () => ({ ok: true }), peek: async () => listing, runPrompt }
+    const finishing: Promise<void>[] = []
+    const deps = { paths, now: () => clock, runRoutine: async () => ({ ok: true }), peek: async () => listing, runPrompt, track: (finish: Promise<void>) => finishing.push(finish) }
     expect(await standingTick(deps)).toEqual([task.id])
+    await Promise.all(finishing)
     clock = new Date(2026, 7, 25, 9, 15)
     expect(await standingTick(deps)).toEqual([])
     listing = null

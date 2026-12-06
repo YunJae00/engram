@@ -176,7 +176,6 @@ export interface FirstSetupDto {
   startedAt: number
 }
 
-export interface ScheduledDto { id: string; botId: string; name: string; goal: string; when: string; lastRunAt?: string }
 
 export interface AppUseDto { app: string; label: string; hours: number; days: number; notes: number; on: boolean; icon?: string }
 

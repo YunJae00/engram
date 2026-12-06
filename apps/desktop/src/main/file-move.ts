@@ -27,6 +27,11 @@ async function placer(paths: VaultPaths) {
   return { root, place }
 }
 
+export async function inBoxPath(paths: VaultPaths, value: unknown): Promise<{ root: string; real: string }> {
+  const { root, place } = await placer(paths)
+  return { root, real: await place(value) }
+}
+
 export async function assertFreeTarget(paths: VaultPaths, value: string): Promise<void> {
   const { root, place } = await placer(paths), to = await place(value)
   if (await lstat(to).catch(() => null)) throw new Error(`Nothing was moved: ${relative(root, to)} already exists. Choose another name.`)

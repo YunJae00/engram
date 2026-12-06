@@ -45,7 +45,7 @@ const mainVault = () => vault('main', {
 })
 const workVault = () => vault('work', {
   [`${C}/bots.json`]: { version: 2, bots: [
-    bot('bot-a-1', '비서실장', { primary: true, tasks: [{ id: 'task-1', goal: '주간보고', schedule: { kind: 'weekly' } }] }),
+    bot('bot-a-1', '비서실장', { primary: true, tasks: [{ id: 'task-1', goal: '주간보고', schedule: { kind: 'weekly' } }, { id: 'task-2', goal: '영수증 정리', since: '2026-12-01T00:00:00.000Z', watch: { tool: 'files', args: { folder: '영수증' } }, seen: ['a'] }] }),
     bot('bot-a-2f', '김대리', { label: '영업' }),
     bot('bot-b-9', '박사원', { label: '디자인', avatar: { image: 'bot-avatars/bot-b-9.png' } }),
   ], archived: [bot('bot-b-7', '이과장', { label: '퇴사' })], dismissed: ['x', 'y'] },
@@ -91,7 +91,7 @@ describe('mergeWorkspace', () => {
     const tag = /^bot-a-1-[0-9a-f]{6}$/
     const chief = bots[2]!
     expect(chief.id).toMatch(tag)
-    expect(chief.tasks).toEqual([{ id: 'task-1', goal: '주간보고', schedule: { kind: 'weekly' }, paused: true }])
+    expect(chief.tasks).toEqual([{ id: 'task-1', goal: '주간보고', schedule: { kind: 'weekly' }, paused: true }, { id: 'task-2', goal: '영수증 정리', since: '2026-12-01T00:00:00.000Z', watch: { tool: 'files', args: { folder: '영수증' } }, seen: ['a'] }])
     expect(bots[3]!.id).toBe('bot-a-2f')
     expect(bots[4]!.avatar).toEqual({ image: 'bot-avatars/bot-b-9.png' })
     expect(names(await loadArchivedBots(main))).toEqual(['이과장'])

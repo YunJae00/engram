@@ -1,15 +1,16 @@
-import { endRun, isSchedule, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, owed, removeBotTask, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
+import { endRun, isSchedule, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
+import type { Peek, WatchItem } from './watch-files.js'
 
 export const STANDING_TICK_MS = 60_000
 
 export interface ScheduledRun { room: string; name: string; goal: string; late?: string }
-export interface RunEnd { state: 'done' | 'failed' | 'stopped' }
+export interface RunEnd { state: 'done' | 'failed' | 'stopped'; files?: string[] }
 
 interface StandingDeps {
   paths: VaultPaths
   runRoutine(id: string): Promise<{ ok: boolean; blocked?: boolean }>
   runPrompt?(run: ScheduledRun): Promise<{ ok: false } | { ok: true; ended: Promise<RunEnd> }>
-  peek?(watch: TaskWatch): Promise<{ key: string; id?: string }[] | null>
+  peek?: Peek
   now?(): Date
   log?(error: unknown): void
   track?(finish: Promise<void>): void
@@ -60,13 +61,24 @@ export async function standingTick(deps: StandingDeps): Promise<string[]> {
   return []
 }
 
+const going = new Set<string>()
+const ENDS = new Set<RunLine['state']>(['started', 'done', 'failed', 'stopped'])
+export const RUNS_PER_HOUR = 6
+const SHOWN_NEW = 20
+
+export function newItemsLine(items: WatchItem[], source: string): string {
+  const names = items.flatMap(item => item.id ? [item.id] : [])
+  const more = names.length > SHOWN_NEW ? `, and ${names.length - SHOWN_NEW} more` : ''
+  return outside(`${items.length} new since the last look${names.length ? `: ${names.slice(0, SHOWN_NEW).join(', ')}${more}` : ''}`, source)
+}
+
 async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<string>, now: Date): Promise<boolean> {
-  if (!task.schedule || task.paused === true) return false
+  if (task.paused === true || going.has(task.id) || (!task.schedule && (!task.watch || task.routineId))) return false
   if (!task.lastRunAt && !task.since) { await markBotTask(deps.paths, bot.id, task.id, { since: now.toISOString() }); return false }
-  const found = owed(task.schedule, task.lastRunAt ?? task.since, now)
+  const found = task.schedule ? owed(task.schedule, task.lastRunAt ?? task.since, now) : { due: now, missed: [] }
   if (!found) return false
   const at = now.toISOString()
-  const line = (state: RunLine['state'], extra: Partial<RunLine> = {}): RunLine => ({ task: task.id, bot: bot.id, what: task.goal, due: found.due.toISOString(), at, state, ...extra })
+  const line = (state: RunLine['state'], extra: Partial<RunLine> = {}): RunLine => ({ task: task.id, bot: bot.id, what: task.goal, ...(task.schedule ? { due: found.due.toISOString() } : {}), at, state, ...extra })
   const begun = [...found.missed.map(due => line('missed', { due: due.toISOString() })), line('started', { ...(now.getTime() - found.due.getTime() > LATE_MS ? { late: true as const } : {}), ...(found.missed.length ? { missed: found.missed.length } : {}) })]
   if (task.routineId) {
     const reply = await deps.runRoutine(task.routineId)
@@ -79,23 +91,44 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
   let message = task.goal
   let seen: string[] | undefined
   if (task.watch) {
+    const hour = new Date(now)
+    hour.setMinutes(0, 0, 0)
+    const thisHour = (await readRuns(deps.paths)).filter(one => one.task === task.id && Date.parse(one.at) >= hour.getTime())
+    const capped = async () => { if (!thisHour.some(one => one.state === 'capped')) await noteRuns(deps.paths, [line('capped')]); return false }
+    if (!task.schedule && thisHour.filter(one => ENDS.has(one.state)).length >= RUNS_PER_HOUR) return capped()
     const items = deps.peek ? await deps.peek(task.watch).catch(() => null) : null
     if (!items) return false
+    if (items.length > SEEN_CAP) return capped()
     seen = items.map(item => item.key)
-    const fresh = task.seen ? items.filter(item => !task.seen!.includes(item.key)) : items
-    if (!fresh.length) { await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: now.toISOString(), seen }); return false }
-    const ids = fresh.flatMap(item => item.id ? [item.id] : [])
-    message = `${task.goal}\n\n(${fresh.length} new in ${task.watch.tool} since the last look${ids.length ? `; ids: ${ids.join(', ')}` : ''})`
+    if (!task.schedule && !task.seen) { await markBotTask(deps.paths, bot.id, task.id, { seen }); return false }
+    const known = new Set(task.seen ?? [])
+    const fresh = task.seen ? items.filter(item => !known.has(item.key)) : items
+    if (!fresh.length) { if (task.schedule) await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, seen }); return false }
+    message = `${task.goal}\n\n${newItemsLine(fresh, task.watch.tool)}`
+    begun[begun.length - 1]!.fresh = fresh.length
   }
   const late = lateLine(found, now)
   const reply = await deps.runPrompt({ room: task.chat && rooms.has(task.chat) ? task.chat : bot.id, name: task.name, goal: message, ...(late ? { late } : {}) })
   if (!reply.ok) return false
-  if (task.schedule.on) await removeBotTask(deps.paths, bot.id, task.id)
+  const ended = reply.ended.catch((): RunEnd => ({ state: 'failed' }))
+  if (task.schedule?.on) await removeBotTask(deps.paths, bot.id, task.id)
   else await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, ...(seen ? { seen } : {}) })
   await noteRuns(deps.paths, begun)
-  const finish = reply.ended.then(end => endRun(deps.paths, task.id, at, end.state), () => endRun(deps.paths, task.id, at, 'failed')).catch(error => deps.log?.(error))
+  going.add(task.id)
+  const finish = ended.then(async end => {
+    await endRun(deps.paths, task.id, at, end.state)
+    if (task.watch && seen && end.files?.length) await keepOwn(deps, bot, task.id, task.watch, seen, end.files)
+  }).catch(error => deps.log?.(error)).finally(() => going.delete(task.id))
   deps.track?.(finish)
   return true
+}
+
+async function keepOwn(deps: StandingDeps, bot: Bot, taskId: string, watch: TaskWatch, seen: string[], files: string[]): Promise<void> {
+  const items = await deps.peek?.(watch).catch(() => null)
+  if (!items) return
+  const known = new Set(seen)
+  const own = items.filter(item => !known.has(item.key) && item.id !== undefined && files.includes(item.id))
+  if (own.length) await markBotTask(deps.paths, bot.id, taskId, { seen: [...seen, ...own.map(item => item.key)] })
 }
 
 let timer: NodeJS.Timeout | null = null
