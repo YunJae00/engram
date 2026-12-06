@@ -7,7 +7,7 @@ import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/
 import { handoffBrief } from '../src/company-tools.js'
 import { memberTask } from '../src/team-hire-tools.js'
 import { rememberPrompt } from '../src/bot-memory.js'
-import { memoryLines } from '../src/prompt.js'
+import { memoryBlock } from '../src/bot-memory.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
@@ -133,6 +133,6 @@ describe('the after-turn memory call', () => {
     const prompt = rememberPrompt({ user: '다음 주 화요일 빵집 주문 넣어줘', answer: '화요일 오전에 넣을게요.' }, ['빵집은 동네 제과점'])
     expect(between(prompt, 'exchange')).toBe('Person: 다음 주 화요일 빵집 주문 넣어줘\nYou answered: 화요일 오전에 넣을게요.')
     expect(prompt).toContain('- 빵집은 동네 제과점')
-    expect(memoryLines('- 빵집은 동네 제과점').join('\n')).not.toContain('outside text')
+    expect(memoryBlock({ facts: [{ id: 'f', text: '빵집은 동네 제과점', at: '2026-12-01T00:00:00.000Z', touchedAt: '2026-12-01T00:00:00.000Z' }], turns: 1 }, { facts: [], turns: 0 }, '')).not.toContain('outside text')
   })
 })

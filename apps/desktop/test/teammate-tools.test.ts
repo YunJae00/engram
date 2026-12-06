@@ -40,10 +40,10 @@ it('standing instructions given from chat reach that teammate\'s next delegated 
   expect(JSON.parse(await tool.run({ who: '하람', instructions: '직항편만 보고 수하물 포함 가격으로 비교해요.' }, {} as never) as string)).toEqual({ teammate: '하람', instructions: '직항편만 보고 수하물 포함 가격으로 비교해요.' })
   const saved = (await loadBots(paths)).find(one => one.id === mate.id)!
   expect(voiceOf(saved)).toBe('차분하게')
-  const turn = memberTask({ role: '하람', brief: '오사카 왕복 항공권 비교' } as TeamMember, '다음 달 오사카 항공권 알아봐줘', undefined, new Date('2026-12-04T03:00:00.000Z'), await teammateOf(paths, mate.id))
+  const turn = memberTask({ role: '하람', brief: '오사카 왕복 항공권 비교' } as TeamMember, '다음 달 오사카 항공권 알아봐줘', undefined, new Date('2026-12-04T03:00:00.000Z'), await teammateOf(paths, mate.id, ''))
   expect(turn).toContain('How you work: 직항편만 보고 수하물 포함 가격으로 비교해요.')
   expect(turn).toContain('How you put things: 차분하게')
   const plain = await createBot(paths, { name: '이든', purpose: '숙소 담당' })
   await updateBot(paths, plain.id, { label: '숙소 담당' })
-  expect(memberTask({ role: '이든', brief: '숙소 비교' } as TeamMember, '숙소 알아봐줘', undefined, undefined, await teammateOf(paths, plain.id))).not.toContain('How you work')
+  expect(memberTask({ role: '이든', brief: '숙소 비교' } as TeamMember, '숙소 알아봐줘', undefined, undefined, await teammateOf(paths, plain.id, ''))).not.toContain('How you work')
 })

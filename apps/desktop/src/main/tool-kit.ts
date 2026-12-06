@@ -1,4 +1,4 @@
-import { activationRerank, botTools, hybridMerge, PROFILE_TYPE, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type Note, type NoteStore, type ScheduleDeps, type SemanticHit, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, botTools, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type Note, type NoteStore, type ScheduleDeps, type SemanticHit, type VaultPaths, type WebCourier } from 'core'
 import { availableMemory } from './available-memory.js'
 import { botFileTools, type FileHost, type ReadConsent } from './file-work.js'
 import { learningTools } from './learning-wiring.js'
@@ -11,7 +11,7 @@ export interface ToolKitInputs {
   courier: WebCourier | null
   retrieve: BotToolDeps['retrieve']
   log(tag: string, detail: unknown): void
-  web?: Omit<BotToolDeps, 'paths' | 'courier' | 'retrieve' | 'onMetric'>
+  web?: Omit<BotToolDeps, 'paths' | 'courier' | 'retrieve' | 'facts' | 'onMetric'>
   bot?: { schedule: ScheduleDeps; changed(created?: string[]): void; said(): string; kept?(added: number): void }
   files?: { readable: string[]; workFolder: string; consent: ReadConsent; host: FileHost }
   office?: { outputs: OfficeOutputs; personal: string; assertActive(): void }
@@ -28,7 +28,7 @@ export interface ToolKit {
 export function toolKit(inputs: ToolKitInputs): ToolKit {
   const { paths, channel, bot, files, office } = inputs
   return {
-    web: botTools({ ...inputs.web, paths, courier: inputs.courier, retrieve: inputs.retrieve, onMetric: metric => inputs.log('harness', JSON.stringify({ ...metric, channel })) }),
+    web: botTools({ ...inputs.web, paths, courier: inputs.courier, retrieve: inputs.retrieve, facts: query => recallFacts(paths, channel.startsWith('bot-') ? channel.slice('bot-'.length) : '', query), onMetric: metric => inputs.log('harness', JSON.stringify({ ...metric, channel })) }),
     team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],
     learning: bot ? learningTools(paths, channel, bot.said, bot.kept) : [],
     files: files ? botFileTools(paths, channel, files.readable, [files.workFolder], files.consent, files.host) : [],

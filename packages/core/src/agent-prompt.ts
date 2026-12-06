@@ -3,7 +3,7 @@ import { conversation } from './agent-history.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { officeReadEvidence } from './office-verification.js'
 import { delivered } from './outside.js'
-import { memoryLines, promptParts, resumeLines, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
+import { promptParts, resumeLines, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
 
 export const OBSERVATION_CAP = 600
 const CARRIED_OBSERVATIONS = 8
@@ -92,7 +92,7 @@ function sharedLines(
 ): string[] {
   const { who, canDo, speak, gates } = promptParts(sessionFlags(tools), persona)
   return [
-    ...memoryLines(memory),
+    ...(memory ? [memory] : []),
     who,
     ...conversation(history),
     canDo,

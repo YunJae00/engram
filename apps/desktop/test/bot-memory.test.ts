@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { MEMORY_BUDGET } from 'core/src/bot-memory'
-import { loadBotMemory, mergeMemory, parseNote, PERSON_MEMORY, renderMemory, syncPersonNote, type BotFact, type Engine, type Note, type NoteStore, type VaultPaths } from 'core'
+import { KIND_BUDGET } from 'core/src/bot-memory'
+import { loadBotMemory, parseNote, PERSON_MEMORY, memoryBlock, syncPersonNote, type BotFact, type Engine, type Note, type NoteStore, type VaultPaths } from 'core'
 vi.mock('core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('core')>()
   return { ...actual, syncPersonNote: vi.fn(actual.syncPersonNote) }
@@ -103,35 +103,23 @@ const NOW = new Date('2026-11-10T00:00:00Z')
 const day = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString()
 const fact = (id: string, text: string, at: string, touchedAt = at): BotFact => ({ id, text, at, touchedAt })
 const layer = (...facts: BotFact[]) => ({ facts, turns: 1 })
-it('prompt merges shared then bot facts within each layer\'s budget', () => {
-  const capped = renderMemory(mergeMemory(layer(...Array.from({ length: 5 }, (_, i) => fact(`s${i}`, `S${i} ${'x'.repeat(156)}`, day(i)))), layer()), NOW)
-  expect(capped.length).toBeLessThanOrEqual(MEMORY_BUDGET.shared.chars)
-  expect(capped.split('\n')).toHaveLength(5)
-  expect(capped.split('\n').length).toBeLessThanOrEqual(MEMORY_BUDGET.shared.lines)
+it('the block takes the person\'s and the bot\'s facts once each, within each kind\'s budget', () => {
+  const block = (person: BotFact[], own: BotFact[] = []) => memoryBlock(layer(...person), layer(...own), '', NOW).split('\n').filter(line => line.startsWith('- '))
+  const capped = block(Array.from({ length: 5 }, (_, i) => fact(`s${i}`, `S${i} ${'x'.repeat(156)}`, day(i))))
+  expect(capped.join('\n').length).toBeLessThanOrEqual(KIND_BUDGET.profile.chars)
+  expect(capped).toHaveLength(2)
 
-  const mixed = renderMemory(mergeMemory(
-    layer(fact('s1', 'S1 shared', day(1)), fact('s2', 'S2 shared', day(2)), fact('dup', 'Same in both', day(9), day(9))),
-    layer(fact('b1', 'B1 bot', day(50)), fact('b2', 'B2 bot', day(0)), fact('dup2', 'same in both.', day(3), day(3))),
-  ), NOW).split('\n')
-  const lastShared = Math.max(...mixed.flatMap((line, i) => (/\) S|Same in both/i.test(line) ? [i] : [])))
-  const firstBot = mixed.findIndex((line) => /\) B/.test(line))
-  expect(lastShared).toBeLessThan(firstBot)
+  const mixed = block([fact('s1', 'S1 shared', day(1)), fact('dup', 'Same in both', day(9))], [fact('b1', 'B1 bot', day(50)), fact('dup2', 'same in both.', day(3))])
   expect(mixed.filter((line) => /same in both/i.test(line))).toHaveLength(1)
+  expect(mixed).toHaveLength(3)
 
-  const skipped = renderMemory(mergeMemory(layer(
-    fact('mid', `MID ${'m'.repeat(146)}`, day(0)),
-    fact('long', `LONG ${'l'.repeat(MEMORY_BUDGET.shared.chars)}`, day(1)),
-    fact('short', `SHORT ${'s'.repeat(34)}`, day(2)),
-  ), layer()), NOW)
+  const skipped = block([fact('mid', `MID ${'m'.repeat(146)}`, day(0)), fact('long', `LONG ${'l'.repeat(KIND_BUDGET.profile.chars)}`, day(1)), fact('short', `SHORT ${'s'.repeat(34)}`, day(2))]).join('\n')
   expect(skipped).toContain('MID')
   expect(skipped).toContain('SHORT')
   expect(skipped).not.toContain('LONG')
-  expect(skipped.length).toBeLessThanOrEqual(MEMORY_BUDGET.shared.chars)
 
-  const crowded = renderMemory(mergeMemory(
-    layer(fact('old', `OLD ${'o'.repeat(56)}`, day(200))),
-    layer(...Array.from({ length: 12 }, (_, i) => fact(`b${i}`, `B${i} ${'b'.repeat(116)}`, day(0)))),
-  ), NOW)
-  expect(crowded.split('\n')[0]).toContain('OLD')
-  expect(crowded.length).toBeLessThanOrEqual(MEMORY_BUDGET.shared.chars + 1 + MEMORY_BUDGET.own.chars)
+  const crowded = block([fact('new', `NEW ${'n'.repeat(140)}`, day(0))], Array.from({ length: 12 }, (_, i) => fact(`b${i}`, `B${i} ${'b'.repeat(116)}`, day(200))))
+  expect(crowded.filter(line => /\) B\d/.test(line))).toHaveLength(3)
+  expect(crowded.some(line => line.includes('NEW'))).toBe(false)
+  expect(crowded.join('\n').length).toBeLessThanOrEqual(KIND_BUDGET.profile.chars)
 })

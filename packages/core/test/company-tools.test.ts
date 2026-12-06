@@ -27,7 +27,7 @@ test('adding makes a plain teammate with a role and a way of working, the call r
   const kim = (await named('지민'))!
   expect(kim).toMatchObject({ label: '리서치 담당', purpose: '자료를 찾아 출처와 함께 정리한다' })
   expect(kim.primary).toBeUndefined()
-  expect(await teammateOf(paths, kim.id)).toEqual({ role: '리서치 담당', work: '자료를 찾아 출처와 함께 정리한다' })
+  expect(await teammateOf(paths, kim.id, '')).toEqual({ role: '리서치 담당', work: '자료를 찾아 출처와 함께 정리한다' })
   expect((await named('지민'))!.purpose).toBe('자료를 찾아 출처와 함께 정리한다')
   expect(changed).toHaveBeenCalledTimes(1)
   expect(tool.closes).toBeUndefined()
@@ -71,8 +71,8 @@ test('removing archives (memory and transcript kept, restorable) and a rename ke
   expect(await run({ add: [{ name: '서연', role: '글 담당' }] })).toEqual({ changed: true, added: [{ name: '서연', role: '글 담당', cameBack: true }] })
   expect(voiceOf(park)).toBe('밝고 시원시원하게')
   expect(await named('서연')).toMatchObject({ id: park.id, label: '글 담당', purpose: '글 담당\n말투: 밝고 시원시원하게' })
-  expect(await teammateOf(paths, park.id)).toMatchObject({ role: '글 담당', how: '밝고 시원시원하게' })
-  expect(JSON.stringify(await teammateOf(paths, park.id))).not.toContain('카피')
+  expect(await teammateOf(paths, park.id, '')).toMatchObject({ role: '글 담당', how: '밝고 시원시원하게' })
+  expect(JSON.stringify(await teammateOf(paths, park.id, ''))).not.toContain('카피')
   expect((await loadBotMemory(paths, park.id)).facts).toHaveLength(1)
   await run({ remove: ['서연'] })
   expect(await run({ restore: ['서연'] })).toEqual({ changed: true, restored: ['서연'] })
@@ -654,10 +654,10 @@ test('a finished job is written to the agent\'s own conversation, their memory a
   const long = (await loadBotMemory(o.paths, kim.id)).facts[1]!.text
   expect(long.length).toBeLessThanOrEqual(160)
   expect(long.endsWith('(지민, 2026-11-16)')).toBe(true)
-  const mate = await teammateOf(o.paths, kim.id, new Date('2026-11-16T05:00:00.000Z')), me = { role: '지민', brief: '리니어 조사' } as TeamMember
+  const mate = await teammateOf(o.paths, kim.id, '', new Date('2026-11-16T05:00:00.000Z')), me = { role: '지민', brief: '리니어 조사' } as TeamMember
   const note = `${memberPersona(me, mate).who}\n${memberTask(me, '경쟁사 조사', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)}`
   expect(note).toContain('You are 지민, 리서치 담당, on this person\'s team.')
-  expect(note).toContain('What you remember:\n')
+  expect(note).toContain('What the person said to the team earlier.')
   expect(note).toContain('노션 신기능 조사 →')
   expect(note.match(/You are /g)).toHaveLength(1)
   expect(note).not.toMatch(/employee|company|chief of staff|boss/i)
@@ -1260,7 +1260,7 @@ test('c7: a way of speaking is the person\'s to give: none is picked when a team
   expect(replies.at(-1)).toEqual({ changed: true, changedTeammates: [{ was: '지우', how: true }] })
   expect((await named('지우'))!.purpose).toBe('출처를 꼭 붙인다\n말투: 느긋하고 다정하게')
   expect((await named('도윤'))!.purpose).toBe('변경 기록을 먼저 본다')
-  const jiu = await teammateOf(paths, (await named('지우'))!.id), seoyeon = await teammateOf(paths, (await named('서연'))!.id)
+  const jiu = await teammateOf(paths, (await named('지우'))!.id, ''), seoyeon = await teammateOf(paths, (await named('서연'))!.id, '')
   expect(jiu).toEqual({ role: '리서치 담당', work: '출처를 꼭 붙인다', how: '느긋하고 다정하게' })
   expect(seoyeon).toEqual({ role: '카피 담당' })
   const turn = (mate: typeof jiu) => memberTask({ role: '지우', brief: '동네 빵집 개점 소식' } as TeamMember, '동네 빵집 개점 소식 모아줘', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)
@@ -1269,7 +1269,7 @@ test('c7: a way of speaking is the person\'s to give: none is picked when a team
   for (const one of [memberPersona({ role: '지우' } as TeamMember, jiu), memberPersona({ role: '지우', lookup: true } as TeamMember, jiu)]) expect(`${one.who}${one.rule}`).not.toMatch(/temperament|말투|느긋/)
   const old = await createBot(paths, { name: '하린', purpose: '디자인 담당' })
   await updateBot(paths, old.id, { label: '디자인 담당' })
-  expect(await teammateOf(paths, old.id)).toEqual({ role: '디자인 담당' })
+  expect(await teammateOf(paths, old.id, '')).toEqual({ role: '디자인 담당' })
   expect((await named('하린'))!.purpose).toBe('디자인 담당')
   const o = await office()
   const handedOut = await o.assign({ ask: '리니어 조사', parts: [{ who: '도윤', brief: '리니어 조사' }] })
@@ -1309,7 +1309,7 @@ test('stack-7: a named teammate on a lookup gets the member rule once and its na
   await run({ add: [{ name: '지민', role: '리서치 담당' }] })
   const kim = (await named('지민'))!
   const member = part('m1', '지민', '갤럭시 S27 가격이랑 출시일 조사', { botId: kim.id })
-  const persona = memberPersona(member, await teammateOf(paths, kim.id))
+  const persona = memberPersona(member, await teammateOf(paths, kim.id, ''))
   expect(persona.rule).toBe(MEMBER_RULE)
   expect(judged(MEMBER_RULE, persona)).toEqual(JUDGED)
   expect(persona.who).toBe('You are 지민, 리서치 담당, on this person\'s team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.')

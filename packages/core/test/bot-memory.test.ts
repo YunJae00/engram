@@ -7,12 +7,11 @@ import {
   forgetBotMemory,
   loadBotMemory,
   memorableTurn,
-  MEMORY_BUDGET,
+  KIND_BUDGET,
   parseFactLines,
   recordFacts,
   rememberPrompt,
-  renderMemory,
-  selectForPrompt,
+  memoryBlock,
   replacedLines,
   unkeptLine,
   type BotMemoryFile,
@@ -97,12 +96,14 @@ describe('ranking and rendering', () => {
       touchedAt: new Date(T1.getTime() + (i % 2 ? 25 : 0) * 86_400_000).toISOString(),
     }))
     const file: BotMemoryFile = { facts, turns: 30 }
-    const chosen = selectForPrompt(file, T2)
-    expect(chosen.reduce((n, f) => n + f.text.length, 0)).toBeLessThanOrEqual(MEMORY_BUDGET.shared.chars)
-    expect(chosen.every((f) => f.touchedAt !== T1.toISOString())).toBe(true)
-    expect(chosen.map((f) => f.at)).toEqual([...chosen.map((f) => f.at)].sort())
-    expect(renderMemory(file, T2)).toMatch(/^- \(2026-08-01\) fact number 1 /)
-    expect(renderMemory({ facts: [], turns: 0 })).toBe('')
+    const lines = memoryBlock(file, { facts: [], turns: 0 }, '', T2).split('\n')
+    expect(lines[1]).toBe('Who they are and who they work with:')
+    const shown = lines.slice(2)
+    expect(shown.join('\n').length).toBeLessThanOrEqual(KIND_BUDGET.profile.chars)
+    expect(shown.every((line) => Number(/fact number (\d+)/.exec(line)![1]) % 2 === 1)).toBe(true)
+    expect(shown).toEqual([...shown].sort())
+    expect(shown[0]).toMatch(/^- \(2026-08-01\) fact number \d+ /)
+    expect(memoryBlock({ facts: [], turns: 0 }, { facts: [], turns: 0 }, '')).toBe('')
   })
 
   it('the prompt carries the kept facts and the exchange, nothing more', () => {

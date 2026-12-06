@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, createBot, loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, REMEMBER_SCHEMA, renderMemory, syncPersonNote, type Engine, type EngineJobInput, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, REMEMBER_SCHEMA, memoryBlock, syncPersonNote, type Engine, type EngineJobInput, type VaultPaths } from 'core'
 vi.mock('core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('core')>()
   return { ...actual, syncPersonNote: vi.fn(actual.syncPersonNote) }
@@ -45,7 +45,7 @@ it('Korean facts marked everyone are shared and read by a different bot', async 
   expect(await texts(paths, 'atlas')).toEqual([])
   expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map((f) => f.kind)).toEqual(['how', 'how', 'how'])
   expect(vi.mocked(syncPersonNote).mock.calls[0]![2]).toEqual([])
-  const nova = renderMemory(mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'nova')))
+  const nova = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'nova'), '')
   for (const line of KOREAN) expect(nova).toContain(line)
 })
 
@@ -142,7 +142,7 @@ it('qa145: a corrected date replaces the old one in memory and in the profile no
   await remember(paths, '- everyone: 팀 코드명은 노을이다\n- outdated: 팀 코드명은 은하수다')
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['다음 스프린트 마감은 11월 25일이다', '팀 코드명은 노을이다'])
   expect(await noteLines(paths)).toEqual(['다음 스프린트 마감은 11월 25일이다', '팀 코드명은 노을이다'])
-  const nova = renderMemory(mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'nova')))
+  const nova = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'nova'), '')
   expect(nova).not.toContain('11월 20일')
   expect(nova).not.toContain('은하수')
 })

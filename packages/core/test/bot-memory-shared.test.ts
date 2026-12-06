@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MEMORY_BUDGET, normalizeFact, REMEMBER_SCHEMA, renderMemory, scopeFacts, selectForPrompt, type BotFact } from '../src/bot-memory.js'
+import { KIND_BUDGET, memoryBlock, normalizeFact, REMEMBER_SCHEMA, scopeFacts, type BotFact } from '../src/bot-memory.js'
 import { keepInMindTool } from '../src/learning-tools.js'
 
 const factsReply = (notation: string): string => {
@@ -63,33 +63,26 @@ describe('keep_in_mind scope', () => {
   })
 })
 
-describe('prompt budget per layer', () => {
-  const split = (shared: BotFact[], own: BotFact[]) => {
-    const chosen = selectForPrompt({ facts: [...shared, ...own], turns: 1, shared: shared.length }, NOW)
-    const ids = new Set(shared.map((f) => f.id))
-    return { all: chosen, shared: chosen.filter((f) => ids.has(f.id)), own: chosen.filter((f) => !ids.has(f.id)) }
-  }
-  const rendered = (list: BotFact[]) => renderMemory({ facts: list, turns: 1, shared: list.length }, NOW).length
+describe('prompt budget per kind', () => {
+  const kinded = (list: BotFact[], kind: NonNullable<BotFact['kind']>) => list.map(fact => ({ ...fact, kind }))
+  const block = (person: BotFact[], own: BotFact[] = []) => memoryBlock({ facts: person, turns: 1 }, { facts: own, turns: 1 }, '', NOW)
+  const section = (text: string, label: string) => { const lines = text.split('\n'), at = lines.indexOf(label); return at < 0 ? [] : lines.slice(at + 1).filter((_, n, rest) => rest.slice(0, n + 1).every(line => line.startsWith('- '))) }
 
-  it('caps shared at 14 lines and 1200 chars, own at 8 lines and 600 chars', () => {
-    expect(split(facts('s', 20, 60), []).shared).toHaveLength(MEMORY_BUDGET.shared.lines)
-    const longShared = split(facts('s', 10, 150), []).shared
-    expect(longShared.length).toBeGreaterThan(0)
-    expect(rendered(longShared)).toBeLessThanOrEqual(1200)
-    expect(split([], facts('b', 12, 50)).own).toHaveLength(MEMORY_BUDGET.own.lines)
-    const longOwn = split([], facts('b', 6, 150)).own
-    expect(longOwn.length).toBeGreaterThan(0)
-    expect(rendered(longOwn)).toBeLessThanOrEqual(600)
-    expect(MEMORY_BUDGET).toEqual({ shared: { chars: 1200, lines: 14 }, own: { chars: 600, lines: 8 } })
+  it('caps each kind at its own lines and characters', () => {
+    expect(KIND_BUDGET).toEqual({ how: { lines: 8, chars: 500 }, profile: { lines: 8, chars: 500 }, project: { lines: 6, chars: 500 }, done: { lines: 4, chars: 300 } })
+    const many = block([...kinded(facts('h', 20, 20), 'how'), ...kinded(facts('p', 20, 20), 'project')])
+    expect(section(many, 'How they want things done:')).toHaveLength(8)
+    expect(section(many, 'Their ongoing work:')).toHaveLength(6)
+    const long = block(kinded(facts('h', 10, 150), 'how'))
+    expect(section(long, 'How they want things done:').join('\n').length).toBeLessThanOrEqual(500)
   })
 
-  it('a full shared layer leaves the own budget intact, shared first, each layer by first written', () => {
-    const { all, shared, own } = split(facts('s', 20, 60), facts('b', 12, 50))
-    expect(shared).toHaveLength(14)
-    expect(own).toHaveLength(8)
-    expect(all.slice(0, 14)).toEqual(shared)
-    expect(shared.map((f) => f.at)).toEqual(shared.map((f) => f.at).sort())
-    expect(own.map((f) => f.at)).toEqual(own.map((f) => f.at).sort())
+  it('the person\'s full store leaves the bot\'s own facts in, own first, each kind by first written', () => {
+    const text = block(kinded(facts('s', 20, 40), 'profile'), kinded(facts('b', 3, 40), 'profile'))
+    const shown = section(text, 'Who they are and who they work with:')
+    expect(shown).toHaveLength(8)
+    for (const id of ['b0', 'b1', 'b2']) expect(shown.some(line => line.includes(`) ${id} `))).toBe(true)
+    expect(shown.map(line => line.slice(3, 13))).toEqual(shown.map(line => line.slice(3, 13)).sort())
   })
 })
 

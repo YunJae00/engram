@@ -65,10 +65,6 @@ import {
   readSidebarLayout,
   changeSidebarLayout,
   successfulTurnSteps,
-  loadBotMemory,
-  renderMemory,
-  mergeMemory,
-  PERSON_MEMORY,
   listTasks,
   syncPersonNote,
   routineBlock,
@@ -997,7 +993,7 @@ export function registerIpc(ctx: VaultContext): void {
       const cwd = join(taskRoot(paths), `spare-${randomUUID()}`)
       try {
         const native = await botNativeTools({ paths, channel, cwd, commands: commandSandbox(live.id), mode: 'auto', onStep: () => undefined, audit: () => undefined })
-        const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native, attachments: await readChatAttachments(paths, undefined, warmAbort.signal), earlierOutputs: [], recovery: null, remembered: [], guided: false, webOnly: false, audit: () => undefined })
+        const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native, attachments: await readChatAttachments(paths, undefined, warmAbort.signal), earlierOutputs: [], recovery: null, guided: false, webOnly: false, audit: () => undefined })
         const shape = sessionShape({ engine, tools }, { native })
         if (!warmAbort.signal.aborted) await live.warm({ workdir: engineCwd(paths), system: shape.system, prompt: '', tools: shape.tools.map(tool => ({ ...tool, run: async () => 'not this turn' })), maxCalls: 1, native, model, signal: warmAbort.signal, ...(effort ? { effort } : {}) })
       } catch (error) { flog('spare', `${live.id}: ${error instanceof Error ? error.message : String(error)}`) }
@@ -1219,7 +1215,7 @@ export function registerIpc(ctx: VaultContext): void {
       each: async (bot, speaking) => {
         const lane = `bot-${laneOf(speaking)}`, by = { id: bot.id, name: bot.name.trim() }
         return {
-          tools: await botToolSet({ channel: lane, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined), earlierOutputs: [], recovery: null, remembered: [], guided: false, webOnly: false, audit: () => undefined }),
+          tools: await botToolSet({ channel: lane, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined), earlierOutputs: [], recovery: null, guided: false, webOnly: false, audit: () => undefined }),
           ack: { channel: lane, korean, interactive: true, limited: false, secret: false, engine: () => chatEngine(ctx.engines), show: line => broadcast({ type: 'chat:token', channel, by, text: `${line}\n\n` }), hide: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true, drop: true }) },
           onToken: (text, held) => { if (!held) broadcast({ type: 'chat:token', channel, by, text }) },
           onReset: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true }),
@@ -1301,10 +1297,10 @@ export function registerIpc(ctx: VaultContext): void {
     named?: string
     channel: string; engine: Engine; settings: Awaited<ReturnType<typeof loadSettings>>; permission: PermissionMode; native: NativeTools | undefined
     attachments: Awaited<ReturnType<typeof readChatAttachments>>; earlierOutputs: Awaited<ReturnType<typeof linkedOutputs>>
-    recovery: string | null | undefined; remembered: string[]; guided: boolean; webOnly: boolean; audit: (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }) => void
+    recovery: string | null | undefined; guided: boolean; webOnly: boolean; audit: (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }) => void
     primary?: boolean
   }): Promise<AgentTool[]> => {
-    const { channel, engine, permission, native, attachments, earlierOutputs, recovery, remembered, guided, webOnly, audit } = input
+    const { channel, engine, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit } = input
     await loadBrainConnections()
     const composed = new Set<string>(), turnId = randomUUID()
     const desk = !webOnly && permission !== 'plan' && engine.desktopToolIsolation === true
@@ -1343,7 +1339,6 @@ export function registerIpc(ctx: VaultContext): void {
         runProcedure: (id, slots, signal, again) => recovery
           ? Promise.resolve('The saved replay already ran. Inspect the current page and continue only unfinished work; do not replay it again.')
           : runProcedureForBot(id, slots, again === true, channel, signal),
-        remembered: () => remembered,
         guided,
         learnSearch: async (template) => {
           await updateSettings(settings => ({ ...settings, searchTemplate: settings.searchTemplate || template }))
@@ -1432,10 +1427,7 @@ export function registerIpc(ctx: VaultContext): void {
     releaseWallHold(channel)
     const guided = engine.id !== 'claude' && engine.id !== 'codex'
     await syncPersonNote(paths).catch((error) => flog('bot-memory', error))
-    const personMemory = await loadBotMemory(paths, PERSON_MEMORY)
-    const botMemory = mergeMemory(personMemory, await loadBotMemory(paths, bot.id))
-    const remembered = botMemory.facts.map((f) => f.text)
-    const memory = [await workGuide(paths), renderMemory(botMemory), await workMapShortcuts(ctx), taskRecall(ctx.store, request.message)].filter(Boolean).join('\n\n')
+    const memory = [await workGuide(paths), await workMapShortcuts(ctx), taskRecall(ctx.store, request.message)].filter(Boolean).join('\n\n')
     const audit = (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }): void => {
       void appendAudit(paths, { kind, channel, bot: bot.name, ...rest }).catch((err) => flog('audit-failed', err))
     }
@@ -1463,7 +1455,7 @@ export function registerIpc(ctx: VaultContext): void {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, remembered, guided, webOnly, audit, primary: bot.primary === true, named }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const handedBack = employeesAnswer(reporting)
       if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)

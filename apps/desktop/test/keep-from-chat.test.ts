@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { botTools, loadBotMemory, mergeMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, renderMemory, type VaultPaths } from 'core'
+import { botTools, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, memoryBlock, recallFacts, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { learningTools } from '../src/main/learning-wiring.js'
@@ -34,7 +34,7 @@ describe('a decision said in a teammate room is kept for the whole team', () => 
     expect(out).not.toMatch(/[가-힣]/)
     expect(await facts(paths, PERSON_MEMORY)).toEqual([fact])
     expect(await noteLines(paths)).toContain(fact)
-    expect(renderMemory(mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'lighthouse')))).toContain(fact)
+    expect(memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'lighthouse'), '')).toContain(fact)
   })
 
   it('keeps several decisions from one message in the order they were said', async () => {
@@ -57,7 +57,7 @@ describe('a correction replaces the old fact in every room', () => {
     await keeper(paths, 'bot-orchard').run({ kind: 'how', facts: [after], replaces: [old] }, { task: '' })
     expect(await facts(paths, PERSON_MEMORY)).toEqual([after])
     expect(await noteLines(paths)).toEqual([after])
-    const other = renderMemory(mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'harbor')))
+    const other = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'harbor'), '')
     expect(other).toContain(after)
     expect(other).not.toContain(before)
   })
@@ -99,8 +99,7 @@ describe('a fact kept in one room answers a question in another room when the no
   ])('%s', async (fact, question) => {
     const paths = await vault()
     await keeper(paths).run({ kind: 'how', facts: [fact] }, { task: '' })
-    const kept = await facts(paths, PERSON_MEMORY)
-    const search = botTools({ paths, retrieve: async () => [], remembered: () => kept }).find(tool => tool.name === 'search_memory')!
+    const search = botTools({ paths, retrieve: async () => [], facts: query => recallFacts(paths, 'harbor', query) }).find(tool => tool.name === 'search_memory')!
     const out = await search.run({ query: question }, { task: question })
     expect(out).toContain(`- ${fact}`)
   })

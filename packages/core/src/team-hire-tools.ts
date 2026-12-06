@@ -185,7 +185,7 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
     ...(mate.work || mate.how || mate.memory ? [''] : []),
     ...(mate.work ? [`How you work: ${mate.work.slice(0, 600)}`] : []),
     ...(mate.how ? [`How you put things: ${mate.how.slice(0, 300)}`] : []),
-    ...(mate.memory ? ['What you remember:', mate.memory.slice(0, 1200)] : []),
+    ...(mate.memory ? [mate.memory] : []),
     ...(list ? ['', `You may ask: ${list}.`] : []),
   ].join('\n')
 }

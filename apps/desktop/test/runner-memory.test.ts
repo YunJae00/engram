@@ -29,7 +29,8 @@ describe('the runner reaches memory across threads', () => {
     }], engineWith(leads, () => ''), { out: await temp(), workers: 1, deadlineMs: 20_000 })
     expect(row!.error).toBeUndefined()
     expect(seen!.kept.sort()).toEqual(['꽃 배달은 화요일과 금요일에만 해', '꽃집 이름은 들꽃방이야', '장미 주문은 오전에 넣어'].sort())
-    expect(leads.at(-1)!.prompt).not.toContain('화요일과 금요일')
+    expect(leads.at(-1)!.prompt).toContain('- (2026-')
+    expect(leads.at(-1)!.prompt).toContain('꽃 배달은 화요일과 금요일에만 해')
   }, 30_000)
 
   it('a new-room case keeps what the after-turn call gave for each earlier turn and starts the ask with no earlier messages', async () => {

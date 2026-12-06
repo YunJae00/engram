@@ -7,7 +7,7 @@ import type { AgentTool } from './agent-loop.js'
 import { listRoutines, routineSlotExamples, routineSlots, routineStepLabel } from './routine.js'
 import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, readSkillsLedger, staleSkills } from './skills.js'
 import type { WebCourier } from './web-types.js'
-import { answersTheQuestion, contentWords, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
+import { answersTheQuestion, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
 import { cleanOptions, formatAsk, WHO_MAX } from './ask.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import { loadBots } from './bots.js'
@@ -55,19 +55,10 @@ export interface BotToolDeps {
   courier?: WebCourier | null
   searchTemplate?(): Promise<string | null>
   runProcedure?(id: string, slots: Record<string, string>, signal?: AbortSignal, again?: boolean): Promise<string>
-  remembered?(): string[]
+  facts?(query: string): Promise<string[]>
   learnSearch?(template: string): Promise<void>
   guided?: boolean
   wallMet?(url: string): void
-}
-
-function recalled(remembered: string[] | undefined, query: string, task: string): string[] {
-  if (!remembered?.length) return []
-  const words = new Set([...contentWords(query), ...contentWords(task)].filter((w) => w.length > 1))
-  return remembered.filter((fact) => {
-    const low = fact.toLowerCase()
-    return [...words].some((w) => low.includes(w))
-  })
 }
 
 const RESULTS_CAP = 8
@@ -97,7 +88,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
         if (hits.length === 0 && context.task && context.task !== query)
           hits = await deps.retrieve(context.task, RESULTS_CAP)
         if (hits.length === 0) {
-          const known = recalled(deps.remembered?.(), query, context.task ?? '')
+          const known = await deps.facts?.(`${query}\n${context.task ?? ''}`) ?? []
           if (known.length)
             return ['The notebook has nothing on this, but you remember:', ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
           return `nothing in the vault about "${query}" — try again with the words the person used in their request`
@@ -117,7 +108,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
           }
         }
         if (missed) {
-          const known = recalled(deps.remembered?.(), query, asked)
+          const known = await deps.facts?.(`${query}\n${asked}`) ?? []
           if (known.length)
             return ['The notebook has nothing on this, but you remember:', ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
           return `the notebook has nothing about "${asked.slice(0, 60)}" - call search_web with {"query": "${asked.slice(0, 60)}"}`

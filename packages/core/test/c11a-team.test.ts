@@ -144,7 +144,7 @@ test('persona: no temperament the host picked, never "in every sentence", and no
   await createBot(paths, { name: '엔그램' })
   const bot = await createBot(paths, { name: '지아', purpose: '글 담당' })
   await updateBot(paths, bot.id, { label: '글 담당' })
-  const mate = await teammateOf(paths, bot.id, NOW)
+  const mate = await teammateOf(paths, bot.id, '', NOW)
   expect(mate).toEqual({ role: '글 담당' })
   const plain = memberPersona({ role: '지아' } as TeamMember, mate)
   for (const note of [plain.who, plain.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)

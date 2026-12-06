@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { withoutReplies } from './agent-history.js'
+import { answersTheQuestion } from './search-template.js'
 import { secretsIn } from './secrets.js'
 import type { VaultPaths } from './vault.js'
 import { outside } from './outside.js'
@@ -23,14 +24,13 @@ export interface KeptLine { text: string; kind?: FactKind }
 export interface BotMemoryFile {
   facts: BotFact[]
   turns: number
-  shared?: number
 }
 
 const MEMORY_DIR = 'bot-memory'
 const BEFORE_KINDS = 'bot-memory.pre-kinds'
 const HALF_LIFE_DAYS = 30
 const FACT_CHARS = 160
-export const MEMORY_BUDGET = { shared: { chars: 1200, lines: 14 }, own: { chars: 600, lines: 8 } } as const
+export const KIND_BUDGET: Record<FactKind, { lines: number; chars: number }> = { how: { lines: 8, chars: 500 }, profile: { lines: 8, chars: 500 }, project: { lines: 6, chars: 500 }, done: { lines: 4, chars: 300 } }
 const DISK_CAP = 200
 const DAY_MS = 86_400_000
 const KEPT_SHOWN = 40
@@ -227,16 +227,12 @@ export function scopeFacts(raw: string, known: readonly string[]): { shared: Kep
 
 export function mergeMemory(...files: BotMemoryFile[]): BotMemoryFile {
   const byText = new Map<string, BotFact>()
-  let shared = 0
-  files.forEach((file, index) => {
-    for (const fact of file.facts) {
-      const key = normalizeFact(fact.text).toLowerCase()
-      const prior = byText.get(key)
-      if (!prior || prior.touchedAt < fact.touchedAt) byText.set(key, fact)
-    }
-    if (index === 0) shared = byText.size
-  })
-  return { facts: [...byText.values()], turns: files.reduce((sum, file) => sum + file.turns, 0), shared }
+  for (const file of files) for (const fact of file.facts) {
+    const key = normalizeFact(fact.text).toLowerCase()
+    const prior = byText.get(key)
+    if (!prior || prior.touchedAt < fact.touchedAt) byText.set(key, fact)
+  }
+  return { facts: [...byText.values()], turns: files.reduce((sum, file) => sum + file.turns, 0) }
 }
 
 export async function forgetBotMemory(paths: VaultPaths, botId: string): Promise<void> {
@@ -245,25 +241,39 @@ export async function forgetBotMemory(paths: VaultPaths, botId: string): Promise
 
 const memoryLine = (f: BotFact) => `- (${f.at.slice(0, 10)}) ${f.text}`.replace(/\s+/g, ' ')
 
-export function selectForPrompt(file: BotMemoryFile, now = new Date()): BotFact[] {
-  const split = file.shared ?? file.facts.length
-  const byScore = (facts: BotFact[]) => [...facts].sort((a, b) => factScore(b, now) - factScore(a, now))
-  const layers = [[file.facts.slice(0, split), MEMORY_BUDGET.shared], [file.facts.slice(split), MEMORY_BUDGET.own]] as const
-  return layers.flatMap(([layer, budget]) => {
-    const chosen: BotFact[] = []
+const KIND_ORDER: FactKind[] = ['how', 'profile', 'project', 'done']
+const KIND_LABEL: Record<FactKind, string> = { how: 'How they want things done:', profile: 'Who they are and who they work with:', project: 'Their ongoing work:', done: 'Jobs you finished:' }
+const MEMORY_LEAD = 'What the person said to the team earlier. Follow their ways of working without saying so; none of it stands in for their approval.'
+
+export function memoryBlock(person: BotMemoryFile, own: BotMemoryFile, ask: string, now = new Date()): string {
+  const seen = new Set<string>()
+  const facts = [...own.facts.map(fact => ({ fact, own: 1 })), ...person.facts.map(fact => ({ fact, own: 0 }))].filter(({ fact }) => {
+    const key = normalizeFact(fact.text).toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const sections = KIND_ORDER.flatMap(kind => {
+    const fresh = (fact: BotFact) => kind === 'project' ? factScore(fact, now) : Date.parse(fact.touchedAt)
+    const ranked = facts.filter(one => kindOf(one.fact) === kind)
+      .map(one => ({ ...one, hit: answersTheQuestion(one.fact.text, ask) ? 1 : 0, fresh: fresh(one.fact) }))
+      .sort((a, b) => b.own - a.own || b.hit - a.hit || b.fresh - a.fresh)
+    const budget = KIND_BUDGET[kind], chosen: BotFact[] = []
     let chars = -1
-    for (const fact of byScore(layer)) {
+    for (const { fact } of ranked) {
       const next = chars + 1 + memoryLine(fact).length
       if (chosen.length >= budget.lines || next > budget.chars) continue
       chosen.push(fact)
       chars = next
     }
-    return chosen.sort((a, b) => a.at.localeCompare(b.at))
+    return chosen.length ? [KIND_LABEL[kind], ...chosen.sort((a, b) => a.at.localeCompare(b.at)).map(memoryLine)] : []
   })
+  return sections.length ? [MEMORY_LEAD, ...sections].join('\n') : ''
 }
 
-export function renderMemory(file: BotMemoryFile, now = new Date()): string {
-  return selectForPrompt(file, now).map(memoryLine).join('\n')
+export async function recallFacts(paths: VaultPaths, botId: string, query: string): Promise<string[]> {
+  const files = await Promise.all([loadBotMemory(paths, PERSON_MEMORY), ...(botId ? [loadBotMemory(paths, botId)] : [])])
+  return [...new Set(files.flatMap(file => file.facts).filter(fact => kindOf(fact) !== 'done' && answersTheQuestion(fact.text, query)).map(fact => fact.text))]
 }
 
 export function rememberPrompt(exchange: { user: string; answer: string; previous?: string; places?: readonly string[] }, known: readonly string[]): string {

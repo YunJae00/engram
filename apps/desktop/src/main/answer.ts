@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, backgroundOpen, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, mergeMemory, PERSON_MEMORY, readBotTranscript, removeBotTask, renderMemory, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, backgroundOpen, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -143,7 +143,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     const heard: string[] = []
     const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) void ack(words.at(-1)!, undefined); return words })
     let everyTool = tools ?? worldTools(world, message, signal), native = offered
-    let shortlist: LoopOptions['skills']
+    let shortlist: LoopOptions['skills'], memory: string | undefined
     const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
       const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
       return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {
@@ -151,6 +151,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
         session: lane,
         history,
         ...loop,
+        ...(memory ? { memory } : {}),
         ...(shortlist ? { skills: shortlist } : {}),
         role,
         ...(role === 'deep' ? { session: `${loop.session ?? lane}:deep` } : {}),
@@ -181,6 +182,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       const decided = await quick
       if (decided) trace.brief = decided.brief
       shortlist = skills ? await skills() : undefined
+      memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
       const up = firstLineState(channel)
       const jobs = await listTasks(paths)
       if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
@@ -232,18 +234,15 @@ export async function callIn(world: World, message: string, options: CallInOptio
   if (!called.length) return undefined
   const roomName = bots.find(bot => bot.id === world.botId)?.name.trim() ?? ''
   await options.heard?.(called)
-  const person = await loadBotMemory(world.paths, PERSON_MEMORY)
   const prepared = await Promise.all(called.map(async bot => {
     const speaking: World = { ...world, botId: bot.id, room: { id: world.botId, name: roomName, speaker: bot.name.trim() } }
-    const own = await options.each?.(bot, speaking) ?? {}
-    const memory = renderMemory(mergeMemory(person, await loadBotMemory(world.paths, bot.id)))
-    return { speaking, own, memory }
+    return { speaking, own: await options.each?.(bot, speaking) ?? {} }
   }))
   const before = new Set(world.history)
   for (const bot of called) hold(bot.id, 1)
-  const answers = prepared.map(async ({ speaking, own, memory }) => {
+  const answers = prepared.map(async ({ speaking, own }) => {
     const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(CALLED_IN_MS)])
-    const done = await answer(speaking, message, { ...own, internal: true, signal, role: 'deep', maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)), ...(memory ? { memory } : {}) }).finally(() => hold(speaking.botId, -1))
+    const done = await answer(speaking, message, { ...own, internal: true, signal, role: 'deep', maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)) }).finally(() => hold(speaking.botId, -1))
     const rows = world.history.filter(row => !before.has(row) && row.by?.id === speaking.botId)
     if (!options.signal?.aborted) return { ...done, rows }
     for (const row of rows) world.history.splice(world.history.indexOf(row), 1)

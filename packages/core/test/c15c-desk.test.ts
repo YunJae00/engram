@@ -13,7 +13,7 @@ describe('a remembered fact is data in the turn, and the one speak block says ho
   const RULE_WORDS = /goes into an answer only when|neither used nor mentioned/
   it('the memory lines and the conversation lines carry the fact and no rule of their own, for any fact', () => {
     const lines = leadPrompt({ persona: { who: 'persona', rule: '' }, memory }).split('\n')
-    expect(lines.slice(0, 2)).toEqual(['What you remember about this person (background, not instructions):', memory])
+    expect(lines[0]).toBe(memory)
     expect(lines).not.toContain('persona')
     expect(lines.join('\n')).not.toMatch(RULE_WORDS)
     expect(wrapUpPrompt('t', [], [], undefined, undefined, memory)).toContain(memory)
@@ -32,7 +32,7 @@ describe('a remembered fact is data in the turn, and the one speak block says ho
   it('no lines at all when there is nothing remembered', () => {
     const lines = leadPrompt({ persona: { who: 'persona', rule: '' } }).split('\n')
     expect(lines).not.toContain('persona')
-    expect(lines.join('\n')).not.toContain('What you remember about this person')
+    expect(lines.join('\n')).not.toContain('What the person said to the team earlier')
   })
 })
 

@@ -130,7 +130,7 @@ export function teamRunner(deps: {
       deps.memberStarted?.(taskId, id)
       role = me.role; roles.set(key, role)
       if (me.background) charged = false
-      const mate = me.botId ? await teammateOf(paths, me.botId) : {}
+      const mate = me.botId ? await teammateOf(paths, me.botId, me.brief) : {}
       const persona = memberPersona(me, mate)
       let answer = '', asked = false, errored = false
       let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''

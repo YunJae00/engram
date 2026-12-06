@@ -136,7 +136,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
     const kit = toolKit({
       paths, channel, log: () => undefined,
       courier: { ...appCourier({ askBeforePress: async () => 'approve', lane: channel, onLook: () => undefined, onAside: () => undefined }), fetchPage: offline },
-      web: { batchReads: true, skillNotes: () => [], wallMet: () => undefined, searchTemplate: async () => null, runProcedure: async () => '', remembered: () => [], guided: false, learnSearch: async () => undefined },
+      web: { batchReads: true, skillNotes: () => [], wallMet: () => undefined, searchTemplate: async () => null, runProcedure: async () => '', guided: false, learnSearch: async () => undefined },
       retrieve: async () => [],
       office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => undefined },
       ...(channel.startsWith('bot-') ? { bot: { schedule: { list: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, watchable: WATCHABLE, ...(input.primary ? { duty: true as const } : {}) }, changed: () => undefined, said: () => '', kept: () => undefined } } : {}),
@@ -177,8 +177,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const attachments = scene.attachments ?? { context: '', paths: [], evidencePaths: [], tools: [] }
   const computerUse = scene.computerUse === true
   await core.syncPersonNote(paths)
-  const botMemory = core.mergeMemory(await core.loadBotMemory(paths, core.PERSON_MEMORY), await core.loadBotMemory(paths, bot.id))
-  const memory = [await workGuide(paths), core.renderMemory(botMemory), await workMapShortcuts(ctx), taskRecall(ctx.store, message)].filter(Boolean).join('\n\n')
+  const memory = [await workGuide(paths), await workMapShortcuts(ctx), taskRecall(ctx.store, message)].filter(Boolean).join('\n\n')
   const onScreen = screenLine({ on: false }, undefined)
   const resume = (await readResume(paths, bot.id, history)).text
   const named = [message, ...history.filter(one => one.role === 'user').map(one => one.text)].join('\n')

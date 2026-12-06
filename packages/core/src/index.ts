@@ -97,14 +97,15 @@ export { calledIn, calledInTools, mentionRoster, mentions } from './mentions.js'
 export {
   factScore,
   forgetFactText,
+  memoryBlock,
   mergeMemory,
   PERSON_MEMORY,
   loadBotMemory,
   memorableTurn,
   recordFacts,
   rememberPrompt,
+  recallFacts,
   REMEMBER_SCHEMA,
-  renderMemory,
   type BotFact,
 } from './bot-memory.js'
 export { askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, newsTemplate, resultDay, sameEvent, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'

@@ -44,12 +44,12 @@
     "ceiling": 786
   },
   "teammate-live-lookup": {
-    "size": 988,
-    "ceiling": 988
+    "size": 1137,
+    "ceiling": 1137
   },
   "teammate-live-writer": {
-    "size": 1283,
-    "ceiling": 1283
+    "size": 1432,
+    "ceiling": 1432
   },
   "helper": {
     "size": 507,

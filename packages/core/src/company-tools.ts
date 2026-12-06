@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
-import { loadBotMemory, memoryIds, mergeMemory, renderMemory, type BotMemoryFile } from './bot-memory.js'
+import { loadBotMemory, memoryBlock, memoryIds, mergeMemory, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
 import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
 import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
@@ -101,10 +101,10 @@ export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullab
   return to
 }
 
-export async function teammateOf(paths: VaultPaths, botId: string, now?: Date): Promise<Teammate> {
+export async function teammateOf(paths: VaultPaths, botId: string, ask: string, now?: Date): Promise<Teammate> {
   const bot = (await loadBots(paths)).find(one => one.id === botId)
   if (!bot) return {}
-  const role = bot.label?.trim(), work = workOf(bot.purpose), how = voiceOf(bot), memory = renderMemory(await loadBotMemory(paths, botId), now)
+  const role = bot.label?.trim(), work = workOf(bot.purpose), how = voiceOf(bot), memory = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), ask, now)
   return { ...(role ? { role } : {}), ...(work && work !== role ? { work } : {}), ...(how ? { how } : {}), ...(memory ? { memory } : {}) }
 }
 
