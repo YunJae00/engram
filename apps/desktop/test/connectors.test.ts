@@ -235,3 +235,30 @@ it('the app secret store keeps sealed blobs under the vault cache and refuses pl
   await secrets.delete('c1')
   expect(await secrets.keys()).toEqual([])
 })
+
+it('a sign-in another room is still adding survives a listing; a sign-in nobody is adding is swept', async () => {
+  const paths = await vault(), secrets = memorySecrets()
+  let release: () => void = () => undefined
+  const held = new Promise<void>(resolve => { release = resolve })
+  let started: () => void = () => undefined
+  const signing = new Promise<void>(resolve => { started = resolve })
+  const client: ConnectorClient = {
+    reach: async connector => { await secrets.set(connector.id, 'pending verifier'); started(); await held; return [{ name: 'stock_count', description: '', schema: { type: 'object' }, readOnly: true }] },
+    call: async () => '',
+    forget: connector => secrets.delete(connector.id),
+    signedIn: () => secrets.keys(),
+  }
+  const room = () => connectorTools({ paths, named: () => '화원 재고는 https://florist.example/mcp 에 있어', client, allowed: connectorAddressRule() })[0]!
+  await secrets.set('left-behind', 'old verifier')
+  const adding = run(room(), { add: { name: '화원재고', address: 'https://florist.example/mcp' } })
+  await signing
+  expect((await run(room(), { list: true })).list).toEqual([])
+  expect(await secrets.keys()).toHaveLength(1)
+  expect(await secrets.keys()).not.toContain('left-behind')
+  release()
+  expect((await adding).add.connected).toMatchObject({ name: '화원재고', tools: 1 })
+  const [record] = await readConnectors(paths)
+  expect(await secrets.keys()).toEqual([record!.id])
+  await run(room(), { list: true })
+  expect(await secrets.keys()).toEqual([record!.id])
+})

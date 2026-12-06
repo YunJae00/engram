@@ -108,6 +108,8 @@ const failed = (error: unknown): Record<string, string> => {
   return error.fault === 'needs_key' ? { refused: KEY_REFUSAL } : { error: error.fault }
 }
 
+const adding = new Set<string>()
+
 export function connectorTools(deps: { paths: VaultPaths; named(): string; client: ConnectorClient; allowed(address: string): string | undefined }): AgentTool[] {
   const listed = new Map<string, RemoteTool[]>()
   const toolsOf = async (connector: Connector, signal?: AbortSignal): Promise<RemoteTool[]> => {
@@ -134,19 +136,22 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
     const refused = deps.allowed(address)
     if (refused) return { refused }
     const id = again?.id ?? randomUUID()
-    let tools: RemoteTool[]
-    try { tools = await deps.client.reach({ id, name, address }, signal, true) } catch (error) {
-      if (!again) await deps.client.forget({ id })
-      return failed(error)
-    }
-    const record = await addConnector(deps.paths, { id, name, address })
-    listed.set(record.id, tools)
-    return { connected: summary(record, tools) }
+    adding.add(id)
+    try {
+      let tools: RemoteTool[]
+      try { tools = await deps.client.reach({ id, name, address }, signal, true) } catch (error) {
+        if (!again) await deps.client.forget({ id })
+        return failed(error)
+      }
+      const record = await addConnector(deps.paths, { id, name, address })
+      listed.set(record.id, tools)
+      return { connected: summary(record, tools) }
+    } finally { adding.delete(id) }
   }
 
   async function list(signal?: AbortSignal): Promise<Record<string, unknown>[]> {
     const stored = await readConnectors(deps.paths), ids = new Set(stored.map(one => one.id))
-    for (const id of await deps.client.signedIn()) if (!ids.has(id)) await deps.client.forget({ id })
+    for (const id of await deps.client.signedIn()) if (!ids.has(id) && !adding.has(id)) await deps.client.forget({ id })
     return Promise.all(stored.map(async connector => {
       try { return { ...summary(connector, await toolsOf(connector, signal)), reachable: true } } catch (error) {
         return { name: connector.name, host: hostOf(connector.address), reachable: false, ...failed(error) }
