@@ -1371,7 +1371,7 @@ export function registerIpc(ctx: VaultContext): void {
         ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
       } } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
-      friends: { desk: friends, named: () => input.said ?? '' },
+      friends: { desk: friends, named: () => input.said ?? '', card: async what => ['approve', 'always'].includes(await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel') },
       plan: permission === 'plan',
     })
   }

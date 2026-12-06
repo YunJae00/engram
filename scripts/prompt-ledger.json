@@ -330,6 +330,8 @@
       "class": "gate",
       "against": [
         "packages/core/src/audit-log.ts#appendAudit(entry.detail)",
+        "packages/core/src/friend-exchange.ts#cut(text)",
+        "packages/core/src/friend-exchange.ts#scrubbed(text)",
         "text"
       ],
       "owner": "none"

@@ -121,7 +121,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), personal: message, assertActive: () => signal?.throwIfAborted() } } : {}),
     host: { activity: async () => null, notifications: async () => [], approvals: approvalsStore(paths.cache), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
     ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, nativeFor: lane => commandsFor(world, lane, message, { lead: channel }), toolsFor: async (lane, native) => menuFor(world, lane, message, signal, native) }, changed: () => {} } } : {}),
-    ...(machine ? { apps: { desk: machine.desk, office: machine.office, consent: { enabled: async () => true, enable: async () => {}, ask: machine.ask } }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message } } : {}),
+    ...(machine ? { apps: { desk: machine.desk, office: machine.office, consent: { enabled: async () => true, enable: async () => {}, ask: machine.ask } }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: async what => ['approve', 'always'].includes(await machine.ask(what)) } } : {}),
   })
 }
 
