@@ -1,4 +1,4 @@
-import { markNewControls, type PageMove, type WebCourier, type WebPage } from 'core'
+import { heldForPerson, markNewControls, readBack, typedFor, type PageMove, type WebCourier, type WebPage } from 'core'
 import { armIdleClose, agentAbortable as withAbort, DEFAULT_LANE, ensureAgentPage, laneLastUrl, lanePage, NAV_TIMEOUT_MS, readPage } from './agent-browser.js'
 import { routineDriver } from './routine-driver.js'
 import { chooseOption, hoverOn, pressKey, pressOn, pressPoint, scrollPage, typeText, type Ask } from './page-actions.js'
@@ -106,6 +106,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
       const read = await withAbort(readWhenReady(page, reading => readPage(page, reading), signal), signal)
+      readBack(lane, page.url(), read.text)
       return markReading(read)
     },
     async typeInto(field, text, signal) {
@@ -130,19 +131,21 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       armIdleClose()
       let asking: Promise<unknown> | null = null
       const held: typeof ask = ask && Object.assign((what: Parameters<typeof ask>[0]) => { const answer = ask(what); asking = answer; return answer.finally(() => { asking = null }) }, ask.reading ? { reading: ask.reading } : {})
-      return inTurnOn(lane, page.url(), () => withinBudget(pressOn(page, target, signal, held), deps.awaitCompletion, () => asking), signal)
+      return inTurnOn(lane, page.url(), () => withinBudget(pressOn(page, target, signal, held, () => heldForPerson(lane, page.url())), deps.awaitCompletion, () => asking), signal)
     },
-    async typeText(target, text, enter, signal) {
+    async typeText(target, text, enter, signal, reader = 'app') {
       await aside(signal)
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
-      return inTurnOn(lane, page.url(), () => withinBudget(typeText(page, target, text, enter, signal), deps.awaitCompletion), signal)
+      const move = await inTurnOn(lane, page.url(), () => withinBudget(typeText(page, target, text, enter, signal, reader), deps.awaitCompletion), signal)
+      if (move.ok) typedFor(lane, page.url(), reader, text, target)
+      return move
     },
     async choose(target, option, signal) {
       await aside(signal)
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
-      return inTurnOn(lane, page.url(), () => withinBudget(chooseOption(page, target, option, signal, ask), deps.awaitCompletion), signal)
+      return inTurnOn(lane, page.url(), () => withinBudget(chooseOption(page, target, option, signal, ask, () => heldForPerson(lane, page.url())), deps.awaitCompletion), signal)
     },
     async scroll(to, signal) {
       await aside(signal)
@@ -160,7 +163,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       await aside(signal)
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
-      return withinBudget(pressKey(page, key, signal, ask), deps.awaitCompletion)
+      return withinBudget(pressKey(page, key, signal, ask, () => heldForPerson(lane, page.url())), deps.awaitCompletion)
     },
     async reveal(word, signal) {
       await aside(signal)
@@ -172,7 +175,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       await aside(signal)
       const page = await withAbort(ensurePage(), signal)
       armIdleClose()
-      return inTurnOn(lane, page.url(), () => pressPoint(page, x, y, ask, signal), signal)
+      return inTurnOn(lane, page.url(), () => pressPoint(page, x, y, ask, signal, () => heldForPerson(lane, page.url())), signal)
     },
     async look(signal) {
       const page = await withAbort(ensurePage(), signal)

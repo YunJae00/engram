@@ -2,6 +2,7 @@ import type { AgentTool, AgentToolContext, ToolOutcome } from './agent-loop.js'
 import type { PageMove, WebCourier } from './web-types.js'
 import { findOf, pageReport, str } from './page-report.js'
 import { makeMove, pageEachTool } from './page-each.js'
+import { LEFT_FOR_PERSON, READER, readerOf } from './people-text.js'
 
 const PAGE_STEPS_MAX = 12
 
@@ -15,6 +16,8 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   const after = async (move: PageMove, what: string, args: Record<string, unknown>, context: AgentToolContext): Promise<string | ToolOutcome> => {
     if (move.committed) context.onCommitted?.()
     const signal = context.signal
+    if (move.left)
+      return `${LEFT_FOR_PERSON}: "${move.refused || what}" was not pressed; the words typed for people stay written there for the person to send`
     if (move.later)
       return `"${move.refused || what}" was not pressed: it waits for the person's approval in their task list. Continue with the rest of the work, and at the end list what waits for approval`
     if (move.theirs)
@@ -61,12 +64,13 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     tools.push({
       name: 'type_text',
       description: 'Type into a text field on the open page, by its words or number; enter presses Enter after it and is refused in posting forms. Never a password. Returns the page after it.',
-      argsSchema: { type: 'object', properties: { target: { type: 'string' }, text: { type: 'string' }, enter: { type: 'boolean' }, find: { type: 'string' } }, required: ['target', 'text'] },
+      argsSchema: { type: 'object', properties: { target: { type: 'string' }, text: { type: 'string' }, reader: READER, enter: { type: 'boolean' }, find: { type: 'string' } }, required: ['target', 'text', 'reader'] },
       async run(args, context) {
         const target = str(args, 'target')
         const text = typeof args['text'] === 'string' ? args['text'] : ''
-        if (!target || !text) return 'type_text needs the box (its words or #12) and the text'
-        return after(await typeText(target, text, args['enter'] === true, context.signal), `type into "${target}"`, args, context)
+        const reader = readerOf(args['reader'])
+        if (!target || !text || !reader) return 'type_text needs the box (its words or #12), the text and reader: people or app; nothing was typed'
+        return after(await typeText(target, text, args['enter'] === true, context.signal, reader), `type into "${target}"`, args, context)
       },
     })
   }
@@ -155,16 +159,16 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
       name: 'page_steps',
       description:
         `make moves on the open page - one move, or several known moves in order in one call: press a link, tab, date or button; type into a field ("enter": true presses Enter after it, for a search box - refused in posting forms; websites may autosave typed text); choose an entry in a list; rest the pointer on a menu that opens on hover; press a key (Escape, ArrowDown, Tab, PageDown); scroll the page or its dialog ("down", "up", "bottom", "top", or to words or #12). Controls are named by their words or their number from the latest page report. At anything that would submit, save, send or buy, the app asks the person first. The page is read once at the end, so a move that needs what an earlier one reveals (a list that only opens after a press) goes in a new call. Stops at the first move that fails, changes nothing or waits for approval - args: {"steps": [{"do": "press", "target": "Time Report"}, {"do": "choose", "target": "Project", "option": "ChatX"}, {"do": "type", "target": "#12", "text": "4"}, {"do": "hover", "target": "Menu"}, {"do": "scroll", "to": "down"}, {"do": "type", "target": "Search", "text": "invoice", "enter": true}, {"do": "key", "key": "Tab"}]}`,
-      argsSchema: { type: 'object', properties: { steps: { type: 'array', maxItems: PAGE_STEPS_MAX, items: { type: 'object', properties: { do: { type: 'string', enum: ['type', 'choose', 'press', 'hover', 'key', 'scroll'] }, target: { type: 'string' }, text: { type: 'string' }, enter: { type: 'boolean' }, option: { type: 'string' }, key: { type: 'string' }, to: { type: 'string' } }, required: ['do'] } } }, required: ['steps'] },
+      argsSchema: { type: 'object', properties: { steps: { type: 'array', maxItems: PAGE_STEPS_MAX, items: { type: 'object', properties: { do: { type: 'string', enum: ['type', 'choose', 'press', 'hover', 'key', 'scroll'] }, target: { type: 'string' }, text: { type: 'string' }, reader: READER, enter: { type: 'boolean' }, option: { type: 'string' }, key: { type: 'string' }, to: { type: 'string' } }, required: ['do'] } } }, required: ['steps'] },
       async run(args, context) {
         const steps = args['steps']
         if (!Array.isArray(steps) || !steps.length || steps.length > PAGE_STEPS_MAX) return `that did not work: page_steps needs a list of moves (at most ${PAGE_STEPS_MAX}); no moves were made`
         const invalid = steps.findIndex(step => {
           if (!step || typeof step !== 'object' || Array.isArray(step)) return true
           const target = str(step, 'target'), kind = str(step, 'do')
-          return !(kind === 'type' && target && str(step, 'text') || kind === 'choose' && target && str(step, 'option') || kind === 'press' && target || kind === 'hover' && target && courier.hover || kind === 'key' && str(step, 'key') || kind === 'scroll' && str(step, 'to') && courier.scroll)
+          return !(kind === 'type' && target && str(step, 'text') && readerOf((step as Record<string, unknown>)['reader']) || kind === 'choose' && target && str(step, 'option') || kind === 'press' && target || kind === 'hover' && target && courier.hover || kind === 'key' && str(step, 'key') || kind === 'scroll' && str(step, 'to') && courier.scroll)
         })
-        if (invalid >= 0) return `that did not work: move ${invalid + 1} is incomplete; no moves were made. type needs target and text, choose needs target and option, press and hover need target, key needs key, scroll needs to`
+        if (invalid >= 0) return `that did not work: move ${invalid + 1} is incomplete; no moves were made. type needs target, text and reader, choose needs target and option, press and hover need target, key needs key, scroll needs to`
         const done: string[] = []
         let allMoved = true, committed = false
         let last: { move: PageMove; what: string } | undefined

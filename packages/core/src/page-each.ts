@@ -1,11 +1,15 @@
 import type { AgentTool, AgentToolContext, ToolOutcome } from './agent-loop.js'
 import type { PageMove, WebCourier } from './web-types.js'
 import { str } from './page-report.js'
+import { READER, readerOf } from './people-text.js'
 
 export function makeMove(courier: WebCourier, step: Record<string, unknown>, signal?: AbortSignal): Promise<PageMove> | PageMove {
   const target = str(step, 'target'), kind = str(step, 'do')
   const { press, typeText, choose, pressKey } = courier
-  if (kind === 'type' && target && typeof step['text'] === 'string' && step['text'] && typeText) return typeText(target, step['text'], step['enter'] === true, signal)
+  if (kind === 'type' && target && typeof step['text'] === 'string' && step['text'] && typeText) {
+    const reader = readerOf(step['reader'])
+    return reader ? typeText(target, step['text'], step['enter'] === true, signal, reader) : { ok: false, error: 'type needs reader: people or app; nothing was typed' }
+  }
   if (kind === 'choose' && target && str(step, 'option') && choose) return choose(target, str(step, 'option'), signal)
   if (kind === 'press' && target && press) return press(target, signal)
   if (kind === 'hover' && target && courier.hover) return courier.hover(target, signal)
@@ -31,7 +35,7 @@ export function pageEachTool(courier: WebCourier): (Omit<AgentTool, 'run'> & { r
     argsSchema: {
       type: 'object', required: ['values', 'steps'], properties: {
         values: { type: 'array', maxItems: PAGE_EACH_VALUES_MAX, items: { type: 'string' } },
-        steps: { type: 'array', maxItems: PAGE_EACH_STEPS_MAX, items: { type: 'object', properties: { do: { type: 'string', enum: ['type', 'choose', 'press', 'hover', 'key', 'scroll'] }, target: { type: 'string' }, text: { type: 'string' }, option: { type: 'string' }, enter: { type: 'boolean' }, key: { type: 'string' }, to: { type: 'string' } } } },
+        steps: { type: 'array', maxItems: PAGE_EACH_STEPS_MAX, items: { type: 'object', properties: { do: { type: 'string', enum: ['type', 'choose', 'press', 'hover', 'key', 'scroll'] }, target: { type: 'string' }, text: { type: 'string' }, reader: READER, option: { type: 'string' }, enter: { type: 'boolean' }, key: { type: 'string' }, to: { type: 'string' } } } },
       },
     },
     async run(args, context) {

@@ -51,7 +51,7 @@ describe('desktop image consent and capture validation', () => {
   })
   it('always reads after a replacement and does not retry when readback fails', async () => {
     const tool = desktopAgentTools('bot-one').find((one) => one.name === 'desktop_action')!
-    const args = { kind: 'replace', snapshot: 'before', element: 'e1', expected: 'Old', text: 'New' }
+    const args = { kind: 'replace', reader: 'app', snapshot: 'before', element: 'e1', expected: 'Old', text: 'New' }
     const result = JSON.parse(await tool.run(args, { task: 'Replace the entire field' }))
     expect(result).toMatchObject({ dispatched: true, requiresVerification: true, observation: { snapshot: 'fresh' } })
     expect(fake.act).toHaveBeenCalledOnce()
@@ -68,7 +68,7 @@ describe('desktop image consent and capture validation', () => {
     const controller = new AbortController()
     fake.read.mockImplementationOnce(async () => { controller.abort(); throw new Error('Readback interrupted') })
     const tool = desktopAgentTools('bot-one').find((one) => one.name === 'desktop_action')!
-    await expect(tool.run({ kind: 'type', snapshot: 'before', text: 'Draft' }, { task: 'Enter a draft', signal: controller.signal })).rejects.toThrow()
+    await expect(tool.run({ kind: 'type', reader: 'app', snapshot: 'before', text: 'Draft' }, { task: 'Enter a draft', signal: controller.signal })).rejects.toThrow()
     expect(fake.act).toHaveBeenCalledOnce()
     expect(fake.read).toHaveBeenCalledOnce()
   })
@@ -259,7 +259,7 @@ it('allows screenshots without handover but refuses global input before dispatch
   fake.handedOver = false
   expect((await look()).image).toBeDefined()
   const tool = desktopAgentTools('bot-one').find(tool => tool.name === 'desktop_action')!
-  const result = JSON.parse(await tool.run({ kind: 'type', snapshot: 'fresh', text: 'Draft' }, { task: 'Draft' }))
+  const result = JSON.parse(await tool.run({ kind: 'type', reader: 'app', snapshot: 'fresh', text: 'Draft' }, { task: 'Draft' }))
   expect(result).toMatchObject({ error: 'policy_denied', delivery: 'not_delivered', retry: 'safe' })
   expect(result.hint).toContain('declined')
   expect(fake.act).not.toHaveBeenCalled()
@@ -325,7 +325,7 @@ it('a blocked permission comes back in the notes app result as retry blocked wit
   fake.quietSet.mockResolvedValue({ snapshot: 'a'.repeat(32), landed: true })
   fake.quietScan.mockRejectedValue(new Error('Allow Engram in System Settings → Privacy & Security → Accessibility'))
   const tool = desktopAgentTools('bot-one').find(tool => tool.name === 'app_set')!
-  const result = JSON.parse(await tool.run({ app: 'Notes', snapshot: 'a'.repeat(32), control: 'c3', text: 'Shopping: milk, eggs' }, { task: 'Write the shopping note' }))
+  const result = JSON.parse(await tool.run({ app: 'Notes', snapshot: 'a'.repeat(32), control: 'c3', reader: 'app', text: 'Shopping: milk, eggs' }, { task: 'Write the shopping note' }))
   expect(result).toMatchObject({ retry: 'blocked', settingsUrl: expect.stringContaining('Privacy_Accessibility') })
 })
 
@@ -334,7 +334,7 @@ it.each([true, false])('continues only after the foreground approval card is acc
   const { desktopOptIn } = await import('../src/main/desktop-opt-in.js')
   const ask = vi.fn(async () => approved ? 'approve' as const : 'cancel' as const)
   const tool = desktopOptIn(desktopAgentTools('bot-one'), { enabled: async () => true, enable: vi.fn(), ask }).find(item => item.name === 'desktop_action')!
-  const args = { kind: 'type', snapshot: 'fresh', text: 'Draft' }
+  const args = { kind: 'type', reader: 'app', snapshot: 'fresh', text: 'Draft' }
   const first = JSON.parse(await tool.run(args, { task: 'Draft' }))
   await tool.run(args, { task: 'Draft' })
   expect(ask).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: 'engram://computer-control/bot-one' }))
@@ -354,7 +354,7 @@ it('does not start foreground control after cancellation during approval', async
   const { desktopOptIn } = await import('../src/main/desktop-opt-in.js')
   const controller = new AbortController()
   const tool = desktopOptIn(desktopAgentTools('bot-one'), { enabled: async () => true, enable: vi.fn(), ask: async () => { controller.abort(); return 'approve' } }).find(item => item.name === 'desktop_action')!
-  await expect(tool.run({ kind: 'type', snapshot: 'fresh', text: 'Draft' }, { task: 'Draft', signal: controller.signal })).rejects.toThrow()
+  await expect(tool.run({ kind: 'type', reader: 'app', snapshot: 'fresh', text: 'Draft' }, { task: 'Draft', signal: controller.signal })).rejects.toThrow()
   expect(fake.start).not.toHaveBeenCalled()
   expect(fake.act).not.toHaveBeenCalled()
 })
@@ -363,7 +363,7 @@ it('reports revocation after a cached handover without claiming the person decli
   fake.handedOver = false
   const approveComputerControl = vi.fn(async () => true)
   const tool = desktopAgentTools('bot-one').find(tool => tool.name === 'desktop_action')!
-  const args = { kind: 'type', snapshot: 'fresh', text: 'Draft' }
+  const args = { kind: 'type', reader: 'app', snapshot: 'fresh', text: 'Draft' }
   const context = Object.assign({ task: 'Draft' }, { approveComputerControl })
   await tool.run(args, context)
   fake.handedOver = false
@@ -398,7 +398,7 @@ it('remaps nearby controls to the fresh post-set snapshot by runtime identity', 
   fake.quietSet.mockResolvedValue({ snapshot: 'a'.repeat(32), nearby: [{ id: 'c10020', runtimeId: 'send-runtime', name: 'Send', appeared: true }], landed: true })
   fake.quietScan.mockResolvedValue({ snapshot: 'b'.repeat(32), controls: [{ id: 'c7', runtimeId: 'send-runtime', name: 'Send', type: 'Button', can: { press: true } }], texts: [], skippedTexts: 0, state: { foreground: false } })
   const tool = desktopAgentTools('bot-one').find(tool => tool.name === 'app_set')!
-  const result = JSON.parse(await tool.run({ app: 'Fixture', snapshot: 'a'.repeat(32), control: 'c3', text: 'Draft' }, { task: 'Draft' }))
+  const result = JSON.parse(await tool.run({ app: 'Fixture', snapshot: 'a'.repeat(32), control: 'c3', reader: 'app', text: 'Draft' }, { task: 'Draft' }))
   expect(result.nearby).toEqual([expect.objectContaining({ id: 'c7', snapshot: 'b'.repeat(32), appeared: true })])
 })
 
@@ -483,4 +483,36 @@ it('open_app does not start a closed Office application the person did not ask t
     Object.defineProperty(process, 'platform', platform)
     if (hidden === undefined) delete process.env['ENGRAM_HIDDEN']; else process.env['ENGRAM_HIDDEN'] = hidden
   }
+})
+
+describe('words typed with the mouse and keyboard for another person are left written for them to send', () => {
+  const NOTE = '집주인님, 이번 달 관리비는 25일에 보낼게요.'
+  const ran = vi.fn(async () => JSON.stringify({ dispatched: 2, observation: observation() }))
+  const load = async () => {
+    const control = { ...await import('../src/main/desktop-control.js') }
+    vi.resetModules()
+    vi.doMock('../src/main/desktop-control.js', () => ({ ...control, desktopObservation: () => ({ ...observation(), nodes: [{ id: 'e1', name: 'Message', controlType: 'TextArea', value: NOTE }, { id: 'e2', name: 'Send', controlType: 'Button' }] }) }))
+    vi.doMock('../src/main/desktop-sequence.js', () => ({ desktopSequence: ran }))
+    return (await import('../src/main/desktop-agent.js')).desktopAgentTools('bot-one')
+  }
+  it('typed for people, then Enter, then a sequence that types and presses send: nothing is pressed, no card is asked, and each result says it is left', async () => {
+    const tools = await load(), approveAppAction = vi.fn(async () => true), context = Object.assign({ task: '집주인한테 관리비 보낸다고 써줘' }, { approveAppAction })
+    const run = (name: string, args: Record<string, unknown>) => tools.find(tool => tool.name === name)!.run(args, context)
+    await run('desktop_action', { kind: 'type', snapshot: 'fresh', text: NOTE, reader: 'people' })
+    expect(JSON.parse(await run('desktop_action', { kind: 'key', snapshot: 'fresh', key: 'Enter' }))).toMatchObject({ left_for_person: true, pressed: false, delivery: 'not_delivered' })
+    expect(JSON.parse(await run('desktop_action', { kind: 'click', snapshot: 'fresh', element: 'e2' }))).toMatchObject({ left_for_person: true })
+    expect(fake.act).toHaveBeenCalledOnce()
+    const sequence = JSON.parse(await run('desktop_sequence', { snapshot: 'fresh', actions: [{ kind: 'click', element: 'e1' }, { kind: 'type', text: NOTE, reader: 'people' }, { kind: 'key', key: 'Enter' }] }))
+    expect(sequence).toMatchObject({ dispatched: 2, left_for_person: true })
+    expect(ran.mock.calls[0]![1]).toEqual([{ kind: 'click', snapshot: 'fresh', element: 'e1' }, { kind: 'type', snapshot: 'fresh', text: NOTE, reader: 'people' }])
+    expect(approveAppAction).not.toHaveBeenCalled()
+  })
+  it('a parts search typed for the program, then Enter, asks today\'s card with the app and the words', async () => {
+    const tools = await load(), approveAppAction = vi.fn(async () => false), context = Object.assign({ task: 'M8 볼트 찾아줘' }, { approveAppAction })
+    const run = (name: string, args: Record<string, unknown>) => tools.find(tool => tool.name === name)!.run(args, context)
+    await run('desktop_action', { kind: 'type', snapshot: 'fresh', text: 'M8 볼트', reader: 'app' })
+    expect(JSON.parse(await run('desktop_action', { kind: 'key', snapshot: 'fresh', key: 'Enter' }))).toMatchObject({ error: 'policy_denied', delivery: 'not_delivered' })
+    expect(approveAppAction).toHaveBeenCalledWith('Fixture', 'Send', 'fresh', undefined, { app: 'Fixture', sending: NOTE })
+    expect(fake.act).toHaveBeenCalledOnce()
+  })
 })

@@ -2,7 +2,7 @@ import type { DesktopActionContext } from './desktop-opt-in.js'
 import { showWorkPreview } from './work-preview.js'
 import type { DesktopNodeDto, DesktopObservationDto, QuietObservationDto } from '../shared/desktop.js'
 import { clickSettled, observationKey, quietKey, scrollPages, settle, STILL_CHANGING } from './desktop-settle.js'
-import { desktopTools, liveDocumentTools, quietDesktopTools, type AgentTool, type DesktopAction, type ToolOutcome } from 'core'
+import { desktopTools, heldForPerson, LEFT_FOR_PERSON, liveDocumentTools, quietDesktopTools, readBack, sent, typedFor, typedUnsent, type AgentTool, type DesktopAction, type ToolOutcome } from 'core'
 import { permissionFailure } from './desktop-permission.js'
 import { retryOnPermission } from './desktop-permission-retry.js'
 import { desktopFailure } from './desktop-failure.js'
@@ -79,14 +79,16 @@ function appCatalog(): Promise<string> {
   return catalog.list
 }
 
-const typedUnsent = new Set<string>()
+const leftForPerson = JSON.stringify({ [LEFT_FOR_PERSON]: true, pressed: false, delivery: 'not_delivered' })
 export function desktopAgentTools(lane: string): AgentTool[] {
   if (!DesktopHost.available()) return []
+  const surface = (): string => desktopBinding(lane)?.name ?? ''
   const quiet = quietDesktopTools({
-    scan: async (app, find, signal, options) => formatScan(await quietScan(lane, app, find, signal, options), find),
-    set: async (app, snapshot, control, text, expected, context) => {
+    scan: async (app, find, signal, options) => { const read = formatScan(await quietScan(lane, app, find, signal, options), find); readBack(lane, app, read); return read },
+    set: async (app, snapshot, control, text, expected, reader, context) => {
       const target = quietSnapshot(snapshot)?.controls.find(item => item.id === control)
       const result = formatSet(await quietSet(lane, app, snapshot, control, text, expected, context.signal), text)
+      typedFor(lane, app, reader, text, control)
       return readAgain(lane, app, result, context.onObservedAfterAction, context.signal, undefined, target && { ...(target.runtimeId ? { runtimeId: target.runtimeId } : {}), name: target.name, type: target.type })
     },
     press: async (app, snapshot, control, context, options) => {
@@ -100,6 +102,7 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       const draftButton = !options?.action && (!options?.key || activationKey) && /button/i.test(field?.type ?? '')
         && !!previous?.controls.some(item => item.can.set && !!item.value)
       const consequential = sendsKey || draftButton || (!options?.action && (!options?.key || activationKey) && (!name || irreversibleName(name)))
+      if (consequential && heldForPerson(lane, app)) return leftForPerson
       let confirmedResult
       if (consequential) {
         if (!previous) return JSON.stringify(desktopFailure('This snapshot is stale.'))
@@ -168,7 +171,7 @@ export function desktopAgentTools(lane: string): AgentTool[] {
     try { fields = desktopObservation(lane, snapshot).nodes.map(node => ({ value: FIELD.test(node.controlType) ? node.value : undefined, secret: !!(node.password || node.isPassword) })) } catch {}
     return !!await context.approveAppAction?.(name ?? 'this app', 'Send', snapshot, undefined, { app: name, sending: shownDraft(fields) })
   }
-  const sends = (action: { kind: string; key?: string; element?: string; x?: number; y?: number; snapshot: string; target?: { name: string; controlType?: string; element?: string } }, afterTyping = typedUnsent.has(lane)): boolean => {
+  const sends = (action: { kind: string; key?: string; element?: string; x?: number; y?: number; snapshot: string; target?: { name: string; controlType?: string; element?: string } }, afterTyping = typedUnsent(lane)): boolean => {
     if (sendsKey(action)) return true
     if (action.kind === 'key' && action.key !== 'Space') return false
     if (action.kind !== 'click' && action.kind !== 'key') return false
@@ -228,23 +231,25 @@ export function desktopAgentTools(lane: string): AgentTool[] {
       return (entry && await officeStartRefused([entry.name, ...(entry.aliases ?? [])], task)) || withDesktopActivity(lane, () => openDesktopApp(lane, app, signal))
     },
     windows: listWindows,
-    read: async (signal, app, options) => { signal?.throwIfAborted(); assertDesktopTurnNotStopped(lane); if (!app && !desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await bindDesktopForLane(lane, app ? { app } : {}); showWorkPreview(binding); return JSON.stringify(remember(await readControlledDesktop(lane, signal, false, app, false, options))) },
+    read: async (signal, app, options) => { signal?.throwIfAborted(); assertDesktopTurnNotStopped(lane); if (!app && !desktopBinding(lane)) throw new Error('No app is connected to this chat yet. Name the app to observe.'); const binding = await bindDesktopForLane(lane, app ? { app } : {}); showWorkPreview(binding); const read = JSON.stringify(remember(await readControlledDesktop(lane, signal, false, app, false, options))); readBack(lane, surface(), read); return read },
     look: (signal, app) => lookDesktop(lane, signal, app),
     act: (action, context) => withDesktopActivity(lane, async () => {
       await quietFirst(context)
-      if (action.kind === 'type') { typeArgs(action.text); typedUnsent.add(lane) }
+      if (action.kind === 'type') typeArgs(action.text)
+      if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader, action.text)
       const approvedSend = sends(action)
+      if (approvedSend && heldForPerson(lane, surface())) return leftForPerson
       if (approvedSend && !await askSend(context, action.snapshot)) return notSent
       const known = seen.at(-1)?.snapshot === action.snapshot ? seen : []
       if (action.kind === 'scroll' || (action.kind === 'click' && 'element' in action && known.length)) {
         const settled = await settledAction(action, known, context)
-        if (approvedSend && !('error' in (JSON.parse(settled) as object))) typedUnsent.delete(lane)
+        if (approvedSend && !('error' in (JSON.parse(settled) as object))) sent(lane)
         return settled
       }
       let receipt: TypeReceipt | undefined
       try { [, receipt] = await withTypeReceipt(action.kind === 'type' ? desktopBinding(lane)?.host : undefined, action.kind === 'type' ? typeArgs(action.text).text : '', () => actOnDesktop(lane, action, context.signal)) }
       catch (error) { context.signal?.throwIfAborted(); if (permissionDenied(error)) throw error; return JSON.stringify(await permissionFailure(error, lane, { ask: context.task, ...(typedUnverified(error) ? { delivered: true } : {}) })) }
-      if (approvedSend) typedUnsent.delete(lane)
+      if (approvedSend) sent(lane)
       if (action.kind === 'key' && action.key === 'Escape') return 'Computer control ended. Do not continue this turn.'
       try {
         const read = async () => remember(await readControlledDesktop(lane, context.signal, true))
@@ -255,23 +260,26 @@ export function desktopAgentTools(lane: string): AgentTool[] {
         return JSON.stringify({ dispatched: true, ...await permissionFailure(error, lane, { delivered: true, ask: context.task }), observationMayBeStale: true, requiresVerification: true })
       }
     }),
-    sequence: (actions, context) => withDesktopActivity(lane, async () => {
+    sequence: (all, context) => withDesktopActivity(lane, async () => {
       await quietFirst(context)
-      const typedBefore = (index: number) => actions.slice(0, index).some(one => one.kind === 'type')
-      const send = actions.findIndex((action, index) => sends(action, typedUnsent.has(lane) || typedBefore(index)))
+      const typedBefore = (index: number) => all.slice(0, index).some(one => one.kind === 'type')
+      const first = all.findIndex((action, index) => sends(action, typedUnsent(lane) || typedBefore(index)))
+      const left = first >= 0 && (heldForPerson(lane, surface()) || all.slice(0, first).some(action => (action.kind === 'type' || action.kind === 'replace') && action.reader === 'people'))
+      const actions = left ? all.slice(0, first) : all, send = left ? -1 : first
+      if (left && !actions.length) return leftForPerson
       if (actions.some((action, index) => typedBefore(index) && sends(action, true)))
         return JSON.stringify({ error: 'policy_denied', delivery: 'not_delivered', retry: 'safe', hint: 'Typing and Enter cannot share a sequence. Type with desktop_action, check its read-back, then press Enter with desktop_action; it asks the person first. Nothing was sent.' })
       if (send >= 0 && !await askSend(context, actions[0]!.snapshot)) return notSent
       try {
         const typed = actions.filter(action => action.kind === 'type').map(action => typeArgs(action.text).text)
-        if (typed.length) typedUnsent.add(lane)
+        for (const action of actions) if (action.kind === 'type' || action.kind === 'replace') typedFor(lane, surface(), action.reader, action.text)
         const [raw, receipt] = await withTypeReceipt(typed.length ? desktopBinding(lane)?.host : undefined, typed.at(-1) ?? '', () => desktopSequence(lane, actions, context.signal, mayRetryClick))
         const result = JSON.parse(raw) as Record<string, unknown>
         if (typed.length && !result['error'] && result['observation']) result['typed'] = typedReport(typed.at(-1)!, receipt, result['observation'] as DesktopObservationDto)
-        if (send >= 0 && !typed.length && !result['error']) typedUnsent.delete(lane)
+        if (send >= 0 && !typed.length && !result['error']) sent(lane)
         if (result['error'] && !(Number(result['dispatched']) > 0) && permissionDenied(result['error'])) throw new Error(String(result['error']))
         if (result['error']) return JSON.stringify({ ...result, ...desktopFailure(result['error']), ...(Number(result['dispatched']) > 0 || typedUnverified(result['error']) ? { delivery: 'delivery_uncertain', retry: 'unsafe' } : {}) })
-        return JSON.stringify(result)
+        return JSON.stringify(left ? { ...result, [LEFT_FOR_PERSON]: true } : result)
       } catch (error) { context.signal?.throwIfAborted(); if (permissionDenied(error)) throw error; return JSON.stringify(await permissionFailure(error, lane, { ask: context.task })) }
     }),
   }), ...liveDocumentTools((method, args, context) => withDesktopActivity(lane, async () => { await quietFirst(context); return accessLiveDocument(lane, method, args, context.signal) }))].map(tool => {

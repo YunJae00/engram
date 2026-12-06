@@ -93,7 +93,7 @@ it('replans from a wrong result, verifies two phases and never touches unrelated
     await json('task_plan', { phases: ['Draft contains the requested text', 'Summary contains the verified result'] })
     const first = await json('read_desktop')
     const failure = await sequence(first, [
-      { kind: 'replace', target: draft, expected: '', text: 'Reviewed draft' },
+      { kind: 'replace', reader: 'app', target: draft, expected: '', text: 'Reviewed draft' },
       { kind: 'click', target: next },
     ])
     expect(failure).toMatchObject({ dispatched: 1, completed: 0, failedStep: 1, observationMayBeStale: false })
@@ -107,14 +107,14 @@ it('replans from a wrong result, verifies two phases and never touches unrelated
     })
     expect(revised).toMatchObject({ completed: 0, current: 'Correct and verify the observed draft' })
     const corrected = await sequence(current, [
-      { kind: 'replace', target: draft, expected: current.nodes[0].value, text: 'Reviewed draft' },
+      { kind: 'replace', reader: 'app', target: draft, expected: current.nodes[0].value, text: 'Reviewed draft' },
       { kind: 'verify', target: draft, value: 'Reviewed draft' },
     ])
     expect(corrected).toMatchObject({ completed: 2, dispatched: 1, verified: 2 })
     await json('task_plan', { evidenceStep: 7, finding: 'The complete draft reads Reviewed draft' })
     const final = await sequence(corrected.observation, [
       { kind: 'click', target: next },
-      { kind: 'type', target: summary, text: 'Reviewed draft confirmed' },
+      { kind: 'type', reader: 'app', target: summary, text: 'Reviewed draft confirmed' },
       { kind: 'verify', target: summary, value: 'Reviewed draft confirmed' },
     ])
     expect(final).toMatchObject({ completed: 3, dispatched: 2, verified: 1 })
@@ -137,7 +137,7 @@ it('marks uncertain readback incomplete and resumes only after observing deliver
     const { json, sequence } = caller(job)
     const view = await json('read_desktop')
     const result = await sequence(view, [
-      { kind: 'type', target: draft, text: 'Confirmed draft' },
+      { kind: 'type', reader: 'app', target: draft, text: 'Confirmed draft' },
       { kind: 'click', target: next },
     ])
     expect(result).toMatchObject({ dispatched: 1, completed: 0, observationMayBeStale: true, error: 'Simulated readback unavailable' })
@@ -154,7 +154,7 @@ it('marks uncertain readback incomplete and resumes only after observing deliver
     const result = await sequence(current, [
       { kind: 'verify', target: draft, value: 'Confirmed draft' },
       { kind: 'click', target: next },
-      { kind: 'type', target: summary, text: 'Confirmed draft' },
+      { kind: 'type', reader: 'app', target: summary, text: 'Confirmed draft' },
       { kind: 'verify', target: summary, value: 'Confirmed draft' },
     ])
     expect(result).toMatchObject({ completed: 4, dispatched: 2, verified: 2 })
@@ -175,7 +175,7 @@ it('propagates cancellation through the session and dispatches no remaining batc
     const { json, sequence } = caller(job)
     const current = await json('read_desktop')
     await sequence(current, [
-      { kind: 'type', target: draft, text: 'Entered once' },
+      { kind: 'type', reader: 'app', target: draft, text: 'Entered once' },
       { kind: 'click', target: next },
     ])
     throw new Error('The stopped session must not continue')

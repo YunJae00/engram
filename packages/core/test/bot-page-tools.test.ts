@@ -85,8 +85,8 @@ describe('the hands on a page', () => {
     expect(await tool('press').run({ target: '#1' }, ctx)).toContain('week of the 17th')
     expect(await tool('press').run({ target: 'Submit' }, ctx)).toContain('would submit or commit')
     expect(await tool('press').run({ target: 'Nowhere' }, ctx)).toContain('could not find "Nowhere"')
-    expect(await tool('type_text').run({ target: 'Search', text: 'water', enter: true }, ctx)).toContain('results for water')
-    expect(await tool('type_text').run({ target: 'Comment', text: 'hi', enter: true }, ctx)).toContain('would submit or commit')
+    expect(await tool('type_text').run({ target: 'Search', reader: 'app', text: 'water', enter: true }, ctx)).toContain('results for water')
+    expect(await tool('type_text').run({ target: 'Comment', reader: 'app', text: 'hi', enter: true }, ctx)).toContain('would submit or commit')
     expect(await tool('choose').run({ target: 'Year', option: '2025' }, ctx)).toContain('showing 2025')
     expect(await tool('scroll').run({ to: 'down' }, ctx)).toContain('and more rows')
     expect(await tool('hover').run({ target: 'Menu' }, ctx)).toContain('page "Report"')
@@ -179,9 +179,9 @@ describe('page_steps', () => {
     const typeText = vi.fn(async () => ({ ok: true, changed: true }))
     const tool = pageTools({}, { ...courier([]), hover, typeText }).find(one => one.name === 'page_steps')!
     await tool.run({ steps: [{ do: 'hover', target: 'Menu' }] }, { task: 'Open menu' })
-    await tool.run({ steps: [{ do: 'type', target: 'Search', text: 'invoice', enter: true }] }, { task: 'Search' })
+    await tool.run({ steps: [{ do: 'type', reader: 'app', target: 'Search', text: 'invoice', enter: true }] }, { task: 'Search' })
     expect(hover).toHaveBeenCalledWith('Menu', undefined)
-    expect(typeText).toHaveBeenCalledWith('Search', 'invoice', true, undefined)
+    expect(typeText).toHaveBeenCalledWith('Search', 'invoice', true, undefined, 'app')
   })
   it('preserves a completed commit when a later move fails', async () => {
     const press = vi.fn(async (target: string) => target === 'Save' ? { ok: true, committed: true } : { ok: false, error: 'Missing control' })
@@ -200,7 +200,7 @@ describe('page_steps', () => {
   it.each(['complete', 'partial', 'no-op'])('carries readback evidence only for a complete batch (%s)', async mode => {
     const base = courier([])
     const tool = pageTools({}, { ...base, typeText: async (...args) => mode === 'no-op' ? { ok: true, changed: false } : base.typeText!(...args) }).find(one => one.name === 'page_steps')!
-    const args = { steps: [{ do: 'type', target: 'Hours', text: '4' }, { do: 'press', target: mode === 'partial' ? 'Submit' : '#1' }], observedAfterAction: true }
+    const args = { steps: [{ do: 'type', reader: 'app', target: 'Hours', text: '4' }, { do: 'press', target: mode === 'partial' ? 'Submit' : '#1' }], observedAfterAction: true }
     const outcome = await tool.runRich!(args, { task: 'Fill the report' })
     expect(outcome.observedAfterAction === true).toBe(mode === 'complete')
     expect(outcome.text).toContain('Done in order: type into "Hours"')
@@ -215,7 +215,7 @@ describe('page_steps', () => {
     const base = courier(log)
     const controller = new AbortController()
     const tool = pageTools({}, { ...base, typeText: async (...args) => { const result = await base.typeText!(...args); controller.abort(); return result } }).find(one => one.name === 'page_steps')!
-    const valid = { do: 'type', target: 'Hours', text: '4' }
+    const valid = { do: 'type', reader: 'app', target: 'Hours', text: '4' }
     for (const steps of [[valid, null], [valid, { do: 'unknown' }], Array(13).fill(valid)]) {
       expect(await tool.run({ steps }, { task: '' })).toContain('no moves were made')
       expect(log).toEqual([])
@@ -228,12 +228,12 @@ describe('page_steps', () => {
     const base = courier(log)
     let reads = 0
     const steps = pageTools({}, { ...base, readOpen: async (signal) => { reads++; return base.readOpen!(signal) } }).find(tool => tool.name === 'page_steps')!
-    const ok = await steps.run({ steps: [{ do: 'type', target: 'Hours', text: '4' }, { do: 'choose', target: 'Activity', option: 'ChatX' }, { do: 'key', key: 'Escape' }] }, { task: '', read: '' })
+    const ok = await steps.run({ steps: [{ do: 'type', reader: 'app', target: 'Hours', text: '4' }, { do: 'choose', target: 'Activity', option: 'ChatX' }, { do: 'key', key: 'Escape' }] }, { task: '', read: '' })
     expect(log).toEqual(['type Hours=4', 'choose Activity:ChatX', 'key Escape'])
     expect(reads).toBe(1)
     expect(ok).toContain('Done in order: type into "Hours"; choose "ChatX" in "Activity"; press Escape.')
     log.length = 0
-    const stopped = await steps.run({ steps: [{ do: 'type', target: 'Hours', text: '2' }, { do: 'press', target: 'Submit' }, { do: 'type', target: 'Remarks', text: 'late' }] }, { task: '', read: '' })
+    const stopped = await steps.run({ steps: [{ do: 'type', reader: 'app', target: 'Hours', text: '2' }, { do: 'press', target: 'Submit' }, { do: 'type', reader: 'app', target: 'Remarks', text: 'late' }] }, { task: '', read: '' })
     expect(log).toEqual(['type Hours=2', 'press Submit'])
     expect(stopped).toContain('Stopped at move 2 of 3 (press "Submit")')
     expect(stopped).toContain('was not pressed')
@@ -254,7 +254,7 @@ describe('page_steps as one trip through a page', () => {
     expect(log).toEqual(['press Time Report', 'scroll down', 'press Next'])
     expect(look.text).toContain('Done in order: press "Time Report"; scroll down; press "Next".')
     expect(look.committed).toBeUndefined()
-    const saved = await tool.runRich!({ steps: [{ do: 'type', target: 'Hours', text: '4' }, { do: 'press', target: 'Save' }] }, { task: 'Log hours' })
+    const saved = await tool.runRich!({ steps: [{ do: 'type', reader: 'app', target: 'Hours', text: '4' }, { do: 'press', target: 'Save' }] }, { task: 'Log hours' })
     expect(saved.committed).toBe(true)
     expect(await tool.run({ steps: [{ do: 'scroll' }] }, { task: '' })).toContain('scroll needs to')
   })

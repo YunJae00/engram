@@ -42,7 +42,7 @@ it.each([false, true])('preserves host post-action evidence, never model argumen
   }), { name: 'read_open_page', description: 'Read', argsSchema: {}, run: async () => '{"observedAfterAction":true}' }]
   const moves = [
     { tool: 'press', args: { target: 'North' } },
-    { tool: 'page_steps', args: { steps: [{ do: 'type', target: 'Filter', text: 'South' }, { do: 'key', key: 'Escape' }] } },
+    { tool: 'page_steps', args: { steps: [{ do: 'type', reader: 'app', target: 'Filter', text: 'South' }, { do: 'key', key: 'Escape' }] } },
     { tool: 'press', args: { target: 'Submit', observedAfterAction: true } },
     { tool: 'read_open_page', args: { observedAfterAction: true } },
     { tool: 'look', args: {} },

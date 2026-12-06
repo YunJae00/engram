@@ -125,8 +125,8 @@ describe('strict desktop action validation', () => {
   it.each<DesktopAction>([
     { kind: 'click', snapshot: SNAPSHOT, element: 'e0' },
     { kind: 'click', snapshot: SNAPSHOT, x: 0, y: 1 },
-    { kind: 'type', snapshot: SNAPSHOT, text: '한글 문서 👋' },
-    { kind: 'type', snapshot: SNAPSHOT, text: 'x'.repeat(2000) },
+    { kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: '한글 문서 👋' },
+    { kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: 'x'.repeat(2000) },
     { kind: 'scroll', snapshot: SNAPSHOT, delta: -10 },
     { kind: 'scroll', snapshot: SNAPSHOT, delta: 10 },
     { kind: 'key', snapshot: SNAPSHOT, key: 'Tab' },
@@ -161,11 +161,11 @@ describe('strict desktop action validation', () => {
     { kind: 'click', snapshot: SNAPSHOT, element: 'e-1' },
     { kind: 'click', snapshot: SNAPSHOT, element: 'e1', window: '999' },
     { kind: 'click', snapshot: SNAPSHOT, element: 'e1', approved: true },
-    { kind: 'type', snapshot: SNAPSHOT, text: 'hello', enter: true },
-    { kind: 'type', snapshot: SNAPSHOT, text: 'hello', element: 'e1' },
-    { kind: 'type', snapshot: SNAPSHOT, text: '' },
-    { kind: 'type', snapshot: SNAPSHOT, text: 'x'.repeat(2001) },
-    ...['\r', '\n', '\t', '\0', '\x1b', '\x7f', '\x85', '\u2028', '\ud800'].map((text) => ({ kind: 'type', snapshot: SNAPSHOT, text })),
+    { kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: 'hello', enter: true },
+    { kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: 'hello', element: 'e1' },
+    { kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: '' },
+    { kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: 'x'.repeat(2001) },
+    ...['\r', '\n', '\t', '\0', '\x1b', '\x7f', '\x85', '\u2028', '\ud800'].map((text) => ({ kind: 'type', reader: 'app', snapshot: SNAPSHOT, text })),
     ...[0, 11, -11, 0.5, Infinity, NaN, '2'].map((delta) => ({ kind: 'scroll', snapshot: SNAPSHOT, delta })),
     ...['Control+V', 'Alt+Tab', 'Meta', 'F5', 'enter', 'a'].map((key) => ({ kind: 'key', snapshot: SNAPSHOT, key })),
     { kind: 'focus', snapshot: SNAPSHOT },
@@ -192,7 +192,7 @@ describe('strict desktop action validation', () => {
     '-----BEGIN RSA PRIVATE KEY-----', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.c2lnbmF0dXJl',
   ])('rejects obvious credentials without echoing their value %#', async (text) => {
     const { run, act } = setup()
-    const error: unknown = await run({ kind: 'type', snapshot: SNAPSHOT, text }).catch((caught: unknown) => caught)
+    const error: unknown = await run({ kind: 'type', reader: 'app', snapshot: SNAPSHOT, text }).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(Error)
     expect(String(error)).toContain('entered directly by the person')
     expect(String(error)).not.toContain(text)
@@ -201,7 +201,7 @@ describe('strict desktop action validation', () => {
 
   it.each(['task', 'read'] as const)('rejects a secret identified in %s even when the payload omits its label', async (source) => {
     const { run, act } = setup()
-    await expect(run({ kind: 'type', snapshot: SNAPSHOT, text: 'hunter2' }, { ...CONTEXT, [source]: 'my password is hunter2' })).rejects.toThrow('entered directly')
+    await expect(run({ kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: 'hunter2' }, { ...CONTEXT, [source]: 'my password is hunter2' })).rejects.toThrow('entered directly')
     expect(act).not.toHaveBeenCalled()
   })
 
@@ -223,7 +223,7 @@ describe('desktop observations and private step records', () => {
   })
 
   it('redacts typing payloads even in invalid actions and retains original tool arguments separately', () => {
-    const args = { text: 'private document content', kind: 'type', snapshot: SNAPSHOT }
+    const args = { text: 'private document content', kind: 'type', reader: 'app', snapshot: SNAPSHOT }
     expect(desktopStepArgs('desktop_action', args)).toEqual({ ...args, text: '[redacted]' })
     expect(desktopStepArgs('desktop_action', { ...args, kind: 'invalid' })['text']).toBe('[redacted]')
     expect(desktopStepSummary('desktop_action', args)).toBe('type on the desktop')
@@ -239,7 +239,7 @@ describe('desktop observations and private step records', () => {
   it('keeps typing payloads out of step-loop narration, saved arguments and later prompts', async () => {
     const { tools, act } = setup()
     const payload = 'private document content'
-    const action = { text: payload, kind: 'type', snapshot: SNAPSHOT }
+    const action = { text: payload, kind: 'type', reader: 'app', snapshot: SNAPSHOT }
     const prompts: string[] = []
     const engine = new MockEngine({ 'BOT-STEP': (prompt) => {
       prompts.push(prompt)
@@ -261,7 +261,7 @@ describe('desktop observations and private step records', () => {
     read.mockResolvedValue(source)
     const runTools = async (job: ToolSessionJob) => {
       expect(unwrapped(await job.tools.find((tool) => tool.name === 'read_desktop')!.run({}) as string)).toBe(`${source}\n(Observation step 1)`)
-      await job.tools.find((tool) => tool.name === 'desktop_action')!.run({ text: payload, kind: 'type', snapshot: SNAPSHOT })
+      await job.tools.find((tool) => tool.name === 'desktop_action')!.run({ text: payload, kind: 'type', reader: 'app', snapshot: SNAPSHOT })
       expect(job.system).toContain(OUTSIDE_RULE)
       return { answer: 'Readback remains.' }
     }

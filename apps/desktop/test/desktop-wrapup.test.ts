@@ -49,7 +49,7 @@ describe('desktop wrap-up', () => {
     const run = turn()
     expect((await run('open_app', { app: 'ChatGPT' }))['opened']).toBe(true)
     await run('read_desktop', {})
-    const typed = await run('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
+    const typed = await run('desktop_action', { kind: 'type', reader: 'app', snapshot: 's1', text: 'hello' })
     expect(typed['typed']).toMatchObject({ verified: true })
     expect(Object.keys(typed)[0]).toBe('outcome')
     expect(typed.outcome).toEqual({ done: true, stillMoving: false })
@@ -62,14 +62,14 @@ describe('desktop wrap-up', () => {
     expect(missing.outcome).toMatchObject({ done: false, stillMoving: false, reason: expect.stringMatching(/^could not open NoSuchApp/) })
     expect(Object.keys(missing.outcome!).sort()).toEqual(['done', 'reason', 'stillMoving'])
     fake.read.mockResolvedValue(view('hell'))
-    const differs = await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
+    const differs = await turn()('desktop_action', { kind: 'type', reader: 'app', snapshot: 's1', text: 'hello' })
     expect(differs.outcome).toEqual({ done: false, stillMoving: false, reason: 'the field holds "hell"' })
     fake.read.mockResolvedValue(view('draft hello'))
-    const draft = await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
+    const draft = await turn()('desktop_action', { kind: 'type', reader: 'app', snapshot: 's1', text: 'hello' })
     expect(draft['typed']).toMatchObject({ verified: false })
     expect(draft.outcome).toMatchObject({ done: false, reason: 'the field holds "draft hello"' })
     fake.read.mockResolvedValue(view('hello', 'Search chats'))
-    expect((await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
+    expect((await turn()('desktop_action', { kind: 'type', reader: 'app', snapshot: 's1', text: 'hello' })).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
     fake.read.mockResolvedValue(view('hello'))
     const english = await turn('open ChatGPT and type hello')('open_app', { app: 'NoSuchApp' })
     expect(english.outcome).toEqual(missing.outcome)
@@ -78,7 +78,7 @@ describe('desktop wrap-up', () => {
     const chain = outcomeChain()
     expect(add(chain, 'open_app', { app: 'ChatGPT' }, { opened: true, title: 'ChatGPT' }).outcome).toBeUndefined()
     expect(add(chain, 'desktop_action', { kind: 'click' }, { dispatched: true }).outcome).toBeUndefined()
-    expect(add(chain, 'desktop_action', { kind: 'type', text: 'hello' }, { typed: { verified: false, landed: 'hell' } }).outcome).toMatchObject({ done: false })
+    expect(add(chain, 'desktop_action', { kind: 'type', reader: 'app', text: 'hello' }, { typed: { verified: false, landed: 'hell' } }).outcome).toMatchObject({ done: false })
     expect(add(chain, 'app_press', {}, { dispatched: true }).outcome).toMatchObject({ done: false, reason: 'the field holds "hell"' })
     expect(add(chain, 'app_set', { text: 'hello' }, { landed: true, exact: false, value: 'hell' }).outcome).toMatchObject({ done: false })
     expect(add(chain, 'app_press', {}, { landed: true }).outcome).toMatchObject({ done: false })
@@ -91,7 +91,7 @@ describe('desktop wrap-up', () => {
     const long = 'a'.repeat(700)
     expect(add(outcomeChain(), 'app_set', { text: long }, { landed: true, exact: true, value: long, appNow: '', valueNow: long.slice(0, 600), setField: { name: 'Message', type: 'Edit' } }).outcome).toMatchObject({ done: true })
     expect(add(chain, 'desktop_action', { kind: 'key' }, { error: 'accessibility_denied', permission: 'accessibility' }).outcome!.reason).toBe('Accessibility permission is off')
-    expect(add(outcomeChain(), 'desktop_sequence', { actions: [{ kind: 'type', text: 'hello' }] }, { completed: 1, error: 'element_not_found' }).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
+    expect(add(outcomeChain(), 'desktop_sequence', { actions: [{ kind: 'type', reader: 'app', text: 'hello' }] }, { completed: 1, error: 'element_not_found' }).outcome).toMatchObject({ done: false, reason: 'the text field was not found' })
   })
 
   it('retries a missed click once after a fresh read', async () => {
@@ -111,13 +111,13 @@ describe('desktop wrap-up', () => {
 
   it('never claims done while the window is moving', async () => {
     const chain = outcomeChain()
-    const moving = JSON.parse(chain.add('desktop_action', { kind: 'type', text: 'hello' }, JSON.stringify({ typed: { verified: true }, observation: view('hello'), stillChanging: STILL_CHANGING }), TASK)) as Json
+    const moving = JSON.parse(chain.add('desktop_action', { kind: 'type', reader: 'app', text: 'hello' }, JSON.stringify({ typed: { verified: true }, observation: view('hello'), stillChanging: STILL_CHANGING }), TASK)) as Json
     expect(moving.outcome).toEqual({ done: false, stillMoving: true, reason: 'the window was still changing, so it is not confirmed' })
-    const sequence = JSON.parse(outcomeChain().add('desktop_sequence', { actions: [{ kind: 'type', text: 'hello' }] }, JSON.stringify({ completed: 1, error: STILL_CHANGING }), TASK)) as Json
+    const sequence = JSON.parse(outcomeChain().add('desktop_sequence', { actions: [{ kind: 'type', reader: 'app', text: 'hello' }] }, JSON.stringify({ completed: 1, error: STILL_CHANGING }), TASK)) as Json
     expect(sequence.outcome).toMatchObject({ done: false, stillMoving: true })
     let count = 0
     fake.read.mockImplementation(async () => view('hello', `Message ${count++}`))
-    const typed = await turn()('desktop_action', { kind: 'type', snapshot: 's1', text: 'hello' })
+    const typed = await turn()('desktop_action', { kind: 'type', reader: 'app', snapshot: 's1', text: 'hello' })
     expect(typed['stillChanging']).toBe(STILL_CHANGING)
     expect(typed.outcome).toMatchObject({ done: false, stillMoving: true })
   })

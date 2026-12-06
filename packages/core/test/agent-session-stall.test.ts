@@ -139,7 +139,7 @@ it('allows retrying Save after correcting the validation fault', async () => {
     const save = job.tools.find(tool => tool.name === 'press')!
     await save.run({ target: 'Save' })
     await save.run({ target: 'Save' })
-    await job.tools.find(tool => tool.name === 'type_text')!.run({ target: 'Name', text: 'Alice', enter: false })
+    await job.tools.find(tool => tool.name === 'type_text')!.run({ target: 'Name', reader: 'app', text: 'Alice', enter: false })
     await save.run({ target: 'Save' })
   })
   expect(name).toBe('Alice')

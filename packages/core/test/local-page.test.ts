@@ -42,16 +42,16 @@ describe('local pages', () => {
     for (const text of ['문의 테스트입니다', '/Users/someone/Documents', 'see https://example.com/form.html']) expect(() => requireNoLocalPage(text)).not.toThrow()
     const courier: QuietCourier = { scan: vi.fn(async () => '{}'), set: vi.fn(async () => '{"landed":true}'), press: vi.fn(async () => '{}'), text: vi.fn(async () => '{}') }
     const set = quietDesktopTools(courier).find(tool => tool.name === 'app_set')!
-    await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c63', text: FORM }, { task: 'open the form' })).rejects.toThrow(/external browser/)
+    await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c63', reader: 'app', text: FORM }, { task: 'open the form' })).rejects.toThrow(/external browser/)
     expect(courier.set).not.toHaveBeenCalled()
     for (const text of ['~/qa/form.html', ' ~/qa/contact form.htm ', '~someone/qa/form.xhtml', '~\\qa\\form.html', '~/qa/form.html?name=a#top']) expect(() => requireNoLocalPage(text), text).toThrow(/open_page/)
     for (const text of ['~/Documents', '~/qa/form.html.txt', '~form.html', '~', 'about ~5 pages of form.html', 'https://example.com/~someone/form.html']) expect(() => requireNoLocalPage(text), text).not.toThrow()
-    await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c63', text: '~/qa/form.html' }, { task: 'open the form' })).rejects.toThrow(/external browser/)
+    await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c63', reader: 'app', text: '~/qa/form.html' }, { task: 'open the form' })).rejects.toThrow(/external browser/)
     expect(courier.set).not.toHaveBeenCalled()
     const act = vi.fn(async () => '{}')
     const action = desktopTools({ observe: async () => '{}', act, sequence: async () => '{}' } as never).find(tool => tool.name === 'desktop_action')!
-    await expect(action.run({ kind: 'type', snapshot: SNAPSHOT, text: FORM }, { task: 'open the form' })).rejects.toThrow(/external browser/)
-    await expect(action.run({ kind: 'type', snapshot: SNAPSHOT, text: '~/qa/form.html' }, { task: 'open the form' })).rejects.toThrow(/external browser/)
+    await expect(action.run({ kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: FORM }, { task: 'open the form' })).rejects.toThrow(/external browser/)
+    await expect(action.run({ kind: 'type', reader: 'app', snapshot: SNAPSHOT, text: '~/qa/form.html' }, { task: 'open the form' })).rejects.toThrow(/external browser/)
     expect(act).not.toHaveBeenCalled()
   })
 
@@ -64,11 +64,11 @@ describe('local pages', () => {
     const set = quietDesktopTools(courier).find(tool => tool.name === 'app_set')!
     for (const env of [{}, { ENGRAM_HIDDEN: '1' }, { ENGRAM_BROWSER_EXTERNAL: '1' }]) {
       for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
-      for (const text of [FORM, 'file://localhost/tmp/form.html', '/Users/someone/qa/form.html', '~/qa/contact form.htm', 'C:\\qa\\form.html']) await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c1', text }, { task: 'open the form' }), text).rejects.toThrow(/external browser/)
+      for (const text of [FORM, 'file://localhost/tmp/form.html', '/Users/someone/qa/form.html', '~/qa/contact form.htm', 'C:\\qa\\form.html']) await expect(set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c1', reader: 'app', text }, { task: 'open the form' }), text).rejects.toThrow(/external browser/)
       vi.unstubAllEnvs()
     }
     expect(courier.set).not.toHaveBeenCalled()
-    await set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c1', text: 'https://example.com/qa/form.html' }, { task: 'open the page' })
+    await set.run({ app: 'Safari', snapshot: SNAPSHOT, control: 'c1', reader: 'app', text: 'https://example.com/qa/form.html' }, { task: 'open the page' })
     expect(courier.set).toHaveBeenCalledOnce()
   })
 

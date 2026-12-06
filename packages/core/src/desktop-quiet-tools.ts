@@ -1,12 +1,13 @@
 import { desktopReadOptions, DESKTOP_READ_PROPERTIES, type DesktopReadOptions } from './desktop-read-options.js'
 import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import { exactKeys, plainRecord, printable, requireNoLocalPage, requirePublicText } from './tool-args.js'
+import { READER, readerOf, type Reader } from './people-text.js'
 
 const QUIET_KEYS = ['Enter', 'Escape', 'Tab', 'Shift+Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Control+Enter'] as const
 export interface QuietPressOptions { key?: typeof QUIET_KEYS[number]; state?: 'checked' | 'unchecked' | 'selected' | 'expanded' | 'collapsed'; action?: 'scroll_up' | 'scroll_down' | 'scroll_left' | 'scroll_right' | 'scroll_into_view' }
 export interface QuietCourier {
   scan(app: string, find: string | undefined, signal?: AbortSignal, options?: DesktopReadOptions): Promise<string>
-  set(app: string, snapshot: string, control: string, text: string, expected: string | undefined, context: AgentToolContext): Promise<string>
+  set(app: string, snapshot: string, control: string, text: string, expected: string | undefined, reader: Reader, context: AgentToolContext): Promise<string>
   press(app: string, snapshot: string, control: string, context: AgentToolContext, options?: QuietPressOptions): Promise<string>
   text(app: string, snapshot: string | undefined, control: string | undefined, settleSeconds: number, signal?: AbortSignal): Promise<string>
 }
@@ -42,19 +43,20 @@ export function quietDesktopTools(courier: QuietCourier): AgentTool[] {
       name: 'app_set',
       description: 'Put text into one field of an app in the background as its whole value, without pressing Enter. Returns whether the text landed, the field read back and the app read again with a new snapshot ID.',
       argsSchema: {
-        type: 'object', additionalProperties: false, required: ['app', 'snapshot', 'control', 'text'],
-        properties: { app: { type: 'string', minLength: 1, maxLength: APP_CAP }, snapshot: { type: 'string', minLength: 32, maxLength: 32 }, control: { type: 'string', pattern: '^c[0-9]+$' }, text: { type: 'string', minLength: 1, maxLength: 2000 }, expected: { type: 'string', maxLength: 2000 } },
+        type: 'object', additionalProperties: false, required: ['app', 'snapshot', 'control', 'text', 'reader'],
+        properties: { app: { type: 'string', minLength: 1, maxLength: APP_CAP }, snapshot: { type: 'string', minLength: 32, maxLength: 32 }, control: { type: 'string', pattern: '^c[0-9]+$' }, text: { type: 'string', minLength: 1, maxLength: 2000 }, reader: READER, expected: { type: 'string', maxLength: 2000 } },
       },
       async run(args, context) {
         context.signal?.throwIfAborted()
-        if (!plainRecord(args) || !exactKeys(args, 'expected' in args ? ['app', 'snapshot', 'control', 'text', 'expected'] : ['app', 'snapshot', 'control', 'text'])) return 'app_set takes app, snapshot, control, text and an optional expected.'
+        if (!plainRecord(args) || !exactKeys(args, 'expected' in args ? ['app', 'snapshot', 'control', 'text', 'reader', 'expected'] : ['app', 'snapshot', 'control', 'text', 'reader'])) return 'app_set takes app, snapshot, control, text, reader and an optional expected. Nothing was typed.'
         const app = appOf(args['app']), snapshot = snapshotOf(args['snapshot']), control = controlOf(args['control']), text = textOf(args['text'], 2000)
-        const expected = 'expected' in args ? textOf(args['expected'], 2000) : undefined
+        const expected = 'expected' in args ? textOf(args['expected'], 2000) : undefined, reader = readerOf(args['reader'])
+        if (!reader) return 'Typing needs reader: people when another person will read the words, app when the program will. Nothing was typed.'
         if (!app || !snapshot || !control || !text || expected === null) return 'app_set needs the snapshot and a control ID from app_read, and printable text up to 2000 characters.'
         requirePublicText(text, context)
         requireNoLocalPage(text)
         if (expected) requirePublicText(expected, context)
-        return courier.set(app, snapshot, control, text, expected, context)
+        return courier.set(app, snapshot, control, text, expected, reader, context)
       },
     },
     {

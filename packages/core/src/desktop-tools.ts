@@ -3,19 +3,20 @@ import { desktopReadOptions, DESKTOP_READ_PROPERTIES, type DesktopReadOptions } 
 import type { AgentTool, AgentToolContext, ToolOutcome } from './agent-loop.js'
 import { QUIET_TOOLS, quietStepSummary } from './desktop-quiet-tools.js'
 import { exactKeys, plainRecord, printable, requireNoLocalPage, requirePublicText } from './tool-args.js'
+import { READER, readerOf, type Reader } from './people-text.js'
 
 export type DesktopAction =
   | { kind: 'click'; snapshot: string; element: string }
   | { kind: 'click'; snapshot: string; x: number; y: number }
-  | { kind: 'type'; snapshot: string; text: string }
-  | { kind: 'replace'; snapshot: string; element: string; expected: string; text: string }
+  | { kind: 'type'; snapshot: string; text: string; reader: Reader }
+  | { kind: 'replace'; snapshot: string; element: string; expected: string; text: string; reader: Reader }
   | { kind: 'scroll'; snapshot: string; delta: number }
   | { kind: 'key'; snapshot: string; key: string }
 
 export type DesktopGuardedAction = { snapshot: string; target: { name: string; controlType: string; element?: string } } & (
   | { kind: 'click' }
-  | { kind: 'type'; text: string }
-  | { kind: 'replace'; expected: string; text: string }
+  | { kind: 'type'; text: string; reader: Reader }
+  | { kind: 'replace'; expected: string; text: string; reader: Reader }
   | { kind: 'key'; key: string }
   | { kind: 'verify'; value: string }
   | { kind: 'wait' }
@@ -53,6 +54,8 @@ function actionOf(args: Record<string, unknown>, context: AgentToolContext): Des
   if (!plainRecord(args)) throw new Error('Desktop action arguments must be a plain object.')
   const snapshot = args['snapshot']
   if (typeof snapshot !== 'string' || !snapshot.trim() || snapshot.length > 160 || !printable(snapshot)) throw new Error('Observe the app to obtain a valid snapshot first.')
+  const reader = readerOf(args['reader'])
+  if ((args['kind'] === 'type' || args['kind'] === 'replace') && !reader) throw new Error('Typing needs reader: people when another person will read the words, app when the program will. Nothing was typed.')
   switch (args['kind']) {
     case 'click': {
       const element = args['element']
@@ -63,20 +66,20 @@ function actionOf(args: Record<string, unknown>, context: AgentToolContext): Des
     }
     case 'type': {
       const text = args['text']
-      if (!exactKeys(args, ['kind', 'snapshot', 'text']) || typeof text !== 'string' || !text || text.length > 2000 || !printable(text)) break
+      if (!exactKeys(args, ['kind', 'snapshot', 'text', 'reader']) || typeof text !== 'string' || !text || text.length > 2000 || !printable(text)) break
       requirePublicText(text, context)
       requireNoLocalPage(text)
-      return { kind: 'type', snapshot, text }
+      return { kind: 'type', snapshot, text, reader: reader! }
     }
     case 'replace': {
       const element = args['element'], expected = args['expected'], text = args['text']
-      if (!exactKeys(args, ['kind', 'snapshot', 'element', 'expected', 'text']) || typeof element !== 'string' || !/^e[0-9]{1,8}$/.test(element)
+      if (!exactKeys(args, ['kind', 'snapshot', 'element', 'expected', 'text', 'reader']) || typeof element !== 'string' || !/^e[0-9]{1,8}$/.test(element)
         || typeof expected !== 'string' || expected.length > 2000 || !printable(expected.replace(/[\r\n\t]/g, ''))
         || typeof text !== 'string' || !text || text.length > 2000 || !printable(text)) break
       requirePublicText(expected, context)
       requirePublicText(text, context)
       requireNoLocalPage(text)
-      return { kind: 'replace', snapshot, element, expected, text }
+      return { kind: 'replace', snapshot, element, expected, text, reader: reader! }
     }
     case 'scroll': {
       const delta = args['delta']
@@ -111,11 +114,11 @@ function guardedActionOf(args: Record<string, unknown>, context: AgentToolContex
     return { kind: 'verify', snapshot: input['snapshot'] as string, target: selector, value: input['value'] }
   }
   const targeted = input['kind'] === 'click' || input['kind'] === 'replace'
-  if (targeted && !exactKeys(input, input['kind'] === 'click' ? ['kind', 'snapshot'] : ['kind', 'snapshot', 'expected', 'text'])) throw new Error('A named target replaces the element or coordinates.')
+  if (targeted && !exactKeys(input, input['kind'] === 'click' ? ['kind', 'snapshot'] : ['kind', 'snapshot', 'expected', 'text', 'reader'])) throw new Error('A named target replaces the element or coordinates.')
   const action = actionOf(targeted ? { ...input, element: 'e0' } : input, context)
   if (action.kind === 'scroll' || (action.kind === 'key' && action.key === 'Escape')) throw new Error('Use individual actions for scrolling or ending control.')
   if (action.kind === 'click') return { kind: 'click', snapshot: action.snapshot, target: selector }
-  if (action.kind === 'replace') return { kind: 'replace', snapshot: action.snapshot, target: selector, expected: action.expected, text: action.text }
+  if (action.kind === 'replace') return { kind: 'replace', snapshot: action.snapshot, target: selector, expected: action.expected, text: action.text, reader: action.reader }
   return { ...action, target: selector }
 }
 
@@ -250,15 +253,15 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
         kind: { type: 'string', enum: [...KINDS] }, snapshot: { type: 'string', minLength: 1, maxLength: 160 },
         element: { type: 'string', pattern: '^e[0-9]+$' },
         x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 },
-        text: { type: 'string', minLength: 1, maxLength: 2000 },
+        text: { type: 'string', minLength: 1, maxLength: 2000 }, reader: READER,
         expected: { type: 'string', maxLength: 2000, description: 'Exact complete current field value from the observation, required for replace.' },
         delta: { type: 'integer', minimum: -10, maximum: 10 }, key: { type: 'string', enum: KEYS },
       },
       oneOf: [
         { properties: { kind: { const: 'click' } }, required: ['element'], not: { anyOf: [{ required: ['x'] }, { required: ['y'] }] } },
         { properties: { kind: { const: 'click' } }, required: ['x', 'y'], not: { required: ['element'] } },
-        { properties: { kind: { const: 'type' } }, required: ['text'] },
-        { properties: { kind: { const: 'replace' } }, required: ['element', 'expected', 'text'] },
+        { properties: { kind: { const: 'type' } }, required: ['text', 'reader'] },
+        { properties: { kind: { const: 'replace' } }, required: ['element', 'expected', 'text', 'reader'] },
         { properties: { kind: { const: 'scroll' } }, required: ['delta'] },
         { properties: { kind: { const: 'key' } }, required: ['key'] },
       ],
@@ -280,7 +283,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
         snapshot: { type: 'string', minLength: 1, maxLength: 160 },
         actions: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['kind'], properties: {
           kind: { type: 'string', enum: ['click', 'type', 'replace', 'key', 'verify', 'wait'] }, element: { type: 'string', pattern: '^e[0-9]+$' },
-          text: { type: 'string', minLength: 1, maxLength: 2000 }, key: { type: 'string', enum: KEYS },
+          text: { type: 'string', minLength: 1, maxLength: 2000 }, reader: READER, key: { type: 'string', enum: KEYS },
           expected: { type: 'string', maxLength: 2000, description: 'Exact complete current field value, required for replace.' },
           target: { type: 'object', additionalProperties: false, required: ['name', 'controlType'], properties: { name: { type: 'string', maxLength: 512, description: 'Exact accessible name; an empty name requires an element anchor.' }, controlType: { type: 'string', minLength: 1, maxLength: 40 }, element: { type: 'string', pattern: '^e[0-9]{1,8}$' } } },
           value: { type: 'string', maxLength: 2000 },

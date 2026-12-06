@@ -129,8 +129,8 @@ export async function guardedSequence(
         if (step.kind === 'type' && (observation.focusedEditable !== true || node.actions?.type !== true)) throw new Error('The intended field is not editable.')
         if (step.kind === 'replace') replacementTarget(observation, node.id, step.expected)
         const action: DesktopAction = step.kind === 'click' ? { kind: 'click', snapshot: observation.snapshot, element: node.id }
-          : step.kind === 'type' ? { kind: 'type', snapshot: observation.snapshot, text: step.text }
-            : step.kind === 'replace' ? { kind: 'replace', snapshot: observation.snapshot, element: node.id, expected: step.expected, text: step.text }
+          : step.kind === 'type' ? { kind: 'type', snapshot: observation.snapshot, text: step.text, reader: step.reader }
+            : step.kind === 'replace' ? { kind: 'replace', snapshot: observation.snapshot, element: node.id, expected: step.expected, text: step.text, reader: step.reader }
             : { kind: 'key', snapshot: observation.snapshot, key: step.key }
         observationMayBeStale = true
         if (step.kind === 'click' && pressClick) {

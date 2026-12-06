@@ -140,7 +140,7 @@ describe('courier new controls', () => {
     vi.clearAllMocks()
     vi.mocked(readWhenReady).mockReset()
     browser.laneLastUrl.mockReturnValue(undefined)
-    browser.ensureAgentPage.mockResolvedValue({ goto: vi.fn().mockResolvedValue(undefined) })
+    browser.ensureAgentPage.mockResolvedValue({ goto: vi.fn().mockResolvedValue(undefined), url: () => 'https://example.test/form' })
   })
 
   it.each(['open', 'read'] as const)('shares the first open_page baseline with later %s readings', async (next) => {

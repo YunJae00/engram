@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright-core'
-import { pressCommits, pressKeeps, type PageMove, type PressTarget } from 'core'
+import { pressCommits, pressKeeps, type PageMove, type PressTarget, type Reader } from 'core'
 import { readFrames } from './page-reader.js'
 import { scrollDirection } from './page-scroll.js'
 import { handOn, inspectControl, unmark } from './page-target.js'
@@ -30,6 +30,8 @@ async function inspected(hand: Locator): Promise<ReturnType<typeof inspectContro
 }
 
 export type Ask = ((what: { words: string; url: string; scope?: string }) => Promise<'approve' | 'always' | 'cancel' | 'later'>) & { reading?: () => boolean }
+export type Held = () => boolean
+const left = (words: string): PageMove => ({ ok: false, refused: words.slice(0, 80), left: true })
 const commitsFor = (control: PressTarget, ask?: Ask) => pressCommits(control) || (ask?.reading?.() === true && pressKeeps(control.words))
 
 async function allowed(page: Page, words: string, ask?: Ask): Promise<'yes' | 'no' | 'theirs' | 'later'> {
@@ -102,7 +104,7 @@ async function showHand(page: Page, hand: Locator, kind: 'move' | 'press'): Prom
   } catch {}
 }
 
-export async function pressOn(page: Page, target: string, signal?: AbortSignal, ask?: Ask): Promise<PageMove> {
+export async function pressOn(page: Page, target: string, signal?: AbortSignal, ask?: Ask, held?: Held): Promise<PageMove> {
   let aim = await handOn(page, target, signal)
   if ('many' in aim) {
     const sole = await soleControl(page, target)
@@ -117,6 +119,7 @@ export async function pressOn(page: Page, target: string, signal?: AbortSignal, 
     const control = await inspected(hand)
     if (!control) return missing(target)
     const commits = commitsFor(control, ask)
+    if (commits && held?.()) return left(control.words)
     if (commits) {
       const said = await allowed(page, control.words, ask)
       if (said !== 'yes') return { ok: false, refused: control.words.slice(0, 80), ...(said === 'theirs' ? { theirs: true } : said === 'later' ? { later: true } : {}) }
@@ -136,7 +139,8 @@ export async function pressOn(page: Page, target: string, signal?: AbortSignal, 
   }
 }
 
-export async function typeText(page: Page, target: string, text: string, enter: boolean, signal?: AbortSignal): Promise<PageMove> {
+export async function typeText(page: Page, target: string, text: string, asked: boolean, signal?: AbortSignal, reader: Reader = 'app'): Promise<PageMove> {
+  const enter = asked && reader === 'app'
   const aim = await handOn(page, target, signal)
   if ('many' in aim) return ambiguity(page, target)
   if ('none' in aim) return missing(target)
@@ -153,6 +157,7 @@ export async function typeText(page: Page, target: string, text: string, enter: 
     await hand.fill(text, { timeout: FIND_TIMEOUT_MS })
     if (enter) await hand.press('Enter', { timeout: FIND_TIMEOUT_MS })
     await settle(page)
+    if (asked && !enter) return { ok: true, refused: `Enter in ${control.words || target}`, left: true }
     return enter ? { ok: true, changed: (await signature(page)) !== before } : { ok: true }
   } catch (err) {
     return { ok: false, error: actionError(err) }
@@ -161,7 +166,7 @@ export async function typeText(page: Page, target: string, text: string, enter: 
   }
 }
 
-export async function chooseOption(page: Page, target: string, option: string, signal?: AbortSignal, ask?: Ask): Promise<PageMove> {
+export async function chooseOption(page: Page, target: string, option: string, signal?: AbortSignal, ask?: Ask, held?: Held): Promise<PageMove> {
   const aim = await handOn(page, target, signal)
   if ('many' in aim) return ambiguity(page, target)
   if ('none' in aim) return missing(target)
@@ -179,7 +184,7 @@ export async function chooseOption(page: Page, target: string, option: string, s
       await settle(page)
       return { ok: true }
     }
-    if (commitsFor(control, ask)) return { ok: false, refused: control.words.slice(0, 80) }
+    if (commitsFor(control, ask)) return held?.() ? left(control.words) : { ok: false, refused: control.words.slice(0, 80) }
     await hand.click({ timeout: FIND_TIMEOUT_MS })
     await page.waitForTimeout(SETTLE_MS)
   } catch (err) {
@@ -187,7 +192,7 @@ export async function chooseOption(page: Page, target: string, option: string, s
   } finally {
     await unmark(page)
   }
-  return pressOn(page, option, signal, ask?.reading?.() ? ask : undefined)
+  return pressOn(page, option, signal, ask?.reading?.() ? ask : undefined, held)
 }
 
 async function viewport(page: Page): Promise<{ width: number; height: number } | null> {
@@ -231,7 +236,7 @@ export async function scrollPage(page: Page, to: string, signal?: AbortSignal): 
   } finally { await unmark(page) }
 }
 
-export async function pressPoint(page: Page, x: number, y: number, ask?: Ask, signal?: AbortSignal): Promise<PageMove> {
+export async function pressPoint(page: Page, x: number, y: number, ask?: Ask, signal?: AbortSignal, held?: Held): Promise<PageMove> {
   if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return { ok: false, error: 'a point is given in fractions of the picture, between 0 and 1' }
   let committed = false
   try {
@@ -255,6 +260,7 @@ export async function pressPoint(page: Page, x: number, y: number, ask?: Ask, si
     } finally { await target.dispose() }
     if (!there) return { ok: false, error: 'nothing is at that point of the picture' }
     const commits = commitsFor(there, ask)
+    if (commits && held?.()) return left(there.words || 'what is at that point')
     if (commits) {
       const said = await allowed(page, there.words, ask)
       if (said !== 'yes') return { ok: false, refused: there.words || 'what is at that point', ...(said === 'theirs' ? { theirs: true } : said === 'later' ? { later: true } : {}) }
@@ -287,7 +293,7 @@ export async function hoverOn(page: Page, target: string, signal?: AbortSignal):
   }
 }
 
-export async function pressKey(page: Page, named: string, signal?: AbortSignal, ask?: Ask): Promise<PageMove> {
+export async function pressKey(page: Page, named: string, signal?: AbortSignal, ask?: Ask, held?: Held): Promise<PageMove> {
   if (signal?.aborted) throw new Error('canceled')
   const key = [...KEYS].find(one => one.toLowerCase() === named.trim().toLowerCase()) ?? named
   if (!KEYS.has(key)) return { ok: false, error: `"${key}" is not a key that can be pressed here; one of ${[...KEYS].join(', ')}` }
@@ -309,6 +315,7 @@ export async function pressKey(page: Page, named: string, signal?: AbortSignal, 
           if (child) { frame = child; continue }
           const control = await hand.evaluate(inspectControl)
           const sends = key === 'Enter' && (control.posts || (control.editable && control.multiline))
+          if (!control.secret && (sends || control.posts || ((!control.field || key === 'Enter') && commitsFor(control, ask))) && held?.()) return left(`${key} in ${control.words || 'the focused field'}`)
           if (control.secret || !sends && (control.posts || ((!control.field || key === 'Enter') && commitsFor(control, ask))))
             return { ok: false, refused: `${key} here could submit or commit something` }
           if (sends) {

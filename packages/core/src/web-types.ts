@@ -1,3 +1,4 @@
+import type { Reader } from './people-text.js'
 export interface WebPage {
   requestedUrl?: string
   observation?: { page: string; document: number; revision: number }
@@ -22,6 +23,7 @@ export interface PageMove {
   theirs?: boolean
   later?: boolean
   committed?: boolean
+  left?: true
 }
 
 export interface WebCourier {
@@ -31,7 +33,7 @@ export interface WebCourier {
   typeInto?(field: string, text: string, signal?: AbortSignal): Promise<{ ok: boolean }>
   clickOn?(target: string, signal?: AbortSignal): Promise<{ ok: boolean }>
   press?(target: string, signal?: AbortSignal): Promise<PageMove>
-  typeText?(target: string, text: string, enter: boolean, signal?: AbortSignal): Promise<PageMove>
+  typeText?(target: string, text: string, enter: boolean, signal?: AbortSignal, reader?: Reader): Promise<PageMove>
   choose?(target: string, option: string, signal?: AbortSignal): Promise<PageMove>
   scroll?(to: string, signal?: AbortSignal): Promise<PageMove>
   hover?(target: string, signal?: AbortSignal): Promise<PageMove>

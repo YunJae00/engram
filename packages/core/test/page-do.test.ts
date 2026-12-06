@@ -30,7 +30,7 @@ describe('the lead makes each page move itself, with no second model picking con
       runTools: async (job: ToolSessionJob) => {
         calls.push('lead')
         const steps = job.tools.find(one => one.name === 'page_steps')!
-        const said = await steps.run({ steps: [{ do: 'press', target: '#1' }, { do: 'type', target: '#2', text: '2026' }, { do: 'choose', target: '#3', option: 'Shipped' }] })
+        const said = await steps.run({ steps: [{ do: 'press', target: '#1' }, { do: 'type', reader: 'app', target: '#2', text: '2026' }, { do: 'choose', target: '#3', option: 'Shipped' }] })
         return { answer: String(said).includes('Orders from 2026, shipped') ? '2026년 배송 완료 주문만 보이게 걸러 놨어요.' : '못 했어요.' }
       },
       quick: async () => { calls.push('quick'); return { text: '' } },
@@ -39,7 +39,7 @@ describe('the lead makes each page move itself, with no second model picking con
     expect(result.answer).toBe('2026년 배송 완료 주문만 보이게 걸러 놨어요.')
     expect(calls).toEqual(['lead'])
     expect(hands.press).toHaveBeenCalledWith('#1', expect.anything())
-    expect(hands.typeText).toHaveBeenCalledWith('#2', '2026', false, expect.anything())
+    expect(hands.typeText).toHaveBeenCalledWith('#2', '2026', false, expect.anything(), 'app')
     expect(hands.choose).toHaveBeenCalledWith('#3', 'Shipped', expect.anything())
   })
 
