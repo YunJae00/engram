@@ -11,16 +11,17 @@ const apps: ElectronApplication[] = []
 
 test.afterAll(async () => { for (const app of apps.splice(0)) await closeTestApp(app) })
 
-async function launch(name: string): Promise<{ page: Page; paths: VaultPaths; bot: string }> {
+async function launch(name: string): Promise<{ app: ElectronApplication; page: Page; paths: VaultPaths; bot: string }> {
   await mkdir(TMP, { recursive: true })
   const root = await mkdtemp(join(TMP, `e2e-friend-${name}-`)), mock = await mkdtemp(join(TMP, `e2e-friend-mock-${name}-`))
   await writeFile(join(mock, 'BOT-STEP.json'), '{"tool":"friend","args":{{task}}}')
   await writeFile(join(mock, 'BOT-ANSWER.md'), '{{done}}')
   await writeFile(join(mock, 'default.md'), '네.')
-  const paths = await initVault(root, { git: false })
+  const paths = await initVault(root, { git: false }), userData = await mkdtemp(join(TMP, `e2e-friend-userdata-${name}-`))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   const app = await electron.launch({
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
-    env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(TMP, `e2e-friend-userdata-${name}-`)), ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1', ENGRAM_FRIEND_LOOPBACK: '1' },
+    env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: userData, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1', ENGRAM_FRIEND_LOOPBACK: '1' },
   })
   apps.push(app)
   const page = await app.firstWindow()
@@ -28,7 +29,7 @@ async function launch(name: string): Promise<{ page: Page; paths: VaultPaths; bo
   await openActivity(page, 'bots')
   await createBotFromPlus(page, name)
   const bot = (await loadBots(paths)).find(one => one.name === name)!.id
-  return { page, paths, bot }
+  return { app, page, paths, bot }
 }
 
 async function say(side: Awaited<ReturnType<typeof launch>>, args: Record<string, unknown>): Promise<string[]> {
@@ -56,4 +57,26 @@ test('two apps become friends by an invite and a reply over the real link, and e
   await say(shop, { accept: reply })
   await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
   await expect.poll(async () => (await readFriends(friend.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+
+  const row = shop.page.getByTestId('sidebar-friend')
+  await expect(row).toHaveCount(1, { timeout: 30_000 })
+  const opened = shop.app.waitForEvent('window')
+  await row.click()
+  const room = await opened
+  await expect(room.getByTestId('room-view')).toBeVisible()
+  await expect(room.getByTestId('room-thread')).toHaveCount(1)
+  await expect(room.getByTestId('bots-input')).toHaveCount(1)
+  await expect(room.getByTestId('app-sidebar')).toHaveCount(0)
+  await expect(room.getByTestId('bots-view')).toHaveCount(0)
+  await expect(shop.page.getByTestId('bots-view')).toBeVisible()
+  const windows = shop.app.windows().length
+  await row.click()
+  await room.waitForTimeout(1_000)
+  expect(shop.app.windows().length).toBe(windows)
+
+  const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
+  await room.getByTestId('bots-input').fill('What did your team finish this week?')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect.poll(async () => (await readBotTranscript(shop.paths, id, 50)).map(turn => turn.role), { timeout: 60_000 }).toEqual(['user', 'assistant'])
+  await expect(room.getByTestId('room-thread').locator('.bubble-msg.assistant, [data-testid="room-state"]').first()).toBeVisible()
 })
