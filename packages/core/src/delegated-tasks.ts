@@ -33,6 +33,9 @@ const TEAM_MAX_RUNNING = 8
 const SELF_MAX_PARTS = 2
 const SELF_MAX_DEPTH = 1
 export const MEMBER_RESULT_CHARS = 2000
+export const CALLED_IN_MAX = 3
+export const CALLED_IN_STEPS = 8
+export const CALLED_IN_MS = 20_000
 export const hireCap = (team: TaskTeam): number => Math.min(team.maxHires, TEAM_MAX_HIRES)
 export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working'))
 export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string, reserved = false): TeamMember {

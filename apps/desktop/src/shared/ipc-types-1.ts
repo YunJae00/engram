@@ -152,7 +152,11 @@ export interface ChatTurnDto {
   errorKind?: string
   provider?: string
   files?: import('core').FileCard[]
+  by?: TurnSpeaker
+  mentions?: string[]
 }
+
+export interface TurnSpeaker { id: string; name: string }
 
 export interface DelegatedTaskDto {
   id: string

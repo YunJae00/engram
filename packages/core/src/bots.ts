@@ -68,6 +68,8 @@ export interface BotTurn {
   provider?: string
   asked?: string
   files?: FileCard[]
+  by?: { id: string; name: string }
+  mentions?: string[]
 }
 
 interface BotSuggestion {
@@ -399,6 +401,12 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
   }, live)
 }
 
+const speaker = (value: unknown): value is { id: string; name: string } => !!value && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
+const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every(one => typeof one === 'string')
+function readTurn({ by, mentions, ...turn }: BotTurn): BotTurn {
+  return { ...turn, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}) }
+}
+
 export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP): Promise<BotTurn[]> {
   try {
     const raw = await readFile(chatPath(paths, botId), 'utf8')
@@ -413,7 +421,7 @@ export async function readBotTranscript(paths: VaultPaths, botId: string, limit 
       try {
         const parsed = JSON.parse(line) as BotTurn
         if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string')
-          rows.push(parsed)
+          rows.push(readTurn(parsed))
       } catch {
       }
     }

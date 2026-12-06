@@ -8,8 +8,9 @@ const PRODUCT = ['packages/core/src/agent-session.ts', 'packages/core/src/agent-
 
 describe('where a message that comes mid-answer can erase shown words', () => {
   it('leaves the drop flag only on the first line that the lead\'s own words replace, never on a reset of the answer', () => {
-    expect(PRODUCT.flatMap(file => lines(file, /onReset\?*\.?\(true\)|drop: true|dropDraft/)).map(at => at.replace(/:\d+$/, ''))).toEqual(['apps/desktop/src/main/ipc.ts'])
+    expect(PRODUCT.flatMap(file => lines(file, /onReset\?*\.?\(true\)|drop: true|dropDraft/)).map(at => at.replace(/:\d+$/, ''))).toEqual(['apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/ipc.ts'])
     expect(source('apps/desktop/src/main/ipc.ts')).toContain("hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true })")
+    expect(source('apps/desktop/src/main/ipc.ts')).toContain("hide: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true, drop: true })")
     expect(source('packages/core/src/engine/types.ts')).toContain('onReset?(tool?: string): void')
     expect(source('packages/core/src/agent-loop.ts')).toContain('onReset?(tool?: string): void')
   })

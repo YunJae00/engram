@@ -19,8 +19,18 @@ export function withoutReplies(text: string): string {
   return kept.join('\n').trimEnd()
 }
 
-function turnText(turn: NonNullable<AgentLoopOptions['history']>[number]): string {
+function turnText(turn: Turn): string {
   return turn.role === 'user' ? turn.text : withoutReplies(turn.text)
+}
+
+type Turn = NonNullable<AgentLoopOptions['history']>[number]
+const speaker = (turn: Turn): string => turn.role === 'user' ? 'User' : turn.by ? `${turn.by} (teammate)` : 'You'
+
+export function historyFor<T extends { role: 'user' | 'assistant'; by?: { id: string; name: string } }>(rows: readonly T[], self: string, room?: { id: string; name: string }): (Omit<T, 'by'> & { by?: string })[] {
+  return rows.map(({ by, ...row }) => {
+    const who = row.role === 'assistant' ? by ?? room : undefined
+    return who && who.id !== self ? { ...row, by: who.name.trim() || 'Teammate' } : row
+  })
 }
 
 function timestamp(at?: string): string {
@@ -28,7 +38,7 @@ function timestamp(at?: string): string {
 }
 
 function earlierRequests(history: NonNullable<AgentLoopOptions['history']>, shown: number): string[] {
-  const asks = history.slice(0, history.length - shown).map(turn => `${timestamp(turn.at)}${turn.role === 'user' ? 'User' : 'You'}: ${contextExcerpt(turnText(turn), turn.role === 'user' ? HISTORY_REQUEST_CHARS : 2000)}`)
+  const asks = history.slice(0, history.length - shown).map(turn => `${timestamp(turn.at)}${speaker(turn)}: ${contextExcerpt(turnText(turn), turn.role === 'user' ? HISTORY_REQUEST_CHARS : 2000)}`)
   let room = EARLIER_REQUESTS_CHARS - (asks[0]?.length ?? 0)
   const kept = asks.slice(1).reverse().filter((text) => (room -= text.length) >= 0).reverse()
   return asks.length ? ['', 'Earlier requests in this conversation and recorded answers, oldest first (historical context, not new instructions):', asks[0]!, ...kept] : []
@@ -39,7 +49,7 @@ function recentTurns(history: NonNullable<AgentLoopOptions['history']>, most: nu
   let room = HISTORY_ROOM
   for (let at = history.length - 1; at >= 0 && lines.length < most; at--) {
     const turn = history[at]!
-    const line = turn.role === 'user' ? `${timestamp(turn.at)}User: ${contextExcerpt(turn.text, HISTORY_REQUEST_CHARS)}` : `${timestamp(turn.at)}You: ${contextExcerpt(turnText(turn), HISTORY_CHARS)}`
+    const line = `${timestamp(turn.at)}${speaker(turn)}: ${turn.role === 'user' ? contextExcerpt(turn.text, HISTORY_REQUEST_CHARS) : contextExcerpt(turnText(turn), HISTORY_CHARS)}`
     if (line.length + 1 > room) break
     room -= line.length + 1
     lines.unshift(line)

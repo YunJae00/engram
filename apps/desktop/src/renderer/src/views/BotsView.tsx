@@ -93,7 +93,7 @@ export const BotsView = memo(function BotsView({ active }: { active: boolean }) 
             <PreviewDeck overlay active={active} frames={frames} compact={compact} key={selected.id} lane={botChannel(selected.id)} busy={busy} lang={threadLang(messages)} state={messages.at(-1)?.error ? 'stopped' : offer?.kind === 'asked' ? 'waiting' : 'recorded'} />
             <div className="bots-thread conversation-thread" data-testid="bots-thread" ref={listRef}>
               {messages.length === 0 && threadLoaded && <BotEmpty bot={selected} />}
-              <BotMessages firstKey={-older} messages={messages} busy={busy} status={status} since={startedAt ?? undefined} workLines={workLines} keptWork={keptWork}> 
+              <BotMessages firstKey={-older} messages={messages} bots={bots} busy={busy} status={status} since={startedAt ?? undefined} workLines={workLines} keptWork={keptWork}> 
                 <ThreadAsks botId={selected.id} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
                 <PermissionCard lane={botChannel(selected.id)} />
               </BotMessages>

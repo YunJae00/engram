@@ -158,6 +158,7 @@
       "class": "gate",
       "against": [
         "apps/desktop/src/main/aside-ipc.ts#registerAsideIpc(text)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
         "apps/desktop/src/main/runner.ts#runCase(next.text)",
         "text"
       ],
@@ -909,7 +910,8 @@
       "against": [
         "apps/desktop/src/main/answer.ts#selfOf(bot.name.trim())",
         "apps/desktop/src/main/ipc.ts#registerIpc(bot.name)",
-        "name"
+        "name",
+        "packages/core/src/mentions.ts#mentionRoster(bot.name.trim())"
       ],
       "owner": "step3-pgen-e"
     },

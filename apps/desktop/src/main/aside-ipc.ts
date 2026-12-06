@@ -15,6 +15,7 @@ interface AsideIpcDeps {
   busy(channel: string): boolean
   reading(channel: string): boolean
   followUp(channel: string, text: string): Promise<boolean>
+  callIn?(channel: string, text: string): Promise<boolean>
   stop?(channel: string, said: string): Promise<void>
 }
 
@@ -53,9 +54,10 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
       return { ok: true, action: 'stop', reply }
     }
-    if (!busy || !deps.reading(channel)) return { ok: false }
     const stopsBefore = stops.get(channel) ?? 0
     const stopped = (): boolean => (stops.get(channel) ?? 0) !== stopsBefore
+    if (busy && deps.callIn && await deps.callIn(channel, text.trim())) return { ok: true }
+    if (!busy || !deps.reading(channel)) return { ok: false }
     const said = text.trim()
     const botId = channel.slice('bot-'.length)
     const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, botId, said, stopped))

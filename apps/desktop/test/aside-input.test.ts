@@ -542,3 +542,19 @@ it('c11b r3: words said mid-work go to the running model with one wording whatev
     expect(frames[0]).toContain('Answer them in one short line')
   } finally { await done() }
 })
+
+it('a message calling a teammate in while work runs goes to that teammate, also when the work is not reading, and never reaches the running work', async () => {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const cache = await mkdtemp(join(temporary, 'aside-called-in-'))
+  const paths = { cache } as VaultPaths
+  const held: string[] = [], called: string[] = []
+  registerAsideIpc({ paths, busy: () => true, reading: () => held.length === 0, followUp: async (_channel, text) => { held.push(text); return true }, callIn: async (_channel, text) => { if (!text.includes('@')) return false; called.push(text); return true } })
+  try {
+    await expect(handlers.get('chat:say')!({}, 'bot-florist', '수국도 넣어줘')).resolves.toMatchObject({ ok: true })
+    await expect(handlers.get('chat:say')!({}, 'bot-florist', '@다온 수국 들어왔어?')).resolves.toEqual({ ok: true })
+    expect(called).toEqual(['@다온 수국 들어왔어?'])
+    expect(held).toEqual(['수국도 넣어줘'])
+    expect((await readBotTranscript(paths, 'florist')).map(turn => turn.text)).toEqual(['수국도 넣어줘'])
+  } finally { await rm(cache, { recursive: true, force: true }) }
+})

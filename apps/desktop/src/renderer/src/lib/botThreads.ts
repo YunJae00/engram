@@ -59,7 +59,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}) })
+const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -81,7 +81,7 @@ export function botOfChannel(channel: string): string | null {
 function streamingAt(list: BotMessage[]): number {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i]
-    if (m && m.role === 'assistant' && m.streaming) return i
+    if (m && m.role === 'assistant' && m.streaming && !m.by) return i
   }
   return -1
 }
@@ -104,6 +104,28 @@ function pendingTail(list: BotMessage[]): BotMessage[] {
   if (at < 0) return []
   const before = list[at - 1]
   return before && before.role === 'user' ? list.slice(at - 1) : list.slice(at)
+}
+
+type Spoken = Extract<EngramEvent, { type: 'chat:token' | 'chat:done' | 'chat:error' }> & { by: NonNullable<BotMessage['by']> }
+function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
+  let at = list.length - 1
+  while (at >= 0 && !(list[at]!.streaming && list[at]!.by?.id === event.by.id)) at--
+  const row = list[at]
+  const next = [...list]
+  if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
+  if (event.type === 'chat:done') {
+    if (row) return event.text.trim() || row.text.trim() ? next.map((m, i) => i === at ? { ...m, text: event.text || m.text, streaming: false } : m) : [...next.slice(0, at), ...next.slice(at + 1)]
+    return next.some(m => m.by?.id === event.by.id && m.text === event.text) || !event.text.trim() ? next : [...next, { role: 'assistant', text: event.text, by: event.by }]
+  }
+  if (event.reset) {
+    if (!row?.text.trim()) return next
+    if (event.drop) { next[at] = { ...row, checking: true }; return next }
+    next[at] = { ...row, streaming: false, progress: true }
+    return [...next, { role: 'assistant', text: '', streaming: true, by: event.by }]
+  }
+  if (!row) return [...next, { role: 'assistant', text: event.text, streaming: true, by: event.by }]
+  next[at] = row.checking ? { ...row, text: event.text, checking: undefined } : { ...row, text: row.text + event.text }
+  return next
 }
 
 export function createBotThreads(initialSelected: string | null = null) {
@@ -365,8 +387,12 @@ export function createBotThreads(initialSelected: string | null = null) {
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
           doneSeen: current.doneSeen + 1,
           ...(event.working && !current.busy ? { adopted: true, messages: seated(current.messages) } : {}),
-          ...(!event.working ? { workLines: [], keptWork: current.workLines.length ? current.workLines : current.keptWork, messages: withWork(current.messages.filter(m => !m.streaming || (m.text && !m.checking)).map(m => ({ ...m, streaming: false })), current.workLines) } : {}),
+          ...(!event.working ? { workLines: [], keptWork: current.workLines.length ? current.workLines : current.keptWork, messages: withWork(current.messages.filter(m => m.by || !m.streaming || (m.text && !m.checking)).map(m => m.by ? m : { ...m, streaming: false }), current.workLines) } : {}),
         })
+        return id
+      }
+      if ((event.type === 'chat:token' || event.type === 'chat:done' || event.type === 'chat:error') && event.by) {
+        patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token')
         return id
       }
       if (event.type === 'chat:offer') {

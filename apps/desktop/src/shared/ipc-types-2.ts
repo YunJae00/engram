@@ -1,4 +1,4 @@
-import type { NoteDto, MissionFrameDto, EngineHealthReason, UpdateCheckDto, EngineStatusDto, SweepReportDto, AppSettingsDto, FirstSetupDto, EngineLoginDto } from './types.js'
+import type { NoteDto, MissionFrameDto, EngineHealthReason, UpdateCheckDto, EngineStatusDto, SweepReportDto, AppSettingsDto, FirstSetupDto, EngineLoginDto, TurnSpeaker } from './types.js'
 import type { DesktopControlStatusDto } from './desktop.js'
 import type { DevUpdate } from './developers.js'
 
@@ -42,17 +42,17 @@ export type EngramEvent =
   | { type: 'sweep:job'; job: string; index: number; total: number }
   | { type: 'sweep:done'; report: SweepReportDto }
   | { type: 'sweep:error'; message: string }
-  | { type: 'chat:token'; channel: string; text: string; reset?: boolean; drop?: boolean; tool?: string }
+  | { type: 'chat:token'; channel: string; text: string; reset?: boolean; drop?: boolean; tool?: string; by?: TurnSpeaker }
   | {
       type: 'chat:done'
       channel: string
       text: string
       evidence?: import('core').TurnEvidence
       files?: import('core').FileCard[]
-
+      by?: TurnSpeaker
       offer?: { kind: 'asked'; question: string; options: string[] }
     }
-  | { type: 'chat:error'; channel: string; message: string; kind?: EngineHealthReason; provider?: string }
+  | { type: 'chat:error'; channel: string; message: string; kind?: EngineHealthReason; provider?: string; by?: TurnSpeaker }
   | { type: 'firstSetup:changed'; status: FirstSetupDto }
   | { type: 'agent:live'; on: boolean; url?: string; lane?: string }
   | { type: 'agent:pointer'; x: number; y: number; kind: 'move' | 'press' }

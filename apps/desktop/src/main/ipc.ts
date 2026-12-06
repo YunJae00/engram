@@ -16,6 +16,7 @@ import {
   withoutSecrets,
   noteActivation,
   appendBotTurn,
+  calledIn,
   approveCard,
   badgeOf,
   buildLineage,
@@ -119,7 +120,8 @@ import { isHelperLane } from './helper-lanes.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firstLineSaw } from './first-line.js'
-import { beginAnswer, type AnswerOptions, type Answering } from './answer.js'
+import { beginAnswer, callIn, laneOf, type Answered, type AnswerOptions, type Answering, type World } from './answer.js'
+import { stopAsked } from './locale/stop-words.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
@@ -562,6 +564,7 @@ function askBeforePress(channel: string, approvals: ReturnType<typeof approvalsS
 }
 
 const chatAborts = new Set<{ controller: AbortController; channel: string; ended: Promise<void> }>()
+const calledIns = new Set<{ controller: AbortController; channel: string; ended: Promise<void> }>()
 
 export function abortAllChat(channel?: string): void {
   dropFollowUps(channel)
@@ -575,7 +578,7 @@ export function abortAllChat(channel?: string): void {
   for (const [lane, claim] of routineLanes) {
     if (channel === undefined || channel === lane) claim.abort()
   }
-  for (const entry of chatAborts) {
+  for (const entry of [...chatAborts, ...calledIns]) {
     if (channel !== undefined && entry.channel !== channel) continue
     entry.controller.abort()
   }
@@ -619,7 +622,7 @@ export function registerIpc(ctx: VaultContext): void {
   const lastTurns = new Map<string, { message: string; steps: TurnStep[]; keepGoal?: string; execution?: NonNullable<Routine['task']>['execution']; scripts?: TurnScript[] }>()
 
   const stopChat = stopper(paths, {
-    ends: channel => [...chatAborts].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
+    ends: channel => [...chatAborts, ...calledIns].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
     goal: channel => turnGoals.get(channel),
     abort: abortAllChat,
     halt: async channel => {
@@ -632,8 +635,9 @@ export function registerIpc(ctx: VaultContext): void {
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
   registerAsideIpc({
     paths,
-    busy: (channel) => answering.has(channel) || tasks.activeChannels().includes(channel),
+    busy: (channel) => answering.has(channel) || tasks.activeChannels().includes(channel) || [...calledIns].some(run => run.channel === channel),
     reading: readingFollowUps,
+    callIn: (channel, text) => callInChat({ engineId: '', message: text, history: [], channel, botId: channel.slice('bot-'.length) }),
     followUp,
     stop: stopChat,
   })
@@ -1177,8 +1181,53 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
-    return request.message.trim().startsWith('/') ? sendChat(request) : tasks.chat(request)
+    if (request.message.trim().startsWith('/')) return sendChat(request)
+    const channel = request.channel ?? `bot-${request.botId}`
+    if (stopAsked(request.message) && [...calledIns].some(run => run.channel === channel)) {
+      await appendBotTurn(paths, request.botId, { role: 'user', text: request.message.trim(), at: new Date().toISOString() })
+      return stopChat(channel)
+    }
+    if (!request.attachments?.length && await callInChat(request)) return broadcast({ type: 'bot:working', channel, working: false })
+    return tasks.chat(request)
   })
+
+  async function callInChat(request: ChatRequestDto): Promise<boolean> {
+    const channel = request.channel ?? `bot-${request.botId}`
+    if (!calledIn(request.message, await loadBots(paths), request.botId).length) return false
+    const engine = await chatEngine(ctx.engines)
+    if (!engine || isLimited('claude', channel)) return false
+    const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error)
+    const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}) })) }
+    const korean = threadKorean(request.message, saved)
+    const settings = await loadSettings()
+    const run = { controller: new AbortController(), channel, ended: Promise.resolve() }
+    const called = await callIn(world, request.message, {
+      signal: run.controller.signal,
+      heard: async bots => { await appendBotTurn(paths, request.botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: new Date().toISOString(), mentions: bots.map(bot => bot.id) }) },
+      each: async (bot, speaking) => {
+        const lane = `bot-${laneOf(speaking)}`, by = { id: bot.id, name: bot.name.trim() }
+        return {
+          tools: await botToolSet({ channel: lane, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined), earlierOutputs: [], recovery: null, remembered: [], guided: false, webOnly: false, audit: () => undefined }),
+          ack: { channel: lane, korean, interactive: true, limited: false, secret: false, engine: () => chatEngine(ctx.engines), show: line => broadcast({ type: 'chat:token', channel, by, text: `${line}\n\n` }), hide: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true, drop: true }) },
+          onToken: (text, held) => { if (!held) broadcast({ type: 'chat:token', channel, by, text }) },
+          onReset: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true }),
+        }
+      },
+    })
+    if (!called) return false
+    const deliver = async (bot: { id: string; name: string }, { trace }: Answered): Promise<void> => {
+      const by = { id: bot.id, name: bot.name.trim() }
+      for (const row of world.history.filter(one => one.by?.id === bot.id && one.text.trim()))
+        await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.progress ? { progress: true } : {}), ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
+      broadcast(trace.error ? { type: 'chat:error', channel, by, message: trace.error, provider: brainName(engine.id) } : { type: 'chat:done', channel, by, text: trace.final.text })
+      const filing = ctx.engines[0]
+      if (!trace.error && trace.end === 'done' && trace.final.text.trim() && filing)
+        void asBackground(() => tierPurpose.run('memory', () => rememberTurn({ engine: filing, workdir: engineCwd(paths), paths, botId: bot.id, channel: `bot-${laneOf({ botId: bot.id, room: { id: request.botId, name: '', speaker: by.name } })}`, message: request.message, answer: trace.final.text, places: [] }))).catch(error => flog('bot-memory', error))
+    }
+    run.ended = Promise.all(called.answers.map((answering, index) => answering.then(done => deliver(called.called[index]!, done)).catch(error => flog('called-in', error)))).then(() => { calledIns.delete(run) })
+    calledIns.add(run)
+    return true
+  }
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {
     if ([...chatAborts].some(entry => entry.channel === (request.channel ?? 'panel'))) throw new Error('The previous turn is still stopping. Please try again shortly.')

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { addBotTask, backgroundOpen, calendarLine, createBot, engineCwd, ESCALATE_TOOL, initVault, isUntitledBotName, listTasks, loadBots, removeBotTask, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
+import { addBotTask, backgroundOpen, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, mergeMemory, PERSON_MEMORY, removeBotTask, renderMemory, runBot, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type Engine, type PromptContext, type VaultPaths, type WebCourier } from 'core'
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
@@ -15,14 +15,18 @@ function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
   return { ...(name ? { name } : {}), ...(name && role ? { role } : {}), ...(brief ? { brief } : {}) }
 }
 
+type Speaker = { id: string; name: string }
 export interface World {
   paths: VaultPaths
   botId: string
   engine: Engine
   courier?: WebCourier
-  history: (NonNullable<LoopOptions['history']>[number] & { progress?: boolean; error?: string; result?: boolean })[]
+  history: (Omit<NonNullable<LoopOptions['history']>[number], 'by'> & { progress?: boolean; error?: string; result?: boolean; by?: Speaker; mentions?: string[] })[]
   team?: ReturnType<typeof teamRunner>
+  room?: Speaker & { speaker: string }
 }
+
+export const laneOf = (world: Pick<World, 'botId' | 'room'>): string => world.room ? `${world.room.id}@${world.botId}` : world.botId
 
 export interface AnswerTrace {
   message: string
@@ -69,7 +73,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
   const { paths, botId } = world
   const kit = toolKit({
     paths,
-    channel: `bot-${botId}`,
+    channel: `bot-${laneOf(world)}`,
     courier: world.courier ?? plainCourier,
     retrieve: async () => [],
     log: () => {},
@@ -97,7 +101,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
 }
 
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
-const replyRow = (trace: AnswerTrace, result?: boolean): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}) })
+const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
   const { signal, ack, internal, waits, result, ...rest } = options
@@ -106,19 +110,21 @@ export async function answer(world: World, message: string, options: AnswerOptio
 }
 
 export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal' | 'waits' | 'result'> = {}): Answering {
-  const { paths, botId } = world
-  const engine = world.team?.leadEngine(`bot-${botId}`, world.engine) ?? world.engine
+  const { paths, botId, room } = world
+  const lane = laneOf(world)
+  const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
   const { signal, ack: asked = {}, internal, waits, result: resultRow } = options
-  const history = world.history.filter(one => !one.progress && !one.error)
+  const by = room ? { id: botId, name: room.speaker } : undefined
+  const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   if (!internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
-  const channel = asked.channel ?? `bot-${botId}`
+  const channel = asked.channel ?? `bot-${lane}`
   const korean = asked.korean ?? threadKorean(message, world.history)
   const turn = signal ?? new AbortController().signal
   let firstRow: World['history'][number] | undefined
-  const shownFirst = () => { if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true }) }
+  const shownFirst = () => { if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) }) }
   const ack = (said: string, hide = asked.hide): ReturnType<typeof beginFirstLine> => {
     const begun = beginFirstLine({
       interactive: true, limited: false, secret: false, engine: async () => engine,
@@ -141,12 +147,12 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
       return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {
         guided: false,
-        session: botId,
+        session: lane,
         history,
         ...loop,
         ...(shortlist ? { skills: shortlist } : {}),
         role,
-        ...(role === 'deep' ? { session: `${loop.session ?? botId}:deep` } : {}),
+        ...(role === 'deep' ? { session: `${loop.session ?? lane}:deep` } : {}),
         ...(native ? { native } : {}),
         ...(ended ? { signal: ended } : {}),
         ...(steer ? { takeSteer: steer, firstLine: () => firstLineState(channel) } : {}),
@@ -179,7 +185,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
       const roster = await teamContext(paths, botId, jobs)
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
-      const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
+      const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
       const escalate: AgentTool = { ...ESCALATE_TOOL, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
       try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }
@@ -200,9 +206,36 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
     if (signal?.aborted) trace.end = 'stop'
     const apart = firstApart(trace)
     if (firstRow && apart) firstRow.text = apart
-    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow))
-    else world.history.push(replyRow(trace, resultRow))
+    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by))
+    else world.history.push(replyRow(trace, resultRow, by))
     return { trace, ...(result ? { result } : { failure }) }
   }
   return { run, end: () => endFirstLine(channel) }
+}
+
+export interface CallInOptions {
+  signal?: AbortSignal
+  heard?(called: Bot[]): Promise<void> | void
+  each?(bot: Bot, world: World): Promise<Pick<AnswerOptions, 'tools' | 'ack' | 'onToken' | 'onReset' | 'onStep'>> | Pick<AnswerOptions, 'tools' | 'ack' | 'onToken' | 'onReset' | 'onStep'>
+}
+
+export async function callIn(world: World, message: string, options: CallInOptions = {}): Promise<{ called: Bot[]; answers: Promise<Answered>[] } | undefined> {
+  const bots = await loadBots(world.paths)
+  const called = calledIn(message, bots, world.botId)
+  if (!called.length) return undefined
+  const roomName = bots.find(bot => bot.id === world.botId)?.name.trim() ?? ''
+  await options.heard?.(called)
+  const person = await loadBotMemory(world.paths, PERSON_MEMORY)
+  const prepared = await Promise.all(called.map(async bot => {
+    const speaking: World = { ...world, botId: bot.id, room: { id: world.botId, name: roomName, speaker: bot.name.trim() } }
+    const own = await options.each?.(bot, speaking) ?? {}
+    const memory = renderMemory(mergeMemory(person, await loadBotMemory(world.paths, bot.id)))
+    return { speaking, own, memory }
+  }))
+  const answers = prepared.map(({ speaking, own, memory }) => {
+    const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(CALLED_IN_MS)])
+    return answer(speaking, message, { ...own, internal: true, signal, maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)), ...(memory ? { memory } : {}) })
+  })
+  world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) })
+  return { called, answers }
 }

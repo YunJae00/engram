@@ -38,7 +38,7 @@ export function conversationProgress(paths: VaultPaths) {
   return {
     flush,
     observe(event: EngramEvent): void {
-      if (!('channel' in event) || !event.channel?.startsWith('bot-')) return
+      if (!('channel' in event) || !event.channel?.startsWith('bot-') || ('by' in event && event.by)) return
       const channel = event.channel
       if (event.type === 'chat:token') {
         if (event.reset) {

@@ -205,7 +205,7 @@ describe('instant first line', () => {
     expect(ipc).not.toMatch(/beginFirstLine|firstLineNote|await firstLine/)
     expect(turn).toContain('const up = firstLineState(channel)')
     expect(turn).not.toMatch(/await firstLine/)
-    expect(turn).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
+    expect(turn).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
     expect(turn).toContain("const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now")
     expect(turn.indexOf('const decided = await quick')).toBeLessThan(turn.indexOf("lead('work'"))
     expect(turn.indexOf('beginFirstLine({')).toBeLessThan(turn.indexOf('runBot('))

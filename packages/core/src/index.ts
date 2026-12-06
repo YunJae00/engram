@@ -52,7 +52,7 @@ export * from './jobs/sweep.js'
 export { prepareInitialFiling } from './jobs/initial-filing.js'
 export { safeInboxName, callMemoryTool, MEMORY_MCP_TOOLS } from './mcp.js'
 export { officeWriteUnverified, OFFICE_CLOSED } from './office-verification.js'
-export { withoutReplies } from './agent-history.js'
+export { historyFor, withoutReplies } from './agent-history.js'
 export { officeArithmeticFault } from './office-arithmetic.js'
 export * from './capture.js'
 export * from './web-types.js'
@@ -92,7 +92,8 @@ export { teamTool } from './team-tools.js'; export * from './team-hire-tools.js'
 export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER_DAY, LINK_PER_HOUR, type Asker, type LinkDecision, type LinkExchange, type LinkRule, type Mate, type StaffLinks } from './staff-link-policy.js'
 export * from './company-tools.js'
 export { checkedSearch } from './teammate-search.js'
-export { backgroundOpen, hireCap, hireRefusal, jobPart } from './delegated-tasks.js'
+export { backgroundOpen, hireCap, hireRefusal, jobPart, CALLED_IN_MAX, CALLED_IN_MS, CALLED_IN_STEPS } from './delegated-tasks.js'
+export { calledIn, calledInTools, mentionRoster, mentions } from './mentions.js'
 export {
   factScore,
   forgetFactText,

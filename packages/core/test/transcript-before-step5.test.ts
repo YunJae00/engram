@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createBot, readBotTranscript } from '../src/bots.js'
-import { conversation } from '../src/agent-history.js'
+import { conversation, historyFor } from '../src/agent-history.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -17,7 +17,7 @@ describe('a transcript stored before step 5', () => {
     await writeFile(join(paths.cache, 'bot-chats', `${bot.id}.jsonl`), raw)
     const turns = await readBotTranscript(paths, bot.id)
     expect(turns).toEqual(raw.trim().split('\n').map(line => JSON.parse(line)))
-    const shown = conversation(turns.filter(turn => !turn.progress && !turn.error)).join('\n')
+    const shown = conversation(historyFor(turns.filter(turn => !turn.progress && !turn.error), bot.id)).join('\n')
     expect(shown).toContain('You: 어느 지점 일정이 먼저 필요하세요?\n\n- 성수점\n- 연남점')
     expect(shown).not.toContain('```replies')
     expect(await readFile(join(paths.cache, 'bot-chats', `${bot.id}.jsonl`), 'utf8')).toBe(raw)
