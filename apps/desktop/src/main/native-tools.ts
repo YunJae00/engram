@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { artifactHref, fileWorkTools, renameWithRetry, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
-import { artifactDirectory, ensureTaskFolder, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, twinsFile } from './file-work.js'
+import { artifactDirectory, ensureTaskFolder, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
 import { flog } from './flog.js'
 import { noteScript } from './turn-scripts.js'
 
@@ -57,7 +57,7 @@ export function workspaceRoute(policy: Pick<NativePolicy, 'cwd' | 'workspace' | 
   const cwd = actualSync(policy.cwd), box = actualSync(policy.workspace), path = actualSync(resolve(cwd, target))
   const place = within(cwd, path) ? relative(cwd, path) : outside && within(box, path) ? relative(box, path) : ''
   const folder = join(box, dirname(place))
-  if (!place || dirname(place) === '.' || [join(box, 'tasks'), policy.privateDir, ...(policy.cacheDir ? [policy.cacheDir] : [])].some(own => within(actualSync(own), folder))) return undefined
+  if (!place || dirname(place) === '.' || !textOutputName(basename(place)) || [join(box, 'tasks'), policy.privateDir, ...(policy.cacheDir ? [policy.cacheDir] : [])].some(own => within(actualSync(own), folder))) return undefined
   return statSync(folder, { throwIfNoEntry: false })?.isDirectory() ? routeText(place.split(/[\\/]/).join('/')) : undefined
 }
 
@@ -91,7 +91,7 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
         const theirs = inBox(path) && (found ? found.isFile() && namedBy(policy.named, path) : inBox(folder) && namedBy(policy.named, folder) && await lstat(folder).then(info => info.isDirectory(), () => false))
         return within(cwd, path) || theirs
           ? { behavior: 'allow', updatedInput: { ...input, [key]: path } }
-          : deny(`Write and Edit make new files only inside the task folder ${policy.cwd}; a file the person named that they already keep in their workspace can be changed where it is. Save deliverables with file_create_copy, file_create_workbook or render_file so they are linked and checked; a name with folders puts the new file at that path in the person's workspace.`)
+          : deny(`Write and Edit make new files only inside the task folder ${policy.cwd}; a file the person named that they already keep in their workspace can be changed where it is. Save deliverables with file_create_copy, file_create_workbook or render_file so they are linked and checked.`)
       }
       const roots = await Promise.all(policy.roots.map(actualPath))
       const cache = policy.cacheDir ? await actualPath(policy.cacheDir) : undefined

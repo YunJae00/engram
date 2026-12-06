@@ -121,7 +121,7 @@ export { recordedSteps, successfulTurnSteps, type TurnStep } from './routine-rec
 export { routineTask, routineTaskPrompt } from './routine-task.js'
 export { DesktopControlLease } from './desktop-control-lease.js'
 export type { ToolOutcome } from './agent-loop.js'
-export { artifactHref, fileWorkTools, resolveArtifact, saveArtifact, readArtifact, validateTextTable } from './file-work.js'
+export { artifactHref, fileWorkTools, TEXT_FILE_EXTENSIONS, resolveArtifact, saveArtifact, readArtifact, validateTextTable } from './file-work.js'
 export { priorOutputs, priorOutputLines } from './prior-outputs.js'
 export { evidenceTools, evidenceFault } from './work-evidence.js'
 export { findLocalFiles } from './file-search.js'

@@ -10,7 +10,7 @@ import { readPackage, validatePackage } from './document-package.js'
 const MAX_BYTES = 20_000_000
 const CONTENT_BYTES = 8_000_000
 const MAX_CHARS = 24_000
-const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.json', '.csv', '.tsv']
+export const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.json', '.csv', '.tsv']
 const TEXT = new Set(TEXT_FILE_EXTENSIONS)
 const SCRIPTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1'])
 const DOCUMENTS = new Set([...DOCUMENT_EXTENSIONS, '.pdf', '.hwpx'])
@@ -277,7 +277,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     },
     {
       name: 'file_create_copy',
-      description: "Save a new text, CSV or JSON file in the output folder and read it back; a name with folders puts it at that path in the person's workspace; sourcePath and expectedSha256 revise a read file as a copy. Returns its link.",
+      description: 'Save a new text, CSV or JSON file in the output folder and read it back; sourcePath and expectedSha256 revise a read file as a copy. Returns its link.',
       argsSchema: schema({ name: key, content: { type: 'string', maxLength: CONTENT_BYTES }, sourcePath: key, expectedSha256: key, fromPath: key }, ['name']),
       async run(args, context) {
         if (Object.keys(args).some((key) => !['name', 'content', 'sourcePath', 'expectedSha256', 'fromPath'].includes(key))) throw new Error('Unsupported file-copy argument.')

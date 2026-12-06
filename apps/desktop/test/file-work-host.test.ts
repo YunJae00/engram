@@ -9,6 +9,7 @@ vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: 
 import { pathToFileURL } from 'node:url'
 import { artifactDirectory, botFileTools as fileTools, linkedOutputs, placeInTask, previousVersions, taskOutputs, twinsFile } from '../src/main/file-work.js'
 import { appFileHost, registerArtifactIpc } from '../src/main/file-host.js'
+import { workspaceRoute } from '../src/main/native-tools.js'
 
 const hostFileTools = (paths: Parameters<typeof fileTools>[0], lane: string, attached?: string[], handIn?: string[], consent?: Parameters<typeof fileTools>[4]) => fileTools(paths, lane, attached, handIn, consent, appFileHost)
 
@@ -514,4 +515,19 @@ it('a room reopens its own file by name even when another room later saved a fil
   expect(reopened.content).toBe('토마토 매일\n')
   await expect(run(botFileTools(paths, 'bakery'), 'file_read', { path: '텃밭-물주기.md' })).rejects.toThrow('Supply an absolute path')
   expect(state.confirm).not.toHaveBeenCalled()
+})
+
+it('the route a refused write names is one the same bot\'s save tool takes, and a name that tool would refuse gets no route', async () => {
+  const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-31')
+  await mkdir(join(paths.workspace, '공방', '주문'), { recursive: true })
+  await mkdir(task, { recursive: true })
+  const policy = { cwd: task, workspace: paths.workspace, cacheDir: paths.cache, privateDir: paths.privateDir }
+  const routed = workspaceRoute(policy, '공방/주문/목요일 납품.md', false)!
+  const name = /name "([^"]+)"/.exec(routed)![1]!
+  const copy = botFileTools(paths, 'lane', [], [task]).find(tool => tool.name === 'file_create_copy')!
+  expect(JSON.parse(await copy.run({ name, content: '머그 12개\n' }, { task: '' })).placed).toMatchObject({ moved: 1 })
+  expect(await readFile(join(paths.workspace, '공방', '주문', '목요일 납품.md'), 'utf8')).toBe('머그 12개\n')
+  expect(workspaceRoute(policy, '공방/주문/도안.pdf', false)).toBeUndefined()
+  expect(workspaceRoute(policy, '공방/주문/화,목.md', false)).toBeUndefined()
+  expect(workspaceRoute(policy, '공방/주문/가마.html', false)).toContain('name "공방/주문/가마.html"')
 })

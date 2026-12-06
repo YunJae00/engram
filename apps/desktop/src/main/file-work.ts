@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { artifactHref, fileWorkTools, renameWithRetry, workbookTool, resolveArtifact, findLocalFiles, type VaultPaths, type AgentTool, type TurnStep } from 'core'
+import { artifactHref, fileWorkTools, renameWithRetry, TEXT_FILE_EXTENSIONS, workbookTool, resolveArtifact, findLocalFiles, type VaultPaths, type AgentTool, type TurnStep } from 'core'
 import { flog } from './flog.js'
 import type { renderTool } from './render-file.js'
 import type { Ask } from './page-actions.js'
@@ -38,7 +38,7 @@ export const OUTPUT_BYTES = 50_000_000
 const SAVES = /^file_(create_copy|create_workbook|edit_package)$/
 export const OUTPUT_EXTENSIONS: ReadonlySet<string> = new Set('.pdf .docx .xlsx .pptx .csv .tsv .md .txt .json .html .png .jpg .jpeg .svg .gif .py .js .ts .sh .ps1 .zip'.split(' '))
 export const CORE_OUTPUTS: ReadonlySet<string> = new Set(['.txt', '.md', '.json', '.csv', '.tsv', '.docx', '.pptx', '.xlsx'])
-const TEXT_OUTPUTS = new Set(['.html', '.svg', '.py', '.js', '.ts', '.sh', '.ps1'])
+const TEXT_OUTPUTS = new Set([...TEXT_FILE_EXTENSIONS, '.html', '.svg', '.py', '.js', '.ts', '.sh', '.ps1'])
 export const kindOf = (name: string) => extname(name).toLowerCase()
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST'
 
@@ -46,6 +46,7 @@ function outputName(value: unknown): string {
   if (typeof value !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{N}_. ()-]{0,119}$/u.test(value) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(value) || !OUTPUT_EXTENSIONS.has(kindOf(value))) throw new Error('Use a plain filename with a supported extension, without directories.')
   return value
 }
+export const textOutputName = (name: string): boolean => { try { return TEXT_OUTPUTS.has(kindOf(outputName(name))) } catch { return false } }
 
 export async function ensureTaskFolder(paths: VaultPaths, folder: string): Promise<string> {
   await mkdir(taskRoot(paths), { recursive: true })
