@@ -157,7 +157,7 @@ describe('standingTick', () => {
     let clock = new Date(2026, 7, 27, 9, 30)
     const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt, now: () => clock }
     expect(await standingTick(deps)).toEqual([])
-    expect((await loadBots(paths))[0]!.tasks![0]!.since).toBe(clock.toISOString())
+    expect((await loadBots(paths))[0]!.tasks![0]!.since).toBe(new Date(clock.getTime() - 1).toISOString())
     expect(await standingTick(deps)).toEqual([])
     clock = new Date(2026, 7, 28, 9, 0)
     expect(await standingTick(deps)).toEqual([task.id])

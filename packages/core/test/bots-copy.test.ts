@@ -35,7 +35,7 @@ it('a new task carries when it was kept; the strict read refuses half a file and
   expect(await loadBotsStrict(paths)).toEqual([])
   const bot = await createBot(paths, { name: '라온' })
   const task = await addBotTask(paths, bot.id, { name: '재고', goal: '목요일 재고 세기', schedule: { days: [4], hour: 10, minute: 0 } }, new Date('2026-12-03T01:00:00.000Z'))
-  expect(task.since).toBe('2026-12-03T01:00:00.000Z')
+  expect(task.since).toBe('2026-12-03T00:59:59.999Z')
   const whole = await readFile(join(paths.cache, 'bots.json'), 'utf8')
   await writeFile(join(paths.cache, 'bots.json'), whole.slice(0, 40))
   await expect(loadBotsStrict(paths)).rejects.toThrow('could not be read')

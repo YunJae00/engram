@@ -1,4 +1,4 @@
-import { endRun, isSchedule, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
+import { endRun, isSchedule, keptAt, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
 import type { Peek, WatchItem } from './watch-files.js'
 
 export const STANDING_TICK_MS = 60_000
@@ -74,7 +74,7 @@ export function newItemsLine(items: WatchItem[], source: string): string {
 
 async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<string>, now: Date): Promise<boolean> {
   if (task.paused === true || going.has(task.id) || (!task.schedule && (!task.watch || task.routineId))) return false
-  if (!task.lastRunAt && !task.since) { await markBotTask(deps.paths, bot.id, task.id, { since: now.toISOString() }); return false }
+  if (!task.lastRunAt && !task.since) { await markBotTask(deps.paths, bot.id, task.id, { since: keptAt(now) }); return false }
   const found = task.schedule ? owed(task.schedule, task.lastRunAt ?? task.since, now) : { due: now, missed: [] }
   if (!found) return false
   const at = now.toISOString()

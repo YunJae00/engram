@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { forgetBotMemory } from './bot-memory.js'
-import { isSchedule, type Schedule } from './schedule.js'
+import { isSchedule, keptAt, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import { botPatchError } from './bot-fields.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
@@ -294,7 +294,7 @@ export async function addBotTask(
     id: `task-${now.getTime().toString(36)}-${Math.floor(Math.random() * 0xffff).toString(16)}`,
     name,
     goal,
-    since: now.toISOString(),
+    since: keptAt(now),
     ...(input.schedule ? { schedule: input.schedule } : {}),
     ...(input.routineId ? { routineId: input.routineId } : {}),
     ...(input.watch ? { watch: input.watch } : {}),

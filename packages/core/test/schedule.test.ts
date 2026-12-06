@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { isSchedule, lateLine, nextDue, owed, scheduledTurn } from '../src/schedule.js'
+import { isSchedule, keptAt, lateLine, nextDue, owed, scheduledTurn } from '../src/schedule.js'
+import { scheduleFrom } from '../src/schedule-tools.js'
 
 const at = (y: number, m: number, d: number, h: number, min = 0): Date => new Date(y, m - 1, d, h, min)
 const iso = (y: number, m: number, d: number, h: number, min = 0): string => at(y, m, d, h, min).toISOString()
@@ -51,11 +52,37 @@ describe('owed', () => {
     expect(owed(quarter, iso(2026, 12, 7, 8, 0), at(2026, 12, 7, 8, 59))).toBeUndefined()
     expect(owed(quarter, iso(2026, 12, 7, 8, 0), at(2026, 12, 7, 16, 0))).toEqual({ due: at(2026, 12, 7, 16, 0), missed: [] })
     expect(owed(quarter, iso(2026, 12, 7, 16, 0), at(2026, 12, 7, 16, 10))).toBeUndefined()
-    expect(owed(quarter, iso(2026, 12, 7, 16, 0), new Date(at(2026, 12, 7, 16, 15).getTime() - 5_000))).toBeDefined()
+    expect(owed(quarter, iso(2026, 12, 7, 16, 0), new Date(at(2026, 12, 7, 16, 15).getTime() - 5_000))).toBeUndefined()
+    expect(owed(quarter, new Date(at(2026, 12, 7, 16, 0).getTime() + 7_000).toISOString(), at(2026, 12, 7, 16, 15))).toEqual({ due: at(2026, 12, 7, 16, 15), missed: [] })
     expect(owed(quarter, iso(2026, 12, 7, 23, 50), at(2026, 12, 8, 0, 10))).toBeUndefined()
     expect(owed(quarter, iso(2026, 12, 7, 23, 50), at(2026, 12, 8, 9, 0))).toBeDefined()
     expect(owed(quarter, iso(2026, 12, 8, 10, 0), at(2026, 12, 8, 13, 0))?.missed).toEqual([])
-    expect(owed(quarter, iso(2026, 12, 11, 16, 0), at(2026, 12, 12, 10, 0))).toBeUndefined()
+    expect(owed(quarter, iso(2026, 12, 11, 16, 0), at(2026, 12, 12, 10, 0))?.due).toEqual(at(2026, 12, 11, 23, 45))
+    expect(owed(quarter, iso(2026, 12, 11, 23, 45), at(2026, 12, 13, 10, 0))).toBeUndefined()
+  })
+})
+
+describe('every kind owes the latest due time after its baseline', () => {
+  it('a repeat left behind on its own day is caught up on a day it does not run, with the latest slot as due', () => {
+    const greenhouse = { days: [3], hour: 6, minute: 0, every: 30 }
+    const found = owed(greenhouse, iso(2026, 12, 9, 14, 0), at(2026, 12, 10, 7, 0))
+    expect(found).toEqual({ due: at(2026, 12, 9, 23, 30), missed: [] })
+    expect(owed(greenhouse, iso(2026, 12, 10, 7, 0), at(2026, 12, 10, 18, 0))).toBeUndefined()
+    expect(owed(greenhouse, iso(2026, 12, 9, 14, 0), at(2026, 12, 17, 5, 0))?.due).toEqual(at(2026, 12, 16, 23, 30))
+    expect(lateLine(found!, at(2026, 12, 10, 7, 0))).toContain('due 2026-12-09 23:30 and starts 7 h 30 min late.')
+    const daily = { days: [0, 1, 2, 3, 4, 5, 6], hour: 20, minute: 15 }
+    expect(owed(daily, iso(2026, 12, 9, 20, 16), at(2026, 12, 11, 1, 0))?.due).toEqual(at(2026, 12, 10, 20, 15))
+  })
+
+  it('work kept during its own due minute is owed in that minute, for a one-time, a weekly and a repeating task, and a run started in that minute is not owed again', () => {
+    const saved = new Date(2026, 11, 14, 15, 20, 40)
+    const now = new Date(2026, 11, 14, 15, 20, 55)
+    const once = scheduleFrom({ time: '15:20', date: '2026-12-14' }, saved)
+    for (const schedule of [once, { days: [1], hour: 15, minute: 20 }, { days: [1], hour: 15, minute: 20, every: 45 }]) {
+      expect(owed(schedule, keptAt(saved), now)?.due).toEqual(at(2026, 12, 14, 15, 20))
+      expect(owed(schedule, new Date(2026, 11, 14, 15, 20, 50).toISOString(), now)).toBeUndefined()
+    }
+    expect(owed(once, keptAt(new Date(2026, 11, 14, 15, 21, 0)), new Date(2026, 11, 14, 15, 21, 30))).toBeUndefined()
   })
 })
 

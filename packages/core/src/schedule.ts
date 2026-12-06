@@ -49,36 +49,34 @@ function dayOf(date: Date, shift: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift)
 }
 
+function duesOn(schedule: Schedule, day: Date): Date[] {
+  const start = dueOn(schedule, day)
+  if (!start || !schedule.every) return start ? [start] : []
+  const dues: Date[] = []
+  for (let at = start, end = dayOf(day, 1); at < end; at = new Date(at.getTime() + schedule.every * 60_000)) dues.push(at)
+  return dues
+}
+
+export function keptAt(now: Date): string {
+  return new Date(Math.floor(now.getTime() / 60_000) * 60_000 - 1).toISOString()
+}
+
 export interface Owed { due: Date; missed: Date[] }
 
 export function owed(schedule: Schedule, baseline: string | undefined, now: Date): Owed | undefined {
   const base = baseline ? Date.parse(baseline) : NaN
   if (Number.isNaN(base)) return undefined
-  if (schedule.every) {
-    const start = dueOn(schedule, now)
-    return start && start <= now && now.getTime() - base >= schedule.every * 60_000 - 30_000 ? { due: now, missed: [] } : undefined
-  }
-  if (schedule.on) {
-    const due = dueOn(schedule, new Date(`${schedule.on}T00:00:00`))
-    return due && due.getTime() > base && due <= now ? { due, missed: [] } : undefined
-  }
-  const floor = Math.max(base, now.getTime() - LOOK_BACK_DAYS * 86_400_000)
-  const dues: Date[] = []
-  for (let shift = 0; shift >= -LOOK_BACK_DAYS - 1; shift--) {
-    const due = dueOn(schedule, dayOf(now, shift))
-    if (due && due.getTime() > floor && due <= now) dues.unshift(due)
-  }
+  const floor = schedule.on ? base : Math.max(base, now.getTime() - LOOK_BACK_DAYS * 86_400_000)
+  const days = schedule.on ? [new Date(`${schedule.on}T00:00:00`)] : Array.from({ length: LOOK_BACK_DAYS + 2 }, (_, i) => dayOf(now, i - LOOK_BACK_DAYS - 1))
+  const dues = days.filter(day => dayOf(day, 1).getTime() > floor).flatMap(day => duesOn(schedule, day)).filter(due => due.getTime() > floor && due <= now)
   const due = dues.pop()
-  return due ? { due, missed: dues } : undefined
+  return due ? { due, missed: schedule.every ? [] : dues } : undefined
 }
 
 export function nextDue(schedule: Schedule, now: Date): Date | undefined {
   for (let shift = 0; shift <= 7; shift++) {
-    const start = dueOn(schedule, dayOf(now, shift))
-    if (!start) continue
-    if (!schedule.every) { if (start > now) return start; continue }
-    const end = dayOf(now, shift + 1)
-    for (let at = start; at < end; at = new Date(at.getTime() + schedule.every * 60_000)) if (at > now) return at
+    const due = duesOn(schedule, dayOf(now, shift)).find(at => at > now)
+    if (due) return due
   }
   return undefined
 }

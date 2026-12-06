@@ -54,7 +54,7 @@ describe('a task that runs when something new lands in a folder', () => {
     expect(said).toEqual([])
   })
 
-  it('a fourth file starts one run naming it inside the outside wrapper, changed bytes start one, no change starts none', async () => {
+  it('a fourth file starts one run naming it inside the outside wrapper, an edited file starts none, no change starts none', async () => {
     const { paths, botId } = await world('watch-new', RECEIPTS)
     await add(tool(paths, botId), { what: '영수증 새로 들어오면 금액 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } })
     const { said, tick } = ticker(paths)
@@ -67,10 +67,23 @@ describe('a task that runs when something new lands in a folder', () => {
     expect(await tick()).toEqual([])
     await writeFile(join(paths.workspace, '영수증/1월.txt'), '만 오천 원')
     await utimes(join(paths.workspace, '영수증/1월.txt'), new Date(2026, 11, 9), new Date(2026, 11, 9))
-    expect(await tick()).toHaveLength(1)
-    expect(said[1]!.goal).toContain('1 new since the last look: 1월.txt')
     expect(await tick()).toEqual([])
-    expect((await readRuns(paths)).map(line => [line.state, line.fresh])).toEqual([['done', 1], ['done', 1]])
+    expect(said).toHaveLength(1)
+    expect((await readRuns(paths)).map(line => [line.state, line.fresh])).toEqual([['done', 1]])
+  })
+
+  it('saving, growing and re-dating files already there starts nothing; a renamed copy is new and starts one', async () => {
+    const { paths, botId } = await world('watch-edit', RECEIPTS)
+    await add(tool(paths, botId), { what: '계약서 폴더에 새 파일 오면 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } })
+    const { said, tick } = ticker(paths)
+    for (const [n, text] of ['수정 한 번', '수정 두 번, 더 길게', '세 번'].entries()) {
+      await writeFile(join(paths.workspace, '영수증/2월.txt'), text)
+      await utimes(join(paths.workspace, '영수증/2월.txt'), new Date(2026, 10, n + 1), new Date(2026, 10, n + 1))
+      expect(await tick()).toEqual([])
+    }
+    await writeFile(join(paths.workspace, '영수증/2월 사본.txt'), '세 번')
+    expect(await tick()).toHaveLength(1)
+    expect(said.map(run => run.goal.includes('1 new since the last look: 2월 사본.txt'))).toEqual([true])
   })
 
   it('five files between two ticks are one run naming five; twenty-six name twenty and the count', async () => {
@@ -227,11 +240,11 @@ describe('a clock-less item is listed and removed like a clocked one', () => {
   })
 })
 
-it('reads a folder\'s files by name, size and time, skipping hidden files and sub-folders', async () => {
+it('knows a folder\'s files by name alone, skipping hidden files and sub-folders', async () => {
   const { paths } = await world('watch-peek', { ...RECEIPTS, '영수증/.숨김': 'x', '영수증/안쪽/깊은.txt': 'y' })
   const items = await peekFiles(paths, '영수증')
   expect(items.map(item => item.id).sort()).toEqual(['1월.txt', '2월.txt', '3월.txt'])
-  expect(items[0]!.key.split('\0')).toHaveLength(3)
+  expect(items.every(item => item.key === item.id)).toBe(true)
   expect(await readFile(join(paths.workspace, '영수증/1월.txt'), 'utf8')).toBe('만 원')
 })
 
