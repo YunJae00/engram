@@ -196,23 +196,26 @@ test('saved multiline questions render real paragraphs once and retain literal c
   await updateTask(paths, task.id, value => { value.state = 'done'; delete value.question })
 })
 
-test('scheduled turns open new conversations, notify, and leave existing approvals and drafts alone', async () => {
+test('a scheduled turn runs in the room that keeps it, notifies, and waits while that room has a question open', async () => {
   const waiting = await page.evaluate(() => window.engram.botCreate({ name: 'Waiting schedule' }))
   const pending = await createTask(paths, 'Needs approval', waiting.id)
   await updateTask(paths, pending.id, task => { task.state = 'waiting'; task.question = 'May I send this?' })
   const ready = await page.evaluate(() => window.engram.botCreate({ name: 'Scheduled fixture' }))
   const now = new Date()
+  const kept = new Date(now.getTime() - 120_000)
   const schedule = { days: [], hour: now.getHours(), minute: now.getMinutes(), on: localDay(now) }
-  await addBotTask(paths, waiting.id, { name: 'Keep waiting', goal: 'Scheduled reminder', schedule })
-  await addBotTask(paths, ready.id, { name: 'Due now', goal: 'Summarize the deploy procedure for the team', schedule })
-  await page.getByTestId(`bot-${ready.id}`).click()
+  await addBotTask(paths, waiting.id, { name: 'Keep waiting', goal: 'Scheduled reminder', schedule }, kept)
+  await addBotTask(paths, ready.id, { name: 'Due now', goal: 'Summarize the deploy procedure for the team', schedule }, kept)
+  const bots = (await loadBots(paths)).length
+  await page.getByTestId(`bot-${waiting.id}`).click()
   await page.getByTestId('bots-input').fill('Keep my draft')
-  await expect.poll(async () => (await readNotices(paths)).filter(item => item.kind === 'scheduled' && !item.running).length, { timeout: 15_000 }).toBe(2)
+  await expect.poll(async () => (await readNotices(paths)).filter(item => item.kind === 'scheduled' && !item.running && item.botId === ready.id).length, { timeout: 15_000 }).toBe(1)
   await expect(page.getByTestId('bots-input')).toHaveValue('Keep my draft')
   expect((await listTasks(paths)).find(task => task.id === pending.id)?.state).toBe('waiting')
-  expect((await loadBots(paths)).find(bot => bot.id === waiting.id)?.tasks).toHaveLength(0)
-  const notices = await readNotices(paths)
-  expect(notices.every(item => item.botId !== ready.id && item.botId !== waiting.id)).toBe(true)
+  expect((await loadBots(paths)).find(bot => bot.id === waiting.id)?.tasks).toHaveLength(1)
+  expect((await loadBots(paths)).find(bot => bot.id === ready.id)?.tasks).toHaveLength(0)
+  expect((await readNotices(paths)).some(item => item.kind === 'scheduled' && item.botId === waiting.id)).toBe(false)
+  expect(await loadBots(paths)).toHaveLength(bots)
   await updateTask(paths, pending.id, task => { task.state = 'done'; delete task.question })
 })
 

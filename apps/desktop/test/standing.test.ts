@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { addBotTask, createBot, loadBots, type VaultPaths } from 'core'
-import { standingTick, startStanding, stopStanding, STANDING_TICK_MS } from '../src/main/standing.js'
+import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type ScheduledRun } from '../src/main/standing.js'
 
 async function tempPaths(): Promise<VaultPaths> {
   const dir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -12,55 +12,146 @@ async function tempPaths(): Promise<VaultPaths> {
   return { root, workspace: root, cache: join(root, '.engram') } as unknown as VaultPaths
 }
 
-async function setPaused(paths: VaultPaths, taskId: string, paused: boolean): Promise<void> {
-  const file = join(paths.cache, 'bots.json')
-  const stored = JSON.parse(await readFile(file, 'utf8')) as { bots: { tasks?: { id: string; paused?: true }[] }[] }
-  for (const bot of stored.bots) for (const task of bot.tasks ?? []) {
-    if (task.id !== taskId) continue
-    if (paused) task.paused = true
-    else delete task.paused
-  }
-  await writeFile(file, JSON.stringify(stored, null, 2))
+type Stored = { bots: { id: string; tasks?: Record<string, unknown>[] }[] }
+const botsFile = (paths: VaultPaths) => join(paths.cache, 'bots.json')
+async function edit(paths: VaultPaths, change: (stored: Stored) => void): Promise<void> {
+  const stored = JSON.parse(await readFile(botsFile(paths), 'utf8')) as Stored
+  change(stored)
+  await writeFile(botsFile(paths), JSON.stringify(stored, null, 2))
+}
+const setPaused = (paths: VaultPaths, taskId: string, paused: boolean) => edit(paths, stored => {
+  for (const task of stored.bots.flatMap(bot => bot.tasks ?? [])) if (task['id'] === taskId) { if (paused) task['paused'] = true; else delete task['paused'] }
+})
+const kept = new Date(2026, 7, 1, 8, 0)
+const runs = () => {
+  const said: ScheduledRun[] = []
+  return { said, runPrompt: async (run: ScheduledRun) => (said.push(run), { ok: true }) }
 }
 
 describe('standingTick', () => {
-  it('a schedule kept on its own conversation runs there, and is tried again when that conversation was busy', async () => {
+  it('a schedule kept in a teammate\'s room starts in that room and adds no bot; a stored room that is gone falls back to the bot that keeps it', async () => {
     const paths = await tempPaths()
-    const own = await createBot(paths, { name: '엔그램' })
-    const duty = await addBotTask(paths, own.id, { name: '주간 요약', goal: '지난주 팀이 한 일 요약하기', schedule: { days: [1], hour: 9, minute: 0 }, chat: own.id })
-    const fresh = await addBotTask(paths, own.id, { name: '메일', goal: '메일 요약', schedule: { days: [1], hour: 9, minute: 0 } })
-    const calls: (string | undefined)[] = []
-    let busy = true
-    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt: async (_name: string, _goal: string, into?: string) => { calls.push(into); return into && busy ? { ok: false } : { ok: true, botId: into ?? 'new' } }, now: () => new Date(2026, 10, 16, 9, 1) }
-    expect(await standingTick(deps)).toEqual([fresh.id])
-    expect(calls).toEqual([own.id, undefined])
-    busy = false
-    expect(await standingTick(deps)).toEqual([duty.id])
-    expect(calls.at(-1)).toBe(own.id)
-    expect(await standingTick(deps)).toEqual([])
+    await createBot(paths, { name: '엔그램' })
+    const raon = await createBot(paths, { name: '라온' })
+    const count = await addBotTask(paths, raon.id, { name: '재고', goal: '목요일 재고 실사 목록 정리', schedule: { days: [4], hour: 11, minute: 0 } }, kept)
+    const old = await addBotTask(paths, raon.id, { name: '반죽', goal: '반죽 숙성 시간 확인', schedule: { days: [4], hour: 11, minute: 0 } }, kept)
+    await edit(paths, stored => { stored.bots[1]!.tasks![1]!['chat'] = 'bot-gone' })
+    const { said, runPrompt } = runs()
+    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt, now: () => new Date(2026, 7, 27, 11, 1) }
+    expect(await standingTick(deps)).toEqual([count.id])
+    expect(await standingTick(deps)).toEqual([old.id])
+    expect(said.map(run => run.room)).toEqual([raon.id, raon.id])
+    expect((await loadBots(paths)).map(bot => bot.name)).toEqual(['엔그램', '라온'])
+    expect((await loadBots(paths))[1]!.tasks!.every(task => !('chat' in task) || task.chat === 'bot-gone')).toBe(true)
   })
 
-  it('starts a due task once and leaves the rest alone', async () => {
+  it('a room that is busy is not started and the run stays owed; ten ticks later, idle, it starts once and is told it is late', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    const task = await addBotTask(paths, bot.id, { name: '밀가루', goal: '밀가루 주문량 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, kept)
+    let clock = new Date(2026, 7, 27, 7, 40), busy = true
+    const said: ScheduledRun[] = []
+    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => clock, runPrompt: async (run: ScheduledRun) => busy ? { ok: false } : (said.push(run), { ok: true }) }
+    for (let n = 0; n < 10; n++) { expect(await standingTick(deps)).toEqual([]); clock = new Date(clock.getTime() + 60_000) }
+    expect((await loadBots(paths))[0]!.tasks![0]!.lastRunAt).toBeUndefined()
+    busy = false
+    expect(await standingTick(deps)).toEqual([task.id])
+    expect(await standingTick(deps)).toEqual([])
+    expect(said).toHaveLength(1)
+    expect(said[0]!.late).toContain('starts 10 min late')
+  })
+
+  it('one task whose schedule cannot be read is skipped and logged once, the tasks around it run, and its record is left as it was', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    const first = await addBotTask(paths, bot.id, { name: '하나', goal: '첫 반죽', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
+    await addBotTask(paths, bot.id, { name: '둘', goal: '깨진 것', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
+    const third = await addBotTask(paths, bot.id, { name: '셋', goal: '마지막 반죽', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
+    await edit(paths, stored => { stored.bots[0]!.tasks![1]!['schedule'] = { days: 'mon' } })
+    const bad = JSON.stringify((JSON.parse(await readFile(botsFile(paths), 'utf8')) as Stored).bots[0]!.tasks![1])
+    const logged: unknown[] = []
+    const deps = { paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 27, 9, 5), log: (error: unknown) => logged.push(error) }
+    expect(await standingTick(deps)).toEqual([first.id])
+    expect(await standingTick(deps)).toEqual([third.id])
+    expect(await standingTick(deps)).toEqual([])
+    expect(logged).toHaveLength(1)
+    expect(JSON.stringify((JSON.parse(await readFile(botsFile(paths), 'utf8')) as Stored).bots[0]!.tasks![1])).toBe(bad)
+  })
+
+  it('a bots file holding half a document starts nothing, logs once and stays as it is; mended, what was passed over runs once', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    const task = await addBotTask(paths, bot.id, { name: '밀가루', goal: '밀가루 주문량 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, new Date(2026, 7, 24, 9, 0))
+    const whole = await readFile(botsFile(paths), 'utf8')
+    const half = whole.slice(0, Math.floor(whole.length / 2))
+    await writeFile(botsFile(paths), half)
+    const logged: unknown[] = []
+    const { said, runPrompt } = runs()
+    let clock = new Date(2026, 7, 25, 9, 0)
+    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt, now: () => clock, log: (error: unknown) => logged.push(error) }
+    expect(await standingTick(deps)).toEqual([])
+    clock = new Date(2026, 7, 27, 9, 0)
+    expect(await standingTick(deps)).toEqual([])
+    expect(logged).toHaveLength(1)
+    expect(await readFile(botsFile(paths), 'utf8')).toBe(half)
+    await writeFile(botsFile(paths), whole)
+    expect(await standingTick(deps)).toEqual([task.id])
+    expect(await standingTick(deps)).toEqual([])
+    expect(said).toHaveLength(1)
+    expect(said[0]!.late).toContain('2 earlier runs were passed over: 2026-08-25, 2026-08-26.')
+  })
+
+  it('a stored task with no kept time and no run is stamped and waits for its next due time', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    const task = await addBotTask(paths, bot.id, { name: '재고', goal: '재고 세기', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 9, minute: 0 } }, kept)
+    await edit(paths, stored => { delete stored.bots[0]!.tasks![0]!['since'] })
+    const { said, runPrompt } = runs()
+    let clock = new Date(2026, 7, 27, 9, 30)
+    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt, now: () => clock }
+    expect(await standingTick(deps)).toEqual([])
+    expect((await loadBots(paths))[0]!.tasks![0]!.since).toBe(clock.toISOString())
+    expect(await standingTick(deps)).toEqual([])
+    clock = new Date(2026, 7, 28, 9, 0)
+    expect(await standingTick(deps)).toEqual([task.id])
+    expect(said).toHaveLength(1)
+  })
+
+  it('a one-time reminder for yesterday evening runs today and stays kept until its run starts', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    const once = await addBotTask(paths, bot.id, { name: '세탁소', goal: '세탁소 들르기 알려줘', schedule: { days: [], hour: 18, minute: 30, on: '2026-08-26' } }, kept)
+    let busy = true
+    const said: ScheduledRun[] = []
+    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => new Date(2026, 7, 27, 10, 0), runPrompt: async (run: ScheduledRun) => busy ? { ok: false } : (said.push(run), { ok: true }) }
+    expect(await standingTick(deps)).toEqual([])
+    expect((await loadBots(paths))[0]!.tasks!.map(task => task.id)).toEqual([once.id])
+    busy = false
+    expect(await standingTick(deps)).toEqual([once.id])
+    expect((await loadBots(paths))[0]!.tasks).toEqual([])
+    expect(said[0]!.late).toContain('This run was due 2026-08-26 18:30')
+  })
+
+  it('starts a due saved procedure once and leaves the rest alone', async () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: 'Desk', purpose: 'chores' })
-    const due = await addBotTask(paths, bot.id, { name: 'Notice', goal: 'Check portal notices', routineId: 'rt-1', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } })
-    await addBotTask(paths, bot.id, { name: 'Later', goal: 'x', routineId: 'rt-2', schedule: { days: [1, 2, 3, 4, 5], hour: 15, minute: 0 } })
-    await addBotTask(paths, bot.id, { name: 'Plain', goal: 'y' })
+    const morning = new Date(2026, 7, 25, 8, 0)
+    const due = await addBotTask(paths, bot.id, { name: 'Notice', goal: 'Check portal notices', routineId: 'rt-1', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } }, morning)
+    await addBotTask(paths, bot.id, { name: 'Later', goal: 'x', routineId: 'rt-2', schedule: { days: [1, 2, 3, 4, 5], hour: 15, minute: 0 } }, morning)
+    await addBotTask(paths, bot.id, { name: 'Plain', goal: 'y' }, kept)
     const ran: string[] = []
     const now = () => new Date(2026, 7, 25, 9, 10)
     const deps = { paths, runRoutine: async (id: string) => (ran.push(id), { ok: true }), now }
     expect(await standingTick(deps)).toEqual([due.id])
-    expect(ran).toEqual(['rt-1'])
     expect(await standingTick(deps)).toEqual([])
     expect(ran).toEqual(['rt-1'])
-    const task = (await loadBots(paths))[0]?.tasks?.find((t) => t.id === due.id)
-    expect(task?.lastRunAt).toBe(now().toISOString())
+    expect((await loadBots(paths))[0]?.tasks?.find((t) => t.id === due.id)?.lastRunAt).toBe(now().toISOString())
   })
 
-  it('a moment of trouble is tried again; a refusal for the day is not', async () => {
+  it('a moment of trouble is tried again; a refusal is not', async () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: 'Desk', purpose: 'chores' })
-    await addBotTask(paths, bot.id, { name: 'Notice', goal: 'x', routineId: 'rt-1', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } })
+    await addBotTask(paths, bot.id, { name: 'Notice', goal: 'x', routineId: 'rt-1', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } }, kept)
     const now = () => new Date(2026, 7, 25, 9, 10)
     let calls = 0
     const busy = { paths, runRoutine: async () => (calls++, { ok: false }), now }
@@ -73,37 +164,14 @@ describe('standingTick', () => {
     expect(calls).toBe(3)
   })
 
-  it('starts a kept request by its name when due, waits while it cannot start, and lets a one-day one go once said or missed', async () => {
+  it('a watched request with a clock runs only when its listing shows something new, in the room that keeps it', async () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: 'Desk', purpose: 'chores' })
-    const daily = await addBotTask(paths, bot.id, { name: 'Mail', goal: 'Sum up my mail', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 9, minute: 5 } })
-    await addBotTask(paths, bot.id, { name: 'Call', goal: 'Remind me to call', schedule: { days: [], hour: 9, minute: 0, on: '2026-08-25' } })
-    await addBotTask(paths, bot.id, { name: 'Gone', goal: 'Old one', schedule: { days: [], hour: 8, minute: 0, on: '2026-08-20' } })
-    const said: string[] = []
-    let busy = true
-    const now = () => new Date(2026, 7, 25, 9, 10)
-    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt: async (name: string, goal: string) => busy ? { ok: false } : (said.push(`${name}:${goal}`), { ok: true }), now }
-    expect(await standingTick(deps)).toEqual([])
-    expect((await loadBots(paths))[0]?.tasks?.map((t) => t.name)).toEqual(['Mail', 'Call'])
-    busy = false
-    expect(await standingTick(deps)).toEqual([daily.id])
-    await standingTick(deps)
-    expect(said).toEqual(['Mail:Sum up my mail', 'Call:Remind me to call'])
-    expect((await loadBots(paths))[0]?.tasks?.map((t) => t.name)).toEqual(['Mail'])
-    expect(await standingTick(deps)).toEqual([])
-  })
-
-  it('a watched request runs only when its listing shows something new, with just the count and ids, in one conversation', async () => {
-    const paths = await tempPaths()
-    const bot = await createBot(paths, { name: 'Desk', purpose: 'chores' })
-    const task = await addBotTask(paths, bot.id, { name: 'Mail', goal: 'Sort new mail', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 0, minute: 0, every: 15 }, watch: { tool: 'outlook_mail', args: {} } })
+    const task = await addBotTask(paths, bot.id, { name: 'Mail', goal: 'Sort new mail', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 0, minute: 0, every: 15 }, watch: { tool: 'outlook_mail', args: {} } }, kept)
     let listing: { key: string; id?: string }[] | null = [{ key: 'a', id: 'a' }]
     let clock = new Date(2026, 7, 25, 9, 0)
-    const said: { goal: string; into?: string }[] = []
-    const deps = {
-      paths, now: () => clock, runRoutine: async () => ({ ok: true }), peek: async () => listing,
-      runPrompt: async (_name: string, goal: string, into?: string) => (said.push({ goal, ...(into ? { into } : {}) }), { ok: true, botId: 'chat-1' }),
-    }
+    const { said, runPrompt } = runs()
+    const deps = { paths, now: () => clock, runRoutine: async () => ({ ok: true }), peek: async () => listing, runPrompt }
     expect(await standingTick(deps)).toEqual([task.id])
     clock = new Date(2026, 7, 25, 9, 15)
     expect(await standingTick(deps)).toEqual([])
@@ -112,61 +180,34 @@ describe('standingTick', () => {
     expect(await standingTick(deps)).toEqual([])
     listing = [{ key: 'b', id: 'b' }, { key: 'a', id: 'a' }, { key: 'c9f' }]
     expect(await standingTick(deps)).toEqual([task.id])
-    expect(said).toEqual([
-      { goal: 'Sort new mail\n\n(1 new in outlook_mail since the last look; ids: a)' },
-      { goal: 'Sort new mail\n\n(2 new in outlook_mail since the last look; ids: b)', into: 'chat-1' },
-    ])
-    expect((await loadBots(paths))[0]?.tasks?.[0]).toMatchObject({ seen: ['b', 'a', 'c9f'], chat: 'chat-1' })
+    expect(said.map(run => run.room)).toEqual([bot.id, bot.id])
+    expect((await loadBots(paths))[0]?.tasks?.[0]).toMatchObject({ seen: ['b', 'a', 'c9f'] })
+    expect((await loadBots(paths))[0]?.tasks?.[0]).not.toHaveProperty('chat')
   })
 
-  it('paused task skipped: not run, not removed, not marked, and does not stop the next due task', async () => {
+  it('a paused task is not run, not removed, not marked, and does not stop the next due task', async () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: 'Desk', purpose: 'chores' })
-    const routine = await addBotTask(paths, bot.id, { name: 'Notice', goal: 'x', routineId: 'rt-paused', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } })
-    const old = await addBotTask(paths, bot.id, { name: 'Gone', goal: 'Old one', schedule: { days: [], hour: 8, minute: 0, on: '2026-08-20' } })
-    const today = await addBotTask(paths, bot.id, { name: 'Call', goal: 'Remind me to call', schedule: { days: [], hour: 9, minute: 0, on: '2026-08-25' } })
-    const next = await addBotTask(paths, bot.id, { name: 'Next', goal: 'y', routineId: 'rt-next', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } })
-    for (const task of [routine, old, today]) await setPaused(paths, task.id, true)
+    const routine = await addBotTask(paths, bot.id, { name: 'Notice', goal: 'x', routineId: 'rt-paused', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } }, kept)
+    const today = await addBotTask(paths, bot.id, { name: 'Call', goal: 'Remind me to call', schedule: { days: [], hour: 9, minute: 0, on: '2026-08-25' } }, kept)
+    const next = await addBotTask(paths, bot.id, { name: 'Next', goal: 'y', routineId: 'rt-next', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } }, kept)
+    for (const task of [routine, today]) await setPaused(paths, task.id, true)
     const ran: string[] = []
-    const said: string[] = []
+    const { said, runPrompt } = runs()
     const now = () => new Date(2026, 7, 25, 9, 10)
-    const deps = { paths, now, runRoutine: async (id: string) => (ran.push(id), { ok: true }), runPrompt: async (name: string) => (said.push(name), { ok: true }) }
-    expect(await standingTick(deps)).toEqual([next.id])
+    expect(await standingTick({ paths, now, runRoutine: async (id: string) => (ran.push(id), { ok: true }), runPrompt })).toEqual([next.id])
     expect(ran).toEqual(['rt-next'])
     expect(said).toEqual([])
     const tasks = (await loadBots(paths))[0]?.tasks ?? []
-    expect(tasks.map((t) => t.name)).toEqual(['Notice', 'Gone', 'Call', 'Next'])
+    expect(tasks.map((t) => t.name)).toEqual(['Notice', 'Call', 'Next'])
     expect(tasks.find((t) => t.id === routine.id)?.lastRunAt).toBeUndefined()
-    expect(tasks.find((t) => t.id === today.id)?.lastRunAt).toBeUndefined()
-    expect(tasks.find((t) => t.id === next.id)?.lastRunAt).toBe(now().toISOString())
-  })
-
-  it('resumed task runs at next due time, without catching up a missed window', async () => {
-    const paths = await tempPaths()
-    const bot = await createBot(paths, { name: 'Desk', purpose: 'chores' })
-    const task = await addBotTask(paths, bot.id, { name: 'Notice', goal: 'x', routineId: 'rt-1', schedule: { days: [1, 2, 3, 4, 5], hour: 9, minute: 0 } })
-    await setPaused(paths, task.id, true)
-    const ran: string[] = []
-    let clock = new Date(2026, 7, 25, 9, 10)
-    const deps = { paths, now: () => clock, runRoutine: async (id: string) => (ran.push(id), { ok: true }) }
-    expect(await standingTick(deps)).toEqual([])
-    await setPaused(paths, task.id, false)
-    clock = new Date(2026, 7, 25, 12, 0)
-    expect(await standingTick(deps)).toEqual([])
-    expect(ran).toEqual([])
-    clock = new Date(2026, 7, 26, 9, 10)
-    expect(await standingTick(deps)).toEqual([task.id])
-    expect(await standingTick(deps)).toEqual([])
-    expect(ran).toEqual(['rt-1'])
-    expect((await loadBots(paths))[0]?.tasks?.[0]?.lastRunAt).toBe(clock.toISOString())
   })
 })
 
-
-it('keeps the production minute interval and never overlaps ticks during a slow operation', async () => {
+it('keeps the production minute interval, never overlaps ticks during a slow operation, and logs a tick that throws', async () => {
   const paths = await tempPaths()
   const bot = await createBot(paths, { name: 'Slow' })
-  await addBotTask(paths, bot.id, { name: 'Due', goal: 'Read', routineId: 'routine', schedule: { days: [2], hour: 9, minute: 0 } })
+  await addBotTask(paths, bot.id, { name: 'Due', goal: 'Read', routineId: 'routine', schedule: { days: [2], hour: 9, minute: 0 } }, kept)
   let release!: () => void
   const runRoutine = vi.fn(() => new Promise<{ ok: boolean }>(resolve => { release = () => resolve({ ok: true }) }))
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -180,5 +221,10 @@ it('keeps the production minute interval and never overlaps ticks during a slow 
     expect(runRoutine).toHaveBeenCalledOnce()
     release()
     await vi.waitFor(async () => expect((await loadBots(paths))[0]?.tasks?.[0]?.lastRunAt).toBeDefined())
+    stopStanding()
+    const logged: unknown[] = []
+    startStanding({ paths, runRoutine, now: () => { throw new Error('clock broke') }, log: error => logged.push(error) })
+    await vi.advanceTimersByTimeAsync(STANDING_TICK_MS)
+    await vi.waitFor(() => expect(String(logged[0])).toContain('clock broke'))
   } finally { stopStanding(); vi.useRealTimers() }
 })

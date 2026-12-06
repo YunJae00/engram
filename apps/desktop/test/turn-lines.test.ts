@@ -7,7 +7,7 @@ import { skillIndexLines } from '../../../packages/core/src/prompt.js'
 import { skipWalls } from '../../../packages/core/src/team-hire-tools.js'
 import { fileWorkTools } from '../../../packages/core/src/file-work.js'
 import { priorOutputLines } from '../../../packages/core/src/prior-outputs.js'
-import { runToolSession, type AgentTool, type EngineCwd, type ToolSessionJob } from 'core'
+import { runToolSession, scheduledTurn, type AgentTool, type EngineCwd, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({
   nativeImage: { createFromBuffer: () => ({ isEmpty: () => false, getSize: () => ({ width: 8, height: 8 }) }) },
   ipcMain: { removeHandler: vi.fn(), handle: vi.fn() },
@@ -44,7 +44,7 @@ const attached = async (): Promise<string> => {
 }
 
 it('turn lines are the plan\'s texts: no tool name, no old product word, no path, and each at its pinned size', async () => {
-  const scheduled = /'(This is a scheduled task\.[^']*)'/.exec(readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8'))![1]!
+  const scheduled = scheduledTurn()
   const lines = { scheduled, calls: await outOfCalls(), wall: await walled(), recall: recall().split('\n')[0]!, skills: skillIndexLines([{ name: '수목원 예약', description: '예약 페이지 순서' }])[0]! }
   expect(lines).toEqual({
     scheduled: 'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.',

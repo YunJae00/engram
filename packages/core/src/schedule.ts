@@ -7,7 +7,6 @@ export interface Schedule {
 }
 export const EVERY_MIN = 5
 export const EVERY_MAX = 1440
-export const DUE_WINDOW_MS = 2 * 3_600_000
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -28,28 +27,62 @@ export function isSchedule(value: unknown): value is Schedule {
   )
 }
 
-function sameLocalDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-}
-
 export function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export function dueNow(schedule: Schedule, lastRunAt: string | undefined, now: Date): boolean {
-  if (schedule.on ? schedule.on !== localDay(now) : !schedule.days.includes(now.getDay())) return false
-  const at = new Date(now)
-  at.setHours(schedule.hour, schedule.minute, 0, 0)
-  const since = now.getTime() - at.getTime()
-  if (schedule.every) return since >= 0 && (!lastRunAt || now.getTime() - Date.parse(lastRunAt) >= schedule.every * 60_000 - 30_000)
-  if (since < 0 || since > DUE_WINDOW_MS) return false
-  if (lastRunAt && sameLocalDay(new Date(lastRunAt), now)) return false
-  return true
+export function localTime(date: Date): string {
+  return `${localDay(date)} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-export function scheduleOver(schedule: Schedule, now: Date): boolean {
-  if (!schedule.on) return false
-  const end = new Date(`${schedule.on}T00:00:00`)
-  end.setHours(schedule.hour, schedule.minute, 0, 0)
-  return now.getTime() - end.getTime() > DUE_WINDOW_MS
+export const LATE_MS = 5 * 60_000
+export const LOOK_BACK_DAYS = 31
+
+function dueOn(schedule: Schedule, day: Date): Date | undefined {
+  if (schedule.on ? schedule.on !== localDay(day) : !schedule.days.includes(day.getDay())) return undefined
+  const at = new Date(day)
+  at.setHours(schedule.hour, schedule.minute, 0, 0)
+  return at
+}
+
+function dayOf(date: Date, shift: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift)
+}
+
+export interface Owed { due: Date; missed: Date[] }
+
+export function owed(schedule: Schedule, baseline: string | undefined, now: Date): Owed | undefined {
+  const base = baseline ? Date.parse(baseline) : NaN
+  if (Number.isNaN(base)) return undefined
+  if (schedule.every) {
+    const start = dueOn(schedule, now)
+    return start && start <= now && now.getTime() - base >= schedule.every * 60_000 - 30_000 ? { due: now, missed: [] } : undefined
+  }
+  if (schedule.on) {
+    const due = dueOn(schedule, new Date(`${schedule.on}T00:00:00`))
+    return due && due.getTime() > base && due <= now ? { due, missed: [] } : undefined
+  }
+  const floor = Math.max(base, now.getTime() - LOOK_BACK_DAYS * 86_400_000)
+  const dues: Date[] = []
+  for (let shift = 0; shift >= -LOOK_BACK_DAYS - 1; shift--) {
+    const due = dueOn(schedule, dayOf(now, shift))
+    if (due && due.getTime() > floor && due <= now) dues.unshift(due)
+  }
+  const due = dues.pop()
+  return due ? { due, missed: dues } : undefined
+}
+
+export function lateLine(found: Owed, now: Date): string | undefined {
+  const minutes = Math.round((now.getTime() - found.due.getTime()) / 60_000)
+  if (minutes * 60_000 <= LATE_MS && !found.missed.length) return undefined
+  const late = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`
+  const count = found.missed.length
+  const passed = count ? ` ${count} earlier run${count > 1 ? 's were' : ' was'} passed over${count > 7 ? ', the latest on' : ''}: ${found.missed.slice(-7).map(localDay).join(', ')}.` : ''
+  return `This run was due ${localTime(found.due)} and starts ${late} late.${passed} Say in a few words that it is late; if the lateness makes the work pointless, say so in one line instead of doing it.`
+}
+
+export const SCHEDULED_TURN = 'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.'
+
+export function scheduledTurn(late?: string): string {
+  return late ? `${SCHEDULED_TURN}\n${late}` : SCHEDULED_TURN
 }

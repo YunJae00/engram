@@ -184,6 +184,7 @@ export interface ChatRequestDto {
   channel?: string
   botId: string
   scheduled?: boolean
+  late?: string
 }
 
 export interface ChatAttachmentDto {

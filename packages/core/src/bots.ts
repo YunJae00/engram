@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, stat, writeFile, rename } from 'node:fs/promises'
+import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { VaultPaths } from './vault.js'
@@ -14,6 +14,7 @@ export interface BotTask {
   name: string
   goal: string
   lastRunAt?: string
+  since?: string
   schedule?: Schedule
   routineId?: string
   watch?: TaskWatch
@@ -137,9 +138,23 @@ async function readForWrite(paths: VaultPaths): Promise<StoredBots> {
   throw new Error(`bots.json could not be read and was left as is; a copy is kept at ${copy}`)
 }
 
+export const BOTS_COPY = 'bots.pre-step8.json'
+const copied = new Set<string>()
+
+async function copyOnce(paths: VaultPaths, target: string): Promise<void> {
+  if (copied.has(target)) return
+  try { await copyFile(target, join(paths.cache, BOTS_COPY), constants.COPYFILE_EXCL) } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') return
+    if (code !== 'EEXIST') throw error
+  }
+  copied.add(target)
+}
+
 async function writeBotsFile(paths: VaultPaths, file: Record<string, unknown>): Promise<void> {
   await mkdir(paths.cache, { recursive: true })
   const target = botsPath(paths)
+  await copyOnce(paths, target)
   const scratch = `${target}.${process.pid}.tmp`
   await writeFile(scratch, JSON.stringify(file, null, 2))
   await renameWithRetry(scratch, target)
@@ -157,6 +172,12 @@ function serialized<T>(paths: VaultPaths, work: () => Promise<T>, key = botsPath
 
 export async function loadBots(paths: VaultPaths): Promise<Bot[]> {
   return (await readBotsFile(paths)).bots
+}
+
+export async function loadBotsStrict(paths: VaultPaths): Promise<Bot[]> {
+  const stored = parseBots(await readBotsBytes(paths))
+  if (!stored) throw new Error('bots.json could not be read')
+  return stored.bots.filter(isBot)
 }
 
 export function recordBotSites(paths: VaultPaths, botId: string, urls: string[]): Promise<void> {
@@ -260,7 +281,7 @@ export async function deleteBot(paths: VaultPaths, id: string, opts: { undoCreat
 export async function addBotTask(
   paths: VaultPaths,
   botId: string,
-  input: { name: string; goal: string; schedule?: Schedule; routineId?: string; watch?: TaskWatch; chat?: string },
+  input: { name: string; goal: string; schedule?: Schedule; routineId?: string; watch?: TaskWatch },
   now: Date = new Date(),
 ): Promise<BotTask> {
   const name = input.name.trim().slice(0, 60)
@@ -272,10 +293,10 @@ export async function addBotTask(
     id: `task-${now.getTime().toString(36)}-${Math.floor(Math.random() * 0xffff).toString(16)}`,
     name,
     goal,
+    since: now.toISOString(),
     ...(input.schedule ? { schedule: input.schedule } : {}),
     ...(input.routineId ? { routineId: input.routineId } : {}),
     ...(input.watch ? { watch: input.watch } : {}),
-    ...(input.chat ? { chat: input.chat } : {}),
   }
   await mutateBots(paths, (bots) => {
     const bot = bots.find((b) => b.id === botId)
@@ -300,24 +321,10 @@ export async function removeBotTask(paths: VaultPaths, botId: string, taskId: st
   })
 }
 
-export async function setBotTaskPaused(paths: VaultPaths, botId: string, taskId: string, paused: boolean): Promise<void> {
-  if (typeof paused !== 'boolean') throw new TypeError('paused must be a boolean')
-  if (typeof botId !== 'string' || !botId || typeof taskId !== 'string' || !taskId) throw new Error('no such task')
+export async function markBotTask(paths: VaultPaths, botId: string, taskId: string, patch: Partial<Pick<BotTask, 'lastRunAt' | 'since' | 'seen'>>): Promise<void> {
   await mutateBots(paths, (bots) => {
     const task = bots.find((b) => b.id === botId)?.tasks?.find((x) => x.id === taskId)
-    if (!task) throw new Error('no such task')
-    if (paused) task.paused = true
-    else delete task.paused
-  })
-}
-
-export async function markBotTaskRun(paths: VaultPaths, botId: string, taskId: string, now: Date = new Date(), kept: { seen?: string[]; chat?: string } = {}): Promise<void> {
-  await mutateBots(paths, (bots) => {
-    const task = bots.find((b) => b.id === botId)?.tasks?.find((x) => x.id === taskId)
-    if (!task) return
-    task.lastRunAt = now.toISOString()
-    if (kept.seen) task.seen = kept.seen.slice(0, 200)
-    if (kept.chat) task.chat = kept.chat
+    if (task) Object.assign(task, patch)
   })
 }
 

@@ -6,6 +6,7 @@ import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
   backgroundOpen,
+  scheduledTurn,
   continuationPrompt,
   createTask,
   findPlaybook,
@@ -279,7 +280,7 @@ export function taskRunner(deps: {
           ? { context: `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
           : resumed ? { context: `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
           : request.scheduled ? { context: [
-            'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.',
+            scheduledTurn(request.late),
             playbook ? playbookContext(playbook) : '',
           ].filter(Boolean).join('\n\n') }
           : playbook ? { context: playbookContext(playbook), learned: true } : undefined

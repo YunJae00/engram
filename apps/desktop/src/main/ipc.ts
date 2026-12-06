@@ -921,25 +921,25 @@ export function registerIpc(ctx: VaultContext): void {
       const reply = await beginRoutine(id)
       return { ok: reply.ok, ...((reply as { blocked?: boolean }).blocked ? { blocked: true } : {}) }
     },
-    runPrompt: async (name, goal, into) => {
-      const kept = into ? (await loadBots(paths)).find(one => one.id === into) : undefined
-      if (kept?.primary && (answering.has(`bot-${kept.id}`) || tasks.activeChannels().includes(`bot-${kept.id}`))) return { ok: false }
-      const bot = kept ?? await createBot(paths, { name: name.slice(0, 60) })
-      const history = kept ? (await readBotTranscript(paths, kept.id)).filter(turn => !turn.progress && !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments })) : []
-      const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: bot.id, running: true })
+    runPrompt: async ({ room, name, goal, late }) => {
+      const channel = `bot-${room}`
+      if (answering.has(channel) || tasks.activeChannels().includes(channel) || routineLanes.has(channel) || (await listTasks(paths)).some(job => job.botId === room && ['queued', 'running', 'waiting'].includes(job.state))) return { ok: false }
+      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
+      const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: room, running: true })
       broadcast({ type: 'bots:changed' })
       broadcast({ type: 'notices:changed' })
-      broadcast({ type: 'bot:scheduled', botId: bot.id, message: goal })
-      let ran = true; void tasks.chat({ engineId: '', botId: bot.id, channel: `bot-${bot.id}`, message: goal, history, scheduled: true })
+      broadcast({ type: 'bot:scheduled', botId: room, message: goal })
+      let ran = true; void tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(late ? { late } : {}) })
         .catch(error => { ran = !/still working/.test(String(error)); flog('standing', error) })
         .finally(async () => {
-          const said = (await readBotTranscript(paths, bot.id).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
+          const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
           await updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) || goal }).catch(error => flog('standing', error))
           broadcast({ type: 'notices:changed' })
         })
-      return { ok: true, botId: bot.id }
+      return { ok: true }
     },
     peek: peekWatch,
+    log: error => flog('standing', error),
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   const told = taskNotices(paths, broadcast)
@@ -1286,9 +1286,9 @@ export function registerIpc(ctx: VaultContext): void {
     },
   }
 
-  const botSchedule = (botId: string, primary = false): ScheduleDeps => ({
+  const botSchedule = (botId: string): ScheduleDeps => ({
     list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
-    add: async (input) => { const task = await addBotTask(paths, botId, primary ? { ...input, chat: botId } : input); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
+    add: async (input) => { const task = await addBotTask(paths, botId, input); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
     watchable: WATCHABLE,
   })
@@ -1346,7 +1346,7 @@ export function registerIpc(ctx: VaultContext): void {
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
-      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length), input.primary === true), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
+      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length)), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
     })
     const appTools = desk ? desktopOptIn([...officeAgentTools(channel, kit.office), ...desktopAgentTools(channel)], {
