@@ -70,6 +70,20 @@ it('a fourth invite drops the first, so its reply is refused; an invite cannot b
   expect(await friendsOf(sodam.paths)).toEqual([])
 })
 
+it('two invites made at once on a fresh slow store both lead to a friendship, and one link opened twice at once is taken once', async () => {
+  const hub = pairedHub(), kept = new Map<string, string>(), pause = () => new Promise(done => setTimeout(done, 5))
+  const slow: FriendSecrets = { get: async key => { await pause(); return kept.get(key) }, set: async (key, value) => { await pause(); kept.set(key, value) }, delete: async key => { kept.delete(key) } }
+  const harbor = await side(hub, '127.0.0.1', '돛대', '해랑', slow)
+  const pier = await side(hub, '127.0.0.2', '닻줄', '바다'), dock = await side(hub, '127.0.0.3', '부표', '물결')
+  const [first, second] = await Promise.all([harbor.desk.invite(), harbor.desk.invite()]) as { link: string }[]
+  const both = await Promise.all([pier.desk.accept(first!.link), pier.desk.accept(first!.link)])
+  expect(both.filter(one => 'refused' in one)).toEqual([{ refused: 'This friend link was already opened.' }])
+  const reply = (both.find(one => 'reply' in one) as { reply: string }).reply
+  const { reply: other } = await dock.desk.accept(second!.link) as { reply: string }
+  expect(await harbor.desk.accept(reply)).toEqual({ friend: { name: '닻줄', owner: '바다' } })
+  expect(await harbor.desk.accept(other)).toEqual({ friend: { name: '부표', owner: '물결' } })
+})
+
 it('when the end that answered holds another key than its reply names, no one becomes a friend', async () => {
   const hub = pairedHub()
   const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')

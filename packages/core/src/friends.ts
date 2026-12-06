@@ -38,17 +38,29 @@ export function signedBy(key: string, data: string, signature: string): boolean 
   return !!object && Buffer.from(key, 'base64url').length === 32 && verify(null, Buffer.from(data), object, Buffer.from(signature, 'base64url'))
 }
 
-export async function identity(secrets: FriendSecrets, make: boolean): Promise<Identity | 'no_secure_storage' | undefined> {
-  let stored = await secrets.get(FRIEND_KEY)
-  if (!stored) {
-    if (!make) return undefined
-    const jwk = generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' })
-    stored = JSON.stringify({ x: jwk.x, d: jwk.d })
-    try { await secrets.set(FRIEND_KEY, stored) } catch (error) {
-      if (error instanceof ConnectorError && error.fault === 'no_secure_storage') return 'no_secure_storage'
-      throw error
-    }
+const making = new WeakMap<FriendSecrets, Promise<unknown>>()
+
+async function storedKey(secrets: FriendSecrets): Promise<string | 'no_secure_storage'> {
+  const stored = await secrets.get(FRIEND_KEY)
+  if (stored) return stored
+  const jwk = generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' })
+  const made = JSON.stringify({ x: jwk.x, d: jwk.d })
+  try { await secrets.set(FRIEND_KEY, made) } catch (error) {
+    if (error instanceof ConnectorError && error.fault === 'no_secure_storage') return 'no_secure_storage'
+    throw error
   }
+  return made
+}
+
+export async function identity(secrets: FriendSecrets, make: boolean): Promise<Identity | 'no_secure_storage' | undefined> {
+  let stored: string | undefined
+  if (make) {
+    const run = (making.get(secrets) ?? Promise.resolve()).then(() => storedKey(secrets))
+    making.set(secrets, run.catch(() => undefined))
+    stored = await run
+    if (stored === 'no_secure_storage') return stored
+  } else stored = await secrets.get(FRIEND_KEY)
+  if (!stored) return undefined
   const { x, d } = JSON.parse(stored) as { x: string; d: string }
   const own = createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', x, d }, format: 'jwk' })
   return { key: x, id: fingerprint(x), sign: data => sign(null, Buffer.from(data), own).toString('base64url') }

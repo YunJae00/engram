@@ -112,9 +112,9 @@ export function friendDesk(deps: FriendDeskDeps): FriendDesk & { ready: Promise<
     }
     if (known?.status === 'active') return { already: { name: known.name, owner: known.owner } }
     if (opened.has(link.token)) return { refused: 'This friend link was already opened.' }
-    const accepted = await transport.accept(link.wire)
-    if (accepted === 'unreachable') return { unreachable: true }
     opened.add(link.token)
+    const accepted = await transport.accept(link.wire)
+    if (accepted === 'unreachable') { opened.delete(link.token); return { unreachable: true } }
     const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'pending')
     if ('refused' in friend) return friend
     const { person, bot } = await names()

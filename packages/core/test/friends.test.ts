@@ -27,6 +27,15 @@ it('the key is made once, read back the same, and lives only in the store it is 
   for (const file of files) expect((await readFile(join(paths.cache, file)).catch(() => Buffer.alloc(0))).toString('utf8')).not.toContain(secret)
 })
 
+it('keys asked for at the same moment from a slow store all come out as the one key that store keeps', async () => {
+  const kept = new Map<string, string>(), pause = () => new Promise(done => setTimeout(done, 5))
+  const slow: FriendSecrets = { get: async key => { await pause(); return kept.get(key) }, set: async (key, value) => { await pause(); kept.set(key, value) }, delete: async key => { kept.delete(key) } }
+  const made = await Promise.all([identity(slow, true), identity(slow, true), identity(slow, true)])
+  const keys = made.map(one => one && one !== 'no_secure_storage' ? one.key : '')
+  expect(new Set(keys).size).toBe(1)
+  expect(JSON.parse(kept.get(FRIEND_KEY)!).x).toBe(keys[0])
+})
+
 it('with a store that refuses to seal, no key is made and the fact says why', async () => {
   const refusing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
   expect(await identity(refusing, true)).toBe('no_secure_storage')
