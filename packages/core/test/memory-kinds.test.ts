@@ -131,6 +131,17 @@ describe('one function builds the remembered block by kind', () => {
     expect(await search.run({ query: '앞치마' }, { task: '앞치마' })).toContain(oldest.text)
   })
 
+  it('a fact that shares a word with the ask is shown whichever file holds it, even when the other file fills that kind', () => {
+    for (const kind of ['how', 'profile', 'project'] as const) {
+      const crowd = (prefix: string) => file(Array.from({ length: 12 }, (_, n): BotFact => ({ id: `${prefix}${n}`, text: `배송 기사 ${n}번은 오후에 들른다`, ...at(n), kind })))
+      const match: BotFact = { id: 'm', text: '내 자전거 보관함 번호는 17번이다', ...at(200), kind }
+      const ask = '자전거 보관함 번호 몇 번이었지?'
+      expect(memoryBlock(file([match]), crowd('o'), ask, NOW)).toContain(match.text)
+      expect(memoryBlock(crowd('p'), file([match]), ask, NOW)).toContain(match.text)
+      expect(memoryBlock(file([match]), crowd('o'), '오늘 점심 뭐 먹지?', NOW)).not.toContain(match.text)
+    }
+  })
+
   it('facts with no kind sit under the profile label and an empty store gives no block at all', () => {
     expect(under(memoryBlock(file([{ id: 'a', text: '꽃집은 망원동에 있다', ...at(3) }]), none, '', NOW), 'Who they are and who they work with:')).toEqual(['- (2026-12-03) 꽃집은 망원동에 있다'])
     expect(memoryBlock(none, none, '꽃 주문', NOW)).toBe('')

@@ -302,7 +302,7 @@ export function memoryBlock(person: BotMemoryFile, own: BotMemoryFile, ask: stri
     const fresh = (fact: BotFact) => kind === 'project' ? factScore(fact, now) : Date.parse(fact.touchedAt)
     const ranked = facts.filter(one => kindOf(one.fact) === kind)
       .map(one => ({ ...one, hit: answersTheQuestion(one.fact.text, ask) ? 1 : 0, fresh: fresh(one.fact) }))
-      .sort((a, b) => b.own - a.own || b.hit - a.hit || b.fresh - a.fresh)
+      .sort((a, b) => b.hit - a.hit || b.own - a.own || b.fresh - a.fresh)
     const budget = KIND_BUDGET[kind], chosen: BotFact[] = []
     let chars = -1
     for (const { fact } of ranked) {
