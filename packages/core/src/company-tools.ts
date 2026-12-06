@@ -63,13 +63,13 @@ export async function teamRecord(paths: VaultPaths): Promise<BotMemoryFile> {
 }
 
 export const TEAM_LINES_CHARS = 2_400
-export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[]): Promise<string> {
+export async function teamContext(paths: VaultPaths, self: string, tasks: readonly DelegatedTask[], answering: ReadonlySet<string> = new Set()): Promise<string> {
   const team = employees(await loadBots(paths)).filter(bot => bot.id !== self)
   if (!team.length) return ''
   const lines = ['Your team now, from live state:'], rest: string[] = []
   for (const bot of team) {
     const live = liveWork(bot, tasks), role = bot.label?.trim()
-    const line = `- ${live.name}${role ? ` (${role})` : ''}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
+    const line = `- ${live.name}${role ? ` (${role})` : ''}. Now: ${live.working ? `working on ${live.working}` : answering.has(bot.id) ? 'answering the person' : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
     if (rest.length || [...lines, line].join('\n').length > TEAM_LINES_CHARS) rest.push(live.name)
     else lines.push(line)
   }

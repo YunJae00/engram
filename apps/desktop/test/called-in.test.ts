@@ -36,7 +36,7 @@ describe('a bot the person calls in with @ answers in the room as itself', () =>
     const done = await Promise.all(called!.answers)
     expect(called!.called.map(bot => bot.name)).toEqual(['다온', '한결'])
     expect(overlap).toBe(true)
-    expect(jobs.map(job => job.sessionKey).sort()).toEqual([`${world.botId}@${ids['다온']}`, `${world.botId}@${ids['한결']}`].sort())
+    expect(jobs.map(job => job.sessionKey).sort()).toEqual([`${world.botId}@${ids['다온']}:deep`, `${world.botId}@${ids['한결']}:deep`].sort())
     for (const job of jobs) {
       expect(job.maxCalls).toBeLessThanOrEqual(CALLED_IN_STEPS)
       expect(job.tools.map(one => one.name)).toEqual(expect.arrayContaining(['file_read', 'open_page', 'search_web']))
@@ -57,12 +57,30 @@ describe('a bot the person calls in with @ answers in the room as itself', () =>
     const rules = (system: string) => system.split('\n').slice(1)
     const room = systems[world.botId]!
     for (const id of [ids['새솔'], ids['보람']]) {
-      const own = systems[`${world.botId}@${id}`]!
+      const own = systems[`${world.botId}@${id}:deep`]!
       expect(rules(own)).toEqual(rules(room))
       expect(own.split('\n')[0]).toMatch(/only your part/)
       expect(own.split('\n')[0]).not.toMatch(/in a few words/)
     }
     expect(room).toMatch(/Markdown link/)
+  })
+
+  it('a called-in teammate answers on the teammate tier, and the others called in with it read as busy until they finish', async () => {
+    const jobs: ToolSessionJob[] = []
+    const engine = fake(async job => { jobs.push(job); await wait(30); return '알아봤어요.' })
+    const { world } = await florist(engine)
+    await Promise.all((await callIn(world, '@보람 이번 주 카드 매출 알려주고 @새솔 리본 시안 하나 골라줘', { each: () => ({ tools: MENU.slice(0, 3) }) }))!.answers)
+    const of = (name: string) => jobs.find(job => job.system.startsWith(`You are ${name}`))!
+    for (const name of ['보람', '새솔']) {
+      expect(of(name).modelHint).toBe('smart')
+      expect(of(name).tools.map(one => one.name)).not.toContain('escalate')
+    }
+    expect(of('보람').prompt).toMatch(/- 새솔 \(디자인\)\. Now: answering the person\./)
+    expect(of('새솔').prompt).toMatch(/- 보람 \(회계\)\. Now: answering the person\./)
+    expect(of('보람').prompt).toMatch(/- 한결 \(배송 기사\)\. Now: no work in hand\./)
+    await answer(world, '오늘 남은 꽃 정리해줘', { tools: MENU.slice(0, 3) })
+    expect(jobs.at(-1)!.prompt).not.toMatch(/answering the person/)
+    expect(jobs.at(-1)!.modelHint).toBeUndefined()
   })
 
   it('routes and filters the same way on Claude and on ChatGPT', async () => {

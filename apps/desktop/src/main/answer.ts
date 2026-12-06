@@ -184,7 +184,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       const up = firstLineState(channel)
       const jobs = await listTasks(paths)
       if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
-      const roster = await teamContext(paths, botId, jobs)
+      const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
       const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
@@ -223,6 +223,9 @@ export interface CallInOptions {
 
 export interface CalledAnswer extends Answered { rows: World['history'] }
 
+const answering = new Map<string, number>()
+const hold = (id: string, by: number): void => { const left = (answering.get(id) ?? 0) + by; if (left > 0) answering.set(id, left); else answering.delete(id) }
+
 export async function callIn(world: World, message: string, options: CallInOptions = {}): Promise<{ called: Bot[]; answers: Promise<CalledAnswer>[] } | undefined> {
   const bots = await loadBots(world.paths)
   const called = calledIn(message, bots, world.botId)
@@ -237,9 +240,10 @@ export async function callIn(world: World, message: string, options: CallInOptio
     return { speaking, own, memory }
   }))
   const before = new Set(world.history)
+  for (const bot of called) hold(bot.id, 1)
   const answers = prepared.map(async ({ speaking, own, memory }) => {
     const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(CALLED_IN_MS)])
-    const done = await answer(speaking, message, { ...own, internal: true, signal, maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)), ...(memory ? { memory } : {}) })
+    const done = await answer(speaking, message, { ...own, internal: true, signal, role: 'deep', maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)), ...(memory ? { memory } : {}) }).finally(() => hold(speaking.botId, -1))
     const rows = world.history.filter(row => !before.has(row) && row.by?.id === speaking.botId)
     if (!options.signal?.aborted) return { ...done, rows }
     for (const row of rows) world.history.splice(world.history.indexOf(row), 1)
