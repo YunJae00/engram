@@ -1,0 +1,262 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { fingerprint, signedBy, type Identity } from './friends.js'
+
+export interface Channel {
+  readonly binding: string
+  readonly remote: string
+  send(frame: string): void
+  listen(onFrame: (frame: string) => void, onClose: () => void): void
+  close(): void
+}
+
+export interface Invitation { offer: string; open(answer: string): Promise<Channel | 'unreachable'>; drop(): void }
+
+export interface Transport {
+  invite(): Promise<Invitation>
+  accept(offer: string): Promise<{ answer: string; channel: Promise<Channel | 'unreachable'> } | 'unreachable'>
+  again(saved: string): Promise<Channel | 'unreachable'>
+  next(channel: Channel): string
+  incoming(listener: (channel: Channel) => void): void
+}
+
+export const FRAME_BYTES = 65_536, HELLO_MS = 5_000, QUESTION_CHARS = 8_000, ANSWER_CHARS = 16_000
+const HELLO_TAG = 'engram-friend-hello-1'
+const KEPT_TASKS = 200
+
+export function channelEnd(binding: string, remote: string, out: (frame: string) => void, shut: () => void): { channel: Channel; deliver(frame: string): void; ended(): void } {
+  const waiting: string[] = []
+  let onFrame: ((frame: string) => void) | undefined, onClose: (() => void) | undefined, open = true
+  const ended = () => { if (!open) return; open = false; onClose?.() }
+  return {
+    channel: {
+      binding, remote,
+      send: frame => { if (open) out(frame) },
+      listen: (frame, close) => { onFrame = frame; onClose = close; for (const one of waiting.splice(0)) frame(one); if (!open) close() },
+      close: () => { if (!open) return; shut(); ended() },
+    },
+    deliver: frame => { if (!open) return; if (onFrame) onFrame(frame); else waiting.push(frame) },
+    ended,
+  }
+}
+
+export type Refusal = 'not_shared' | 'too_long' | 'not_text' | 'blocked'
+export type Outcome = { answer: string } | { refused: Refusal }
+export interface TaskView { id: string; state: string; answer?: string; refused?: string }
+export interface Session {
+  readonly id: string
+  readonly remote: string
+  ask(text: string, messageId?: string): Promise<TaskView>
+  get(taskId: string): Promise<TaskView>
+  close(): void
+  readonly closed: Promise<void>
+}
+
+export const A2A = {
+  send: 'SendMessage', get: 'GetTask',
+  user: 'ROLE_USER', agent: 'ROLE_AGENT',
+  working: 'TASK_STATE_WORKING', completed: 'TASK_STATE_COMPLETED', rejected: 'TASK_STATE_REJECTED',
+  final: ['TASK_STATE_COMPLETED', 'TASK_STATE_FAILED', 'TASK_STATE_CANCELED', 'TASK_STATE_REJECTED'],
+  notFound: -32001, notSupported: -32005, noMethod: -32601, badParams: -32602,
+} as const
+
+interface Part { text?: string; data?: { reason?: string } }
+interface Status { state: string; message?: { messageId: string; role: string; parts: Part[] }; timestamp: string }
+interface Task { id: string; contextId: string; status: Status }
+
+const view = (task: Task): TaskView => {
+  const part = task.status.message?.parts[0]
+  return { id: task.id, state: task.status.state, ...typeof part?.text === 'string' ? { answer: part.text } : {}, ...typeof part?.data?.reason === 'string' ? { refused: part.data.reason } : {} }
+}
+
+const statusOf = (outcome: Outcome | undefined): Status => {
+  const timestamp = new Date().toISOString()
+  if (!outcome) return { state: A2A.working, timestamp }
+  const part: Part = 'answer' in outcome ? { text: outcome.answer } : { data: { reason: outcome.refused } }
+  return { state: 'answer' in outcome ? A2A.completed : A2A.rejected, message: { messageId: randomUUID(), role: A2A.agent, parts: [part] }, timestamp }
+}
+
+const parse = (frame: string): Record<string, unknown> | undefined => {
+  try { const value = JSON.parse(frame) as unknown; return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined } catch { return undefined }
+}
+
+export interface Opened { id: string; key: string; session: Session }
+
+export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: (from: string, text: string) => Promise<Outcome>, ms = HELLO_MS): Promise<Opened | undefined> {
+  if (!allowed(channel.remote)) { channel.close(); return Promise.resolve(undefined) }
+  const nonce = randomBytes(32).toString('base64url')
+  let theirs: { key: string; nonce: string } | undefined, proven = false, accepted = false
+  let endClosed = () => {}
+  const closed = new Promise<void>(done => { endClosed = done })
+  let result: (opened: Opened | undefined) => void = () => {}
+  const done = new Promise<Opened | undefined>(resolve => { result = resolve })
+  const fail = () => { clearTimeout(timer); channel.close(); result(undefined) }
+  const timer = setTimeout(fail, ms)
+  const proof = (key: string, own: string, other: string) => [HELLO_TAG, channel.binding, own, other, key].join('\n')
+
+  const tasks = new Map<string, Task>(), byMessage = new Map<string, Task>()
+  const calls = new Map<number, (value: Record<string, unknown>) => void>()
+  const watchers = new Map<string, (task: Task) => void>()
+  let lastCall = 0
+  const reply = (id: unknown, body: Record<string, unknown>) => channel.send(JSON.stringify({ jsonrpc: '2.0', id, ...body }))
+  const keep = (messageId: string, task: Task) => {
+    tasks.set(task.id, task); byMessage.set(messageId, task)
+    if (tasks.size > KEPT_TASKS) { const [oldest] = tasks.keys(); tasks.delete(oldest!); for (const [key, one] of byMessage) if (one.id === oldest) byMessage.delete(key) }
+  }
+
+  const request = (frame: Record<string, unknown>) => {
+    const { id, method } = frame, params = frame['params'] as Record<string, unknown> | undefined
+    if (method === A2A.get) {
+      const task = tasks.get(String(params?.['id']))
+      return reply(id, task ? { result: { task } } : { error: { code: A2A.notFound, message: 'Task not found' } })
+    }
+    if (method !== A2A.send) return reply(id, { error: { code: A2A.noMethod, message: 'Method not found' } })
+    const message = params?.['message'] as { messageId?: unknown; parts?: Part[] } | undefined
+    if (typeof message?.messageId !== 'string' || !Array.isArray(message.parts)) return reply(id, { error: { code: A2A.badParams, message: 'Invalid params' } })
+    const known = byMessage.get(message.messageId)
+    if (known) return reply(id, { result: { task: known } })
+    const text = message.parts.length === 1 && typeof message.parts[0]?.text === 'string' ? message.parts[0].text : undefined
+    const task: Task = { id: randomUUID(), contextId: randomUUID(), status: statusOf(text === undefined ? { refused: 'not_text' } : text.length > QUESTION_CHARS ? { refused: 'too_long' } : undefined) }
+    keep(message.messageId, task)
+    reply(id, { result: { task } })
+    if (text === undefined || text.length > QUESTION_CHARS) return
+    void serve(fingerprint(theirs!.key), text).catch((): Outcome => ({ refused: 'not_shared' })).then(outcome => {
+      task.status = statusOf('answer' in outcome && outcome.answer.length > ANSWER_CHARS ? { refused: 'too_long' } : outcome)
+      reply(id, { result: { statusUpdate: { taskId: task.id, contextId: task.contextId, status: task.status } } })
+    })
+  }
+
+  const response = (frame: Record<string, unknown>) => {
+    const body = frame['result'] as { task?: Task; statusUpdate?: { taskId: string; status: Status } } | undefined
+    if (body?.statusUpdate) {
+      const task = tasks.get(body.statusUpdate.taskId)
+      if (task) { task.status = body.statusUpdate.status; watchers.get(task.id)?.(task) }
+      return
+    }
+    calls.get(Number(frame['id']))?.(frame)
+    calls.delete(Number(frame['id']))
+  }
+
+  const call = (method: string, params: Record<string, unknown>): Promise<Task> => new Promise((resolve, reject) => {
+    const id = ++lastCall
+    calls.set(id, frame => {
+      const task = (frame['result'] as { task?: Task } | undefined)?.task
+      if (task) { tasks.set(task.id, task); resolve(task) } else reject(new Error(String((frame['error'] as { message?: string } | undefined)?.message ?? 'No task')))
+    })
+    void closed.then(() => { if (calls.delete(id)) reject(new Error('closed')) })
+    channel.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+  })
+
+  const session: Session = {
+    id: '', remote: channel.remote, closed,
+    close: () => channel.close(),
+    get: async taskId => view(await call(A2A.get, { id: taskId })),
+    ask: async (text, messageId = randomUUID()) => {
+      const task = await call(A2A.send, { message: { messageId, role: A2A.user, parts: [{ text }] } })
+      if (A2A.final.includes(task.status.state as never)) return view(task)
+      return new Promise<TaskView>((resolve, reject) => {
+        watchers.set(task.id, current => { if (A2A.final.includes(current.status.state as never)) { watchers.delete(task.id); resolve(view(current)) } })
+        void closed.then(() => { if (watchers.delete(task.id)) reject(new Error('closed')) })
+      })
+    },
+  }
+
+  const helloFrame = (frame: Record<string, unknown>) => {
+    const said = frame['hello'] as { key?: unknown; nonce?: unknown } | undefined
+    if (!theirs) {
+      if (typeof said?.key !== 'string' || typeof said.nonce !== 'string' || Buffer.from(said.key, 'base64url').length !== 32 || !expected(fingerprint(said.key))) return fail()
+      theirs = { key: said.key, nonce: said.nonce }
+      return channel.send(JSON.stringify({ proof: me.sign(proof(me.key, nonce, theirs.nonce)) }))
+    }
+    if (!proven) {
+      if (typeof frame['proof'] !== 'string' || !signedBy(theirs.key, proof(theirs.key, theirs.nonce, nonce), frame['proof'])) return fail()
+      proven = true
+      return channel.send(JSON.stringify({ ok: true }))
+    }
+    if (frame['ok'] !== true) return fail()
+    accepted = true
+    clearTimeout(timer)
+    result({ id: fingerprint(theirs.key), key: theirs.key, session: { ...session, id: fingerprint(theirs.key) } })
+  }
+
+  channel.listen(frame => {
+    const parsed = Buffer.byteLength(frame) <= FRAME_BYTES ? parse(frame) : undefined
+    if (!parsed) return accepted ? channel.close() : fail()
+    if (!accepted) return helloFrame(parsed)
+    if (parsed['jsonrpc'] !== '2.0') return channel.close()
+    if (typeof parsed['method'] === 'string') request(parsed)
+    else response(parsed)
+  }, () => { clearTimeout(timer); endClosed(); result(undefined) })
+  channel.send(JSON.stringify({ hello: { key: me.key, nonce } }))
+  return done
+}
+
+export interface PairedHub {
+  off(address: string): void
+  on(address: string): void
+  received(address: string): string[]
+}
+
+interface HubState extends PairedHub { listeners: Map<string, (channel: Channel) => void>; down: Set<string>; open: Map<string, Set<() => void>>; frames: Map<string, string[]>; pending: Map<string, (answer: { from: string; binding: string }) => Channel> }
+
+export function pairedHub(): PairedHub {
+  const state: HubState = {
+    listeners: new Map(), down: new Set(), open: new Map(), frames: new Map(), pending: new Map(),
+    off: address => { state.down.add(address); for (const end of state.open.get(address) ?? []) end() },
+    on: address => { state.down.delete(address) },
+    received: address => [...state.frames.get(address) ?? []],
+  }
+  return state
+}
+
+export function pairedTransport(hub: PairedHub, address: string, allowed: (address: string) => boolean): Transport {
+  const state = hub as HubState
+  const pair = (other: string, binding: string): [Channel, Channel] => {
+    let mine: ReturnType<typeof channelEnd>, theirs: ReturnType<typeof channelEnd>
+    const record = (at: string, frame: string) => state.frames.set(at, [...state.frames.get(at) ?? [], frame])
+    const shut = () => { mine.ended(); theirs.ended(); state.open.get(address)?.delete(shut); state.open.get(other)?.delete(shut) }
+    mine = channelEnd(binding, other, frame => queueMicrotask(() => { record(other, frame); theirs.deliver(frame) }), shut)
+    theirs = channelEnd(binding, address, frame => queueMicrotask(() => { record(address, frame); mine.deliver(frame) }), shut)
+    for (const at of [address, other]) state.open.set(at, new Set([...state.open.get(at) ?? [], shut]))
+    return [mine.channel, theirs.channel]
+  }
+  const reachable = (other: string) => allowed(other) && !state.down.has(other) && !state.down.has(address)
+  const own = () => allowed(address) ? [address] : []
+  return {
+    async invite() {
+      const token = randomUUID()
+      let settle: (channel: Channel | 'unreachable') => void = () => {}
+      const opened = new Promise<Channel | 'unreachable'>(resolve => { settle = resolve })
+      state.pending.set(token, answer => { const [mine, theirs] = pair(answer.from, answer.binding); settle(mine); return theirs })
+      return {
+        offer: JSON.stringify({ token, at: own() }),
+        open: async answer => {
+          const { at } = JSON.parse(answer) as { at: string[] }
+          const other = at.find(reachable)
+          if (!other || !state.pending.has(token)) return 'unreachable'
+          const connect = state.pending.get(token)!
+          state.pending.delete(token)
+          const ready = state.listeners.get(`${token}@${other}`)
+          state.listeners.delete(`${token}@${other}`)
+          ready?.(connect({ from: other, binding: randomBytes(32).toString('base64url') }))
+          return opened
+        },
+        drop: () => { state.pending.delete(token); settle('unreachable') },
+      }
+    },
+    async accept(offer) {
+      const { token, at } = JSON.parse(offer) as { token: string; at: string[] }
+      if (!at.some(reachable) || !own().length) return 'unreachable'
+      const channel = new Promise<Channel | 'unreachable'>(resolve => state.listeners.set(`${token}@${address}`, resolve))
+      return { answer: JSON.stringify({ at: own() }), channel }
+    },
+    async again(saved) {
+      const listener = state.listeners.get(saved)
+      if (!listener || !reachable(saved)) return 'unreachable'
+      const [mine, theirs] = pair(saved, randomBytes(32).toString('base64url'))
+      listener(theirs)
+      return mine
+    },
+    next: channel => channel.remote,
+    incoming: listener => { state.listeners.set(address, listener) },
+  }
+}
