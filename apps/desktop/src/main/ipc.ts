@@ -123,6 +123,8 @@ import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } 
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
+import { friendDesk } from './friends.js'
+import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
 import { appFileHost, registerArtifactIpc } from './file-host.js'
@@ -699,6 +701,7 @@ export function registerIpc(ctx: VaultContext): void {
   const approvals = approvalsStore(app.getPath('userData'))
   const settingsChat = preferencesChat(ctx, approvals)
   const connectors = connectorClient({ secrets: connectorSecrets(paths), openBrowser: async url => { if (new URL(url).protocol !== 'https:') throw new Error('Only https sign-in pages are opened.'); await shell.openExternal(url) } })
+  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback() })
   registerArtifactIpc(ctx.paths)
   registerChatAttachmentIpc(ctx.paths)
 
@@ -1368,6 +1371,7 @@ export function registerIpc(ctx: VaultContext): void {
         ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
       } } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
+      friends: { desk: friends, named: () => input.said ?? '' },
       plan: permission === 'plan',
     })
   }

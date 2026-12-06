@@ -55,7 +55,7 @@ export async function identity(secrets: FriendSecrets, make: boolean): Promise<I
 }
 
 export function makeLink(me: Identity, body: Omit<LinkBody, 'v' | 'key'>): string {
-  const encoded = base64url(JSON.stringify({ v: LINK_VERSION, ...body, key: me.key }))
+  const encoded = base64url(JSON.stringify({ v: LINK_VERSION, k: body.kind === 'invite' ? 'i' : 'r', p: body.person, b: body.bot, y: me.key, t: body.token, e: Math.floor(Date.parse(body.expires) / 1_000), w: body.wire }))
   return `${FRIEND_LINK}${encoded}.${me.sign(encoded)}`
 }
 
@@ -65,13 +65,14 @@ export function openLink(link: string, now: Date): OpenedLink | { refused: strin
   if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
   if (!link.startsWith(FRIEND_LINK)) return { refused: 'Not a friend link.' }
   const [encoded = '', signature = '', ...extra] = link.slice(FRIEND_LINK.length).split('.')
-  let body: LinkBody
-  try { body = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as LinkBody } catch { return { refused: 'The link is damaged.' } }
-  if (extra.length || typeof body !== 'object' || body === null || !['key', 'token', 'expires', 'wire', 'person', 'bot'].every(field => typeof body[field as keyof LinkBody] === 'string') || !['invite', 'reply'].includes(body.kind)) return { refused: 'The link is damaged.' }
-  if (body.v !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
-  if (!signedBy(body.key, encoded, signature)) return { refused: 'The link is damaged.' }
-  if (!(Date.parse(body.expires) > now.getTime())) return { refused: 'The link has expired.' }
-  return { ...body, id: fingerprint(body.key) }
+  let raw: Record<string, unknown>
+  try { raw = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Record<string, unknown> } catch { return { refused: 'The link is damaged.' } }
+  if (extra.length || typeof raw !== 'object' || raw === null || !['p', 'b', 'y', 't', 'w'].every(field => typeof raw[field] === 'string') || !['i', 'r'].includes(raw['k'] as string) || typeof raw['e'] !== 'number') return { refused: 'The link is damaged.' }
+  if (raw['v'] !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
+  const key = raw['y'] as string
+  if (!signedBy(key, encoded, signature)) return { refused: 'The link is damaged.' }
+  if (!(raw['e'] * 1_000 > now.getTime())) return { refused: 'The link has expired.' }
+  return { v: LINK_VERSION, kind: raw['k'] === 'i' ? 'invite' : 'reply', person: raw['p'] as string, bot: raw['b'] as string, key, token: raw['t'] as string, expires: new Date(raw['e'] * 1_000).toISOString(), wire: raw['w'] as string, id: fingerprint(key) }
 }
 
 const isFriend = (value: unknown): value is Friend => {

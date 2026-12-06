@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, type FriendSecrets } from '../src/index.js'
+import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const secrets = (): FriendSecrets & { kept: Map<string, string> } => {
@@ -41,14 +42,22 @@ it('a link opens with its sender and refuses an expired, changed, other-version 
   expect(openLink(link, new Date(Date.now() + 11 * 60_000))).toEqual({ refused: 'The link has expired.' })
   const [encoded, signature] = link.slice(FRIEND_LINK.length).split('.') as [string, string]
   const changed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
-  changed.bot = '끌'
+  changed.b = '끌'
   expect(openLink(`${FRIEND_LINK}${Buffer.from(JSON.stringify(changed)).toString('base64url')}.${signature}`, new Date())).toEqual({ refused: 'The link is damaged.' })
   const flipped = `${link.slice(0, -2)}${link.at(-2) === 'A' ? 'B' : 'A'}${link.at(-1)}`
   expect(openLink(flipped, new Date())).toEqual({ refused: 'The link is damaged.' })
-  const older = Buffer.from(JSON.stringify({ ...changed, bot: '톱밥', v: 0 })).toString('base64url')
+  const older = Buffer.from(JSON.stringify({ ...changed, b: '톱밥', v: 0 })).toString('base64url')
   expect(openLink(`${FRIEND_LINK}${older}.${me.sign(older)}`, new Date())).toEqual({ refused: 'The link was made by another version of the app.' })
   expect(openLink(makeLink(me, { ...body, wire: 'x'.repeat(1_400) }), new Date())).toEqual({ refused: 'The link is longer than a friend link can be.' })
   expect(openLink('https://example.com/friend', new Date())).toEqual({ refused: 'Not a friend link.' })
+})
+
+it('an invite with a real offer stays short enough for a step result the model reads whole', async () => {
+  const me = await identity(secrets(), true)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const wire = JSON.stringify({ u: 'Zq3k', p: 'aB3dE5fG7hI9jK1lM3nO5pQ7', f: Buffer.alloc(32, 7).toString('base64'), s: 'actpass', c: [['10.156.3.4', 50_001], ['10.156.3.5', 50_002]] })
+  const link = makeLink(me, { ...body, person: '소담이네 공방', bot: '톱밥', wire })
+  expect(JSON.stringify({ invite: { link, validMinutes: 10 } }).length).toBeLessThan(OBSERVATION_CAP)
 })
 
 it('friends.json keeps records it cannot read, reads the rest, and copies a file that is not JSON before writing over it', async () => {

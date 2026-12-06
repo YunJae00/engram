@@ -9,8 +9,8 @@ function seal(value: string): string {
   return safeStorage.encryptString(value).toString('base64')
 }
 
-export function connectorSecrets(paths: VaultPaths): SecretStore {
-  const file = join(paths.cache, 'connector-sign-ins.json')
+export function connectorSecrets(paths: VaultPaths, name = 'connector-sign-ins.json'): SecretStore {
+  const file = join(paths.cache, name)
   let queue: Promise<unknown> = Promise.resolve()
   const read = async (): Promise<Record<string, string>> => {
     const kept = await readFile(file, 'utf8').then(text => JSON.parse(text) as unknown).catch(() => ({}))

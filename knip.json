@@ -20,6 +20,7 @@
         "src/main/index.ts!",
         "src/main/{embedding,process,codex,claude-history,vault-git}-worker.ts!",
         "src/renderer/index.html!",
+        "src/renderer/friend-link.html!",
         "native/macos/Office.js!",
         "scripts/**/*.{mjs,mts,ts}!",
         "e2e/**/*.spec.ts",

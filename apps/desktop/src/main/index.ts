@@ -57,6 +57,7 @@ import { warmFirstLine } from './first-line.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { recordStalls } from './stall-recorder.js'
 import { markFirstSetup } from './first-setup.js'
+import { friendLoopback } from './friend-window.js'
 
 if (process.env['ENGRAM_USERDATA']) app.setPath('userData', process.env['ENGRAM_USERDATA'])
 initLog(join(app.getPath('userData'), 'logs'))
@@ -109,6 +110,7 @@ if (process.env['ENGRAM_DISABLE_GPU'] === '1') {
 
 const isDev = !!process.env['ELECTRON_RENDERER_URL']
 const isHidden = process.env['ENGRAM_HIDDEN'] === '1'
+if (friendLoopback()) app.commandLine.appendSwitch('allow-loopback-in-peer-connection')
 
 let mainWin: BrowserWindow | null = null
 let noteStall: (ms: number) => void = () => undefined
