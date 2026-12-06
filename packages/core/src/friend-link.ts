@@ -224,7 +224,7 @@ export function pairedTransport(hub: PairedHub, address: string, allowed: (addre
   const own = () => allowed(address) ? [address] : []
   return {
     async invite() {
-      const token = randomUUID()
+      const token = randomBytes(9).toString('base64url')
       let settle: (channel: Channel | 'unreachable') => void = () => {}
       const opened = new Promise<Channel | 'unreachable'>(resolve => { settle = resolve })
       state.pending.set(token, answer => { const [mine, theirs] = pair(answer.from, answer.binding); settle(mine); return theirs })

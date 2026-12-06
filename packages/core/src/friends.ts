@@ -22,7 +22,7 @@ export interface OpenedLink extends LinkBody { id: string }
 export const FRIEND_LINK = 'engram://friend/'
 export const FRIEND_KEY = 'friend-identity'
 export const DEFAULT_RANGES = ['10.156.0.0/16']
-export const LINK_VERSION = 1, LINK_CHARS = 1_500, INVITE_MINUTES = 10, FRIENDS_MAX = 50
+export const LINK_VERSION = 2, LINK_CHARS = 1_500, INVITE_MINUTES = 10, FRIENDS_MAX = 50
 
 const friendsPath = (paths: VaultPaths) => join(paths.cache, 'friends.json')
 const base64url = (data: Buffer | string) => Buffer.from(data).toString('base64url')
@@ -66,25 +66,30 @@ export async function identity(secrets: FriendSecrets, make: boolean): Promise<I
   return { key: x, id: fingerprint(x), sign: data => sign(null, Buffer.from(data), own).toString('base64url') }
 }
 
-export function makeLink(me: Identity, body: Omit<LinkBody, 'v' | 'key'>): string {
-  const encoded = base64url(JSON.stringify({ v: LINK_VERSION, k: body.kind === 'invite' ? 'i' : 'r', p: body.person, b: body.bot, y: me.key, t: body.token, e: Math.floor(Date.parse(body.expires) / 1_000), w: body.wire }))
-  return `${FRIEND_LINK}${encoded}.${me.sign(encoded)}`
+const check = (encoded: string) => createHash('sha256').update(encoded).digest().subarray(0, 4).toString('base64url')
+
+export function makeLink(me: Pick<Identity, 'key'>, body: Omit<LinkBody, 'v' | 'key'>): string {
+  const encoded = base64url(`${JSON.stringify([LINK_VERSION, body.kind === 'invite' ? 'i' : 'r', body.person, body.bot, me.key, body.token, Math.floor(Date.parse(body.expires) / 1_000)])}\n${body.wire}`)
+  return `${FRIEND_LINK}${encoded}.${check(encoded)}`
 }
 
-export const newToken = (): string => randomBytes(16).toString('base64url')
+export const newToken = (): string => randomBytes(9).toString('base64url')
 
 export function openLink(link: string, now: Date): OpenedLink | { refused: string } {
   if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
   if (!link.startsWith(FRIEND_LINK)) return { refused: 'Not a friend link.' }
-  const [encoded = '', signature = '', ...extra] = link.slice(FRIEND_LINK.length).split('.')
-  let raw: Record<string, unknown>
-  try { raw = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Record<string, unknown> } catch { return { refused: 'The link is damaged.' } }
-  if (extra.length || typeof raw !== 'object' || raw === null || !['p', 'b', 'y', 't', 'w'].every(field => typeof raw[field] === 'string') || !['i', 'r'].includes(raw['k'] as string) || typeof raw['e'] !== 'number') return { refused: 'The link is damaged.' }
-  if (raw['v'] !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
-  const key = raw['y'] as string
-  if (!signedBy(key, encoded, signature)) return { refused: 'The link is damaged.' }
-  if (!(raw['e'] * 1_000 > now.getTime())) return { refused: 'The link has expired.' }
-  return { v: LINK_VERSION, kind: raw['k'] === 'i' ? 'invite' : 'reply', person: raw['p'] as string, bot: raw['b'] as string, key, token: raw['t'] as string, expires: new Date(raw['e'] * 1_000).toISOString(), wire: raw['w'] as string, id: fingerprint(key) }
+  const [encoded = '', sum = '', ...extra] = link.slice(FRIEND_LINK.length).split('.')
+  const damaged = { refused: 'The link is damaged.' }
+  if (extra.length || sum !== check(encoded)) return damaged
+  const text = Buffer.from(encoded, 'base64url').toString('utf8'), cut = text.indexOf('\n')
+  let raw: unknown
+  try { raw = JSON.parse(text.slice(0, cut)) } catch { return damaged }
+  if (cut < 0 || !Array.isArray(raw)) return damaged
+  const [v, k, person, bot, key, token, e] = raw as unknown[], wire = text.slice(cut + 1)
+  if (v !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
+  if (![person, bot, key, token].every(field => typeof field === 'string') || (k !== 'i' && k !== 'r') || typeof e !== 'number' || Buffer.from(key as string, 'base64url').length !== 32) return damaged
+  if (!(e * 1_000 > now.getTime())) return { refused: 'The link has expired.' }
+  return { v: LINK_VERSION, kind: k === 'i' ? 'invite' : 'reply', person: person as string, bot: bot as string, key: key as string, token: token as string, expires: new Date(e * 1_000).toISOString(), wire, id: fingerprint(key as string) }
 }
 
 const isFriend = (value: unknown): value is Friend => {

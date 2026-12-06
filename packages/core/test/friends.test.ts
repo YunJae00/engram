@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -49,24 +50,43 @@ it('a link opens with its sender and refuses an expired, changed, other-version 
   expect(link.length).toBeLessThan(LINK_CHARS)
   expect(openLink(link, new Date())).toMatchObject({ kind: 'invite', person: '소담', bot: '톱밥', id: me.id, token: body.token })
   expect(openLink(link, new Date(Date.now() + 11 * 60_000))).toEqual({ refused: 'The link has expired.' })
-  const [encoded, signature] = link.slice(FRIEND_LINK.length).split('.') as [string, string]
-  const changed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
-  changed.b = '끌'
-  expect(openLink(`${FRIEND_LINK}${Buffer.from(JSON.stringify(changed)).toString('base64url')}.${signature}`, new Date())).toEqual({ refused: 'The link is damaged.' })
-  const flipped = `${link.slice(0, -2)}${link.at(-2) === 'A' ? 'B' : 'A'}${link.at(-1)}`
+  const [encoded, sum] = link.slice(FRIEND_LINK.length).split('.') as [string, string]
+  const [head, wire] = Buffer.from(encoded, 'base64url').toString('utf8').split('\n') as [string, string]
+  const changed = JSON.parse(head) as unknown[]
+  changed[3] = '끌'
+  expect(openLink(`${FRIEND_LINK}${Buffer.from(`${JSON.stringify(changed)}\n${wire}`).toString('base64url')}.${sum}`, new Date())).toEqual({ refused: 'The link is damaged.' })
+  const flipped = `${FRIEND_LINK}${encoded.slice(0, 40)}${encoded[40] === 'A' ? 'B' : 'A'}${encoded.slice(41)}.${sum}`
   expect(openLink(flipped, new Date())).toEqual({ refused: 'The link is damaged.' })
-  const older = Buffer.from(JSON.stringify({ ...changed, b: '톱밥', v: 0 })).toString('base64url')
-  expect(openLink(`${FRIEND_LINK}${older}.${me.sign(older)}`, new Date())).toEqual({ refused: 'The link was made by another version of the app.' })
+  expect(openLink(`${link.slice(0, 60)}${link.slice(62)}`, new Date())).toEqual({ refused: 'The link is damaged.' })
+  const older = Buffer.from(`${JSON.stringify([1, ...changed.slice(1)])}\n${wire}`).toString('base64url')
+  expect(openLink(`${FRIEND_LINK}${older}.${createHash('sha256').update(older).digest().subarray(0, 4).toString('base64url')}`, new Date())).toEqual({ refused: 'The link was made by another version of the app.' })
   expect(openLink(makeLink(me, { ...body, wire: 'x'.repeat(1_400) }), new Date())).toEqual({ refused: 'The link is longer than a friend link can be.' })
   expect(openLink('https://example.com/friend', new Date())).toEqual({ refused: 'Not a friend link.' })
 })
 
-it('an invite with a real offer stays short enough for a step result the model reads whole', async () => {
+it('a link holds little beyond its offer and names, so a person or a bot can pass it on by hand', async () => {
   const me = await identity(secrets(), true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
   const wire = JSON.stringify({ u: 'Zq3k', p: 'aB3dE5fG7hI9jK1lM3nO5pQ7', f: Buffer.alloc(32, 7).toString('base64'), s: 'actpass', c: [['10.156.3.4', 50_001], ['10.156.3.5', 50_002]] })
   const link = makeLink(me, { ...body, person: '소담이네 공방', bot: '톱밥', wire })
   expect(JSON.stringify({ invite: { link, validMinutes: 10 } }).length).toBeLessThan(OBSERVATION_CAP)
+  const bare = makeLink(me, { ...body, person: '', bot: '', token: newToken(), wire: '' })
+  expect(bare.length).toBeLessThanOrEqual(140)
+  expect(link.length - bare.length).toBeLessThanOrEqual(Math.ceil(Buffer.byteLength(`소담이네 공방톱밥${wire}`) * 4 / 3) + 8)
+})
+
+it('a link copied with one character dropped, doubled or changed is refused as damaged, never read as another link', async () => {
+  const me = await identity(secrets(), true)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const link = makeLink(me, { ...body, person: '다온', bot: '솔잎', wire: JSON.stringify({ at: ['10.156.9.9'] }) })
+  const start = FRIEND_LINK.length
+  for (let at = start; at < link.length; at += 1) {
+    const swap = link[at] === 'x' ? 'y' : 'x'
+    for (const slip of [link.slice(0, at) + link.slice(at + 1), link.slice(0, at) + link[at] + link.slice(at), link.slice(0, at) + swap + link.slice(at + 1)]) {
+      if (slip === link) continue
+      expect(openLink(slip, new Date())).toEqual({ refused: 'The link is damaged.' })
+    }
+  }
 })
 
 it('friends.json keeps records it cannot read, reads the rest, and copies a file that is not JSON before writing over it', async () => {
