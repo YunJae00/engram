@@ -991,6 +991,10 @@
       "prose": 180,
       "owner": "step3-pgen-c"
     },
+    "apps/desktop/src/main/friends.ts": {
+      "prose": 160,
+      "owner": "step3-pgen-d"
+    },
     "apps/desktop/src/main/ipc.ts": {
       "prose": 164,
       "owner": "step3-pgen-d"

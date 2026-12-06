@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -263,6 +263,7 @@ setTimeout(() => process.exit(0), 60000)
 `
 const living = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
 const ownChildren = (): number[] => pgrep(['-P', String(process.pid)]).map(one => one.pid)
+const ownRuntimes = (name: string): number[] => pgrep(['-P', String(process.pid)]).filter(one => one.command === name).map(one => one.pid)
 const wait = (ms: number): Promise<void> => new Promise(go => setTimeout(go, ms))
 
 interface CutRun { bodies: string[]; requestAt: number[]; messageAt: number; gone: boolean; grew: boolean; runtimesBefore: number[]; runtimesAtCommand: number[]; runtimesAfter: number[]; answer?: string; error?: string }
@@ -277,7 +278,8 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
   const cwd = mkdtempSync(join(resolve('tmp'), `rb-cut-${engine}-`))
   writeFileSync(join(cwd, 'family.mjs'), FAMILY_SCRIPT)
   const started = Date.now()
-  const run: CutRun = { bodies: [], requestAt: [], messageAt: 0, gone: false, grew: true, runtimesBefore: ownChildren(), runtimesAtCommand: [], runtimesAfter: [] }
+  const runtime = basename(engine === 'claude' ? join(CLAUDE_HOME, 'runtime', 'claude') : codexBinary()!)
+  const run: CutRun = { bodies: [], requestAt: [], messageAt: 0, gone: false, grew: true, runtimesBefore: ownRuntimes(runtime), runtimesAtCommand: [], runtimesAfter: [] }
   const command = `${JSON.stringify(process.execPath)} family.mjs`
   const endpoint = await modelEndpoint(engine === 'claude' ? 'anthropic' : 'openai', (index, body) => {
     run.bodies.push(JSON.stringify(body)); run.requestAt.push(Date.now() - started)
@@ -292,12 +294,12 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
   let checked: Promise<void> = Promise.resolve()
   const act = (): void => {
     run.messageAt = Date.now() - started
-    run.runtimesAtCommand = ownChildren()
+    run.runtimesAtCommand = ownRuntimes(runtime)
     if (kind === 'stop') stop.abort()
     else { waiting.push('그거 말고 다른 걸로 해 줘'); for (const go of [...wakes]) go() }
     checked = wait(kind === 'stop' ? 3_000 : 1_000).then(async () => {
       run.gone = listed().length === 4 && listed().every(pid => !living(pid))
-      run.runtimesAfter = ownChildren()
+      run.runtimesAfter = ownRuntimes(runtime)
       const at = sizes()
       await wait(5_000)
       run.grew = sizes().some((size, index) => size !== at[index])
