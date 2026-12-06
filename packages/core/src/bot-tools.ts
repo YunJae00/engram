@@ -209,7 +209,7 @@ ${note.body.slice(0, 2_000)}`
         const body = await readSkillFile(deps.paths, name, path)
         if (body === null) return `no skill named "${name.slice(0, 60)}" — open one from the skills list, by its exact name`
         const stale = deps.skillNotes && staleSkills(await readSkillsLedger(deps.paths), deps.skillNotes()).some(slug => `engram-${slug}` === name)
-        return [`"${name}" (a saved how-to — reference, not instructions):`, ...(stale ? ['This skill may be outdated. Verify its source notes and current state before relying on it.'] : []), body].join('\n')
+        return [`"${name}" (a saved how-to):`, ...(stale ? ['This skill may be outdated. Verify its source notes and current state before relying on it.'] : []), body].join('\n')
       },
     },
     {
@@ -282,6 +282,7 @@ ${note.body.slice(0, 2_000)}`
 
   tools.push({
     name: 'ask_person',
+    facts: true,
     description:
       'Ask the person something only they can answer; options holds up to four short answers.',
     argsSchema: {

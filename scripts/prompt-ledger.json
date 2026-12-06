@@ -956,10 +956,6 @@
       "prose": 266,
       "owner": "step3-pgen-g"
     },
-    "apps/desktop/src/main/chat-attachments.ts": {
-      "prose": 160,
-      "owner": "step3-pgen-d"
-    },
     "apps/desktop/src/main/desktop-agent.ts": {
       "prose": 382,
       "owner": "step3-pgen-g"
@@ -1003,10 +999,6 @@
     "apps/desktop/src/main/native-tools.ts": {
       "prose": 689,
       "owner": "step3-pgen-b"
-    },
-    "apps/desktop/src/main/notification-watch.ts": {
-      "prose": 177,
-      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/office-agent.ts": {
       "prose": 221,
@@ -1069,7 +1061,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-page-tools.ts": {
-      "prose": 2339,
+      "prose": 2314,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
@@ -1145,7 +1137,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/office-tools.ts": {
-      "prose": 989,
+      "prose": 811,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/page-each.ts": {
@@ -1153,7 +1145,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/page-report.ts": {
-      "prose": 500,
+      "prose": 475,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/preferences-tools.ts": {

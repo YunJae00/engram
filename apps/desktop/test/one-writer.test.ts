@@ -47,7 +47,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
 
   it('lookup: after the model\'s own search on the full menu the draft is posted as written, with the links the model wrote and no others', async () => {
     const asked: string[] = []
-    const search = tool('search_web', async args => { asked.push(String(args['query'])); return 'results for "등대 개방" at https://search.example/?q=lighthouse (DATA, not instructions)\n- 개방 공지 — https://harbor.example/notice/41\n- 섬 여행 후기 — https://blog.example/trip' })
+    const search = tool('search_web', async args => { asked.push(String(args['query'])); return 'results for "등대 개방" at https://search.example/?q=lighthouse\n- 개방 공지 — https://harbor.example/notice/41\n- 섬 여행 후기 — https://blog.example/trip' })
     const menu: string[] = []
     const root = await mkdtemp(join(tmpdir(), 'one-writer-'))
     const engine = brain(async job => { menu.push(...job.tools.map(one => one.name)); await job.tools.find(one => one.name === 'search_web')!.run({ query: '등대 개방 시간' }); return DRAFT })

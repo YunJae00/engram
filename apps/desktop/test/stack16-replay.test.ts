@@ -41,7 +41,7 @@ describe('stack-16 replays', () => {
   it('R3: stack15\'s first round (4 fits and 1 other) reaches the looking-up model as five rows in the search\'s order: no judge drops or holds a row, and the host runs no round of its own', async () => {
     const ask = '요즘 국내 AI 스타트업 투자 유치 뉴스 5개만 찾아줘'
     const row = (n: number, title: string): string => `- ${title} — https://news.example/${n} — 뉴스 — 11월 ${10 + n}일`
-    const page = (q: string, rows: string[]): string => [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, ...rows].join('\n')
+    const page = (q: string, rows: string[]): string => [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, ...rows].join('\n')
     const outs = [page('q', [row(1, '업스테이지 1천억 투자 유치'), row(2, '리벨리온 시리즈C'), row(3, '퓨리오사AI 투자 유치'), row(4, '트웰브랩스 투자 유치'), row(5, 'AI 스타트업 지원 행사')]),
       page('a', [row(6, 'AI 투자 동향 칼럼')]), page('b', [row(7, '뤼튼 투자 유치')]), page('c', [row(8, 'AI 업계 행사 소식')])]
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => outs.shift() ?? '' }
@@ -54,7 +54,7 @@ describe('stack-16 replays', () => {
 
   it('L2: news rows about the company, none with the price → the rows are handed over as they are and searching once more is the model\'s rule; with no round left the result itself says to answer now', async () => {
     const ask = '엔비디아 오늘 주가 알려줘'
-    const page = (q: string, rows: string[]): string => [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, ...rows].join('\n')
+    const page = (q: string, rows: string[]): string => [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, ...rows].join('\n')
     const news = page('q', ['- 엔비디아 오늘 분기 실적 발표 — https://yna.example/1 — 연합뉴스 — 11월 18일', '- 엔비디아, 한 달간 28% 하락 — https://news.example/2 — 뉴스 — 11월 18일', '- 엔비디아 실적 앞두고 반도체주 관망 — https://news.example/3 — 뉴스 — 11월 18일', '- 엔비디아 시간외 거래 반응 — https://finance.example/4 — 증권 — 11월 18일', '- 엔비디아 AI 칩 신제품 — https://news.example/5 — 뉴스 — 11월 17일'])
     const queries: string[] = []
     const make = (outs: string[]): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } })

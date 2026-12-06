@@ -17,7 +17,7 @@ const PAGE = (town: string): string => `https://cablecar.example/${encodeURIComp
 const tick = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 const SAID = (town: string): string => `${town} 케이블카는 대인 왕복 2만 3천 원이에요. [${town} 케이블카](${PAGE(town)}/1)`
 type Back = { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
-const results = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...rows].join('\n')
+const results = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
 
 async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
   const paths = await vault(tag), ask = '목포 여수 통영 케이블카 요금 비교해줘'

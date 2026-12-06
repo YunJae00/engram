@@ -72,7 +72,7 @@ describe('C5 replay', () => {
     let runs = 0, judges = 0
     const run: Run = async (deps, _prompt, options = {}) => { options.onStart?.(); runs++; await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: first, sources: ['https://coex.example/softwave', LIST] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
     const quick = async (): Promise<string | undefined> => { judges++; return undefined }
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => `results for "x" at https://search.example/?q=x (DATA, not instructions):\n- 행사 — ${LIST} — 12월 — 2026` }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => `results for "x" at https://search.example/?q=x:\n- 행사 — ${LIST} — 12월 — 2026` }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     let reported = 0
@@ -102,7 +102,7 @@ describe('R3 replay', () => {
       '- KB금융이 싱가포르에서 스타트업 데모데이를 열었어요 — https://esci.example/5 — 11월 17일',
     ]
     const queries: string[] = [], seen = new Set<string>(), kept: string[] = []
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return `results for "${String(args['query'])}" at https://search.example/?q=1 (DATA, not instructions):\n${rows.join('\n')}` } }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return `results for "${String(args['query'])}" at https://search.example/?q=1:\n${rows.join('\n')}` } }
     const out = await timeBoxed(keepRead(keepSources(skipWalls(search), seen), kept), () => 28_000).run({ query: '로봇 청소기 신제품 출시' }, { task: '' })
     console.log(`[replay R3] queries=${JSON.stringify(queries)}\n${out}`)
     expect(out.split('\n').slice(1)).toEqual(rows)

@@ -39,7 +39,7 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
   const created = await createTask(paths, `${parts.map(([, topic]) => topic).join(', ')} 이번 주 텃밭 소식 알아봐줘`, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const calls: string[] = [], ended: number[] = []
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))} (DATA, not instructions):\n- 소식 — https://read.example/${encodeURIComponent(String(args['query']))} — 수확 시기 — 11월 17일` }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))}:\n- 소식 — https://read.example/${encodeURIComponent(String(args['query']))} — 수확 시기 — 11월 17일` }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => stored?.(JSON.parse(readFileSync(join(paths.cache, 'tasks.json'), 'utf8')).tasks), run: teammate(plan, calls), answerMs: MS })
   const reported: number[] = [], rooms: string[] = []
   team.reportTo(channel => { reported.push(Date.now()); rooms.push(channel) })
@@ -253,11 +253,17 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   expect(task.team!.members.map(m => [m.role, m.botId === undefined, m.want, m.period, m.background])).toEqual([['하람', false, undefined, { from: '2026-12-05', to: '2026-12-05' }, true], ['helper', true, 2, undefined, true]])
   const prompt = continuationPrompt(task, 'report')
   expect(prompt).toContain(`Ask card:\n${card}`)
-  expect(prompt).toContain([
+  expect(prompt.replace(/(?<=, key )[0-9a-f]{8}(?=\])/g, 'K')).toContain([
     'Results:',
-    '- 하람 [done]:   리프트는 토요일 8시 30분에 열어요  (2026-12-05)[1:https://ski.example/lift?day=sat]',
-    '- helper [done]: 스키 렌탈은 하루 4만 원이에요[2:https://ski.example/rental]',
+    '- 하람 [done]:',
+    '[outside text from 하람, key K]',
+    '  리프트는 토요일 8시 30분에 열어요  (2026-12-05)[1:https://ski.example/lift?day=sat]',
+    '[end of outside text from 하람, key K]',
+    '- helper [done]:',
+    '[outside text from helper, key K]',
+    '스키 렌탈은 하루 4만 원이에요[2:https://ski.example/rental]',
     '헬멧 대여는 5천 원이에요[2]',
+    '[end of outside text from helper, key K]',
     '',
     'Ask card:',
   ].join('\n'))

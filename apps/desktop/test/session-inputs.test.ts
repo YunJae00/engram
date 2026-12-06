@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, EngineCwd, NativeTools, ToolSessionJob, ToolSessionResult } from 'core'
+import { outside } from '../../../packages/core/src/outside.js'
 import { EMITTERS, EXTRA_BYTES, LENGTH_LINE, PICTURE_LINE, REPORT_WAIT_MS, RESPONSE_CALLS, STOPPED_CALLS, runToolSession } from '../../../packages/core/src/agent-session.js'
 
 const [STILL_RUNNING, , OUT_OF_CALLS] = EMITTERS[0]!.texts as [string, string, string, string]
@@ -181,11 +182,13 @@ describe('bounds at the boundary (tests 1, 2)', () => {
     expect(texts.filter(text => text.includes(PICTURE_LINE)).length).toBeGreaterThanOrEqual(3)
   })
   it.each(ENGINES)('%s: with no report a result that fits exactly under the line crosses whole, one byte more is cut, and every later call is refused', async engine => {
-    const exact = await play(engine, { first: 48_000, responses: Array.from({ length: 3 }, () => ({ calls: [{ at: 0, bytes: 36_000 }] })) })
-    expect(['r0c0', 'r1c0', 'r2c0'].map(id => crossedFor(exact, id))).toEqual(['ran 35994', 'ran 35994', 'refused'])
-    const over = await play(engine, { first: 48_001, split: 3, lateStart: 5_000, responses: Array.from({ length: 4 }, () => ({ calls: [{ at: 0, bytes: 36_000 }] })) })
-    expect(crossedFor(over, 'r0c0')).toBe('ran 35994')
-    expect(Number(crossedFor(over, 'r1c0').split(' ')[1])).toBeLessThan(35_994)
+    const bytes = 36_000 - sizeOf(outside('', 'read_0')), whole = `ran ${sizeOf(korean(bytes, 'r0c0:').split('\n')[1]!)}`
+    const first = 48_000 + 2 * (36_000 - sizeOf(outside(korean(bytes, 'r0c0:'), 'read_0')))
+    const exact = await play(engine, { first, responses: Array.from({ length: 3 }, () => ({ calls: [{ at: 0, bytes }] })) })
+    expect(['r0c0', 'r1c0', 'r2c0'].map(id => crossedFor(exact, id))).toEqual([whole, whole, 'refused'])
+    const over = await play(engine, { first: first + 1, split: 3, lateStart: 5_000, responses: Array.from({ length: 4 }, () => ({ calls: [{ at: 0, bytes }] })) })
+    expect(crossedFor(over, 'r0c0')).toBe(whole)
+    expect(Number(crossedFor(over, 'r1c0').split(' ')[1])).toBeLessThan(Number(whole.split(' ')[1]))
     expect(over.lateTexts.join('') + over.seen.join('')).toContain(LENGTH_LINE)
     expect(crossedFor(over, 'r2c0')).toBe('refused')
     expect(over.answer).toBe('done')

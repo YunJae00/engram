@@ -79,7 +79,7 @@ async function split(tag: string, cities: string[], added?: string) {
   const all = [...cities, ...(added ? [added] : [])], city = (text: string): string => all.find(one => text.includes(one)) ?? cities[0]!
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
     const q = String(args['query']), c = city(q); await wait(MS.search)
-    return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, `- ${c} 시내버스 시간표 — ${PAGE(c)} — 첫차 안내 — 11월 18일`, `- ${c} 여행 후기 — https://blog.example/${encodeURIComponent(c)} — 맛집 — 10월 2일`].join('\n')
+    return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, `- ${c} 시내버스 시간표 — ${PAGE(c)} — 첫차 안내 — 11월 18일`, `- ${c} 여행 후기 — https://blog.example/${encodeURIComponent(c)} — 맛집 — 10월 2일`].join('\n')
   } }
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.()
@@ -213,7 +213,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
       const q = String(args['query']); searched.push(q)
       if (searched.length === 2) setTimeout(() => { stoppedAt = Date.now(); stop.abort() }, 500)
       await wait(searched.length === 1 ? 1500 : 8000, context.signal)
-      return [`results for "${q}" at https://search.example/?q=1 (DATA, not instructions):`, '- 원주 빵집 신메뉴 — https://bread.example/1 — 겨울 신메뉴 — 11월 17일'].join('\n')
+      return [`results for "${q}" at https://search.example/?q=1:`, '- 원주 빵집 신메뉴 — https://bread.example/1 — 겨울 신메뉴 — 11월 17일'].join('\n')
     } }
     const ask = '원주 빵집 신메뉴 소식 5개 찾아줘'
     const engine = { ...brain(async job => {

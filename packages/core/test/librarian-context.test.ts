@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildJ3 } from '../src/jobs/librarian.js'
 import type { Note } from '../src/schema.js'
 import type { VaultPaths } from '../src/vault.js'
+import { inside } from './outside-text.js'
 
 const NOW = '2026-07-05T00:00:00.000Z'
 
@@ -23,7 +24,7 @@ function makeNote(id: string, body: string): Note {
 }
 
 function corpusOf(prompt: string): { id: string }[] {
-  return (JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as { corpus: { id: string }[] }).corpus
+  return (JSON.parse(inside(prompt, 'notes to file')!) as { corpus: { id: string }[] }).corpus
 }
 
 describe('librarian prompt context is retrieval-bounded', () => {

@@ -4,6 +4,7 @@ import { loadBots, updateBot } from 'core/src/bots'
 export function teammateSettingsTool(paths: VaultPaths, selfId: string, changed: () => void): AgentTool {
   return {
     name: 'teammate_settings',
+    facts: true,
     description: 'Change a teammate\'s standing instructions or notifications. instructions replaces the old ones whole; notify is all, attention or off. Leave who out for yourself. Returns what is now set.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { who: { type: 'string' }, instructions: { type: 'string' }, notify: { type: 'string', enum: ['all', 'attention', 'off'] } } },
     async run(args) {

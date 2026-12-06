@@ -13,6 +13,7 @@ import { serializeNote } from '../src/schema.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { asNote, tmpVaultRoot } from './helpers.js'
 import { JOB_SCHEMAS } from '../src/jobs/schemas.js'
+import { inside } from './outside-text.js'
 
 let paths: VaultPaths
 const prompts: string[] = []
@@ -233,7 +234,7 @@ it('bounds reconciliation batches and candidate context without expanding the sn
   const reconciliations = prompts.filter(prompt => ['J3', 'J4'].includes(kind(prompt)))
   expect(reconciliations).toHaveLength(8)
   for (const prompt of reconciliations) {
-    const input = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1))
+    const input = JSON.parse(inside(prompt, 'notes to file')!)
     expect(input.changed.length).toBeLessThanOrEqual(20)
     expect(input.corpus.length).toBeLessThanOrEqual(60)
     expect(input.corpus.length).toBeGreaterThan(0)

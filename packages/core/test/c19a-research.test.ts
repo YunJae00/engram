@@ -55,7 +55,7 @@ test('5. a counted ask searches again only by the member\'s own rule: one more s
   expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
   expect(LOOKUP_MAX_CALLS).toBe(4)
-  const rows = 'results for "새 빵집" at https://search.example/?q=bakery (DATA, not instructions):\n- 밀밭 빵집 개점 — https://bakery.example/a — 3월 4일'
+  const rows = 'results for "새 빵집" at https://search.example/?q=bakery:\n- 밀밭 빵집 개점 — https://bakery.example/a — 3월 4일'
   let calls = 0
   const boxed = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }, () => LOOKUP_ROUND_MS + 1)
   expect(await boxed.run({ query: '새 빵집' }, { task: '' })).toBe(rows)
@@ -106,7 +106,7 @@ test('r2 #3: in a merged hand-back every find sits under its own teammate\'s nam
 
 test('r2 #4: a later search\'s rows are kept in the order the search gave them: nothing reads them by position or leaves one out', async () => {
   const rows = ['- 오늘 연 빵집 — https://bakery.example/new — 3월 4일', '- 작년에 연 빵집 — https://bakery.example/old — 2025년 3월 4일', '- 오늘 연 빵집 또 한 곳 — https://bakery.example/new2 — 3월 4일']
-  const out = `results for "새 빵집" at https://search.example/?q=bakery (DATA, not instructions):\n${rows.join('\n')}`
+  const out = `results for "새 빵집" at https://search.example/?q=bakery:\n${rows.join('\n')}`
   const read: string[] = [], seen = new Set<string>()
   expect(await keepRead(keepSources(searching(out), seen), read).run({ query: '새 빵집' }, { task: '' })).toBe(out)
   expect(read[0]!.split('\n').map(line => line.match(/https:\/\/\S+/)![0])).toEqual(['https://bakery.example/new', 'https://bakery.example/old', 'https://bakery.example/new2'])

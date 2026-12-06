@@ -36,6 +36,7 @@ export interface AgentTool {
   runRich?(args: Record<string, unknown>, context: AgentToolContext): Promise<ToolOutcome>
   closes?: true | ((args: Record<string, unknown>) => boolean)
   finishes?: true
+  facts?: true
 }
 
 export interface AgentLoopDeps {
@@ -87,6 +88,7 @@ export interface AgentLoopStep {
   observation: string
   observedAfterAction?: boolean
   seeded?: boolean
+  facts?: true
 }
 
 export interface FileCard { name: string; href: string; replaces?: string[] }
@@ -216,7 +218,7 @@ async function followRead(
     .run(next.args, { task, read: readSoFar(steps, options.history), onObservedAfterAction: () => { observedAfterAction = true }, ...(options.signal ? { signal: options.signal } : {}) })
     .catch((err: unknown) => { observedAfterAction = false; return `that did not work: ${err instanceof Error ? err.message : String(err)}` })
   options.onObservation?.(tool.name, observation)
-  steps.push({ tool: tool.name, args: next.args, observation: observation.slice(0, OBSERVATION_CAP), ...(observedAfterAction ? { observedAfterAction: true } : {}) })
+  steps.push({ tool: tool.name, args: next.args, observation: observation.slice(0, OBSERVATION_CAP), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(tool.facts ? { facts: true } : {}) })
   return true
 }
 
@@ -259,7 +261,7 @@ async function agentLoop(
         ? 'NOTHING-TAUGHT: no saved procedure covers this. You can read and write things down, but you cannot work a website you were never shown.'
         : ''
     if (quiet)
-      steps.push({ tool: 'find_procedure', args: { task }, observation: quiet.slice(0, OBSERVATION_CAP), seeded: true })
+      steps.push({ tool: 'find_procedure', args: { task }, observation: quiet.slice(0, OBSERVATION_CAP), seeded: true, ...(knows.facts ? { facts: true } : {}) })
   }
 
   for (let call = 0; call < maxCalls; call++) {
@@ -299,6 +301,7 @@ async function agentLoop(
           tool: 'note-to-self',
           args: {},
           observation: `The work is not done yet — ${pending}. Fill any blanks from what you gathered above, and make that call now.`,
+          facts: true,
         })
         continue
       }
@@ -321,7 +324,7 @@ async function agentLoop(
       observation = await tool.run(parsed.args, { task, steps: steps.slice(), read: readSoFar(steps, options.history), onObservedAfterAction: () => { observedAfterAction = true }, onCommitted: () => { committed = true }, ...(options.signal ? { signal: options.signal } : {}) })
       const ask = parseAsk(observation)
       if (ask) {
-        steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation })
+        steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation, ...(tool.facts ? { facts: true } : {}) })
         return { answer: withoutSecrets(ask.question, task), steps, fellBack: false, asked: true, options: ask.options }
       }
     } catch (err) {
@@ -331,7 +334,7 @@ async function agentLoop(
     }
     options.onMetric?.({ kind: 'tool', operation: tool.name, ms: Math.round(performance.now() - toolStarted) })
     await options.onObservation?.(parsed.tool, observation, committed ? desktopStepArgs(parsed.tool, parsed.args) : undefined)
-    steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) })
+    steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}), ...(tool.facts ? { facts: true } : {}) })
     await followRead(deps, task, steps, options, followed)
   }
   return wrapUp('calls')

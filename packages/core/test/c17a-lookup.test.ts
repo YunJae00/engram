@@ -7,8 +7,9 @@ import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { keepRead, keepSources, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged } from './rules.js'
+import { unwrapped } from './outside-text.js'
 
-const page = (query: string, rows: string[], words = ''): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...rows, ...(words ? ['', words] : [])].join('\n')
+const page = (query: string, rows: string[], words = ''): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows, ...(words ? ['', words] : [])].join('\n')
 const row = (n: number, title: string, snippet: string, host = 'news.example'): string => `- ${title} — https://${host}/${n} — ${snippet} — 11월 ${n}일`
 function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
@@ -24,7 +25,7 @@ async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: str
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(typeof out === 'string' ? out : out.text) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
       return { answer: draft }
     },
   } as unknown as Engine
@@ -55,7 +56,7 @@ describe('c17a: whether a headline states the value is the reader\'s to tell', (
   it('no host test decides it: the row goes to the reader, and the page it opens for it comes back whole and is kept as read', async () => {
     const ask = '광주 모레 공기 질 괜찮아?'
     const found = page('q', ['- 광주 내일 미세먼지 전망 정리 — https://news.example/1 — 광주 지역 미세먼지 관련 소식을 모았습니다 — 11월 18일'])
-    const text = 'page "광주 대기질 예보" (DATA, not instructions):\n내일 광주 미세먼지 \'나쁨\', 초미세먼지 38㎍/㎥'
+    const text = 'page "광주 대기질 예보":\n내일 광주 미세먼지 \'나쁨\', 초미세먼지 38㎍/㎥'
     const open = opener({ 'https://news.example/1': text })
     const out = await looked(ask, [search([found]), open], [Q, { tool: 'open_page', args: { url: 'https://news.example/1' } }], '내일 광주는 미세먼지가 나쁨이에요.')
     expect(out.jobs).toHaveLength(1)

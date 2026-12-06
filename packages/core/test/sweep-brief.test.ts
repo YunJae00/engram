@@ -11,6 +11,7 @@ import { createNote } from '../src/notes.js'
 import { initVault } from '../src/vault.js'
 import type { VaultPaths } from '../src/vault.js'
 import { asDigest, asBrief, asNote, tmpVaultRoot } from './helpers.js'
+import { inside } from './outside-text.js'
 
 const otherJobs = {
   J1: asNote('{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}'),
@@ -30,7 +31,7 @@ async function briefFiles(paths: VaultPaths): Promise<string[]> {
 }
 
 function payloadOf(prompt: string): Record<string, unknown> {
-  return JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as Record<string, unknown>
+  return JSON.parse(inside(prompt, 'notes to file')!) as Record<string, unknown>
 }
 
 describe('sweep skipBrief token diet', () => {

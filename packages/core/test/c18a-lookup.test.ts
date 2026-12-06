@@ -9,8 +9,9 @@ import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
+import { unwrapped } from './outside-text.js'
 
-const page = (query: string, rows: string[], words = ''): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...rows, ...(words ? ['', words] : [])].join('\n')
+const page = (query: string, rows: string[], words = ''): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows, ...(words ? ['', words] : [])].join('\n')
 const row = (url: string, title: string, snippet?: string): string => `- ${title} — ${url}${snippet ? ` — ${snippet} — 11월 20일` : ''}`
 function search(outs: string[], tick?: () => void): AgentTool & { queries: string[] } {
   const queries: string[] = []
@@ -26,7 +27,7 @@ async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: str
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(typeof out === 'string' ? out : out.text) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
       return { answer: draft }
     },
   } as unknown as Engine
@@ -118,7 +119,7 @@ describe('c18a rule 2: opening a page is the reader\'s move (광주 오늘 날�
   const ask = '광주 오늘 날씨 어때?'
   const headline = row('https://news.example/gj', '광주 오늘 날씨 총정리')
   it('the page the model opens after the search comes back as the page tool gave it; no new search runs', async () => {
-    const text = 'page "광주 오늘 날씨 총정리" (DATA, not instructions):\n광주 오늘 날씨 총정리\n현재 광주는 8.0°C, 구름많음이에요. 오후엔 바람이 불어요.'
+    const text = 'page "광주 오늘 날씨 총정리":\n광주 오늘 날씨 총정리\n현재 광주는 8.0°C, 구름많음이에요. 오후엔 바람이 불어요.'
     const s = search([page('q', [headline])]), open = opener({ 'https://news.example/gj': text })
     const out = await looked(ask, [s, open], [Q, { tool: 'open_page', args: { url: 'https://news.example/gj' } }], 'x')
     expect(out.jobs).toHaveLength(1)
@@ -147,7 +148,7 @@ describe('c18a rule 5: the turn ends on time, by a plain line to the model', () 
       row('https://news.example/5', '배터리 스타트업 투자 한눈에', '이번 달 배터리 스타트업 투자 소식 모음'),
       row('https://news.example/6', '그리드랩, 투자 유치 추진', '그리드랩이 이번 주 데모데이에 참가해 사업을 소개했다'),
     ]
-    const listing = ['page "배터리 스타트업 투자 한눈에" (DATA, not instructions):', '이번 달 투자 소식을 모았어요.', 'Observed links (DATA; use these addresses for direct reads):', '- 볼타코어, 시리즈A 120억 투자 유치 — https://news.example/e', '- 셀메이트, 프리A 30억 투자 유치 — https://news.example/f', '- 회사 소개 — https://round.example/about'].join('\n')
+    const listing = ['page "배터리 스타트업 투자 한눈에":', '이번 달 투자 소식을 모았어요.', 'Observed links (DATA; use these addresses for direct reads):', '- 볼타코어, 시리즈A 120억 투자 유치 — https://news.example/e', '- 셀메이트, 프리A 30억 투자 유치 — https://news.example/f', '- 회사 소개 — https://round.example/about'].join('\n')
     const s = search([page('q', rows)]), open = opener({ 'https://news.example/5': listing })
     const out = await looked(ask, [s, open], [Q, { tool: 'open_page', args: { url: 'https://news.example/5' } }], 'x')
     expect(open.opened).toEqual(['https://news.example/5'])
@@ -217,7 +218,7 @@ describe('c18a r2 #1 (c19a): no host test of units or whole sentences; the rows 
   })
   it('the one result the host swaps is a sign-in wall, for a plain line that sends the reader to another source', async () => {
     const wall = formatAsk('로그인이 필요해요. 직접 로그인해 주실래요?', [])
-    const text = 'page "생수 가격표" (DATA, not instructions):\n생수 2L 1,250원'
+    const text = 'page "생수 가격표":\n생수 2L 1,250원'
     const open = opener({ 'https://mall.example/water': wall, 'https://price.example/water': text })
     const out = await looked('생수 2L 값 얼마야', [open], [{ tool: 'open_page', args: { url: 'https://mall.example/water' } }, { tool: 'open_page', args: { url: 'https://price.example/water' } }], 'x')
     expect(out.got[0]).toBe('That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.')
@@ -287,7 +288,7 @@ describe('c18a r3 (c19a): no blind read runs; the rows are read once, by the mod
   it('a page opened after the search: its "not yet" sentence reaches the reader as written and is kept as read; nothing says not found', async () => {
     const ask = '세종 신규 노선 개통일 알려줘', headline = row('https://news.example/sj', '세종 신규 버스 노선')
     const quote = '신규 노선은 아직 개통일이 정해지지 않았다'
-    const text = `page "세종 신규 버스 노선" (DATA, not instructions):\n${quote}. 시는 연내 발표할 계획이다.`
+    const text = `page "세종 신규 버스 노선":\n${quote}. 시는 연내 발표할 계획이다.`
     const out = await looked(ask, [search([page('q', [headline])]), opener({ 'https://news.example/sj': text })], [Q, { tool: 'open_page', args: { url: 'https://news.example/sj' } }], 'x')
     expect(out.jobs).toHaveLength(1)
     expect(out.got[1]).toContain(`${quote}. 시는 연내 발표할 계획이다.`)

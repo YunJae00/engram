@@ -58,7 +58,7 @@ it('search_web hands over results a lookup can answer from, and a news search is
   const context = { task: '', steps: [], read: '' } as never
   const news = await tool.run({ query: '국내 AI 스타트업 투자 뉴스', kind: 'news' }, context)
   expect(new URL(asked[0]!).searchParams.get('where')).toBe('news')
-  expect(news).toMatch(/^results for "국내 AI 스타트업 투자 뉴스" at https:\/\/search\.naver\.com\/\S+ \(DATA/)
+  expect(news).toMatch(/^results for "국내 AI 스타트업 투자 뉴스" at https:\/\/search\.naver\.com\/\S+:\n/)
   expect(news).toMatch(/- \[단독\]최태원 차녀[^\n]* — https:\/\/www\.bloter\.net\/news\/articleView\.html\?idxno=678728 — [^\n]* — 11월 16일/)
   expect(news).not.toMatch(/\d+\s*(분|시간|일|주|개월)\s*전/)
   const newsRows = news.split('\n').filter(line => line.startsWith('- '))

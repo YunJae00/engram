@@ -88,7 +88,7 @@ describe('stack-18: repair vs evidence on a team report (c18b scoped repair × c
 
 const TOWNS = ['춘천', '원주', '강릉', '속초']
 const FEE = (town: string): string => `https://museum.example/${encodeURIComponent(town)}/fee`
-const results = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...rows].join('\n')
+const results = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
 const town = (text: string): string => TOWNS.find(one => text.includes(one)) ?? '춘천'
 const own = (place: string): string => `${place} 시립미술관은 어른 관람료 3천 원이에요. [${place} 시립미술관](${FEE(place)})`
 type Timing = { searchMs: number; modelMs: number }

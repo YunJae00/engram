@@ -8,6 +8,7 @@ import { MockEngine } from '../src/engine/mock.js'
 import { handBackTool } from '../src/team-hire-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
+import { unwrapped } from './outside-text.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 
@@ -152,8 +153,8 @@ it('gives a lookup its time and calls again, once, when it takes words with a to
   expect(seen[1]).toContain('"그냥 애플로 바꿔"')
   expect(seen[1]).toContain('Answer them in one short line')
   expect(seen[1]).not.toContain('already told')
-  expect(seen[2]).toBe('애플 주가 결과')
-  expect(seen[3]).toBe('애플 시간외 결과')
+  expect(unwrapped(seen[2]!)).toBe('애플 주가 결과')
+  expect(unwrapped(seen[3]!)).toBe('애플 시간외 결과')
   expect(seen[4]).toContain('"아니 다시 테슬라로"')
   expect(seen[5]).toBe(ANSWER_NOW)
   expect(result.answer).toContain('애플은 230달러예요.')
@@ -201,7 +202,7 @@ it('reads words waiting when a lookup is at its limit, before the old ask is ans
     expect(seen[1]).toMatch(/^That call was not run\./)
     expect(seen[1]).toContain('"그냥 애플로 바꿔"')
     expect(seen[1]).not.toBe(ANSWER_NOW)
-    expect(seen[2]).toBe('애플 주가 결과')
+    expect(unwrapped(seen[2]!)).toBe('애플 주가 결과')
     expect(ran.filter(query => query !== '엔비디아 시간외')).toEqual(['엔비디아 주가', '애플 주가'])
     expect(runs).toBe(1)
     expect(result.answer).toBe('애플은 230달러예요.')
@@ -314,7 +315,7 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
       seen.push({ system: job.system, prompt: job.prompt, ...(job.opening ? { opening: job.opening } : {}), ...(job.sessionKey ? { key: job.sessionKey } : {}) })
       const search = job.tools.find((t) => t.name === 'search_memory')!
       const got = await search.run({ query: 'deploys' })
-      return { answer: `From the notes: ${got}` }
+      return { answer: `From the notes: ${unwrapped(String(got))}` }
     })
     const lines: string[] = []
     const result = await runToolSession({ engine, workdir: WORKDIR, tools }, 'what did we decide about deploys?', {

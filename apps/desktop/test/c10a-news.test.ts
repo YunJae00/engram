@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { botTools, type AgentTool, type Engine, type HarnessMetric, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
+import { inside } from '../../../packages/core/test/outside-text.js'
 
 async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn(async () => '')
   let out = '', ran = 0
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => { ran++; return page } }
-  const engine = { id: 'claude', quick, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer: draft } } } as unknown as Engine
+  const engine = { id: 'claude', quick, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const dir = await mkdtemp(join(tmpdir(), 'c10a-news-'))
   try {
     const { result } = await answer(await openWorld(dir, engine), ask, { tools: [search], ack: { interactive: false } })
@@ -87,7 +88,7 @@ test('c10a R3: with nothing more to find, the host writes no count lead: the sea
 })
 
 test('c10a R3/H6: the run\'s statistic row reaches the model unjudged, and neither answer is touched after it is written', async () => {
-  const none = ['results for "국내 AI 스타트업 투자 유치" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):',
+  const none = ['results for "국내 AI 스타트업 투자 유치" at https://search.naver.com/search.naver?where=news&query=x:',
     '- 올해 1~3분기 국내 벤처투자 12조6248억 원 — https://news.mt.co.kr/2 — x — 11월 17일'].join('\n')
   const now = new Date(2026, 10, 17, 9, 30)
   const r3 = ['딱 맞는 소식은 아직 없어서, 가까운 소식만 모았어요.', '', '메디인테크, 로봇내시경 AI 기술 기반으로 338억 원 규모 시리즈C 투자 유치 (11월 17일) — [아시아경제](https://www.asiae.co.kr/1)', '올해 1~3분기 국내 벤처투자 12조 6248억 원으로 역대 최대, AI·반도체 분야 대형 투자가 견인 (11월 17일) — [머니투데이](https://news.mt.co.kr/2)'].join('\n')
@@ -108,7 +109,7 @@ test('c10a R3/H6: the run\'s statistic row reaches the model unjudged, and neith
 test('c10a R3: a plan word in a headline is the model\'s to weigh, never the host\'s: all four rows reach it and its four items are posted as written', async () => {
   const titles = ['메디인테크, 338억 원 시리즈C 유치…해외 진출 추진', '뤼튼, 시리즈B 투자 유치 추진', '업스테이지, 500억 투자 검토', '정부, 기업가치 1조 AI 스타트업 20곳 육성']
   const answer = titles.map((title, i) => `${i + 1}. ${title} — 11월 1${i}일 [기사](https://example.com/n${i})`).join('\n')
-  const page = ['results for "AI 스타트업 투자" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):', ...answer.split('\n').map(line => `- ${line.replace(/^\d\. /, '').replace(/ — (11월 \d+일) \[기사\]\((\S+)\)$/, ' — $2 — x — $1')}`)].join('\n')
+  const page = ['results for "AI 스타트업 투자" at https://search.naver.com/search.naver?where=news&query=x:', ...answer.split('\n').map(line => `- ${line.replace(/^\d\. /, '').replace(/ — (11월 \d+일) \[기사\]\((\S+)\)$/, ' — $2 — x — $1')}`)].join('\n')
   const handed = await turn(page, '요새 인공지능 신생기업 자금 소식 네 건', answer)
   expect(handed.rows).toEqual(['https://example.com/n0', 'https://example.com/n1', 'https://example.com/n2', 'https://example.com/n3'])
   expect(handed.out).toBe(page)
@@ -117,7 +118,7 @@ test('c10a R3: a plan word in a headline is the model\'s to weigh, never the hos
 })
 
 test('c10a r2: a round-up row and a row without its own day reach the model as rows, and the reply stays as written', async () => {
-  const page = ['results for "AI 스타트업 투자" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):', '- [2026.11.10] 클로바랩, 생성형 AI 검색으로 200억 원 시리즈B 투자 유치 — https://example.kr/a/1 — x', '- 딥노트, AI 회의록 서비스 90억 원 프리A 투자 유치 — https://example.kr/a/2 — x', '- 11월 둘째 주 스타트업 투자 동향 — https://example.kr/weekly — x — 11월 14일'].join('\n')
+  const page = ['results for "AI 스타트업 투자" at https://search.naver.com/search.naver?where=news&query=x:', '- [2026.11.10] 클로바랩, 생성형 AI 검색으로 200억 원 시리즈B 투자 유치 — https://example.kr/a/1 — x', '- 딥노트, AI 회의록 서비스 90억 원 프리A 투자 유치 — https://example.kr/a/2 — x', '- 11월 둘째 주 스타트업 투자 동향 — https://example.kr/weekly — x — 11월 14일'].join('\n')
   const draft = '날짜까지 나온 건 한 건이에요.\n\n1. 클로바랩이 11월 10일에 200억 원 시리즈B를 받았어요. [기사](https://example.kr/a/1)'
   const handed = await turn(page, '인공지능 신생기업 자금 소식 네 건만', draft)
   expect(handed.rows).toEqual(['https://example.kr/a/1', 'https://example.kr/a/2', 'https://example.kr/weekly'])

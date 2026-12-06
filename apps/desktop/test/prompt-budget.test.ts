@@ -36,7 +36,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1810, 'lead-runner-tools': 13699, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1340, 'lead-lookup': 1657, teammate: 780, 'teammate-live-lookup': 988, 'teammate-live-writer': 1188, helper: 501, 'fallback-extra-tools': 295, 'app-lead': 2574, 'app-lead-full': 2574, 'app-merge': 4839, 'app-teammate': 1199, 'app-writer': 1430, 'voice-system': 837, 'utility-base': 152, 'session-notes': 302, remember: 860, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 1814, 'lead-runner-tools': 13699, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2157, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 988, 'teammate-live-writer': 1283, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2580, 'app-lead-full': 2580, 'app-merge': 5201, 'app-teammate': 1199, 'app-writer': 1525, 'voice-system': 837, 'utility-base': 259, 'session-notes': 302, remember: 906, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -205,6 +205,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-26T09:00:00+09:00'))
   for (const engine of ENGINES) { await measure(engine); await measureLive(engine); await measureApp(engine) }
+  for (const one of [...ENGINES.map(engine => texts[engine]), held]) for (const [name, text] of Object.entries(one)) one[name] = text.replace(/(?<=, key )[0-9a-f]{8}(?=\])/g, '00000000')
 }, 600_000)
 afterAll(async () => { vi.useRealTimers(); await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
 
@@ -430,9 +431,9 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
 describe('desk and page families, built from their real builders', () => {
   const stub = new Proxy({}, { get: (_t, key) => key === 'then' ? undefined : async () => '' }) as never
   const families = { desk: [...desktopTools(stub), ...quietDesktopTools(stub), ...officeTools(stub)], page: pageTools({}, stub) }
-  const FAMILY = { desk: { tools: 24, chars: 3941 }, page: { tools: 11, chars: 2726 } }
+  const FAMILY = { desk: { tools: 24, chars: 3863 }, page: { tools: 11, chars: 2726 } }
   const all = [...families.desk, ...families.page]
-  const OTHERS = { list_windows: 108, excel_workbooks: 90, outlook_read: 178, choose: 157, hover: 130, press_key: 133, look: 143 }
+  const OTHERS = { list_windows: 108, excel_workbooks: 90, outlook_read: 100, choose: 157, hover: 130, press_key: 133, look: 143 }
 
   it('each tool left as it is equals its kept text', () => {
     for (const [name, text] of Object.entries(described.kept)) expect(all.find(one => one.name === name)?.description, name).toBe(text)

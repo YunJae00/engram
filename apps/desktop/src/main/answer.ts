@@ -188,7 +188,7 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
       const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
-      const escalate: AgentTool = { ...ESCALATE_TOOL, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
+      const escalate: AgentTool = { ...ESCALATE_TOOL, facts: true, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
       try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }
       catch (cause) {
         const passed = trace.escalated

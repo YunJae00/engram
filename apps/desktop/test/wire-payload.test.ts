@@ -77,7 +77,7 @@ const SLOT: Record<string, 'tool' | 'native' | 'none'> = {
 }
 
 const roots: string[] = []
-const normal = (text: string): string => roots.reduce((out, root) => out.replaceAll(root, '/w'), text).replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000')
+const normal = (text: string): string => roots.reduce((out, root) => out.replaceAll(root, '/w'), text).replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000').replace(/(?<=, key )[0-9a-f]{8}(?=\])/g, '00000000')
 const normalWire = (wire: Wire): Wire => ({ ...wire, system: normal(wire.system), turns: wire.turns.map(normal), tools: wire.tools.map(one => ({ name: one.name, description: normal(one.description), schema: JSON.parse(normal(JSON.stringify(one.schema))) })), carrier: wire.carrier.map(normal) })
 
 function claudeSdk(seen: { options?: Data; turns: string[] }, reply: string): SessionSdk {
@@ -451,7 +451,7 @@ async function oneShotSystems(): Promise<Record<EngineId, unknown>> {
 describe('a one-shot call through collectResult', () => {
   it('gets the one utility base in the system slot of both engines', async () => {
     expect(await oneShotSystems()).toEqual({ claude: UTILITY_BASE, codex: UTILITY_BASE })
-    expect(UTILITY_BASE).toHaveLength(152)
+    expect(UTILITY_BASE).toHaveLength(259)
   })
 })
 

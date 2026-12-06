@@ -1132,7 +1132,7 @@ test('a handed-back source on any ending that is an address is an address, and a
 import { keepRead } from '../src/team-hire-tools.js'
 test('a member that searched twice keeps both searches in what it read', async () => {
   const read: string[] = []
-  const results = (q: string) => `results for "${q}" at https://search.example/?q=${q} (DATA, not instructions):\n- 산악회 지난 공지 — https://club.example/${q} — 정기 산행 안내`
+  const results = (q: string) => `results for "${q}" at https://search.example/?q=${q}:\n- 산악회 지난 공지 — https://club.example/${q} — 정기 산행 안내`
   const tool: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => results(String(args['query'])) }
   const search = keepRead(tool, read)
   await search.run({ query: 'one' }, { task: '' })

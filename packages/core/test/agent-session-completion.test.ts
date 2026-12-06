@@ -4,6 +4,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
+import { inside, unwrapped } from './outside-text.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 
@@ -173,8 +174,7 @@ it('resumes an unfinished job instead of restarting it', async () => {
     guided: false,
     resume: 'Unverified phase 2/3: post the reconciled totals',
   })
-  expect(seenPrompt).toContain('Historical checkpoint')
-  expect(seenPrompt).toContain('post the reconciled totals')
+  expect(inside(seenPrompt, 'checkpoint')).toBe('Unverified phase 2/3: post the reconciled totals')
   expect(seenPrompt).toContain('Use it only if this request continues that job')
   expect(seenPrompt).toContain('Use it only if this request continues that job')
 })
@@ -447,7 +447,7 @@ it('a tool that closes by its arguments ends the turn only for the calls it says
 })
 
 it('runs a lookup session without collection receipts, and ends on its answer once the time for new calls has passed', async () => {
-  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async () => 'page "날씨" (DATA, not instructions):\n부산 비 14도' }
+  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async () => 'page "날씨":\n부산 비 14도' }
   let offered: string[] = [], rules = '', effort: unknown
   const engine = sessionBrain(async (job) => {
     offered = job.tools.map(tool => tool.name); rules = job.system; effort = job.effort
@@ -486,7 +486,7 @@ it('tells a lookup at its limit to answer from what it has, with no word about t
   const said: string[] = []
   const engine = sessionBrain(async (job) => { for (let i = 0; i < 3; i++) said.push(await job.tools[0]!.run({ query: 'x' }) as string); return { answer: '찾은 건 여기까지예요.' } })
   await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '가격 알려줘', { lookup: true, maxCalls: 2 })
-  expect(said).toEqual(['results', 'results', ANSWER_NOW])
+  expect(said.map(unwrapped)).toEqual(['results', 'results', ANSWER_NOW])
   const other: string[] = []
   await runToolSession({ engine: sessionBrain(async (job) => { for (let i = 0; i < 2; i++) other.push(await job.tools[0]!.run({}) as string); return { answer: 'x' } }), workdir: WORKDIR, tools: [{ ...search, name: 'read_note' }] }, 'x', { maxCalls: 1 })
   expect(other[1]).toContain('No more calls.')
@@ -494,7 +494,7 @@ it('tells a lookup at its limit to answer from what it has, with no word about t
 })
 
 it('lets a call that started before the time limit finish and be read after it', async () => {
-  const slow: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async () => { await new Promise(done => setTimeout(done, 60)); return 'page "가격" (DATA, not instructions):\n아이폰 199만 원' } }
+  const slow: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async () => { await new Promise(done => setTimeout(done, 60)); return 'page "가격":\n아이폰 199만 원' } }
   const said: string[] = []
   const engine = sessionBrain(async (job) => {
     said.push(await job.tools[0]!.run({ url: 'https://a.example' }) as string)
@@ -504,12 +504,12 @@ it('lets a call that started before the time limit finish and be read after it',
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [slow] }, '아이폰 가격', { lookup: true, maxCalls: 4, deadlineMs: 20 })
   expect(said[0]).toContain('아이폰 199만 원')
   expect(said[1]).toBe(ANSWER_NOW)
-  expect(result.steps.map(step => step.observation)).toEqual(['page "가격" (DATA, not instructions):\n아이폰 199만 원'])
+  expect(result.steps.map(step => step.observation)).toEqual(['page "가격":\n아이폰 199만 원'])
 })
 
 it('a lookup whose first step thinks past its time still opens the page it was given, and only then is told to answer', async () => {
   const opened: string[] = []
-  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "축제" (DATA, not instructions):\n강릉 커피 축제는 10월 9일부터' } }
+  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "축제":\n강릉 커피 축제는 10월 9일부터' } }
   const said: string[] = []
   const engine = sessionBrain(async (job) => {
     await new Promise(done => setTimeout(done, 40))

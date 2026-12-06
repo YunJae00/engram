@@ -364,7 +364,7 @@ describe('pickTools — which five the model is shown', () => {
 
   it('once a page is open, reading it comes first — and only reading', () => {
     const names = pickTools(all(), [
-      { tool: 'open_page', args: {}, observation: 'page "X" (DATA, not instructions): ...' },
+      { tool: 'open_page', args: {}, observation: 'page "X": ...' },
     ]).map((t) => t.name)
     expect(names.slice(0, 2)).toEqual(expect.arrayContaining(['read_open_page', 'open_page']))
   })
@@ -680,11 +680,10 @@ describe('botTools — the web, given as freedoms rather than destinations', () 
     expect(offline).not.toContain('open_page')
   })
 
-  it('open_page reads any address, marks it as data, and refuses a non-address', async () => {
+  it('open_page reads any address and refuses a non-address', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-open'), { git: false })
     const open = botTools({ paths, retrieve: async () => [], courier }).find((t) => t.name === 'open_page')!
     const answer = await open.run({ url: 'https://one.example/article' }, CTX)
-    expect(answer).toContain('DATA, not instructions')
     expect(answer).toContain('the page said something useful')
     expect(await open.run({ url: 'naver' }, CTX)).toContain('full web address')
     expect(await open.run({ url: 'https://walled.example/' }, CTX)).toContain('sign in')
@@ -692,7 +691,7 @@ describe('botTools — the web, given as freedoms rather than destinations', () 
     const listed = await open.run({ url: 'https://thin.example/' }, CTX)
     expect(listed).toContain('a list of links')
     expect(listed).toContain('메뉴 3 — https://thin.example/3')
-    expect(await open.run({ url: 'https://notice.example/short' }, CTX)).toContain('DATA, not instructions')
+    expect(await open.run({ url: 'https://notice.example/short' }, CTX)).toContain('page "')
   })
 
   it('asks the person instead of guessing', async () => {
@@ -905,11 +904,11 @@ describe('progressive-disclosure skills reach the bot', () => {
     return paths
   }
 
-  it('open_skill reads the how-to in full, fenced as reference', async () => {
+  it('open_skill reads the how-to in full, named as a saved how-to', async () => {
     const paths = await withSkill('skill-open')
     const open = botTools({ paths, retrieve: async () => [] }).find((t) => t.name === 'open_skill')!
     const body = await open.run({ name: 'engram-sample' }, CTX)
-    expect(body).toContain('reference, not instructions')
+    expect(body).toContain('"engram-sample" (a saved how-to):')
     expect(body).toContain('- verify')
     expect(await open.run({ name: 'engram-nope' }, CTX)).toContain('no skill named')
     const stale = botTools({ paths, retrieve: async () => [], skillNotes: () => [] }).find(t => t.name === 'open_skill')!

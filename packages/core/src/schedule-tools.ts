@@ -45,6 +45,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
   const watchable = deps.watchable ?? []
   return {
     name: 'schedule',
+    facts: true,
     description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating; list what is kept or remove one by id. Returns what is kept.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],

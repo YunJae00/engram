@@ -2,6 +2,7 @@ import { constants, copyFile, mkdir, readFile, writeFile } from 'node:fs/promise
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { HANDED_BACK } from './prompt.js'
+import { outside } from './outside.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
@@ -265,7 +266,7 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const said = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const body = [said, ...(m.handBack && m.files?.length ? [`Files made: ${m.files.join(', ')}`] : [])].filter(Boolean).join('\n')
-  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && (m.state === 'failed' || m.unfinished) ? ` → ${m.then.who} [not started]` : ''}${body ? `: ${body}` : ''}`
+  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && (m.state === 'failed' || m.unfinished) ? ` → ${m.then.who} [not started]` : ''}${body ? `:\n${outside(body, m.role)}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
   const team = task.team, parts = (team?.members ?? []).filter(m => m.background && jobPart(m) && !(m.state === 'released' && !m.result))

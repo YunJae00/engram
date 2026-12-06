@@ -21,6 +21,7 @@ import type { Note } from '../src/schema.js'
 import { initVault } from '../src/vault.js'
 import type { VaultPaths } from '../src/vault.js'
 import { asDigest, asBrief, tmpVaultRoot } from './helpers.js'
+import { inside } from './outside-text.js'
 
 const NOW = new Date('2026-07-05T00:00:00.000Z')
 
@@ -43,7 +44,7 @@ function makeNote(id: string, body: string, verified_until?: string): Note {
 }
 
 function payloadOf(prompt: string): Record<string, unknown> {
-  return JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as Record<string, unknown>
+  return JSON.parse(inside(prompt, 'notes to file')!) as Record<string, unknown>
 }
 
 describe('J5 per-sweep cap (oldest verified_until first)', () => {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { EMITTERS, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
+import { unwrapped } from './outside-text.js'
 
 const [, , STILL_RUNNING, , CUT_SHOWN, CUT_COMMAND] = EMITTERS.find(row => row.row === 'message')!.texts
 const POINTS = ['before the first word', 'after the first answer word', 'while a host tool runs', 'while a native command runs', 'while handed-out parts run', 'while the result is being written'] as const
@@ -86,7 +87,7 @@ describe('a message at any point of a turn is read at once, in one result, and n
       if (host) {
         expect(played.cutAt, 'a host call answers with the message instead of a cut').toBeUndefined()
         expect(played.inputs[delivered]!.startsWith(STILL_RUNNING!)).toBe(true)
-        expect(played.inputs.at(-1), 'a result that lands with no message is a step of that result alone').toBe('The read_pages call that was still running has finished:\n장터 안내 페이지: 매달 2일과 7일')
+        expect(unwrapped(played.inputs.at(-1)!), 'a result that lands with no message is a step of that result alone').toBe('The read_pages call that was still running has finished:\n장터 안내 페이지: 매달 2일과 7일')
       } else {
         expect(played.cutAt! - played.heardAt, 'a: the cut leaves within 100 ms').toBeLessThanOrEqual(100)
         expect(played.tokenAfterCut, 'b: nothing the cut call writes after the cut is shown before the message is read').toBe(false)

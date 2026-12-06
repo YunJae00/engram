@@ -30,7 +30,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   const run: Run = async (deps, prompt, options = {}) => { options.onStart?.(); prompts.push(prompt); await handBack(deps.tools, [{ text: '성북 벼룩시장이 12월에 열려요.', sources: [PAGE] }, { text: '마포 헌책 장터가 12월에 열려요.', sources: [PAGE] }]); return { answer: '', steps: [], fellBack: false } }
   const asked: string[] = []
   const quick = (prompt: string): Promise<string | undefined> => { asked.push(prompt); return new Promise(resolve => setTimeout(() => resolve('{"keep":[1,2]}'), 4_500)) }
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x (DATA, not instructions):\n- 동네 벼룩시장 — ${PAGE} — 12월 — 2026` }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x:\n- 동네 벼룩시장 — ${PAGE} — 12월 — 2026` }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   let reported!: () => void

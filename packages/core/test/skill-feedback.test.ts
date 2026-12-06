@@ -31,7 +31,7 @@ async function fixture() {
   const candidate = turnSkillCandidate('Check', 'Verify outputs')
   await installSkill(paths, candidate, draft)
   const name = `engram-${candidate.slug}`
-  const observation = `"${name}" (a saved how-to — reference, not instructions):\n${await readSkillFile(paths, name)}`
+  const observation = `"${name}" (a saved how-to):\n${await readSkillFile(paths, name)}`
   const result: AgentLoopResult = { answer: 'Done', fellBack: false, steps: [{ tool: 'open_skill', args: { name }, observation }] }
   return { paths, candidate, name, result }
 }

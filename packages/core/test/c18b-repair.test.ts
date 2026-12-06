@@ -11,6 +11,7 @@ import { MockEngine } from '../src/engine/mock.js'
 import { engineCwd, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult } from '../src/engine/types.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { unwrapped } from './outside-text.js'
 
 interface HandBack { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 async function lead(ask: string, draft: string, handed?: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {
@@ -21,7 +22,7 @@ async function lead(ask: string, draft: string, handed?: string): Promise<{ answ
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      if (handed !== undefined) { const out = await job.tools.find(tool => tool.name === 'assign')!.run({ wait: true }); got.push(typeof out === 'string' ? out : out.text) }
+      if (handed !== undefined) { const out = await job.tools.find(tool => tool.name === 'assign')!.run({ wait: true }); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
       return { answer: draft }
     },
   } as unknown as Engine

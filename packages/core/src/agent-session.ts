@@ -17,6 +17,7 @@ import { evidenceFault } from './work-evidence.js'
 import { pageDelta } from './page-delta.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
 import { ANSWER_FROM_THIS } from './team-hire-tools.js'
+import { closedCut, delivered } from './outside.js'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -180,7 +181,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const text = textOf(outcome), limit = Math.max(0, Math.min(RESULT_BYTES, STEP_BYTES - response.bytes, room))
     let image = typeof outcome === 'string' ? undefined : outcome.image, tail = ''
     if (image && (image.data.length > PICTURE_CHARS || response.pictures >= STEP_PICTURES || byteSize(text) + PICTURE_COUNT > limit)) { image = undefined; tail = `\n${give('tool', PICTURE_LINE) ?? ''}` }
-    const kept = cutBytes(text, limit - (image ? PICTURE_COUNT : 0)), cut = kept !== text
+    const kept = closedCut(text, limit - (image ? PICTURE_COUNT : 0), cutBytes), cut = kept !== text
     if (cut) tail = `\n${give('tool', LENGTH_LINE) ?? ''}${tail}`
     response.bytes += byteSize(kept)
     crossed += byteSize(kept) + (image ? PICTURE_COUNT : 0)
@@ -319,8 +320,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         ...(collection.pending() ? [collection.pending()!] : []),
         ...(planned ? [`Observation step ${steps.length}`, ...(plan.pending() ? [plan.pending()!] : [])] : []),
       ]
-      const delivered = modelObservation ?? observation
-      const result = notes.length ? `${delivered}\n(${notes.join('; ')})` : delivered
+      const shown = delivered(tool, modelObservation ?? observation)
+      const result = notes.length ? `${shown}\n(${notes.join('; ')})` : shown
       const said = takeSteer()
       if (said.length) renew()
       if (closing && !composing && !said.length && !observation.startsWith('that did not work')) {
@@ -372,7 +373,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     shut()
     const back = settled.then(result => typeof result === 'string' ? result : result.text, (err: unknown) => `that did not work: ${err instanceof Error ? err.message : String(err)}`)
       .then(text => {
-        const cut = text.length > LANDED_CHARS, kept = cut ? text.slice(0, LANDED_CHARS) : text
+        const kept = closedCut(text, LANDED_CHARS, (whole, room) => whole.slice(0, room)), cut = kept !== text
         if (gateClosed || give('landed', `The ${call.name}${LANDED_HEAD}`) === undefined) return
         crossed += byteSize(kept)
         land(landedResult(call.name, cut ? `${kept}\n${give('tool', LENGTH_LINE) ?? ''}` : kept))

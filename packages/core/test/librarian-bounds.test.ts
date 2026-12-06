@@ -10,10 +10,11 @@ import { loadNotes } from '../src/notes.js'
 import type { Note } from '../src/schema.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { inside } from './outside-text.js'
 
 const NOW = new Date('2026-09-09T00:00:00Z')
 const PATHS = {} as VaultPaths
-const payload = (prompt: string) => prompt.slice(prompt.lastIndexOf('\n') + 1)
+const payload = (prompt: string) => inside(prompt, 'notes to file')!
 const shelf = (count: number): Note[] => Array.from({ length: count }, (_, at) => ({
   front: { id: `n-shelf-${String(at).padStart(3, '0')}`, type: 'note', status: 'current', supersedes: [], derived_from: [], decay: 'slow', timeline: 'inferred', created: '2026-09-01T00:00:00.000Z', updated: '2026-09-01T00:00:00.000Z' },
   body: `# Shelf label ${at}\n${'Glass jars of dried beans, sorted by colour. '.repeat(20)}`,

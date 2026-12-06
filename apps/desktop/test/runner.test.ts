@@ -10,6 +10,7 @@ import { STOP_WORDS } from '../src/main/locale/stop-words.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { voiceFaults } from '../scripts/reply-checks.mts'
 import { logCallInputs } from '../src/main/session-diagnostics.js'
+import { unwrapped } from '../../../packages/core/test/outside-text.js'
 
 const scratch: string[] = []
 const resultRows = (reports: CaseRun['reports']) => reports.map(report => ({ role: 'assistant' as const, text: report.text, result: true }))
@@ -759,7 +760,7 @@ describe('what a case is graded on', () => {
   })
 })
 
-const observed = (out: unknown) => JSON.parse(String(out).split('\n(Observation')[0]!)
+const observed = (out: unknown) => JSON.parse(unwrapped(String(out).split('\n(Observation')[0]!))
 
 describe('earlier asks and the work folder', () => {
   it('runs the earlier asks in the same world so the graded answer hears them, and grades only the last', async () => {

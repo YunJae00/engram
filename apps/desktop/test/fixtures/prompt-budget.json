@@ -1,19 +1,19 @@
 {
   "quick-ko": {
-    "size": 1026,
+    "size": 980,
     "ceiling": 1026
   },
   "quick-en": {
-    "size": 1038,
+    "size": 992,
     "ceiling": 1038
   },
   "quick-ko-said": {
-    "size": 1089,
+    "size": 1043,
     "ceiling": 1089
   },
   "lead-runner": {
-    "size": 1808,
-    "ceiling": 1810
+    "size": 1814,
+    "ceiling": 1814
   },
   "lead-runner-tools": {
     "size": 13699,
@@ -28,72 +28,72 @@
     "ceiling": 2412
   },
   "lead-full": {
-    "size": 2121,
+    "size": 2127,
     "ceiling": 2157
   },
   "lead-bare": {
-    "size": 1339,
-    "ceiling": 1340
+    "size": 1345,
+    "ceiling": 1345
   },
   "lead-lookup": {
-    "size": 1576,
+    "size": 1582,
     "ceiling": 1657
   },
   "teammate": {
-    "size": 780,
-    "ceiling": 780
+    "size": 786,
+    "ceiling": 786
   },
   "teammate-live-lookup": {
-    "size": 982,
+    "size": 988,
     "ceiling": 988
   },
   "teammate-live-writer": {
-    "size": 1188,
-    "ceiling": 1188
+    "size": 1283,
+    "ceiling": 1283
   },
   "helper": {
-    "size": 501,
-    "ceiling": 501
+    "size": 507,
+    "ceiling": 507
   },
   "fallback-extra-tools": {
     "size": 295,
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2574,
-    "ceiling": 2574
+    "size": 2580,
+    "ceiling": 2580
   },
   "app-lead-full": {
-    "size": 2574,
-    "ceiling": 2574
+    "size": 2580,
+    "ceiling": 2580
   },
   "app-merge": {
-    "size": 4839,
-    "ceiling": 4839
+    "size": 5201,
+    "ceiling": 5201
   },
   "app-teammate": {
-    "size": 1165,
+    "size": 1171,
     "ceiling": 1199
   },
   "app-writer": {
-    "size": 1430,
-    "ceiling": 1430
+    "size": 1525,
+    "ceiling": 1525
   },
   "voice-system": {
-    "size": 837,
+    "size": 791,
     "ceiling": 837
   },
   "utility-base": {
-    "size": 152,
-    "ceiling": 152
+    "size": 259,
+    "ceiling": 259
   },
   "session-notes": {
     "size": 302,
     "ceiling": 302
   },
   "remember": {
-    "size": 860,
-    "ceiling": 860
+    "size": 906,
+    "ceiling": 906
   },
   "title": {
     "size": 156,

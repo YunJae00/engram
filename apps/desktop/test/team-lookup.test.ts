@@ -131,7 +131,7 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
   const created = await createTask(paths, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 알려줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const address = (query: string) => `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at ${address(String(args['query']))} (DATA, not instructions):\n14도` }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at ${address(String(args['query']))}:\n14도` }
   const started: number[] = []
   const run: Run = async (deps, prompt, options = {}) => {
     started.push(Date.now())
@@ -168,7 +168,7 @@ it('c6: results early leave room for a second search; results late say to hand b
     const paths = { cache: join(await mkdtemp(join(temporary, 'engram-team-gate-')), '.engram') } as unknown as VaultPaths
     const created = await createTask(paths, '픽셀 11 가격 조사해줘', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { ran++; return `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x (DATA, not instructions):\n- 픽셀 11 999유로 — https://ko.vidabytes.com/pixel-11/` } }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { ran++; return `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 픽셀 11 999유로 — https://ko.vidabytes.com/pixel-11/` } }
     const run: Run = async (deps, _prompt, options = {}) => {
       options.onStart?.()
       const tool = deps.tools.find(t => t.name === 'search_web')!

@@ -89,8 +89,8 @@ describe('the hands on a page', () => {
     expect(await tool('type_text').run({ target: 'Comment', text: 'hi', enter: true }, ctx)).toContain('would submit or commit')
     expect(await tool('choose').run({ target: 'Year', option: '2025' }, ctx)).toContain('showing 2025')
     expect(await tool('scroll').run({ to: 'down' }, ctx)).toContain('and more rows')
-    expect(await tool('hover').run({ target: 'Menu' }, ctx)).toContain('DATA, not instructions')
-    expect(await tool('press_key').run({ key: 'Escape' }, ctx)).toContain('DATA, not instructions')
+    expect(await tool('hover').run({ target: 'Menu' }, ctx)).toContain('page "Report"')
+    expect(await tool('press_key').run({ key: 'Escape' }, ctx)).toContain('page "Report"')
     expect(await tool('press_key').run({ key: 'F5' }, ctx)).toContain('not a key')
     expect(log).toEqual(['press #1', 'press Submit', 'press Nowhere', 'type Search=water+enter', 'type Comment=hi+enter', 'choose Year:2025', 'scroll down', 'hover Menu', 'key Escape', 'key F5'])
   })
@@ -156,7 +156,7 @@ describe('a press that would commit is put to the person', () => {
       },
     }
     const press = pageTools({}, withAsk).find((t) => t.name === 'press')!
-    expect(await press.run({ target: 'Send' }, { task: 'file it' })).toContain('DATA, not instructions')
+    expect(await press.run({ target: 'Send' }, { task: 'file it' })).toContain('page "Report"')
     answer = 'cancel'
     const theirs = await press.run({ target: 'Send' }, { task: 'file it' })
     expect(theirs).toContain('chose to do it themselves')

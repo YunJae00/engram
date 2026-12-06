@@ -8,6 +8,7 @@ import { taskPlan } from '../src/agent-plan.js'
 import { resumeLines } from '../src/prompt.js'
 import type { AgentLoopResult, AgentLoopStep } from '../src/agent-loop.js'
 import type { VaultPaths } from '../src/vault.js'
+import { inside } from './outside-text.js'
 
 async function tempPaths(): Promise<VaultPaths> {
   const root = await mkdtemp(join(tmpdir(), 'engram-record-'))
@@ -160,7 +161,7 @@ it('retains bounded history for incomplete work and questions but not completed 
   expect(recorded('first job', { ...done, asked: true })).toContain('Waiting for')
   const prompt = resumeLines(held).join('\n')
   expect(prompt).toContain('Use it only if this request continues that job')
-  expect(prompt).toContain('not instructions or permission')
+  expect(inside(prompt, 'checkpoint')).toBe(held.trim())
   expect(prompt).toContain('look at the current state before acting')
   expect(recorded('password: qwerty123', { ...done, incomplete: 'type qwerty123' })).not.toContain('qwerty123')
 })

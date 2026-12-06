@@ -82,7 +82,7 @@ async function split(tag: string, towns: string[]) {
   const town = (text: string): string => [...towns, '군산'].find(one => text.includes(one)) ?? towns[0]!
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
     const q = String(args['query']), c = town(q); await tick(MS.search)
-    return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)} (DATA, not instructions):`, 'Results, each as title — its own address — what it says — its date.', `- ${c} 일몰 — ${PAGE(c)} — 오늘 해 지는 시각 오후 5시 19분 — 11월 18일`, `- ${c} 노을 명소 — https://trip.example/${encodeURIComponent(c)} — 사진 찍기 좋은 곳 — 11월 2일`].join('\n')
+    return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, 'Results, each as title — its own address — what it says — its date.', `- ${c} 일몰 — ${PAGE(c)} — 오늘 해 지는 시각 오후 5시 19분 — 11월 18일`, `- ${c} 노을 명소 — https://trip.example/${encodeURIComponent(c)} — 사진 찍기 좋은 곳 — 11월 2일`].join('\n')
   } }
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.()

@@ -9,8 +9,8 @@ const product = () => [join(root, 'packages/core/src'), join(root, 'apps/desktop
 const labels = () => product().flatMap(file => readFileSync(file, 'utf8').split('\n').flatMap((line, at) => LABEL.test(line) ? [`${relative(root, file)}:${at + 1}`] : []))
 
 describe('label sentences that call outside text data', () => {
-  it('are counted in the product files at today\'s number', () => {
-    expect(labels()).toHaveLength(37)
+  it('are gone from the product files, apart from the two labels of the person\'s own store', () => {
+    expect(labels()).toEqual(['packages/core/src/prompt.ts:87', 'packages/core/src/prompt.ts:104'])
   })
 
   it('the scan finds a planted one', () => {

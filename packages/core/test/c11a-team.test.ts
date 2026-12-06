@@ -10,6 +10,7 @@ import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard } from './result-card.js'
+import { outside } from '../src/outside.js'
 
 const NOW = new Date('2026-11-18T03:00:00Z')
 const at = new Date(NOW.getTime() - 5_000).toISOString()
@@ -222,7 +223,7 @@ const sentReport = (ask: string, members: TeamMember[]): string => {
 const handing = (id: string, role: string, items: { text: string; sources: string[]; date?: string }[], over: Partial<TeamMember> = {}): TeamMember => ({ ...member({ id, role, brief: role, state: 'released', result: items.map(handedText).join('\n'), handBack: { items, status: 'done' } }), ...over })
 
 const BASE_REPORT_LEAD = 655
-const baseReport = (goal: string, parts: { role: string; result: string }[]): number => [BASE_REPORT_LEAD, '\n\nTheir reports:', ...parts.map(p => `\n- ${p.role} [done]: ${p.result}`), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
+const baseReport = (goal: string, parts: { role: string; result: string }[]): number => [BASE_REPORT_LEAD, '\n\nTheir reports:', ...parts.flatMap(p => [`\n- ${p.role} [done]: ${p.result}`, outside('', p.role).length]), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
 
 const urlOf = (head: string, size: number): string => `${head}?q=${'w'.repeat(size - head.length - 3)}`
 const markAllowance = (parts: { items: { sources: string[] }[] }[]): number => {

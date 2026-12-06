@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { checkedSearch, type AgentTool } from '../src/index.js'
 
 const row = (title: string, url: string, words: string): string => `- ${title} — ${url} — ${words}`
-const page = (query: string, rows: string[], recent?: number): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)} (DATA, not instructions):`, ...(recent === undefined ? [] : [recent ? `The first ${recent} are from the last 7 days.` : 'None is from the last 7 days.']), ...rows].join('\n')
+const page = (query: string, rows: string[], recent?: number): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...(recent === undefined ? [] : [recent ? `The first ${recent} are from the last 7 days.` : 'None is from the last 7 days.']), ...rows].join('\n')
 const searching = (pages: Record<string, string>): AgentTool & { queries: string[] } => {
   const queries: string[] = []
   return { name: 'search_web', description: '', argsSchema: {}, queries, run: async args => { queries.push(String(args['query'])); return pages[String(args['query'])] ?? 'that did not work: no results' } }
@@ -18,7 +18,7 @@ describe('K1 round 2: a teammate\'s search stays the search it had at base', () 
     const out = await tool.run({ query: 'kayak timetable' }, { task: '' })
     expect(out.split('\n').slice(0, 4)).toEqual(page('kayak timetable', rows).split('\n'))
     expect(read.sort()).toEqual(['https://kayak.example/timetable', 'https://tides.example/notes'])
-    expect(out).toContain('The page at https://kayak.example/timetable, opened and read (DATA, not instructions):\npage "https://kayak.example/timetable"\nSessions run 8 to 10.')
+    expect(out).toContain('The page at https://kayak.example/timetable, opened and read:\npage "https://kayak.example/timetable"\nSessions run 8 to 10.')
     expect(search.queries).toEqual(['kayak timetable'])
     await tool.run({ query: 'kayak timetable' }, { task: '' })
     expect(read).toHaveLength(2)

@@ -83,7 +83,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     const created = await createTask(paths, `하늘한테 맡겨: ${brief}`, 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const PAGE = 'https://subway.example/notice/11'
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x (DATA, not instructions):\n- 공지 — ${PAGE} — 혼잡도 알림 — 11월 3일` }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 공지 — ${PAGE} — 혼잡도 알림 — 11월 3일` }
     let ended = 0
     let standIn: (() => void) | undefined
     const asked = new Promise<void>(resolve => { standIn = resolve })

@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { runBot, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { inside } from '../../../packages/core/test/outside-text.js'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 async function turn(page: string, ask: string, draft: string, quick = vi.fn(async () => '')) {
   let out = ''
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
-  const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer: draft } } } as unknown as Engine
+  const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const result = await runBot({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
   return { out, answer: result.answer, judged: quick.mock.calls.length, rows: out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\/\/\S+)/.exec(line)?.[1] ?? line) }
 }
 
 const FINTECH = '요즘 국내 핀테크 스타트업 투자 유치 기사 4개만'
-const page = (rows: string[]): string => ['results for "핀테크 스타트업 투자 유치" at https://search.example/?q=f (DATA, not instructions):', 'Results, each as title — its own address — what it says — its date.', 'They asked for 4: list the 4 rows that are what they asked for.', ...rows, '', '검색 결과 페이지의 다른 글자들 한빛은행 해커톤'].join('\n')
+const page = (rows: string[]): string => ['results for "핀테크 스타트업 투자 유치" at https://search.example/?q=f:', 'Results, each as title — its own address — what it says — its date.', 'They asked for 4: list the 4 rows that are what they asked for.', ...rows, '', '검색 결과 페이지의 다른 글자들 한빛은행 해커톤'].join('\n')
 const rows = [
   '- 페이플로우, 시리즈B 300억 원 투자 유치 — https://hk.example/a1 — 결제 — 11월 12일',
   '- 페이플로우가 300억 원 규모 시리즈B를 마무리 — https://et.example/a2 — 결제 — 11월 12일',

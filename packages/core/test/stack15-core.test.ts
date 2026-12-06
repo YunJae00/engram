@@ -5,7 +5,7 @@ import { searchResults, withoutRepeats } from '../src/search-template.js'
 import { keepRead, MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 
-const RESULTS = 'results for "솔숲 도서관 개관" at https://search.example/?q=library (DATA, not instructions):\n- 솔숲 도서관 개관 안내 — https://city.example/library — 3월 2일 문을 열어요 — 2월 20일\n- 솔숲 도서관 다녀온 후기 — https://blog.naver.com/reader/77 — 개관 첫날 풍경'
+const RESULTS = 'results for "솔숲 도서관 개관" at https://search.example/?q=library:\n- 솔숲 도서관 개관 안내 — https://city.example/library — 3월 2일 문을 열어요 — 2월 20일\n- 솔숲 도서관 다녀온 후기 — https://blog.naver.com/reader/77 — 개관 첫날 풍경'
 const searching = (run: AgentTool['run']): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run })
 
 describe('a first-hand page stands ahead of a second-hand one with the same words, before any model reads the results', () => {

@@ -59,7 +59,7 @@ describe('stack-19 replay R3/H6 shape: as many sure in-period rows as asked', ()
   it.each([5, 3])('%i asked, %i in-period rows: all go to the reader, no extra search, no short-count line', async n => {
     let searches = 0
     const rows = Array.from({ length: n }, (_, i) => `- AI 스타트업 ${i + 1}호 투자 유치 — https://news.example/ai-${i + 1} — 시리즈A ${i + 10}억 원 — 11월 ${10 + i}일`)
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { searches++; return [`results for "${String(args['query'])}" at https://search.example/?q=1 (DATA, not instructions):`, `The first ${n} are from the last 30 days.`, ...rows].join('\n') } }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { searches++; return [`results for "${String(args['query'])}" at https://search.example/?q=1:`, `The first ${n} are from the last 30 days.`, ...rows].join('\n') } }
     const ask = `요즘 국내 AI 스타트업 투자 뉴스 ${n}개만 찾아줘`
     const kept: string[] = []
     const wrapped = timeBoxed(keepRead(keepSources(skipWalls(search), new Set<string>()), kept), () => 28_000)

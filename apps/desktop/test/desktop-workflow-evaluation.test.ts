@@ -5,6 +5,7 @@ import { MockEngine } from '../../../packages/core/src/engine/mock.js'
 import { engineCwd, type ToolSessionJob } from '../../../packages/core/src/engine/types.js'
 import { guardedSequence } from '../src/main/desktop-guarded-sequence.js'
 import type { DesktopObservationDto } from '../src/shared/desktop.js'
+import { inside } from '../../../packages/core/test/outside-text.js'
 
 const draft = { name: 'Draft', controlType: 'Edit' }
 const next = { name: 'Continue', controlType: 'Button' }
@@ -78,7 +79,7 @@ function caller(job: ToolSessionJob) {
     const result = await job.tools.find((tool) => tool.name === name)!.run(args)
     return typeof result === 'string' ? result : result.text
   }
-  const json = async (name: string, args: Record<string, unknown> = {}) => JSON.parse((await call(name, args)).split('\n')[0]!)
+  const json = async (name: string, args: Record<string, unknown> = {}) => JSON.parse((name === 'task_plan' ? await call(name, args) : inside(await call(name, args), name)!).split('\n')[0]!)
   return { call, json,
     sequence: (view: DesktopObservationDto, actions: Step[]) => json('desktop_sequence', { snapshot: view.snapshot, actions }),
   }

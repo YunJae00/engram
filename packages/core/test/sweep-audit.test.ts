@@ -5,6 +5,7 @@ import { auditSlice, loadState, sweep } from '../src/jobs/sweep.js'
 import { createNote, loadNotes } from '../src/notes.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { asDigest, asBrief, asNote, tmpVaultRoot } from './helpers.js'
+import { inside } from './outside-text.js'
 
 const DAY_ONE = new Date('2026-07-12T00:00:00Z')
 const DAY_TWO = new Date('2026-07-13T00:00:00Z')
@@ -28,7 +29,7 @@ async function seedStandingCorpus(paths: VaultPaths): Promise<void> {
 function j4Recorder(cards: string) {
   const payloads: { changed: string[]; corpus: string[] }[] = []
   const respond = (prompt: string) => {
-    const parsed = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as { changed?: { id: string }[]; corpus?: { id: string }[] }
+    const parsed = JSON.parse(inside(prompt, 'notes to file')!) as { changed?: { id: string }[]; corpus?: { id: string }[] }
     payloads.push({
       changed: (parsed.changed ?? []).map((n) => n.id),
       corpus: (parsed.corpus ?? []).map((n) => n.id),

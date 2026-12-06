@@ -14,7 +14,8 @@ export function readCard(prompt: string): Card {
   const bodies: string[][] = []
   const from = lines.indexOf('Results:'), at = lines.lastIndexOf('Ask card:')
   for (const line of from < 0 ? [] : lines.slice(from + 1, at < 0 ? undefined : at - 1)) {
-    const head = /^- (.+?)(?: \(([^()]+)\))? \[(working|asking|failed|unfinished|done|partial|nothing)(?:, (\d+) missing)?\](?: → (\S+) \[not started\])?(?:: (.*))?$/.exec(line)
+    if (/^\[(?:end of )?outside text from .+, key [0-9a-f]{8}\]$/.test(line)) continue
+    const head = /^- (.+?)(?: \(([^()]+)\))? \[(working|asking|failed|unfinished|done|partial|nothing)(?:, (\d+) missing)?\](?: → (\S+) \[not started\])?(?::(?: (.*))?)?$/.exec(line)
     if (!head) { bodies[bodies.length - 1]!.push(line); continue }
     parts.push({ who: head[1]!, ...(head[2] ? { part: head[2] } : {}), state: head[3]!, ...(head[4] ? { missing: Number(head[4]) } : {}), ...(head[5] ? { notStarted: head[5] } : {}) })
     bodies.push(head[6] === undefined ? [] : [head[6]])

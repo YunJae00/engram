@@ -21,6 +21,7 @@ const acknowledge = (paths: VaultPaths, botId: string, read: string[]) => turnRe
 import { beginFirstLine, endFirstLine, firstLineReady, firstLineSaw, firstLineSpoke } from '../src/main/first-line.js'
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
+import { inside, unwrapped } from '../../../packages/core/test/outside-text.js'
 
 it('hands a message said as the turn completes to the running turn once', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -294,7 +295,9 @@ it('gives a slow tool\'s result that lands after the person\'s message was answe
     search.release()
     expect((await run).answer).toBe('하루 4만 원부터예요.')
     expect(live).toEqual([])
-    expect(prompts[1]).toBe('The search_web call that was still running has finished:\n렌터카 세 곳, 하루 4만 원부터')
+    expect(prompts[1]!.startsWith('The search_web call that was still running has finished:\n[outside text from search_web, key ')).toBe(true)
+    expect(inside(prompts[1]!, 'search_web')).toBe('렌터카 세 곳, 하루 4만 원부터')
+    expect(unwrapped(prompts[1]!)).toBe('The search_web call that was still running has finished:\n렌터카 세 곳, 하루 4만 원부터')
   } finally { closeFollowUps(channel); await done() }
 })
 

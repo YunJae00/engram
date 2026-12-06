@@ -4,6 +4,7 @@ import { runBot, type AgentTool, type Engine, type EngineCwd, type ToolSessionJo
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import * as firstLine from '../src/main/first-line.js'
+import { inside, unwrapped } from '../../../packages/core/test/outside-text.js'
 
 const src = (file: string): string => readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')
 const voice = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
@@ -11,7 +12,7 @@ async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn(async () => '')
   let out = ''
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
-  const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer: draft } } } as unknown as Engine
+  const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const result = await runBot({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
   return { out, answer: result.answer, judged: quick.mock.calls.length, rows: out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\/\/\S+)/.exec(line)?.[1] ?? line) }
 }
@@ -86,7 +87,7 @@ describe('a counted list\'s rows go to the writing model as the search gave them
     '- 메모리 단가 반등에 수출 호조 — https://news.example/a7 — 단가 — 2026.11.08.',
     '- 반도체 장비 수출 규제 영향 분석 — https://news.example/a8 — 분석 — 2026.11.09.',
   ]
-  const held = [`results for "반도체 수출 뉴스" at https://search.example/?q=x (DATA, not instructions):\n${rows.join('\n')}`]
+  const held = [`results for "반도체 수출 뉴스" at https://search.example/?q=x:\n${rows.join('\n')}`]
   const item = (i: number, title: string): string => `${i}. ${title} [뉴스](https://news.example/a${i})`
   it('hands over every row, whatever its headline, and posts the four the model picked as written', async () => {
     const picked = [item(2, '수출 비중 역대 최고'), item(4, '정부 지원 계획'), item(6, '수출 전망'), item(8, '규제 영향')].join('\n')
@@ -124,7 +125,7 @@ describe('a counted list\'s rows go to the writing model as the search gave them
     expect(later.judged).toBe(0)
     expect(later.out).toBe(held[0])
     expect(later.answer).toBe(draft)
-    const cafe = 'results for "제주 카페" at https://search.example/?q=y (DATA, not instructions):\n- 성산 카페 — https://a.example/1 — x'
+    const cafe = 'results for "제주 카페" at https://search.example/?q=y:\n- 성산 카페 — https://a.example/1 — x'
     expect((await turn(cafe, '제주 카페 2곳 찾아줘', '성산 쪽에 한 곳 있어요. [카페](https://a.example/1)')).out).toBe(cafe)
   })
 })
@@ -136,7 +137,7 @@ describe('words said mid-work reach the running model as typed, and the model ju
     const prompts: string[] = []
     let left = [...said]
     const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
-    const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { for (let i = 0; i < said.length; i++) prompts.push(String(await job.tools.find(one => one.name === 'search_web')!.run({}))); return { answer: '찾았어요.' } } } as unknown as Engine
+    const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { for (let i = 0; i < said.length; i++) prompts.push(unwrapped(String(await job.tools.find(one => one.name === 'search_web')!.run({})))); return { answer: '찾았어요.' } } } as unknown as Engine
     await runBot({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0, 1) })
     left = []
     const tails = prompts.map((prompt, at) => prompt.replace(JSON.stringify(said[at]), 'X'))
@@ -161,7 +162,7 @@ it('c11b r2, r3: a row dated outside the asked period reaches the writer with it
   const rows = ['results for "x" at https://search.example/?q=x:', '- 작년 기사 — https://news.example/old — 2025.11.01.', '- 새 기사 — https://news.example/new — 2026.11.12.', '- 제목에 2026.11.10 들어간 옛 기사 — https://news.example/title — 2024.03.02.'].join('\n')
   for (const ask of ['요즘 국내 핀테크 투자 뉴스 2개만', '최근 배터리 업계 소식 2건', '이번 달 조선업 기사 2개']) {
     const draft = '이번 달 기사는 한 건이에요. [뉴스](https://news.example/new)'
-    const judged = await turn(rows.replace(':\n', ' (DATA, not instructions):\n'), ask, draft)
+    const judged = await turn(rows, ask, draft)
     expect(judged.rows, ask).toEqual(['https://news.example/old', 'https://news.example/new', 'https://news.example/title'])
     expect(judged.out).toContain('https://news.example/old — 2025.11.01.')
     expect(judged.judged).toBe(0)

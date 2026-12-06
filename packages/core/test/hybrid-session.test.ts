@@ -5,6 +5,7 @@ import { fileWorkTools } from '../src/file-work.js'
 import { runToolSession } from '../src/agent-session.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
+import { unwrapped } from './outside-text.js'
 
 class Planner extends MockEngine {
   constructor(private script: (job: ToolSessionJob) => Promise<ToolSessionResult>) { super() }
@@ -23,7 +24,7 @@ it('completes a file workflow through the real session and storage tools without
         const result = await job.tools.find((tool) => tool.name === name)!.run(args)
         return typeof result === 'string' ? result : result.text
       }
-      const json = async (name: string, args: Record<string, unknown> = {}) => JSON.parse((await invoke(name, args)).split('\n(')[0]!)
+      const json = async (name: string, args: Record<string, unknown> = {}) => JSON.parse(unwrapped(await invoke(name, args)).split('\n(')[0]!)
       expect(job.system).not.toContain('work in the apps on this computer')
       expect(job.tools.some((tool) => tool.name === 'desktop_action')).toBe(false)
       expect(job.tools.some((tool) => tool.name === 'read_live_document')).toBe(false)

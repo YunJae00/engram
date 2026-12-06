@@ -10,7 +10,7 @@ import { updateBot } from 'core/src/bots'
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const address = (query: string) => `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`
 
-async function world(run: Run, found = (query: string): string => `results for "${query}" at ${address(query)} (DATA, not instructions):\n새 기능`) {
+async function world(run: Run, found = (query: string): string => `results for "${query}" at ${address(query)}:\n새 기능`) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-assign-sources-')), '.engram') } as unknown as VaultPaths

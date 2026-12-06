@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { employeesAnswer, lateShown, listTasks, logTask, markLate, updateTask, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { awaitingEmployees } from '../src/shared/task-waits.js'
+import { inside } from '../../../packages/core/test/outside-text.js'
 
 const employee = (state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '행사 일정 정리', botId: 'kim', lookup: true, background: true, state, sessionKey: 'team-x-m1', hiredAt: new Date().toISOString(), ...more })
 const teamOf = (...members: TeamMember[]): TaskTeam => ({ members, hires: members.length, maxHires: 8, maxDepth: 3, big: false })
@@ -33,7 +34,8 @@ it('a hand-off ends the turn on the ack, leaves the thread free, and the report 
   expect(s.sent).toHaveLength(3)
   expect(s.sent[2]!.extra).toMatchObject({ quiet: true, report: true })
   expect(Object.keys(s.sent[2]!.extra ?? {}).sort()).toEqual(['asked', 'quiet', 'report', 'tokenBudget', 'waits'])
-  expect(s.sent[2]!.request.message).toContain('Results:\n- 지민 [done]: 11월 20일 서울 AI 서밋 https://example.com/summit\n')
+  expect(s.sent[2]!.request.message).toMatch(/Results:\n- 지민 \[done\]:\n\[outside text from 지민, key [0-9a-f]{8}\]\n/)
+  expect(inside(s.sent[2]!.request.message, '지민')).toBe('11월 20일 서울 AI 서밋 https://example.com/summit')
   expect(await first(s)).toMatchObject({ state: 'done', result: '지민 보고: 11월 20일 서울 AI 서밋' })
   expect(awaitingEmployees(await first(s))).toBe(false)
   expect(s.runner.activeChannels()).toEqual([])

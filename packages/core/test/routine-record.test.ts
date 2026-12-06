@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { recordedSteps, successfulTurnSteps } from '../src/routine-record.js'
 
-const ok = 'page "Portal" (DATA, not instructions): things'
+const ok = 'page "Portal": things'
 
 it('does not replay actions after omitting read_pages', () => {
   expect(recordedSteps([
@@ -109,7 +109,7 @@ describe('an informational routine brings its answer back', () => {
   it('records a read for a check-the-page task so the replay is not empty', () => {
     expect(recordedSteps([
       { tool: 'open_page', args: { url: 'https://cinema.example/movie/12' }, observation: ok },
-      { tool: 'read_open_page', args: {}, observation: 'page "Seats" (DATA, not instructions): A1 free' },
+      { tool: 'read_open_page', args: {}, observation: 'page "Seats": A1 free' },
     ])).toEqual([
       { kind: 'open', url: 'https://cinema.example/movie/12' },
       { kind: 'read' },

@@ -9,8 +9,9 @@ import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, handBackTool, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberLifecycle, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
+import { unwrapped } from './outside-text.js'
 
-const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):`, 'Results, each as title — its own address — what it says — its date.', 'They asked for 4: list the 4 rows that are what they asked for.', ...rows, '', '이 페이지의 다른 글자들: 바이오 벤처투자 역대 최대, 정부 바이오 육성 계획'].join('\n')
+const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.naver.com/search.naver?where=news&query=x:`, 'Results, each as title — its own address — what it says — its date.', 'They asked for 4: list the 4 rows that are what they asked for.', ...rows, '', '이 페이지의 다른 글자들: 바이오 벤처투자 역대 최대, 정부 바이오 육성 계획'].join('\n')
 const BIO = '요즘 국내 바이오 스타트업 투자 소식 4개'
 const bio = [
   '- 셀젠바이오, 시리즈B 250억 원 유치 — https://a.example/1 — 세포치료 — 11월 14일',
@@ -34,7 +35,7 @@ async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: str
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(typeof out === 'string' ? out : out.text) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
       return { answer: draft }
     },
   } as unknown as Engine
@@ -137,7 +138,7 @@ describe('c13b r2: a results page a helper cites is handed over as cited', () =>
 
 describe('c13b r2: no verdict stands between the rows and the writer', () => {
   const rows = ['- 수원 미디어아트 전시 — https://h.example/1 — 전시 — 12월 2일', '- 수원 사진전 — https://i.example/2 — 전시 — 12월 3일']
-  const out = ['results for "수원 전시" at https://search.example/q (DATA, not instructions):', ...rows].join('\n')
+  const out = ['results for "수원 전시" at https://search.example/q:', ...rows].join('\n')
   it('both real rows reach the writer and nothing says none was found', async () => {
     const seen = await looked('수원 전시 두 군데 골라줘', [search([out])], [{ tool: 'search_web', args: { query: '수원 전시' } }], 'x')
     expect(seen.jobs).toHaveLength(1)
@@ -154,7 +155,7 @@ describe('c13b r2: no verdict stands between the rows and the writer', () => {
 
 describe('c13b r3: a row out of the asked period is gone; a stand-in source must say the same thing', () => {
   it('the period is the search\'s own marker, not a judge: the marker line and every row, older ones too, reach the model as returned, and the host searches no further', async () => {
-    const first = ['results for "광주 공연" at https://search.example/q (DATA, not instructions):', '- 광주 재즈 공연 — https://j.example/1 — 12월 5일', '- 광주 국악 공연 — https://k.example/2 — 12월 6일', '- 작년 광주 록 공연 — https://l.example/3 — 2025년 12월 5일'].join('\n')
+    const first = ['results for "광주 공연" at https://search.example/q:', '- 광주 재즈 공연 — https://j.example/1 — 12월 5일', '- 광주 국악 공연 — https://k.example/2 — 12월 6일', '- 작년 광주 록 공연 — https://l.example/3 — 2025년 12월 5일'].join('\n')
     const marked = first.replace('\n- 광주 재즈', '\nThe first 2 are from the last week; the ones after them are older.\n- 광주 재즈')
     const s = search([marked])
     const out = await looked('다음 주 광주에서 하는 공연 3개', [s], [{ tool: 'search_web', args: { query: '광주 공연' } }], '두 개만 다음 주 공연이에요.')

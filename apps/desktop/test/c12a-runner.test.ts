@@ -9,14 +9,14 @@ import { updateBot } from 'core/src/bots'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const PAGE = 'https://www.example-messenger.kr/notice/2026-11'
-const rows = (query: string): string => `results for "${query}" at https://search.naver.com/search.naver?query=x (DATA, not instructions):\n- 메신저 11월 공지 — ${PAGE} — 사진 묶어 보내기가 생겼어요 — 11월 4일`
+const rows = (query: string): string => `results for "${query}" at https://search.naver.com/search.naver?query=x:\n- 메신저 11월 공지 — ${PAGE} — 사진 묶어 보내기가 생겼어요 — 11월 4일`
 const handBack = (tools: readonly AgentTool[], text: string, sources: string[]) => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources }], status: 'done' }, { task: '' })
 const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
 const handed = (task: DelegatedTask): { reports: HandBack[] } => ({ reports: readCard(continuationPrompt(task, 'report')).parts })
 const ROSE = 'https://garden.example.kr/roses/winter'
-const roseRows = (): string => `results for "장미 겨울나기" at https://search.naver.com/search.naver?query=y (DATA, not instructions):\n- 장미 겨울나기 — ${ROSE} — 뿌리 둘레에 짚을 덮어 주세요 — 11월 10일`
+const roseRows = (): string => `results for "장미 겨울나기" at https://search.naver.com/search.naver?query=y:\n- 장미 겨울나기 — ${ROSE} — 뿌리 둘레에 짚을 덮어 주세요 — 11월 10일`
 
 async function world(run: Run, quick?: (prompt: string) => Promise<string | undefined>, brief = '이번 달 메신저 업데이트 조사', found = rows) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -93,7 +93,7 @@ it('a teammate that brings back a listing page gets no extra round: its answer a
     await deps.tools.find(t => t.name === 'search_web')?.run({ query: '광주 합창단 연습 일정' }, { task: '' })
     await handBack(deps.tools, said, [LIST])
     return { answer: '', steps: [], fellBack: false }
-  }, async () => '{"keep":[1],"lists":[1]}', '다음 달 광주 합창단 연습 일정', () => `results for "광주 합창단" at https://search.naver.com/search.naver?query=z (DATA, not instructions):\n- 연습 일정 — ${LIST} — 다음 달 연습 — 12월`)
+  }, async () => '{"keep":[1],"lists":[1]}', '다음 달 광주 합창단 연습 일정', () => `results for "광주 합창단" at https://search.naver.com/search.naver?query=z:\n- 연습 일정 — ${LIST} — 다음 달 연습 — 12월`)
   expect(prompts).toHaveLength(1)
   expect(w.m.data).toBeUndefined()
   const back = handed(w.answer).reports[0]!

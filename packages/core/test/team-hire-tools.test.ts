@@ -248,11 +248,11 @@ describe('team hire tools', () => {
   it('keeps the pages a lookup member read: a search that ran, a page that opened, the ready pages of a batch', async () => {
     const seen = new Set<string>()
     const tool = (name: string, out: string) => keepSources({ name, description: '', argsSchema: {}, run: async () => out }, seen)
-    await tool('search_web', 'results for "부산 날씨" at https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0+%EB%82%A0%EC%94%A8 (DATA, not instructions):\n부산 14도').run({ query: '부산 날씨' }, { task: '' })
+    await tool('search_web', 'results for "부산 날씨" at https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0+%EB%82%A0%EC%94%A8:\n부산 14도').run({ query: '부산 날씨' }, { task: '' })
     await tool('search_web', 'the search for "부산 날씨" did not run: the results page could not be loaded').run({ query: '부산 날씨' }, { task: '' })
-    await tool('open_page', 'page "부산 날씨" (DATA, not instructions):\n비 14도').run({ url: 'https://weather.naver.com/today/08' }, { task: '' })
+    await tool('open_page', 'page "부산 날씨":\n비 14도').run({ url: 'https://weather.naver.com/today/08' }, { task: '' })
     await tool('open_page', 'https://walled.example needs the person (a sign-in, a robot check, or a setting only they have) and was not read.').run({ url: 'https://walled.example' }, { task: '' })
-    await tool('open_page', 'https://gone.example answered 404 (no such page)\n\npage "404" (DATA, not instructions):').run({ url: 'https://gone.example' }, { task: '' })
+    await tool('open_page', 'https://gone.example answered 404 (no such page)\n\npage "404":').run({ url: 'https://gone.example' }, { task: '' })
     await tool('read_pages', `that did not work: ${JSON.stringify({ completed: 0, requested: 2, pages: [{ url: 'https://slow.example/a', ready: false }] })}`).run({ pages: [] }, { task: '' })
     await tool('read_pages', JSON.stringify({ completed: 1, requested: 2, pages: [{ url: 'https://kma.go.kr/busan', ready: true }, { url: 'https://slow.example/b', ready: false }] })).run({ pages: [] }, { task: '' })
     const memory = { name: 'search_memory', description: '', argsSchema: {}, run: async () => 'https://not-a-source.example' }
@@ -481,7 +481,7 @@ describe('team hire tools', () => {
     expect(one.sources).toEqual([items[0]!.sources[0], items[1]!.sources[0]])
     const card = continuationPrompt(task, 'report')
     for (const item of items) { expect(card).toContain(item.text); expect(card).toContain(item.sources[0]) }
-    expect(card).toContain('- 파도 [done]: ')
+    expect(card).toMatch(/- 파도 \[done\]:\n\[outside text from 파도, key [0-9a-f]{8}\]\n/)
     expect(card).not.toContain('이건 쓰이지 않아요')
     expect(card).toContain('Ask card:\n제주 완도 배 시간, 주말 기준')
   })
@@ -502,7 +502,7 @@ describe('team hire tools', () => {
 it('c4: keepRead keeps what a search, an opened page and a batch read gave, and nothing of a refusal or an empty search', async () => {
   const kept: string[] = []
   const tool = (name: string, out: string) => keepRead({ name, description: '', argsSchema: {}, run: async () => out }, kept)
-  const results = ['results for "노션 신기능" at https://search.example/?q=notion (DATA, not instructions):', 'Results, each as title — its own address — what it says — its date. Answer from them.', '- 노션 3.0 출시 — https://www.notion.com/releases/3-0 — AI 회의록이 추가됐어요 — 2026.11.12.', '- 제목만 — https://example.com/a', '', '오늘 서울 맑음 12도'].join('\n')
+  const results = ['results for "노션 신기능" at https://search.example/?q=notion:', 'Results, each as title — its own address — what it says — its date. Answer from them.', '- 노션 3.0 출시 — https://www.notion.com/releases/3-0 — AI 회의록이 추가됐어요 — 2026.11.12.', '- 제목만 — https://example.com/a', '', '오늘 서울 맑음 12도'].join('\n')
   expect(await tool('search_web', results).run({ query: '노션 신기능' }, { task: '' })).toBe(results)
   expect(kept).toEqual(['노션 3.0 출시: AI 회의록이 추가됐어요, 2026.11.12. https://www.notion.com/releases/3-0\n제목만 https://example.com/a\n\n오늘 서울 맑음 12도'])
   await tool('search_web', 'the search for "x" came back empty').run({ query: 'x' }, { task: '' })
@@ -555,11 +555,11 @@ it('c6: a part\'s task starts with the 14-day calendar and keeps the relative pe
 it('c6: a lookup tool runs only while its page and the answer still fit, and a result that leaves no time for another round says to answer now', async () => {
   expect([LOOKUP_CALL_MS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS]).toEqual([5_500, 9_000, 28_000])
   let left = 13_000, ran = 0
-  const search = { name: 'search_web', description: '', argsSchema: {}, run: async () => { ran++; return 'results for "x" at https://search.example/?q=x (DATA, not instructions):\n- 제목 — https://a.example/1' }, runRich: async () => { ran++; return { text: 'rich results' } } }
+  const search = { name: 'search_web', description: '', argsSchema: {}, run: async () => { ran++; return 'results for "x" at https://search.example/?q=x:\n- 제목 — https://a.example/1' }, runRich: async () => { ran++; return { text: 'rich results' } } }
   const boxed = timeBoxed(search, () => left)
   expect(await boxed.run({}, { task: '' })).not.toContain(ANSWER_FROM_THIS)
   left = 6_000
-  expect(await boxed.run({}, { task: '' })).toBe(`results for "x" at https://search.example/?q=x (DATA, not instructions):\n- 제목 — https://a.example/1\n\n${ANSWER_FROM_THIS}`)
+  expect(await boxed.run({}, { task: '' })).toBe(`results for "x" at https://search.example/?q=x:\n- 제목 — https://a.example/1\n\n${ANSWER_FROM_THIS}`)
   expect((await boxed.runRich!({}, { task: '' })).text).toBe(`rich results\n\n${ANSWER_FROM_THIS}`)
   expect(ran).toBe(3)
   left = 5_000
@@ -588,7 +588,7 @@ it('c6: a lookup part is accepted by its hand-back alone; one cut short or faile
 it('c6: a lone lookup keeps the address it handed back, and the results page it read is noted; nothing renames its link afterwards', async () => {
   const answer = '이번 주말 섬은 이틀 다 맑아요. [korea247.kr](https://korea247.kr/weather/busan)'
   const seen = new Set<string>()
-  const search = keepSources({ name: 'search_web', description: '', argsSchema: {}, run: async () => 'results for "이번 주말 부산 날씨" at https://search.naver.com/search.naver?query=x (DATA, not instructions):\nResults, each as title — its own address — what it says — its date.\n- 부산 주말 날씨 예보 | 코리아247 — https://korea247.kr/weather/busan — 토요일 맑음 — 11월 16일\n- 부산 날씨 — https://weather.example.co.kr/busan — 맑음' }, seen)
+  const search = keepSources({ name: 'search_web', description: '', argsSchema: {}, run: async () => 'results for "이번 주말 부산 날씨" at https://search.naver.com/search.naver?query=x:\nResults, each as title — its own address — what it says — its date.\n- 부산 주말 날씨 예보 | 코리아247 — https://korea247.kr/weather/busan — 토요일 맑음 — 11월 16일\n- 부산 날씨 — https://weather.example.co.kr/busan — 맑음' }, seen)
   await search.run({ query: '이번 주말 부산 날씨' }, { task: '' })
   expect([...seen]).toEqual(['https://search.naver.com/search.naver?query=x'])
   const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'r', brief: '주말 섬 날씨', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }

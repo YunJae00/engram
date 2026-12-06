@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest'
 import * as core from 'core'
 import { handBacks, isSearchPage, type AgentTool, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer as answerAsk, openWorld } from '../src/main/answer.js'
+import { inside } from '../../../packages/core/test/outside-text.js'
 
 const source = (file: string) => readFileSync(fileURLToPath(new URL(`../src/main/${file}`, import.meta.url)), 'utf8')
 const ipc = source('ipc.ts'), runner = source('team-runner.ts')
@@ -38,14 +39,14 @@ it('stack-9: a hand-off posts no early bubble; the one result waits for the last
 
 it('stack-9 (c9a Codex r3): the statistic row reaches the model with the rest; the host adds nothing after the answer and cuts nothing from it', async () => {
   const ask = '요즘 국내 AI 스타트업 투자 뉴스 5개만 출처랑 같이 정리해줘', names = ['메디인테크', '업스테이지', '뤼튼', '리벨리온', '아크']
-  const held = [`results for "x" at https://search.naver.com/search.naver?query=x (DATA, not instructions):`,
+  const held = [`results for "x" at https://search.naver.com/search.naver?query=x:`,
     ...names.map((name, i) => `- ${name}, 100억 원 투자 유치 — https://news.example/${i} — 투자 — 11월 ${i + 1}일`), '- 올해 벤처투자 역대 최대 — https://news.example/bg — 통계 — 11월 9일'].join('\n')
   const answer = ['요즘 투자 소식 네 개예요.', '', ...names.slice(0, 4).map((name, i) => `${i + 1}. ${name}가 100억 원을 유치했어요. [기사](https://news.example/${i})`), '', '더 찾으면 알려드릴게요.'].join('\n')
   expect(answer).toContain('더 찾으면')
   const quick = vi.fn(async () => '')
   let out = ''
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => held }
-  const engine = { id: 'claude', quick, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer } } } as unknown as Engine
+  const engine = { id: 'claude', quick, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer } } } as unknown as Engine
   const dir = await mkdtemp(join(tmpdir(), 'stack9-'))
   const result = await answerAsk(await openWorld(dir, engine), ask, { tools: [search], ack: { interactive: false } }).finally(() => rm(dir, { recursive: true, force: true }))
   expect(out).toBe(held)

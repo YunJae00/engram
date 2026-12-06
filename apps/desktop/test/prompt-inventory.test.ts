@@ -251,7 +251,7 @@ const pinned = (text: string): Entry => productNames.some(name => text.toLowerCa
 
 describe('every model text is in the inventory', () => {
   it('builds each reachable text from the product code at the pinned bytes', async () => {
-    const built: Record<string, Entry> = { ...Object.fromEntries(Object.entries(await inventory()).map(([key, text]) => [key, pinned(text)])), ...Object.fromEntries(Object.entries(UNREACHABLE).map(([key, where]) => [key, { unreachable: where }])) }
+    const built: Record<string, Entry> = { ...Object.fromEntries(Object.entries(await inventory()).map(([key, text]) => [key, pinned(text.replace(/, key [0-9a-f]{8}\]/g, ', key ________]'))])), ...Object.fromEntries(Object.entries(UNREACHABLE).map(([key, where]) => [key, { unreachable: where }])) }
     const sorted = Object.fromEntries(Object.keys(built).sort().map(key => [key, built[key]!]))
     if (process.env['UPDATE_INVENTORY']) writeFileSync(FIXTURE, `${JSON.stringify(sorted, null, 2)}\n`)
     expect(sorted).toEqual(fixture())

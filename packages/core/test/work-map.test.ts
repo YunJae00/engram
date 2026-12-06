@@ -5,6 +5,7 @@ import { expect, it } from 'vitest'
 import { applyLabels, buildWorkMap, labelPrompt, labelWorkMap, placeNote, placeNoteId, readWorkMap, safeAddress, workShortcuts, writeWorkMap } from '../src/work-map.js'
 import type { VaultPaths } from '../src/vault.js'
 import type { Engine, EngineCwd, EngineJobInput } from '../src/engine/types.js'
+import { inside, unwrapped } from './outside-text.js'
 
 const NOW = new Date(2026, 8, 28, 18, 0)
 const on = (url: string, title: string, daysBack: number[], hour: number) => daysBack.map((back) => {
@@ -96,7 +97,9 @@ it('labels the places through one fast call and reads the purposes back', async 
   const jobs: EngineJobInput[] = []
   const engine = { id: 'scripted', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result' as const, text: '{"labels": [{"n": 1, "purpose": "근태 기록", "work": true}, {"n": 2, "purpose": "Rain sounds", "work": false}]}' } } } as unknown as Engine
   const labelled = await labelWorkMap(engine, process.cwd() as EngineCwd, map, 1_000, new AbortController().signal)
-  expect(jobs[0]).toMatchObject({ effort: 'low', modelHint: 'fast', prompt: labelPrompt(map), jsonSchema: { type: 'object', properties: { labels: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, purpose: { type: 'string' }, work: { type: 'boolean' } }, required: ['n', 'purpose', 'work'], additionalProperties: false } } }, required: ['labels'], additionalProperties: false } })
+  expect(unwrapped(jobs[0]!.prompt)).toBe(unwrapped(labelPrompt(map)))
+  expect(inside(jobs[0]!.prompt, 'browser history')).toBe(inside(labelPrompt(map), 'browser history'))
+  expect(jobs[0]).toMatchObject({ effort: 'low', modelHint: 'fast', jsonSchema: { type: 'object', properties: { labels: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, purpose: { type: 'string' }, work: { type: 'boolean' } }, required: ['n', 'purpose', 'work'], additionalProperties: false } } }, required: ['labels'], additionalProperties: false } })
   expect(jobs[0]!.prompt).not.toContain('Reply with JSON')
   expect(labelled.places.map(place => [place.host, place.purpose, place.work])).toEqual([['hr.saebyeok.example', '근태 기록', true], ['video.example', 'Rain sounds', false]])
 })

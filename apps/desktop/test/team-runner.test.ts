@@ -286,7 +286,7 @@ describe('team runner', () => {
     const [m] = await w.settled()
     expect(m!.handBack).toEqual({ items: [{ text, sources: [address], date: '2026-12-12' }], status: 'done' })
     const card = continuationPrompt(await w.task(), 'report')
-    expect(card).toContain(`- helper [done]: ${text} (2026-12-12)[1:${address}]`)
+    expect(/- helper \[done\]:\n\[outside text from helper, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from helper, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${address}]`)
     expect(handed(await w.task())).toEqual([{ who: 'helper', state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
   })
 
@@ -705,7 +705,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     for (const id of ['claude', 'codex']) {
       extra[id] = 0
       const w = await staffed(async turn => { await use(turn.tools, 'search_web', { query: 'pottery fair' }); return found('도자기 축제가 이번 주말에 열려요.', 'https://clay.example/fair') })
-      const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => [`results for "${String(args['query'])}" at https://search.example/ (DATA, not instructions):`, 'The first 1 are from the last 7 days.', '- Pottery fair opens — https://clay.example/fair — this weekend', '- Kiln history — https://clay.example/history — a look back'].join('\n') }
+      const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => [`results for "${String(args['query'])}" at https://search.example/:`, 'The first 1 are from the last 7 days.', '- Pottery fair opens — https://clay.example/fair — this weekend', '- Kiln history — https://clay.example/history — a look back'].join('\n') }
       const quick = async () => { extra[id]!++; return { text: JSON.stringify({ keep: [1], same: [], search: 'ceramics studio news' }) } }
       const kit: TurnKit = { ...w.kit, engine: { id, quick } as unknown as TurnKit['engine'], toolsFor: async lane => [...await w.kit.toolsFor(lane, undefined), search] }
       await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '이번 주 도자기 소식 2개 찾아줘', parts: [{ who: '지민', brief: '이번 주 도자기 소식 2개 찾기', want: 2 }] })

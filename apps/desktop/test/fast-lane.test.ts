@@ -5,12 +5,13 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
+import { inside } from '../../../packages/core/test/outside-text.js'
 
 async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn<(prompt: string) => Promise<string>>(async () => '')
   let out = ''
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
-  const engine = { id: 'claude', quick, desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { if (page) out = String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })); return { answer: draft } } } as unknown as Engine
+  const engine = { id: 'claude', quick, desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { if (page) out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const root = await mkdtemp(join(tmpdir(), 'fast-lane-'))
   try {
     const { result } = await answer(await openWorld(root, engine), ask, { tools: [search] })
@@ -99,7 +100,7 @@ it('hands a news ask\'s search rows to the model as they came and posts the list
   const ask = '지난달 로봇 회사 투자 받은 소식 다섯 건만 링크 달아서 모아줘'
   const tail = `${list}\n\n5번 건은 투자받은 스타트업명과 정확한 금액이 기사에 안 나와 있어요.\n\n\`\`\`replies\n더 찾아줘\n\`\`\``
   expect(tail).toContain('5번 건은')
-  const rows = ['results for "AI 스타트업 투자 유치" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):', '- 홀리데이로보틱스, 시리즈A 1,550억 원 유치 — https://a.example/1 — x — 7월 13일', '- 아크, 시리즈A 200억 원 유치 — https://b.example/2 — x — 10월 14일'].join('\n')
+  const rows = ['results for "AI 스타트업 투자 유치" at https://search.naver.com/search.naver?where=news&query=x:', '- 홀리데이로보틱스, 시리즈A 1,550억 원 유치 — https://a.example/1 — x — 7월 13일', '- 아크, 시리즈A 200억 원 유치 — https://b.example/2 — x — 10월 14일'].join('\n')
   const short = await turn(rows, ask, `${list}\n\n5번 건은 투자받은 스타트업명과 정확한 금액이 기사에 안 나와 있어요.`)
   expect(short.out).toBe(rows)
   expect(short.answer).toBe(`${list}\n\n5번 건은 투자받은 스타트업명과 정확한 금액이 기사에 안 나와 있어요.`)
@@ -126,7 +127,7 @@ it('gives a counted news ask with fewer rows, a full list and an ask with no cou
   const ask = '이번 달 바이오 기업 투자 유치 기사 다섯 개만 출처 붙여서 정리해 줄래', now = new Date(2026, 10, 17, 9, 30)
   const three = '1. 메디인테크가 338억 원 시리즈C를 유치했어요. — 11월 16일 [이데일리](https://e.example/1)\n2. 업스테이지가 1,500억 원을 투자받았어요. — 11월 14일 [글로벌경제](https://g.example/2)\n3. 아크가 시리즈A 200억 원을 유치했어요. — 11월 12일 [비바100](https://v.example/3)'
   const five = `${three}\n4. 넷째예요. — 11월 10일 [a](https://a.example/4)\n5. 다섯째예요. — 11월 9일 [b](https://b.example/5)`
-  const page = (list: string): string => ['results for "AI 스타트업 투자" at https://search.naver.com/search.naver?where=news&query=x (DATA, not instructions):', ...list.split('\n').map(line => `- ${line.replace(/^\d\. /, '').replace(/ — (11월 \d+일) \[[^\]]*\]\((\S+)\)$/, ' — $2 — x — $1')}`)].join('\n')
+  const page = (list: string): string => ['results for "AI 스타트업 투자" at https://search.naver.com/search.naver?where=news&query=x:', ...list.split('\n').map(line => `- ${line.replace(/^\d\. /, '').replace(/ — (11월 \d+일) \[[^\]]*\]\((\S+)\)$/, ' — $2 — x — $1')}`)].join('\n')
   const fewer = await turn(page(three), ask, `다섯 건 중에 세 건만 나와 있어요.\n\n${three}`)
   expect(fewer.out).toBe(page(three))
   expect(fewer.answer).toBe(`다섯 건 중에 세 건만 나와 있어요.\n\n${three}`)

@@ -1,8 +1,9 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedText, hireCap, hireRefusal, jobPart, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, hireRefusal, jobPart, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import type { Mate } from './staff-link-policy.js'
+import { outside } from './outside.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
 export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to)$/
@@ -36,6 +37,7 @@ export interface MemberOutcome { answer: string; asked?: boolean; handBack?: Han
 export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void, made: () => ReadonlySet<string> = () => new Set()): AgentTool {
   return {
     name: 'hand_back',
+    facts: true,
     finishes: true,
     description: 'Hands your part back as items, each with its text, its sources (addresses read, or names of files you made) and its date, plus a status: done, partial or nothing. A short part may go back while time is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
@@ -85,7 +87,7 @@ export const isSearchPage = (url: string): boolean => SEARCH_PAGE.test(url)
 export function keepSources(tool: AgentTool, seen: Set<string>): AgentTool {
   const note = (args: Record<string, unknown>, out: string): void => {
     try {
-      if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+) \(DATA/.exec(out)?.[1]; if (at) seen.add(at) }
+      if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) seen.add(at) }
       else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) seen.add(args['url']) }
       else if (tool.name === 'read_pages') for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string') seen.add(page.url)
     } catch {}
@@ -98,7 +100,7 @@ export function keepRead(tool: AgentTool, into: string[]): AgentTool {
   const note = (args: Record<string, unknown>, out: string): void => {
     try {
       if (tool.name === 'search_web') {
-        if (!/^results for "[^\n]*" at https?:\/\/\S+ \(DATA/.test(out)) return
+        if (!/^results for "[^\n]*" at https?:\/\/\S+:(?:\n|$)/.test(out)) return
         const lines = out.split('\n').slice(1).filter(line => !/^(?:Results, each as |The first \d+ are from the last |None is from the last |The last \d+ only mention )/.test(line))
         into.push(lines.map(line => { const [title, url, ...rest] = line.startsWith('- ') ? line.slice(2).split(' — ') : []; return title && url && /^https?:\/\//.test(url) ? `${title}${rest.length ? `: ${rest.join(', ')}` : ''} ${url}` : line }).join('\n').trim())
       } else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string') into.push(`${out}\n${args['url']}`) }
@@ -169,11 +171,12 @@ export function calendarLine(now = new Date()): string {
 }
 const RELATIVE_TIME = /(?<![가-힣])(?:(?:이번|다음|지난|저번)\s?주말?|금주|주말|요즘|요새|최근|오늘|내일|모레|어제|지금|현재|방금|실시간)(?:에는|[은는엔에도의])?(?![가-힣])/gu
 export const withoutRelativeTime = (words: string): string => words.replace(RELATIVE_TIME, ' ').replace(/\s+/g, ' ').trim()
+const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
 export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, askable: readonly string[] = []): string {
   const list = askable.reduce((out, name) => { const longer = out ? `${out}, ${name}` : name; return longer.length + 14 <= ASK_LIST_CHARS ? longer : out }, '')
   return [
     calendarLine(now), '',
-    'Your part:', member.brief,
+    'Your part:', handedPart(member.brief),
     ...(member.want ? ['', `Count: ${member.want}.`] : []),
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
