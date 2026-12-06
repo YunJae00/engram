@@ -29,6 +29,7 @@ import {
   engineCwd,
   listCards,
   addBotTask,
+  readRuns,
   type ScheduleDeps,
   employeesAnswer, teamFiles, lateShown, lateOwed, updateTask, jobEnded,
   loadBots,
@@ -929,14 +930,24 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'bots:changed' })
       broadcast({ type: 'notices:changed' })
       broadcast({ type: 'bot:scheduled', botId: room, message: goal })
-      let ran = true; void tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(late ? { late } : {}) })
-        .catch(error => { ran = !/still working/.test(String(error)); flog('standing', error) })
-        .finally(async () => {
-          const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
-          await updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) || goal }).catch(error => flog('standing', error))
-          broadcast({ type: 'notices:changed' })
-        })
-      return { ok: true }
+      const begun = new Date().toISOString()
+      let ran = true
+      const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(late ? { late } : {}) })
+        .then(() => undefined, error => { ran = !/still working/.test(String(error)); flog('standing', error); return 'failed' as const })
+      void chat.finally(async () => {
+        const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
+        await updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) || goal }).catch(error => flog('standing', error))
+        broadcast({ type: 'notices:changed' })
+      })
+      const jobEnd = async (): Promise<'done' | 'failed' | 'stopped'> => {
+        for (;;) {
+          const job = (await listTasks(paths)).filter(one => one.botId === room && one.scheduled && one.createdAt >= begun).at(-1)
+          if (!job) return 'failed'
+          if (job.state === 'done' || job.state === 'failed' || job.state === 'stopped') return job.state
+          await new Promise(done => setTimeout(done, 10_000))
+        }
+      }
+      return { ok: true, ended: chat.then(async failed => ({ state: failed ?? await jobEnd() })) }
     },
     peek: peekWatch,
     log: error => flog('standing', error),
@@ -1288,6 +1299,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   const botSchedule = (botId: string): ScheduleDeps => ({
     list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
+    runs: () => readRuns(paths),
     add: async (input) => { const task = await addBotTask(paths, botId, input); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
     watchable: WATCHABLE,

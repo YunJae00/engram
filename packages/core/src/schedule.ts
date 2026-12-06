@@ -72,6 +72,17 @@ export function owed(schedule: Schedule, baseline: string | undefined, now: Date
   return due ? { due, missed: dues } : undefined
 }
 
+export function nextDue(schedule: Schedule, now: Date): Date | undefined {
+  for (let shift = 0; shift <= 7; shift++) {
+    const start = dueOn(schedule, dayOf(now, shift))
+    if (!start) continue
+    if (!schedule.every) { if (start > now) return start; continue }
+    const end = dayOf(now, shift + 1)
+    for (let at = start; at < end; at = new Date(at.getTime() + schedule.every * 60_000)) if (at > now) return at
+  }
+  return undefined
+}
+
 export function lateLine(found: Owed, now: Date): string | undefined {
   const minutes = Math.round((now.getTime() - found.due.getTime()) / 60_000)
   if (minutes * 60_000 <= LATE_MS && !found.missed.length) return undefined

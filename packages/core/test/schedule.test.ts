@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { isSchedule, lateLine, owed, scheduledTurn } from '../src/schedule.js'
+import { isSchedule, lateLine, nextDue, owed, scheduledTurn } from '../src/schedule.js'
 
 const at = (y: number, m: number, d: number, h: number, min = 0): Date => new Date(y, m - 1, d, h, min)
 const iso = (y: number, m: number, d: number, h: number, min = 0): string => at(y, m, d, h, min).toISOString()
@@ -74,7 +74,13 @@ describe('clock change days', () => {
   })
 })
 
-describe('the late line', () => {
+describe('nextDue and the late line', () => {
+  it('names the coming due time, also for a repeat by minutes', () => {
+    expect(nextDue({ days: [1, 2, 3, 4, 5], hour: 7, minute: 40 }, at(2026, 12, 11, 8))).toEqual(at(2026, 12, 14, 7, 40))
+    expect(nextDue({ days: [1], hour: 9, minute: 0, every: 30 }, at(2026, 12, 7, 9, 10))).toEqual(at(2026, 12, 7, 9, 30))
+    expect(nextDue({ days: [], hour: 9, minute: 0, on: '2026-12-01' }, at(2026, 12, 7, 9, 10))).toBeUndefined()
+  })
+
   it('a run on time has today\'s turn bytes; a late one gets one line with the due time, how late, and the passed-over dates', () => {
     const flour = { days: [1, 2, 3, 4, 5], hour: 7, minute: 40 }
     const onTime = owed(flour, iso(2026, 12, 9, 7, 41), at(2026, 12, 10, 7, 42))!

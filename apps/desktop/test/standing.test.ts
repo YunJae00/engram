@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { addBotTask, createBot, loadBots, type VaultPaths } from 'core'
-import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type ScheduledRun } from '../src/main/standing.js'
+import { addBotTask, createBot, loadBots, readRuns, type VaultPaths } from 'core'
+import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
 
 async function tempPaths(): Promise<VaultPaths> {
   const dir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -25,8 +25,54 @@ const setPaused = (paths: VaultPaths, taskId: string, paused: boolean) => edit(p
 const kept = new Date(2026, 7, 1, 8, 0)
 const runs = () => {
   const said: ScheduledRun[] = []
-  return { said, runPrompt: async (run: ScheduledRun) => (said.push(run), { ok: true }) }
+  return { said, runPrompt: async (run: ScheduledRun) => (said.push(run), { ok: true as const, ended: Promise.resolve<RunEnd>({ state: 'done' }) }) }
 }
+
+describe('run history', () => {
+  it('a catch-up after three passed-over days writes three missed lines and one late start, in order, and the end turns that start into done', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    const task = await addBotTask(paths, bot.id, { name: '밀가루', goal: '밀가루 주문량 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, new Date(2026, 7, 20, 9, 0))
+    await standingTick({ paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 21, 7, 41) })
+    const finishing: Promise<void>[] = []
+    await standingTick({ paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 25, 12, 0), track: finish => finishing.push(finish) })
+    await Promise.all(finishing)
+    const lines = (await readRuns(paths)).filter(line => line.task === task.id)
+    expect(lines.map(line => [line.state, new Date(line.due!).getDate(), line.late ?? false, line.missed ?? 0])).toEqual([
+      ['done', 21, false, 0], ['missed', 22, false, 0], ['missed', 23, false, 0], ['missed', 24, false, 0], ['done', 25, true, 3],
+    ])
+    expect(lines.every(line => line.what === '밀가루 주문량 확인' && line.bot === bot.id)).toBe(true)
+  })
+
+  it('a run the person stops ends as stopped, one that cannot reach a model as failed, and no other line changes', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '라온' })
+    await addBotTask(paths, bot.id, { name: '하나', goal: '반죽 확인', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
+    await addBotTask(paths, bot.id, { name: '둘', goal: '오븐 예열', schedule: { days: [4], hour: 9, minute: 0 } }, kept)
+    const ends: Promise<RunEnd>[] = [Promise.resolve({ state: 'stopped' }), Promise.reject(new Error('no model'))]
+    const finishing: Promise<void>[] = []
+    const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt: async () => ({ ok: true as const, ended: ends.shift()! }), now: () => new Date(2026, 7, 27, 9, 5), track: (finish: Promise<void>) => finishing.push(finish) }
+    await standingTick(deps)
+    await standingTick(deps)
+    await Promise.all(finishing)
+    expect((await readRuns(paths)).filter(line => line.state !== 'missed').map(line => [line.what, line.state])).toEqual([['반죽 확인', 'stopped'], ['오븐 예열', 'failed']])
+  })
+
+  it('an unreadable bots file writes one unread line per outage, not per tick', async () => {
+    const paths = await tempPaths()
+    await createBot(paths, { name: '라온' })
+    const whole = await readFile(botsFile(paths), 'utf8')
+    await writeFile(botsFile(paths), '{"bots": [')
+    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => new Date(2026, 7, 27, 9, 5) }
+    await standingTick(deps)
+    await standingTick(deps)
+    await writeFile(botsFile(paths), whole)
+    await standingTick(deps)
+    await writeFile(botsFile(paths), '{"bots": [')
+    await standingTick(deps)
+    expect((await readRuns(paths)).map(line => line.state)).toEqual(['unread', 'unread'])
+  })
+})
 
 describe('standingTick', () => {
   it('a schedule kept in a teammate\'s room starts in that room and adds no bot; a stored room that is gone falls back to the bot that keeps it', async () => {
@@ -51,7 +97,7 @@ describe('standingTick', () => {
     const task = await addBotTask(paths, bot.id, { name: '밀가루', goal: '밀가루 주문량 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, kept)
     let clock = new Date(2026, 7, 27, 7, 40), busy = true
     const said: ScheduledRun[] = []
-    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => clock, runPrompt: async (run: ScheduledRun) => busy ? { ok: false } : (said.push(run), { ok: true }) }
+    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => clock, runPrompt: async (run: ScheduledRun) => busy ? { ok: false as const } : (said.push(run), { ok: true as const, ended: Promise.resolve<RunEnd>({ state: 'done' }) }) }
     for (let n = 0; n < 10; n++) { expect(await standingTick(deps)).toEqual([]); clock = new Date(clock.getTime() + 60_000) }
     expect((await loadBots(paths))[0]!.tasks![0]!.lastRunAt).toBeUndefined()
     busy = false
@@ -123,7 +169,7 @@ describe('standingTick', () => {
     const once = await addBotTask(paths, bot.id, { name: '세탁소', goal: '세탁소 들르기 알려줘', schedule: { days: [], hour: 18, minute: 30, on: '2026-08-26' } }, kept)
     let busy = true
     const said: ScheduledRun[] = []
-    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => new Date(2026, 7, 27, 10, 0), runPrompt: async (run: ScheduledRun) => busy ? { ok: false } : (said.push(run), { ok: true }) }
+    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => new Date(2026, 7, 27, 10, 0), runPrompt: async (run: ScheduledRun) => busy ? { ok: false as const } : (said.push(run), { ok: true as const, ended: Promise.resolve<RunEnd>({ state: 'done' }) }) }
     expect(await standingTick(deps)).toEqual([])
     expect((await loadBots(paths))[0]!.tasks!.map(task => task.id)).toEqual([once.id])
     busy = false

@@ -1,9 +1,11 @@
 import type { AgentTool } from './agent-loop.js'
 import type { BotTask, TaskWatch } from './bots.js'
-import { EVERY_MAX, EVERY_MIN, isSchedule, localDay, type Schedule } from './schedule.js'
+import { EVERY_MAX, EVERY_MIN, isSchedule, localDay, localTime, nextDue, type Schedule } from './schedule.js'
+import type { RunLine } from './schedule-runs.js'
 
 export interface ScheduleDeps {
   list(): Promise<BotTask[]>
+  runs?(): Promise<RunLine[]>
   add(input: { name: string; goal: string; schedule: Schedule; watch?: TaskWatch }): Promise<BotTask>
   remove(id: string): Promise<boolean>
   watchable?: string[]
@@ -21,8 +23,27 @@ export function scheduleWords(schedule: Schedule): string {
   return schedule.every ? `${when} every ${schedule.every} min from ${time}` : `${when} ${time}`
 }
 
-function described(task: BotTask): Record<string, string> {
-  return { id: task.id, what: task.goal, when: task.schedule ? scheduleWords(task.schedule) : 'not scheduled', ...(task.watch ? { onlyWhenNew: task.watch.tool } : {}), ...(task.lastRunAt ? { lastRun: task.lastRunAt } : {}) }
+const RUNS_SHOWN = 5
+const EARLIER_SHOWN = 10
+const ENDS = new Set(['started', 'done', 'failed', 'stopped'])
+
+const short = (iso: string) => localTime(new Date(iso)).slice(5)
+
+function shown(line: RunLine): string {
+  if (line.state === 'missed' && line.due) return `${short(line.due)} missed`
+  return `${short(line.at)} ${line.state}${line.late && line.due ? `, late for ${short(line.due)}` : ''}`
+}
+
+function described(task: BotTask, lines: RunLine[], now: Date): Record<string, unknown> {
+  const own = lines.filter(line => line.task === task.id)
+  const next = task.schedule && nextDue(task.schedule, now)
+  const missed = own.filter(line => ENDS.has(line.state)).at(-1)?.missed
+  return {
+    id: task.id, what: task.goal, when: task.schedule ? scheduleWords(task.schedule) : 'not scheduled',
+    ...(task.watch ? { onlyWhenNew: task.watch.tool } : {}),
+    ...(next ? { next: short(next.toISOString()) } : {}),
+    ...(own.length ? { lastState: own.at(-1)!.state, ...(missed ? { missed } : {}), runs: own.slice(-RUNS_SHOWN).map(shown) } : task.lastRunAt ? { lastRun: short(task.lastRunAt) } : {}),
+  }
 }
 
 export function scheduleFrom(args: Record<string, unknown>, now: Date): Schedule {
@@ -62,7 +83,9 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
       const action = args['action']
       if (action === 'list') {
         const kept = (await deps.list()).filter(task => task.schedule && !task.routineId)
-        return JSON.stringify({ scheduled: kept.map(task => described(task)) })
+        const lines = await deps.runs?.() ?? [], ids = new Set(kept.map(task => task.id)), now = deps.now?.() ?? new Date()
+        const earlier = lines.filter(line => !ids.has(line.task)).slice(-EARLIER_SHOWN).map(line => ({ what: line.what.slice(0, 80), run: shown(line) }))
+        return JSON.stringify({ scheduled: kept.map(task => described(task, lines, now)), ...(earlier.length ? { earlier } : {}) })
       }
       if (action === 'remove') {
         const id = typeof args['id'] === 'string' ? args['id'] : ''
@@ -84,7 +107,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         watch = { tool, args: toolArgs as Record<string, unknown> }
       }
       const task = await deps.add({ name: what.slice(0, 60), goal: what, schedule, ...(watch ? { watch } : {}) })
-      return JSON.stringify({ scheduled: described(task), note: 'Say back in one line what will run and when.' })
+      return JSON.stringify({ scheduled: described(task, [], deps.now?.() ?? new Date()), note: 'Say back in one line what will run and when.' })
     },
   }
 }
