@@ -117,8 +117,8 @@ export async function employeeWriteBack(paths: VaultPaths, job: { botId: string;
   const found = result.replace(CUT_SHORT, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(ADDRESS, '').replace(/\s+[—–-]\s*(?=\n|$)/g, '').replace(/\s+/g, ' ').trim()
   const what = `${job.title?.trim() || jobTitle(job.brief)}${from ? ` (${from.from}한테 받아서)` : ''}`, tail = ` (${bot.name}, ${ymd(now)})`
   const line = `${what} → ${job.data ? brought(job.data) : found ? clip(found, Math.max(20, 150 - Array.from(what).length - tail.length)) : UNFINISHED}${tail}`
-  await recordFacts(paths, bot.id, [line], now)
-  await recordFacts(paths, TEAM_MEMORY, [line], now)
+  await recordFacts(paths, bot.id, [{ text: line, kind: 'done' }], now)
+  await recordFacts(paths, TEAM_MEMORY, [{ text: line, kind: 'done' }], now)
   if (!found) return
   while (busy()) await new Promise(resolve => setTimeout(resolve, WRITE_BACK_POLL_MS))
   await Promise.all([appendBotTurn(paths, bot.id, { role: 'user', text: job.brief, at }), appendBotTurn(paths, bot.id, { role: 'assistant', text: result.replace(CUT_SHORT, ''), at })])

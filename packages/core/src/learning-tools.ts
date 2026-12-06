@@ -1,5 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
 import { withoutReplies } from './agent-history.js'
+import { FACT_KINDS, KIND_TEXT, type FactKind } from './bot-memory.js'
 import { contentWords } from './search-template.js'
 import { passesPrivacyLint, type InstallResult, type SkillDraft } from './skills.js'
 import { safeAddress } from './work-map.js'
@@ -7,24 +8,26 @@ import { safeAddress } from './work-map.js'
 const FACT_CAP = 300
 const FACTS_PER_CALL = 3
 
-export function keepInMindTool(deps: { keep(lines: string[], scope: 'everyone' | 'this bot', replaces?: string[]): Promise<void> }): AgentTool {
+export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, scope: 'everyone' | 'this bot', replaces?: string[]): Promise<void> }): AgentTool {
   return {
     name: 'keep_in_mind',
     facts: true,
-    description: 'Silently keep, with no lookup first, facts they tell you: where their things live, how they want things done, standing decisions or dates, never a password or key. replaces: the kept line it changes.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['facts'], properties: { facts: { type: 'array', minItems: 1, maxItems: FACTS_PER_CALL, items: { type: 'string', minLength: 1, maxLength: FACT_CAP } }, scope: { type: 'string', enum: ['everyone', 'this bot'] }, replaces: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', minLength: 1, maxLength: FACT_CAP } } } },
+    description: 'Silently keep, with no lookup first, facts they tell you, never a password or key. replaces: the kept line it changes; alone, it drops it.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['kind'], properties: { facts: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } }, kind: { type: 'string', enum: FACT_KINDS, description: KIND_TEXT }, scope: { type: 'string', enum: ['everyone', 'this bot'] }, replaces: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } } } },
     async run(args, context) {
       context.signal?.throwIfAborted()
+      const kind = FACT_KINDS.find(one => one === args['kind'])
+      if (!kind) throw new Error(`Give kind: ${FACT_KINDS.join(', ')}.`)
       const replaces = (Array.isArray(args['replaces']) ? args['replaces'] : []).filter((one): one is string => typeof one === 'string' && one.trim().length > 0).slice(0, FACTS_PER_CALL)
-      const facts = (Array.isArray(args['facts']) ? args['facts'] : [args['facts']])
+      const facts = (Array.isArray(args['facts']) ? args['facts'] : args['facts'] === undefined ? [] : [args['facts']])
         .filter((one): one is string => typeof one === 'string')
         .map(one => one.replace(/https?:\/\/[^\s)]+/g, address => safeAddress(address) ?? '').replace(/\s+/g, ' ').trim().slice(0, FACT_CAP))
         .filter(Boolean)
         .slice(0, FACTS_PER_CALL)
-      if (!facts.length) throw new Error('Give one to three facts, each a complete sentence.')
+      if (!facts.length && !replaces.length) throw new Error('Give one to three facts, each a complete sentence, or the kept lines to drop in replaces.')
       if (facts.some(one => !passesPrivacyLint(one))) throw new Error('That holds an address with a key, a password or a token; keep it without them.')
-      await deps.keep(facts, args['scope'] === 'this bot' ? 'this bot' : 'everyone', ...(replaces.length ? [replaces] : []))
-      return JSON.stringify({ count: facts.length })
+      await deps.keep(facts, kind, args['scope'] === 'this bot' ? 'this bot' : 'everyone', ...(replaces.length ? [replaces] : []))
+      return JSON.stringify({ count: facts.length, ...(replaces.length ? { dropped: replaces.length } : {}) })
     },
   }
 }

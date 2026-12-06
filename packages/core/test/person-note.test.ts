@@ -35,11 +35,12 @@ it('shows the shared profile as a note and takes the person\'s edits back', asyn
 it('forgets old per-bot copies, preserves prose, and does not resurrect a forgotten note line', async () => {
   const paths = await tempPaths()
   await recordFacts(paths, 'bot-a', ['Works in finance'], T1)
-  await syncPersonNote(paths, T1, ['Works in finance'])
+  await recordFacts(paths, PERSON_MEMORY, ['Works in finance'], T1)
+  await syncPersonNote(paths, T1)
   const file = join(paths.notes, `${PROFILE_NOTE_ID}.md`)
   const written = await readFile(file, 'utf8')
   await writeFile(file, written + '\nMy own paragraph.\n')
-  await syncPersonNote(paths, T2, [], ['Works in finance'])
+  await syncPersonNote(paths, T2, ['Works in finance'])
   await syncPersonNote(paths, T3)
   expect((await loadBotMemory(paths, PERSON_MEMORY)).facts).toEqual([])
   expect((await loadBotMemory(paths, 'bot-a')).facts).toEqual([])
@@ -50,7 +51,8 @@ it('forgets old per-bot copies, preserves prose, and does not resurrect a forgot
 
 it('serializes concurrent shared learning without dropping either new fact', async () => {
   const paths = await tempPaths()
-  await Promise.all([syncPersonNote(paths, T1, ['Prefers totals in EUR']), syncPersonNote(paths, T1, ['Reviews invoices on Mondays'])])
+  const learn = async (line: string) => { await recordFacts(paths, PERSON_MEMORY, [{ text: line, kind: 'how' }], T1); await syncPersonNote(paths, T1) }
+  await Promise.all([learn('Prefers totals in EUR'), learn('Reviews invoices on Mondays')])
   const facts = (await loadBotMemory(paths, PERSON_MEMORY)).facts.map(f => f.text).sort()
   expect(facts).toEqual(['Prefers totals in EUR', 'Reviews invoices on Mondays'])
   expect(profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8')).sort()).toEqual(facts)
@@ -59,8 +61,10 @@ it('serializes concurrent shared learning without dropping either new fact', asy
 it('a forgotten line leaves the note and memory, a learned line is added as written, and the person\'s own edit is taken as written', async () => {
   const paths = await tempPaths()
   const file = join(paths.notes, `${PROFILE_NOTE_ID}.md`)
-  await syncPersonNote(paths, T1, ['출시 제품의 코드명은 "북극성"이다', '사용자의 팀 이름은 은하수입니다', '11월 28일 출시 목표인 프로젝트를 진행 중'])
-  await syncPersonNote(paths, T2, ['프로젝트 코드명은 "은하호"입니다'], ['출시 제품의 코드명은 "북극성"이다'])
+  await recordFacts(paths, PERSON_MEMORY, ['출시 제품의 코드명은 "북극성"이다', '사용자의 팀 이름은 은하수입니다', '11월 28일 출시 목표인 프로젝트를 진행 중'], T1)
+  await syncPersonNote(paths, T1)
+  await recordFacts(paths, PERSON_MEMORY, ['프로젝트 코드명은 "은하호"입니다'], T2)
+  await syncPersonNote(paths, T2, ['출시 제품의 코드명은 "북극성"이다'])
   const clean = ['사용자의 팀 이름은 은하수입니다', '11월 28일 출시 목표인 프로젝트를 진행 중', '프로젝트 코드명은 "은하호"입니다']
   expect(profileLines(await readFile(file, 'utf8'))).toEqual(clean)
   expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map((f) => f.text)).toEqual(clean)

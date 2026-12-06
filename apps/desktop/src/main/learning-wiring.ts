@@ -5,7 +5,7 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
   const botId = channel.startsWith('bot-') ? channel.slice('bot-'.length) : ''
   return [
     keepInMindTool({
-      keep: async (facts, scope, replaces = []) => {
+      keep: async (facts, kind, scope, replaces = []) => {
         const clean = facts.map(fact => withoutSecrets(fact, said()))
         const own = scope === 'this bot' && !!botId
         const lines = async (id: string): Promise<string[]> => id ? (await loadBotMemory(paths, id)).facts.map(fact => fact.text) : []
@@ -14,9 +14,11 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
         if (unkept !== undefined) throw new Error(`replaces names a line that is not kept: ${JSON.stringify(unkept)}. Copy the kept line it changes whole, or leave replaces out.`)
         const gone = replacedLines(shared, clean, replaces)
         for (const line of replacedLines(mine, clean, replaces)) await forgetFactText(paths, botId, line)
-        if (own) await recordFacts(paths, botId, clean)
-        if (!own || gone.length) await syncPersonNote(paths, new Date(), clean, gone)
-        if (botId) kept?.(facts.length)
+        const told = clean.map(text => ({ text, kind })), everyone = !own || gone.length > 0
+        if (own && told.length) await recordFacts(paths, botId, told)
+        if (everyone && told.length) await recordFacts(paths, PERSON_MEMORY, told)
+        if (everyone) await syncPersonNote(paths, new Date(), gone)
+        if (botId && clean.length) kept?.(clean.length)
       },
     }),
     keepHowToTool({

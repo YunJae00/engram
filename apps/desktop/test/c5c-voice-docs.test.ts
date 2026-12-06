@@ -97,9 +97,9 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
     const paths = { root, workspace: root, cache: join(root, '.engram'), notes: join(root, 'notes') } as unknown as VaultPaths
     await mkdir(paths.notes, { recursive: true })
     const keep = learningTools(paths, 'bot-1', () => '').find(tool => tool.name === 'keep_in_mind')!
-    await keep.run({ facts: kept }, { task: '' })
+    await keep.run({ kind: 'how', facts: kept }, { task: '' })
     expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)).toContain(fix.old)
-    await keep.run({ facts: [fix.fact], replaces: [fix.old], scope: 'everyone' }, { task: '아 지민호 말고 민호야' })
+    await keep.run({ kind: 'how', facts: [fix.fact], replaces: [fix.old], scope: 'everyone' }, { task: '아 지민호 말고 민호야' })
     const now = (await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)
     expect(now).toEqual(['이름은 권윤재다', '민호랑 같이 일한다'])
     const note = profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8'))
@@ -112,11 +112,11 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
       const paths = { root, workspace: root, cache: join(root, '.engram'), notes: join(root, 'notes') } as unknown as VaultPaths
       await mkdir(paths.notes, { recursive: true })
       const keep = learningTools(paths, 'bot-1', () => '').find(tool => tool.name === 'keep_in_mind')!
-      await keep.run({ facts: kept }, { task: '' })
-      await keep.run({ facts: kept, scope: 'this bot' }, { task: '' })
+      await keep.run({ kind: 'how', facts: kept }, { task: '' })
+      await keep.run({ kind: 'how', facts: kept, scope: 'this bot' }, { task: '' })
       const read = async () => mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, '1')).facts.map(fact => fact.text)
       expect((await loadBotMemory(paths, '1')).facts.map(fact => fact.text).join(' ')).toContain('지민호')
-      await keep.run({ facts: [fix.fact], replaces: [fix.old], scope }, { task: '아 지민호 말고 민호야' })
+      await keep.run({ kind: 'how', facts: [fix.fact], replaces: [fix.old], scope }, { task: '아 지민호 말고 민호야' })
       for (const id of [PERSON_MEMORY, '1']) expect((await loadBotMemory(paths, id)).facts.map(fact => fact.text).join(' '), `${scope} ${id}`).not.toContain('지민호')
       expect((await read()).join(' '), scope).toContain('민호랑 같이 일한다')
       expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text), scope).toContain('민호랑 같이 일한다')
@@ -130,7 +130,7 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
     await mkdir(paths.notes, { recursive: true })
     const menu = learningTools(paths, 'bot-1', () => '')
     expect(menu.map(tool => tool.name)).not.toContain('propose_note')
-    await menu.find(tool => tool.name === 'keep_in_mind')!.run({ facts: ['다음 분기부터 목요일 오후는 외근이다'] }, { task: '나 다음 분기부터 목요일 오후는 외근이야' })
+    await menu.find(tool => tool.name === 'keep_in_mind')!.run({ kind: 'how', facts: ['다음 분기부터 목요일 오후는 외근이다'] }, { task: '나 다음 분기부터 목요일 오후는 외근이야' })
     expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)).toEqual(['다음 분기부터 목요일 오후는 외근이다'])
     expect(await readdir(paths.notes)).toEqual([`${PROFILE_NOTE_ID}.md`])
   })

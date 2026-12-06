@@ -6,14 +6,14 @@ import { keepHowToTool, keepInMindTool, searchChatsTool } from '../src/learning-
 it('keeps up to three clean facts and refuses ones carrying a key', async () => {
   const keep = vi.fn(async () => undefined)
   const tool = keepInMindTool({ keep })
-  expect(tool.description).toHaveLength(199)
+  expect(tool.description).toHaveLength(138)
   expect(tool.description).not.toContain('old value')
-  expect(await tool.run({ facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe('{"count":3}')
-  expect(keep).toHaveBeenCalledWith(['Time Report is reached from PageOne - https://pageone.example/portal', 'b', 'c'], 'everyone')
-  await tool.run({ facts: ['The board is https://x.example/board?id=7&session=zzz&token=abcdefghijklmnopqrstuvwxyz0123456789'] }, { task: '' })
-  expect(keep).toHaveBeenLastCalledWith(['The board is https://x.example/board?id=7'], 'everyone')
-  await expect(tool.run({ facts: ['Use the key sk-abcdefghijklmnopqrstuvwxyz123456'] }, { task: '' })).rejects.toThrow('key')
-  await expect(tool.run({ facts: [] }, { task: '' })).rejects.toThrow('one to three')
+  expect(await tool.run({ kind: 'how', facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe('{"count":3}')
+  expect(keep).toHaveBeenCalledWith(['Time Report is reached from PageOne - https://pageone.example/portal', 'b', 'c'], 'how', 'everyone')
+  await tool.run({ kind: 'how', facts: ['The board is https://x.example/board?id=7&session=zzz&token=abcdefghijklmnopqrstuvwxyz0123456789'] }, { task: '' })
+  expect(keep).toHaveBeenLastCalledWith(['The board is https://x.example/board?id=7'], 'how', 'everyone')
+  await expect(tool.run({ kind: 'how', facts: ['Use the key sk-abcdefghijklmnopqrstuvwxyz123456'] }, { task: '' })).rejects.toThrow('key')
+  await expect(tool.run({ kind: 'how', facts: [] }, { task: '' })).rejects.toThrow('one to three')
 })
 
 it('tells the model, where it keeps a fact, that the reply says nothing about keeping it', () => {

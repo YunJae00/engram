@@ -107,7 +107,7 @@ describe('ranking and rendering', () => {
 
   it('the prompt carries the kept facts and the exchange, nothing more', () => {
     const prompt = rememberPrompt({ user: '내 자리는 4층이야', answer: '알겠습니다' }, ['Prefers short answers'])
-    expect(prompt.split('\n\nAlready kept:')[0]).toHaveLength(759)
+    expect(prompt.split('\n\nAlready kept:')[0]).toHaveLength(861)
     expect(prompt.split('\n\nAlready kept:')[0]).not.toMatch(/[가-힣]|JOB:|NONE|Begin each line|- outdated:/)
     expect(prompt).toContain('- Prefers short answers')
     expect(prompt).toContain('Person: 내 자리는 4층이야')

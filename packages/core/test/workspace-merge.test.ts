@@ -55,7 +55,7 @@ const workVault = () => vault('work', {
   [`${C}/bot-chats/bot-b-9.jsonl`]: '{"role":"user","text":"work park"}\n',
   [`${C}/bot-avatars/bot-b-9.png`]: 'png',
   [`${C}/bot-memory/bot-a-1.json`]: { facts: [{ id: 'm1', text: 'work chief fact', at: 't', touchedAt: 't' }], turns: 1 },
-  [`${C}/bot-memory/_person.json`]: { facts: [{ id: 'f1', text: '서울에 산다', at: 't', touchedAt: 't' }, { id: 'f2', text: '민호와 일한다', at: 't', touchedAt: 't' }], turns: 9 },
+  [`${C}/bot-memory/_person.json`]: { facts: [{ id: 'f1', text: '서울에 산다', at: 't', touchedAt: 't', kind: 'profile' }, { id: 'f2', text: '민호와 일한다', at: 't', touchedAt: 't' }], turns: 9 },
   [`${C}/bot-memory/_team-fold-9.json`]: { facts: [{ id: 't1', text: 'team fact', at: 't', touchedAt: 't' }], turns: 0 },
   [`${C}/sidebar-layout.json`]: { chat: { folders: [{ id: 'fold-9', name: '마케팅팀' }, { id: 'fold-8', name: '영업팀' }], items: [{ id: 'bot-a-1', folder: null, pinned: true }, { id: 'bot-b-9', folder: 'fold-9' }, { id: 'bot-a-2f', folder: 'fold-8' }] }, routine: { folders: [], items: [] } },
   [`${C}/artifacts/abc-report.docx`]: 'docx',
@@ -111,6 +111,7 @@ describe('mergeWorkspace', () => {
 
     const person = JSON.parse(await text(main, `${C}/bot-memory/_person.json`)) as { facts: { id: string; text: string }[]; turns: number }
     expect(person.facts.map(fact => fact.text)).toEqual(['민호와 일한다', '서울에 산다'])
+    expect(person.facts.map(fact => (fact as { kind?: string }).kind)).toEqual([undefined, 'profile'])
     expect(new Set(person.facts.map(fact => fact.id)).size).toBe(2)
     expect(person.turns).toBe(3)
 

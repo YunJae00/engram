@@ -8,7 +8,7 @@
     },
     "runner-lead": {
       "claude": { "system": 1727, "tools": 29, "toolChars": 14472, "turn": 408, "conversation": 36410, "fixedTypical": 16596, "fixedCap": 53008, "withMessage": 55008, "withAttachments": null },
-      "codex": { "system": 1960, "tools": 29, "toolChars": 13542, "turn": 408, "conversation": 36410, "fixedTypical": 15674, "fixedCap": 51634, "withMessage": 53634, "withAttachments": null }
+      "codex": { "system": 1960, "tools": 29, "toolChars": 13607, "turn": 408, "conversation": 36410, "fixedTypical": 15738, "fixedCap": 51634, "withMessage": 53634, "withAttachments": null }
     },
     "app-lead-every-tool-computer-use-off": {
       "claude": { "system": 8881, "tools": 75, "toolChars": 69703, "turn": 1384, "conversation": 36410, "fixedTypical": 79963, "fixedCap": 116375, "withMessage": 118375, "withAttachments": 239179 },

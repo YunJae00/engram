@@ -22,17 +22,17 @@ async function tempPaths(): Promise<VaultPaths> {
 const jobs: EngineJobInput[] = []
 const engineSaying = (text: string) => ({ id: 'claude', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result', text } } }) as unknown as Engine
 const factsReply = (notation: string): string => {
-  const facts: { scope: string; text: string }[] = [], outdated: string[] = []
+  const facts: { scope: string; kind: string; text: string }[] = [], outdated: string[] = []
   for (const line of notation.split('\n')) {
     const mark = /^\s*(?:[-*•]\s*)?(everyone|this bot|outdated)\s*:\s*/i.exec(line)
     if (!mark) continue
     const kind = mark[1]!.toLowerCase(), text = line.slice(mark[0].length)
     if (kind === 'outdated') outdated.push(text)
-    else facts.push({ scope: kind === 'everyone' ? 'everyone' : 'own', text })
+    else facts.push({ scope: kind === 'everyone' ? 'everyone' : 'own', kind: 'how', text })
   }
   return JSON.stringify({ facts, outdated })
 }
-const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ engine: engineSaying(factsReply(text)), workdir: paths.workspace as never, paths, botId: 'atlas', channel: 'bot-atlas', message, answer: '목요일 오후입니다.' })
+const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ engine: engineSaying(factsReply(text)), workdir: paths.workspace as never, paths, botId: 'atlas', message, answer: '목요일 오후입니다.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
 const noteLines = async (paths: VaultPaths) => profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8'))
 const KOREAN = ['보고서는 표로 받는 걸 좋아한다', '결정: 배포는 목요일 오후에만 한다', '진행 중인 프로젝트: Falcon 이전, 12월 말 완료 목표']
@@ -43,7 +43,8 @@ it('Korean facts marked everyone are shared and read by a different bot', async 
   await remember(paths, KOREAN.map((line) => `- everyone: ${line}`).join('\n'))
   expect(await texts(paths, PERSON_MEMORY)).toEqual(KOREAN)
   expect(await texts(paths, 'atlas')).toEqual([])
-  expect(vi.mocked(syncPersonNote).mock.calls[0]![2]).toEqual(KOREAN)
+  expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map((f) => f.kind)).toEqual(['how', 'how', 'how'])
+  expect(vi.mocked(syncPersonNote).mock.calls[0]![2]).toEqual([])
   const nova = renderMemory(mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'nova')))
   for (const line of KOREAN) expect(nova).toContain(line)
 })
@@ -59,7 +60,7 @@ it('this bot facts stay per-bot', async () => {
 
 it('a fact the model gave no scope is not kept', async () => {
   const paths = await tempPaths()
-  await rememberTurn({ engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', channel: 'bot-atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
+  await rememberTurn({ engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
   expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(await texts(paths, 'atlas')).toEqual([])
 })
@@ -78,10 +79,10 @@ it('a correction in words no harness has replaces the kept line, and one reply c
 it('keep_in_mind shares by default and keeps this bot facts in the bot file', async () => {
   const paths = await tempPaths()
   const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
-  await keep.run({ facts: ['결정: 회의록은 금요일에 보낸다'] }, { task: '' })
+  await keep.run({ kind: 'how', facts: ['결정: 회의록은 금요일에 보낸다'] }, { task: '' })
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['결정: 회의록은 금요일에 보낸다'])
   expect(await noteLines(paths)).toContain('결정: 회의록은 금요일에 보낸다')
-  await keep.run({ facts: ['이 봇의 점검 사이트는 status.example 이다'], scope: 'this bot' }, { task: '' })
+  await keep.run({ kind: 'how', facts: ['이 봇의 점검 사이트는 status.example 이다'], scope: 'this bot' }, { task: '' })
   expect(await texts(paths, 'atlas')).toEqual(['이 봇의 점검 사이트는 status.example 이다'])
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['결정: 회의록은 금요일에 보낸다'])
 })
@@ -95,8 +96,8 @@ it('the host keeps what a valid reply gives', async () => {
 it('qa146 r2: keep_in_mind with "replaces" takes the old line out of memory and the profile note', async () => {
   const paths = await tempPaths()
   const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
-  await keep.run({ facts: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다'] }, { task: '' })
-  await keep.run({ facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다'] }, { task: '' })
+  await keep.run({ kind: 'how', facts: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다'] }, { task: '' })
+  await keep.run({ kind: 'how', facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다'] }, { task: '' })
   const left = ['은하호 프로젝트의 킥오프 일정은 12월 2일이다', '은하호 프로젝트의 출시일은 12월 5일이다']
   expect(await texts(paths, PERSON_MEMORY)).toEqual(left)
   expect(await noteLines(paths)).toEqual(left)
@@ -106,8 +107,8 @@ it('keep_in_mind refuses a replaces entry that is not a kept line and keeps noth
   const paths = await tempPaths()
   const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
   const first = ['은하호 프로젝트의 새 출시 목표는 12월 2일이다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다']
-  await keep.run({ facts: first }, { task: '' })
-  await expect(keep.run({ facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['12월 2일'] }, { task: '' })).rejects.toThrow('not kept')
+  await keep.run({ kind: 'how', facts: first }, { task: '' })
+  await expect(keep.run({ kind: 'how', facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['12월 2일'] }, { task: '' })).rejects.toThrow('not kept')
   expect(await texts(paths, PERSON_MEMORY)).toEqual(first)
   expect(await noteLines(paths)).toEqual(first)
 })
@@ -115,8 +116,8 @@ it('keep_in_mind refuses a replaces entry that is not a kept line and keeps noth
 it('a kept line copied with its date and a full stop is replaced', async () => {
   const paths = await tempPaths()
   const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
-  await keep.run({ facts: ['Der Wochenbericht geht freitags raus'] }, { task: '' })
-  await keep.run({ facts: ['Der Wochenbericht geht donnerstags raus'], replaces: ['- (2026-12-03) Der Wochenbericht geht freitags raus.'] }, { task: '' })
+  await keep.run({ kind: 'how', facts: ['Der Wochenbericht geht freitags raus'] }, { task: '' })
+  await keep.run({ kind: 'how', facts: ['Der Wochenbericht geht donnerstags raus'], replaces: ['- (2026-12-03) Der Wochenbericht geht freitags raus.'] }, { task: '' })
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['Der Wochenbericht geht donnerstags raus'])
   expect(await noteLines(paths)).toEqual(['Der Wochenbericht geht donnerstags raus'])
 })

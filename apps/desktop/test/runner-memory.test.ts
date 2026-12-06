@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REMEMBER_SCHEMA, type Engine, type EngineJobInput, type ToolSessionJob } from 'core'
-vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { runCases, type CaseRun } from '../src/main/runner.js'
 
@@ -35,7 +34,7 @@ describe('the runner reaches memory across threads', () => {
 
   it('a new-room case keeps what the after-turn call gave for each earlier turn and starts the ask with no earlier messages', async () => {
     const leads: ToolSessionJob[] = []
-    const reply = (job: EngineJobInput) => JSON.stringify({ facts: job.prompt.includes('도매상은') ? [{ scope: 'everyone', text: '꽃 도매상은 양재 화훼공판장이야' }] : [], outdated: [] })
+    const reply = (job: EngineJobInput) => JSON.stringify({ facts: job.prompt.includes('도매상은') ? [{ scope: 'everyone', kind: 'profile', text: '꽃 도매상은 양재 화훼공판장이야' }] : [], outdated: [] })
     let seen: CaseRun | undefined
     await runCases([{
       id: 'wholesale',

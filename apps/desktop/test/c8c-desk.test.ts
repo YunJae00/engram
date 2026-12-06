@@ -89,9 +89,9 @@ describe('a plain "기억해" and its correction are the model\'s keep_in_mind c
     await mkdir(paths.notes, { recursive: true })
     const keep = learningTools(paths, 'bot-1', () => '').find(tool => tool.name === 'keep_in_mind')!
     const kept = async () => (await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)
-    await keep.run({ facts: ['우리 팀 막내는 한도윤이다'] }, { task: '우리 팀 막내 한도윤이야, 외워둬' })
+    await keep.run({ kind: 'how', facts: ['우리 팀 막내는 한도윤이다'] }, { task: '우리 팀 막내 한도윤이야, 외워둬' })
     expect(await kept()).toEqual(['우리 팀 막내는 한도윤이다'])
-    await keep.run({ facts: ['우리 팀 막내는 한도현이다'], replaces: ['우리 팀 막내는 한도윤이다'], scope: 'everyone' }, { task: '한도윤 아니고 한도현이야' })
+    await keep.run({ kind: 'how', facts: ['우리 팀 막내는 한도현이다'], replaces: ['우리 팀 막내는 한도윤이다'], scope: 'everyone' }, { task: '한도윤 아니고 한도현이야' })
     expect(await kept()).toEqual(['우리 팀 막내는 한도현이다'])
     const note = profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8')).join('\n')
     expect(note).toContain('한도현')

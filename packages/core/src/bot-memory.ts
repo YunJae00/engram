@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { withoutReplies } from './agent-history.js'
@@ -6,12 +6,19 @@ import { secretsIn } from './secrets.js'
 import type { VaultPaths } from './vault.js'
 import { outside } from './outside.js'
 
+export const FACT_KINDS = ['profile', 'how', 'project'] as const
+export type FactKind = typeof FACT_KINDS[number] | 'done'
+export const KIND_TEXT = 'profile: who they are and work with; how: how they want things done; project: ongoing work.'
+
 export interface BotFact {
   id: string
   text: string
   at: string
   touchedAt: string
+  kind?: FactKind
 }
+
+export interface KeptLine { text: string; kind?: FactKind }
 
 export interface BotMemoryFile {
   facts: BotFact[]
@@ -20,6 +27,7 @@ export interface BotMemoryFile {
 }
 
 const MEMORY_DIR = 'bot-memory'
+const BEFORE_KINDS = 'bot-memory.pre-kinds'
 const HALF_LIFE_DAYS = 30
 const FACT_CHARS = 160
 export const MEMORY_BUDGET = { shared: { chars: 1200, lines: 14 }, own: { chars: 600, lines: 8 } } as const
@@ -53,7 +61,32 @@ export async function loadBotMemory(paths: VaultPaths, botId: string): Promise<B
   }
 }
 
+const copies = new Map<string, Promise<void>>()
+async function copyBeforeKinds(paths: VaultPaths): Promise<void> {
+  const copy = join(paths.cache, BEFORE_KINDS)
+  if (await stat(copy).then(() => true, () => false)) return
+  const scratch = `${copy}.${process.pid}.tmp`
+  await rm(scratch, { recursive: true, force: true })
+  await cp(join(paths.cache, MEMORY_DIR), scratch, { recursive: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return mkdir(scratch, { recursive: true }); throw error })
+  await rename(scratch, copy).catch(async (error: NodeJS.ErrnoException) => {
+    await rm(scratch, { recursive: true, force: true })
+    if (!await stat(copy).then(() => true, () => false)) throw error
+  })
+}
+
+function copiedBeforeKinds(paths: VaultPaths): Promise<void> {
+  const known = copies.get(paths.cache)
+  if (known) return known
+  const made = copyBeforeKinds(paths)
+  copies.set(paths.cache, made)
+  made.catch(() => copies.delete(paths.cache))
+  return made
+}
+
+const kindOf = (fact: BotFact): FactKind => fact.kind === 'how' || fact.kind === 'project' || fact.kind === 'done' ? fact.kind : 'profile'
+
 async function saveBotMemory(paths: VaultPaths, botId: string, file: BotMemoryFile): Promise<void> {
+  await copiedBeforeKinds(paths)
   await mkdir(join(paths.cache, MEMORY_DIR), { recursive: true })
   await writeFile(memoryPath(paths, botId), JSON.stringify(file, null, 2))
 }
@@ -113,27 +146,36 @@ interface MemoryChange {
   touched: number
 }
 
-export function recordFacts(paths: VaultPaths, botId: string, lines: string[], now = new Date()): Promise<MemoryChange> {
+const EVICTION: Record<FactKind, number> = { done: 0, project: 1, how: 2, profile: 2 }
+function evicted(facts: BotFact[], now: Date): BotFact[] {
+  if (facts.length <= DISK_CAP) return facts
+  const rank = (fact: BotFact) => kindOf(fact) === 'project' ? factScore(fact, now) : new Date(fact.at).getTime()
+  const gone = new Set([...facts].sort((a, b) => EVICTION[kindOf(a)] - EVICTION[kindOf(b)] || rank(a) - rank(b)).slice(0, facts.length - DISK_CAP))
+  return facts.filter(fact => !gone.has(fact))
+}
+
+export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (string | KeptLine)[], now = new Date()): Promise<MemoryChange> {
   return serialized(memoryPath(paths, botId), async () => {
     const file = await loadBotMemory(paths, botId)
     const stamp = now.toISOString()
     let added = 0
     let touched = 0
     for (const line of lines) {
-      const text = normalizeFact(line)
+      const { text: said, kind } = typeof line === 'string' ? { text: line } : line
+      const text = normalizeFact(said)
       if (!text) continue
       const same = file.facts.find((f) => normalizeFact(f.text).toLowerCase() === text.toLowerCase())
       if (same) {
         same.touchedAt = stamp
+        if (kind) same.kind = kind
         touched++
       } else {
-        file.facts.push({ id: `f-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, text, at: stamp, touchedAt: stamp })
+        file.facts.push({ id: `f-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, text, at: stamp, touchedAt: stamp, ...(kind ? { kind } : {}) })
         added++
       }
     }
     file.turns++
-    if (file.facts.length > DISK_CAP)
-      file.facts = [...file.facts].sort((a, b) => factScore(b, now) - factScore(a, now)).slice(0, DISK_CAP)
+    file.facts = evicted(file.facts, now)
     await saveBotMemory(paths, botId, file)
     return { added, touched }
   })
@@ -155,30 +197,30 @@ export async function forgetFactText(paths: VaultPaths, botId: string, text: str
 export const PERSON_MEMORY = '_person'
 
 export const REMEMBER_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts', 'outdated'], properties: {
-  facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['scope', 'text'], properties: {
-    scope: { type: 'string', enum: ['everyone', 'own'] }, text: { type: 'string', maxLength: 300 },
+  facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['scope', 'kind', 'text'], properties: {
+    scope: { type: 'string', enum: ['everyone', 'own'] }, kind: { type: 'string', enum: FACT_KINDS }, text: { type: 'string', maxLength: 300 },
   } } },
   outdated: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 300 } },
 } }
 
-type RememberReply = { facts: { scope: 'everyone' | 'own'; text: string }[]; outdated: string[] }
+type RememberReply = { facts: { scope: 'everyone' | 'own'; kind: FactKind; text: string }[]; outdated: string[] }
 function replyOf(raw: string): RememberReply | undefined {
   let reply: unknown
   try { reply = JSON.parse(raw) } catch { return undefined }
   const { facts, outdated } = (reply ?? {}) as Partial<Record<keyof RememberReply, unknown>>
   if (!Array.isArray(facts) || facts.length > 3 || !Array.isArray(outdated) || outdated.length > 3 || outdated.some((line) => typeof line !== 'string')) return undefined
-  if (facts.some((fact) => !fact || (fact.scope !== 'everyone' && fact.scope !== 'own') || typeof fact.text !== 'string' || fact.text.includes('\n'))) return undefined
+  if (facts.some((fact) => !fact || (fact.scope !== 'everyone' && fact.scope !== 'own') || !(FACT_KINDS as readonly unknown[]).includes(fact.kind) || typeof fact.text !== 'string' || fact.text.includes('\n'))) return undefined
   return { facts, outdated } as RememberReply
 }
 
-export function scopeFacts(raw: string, known: readonly string[]): { shared: string[]; own: string[]; outdated?: string[] } {
+export function scopeFacts(raw: string, known: readonly string[]): { shared: KeptLine[]; own: KeptLine[]; outdated?: string[] } {
   const reply = replyOf(raw)
   if (!reply) return { shared: [], own: [] }
   const named = reply.outdated.map(loose)
   const candidates = known.map(normalizeFact).filter((line) => named.includes(loose(line)))
-  const lines = reply.facts.map((fact) => ({ text: fact.text, shared: fact.scope === 'everyone' }))
-  const shared = parseFactLines(lines.filter((l) => l.shared).map((l) => l.text).join('\n'), known)
-  const own = parseFactLines(lines.filter((l) => !l.shared).map((l) => l.text).join('\n'), [...known, ...shared])
+  const taken = [...known]
+  const kept = (scope: 'everyone' | 'own') => reply.facts.filter((fact) => fact.scope === scope).flatMap((fact) => parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind } }))
+  const shared = kept('everyone'), own = kept('own')
   const outdated = shared.length || own.length ? candidates : []
   return { shared, own, ...(outdated.length ? { outdated } : {}) }
 }
@@ -229,7 +271,7 @@ export function rememberPrompt(exchange: { user: string; answer: string; previou
     'You keep short notes about one person for the colleague who works with them. From the exchange below, keep only what will matter in later, unrelated conversations: who they are, how they like things done, ongoing work, decisions, dates, and where their work lives.',
     'Keep only what the person said or decided, never what was found, done or suggested for them, and never a password or key. A value given only to be repeated or tested is not a fact.',
     'When they change a kept fact, give the new fact alone and copy the kept line into outdated.',
-    'At most 3 facts, each one short sentence in their language, none already kept. scope is everyone for a fact about the person and own for a fact about this colleague\'s own job. When nothing is worth keeping, give no facts.',
+    `At most 3 facts, each one short sentence in their language, none already kept. scope is everyone for a fact about the person and own for a fact about this colleague's own job. For kind, ${KIND_TEXT} When nothing is worth keeping, give no facts.`,
     '',
     'Already kept:',
     ...(known.length ? known.slice(-KEPT_SHOWN).reverse().map((k) => `- ${k}`) : ['(nothing yet)']),

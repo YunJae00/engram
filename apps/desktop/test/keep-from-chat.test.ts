@@ -29,7 +29,7 @@ describe('a decision said in a teammate room is kept for the whole team', () => 
     '신입 온보딩 자료는 위키 첫 페이지에 둔다',
   ])('%s', async fact => {
     const paths = await vault()
-    const out = await keeper(paths).run({ facts: [fact] }, { task: '' })
+    const out = await keeper(paths).run({ kind: 'how', facts: [fact] }, { task: '' })
     expect(JSON.parse(out)).toEqual({ count: 1 })
     expect(out).not.toMatch(/[가-힣]/)
     expect(await facts(paths, PERSON_MEMORY)).toEqual([fact])
@@ -40,7 +40,7 @@ describe('a decision said in a teammate room is kept for the whole team', () => 
   it('keeps several decisions from one message in the order they were said', async () => {
     const paths = await vault()
     const said = ['주간 회의록은 금요일 오후에 공유한다', '휴가 신청은 2주 전까지 올린다', 'The office closes early on the last Friday']
-    expect(JSON.parse(await keeper(paths).run({ facts: said }, { task: '' }))).toEqual({ count: 3 })
+    expect(JSON.parse(await keeper(paths).run({ kind: 'how', facts: said }, { task: '' }))).toEqual({ count: 3 })
     expect(await facts(paths, PERSON_MEMORY)).toEqual(said)
   })
 })
@@ -53,8 +53,8 @@ describe('a correction replaces the old fact in every room', () => {
     ['Quarterly goals are set by the 5th', 'Quarterly goals are set by the 10th', 'quarterly goals are set by the 5th'],
   ])('%s → %s', async (before, after, old) => {
     const paths = await vault()
-    await keeper(paths).run({ facts: [before] }, { task: '' })
-    await keeper(paths, 'bot-orchard').run({ facts: [after], replaces: [old] }, { task: '' })
+    await keeper(paths).run({ kind: 'how', facts: [before] }, { task: '' })
+    await keeper(paths, 'bot-orchard').run({ kind: 'how', facts: [after], replaces: [old] }, { task: '' })
     expect(await facts(paths, PERSON_MEMORY)).toEqual([after])
     expect(await noteLines(paths)).toEqual([after])
     const other = renderMemory(mergeMemory(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'harbor')))
@@ -70,7 +70,7 @@ describe('what the person keeps for one teammate stays with that teammate', () =
     '이 팀원은 매일 아침 재고 현황을 먼저 본다',
   ])('%s', async fact => {
     const paths = await vault()
-    await keeper(paths).run({ facts: [fact], scope: 'this bot' }, { task: '' })
+    await keeper(paths).run({ kind: 'how', facts: [fact], scope: 'this bot' }, { task: '' })
     expect(await facts(paths, 'harbor')).toEqual([fact])
     expect(await facts(paths, PERSON_MEMORY)).toEqual([])
   })
@@ -85,7 +85,7 @@ describe('a fact holding a credential or nothing is refused and nothing is kept'
     ['   '],
   ])('%j', async fact => {
     const paths = await vault()
-    await expect(keeper(paths).run({ facts: [fact] }, { task: '' })).rejects.toThrow()
+    await expect(keeper(paths).run({ kind: 'how', facts: [fact] }, { task: '' })).rejects.toThrow()
     expect(await facts(paths, PERSON_MEMORY)).toEqual([])
   })
 })
@@ -98,7 +98,7 @@ describe('a fact kept in one room answers a question in another room when the no
     ['Server patches go out on the second Sunday', 'which sunday do server patches go out'],
   ])('%s', async (fact, question) => {
     const paths = await vault()
-    await keeper(paths).run({ facts: [fact] }, { task: '' })
+    await keeper(paths).run({ kind: 'how', facts: [fact] }, { task: '' })
     const kept = await facts(paths, PERSON_MEMORY)
     const search = botTools({ paths, retrieve: async () => [], remembered: () => kept }).find(tool => tool.name === 'search_memory')!
     const out = await search.run({ query: question }, { task: question })

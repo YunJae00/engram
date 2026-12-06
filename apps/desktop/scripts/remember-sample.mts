@@ -26,7 +26,7 @@ for (const one of EXCHANGES.filter(row => !only || only.includes(row.id))) {
     const paths = await initVault(join(await mkdtemp(join(root, 'remember-')), 'vault'), { git: false })
     if (one.seed.length) await recordFacts(paths, PERSON_MEMORY, one.seed)
     sample.reset()
-    await tierPurpose.run('memory', () => rememberTurn({ engine: sample.engine, workdir: engineCwd(paths), paths, botId: 'bot-sample', channel: 'bot-sample', message: one.message, answer: one.answer }))
+    await tierPurpose.run('memory', () => rememberTurn({ engine: sample.engine, workdir: engineCwd(paths), paths, botId: 'bot-sample', message: one.message, answer: one.answer }))
     const person = (await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)
     const bot = (await loadBotMemory(paths, 'bot-sample')).facts.map(fact => fact.text)
     console.log(JSON.stringify({ id: one.id, run, raw: sample.last().raw, person, bot }))

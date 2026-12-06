@@ -69,30 +69,32 @@ async function tempPaths(): Promise<VaultPaths> {
   return paths
 }
 const engineSaying = (text: string) => ({ id: 'claude', async *run() { yield { type: 'result', text } } }) as unknown as Engine
-const remember = (paths: VaultPaths, facts: { scope: 'everyone' | 'own'; text: string }[]) => rememberTurn({ engine: engineSaying(JSON.stringify({ facts, outdated: [] })), workdir: paths.workspace as never, paths, botId: 'atlas', channel: 'c', message: 'What is our deploy procedure?', answer: 'Thursday afternoons.' })
+const remember = (paths: VaultPaths, facts: { scope: 'everyone' | 'own'; kind: string; text: string }[]) => rememberTurn({ engine: engineSaying(JSON.stringify({ facts, outdated: [] })), workdir: paths.workspace as never, paths, botId: 'atlas', message: 'What is our deploy procedure?', answer: 'Thursday afternoons.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
 const IDENTITY = ['Their preferred pronouns are she/her', 'Their time zone is KST']
 beforeEach(() => { vi.mocked(syncPersonNote).mockClear() })
 
 it('bot-scoped fact written to bot file', async () => {
   const paths = await tempPaths()
-  await remember(paths, [{ scope: 'own', text: 'This bot is named Atlas' }, { scope: 'own', text: "The project's code name is Falcon" }])
+  await remember(paths, [{ scope: 'own', kind: 'project', text: 'This bot is named Atlas' }, { scope: 'own', kind: 'project', text: "The project's code name is Falcon" }])
   expect(await texts(paths, 'atlas')).toEqual(['This bot is named Atlas', "The project's code name is Falcon"])
   expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(syncPersonNote).not.toHaveBeenCalled()
 })
 it('identity fact stays in _person', async () => {
   const paths = await tempPaths()
-  await remember(paths, [...IDENTITY.map(text => ({ scope: 'everyone' as const, text })), { scope: 'own', text: 'This bot is named Atlas' }])
+  await remember(paths, [...IDENTITY.map(text => ({ scope: 'everyone' as const, kind: 'profile', text })), { scope: 'own', kind: 'project', text: 'This bot is named Atlas' }])
   expect(await texts(paths, PERSON_MEMORY)).toEqual(IDENTITY)
   expect(await texts(paths, 'atlas')).toEqual(['This bot is named Atlas'])
   expect(syncPersonNote).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(syncPersonNote).mock.calls[0]![2]).toEqual(IDENTITY)
+  expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(f => f.kind)).toEqual(IDENTITY.map(() => 'profile'))
+  expect((await loadBotMemory(paths, 'atlas')).facts.map(f => f.kind)).toEqual(['project'])
+  expect(vi.mocked(syncPersonNote).mock.calls[0]![2]).toEqual([])
 })
 it('records a bot fact even when profile note sync fails', async () => {
   const paths = await tempPaths()
   vi.mocked(syncPersonNote).mockRejectedValueOnce(new Error('sync down'))
-  await expect(remember(paths, [{ scope: 'everyone', text: 'Their time zone is KST' }, { scope: 'own', text: 'This bot is named Atlas' }])).resolves.toBeUndefined()
+  await expect(remember(paths, [{ scope: 'everyone', kind: 'profile', text: 'Their time zone is KST' }, { scope: 'own', kind: 'project', text: 'This bot is named Atlas' }])).resolves.toBeUndefined()
   expect(await texts(paths, 'atlas')).toEqual(['This bot is named Atlas'])
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['Their time zone is KST'])
 })

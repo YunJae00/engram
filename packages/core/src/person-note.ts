@@ -21,13 +21,13 @@ async function readProfile(paths: VaultPaths): Promise<Note | null> {
 
 const key = (text: string) => normalizeFact(text).toLowerCase()
 const queues = new Map<string, Promise<void>>()
-export function syncPersonNote(paths: VaultPaths, now = new Date(), learned: string[] = [], forgotten: string[] = []): Promise<void> {
-  const next = (queues.get(paths.cache) ?? Promise.resolve()).catch(() => undefined).then(() => sync(paths, now, learned, forgotten))
+export function syncPersonNote(paths: VaultPaths, now = new Date(), forgotten: string[] = []): Promise<void> {
+  const next = (queues.get(paths.cache) ?? Promise.resolve()).catch(() => undefined).then(() => sync(paths, now, forgotten))
   queues.set(paths.cache, next)
   return next.finally(() => { if (queues.get(paths.cache) === next) queues.delete(paths.cache) })
 }
 
-async function sync(paths: VaultPaths, now: Date, learned: string[], forgotten: string[]): Promise<void> {
+async function sync(paths: VaultPaths, now: Date, forgotten: string[]): Promise<void> {
   const note = await readProfile(paths)
   const snapshot = join(paths.cache, 'person-note-lines.json')
   let previous: string[] = []
@@ -41,7 +41,7 @@ async function sync(paths: VaultPaths, now: Date, learned: string[], forgotten: 
   for (const line of removed) await forgetFactText(paths, PERSON_MEMORY, line)
   const memory = await loadBotMemory(paths, PERSON_MEMORY)
   const known = new Set(memory.facts.map(f => key(f.text)))
-  const additions = [...noteLines, ...learned].filter(line => !removed.has(key(line)) && !known.has(key(line)))
+  const additions = noteLines.filter(line => !removed.has(key(line)) && !known.has(key(line)))
   if (additions.length) await recordFacts(paths, PERSON_MEMORY, additions, now)
   const facts = (await loadBotMemory(paths, PERSON_MEMORY)).facts.sort((a, b) => a.at.localeCompare(b.at))
   if (!note && !facts.length) return

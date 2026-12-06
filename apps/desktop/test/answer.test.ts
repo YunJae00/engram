@@ -315,9 +315,9 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
     let calls = 0
     const engine = fake(async job => {
       calls++
-      if (calls === 1) { await tool(job, 'keep_in_mind').run({ facts: ['내 단골 빵집은 전주점이다'] }, {}); return '알겠어요.' }
+      if (calls === 1) { await tool(job, 'keep_in_mind').run({ kind: 'how', facts: ['내 단골 빵집은 전주점이다'] }, {}); return '알겠어요.' }
       expect(job.prompt).toContain('군산점')
-      await tool(job, 'keep_in_mind').run({ facts: ['내 단골 빵집은 군산점이다'], replaces: ['내 단골 빵집은 전주점이다'] }, {})
+      await tool(job, 'keep_in_mind').run({ kind: 'how', facts: ['내 단골 빵집은 군산점이다'], replaces: ['내 단골 빵집은 전주점이다'] }, {})
       return '군산점으로 고쳤어요.'
     })
     const world = await openWorld(await temp(), engine)

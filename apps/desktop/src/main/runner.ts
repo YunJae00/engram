@@ -5,6 +5,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, LOOKUP_TOOLS, memberPersona, mergeMemory, PERSON_MEMORY, readLinks, restartJob, runBot, teamTool, updateTask, type Engine, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, worldTools, type AnswerTrace, type World } from './answer.js'
+import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
@@ -142,8 +143,7 @@ async function seedKept(world: World, kept: NonNullable<EvalCase['kept']>): Prom
 }
 
 async function rememberAfter(world: World, message: string, said: string, signal: AbortSignal): Promise<void> {
-  const { rememberTurn } = await import('./bot-memory.js')
-  await rememberTurn({ engine: world.engine, workdir: engineCwd(world.paths), paths: world.paths, botId: world.botId, channel: `bot-${world.botId}`, message, answer: said, signal })
+  await rememberTurn({ engine: world.engine, workdir: engineCwd(world.paths), paths: world.paths, botId: world.botId, message, answer: said, signal })
 }
 
 async function handBack(world: World, as: 'teammate' | 'helper', message: string, signal: AbortSignal): Promise<AnswerTrace> {

@@ -101,7 +101,7 @@ describe('stack-15 merge: the lead\'s answer check and background memory do not 
     await mkdir(paths.notes, { recursive: true })
     const busy = Array.from({ length: 6 }, () => turnRunning())
     const keep = learningTools(paths, 'bot-1', () => '').find(tool => tool.name === 'keep_in_mind')!
-    await keep.run({ facts: ['조카 생일은 4월 9일이다'] }, { task: '조카 생일 4월 9일인 거 잊지 마' })
+    await keep.run({ kind: 'how', facts: ['조카 생일은 4월 9일이다'] }, { task: '조카 생일 4월 9일인 거 잊지 마' })
     for (let i = 0; i < 5; i++) busy.push(turnRunning())
     expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(fact => fact.text)).toEqual(['조카 생일은 4월 9일이다'])
     for (const end of busy) end()

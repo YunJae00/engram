@@ -19,7 +19,6 @@ import {
   outside,
 } from 'core'
 import { scopeFacts } from 'core/src/bot-memory'
-import { broadcast } from './engine-health.js'
 import { flog } from './flog.js'
 
 type EngineCwd = Parameters<typeof collectResult>[1]['workdir']
@@ -85,7 +84,6 @@ export async function rememberTurn(deps: {
   workdir: EngineCwd
   paths: VaultPaths
   botId: string
-  channel: string
   message: string
   answer: string
   previous?: string
@@ -134,7 +132,6 @@ export async function rememberTurn(deps: {
       change.touched += result.value.touched
     }
   }
-  if (shared.length || outdated.length) await syncPersonNote(deps.paths, new Date(), shared, outdated).catch((err) => flog('bot-memory', `profile note sync failed — ${errorText(err)}`))
+  if (shared.length || outdated.length) await syncPersonNote(deps.paths, new Date(), outdated).catch((err) => flog('bot-memory', `profile note sync failed — ${errorText(err)}`))
   flog('bot-memory', `kept ${change.added} new, ${change.touched} said again`)
-  broadcast({ type: 'bot:remembered', channel: deps.channel, botId: deps.botId, added: change.added, touched: change.touched })
 }

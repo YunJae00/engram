@@ -1235,7 +1235,7 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast(trace.error ? { type: 'chat:error', channel, by, message: trace.error, provider: brainName(engine.id) } : { type: 'chat:done', channel, by, text: trace.final.text })
       const filing = ctx.engines[0]
       if (!trace.error && trace.end === 'done' && trace.final.text.trim() && filing)
-        void asBackground(() => tierPurpose.run('memory', () => rememberTurn({ engine: filing, workdir: engineCwd(paths), paths, botId: bot.id, channel: `bot-${laneOf({ botId: bot.id, room: { id: request.botId, name: '', speaker: by.name } })}`, message: request.message, answer: trace.final.text, places: [] }))).catch(error => flog('bot-memory', error))
+        void asBackground(() => tierPurpose.run('memory', () => rememberTurn({ engine: filing, workdir: engineCwd(paths), paths, botId: bot.id, message: request.message, answer: trace.final.text, places: [] }))).catch(error => flog('bot-memory', error))
     }
     run.ended = Promise.all(called.answers.map((answering, index) => answering.then(done => deliver(called.called[index]!, done)).catch(error => flog('called-in', error)))).then(() => { calledIns.delete(run) })
     calledIns.add(run)
@@ -1544,7 +1544,6 @@ export function registerIpc(ctx: VaultContext): void {
             workdir: engineCwd(paths),
             paths,
             botId: bot.id,
-            channel,
             message: request.message,
             answer: result.answer,
             ...(previousAnswer ? { previous: previousAnswer } : {}),
