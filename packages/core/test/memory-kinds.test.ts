@@ -9,7 +9,7 @@ import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const NOW = new Date('2026-12-06T03:00:00Z')
-const MEMORY_CEILING = 2034
+const MEMORY_CEILING = 2037
 const day = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString()
 const vault = async (): Promise<VaultPaths> => initVault(await tmpVaultRoot('memory-kinds'), { git: false })
 const store = (paths: VaultPaths) => join(paths.cache, 'bot-memory')
