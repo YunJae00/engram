@@ -713,7 +713,8 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
   it('no wording picks a lane: every chat turn of a bot gets the whole menu, team tools included, and the live team comes in the turn context', () => {
     expect(chat).not.toMatch(/takesCompanyLane|COMPANY_LANE_TOOLS|companyNote|lastReplyOf/)
     expect(chat).toContain('audit, primary: bot.primary === true, named }))\n')
-    expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, await listTasks(paths))')
+    expect(source('answer.ts')).toContain('const jobs = await listTasks(paths)\n')
+    expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, jobs)\n')
     expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],')
   })
   it('effort is set by the turn, never its words: the report turn is the smart tier with its own options for every bot alike, and every other turn gets no model hint or effort of its own', () => {
