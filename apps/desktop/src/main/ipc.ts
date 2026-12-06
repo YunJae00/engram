@@ -941,7 +941,7 @@ export function registerIpc(ctx: VaultContext): void {
       })
       const jobEnd = async (): Promise<'done' | 'failed' | 'stopped'> => {
         for (;;) {
-          const job = (await listTasks(paths)).filter(one => one.botId === room && one.scheduled && one.createdAt >= begun).at(-1)
+          const job = (await listTasks(paths)).filter(one => one.botId === room && one.scheduled && one.createdAt >= begun).sort((x, y) => x.createdAt.localeCompare(y.createdAt))[0]
           if (!job) return 'failed'
           if (job.state === 'done' || job.state === 'failed' || job.state === 'stopped') return job.state
           await new Promise(done => setTimeout(done, 10_000))

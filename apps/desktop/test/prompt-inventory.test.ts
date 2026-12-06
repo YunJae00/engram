@@ -235,7 +235,7 @@ async function inventory(): Promise<Record<string, string>> {
     learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never)],
     team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined), askTeammateTool({ ask: async () => '' })],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageEachTool(stub as never)! as AgentTool],
-    app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
+    app: [systemVolumeTool(), permissionStateTool(() => stub as never), teammateSettingsTool(PATHS, 'b-1', () => undefined), renderTool(stub as never), fileMoveTool(PATHS, 'bot-b-1', () => undefined), notificationsTool(stub as never), standingApprovalsTool(stub as never), ...officeBuildTools(undefined, '', () => undefined)],
   }
   for (const [label, menu] of Object.entries(menus))
     for (const tool of menu) add(`tool.${tool.name}` in out && out[`tool.${tool.name}`] !== toolText(tool) ? `tool.${label}.${tool.name}` : `tool.${tool.name}`, toolText(tool))

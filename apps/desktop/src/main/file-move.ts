@@ -15,8 +15,10 @@ async function actual(path: string): Promise<string> {
 }
 
 const PLACED_CAP = 2_000
-const placed = new Map<string, number>()
-export const placedAt = (real: string): number | undefined => placed.get(real)
+export interface Placed { at: number; by: string }
+const placed = new Map<string, Placed>()
+export const placedBy = (real: string): Placed | undefined => placed.get(real)
+export const roomOf = (lane: string): string => lane.replace(/^bot-/, '').split('~')[0]!
 
 async function placer(paths: VaultPaths) {
   const root = await actual(paths.workspace)
@@ -41,7 +43,7 @@ export async function assertFreeTarget(paths: VaultPaths, value: string): Promis
   if (await lstat(to).catch(() => null)) throw new Error(`Nothing was moved: ${relative(root, to)} already exists. Choose another name.`)
 }
 
-export function fileMoveTool(paths: VaultPaths, assertActive: () => void): AgentTool {
+export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () => void): AgentTool {
   return {
     name: 'file_move',
     description: "Move or rename the person's files and folders by paths relative to their workspace folder, up to 500 at once. Makes missing folders, never overwrites or deletes, needs no approval.",
@@ -82,7 +84,7 @@ export function fileMoveTool(paths: VaultPaths, assertActive: () => void): Agent
         for (const move of done.reverse()) await rename(move.to, move.from).catch(() => undefined)
         throw new Error(`Nothing was moved: ${error instanceof Error ? error.message : String(error)}`)
       }
-      for (const move of plan) { placed.delete(move.to); placed.set(move.to, Date.now()) }
+      for (const move of plan) { placed.delete(move.to); placed.set(move.to, { at: Date.now(), by: roomOf(lane) }) }
       while (placed.size > PLACED_CAP) placed.delete(placed.keys().next().value!)
       if ((await Promise.all(plan.map(async move => !!await lstat(move.to).catch(() => null) && !await lstat(move.from).catch(() => null)))).every(Boolean)) context.onObservedAfterAction?.()
       const folders = new Map<string, string[]>()

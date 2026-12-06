@@ -1,9 +1,9 @@
 import { readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { addBotTask, loadBots, SEEN_CAP, type BotTask, type ScheduleDeps, type TaskWatch, type VaultPaths } from 'core'
-import { inBoxPath, placedAt } from './file-move.js'
+import { inBoxPath, placedBy, type Placed } from './file-move.js'
 
-export interface WatchItem { key: string; id?: string; madeAt?: number }
+export interface WatchItem { key: string; id?: string; made?: Placed }
 export type Peek = (watch: TaskWatch) => Promise<WatchItem[] | null>
 export const EVENT_TASKS = 5
 
@@ -18,7 +18,7 @@ export async function peekFiles(paths: VaultPaths, folder: unknown): Promise<Wat
   const entries = await readdir(real, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     throw new Error(error.code === 'ENOENT' ? `There is no folder ${String(folder)} in their files.` : error.code === 'ENOTDIR' ? `${String(folder)} is a file, not a folder.` : `${String(folder)} could not be read.`)
   })
-  return entries.filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => { const madeAt = placedAt(join(real, entry.name)); return { key: entry.name, id: entry.name, ...(madeAt === undefined ? {} : { madeAt }) } })
+  return entries.filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => { const made = placedBy(join(real, entry.name)); return { key: entry.name, id: entry.name, ...(made ? { made } : {}) } })
 }
 
 export async function keepTask(paths: VaultPaths, botId: string, input: Parameters<ScheduleDeps['add']>[0], peek: Peek, now: Date = new Date()): Promise<BotTask> {

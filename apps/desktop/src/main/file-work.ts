@@ -288,7 +288,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
   const assertReadable = async (path: string) => {
     if (within(await realpath(paths.privateDir), path)) throw new Error('Private vault files are not available to the agent.')
   }
-  const mover = folder ? fileMoveTool(paths, active) : undefined
+  const mover = folder ? fileMoveTool(paths, lane, active) : undefined
   const make = async (tool: AgentTool, args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string> => {
     if (tool.name === 'file_create_copy' && folder && typeof args.name === 'string' && OUTPUT_EXTENSIONS.has(kindOf(args.name)) && !CORE_OUTPUTS.has(kindOf(args.name))) return createWide(args)
     const result = await tool.run(args, context)

@@ -13,7 +13,7 @@ const INBOX = ['채용공고_초안.docx', '영수증_사진.png', '출장보고
 
 describe('c10c F1: the model sorts a folder by kind with its own file_move call', () => {
   let root: string, workspace: string, inbox: string
-  const move = () => fileMoveTool(vaultPaths(root), () => {})
+  const move = () => fileMoveTool(vaultPaths(root), 'bot-b-1', () => {})
   const context = { task: '받은 자료 폴더 확장자 보고 나눠 담아줘' }
   const KIND: Record<string, string> = { pdf: 'PDF', png: '이미지', docx: '문서', xlsx: '엑셀', txt: '텍스트' }
   beforeEach(async () => {
