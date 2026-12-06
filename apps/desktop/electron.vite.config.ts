@@ -8,11 +8,11 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: ['core', 'pptxgenjs', 'docx'] })],
   },
   preload: {
-    build: { rollupOptions: { input: { index: resolve('src/preload/index.ts'), 'friend-link': resolve('src/preload/friend-link.ts') } } },
+    build: { rollupOptions: { input: { index: resolve(import.meta.dirname, 'src/preload/index.ts'), 'friend-link': resolve(import.meta.dirname, 'src/preload/friend-link.ts') } } },
     plugins: [externalizeDepsPlugin()],
   },
   renderer: {
-    build: { rollupOptions: { input: { index: resolve('src/renderer/index.html'), 'friend-link': resolve('src/renderer/friend-link.html') } } },
+    build: { rollupOptions: { input: { index: resolve(import.meta.dirname, 'src/renderer/index.html'), 'friend-link': resolve(import.meta.dirname, 'src/renderer/friend-link.html') } } },
     plugins: [react()],
   },
 })
