@@ -6,6 +6,7 @@ import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { newItemsLine, RUNS_PER_HOUR, standingTick, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
 import { EVENT_TASKS, keepTask, peekFiles, type Peek } from '../src/main/watch-files.js'
 import { openWorld, peekIn, worldTools } from '../src/main/answer.js'
+import { fileMoveTool } from '../src/main/file-move.js'
 import type { Engine } from 'core'
 
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined }))
@@ -37,6 +38,12 @@ function ticker(paths: VaultPaths, peek: Peek = peekIn(paths), end: (run: Schedu
     return started
   }
   return { said, tick }
+}
+async function placeOwn(paths: VaultPaths, to: string): Promise<void> {
+  const from = `초안/${to.split('/').at(-1)}`
+  await mkdir(join(paths.workspace, '초안'), { recursive: true })
+  await writeFile(join(paths.workspace, from), '정리본')
+  await fileMoveTool(paths, () => undefined).run({ moves: [{ from, to }] }, { task: '' })
 }
 const add = async (one: ReturnType<typeof tool>, args: Record<string, unknown>) => JSON.parse(await one.run({ action: 'add', ...args }, { task: '' }) as string)
 const list = async (one: ReturnType<typeof tool>) => JSON.parse(await one.run({ action: 'list' }, { task: '' }) as string)
@@ -115,9 +122,9 @@ describe('a task that runs when something new lands in a folder', () => {
     await add(tool(paths, botId), { what: '영수증 들어오면 요약 파일 만들어줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } })
     let personToo = false
     const { said, tick } = ticker(paths, peekIn(paths), async () => {
-      await writeFile(join(paths.workspace, '영수증/요약.txt'), '합계')
+      await placeOwn(paths, `영수증/요약-${said.length}.txt`)
       if (personToo) await writeFile(join(paths.workspace, '영수증/5월.txt'), '오만 원')
-      return { state: 'done', files: ['요약.txt'] }
+      return { state: 'done' }
     })
     await writeFile(join(paths.workspace, '영수증/4월.txt'), '사만 원')
     expect(await tick()).toHaveLength(1)
@@ -127,7 +134,22 @@ describe('a task that runs when something new lands in a folder', () => {
     expect(await tick()).toHaveLength(1)
     expect(await tick()).toHaveLength(1)
     expect(said.at(-1)!.goal).toContain('5월.txt')
-    expect(said.at(-1)!.goal).not.toContain('요약.txt')
+    expect(said.at(-1)!.goal).not.toContain('요약-')
+  })
+
+  it('every file its run places in the watched folder stays quiet, whatever it is called and however the reply mentions it, while a file placed before the run still counts', async () => {
+    const { paths, botId } = await world('watch-own-any', { '발주/a.csv': '1' })
+    await add(tool(paths, botId), { what: '발주 폴더에 새 표 오면 합계 표를 같은 곳에 저장해줘', onlyWhenNew: { tool: 'files', args: { folder: '발주' } } })
+    const { said, tick } = ticker(paths, peekIn(paths), async () => {
+      await placeOwn(paths, `발주/합계-${said.length}.xlsx`)
+      await placeOwn(paths, `발주/메모 ${said.length}.md`)
+      return { state: 'done' }
+    })
+    await placeOwn(paths, '발주/b.csv')
+    expect(await tick()).toHaveLength(1)
+    for (let n = 0; n < 4; n++) expect(await tick()).toEqual([])
+    expect(said).toHaveLength(1)
+    expect(said[0]!.goal).toContain('b.csv')
   })
 
   it('a file name that reads like an instruction stays inside the wrapper and nowhere else in the run message', async () => {

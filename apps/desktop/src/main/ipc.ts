@@ -947,8 +947,7 @@ export function registerIpc(ctx: VaultContext): void {
           await new Promise(done => setTimeout(done, 10_000))
         }
       }
-      const made = async () => (await readBotTranscript(paths, room)).filter(turn => turn.at >= begun).flatMap(turn => turn.files?.map(file => file.name) ?? [])
-      return { ok: true, ended: chat.then(async failed => ({ state: failed ?? await jobEnd(), files: await made() })) }
+      return { ok: true, ended: chat.then(async failed => ({ state: failed ?? await jobEnd() })) }
     },
     peek: watch => peekWatch(paths, watch),
     log: error => flog('standing', error),

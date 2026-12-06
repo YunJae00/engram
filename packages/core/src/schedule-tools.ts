@@ -71,7 +71,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
   return {
     name: 'schedule',
     facts: true,
-    description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating, or whenever something new appears; list what is kept or remove one by id. Returns what is kept.',
+    description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating, or whenever something new appears; list what is kept and how it ran, or remove one by id.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {
@@ -80,7 +80,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
         date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
         every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
-        ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'Run only when this shows something new; with no time, whenever it does. files looks at args.folder, a folder of theirs.', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
+        ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'Run only when this shows something new; with no time, whenever it does. files watches args.folder, named as they say it.', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
       },
     },
     async run(args) {

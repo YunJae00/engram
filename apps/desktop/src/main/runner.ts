@@ -284,7 +284,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const scheduled = async (run: ScheduledRun): Promise<RunEnd> => {
       const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.late) }), ack: { interactive: false } })
       turns.push(done.trace)
-      return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done', ...(done.result?.files ? { files: done.result.files.map(file => file.name) } : {}) }
+      return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done' }
     }
     const runTicks = async (steps: Ticks[] = []): Promise<void> => {
       for (const step of steps) {

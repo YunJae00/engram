@@ -14,6 +14,10 @@ async function actual(path: string): Promise<string> {
   }
 }
 
+const PLACED_CAP = 2_000
+const placed = new Map<string, number>()
+export const placedAt = (real: string): number | undefined => placed.get(real)
+
 async function placer(paths: VaultPaths) {
   const root = await actual(paths.workspace)
   const own = await Promise.all([paths.cache, paths.notes, paths.inbox, paths.sources, paths.views].map(actual)), tasks = await actual(resolve(paths.workspace, 'tasks'))
@@ -78,6 +82,8 @@ export function fileMoveTool(paths: VaultPaths, assertActive: () => void): Agent
         for (const move of done.reverse()) await rename(move.to, move.from).catch(() => undefined)
         throw new Error(`Nothing was moved: ${error instanceof Error ? error.message : String(error)}`)
       }
+      for (const move of plan) { placed.delete(move.to); placed.set(move.to, Date.now()) }
+      while (placed.size > PLACED_CAP) placed.delete(placed.keys().next().value!)
       if ((await Promise.all(plan.map(async move => !!await lstat(move.to).catch(() => null) && !await lstat(move.from).catch(() => null)))).every(Boolean)) context.onObservedAfterAction?.()
       const folders = new Map<string, string[]>()
       for (const move of plan) {

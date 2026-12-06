@@ -4,7 +4,7 @@ import type { Peek, WatchItem } from './watch-files.js'
 export const STANDING_TICK_MS = 60_000
 
 export interface ScheduledRun { room: string; name: string; goal: string; late?: string }
-export interface RunEnd { state: 'done' | 'failed' | 'stopped'; files?: string[] }
+export interface RunEnd { state: 'done' | 'failed' | 'stopped' }
 
 interface StandingDeps {
   paths: VaultPaths
@@ -108,6 +108,7 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
     begun[begun.length - 1]!.fresh = fresh.length
   }
   const late = lateLine(found, now)
+  const begin = Date.now()
   const reply = await deps.runPrompt({ room: task.chat && rooms.has(task.chat) ? task.chat : bot.id, name: task.name, goal: message, ...(late ? { late } : {}) })
   if (!reply.ok) return false
   const ended = reply.ended.catch((): RunEnd => ({ state: 'failed' }))
@@ -117,17 +118,17 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
   going.add(task.id)
   const finish = ended.then(async end => {
     await endRun(deps.paths, task.id, at, end.state)
-    if (task.watch && seen && end.files?.length) await keepOwn(deps, bot, task.id, task.watch, seen, end.files)
+    if (task.watch && seen) await keepOwn(deps, bot, task.id, task.watch, seen, begin)
   }).catch(error => deps.log?.(error)).finally(() => going.delete(task.id))
   deps.track?.(finish)
   return true
 }
 
-async function keepOwn(deps: StandingDeps, bot: Bot, taskId: string, watch: TaskWatch, seen: string[], files: string[]): Promise<void> {
+async function keepOwn(deps: StandingDeps, bot: Bot, taskId: string, watch: TaskWatch, seen: string[], since: number): Promise<void> {
   const items = await deps.peek?.(watch).catch(() => null)
   if (!items) return
   const known = new Set(seen)
-  const own = items.filter(item => !known.has(item.key) && item.id !== undefined && files.includes(item.id))
+  const own = items.filter(item => !known.has(item.key) && (item.madeAt ?? -1) >= since)
   if (own.length) await markBotTask(deps.paths, bot.id, taskId, { seen: [...seen, ...own.map(item => item.key)] })
 }
 
