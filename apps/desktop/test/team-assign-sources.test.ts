@@ -83,7 +83,7 @@ it('agents that reached no page reach the result step as still working at the du
   expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'unfinished', undefined]))
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its teammate\'s name, what they found, its source link; nothing after it. A part still running gets its row and one plain sentence that it is still coming. Call no tools.')
+  expect(answer).toContain('its name, what they found, its source link; nothing after it. A running part gets its row and one plain sentence that it is coming. Call no tools.')
 })
 
 it('c4: agents stopped before they handed anything back are unfinished, with no row and none of their drafts written for them', async () => {
