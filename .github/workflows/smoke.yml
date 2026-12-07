@@ -1,9 +1,5 @@
 name: Desktop smoke
 
-# The desktop smoke the orchestrator used to run on a local Mac after a release:
-# boot, note-open, sky and ui-activity-status through scripts/verify-cli.mjs.
-# The Release workflow calls it; run it on demand from the Actions tab.
-
 on:
   workflow_call:
     inputs:

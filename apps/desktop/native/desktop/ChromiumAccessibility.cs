@@ -37,7 +37,6 @@ internal static class ChromiumAccessibility
     {
         UIntPtr result;
         var target = RendererWindow(window);
-        // Chromium compares lParam with its screen-reader honeypot id.
         SendMessageTimeout(target, 0x003d, UIntPtr.Zero, new IntPtr(1), 2, 250, out result);
         var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71");
         Accessibility.IAccessible accessible;

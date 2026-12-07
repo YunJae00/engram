@@ -1,8 +1,6 @@
 #pragma once
 
 #ifdef HAS_REMOTE_OPERATIONS
-// Protocol facts: Microsoft's RemoteOperationInstructions.h and RemoteOperationGraph.cpp.
-// Branch offsets count instructions, not bytes; NewBool carries one unpadded byte.
 struct RemoteScanCode
 {
     std::vector<std::vector<uint32_t>> instructions;
@@ -74,12 +72,12 @@ static RemoteScanResult RemoteFullScan(IUIAutomation* automation, IUIAutomationE
         const int emptyTree = code.Emit({ 0x02, Test, 0 });
 
         const int loop = static_cast<int>(code.instructions.size());
-        code.Emit({ 0x1c, Test, Budget, Cost, 3 }); // LessThan.
+        code.Emit({ 0x1c, Test, Budget, Cost, 3 });
         const int budgetFailure = code.Emit({ 0x02, Test, 0 });
         code.Emit({ 0x0f, Budget, Cost });
-        code.Emit({ 0x1c, Test, Nodes, NodeCap, 4 }); // GreaterThanOrEqual.
+        code.Emit({ 0x1c, Test, Nodes, NodeCap, 4 });
         const int nodeFailure = code.Emit({ 0x02, Test, 0 });
-        code.Emit({ 0x1c, Test, Depth, DepthCap, 2 }); // GreaterThan.
+        code.Emit({ 0x1c, Test, Depth, DepthCap, 2 });
         const int depthFailure = code.Emit({ 0x02, Test, 0 });
         code.Emit({ 0x38, ActualPid, Cursor, PidId, False });
         code.Emit({ 0x3e, Test, ActualPid });
@@ -104,8 +102,6 @@ static RemoteScanResult RemoteFullScan(IUIAutomation* automation, IUIAutomationE
         code.Emit({ 0x39, Child, Cursor, FirstChild });
         code.Emit({ 0x3a, Test, Child });
         const int leaf = code.Emit({ 0x02, Test, 0 });
-        // Push only real ancestors, avoiding a second main-loop pass for every leaf.
-        // The imported root is never pushed, so its sibling is never read.
         code.Emit({ 0x2a, Stack, Cursor });
         code.Emit({ 0x0e, Depth, One });
         code.Emit({ 0x01, Cursor, Child });
@@ -123,8 +119,6 @@ static RemoteScanResult RemoteFullScan(IUIAutomation* automation, IUIAutomationE
         code.Emit({ 0x2c, Cursor, Stack, Size });
         code.Emit({ 0x0f, Depth, One });
         const int advance = code.Emit({ 0x04, 0 }); code.Target(advance, sibling);
-        // Every node charges all branches, including one ancestor pop. Every pop
-        // has an earlier push, so this bounds the total even for a deep ascent.
         const auto loopCost = static_cast<uint32_t>(code.instructions.size() - loop);
         code.instructions.at(costInstruction).back() = loopCost;
         code.Target(exhausted, static_cast<int>(code.instructions.size()));

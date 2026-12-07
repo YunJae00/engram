@@ -82,7 +82,6 @@ internal static class QuietPostedInput
                 Post(window, 0x0100, new IntPtr(code), new IntPtr(1));
                 down++;
             }
-            // The target message loop translates keydown to WM_CHAR; posting both can submit twice.
         } finally {
             for (var i = down - 1; i >= 0; i--) Post(window, 0x0101, new IntPtr(codes[i]), new IntPtr(unchecked((int)0xc0000001)));
         }

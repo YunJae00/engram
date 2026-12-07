@@ -1,12 +1,5 @@
 name: Prune releases
 
-# Every release carries about three gigabytes of installers, and they are only
-# ever downloaded from the newest one - the updater reads the latest release's
-# feed, and a differential update is computed from the installed file and the
-# new blockmap, never from an older release. So only the last few are kept.
-# Tags are left alone: they cost nothing and they are how a version's source is
-# found again.
-
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +7,6 @@ on:
         description: How many of the newest releases to keep
         required: false
         default: '3'
-  # Editing this file runs it once, which is also how the first sweep happens.
   push:
     paths: ['.github/workflows/prune-releases.yml']
 

@@ -8,8 +8,6 @@ using System.Text;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 
-// Background input uses providers or messages to the app process. Providers may activate
-// their own window when invoked; mutation receipts report that separately.
 internal sealed class QuietControl
 {
     internal AutomationElement Element;
@@ -34,7 +32,6 @@ internal sealed partial class QuietAccess : IDisposable
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int length);
-    // The desktop shell window: its icons are launchers, so it is read but never operated.
     private static void RequireOperable(DesktopTarget target)
     {
         var name = new StringBuilder(64);
@@ -45,7 +42,6 @@ internal sealed partial class QuietAccess : IDisposable
 
     private const int MaxControls = 320;
     private const int MaxTexts = 160;
-    // Fewer nodes than this from a window with a real page means the provider has not woken yet.
     private const int SparseNodes = 12;
     private const int NameLimit = 300;
     private const int ValueLimit = 600;
@@ -133,7 +129,6 @@ internal sealed partial class QuietAccess : IDisposable
         var held = Snapshots.FirstOrDefault(one => one.Id == snapshot);
         if (held == null) throw new InvalidOperationException("Read the app again before acting. This snapshot is no longer held.");
         if (held.Target.Id != target.Id || held.Target.Pid != target.Pid) throw new InvalidOperationException("This snapshot belongs to a different window");
-        // A snapshot outlives a slow thought and other chats listing windows; each control is still checked to be the same one below.
         if (held.Target.Started != target.Started
             || (Stopwatch.GetTimestamp() - held.Created) * 1000.0 / Stopwatch.Frequency > SnapshotMs
             || AutomationSession.RuntimeId(AutomationElement.FromHandle(target.Handle)) != held.RootRuntime)
@@ -149,7 +144,6 @@ internal sealed partial class QuietAccess : IDisposable
         return found;
     }
 
-    // Whether the person is in this app right now: in front and touching the keyboard or mouse within a few seconds.
     private static Tuple<bool, uint> InputState(DesktopTarget target)
     {
         var info = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
@@ -164,7 +158,6 @@ internal sealed partial class QuietAccess : IDisposable
 
     private static bool ForegroundChanged(IntPtr before)
     {
-        // Invoke can return before the provider dispatches its queued action.
         var watch = Stopwatch.StartNew();
         while (watch.ElapsedMilliseconds < 250)
         {
@@ -174,7 +167,6 @@ internal sealed partial class QuietAccess : IDisposable
         return GetForegroundWindow() != before;
     }
 
-    // Set a field's whole value through the provider, never over text the person typed.
     internal object Set(DesktopTarget target, string snapshot, string control, string text, string expected, Action check)
     {
         RequireOperable(target);
@@ -190,7 +182,6 @@ internal sealed partial class QuietAccess : IDisposable
         var value = (ValuePattern)pattern;
         if (value.Current.IsReadOnly) throw new InvalidOperationException("This field is read-only");
         var before = value.Current.Value ?? "";
-        // An empty field that reports its own hint as its value holds nothing anyone typed.
         var hint = before.Trim().Length > 0 && Flat(before) == Flat(element.Current.Name);
         if (HoldsText(before) && !hint && before != expected)
             throw new InvalidOperationException("The field already holds text this chat did not put there: \"" + Clip(before, 120) + "\". Leave it, or pass that exact text as expected to replace it.");
@@ -222,7 +213,6 @@ internal sealed partial class QuietAccess : IDisposable
             landed = after == text;
         }
         Guard.Same(target);
-        // Landed says the text is in the field; exact says nothing else is. A field holding more carries text from elsewhere.
         var changedForeground = ForegroundChanged(foreground);
         var restoredForeground = false;
         if (changedForeground) {

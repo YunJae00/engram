@@ -9,8 +9,6 @@ on:
       ref:
         type: string
         required: true
-      # Routine releases skip the Electron e2e shards (checks, unit tests and native
-      # still run); the weekly full run and big changes keep them.
       skip_e2e:
         type: boolean
         default: false
@@ -43,10 +41,6 @@ jobs:
       matrix:
         os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    # A healthy run is about 10 minutes. On a loaded Intel runner, especially when a
-    # main push starts e2e at the same time as a release validate, setup plus check
-    # can take more than 25 minutes and must still finish. Cap well under an hour so
-    # a hung install cannot sit on the runner.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -60,8 +54,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 10
       - run: npm run check
-      # The model catalogue points at someone else's server; a renamed file
-      # there is a 404 the first user with that much RAM discovers.
 
   checks:
     if: ${{ always() && !inputs.native_only }}
@@ -84,7 +76,6 @@ jobs:
       matrix:
         os: [windows-latest, macos-26-intel]
         shard: [1, 2, 3, 4]
-    # Shards take 6-15 minutes; the slowest Windows shard sets this bound.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

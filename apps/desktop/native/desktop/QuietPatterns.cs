@@ -5,7 +5,6 @@ using System.Windows.Automation;
 
 internal static class QuietPatterns
 {
-    // UIAutomationClient.h: IUIAutomation has 55 methods before IUIAutomation2's focus setting.
     [ComImport, Guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface Client2
     {
@@ -115,7 +114,6 @@ internal static class QuietPatterns
         GetWindowThreadProcessId(window, out pid);
         if (pid != target.Pid || DesktopNative.GetAncestor(window, 2) != target.Handle || element.Current.NativeWindowHandle != unchecked((int)window.ToInt64()))
             throw new InvalidOperationException("The button changed. Read the app again");
-        // Legacy button accessibility providers focus explicitly; BM_CLICK invokes that same button without synthetic keyboard or pointer input.
         UIntPtr result;
         if (SendMessageTimeout(window, 0x00F5, UIntPtr.Zero, IntPtr.Zero, 2, 1500, out result) == IntPtr.Zero)
             throw new InvalidOperationException("The button did not acknowledge its action. Read the app before any further action");

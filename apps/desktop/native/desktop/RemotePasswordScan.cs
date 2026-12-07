@@ -17,8 +17,6 @@ internal sealed class RemotePasswordScan : IDisposable
     [DllImport("combase.dll")] private static extern int WindowsDeleteString(IntPtr text);
     [DllImport("combase.dll")] private static extern int RoActivateInstance(IntPtr name, out IntPtr instance);
 
-    // WinRT interfaces have six IUnknown/IInspectable slots. Native delegates avoid
-    // a Windows SDK metadata or runtime projection dependency in the packaged helper.
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int Supported(IntPtr self, uint opcode, out byte supported);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -140,7 +138,6 @@ internal sealed class RemotePasswordScan : IDisposable
             password = found;
             return true;
         }
-        // Failure only selects the fresh full native query; it never clears protection.
         catch (COMException error) { Diagnostic += ".hr." + error.ErrorCode.ToString("X8"); return false; }
         catch (InvalidCastException) { return false; }
         catch (InvalidOperationException) { return false; }

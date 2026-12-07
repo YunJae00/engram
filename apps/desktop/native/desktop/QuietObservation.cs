@@ -71,7 +71,6 @@ internal sealed partial class QuietAccess
         foreach (var element in ordered)
         {
             var info = element.Cached;
-            // A field the person could type into: links and radio buttons carry a value too, but take none.
             var editable = Has(element, AutomationElement.IsValuePatternAvailableProperty) && !info.IsPassword && !ReadOnly(element)
                 && (info.ControlType == ControlType.Edit || (info.ControlType == ControlType.Document && info.IsKeyboardFocusable));
             var name = Clip(info.Name, Math.Min(NameLimit, remaining));
@@ -118,7 +117,6 @@ internal sealed partial class QuietAccess
             if (wanted != null && name.IndexOf(wanted, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
             lines.Add(element);
         }
-        // The end of a conversation is what matters most; keep the tail when there is too much.
         var skippedTexts = Math.Max(0, lines.Count - MaxTexts);
         foreach (var element in lines.Skip(skippedTexts))
         {

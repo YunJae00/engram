@@ -20,7 +20,6 @@ internal sealed class LiveDocumentWorker : IDisposable
         using (var done = new ManualResetEventSlim())
         {
             Queue.Add(delegate(LiveDocument document) { try { result = action(document); } catch (Exception caught) { error = caught; } finally { done.Set(); } });
-            // The owner bounds the entire native request and terminates a stuck helper.
             done.Wait();
         }
         if (error != null) throw error;

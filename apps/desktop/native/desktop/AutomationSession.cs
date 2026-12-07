@@ -324,7 +324,6 @@ internal sealed class AutomationSession : IDisposable
     }
     internal void RequireEditable(DesktopObservation observation)
     {
-        // Prepare already validates this window for each input packet.
         var focused = RequireFocus(observation);
         if (!Editable(focused)) throw new InvalidOperationException("Select a non-password editable field before typing");
     }

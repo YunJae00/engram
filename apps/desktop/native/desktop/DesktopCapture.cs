@@ -24,7 +24,6 @@ internal static class DesktopCapture
 
     internal static object Read(DesktopTarget target, Func<bool> current)
     {
-        // Client-only rendering has a documented origin, unlike cropped window thumbnails.
         var bounds = Bounds(target.Handle);
         if (bounds.Width > 8192 || bounds.Height > 8192 || bounds.Width * bounds.Height > 16000000
             || (GetWindowLong(target.Handle, -20) & 0x00400000) != 0)
@@ -51,7 +50,6 @@ internal static class DesktopCapture
             {
                 graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 graphics.DrawImage(full, new Rectangle(0, 0, width, height));
-                // Keep protected pixels lossless until the owner applies masking.
                 image.Save(stream, ImageFormat.Png);
                 if (stream.Length > 350000) throw new InvalidOperationException("The screenshot exceeded its safe size limit. Use accessibility text instead");
                 return new { basis = "client-physical", bounds = AutomationSession.Bounds(bounds), width = width, height = height,

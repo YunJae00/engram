@@ -29,7 +29,6 @@ extension DesktopHost {
         usleep(100_000)
         guard matches() else { throw DesktopFailure("The app's key window is not this window") }
     }
-    // Web buttons activate on Return; a web page may bind Space to its own controls. AppKit buttons press on Space.
     func webContent(_ element: AXUIElement) -> Bool {
         var current = element
         for _ in 0..<60 {
@@ -53,7 +52,6 @@ extension DesktopHost {
         if buttons.contains(node.role) || node.role == "AXLink",
            AXUIElementSetAttributeValue(node.element, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success {
             usleep(150_000)
-            // Chromium reports the focused control on the element itself; its application-level focused element reads as noValue.
             if attribute(node.element, kAXFocusedAttribute) as? Bool == true {
                 try backgroundKeyWindow(window)
                 let code: CGKeyCode = node.role == "AXLink" || webContent(node.element) ? 36 : 49
@@ -68,14 +66,12 @@ extension DesktopHost {
     }
     func backgroundSet(_ node: Control, value: String, window: Target, inputVersion: UInt64) throws -> String {
         AXUIElementSetAttributeValue(node.element, kAXValueAttribute as CFString, value as CFString)
-        // Chromium acknowledges AX writes before its field value is updated.
         usleep(100_000)
         if node.value == value { return "ax" }
         return try backgroundText(node, value: value, window: window, inputVersion: inputVersion) ? "typed" : "ax"
     }
     func backgroundText(_ node: Control, value: String, window: Target, inputVersion: UInt64) throws -> Bool {
         if !value.isEmpty { try literal(value) }
-        // Identity is checked once before typing; Chromium can move the field as its value changes.
         try checkBackground(node, window: window, inputVersion: inputVersion)
         guard AXUIElementSetAttributeValue(node.element, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { return false }
         usleep(150_000)

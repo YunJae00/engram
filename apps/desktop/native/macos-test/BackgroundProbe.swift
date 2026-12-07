@@ -1,8 +1,6 @@
 import AppKit
 import ApplicationServices
 
-// A results page exceeds one scan's control cap inside the guide sidebar; the
-// video list is a later sibling, so later children are tried first.
 func firstWatchLink(_ target: Target) throws -> Control? {
     func isWatch(_ control: Control) -> Bool {
         control.role == "AXLink" && !control.secret && control.name.count > 8 &&

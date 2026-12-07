@@ -31,8 +31,6 @@ internal sealed class NativeView : WebView2
             var previousRegion = Region;
             Region = null;
             if (previousRegion != null) previousRegion.Dispose();
-            // Keep the controller running for background automation. Child
-            // windows outside their parent's client area remain clipped.
             Bounds = new Rectangle(-32000, -32000, Width, Height);
             Show();
             SetWindowPos(Handle, IntPtr.Zero, -32000, -32000, Width, Height, 0x0050);

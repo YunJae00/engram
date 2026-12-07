@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-// An owned native surface follows the target's z-order and disappears with this process.
 internal sealed class ApplicationFrame : Form
 {
     [StructLayout(LayoutKind.Sequential)] private struct Point { internal int X, Y; internal Point(int x, int y) { X = x; Y = y; } }

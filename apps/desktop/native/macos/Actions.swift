@@ -20,7 +20,6 @@ func keyChord(_ key: String) throws -> (CGKeyCode, CGEventFlags) {
     let base = parts.last!
     var flags: CGEventFlags = parts.contains("Shift") ? .maskShift : []
     if parts.contains("Control") {
-        // Windows editing shortcuts use Command on macOS, word movement uses Option.
         flags.insert(base == "Tab" ? .maskControl : base.hasPrefix("Arrow") ? .maskAlternate : .maskCommand)
     }
     let letters: [String: CGKeyCode] = ["A":0,"B":11,"I":34,"U":32,"F":3,"L":37,"N":45,"H":4]
@@ -59,7 +58,6 @@ extension DesktopHost {
             try check()
             try monitor.post(event, lease: lease, window: window, intervention: intervention)
         }
-        // A paired release must be sent even when intervention cancels the next action.
         func pair(_ down: CGEvent?, _ up: CGEvent?) throws {
             guard let up = up else { throw DesktopFailure("Input could not be created") }
             try post(down)
@@ -111,7 +109,6 @@ extension DesktopHost {
             if method == "click" {
                 try pair(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left), CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
             } else {
-                // Each delta unit moves about one visible page as a short glide; the caller settles between pages.
                 guard let delta = request["delta"] as? Int32, delta != 0, abs(delta) <= 10 else { throw DesktopFailure("Invalid scroll delta") }
                 let page = max(40, (Double(reading.bounds.height) * 0.8).rounded()) * Double(abs(delta))
                 var moved = 0.0

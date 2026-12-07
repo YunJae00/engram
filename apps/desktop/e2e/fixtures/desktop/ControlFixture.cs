@@ -24,7 +24,6 @@ internal sealed class FixtureScroll : Panel
 internal sealed class FixturePostedControl : Panel
 {
     internal int Clicks;
-    // The MSAA proxy gives PushButton an Invoke pattern even with no default action.
     internal FixturePostedControl() { AccessibleName = "Posted click target"; AccessibleRole = AccessibleRole.Grouping; }
     protected override AccessibleObject CreateAccessibilityInstance() { return new NoInvoke(this); }
     private sealed class NoInvoke : ControlAccessibleObject
@@ -167,7 +166,6 @@ internal sealed class ControlFixture : Form
         {
             BeginInvoke((Action)delegate
             {
-                // A hidden console launch must not hide the owned test surface.
                 ShowWindow(Handle, 4);
                 if (!IsWindowVisible(Handle) || GetAncestor(Handle, 2) != Handle)
                 { Send(new { type = "fatal", error = "Owned fixture surface is not visible and top-level" }); Close(); return; }
@@ -283,7 +281,6 @@ internal sealed class ControlFixture : Form
             else if (method == "quietDeep")
             {
                 Dense = new Panel { Bounds = new Rectangle(18, 100, 580, 280), AccessibleName = "Deep search fixture" };
-                // One list window with many items crowds the breadth-first read like many labels would, without a window per decoy.
                 var decoys = new ListBox { AccessibleName = "Search decoys", Bounds = new Rectangle(300, 8, 260, 260) };
                 for (var cell = 0; cell < 600; cell++) decoys.Items.Add("Decoy " + cell);
                 Dense.Controls.Add(decoys);
@@ -292,7 +289,6 @@ internal sealed class ControlFixture : Form
                     var child = new Panel { Dock = DockStyle.Fill, AccessibleName = "Deep region " + depth };
                     parent.Controls.Add(child); parent = child;
                 }
-                // The legacy edit proxy offers no value pattern on a multiline box, so a single line carries the whitespace case.
                 var input = new TextBox { AccessibleName = "Deep input", Text = "  ", Bounds = new Rectangle(8, 8, 240, 30) };
                 var send = new Button { AccessibleName = "Deep Send", Text = "Send", Bounds = new Rectangle(8, 65, 100, 30) };
                 input.TextChanged += delegate { if (!string.IsNullOrWhiteSpace(input.Text) && send.Parent == null) parent.Controls.Add(send); };

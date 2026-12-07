@@ -129,10 +129,9 @@ internal sealed class PasswordScanBroker : IDisposable
         {
             if (!succeeded)
             {
-                // Keep the fresh native fallback for this helper lifetime instead of spawning per packet.
                 Unavailable = true;
                 Stop();
-                if (response != null) try { response.Wait(500); } catch (AggregateException) { /* The closed pipe ends the pending read. */ }
+                if (response != null) try { response.Wait(500); } catch (AggregateException) { }
             }
         }
     }
@@ -143,8 +142,8 @@ internal sealed class PasswordScanBroker : IDisposable
         if (Job != null) { Job.Dispose(); Job = null; }
         if (worker == null) return;
         try { if (!worker.HasExited) worker.Kill(); worker.WaitForExit(500); }
-        catch (InvalidOperationException) { /* The process already exited. */ }
-        catch (Win32Exception) { /* Closing the attached job also terminates the worker. */ }
+        catch (InvalidOperationException) { }
+        catch (Win32Exception) { }
         finally { worker.Dispose(); }
     }
 

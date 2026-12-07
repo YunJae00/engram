@@ -40,8 +40,6 @@ internal sealed class PacketGate
             }
             Issued.Add(marker);
         }
-        // Mouse input may preserve only 32 bits of extra information. Each
-        // packet still requires an exact, private, never-reused random marker.
         var packet = new InputPacket { Lease = state, Marker = marker };
         if (!Pending.TryAdd(packet.Marker, packet)) throw new InvalidOperationException("Input packet collision");
         return packet;

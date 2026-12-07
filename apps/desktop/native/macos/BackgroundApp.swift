@@ -71,7 +71,6 @@ extension DesktopHost {
         let chromium = chromiumFamily(url: entry.url)
         var hiddenFallback = chromium
         var drawnSamples = 0
-        // Start watching before the launch callback: PWAs can activate before it arrives.
         let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
             let now = ProcessInfo.processInfo.systemUptime
             let front = NSWorkspace.shared.frontmostApplication
@@ -171,7 +170,6 @@ extension DesktopHost {
         configuration.activates = false
         configuration.hides = false
         configuration.addsToRecentItems = false
-        // Reopen running apps too: a process without a window needs a reopen event.
         NSWorkspace.shared.openApplication(at: entry.url, configuration: configuration) { app, error in
             DispatchQueue.main.async { launched = app; launchError = error; launchFinished = true }
         }

@@ -176,7 +176,6 @@ internal sealed class WindowGuard : IDisposable
         return !string.IsNullOrWhiteSpace(title.ToString());
     }
 
-    // Listing retains process permissions without querying each accessibility tree.
     internal DesktopTarget Describe(IntPtr handle)
     {
         uint actual;
@@ -290,8 +289,6 @@ internal sealed class WindowGuard : IDisposable
         RequireUserDesktop(thread);
         RequireUserProcess(helper);
         if (!string.Equals(ProcessPath(helper), ProcessPath(HelperPid), StringComparison.OrdinalIgnoreCase)) return false;
-        // A fresh child of the foreground owner can delegate activation to its
-        // long-lived helper. No focus or input is changed by this grant.
         return AllowSetForegroundWindow((uint)helper);
     }
 

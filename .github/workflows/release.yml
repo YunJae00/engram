@@ -22,10 +22,8 @@ jobs:
     secrets: inherit
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
-      # Tag pushes have no inputs, so routine releases skip the e2e shards.
       skip_e2e: ${{ github.event.inputs.full_e2e != 'true' }}
 
-  # Runs beside the installer build, so it adds no time unless it is slower than the build.
   smoke:
     needs: validate
     uses: ./.github/workflows/smoke.yml
@@ -43,7 +41,6 @@ jobs:
           - os: macos-26-intel
             name: macos
     runs-on: ${{ matrix.os }}
-    # The macOS installer build takes about 18 minutes.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -96,7 +93,6 @@ jobs:
         with:
           pattern: installers-*
           path: artifacts
-      # Keep installation and runtime notices attached to every release.
       - name: Compose the download section
         id: notes
         shell: bash
@@ -125,10 +121,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          # Published, not drafted: a draft is invisible on the repo page and
-          # the auto-updater's /releases/latest returns 406 while one is pending.
           draft: false
-          # The generated "What's Changed" list lands under this block.
           body: ${{ steps.notes.outputs.body }}
           generate_release_notes: true
           files: artifacts/**/*

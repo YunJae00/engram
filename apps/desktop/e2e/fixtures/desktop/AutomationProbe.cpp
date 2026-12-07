@@ -100,8 +100,6 @@ static std::string RemoteDiagnostic(HWND window)
         stage = "import";
         operation.ImportElement({ 1 }, root.as<winrt::Windows::UI::UIAutomation::AutomationElement>());
         stage = "capability";
-        // UIA bytecode opcodes: NewInt, NewBool, GetPropertyValue, Navigate.
-        // Protocol layout: github.com/microsoft/Microsoft-UI-UIAutomation, RemoteOperationInstructions.h.
         for (const uint32_t opcode : { 0x1dU, 0x1fU, 0x38U, 0x39U })
             if (!operation.IsOpcodeSupported(opcode))
                 return "{\"available\":false,\"stage\":\"capability\",\"unsupportedOpcode\":" + std::to_string(opcode) + ",\"completeCoverage\":false}";
@@ -112,7 +110,7 @@ static std::string RemoteDiagnostic(HWND window)
                 for (int shift = 0; shift < 32; shift += 8) code.push_back(static_cast<uint8_t>(value >> shift));
         };
         words({ 0, 0x1d, 2, UIA_IsPasswordPropertyId, 0x1f, 3 });
-        code.push_back(0); // NewBool payload is one byte, without padding.
+        code.push_back(0);
         words({ 0x38, 4, 1, 2, 3, 0x1d, 5, NavigateDirection_FirstChild, 0x39, 6, 1, 5,
             0x1d, 7, NavigateDirection_NextSibling, 0x39, 8, 6, 7 });
         for (const int id : { 4, 6, 8 }) operation.AddToResults({ id });

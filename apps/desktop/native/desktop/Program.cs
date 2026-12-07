@@ -55,10 +55,8 @@ internal static class Program
     {
         return request.ContainsKey(key) && request[key] != null ? Text(request, key, limit) : null;
     }
-    // Provider-only access: nothing here takes a lease, the foreground or the person's input.
     private static object Quiet(string method, Dictionary<string, object> request, DesktopTarget target, QuietAccess quiet, DesktopRequest queued, InputMonitor monitor)
     {
-        // Background provider calls are cancelled by Stop, not unrelated keyboard input.
         Action check = delegate {
             if (!queued.Valid || Volatile.Read(ref Closed) != 0 || queued.StopEpoch != Interlocked.Read(ref StopEpoch))
                 throw new InvalidOperationException("The desktop request was cancelled");
@@ -107,7 +105,6 @@ internal static class Program
             {
                 if (queued.StopEpoch != Interlocked.Read(ref StopEpoch)) throw new InvalidOperationException("Application work was cancelled");
                 if (ControlPolicy.IsSensitive(target.Title)) throw new InvalidOperationException("This application surface requires manual control");
-                // A minimized window is shown again without being activated: the person's focus stays where it is.
                 if (method != "quietState" && target.Minimized)
                 {
                     DesktopNative.ShowWindowAsync(target.Handle, 4);

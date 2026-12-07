@@ -6,14 +6,6 @@
     <meta name="color-scheme" content="light dark" />
     <title>Openus</title>
     <style>
-      /* Painted before a single line of the app has run. A renderer process
-         takes seconds to start on a machine whose endpoint protection
-         inspects it (measured: the same bundle runs in 47ms once the process
-         is up), and for those seconds the window would be blank.
-
-         It paints NO ground of its own: the window is already the app's
-         colour, and a second colour here - however close - is a flash on the
-         way in. Only the name is drawn, in an ink that reads on both. */
       html,
       body {
         margin: 0;
@@ -53,8 +45,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Beside the app, not inside it: React replacing #root must not be
-         the frame that removes this. It fades out when the app says so. -->
     <div class="boot" id="boot">Openus</div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

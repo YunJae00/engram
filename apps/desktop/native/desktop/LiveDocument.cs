@@ -59,8 +59,6 @@ internal sealed partial class LiveDocument : IDisposable
         }, IntPtr.Zero);
         if (found == null && Kind == "powerpoint")
         {
-            // Some versions expose the document model only through the running object table.
-            // Resolve an exact window; never fall back to a different active presentation.
             dynamic application = Keep(Marshal.GetActiveObject("PowerPoint.Application"));
             dynamic windows = Keep(application.Windows);
             for (var index = 1; index <= (int)windows.Count; index++)
@@ -70,9 +68,6 @@ internal sealed partial class LiveDocument : IDisposable
                 try { handle = new IntPtr(Convert.ToInt64(candidate.HWND)); }
                 catch (Exception)
                 {
-                    // Some Office versions omit HWND. The active COM window is
-                    // usable only while the exact selected native window is in
-                    // front and there is a single local presentation process.
                     candidate = Keep(application.ActiveWindow);
                     RequireActivePresentation(target, application, candidate);
                     ForegroundApplication = application;
@@ -137,7 +132,6 @@ internal sealed partial class LiveDocument : IDisposable
             {
                 check(); dynamic paragraph = Keep(paragraphs[index]); dynamic range = Keep(paragraph.Range);
                 var value = Text(range.Text);
-                // Keep paragraph and table-cell boundaries outside replacements.
                 int trim = value.EndsWith("\r\a", StringComparison.Ordinal) ? 2 : value.EndsWith("\r", StringComparison.Ordinal) ? 1 : 0;
                 range.End = (int)range.End - trim;
                 Add(range, "paragraph " + index, output, paragraph);
@@ -248,7 +242,7 @@ internal sealed partial class LiveDocument : IDisposable
         check(); SameDocument(target);
         if (Snapshot == null || Snapshot != RequestText(request, "snapshot") || (Stopwatch.GetTimestamp() - Created) / (double)Stopwatch.Frequency > 180)
             return Result(new List<object>(), "Read this live document again before editing; no edits applied.", null);
-        Snapshot = null; // Consume even failed batches; an uncertain edit cannot be replayed.
+        Snapshot = null;
         var raw = request["edits"] as IList;
         if (raw == null || raw.Count < 1 || raw.Count > 100) throw new ArgumentException("Supply 1 to 100 edits.");
         var pending = new List<Tuple<LiveBlock, string, string, string>>(); var ids = new HashSet<string>();

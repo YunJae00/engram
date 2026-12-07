@@ -128,7 +128,6 @@ internal sealed class InputMonitor : IDisposable
     internal bool Escaped { get { return Volatile.Read(ref EscapeSeen) != 0; } }
     internal bool Working { get { return Armed && Lease.Valid(Lease.State); } }
 
-    // Native Stop remains available independently of the renderer overlay.
     private volatile bool Armed;
     private bool IndicatorVisible { get { return Overlay == IntPtr.Zero ? Indicator.Visible : Guard.OwnerOverlay(Overlay); } }
     private bool Controlling { get { return Armed && IndicatorVisible && Lease.Valid(Lease.State); } }
@@ -180,8 +179,7 @@ internal sealed class InputMonitor : IDisposable
             current = delegate { return intervention == Intervention && permitted() && Lease.Valid(state); };
             if (!current()) throw new InvalidOperationException("Desktop approval was cancelled before focus changed");
         });
-        // Provider calls stay off the input-monitor thread so Esc remains responsive.
-        if (target.Minimized) DesktopNative.ShowWindowAsync(target.Handle, 9); // SW_RESTORE
+        if (target.Minimized) DesktopNative.ShowWindowAsync(target.Handle, 9);
         if (!current()) throw new InvalidOperationException("Desktop approval was cancelled while restoring the app");
         Guard.Same(state.Target);
         if (DesktopNative.GetForegroundWindow() != target.Handle && !DesktopNative.SetForegroundWindow(target.Handle))

@@ -103,7 +103,6 @@ final class DesktopHost {
                 }
             }]
         }
-        // Reads need only Accessibility; anything that acts must watch the person's input first.
         if ["click", "type", "replace", "key", "scroll", "prepare", "bind", "work", "idle", "activateWindow", "quietSet", "quietPress", "documentEdit", "documentCompose"].contains(method) { try monitor.ensureRunning() }
         let previous = NSWorkspace.shared.frontmostApplication
         let quiet = ["quietSet", "quietPress", "quietRead"].contains(method)

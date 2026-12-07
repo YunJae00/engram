@@ -36,7 +36,6 @@ internal static class PasswordScanWorker
             using (var self = Process.GetCurrentProcess())
             {
                 if (ownerPid == self.Id || owner.SessionId != self.SessionId || owner.StartTime.ToUniversalTime().Ticks != ownerStarted) return 2;
-                // Cover parent death before job attachment, including a blocked provider.
                 using (var watcher = new Timer(delegate {
                     try { if (owner.HasExited) Environment.Exit(2); }
                     catch { Environment.Exit(2); }

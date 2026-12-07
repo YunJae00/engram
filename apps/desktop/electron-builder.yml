@@ -29,13 +29,11 @@ asarUnpack:
   - "node_modules/@openai/codex-*/**"
 npmRebuild: false
 nsis:
-  # No spaces: latest.yml and GitHub rewrite them differently, breaking self-update.
   artifactName: ${productName}-Setup-${version}.${ext}
   oneClick: true
   perMachine: false
   createDesktopShortcut: always
   createStartMenuShortcut: true
-# Per-platform files lists must repeat the positive patterns; an exclusion-only list implies "**/*".
 linux:
   target:
     - AppImage
@@ -71,7 +69,6 @@ mac:
     - target: zip
       arch: [arm64, x64]
   icon: build/icon-mac.png
-  # null: skip electron-builder signing (stale seal on CI, personal cert locally); afterPack signs ad-hoc.
   identity: null
   extendInfo:
     NSAppleEventsUsageDescription: Openus uses app automation to read and edit documents you choose.
@@ -86,4 +83,3 @@ mac:
     - "!node_modules/@anthropic-ai/claude-agent-sdk*/**"
     - "!node_modules/@openai/codex-win32-*/**"
     - "!node_modules/@openai/codex-linux-*/**"
-    # Both darwin runtimes ship: files globs strip ${arch}; afterPack removes the other chip's runtime.

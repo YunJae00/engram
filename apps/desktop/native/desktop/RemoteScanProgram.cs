@@ -95,7 +95,6 @@ internal sealed class RemoteScanProgram
         Emit(0x39, Id(Operand.Child), Id(Operand.Cursor), Id(Operand.FirstChild));
         Emit(0x3a, Id(Operand.Test), Id(Operand.Child));
         var leaf = Emit(0x02, Id(Operand.Test), 0);
-        // Only real ancestors are pushed. The imported root's siblings are outside the scan.
         Emit(0x2a, Id(Operand.Stack), Id(Operand.Cursor));
         Emit(0x0e, Id(Operand.Depth), Id(Operand.One));
         Emit(0x01, Id(Operand.Cursor), Id(Operand.Child));
@@ -112,7 +111,6 @@ internal sealed class RemoteScanProgram
         Emit(0x2c, Id(Operand.Cursor), Id(Operand.Stack), Id(Operand.Size));
         Emit(0x0f, Id(Operand.Depth), Id(Operand.One));
         var advance = Emit(0x04, 0); Target(advance, sibling);
-        // Charge all branches and a pop per node; every pop has an earlier push.
         Instructions[cost][2] = Instructions.Count - loop;
         Target(exhausted, Instructions.Count); Target(empty, Instructions.Count);
         Emit(0x01, Id(Operand.Complete), Id(Operand.True)); Emit(0x05);

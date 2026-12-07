@@ -34,7 +34,6 @@ internal sealed class DesktopActions
         if (!DesktopNative.GetCursorPos(out cursor)) throw new InvalidOperationException("The pointer position is unavailable");
         var from = new Point(cursor.X, cursor.Y);
         if (from == point) return;
-        // Preparation shares the animation budget. Every dispatched move still validates its target.
         if (DesktopNative.AtTarget(state.Target.Handle, cursor.X, cursor.Y))
         {
             var duration = Math.Min(280, 100 + (point - from).Length * 0.18);
@@ -125,7 +124,6 @@ internal sealed class DesktopActions
         var value = Automation.RequireReplacement(observation, element, expected);
         Lease.Require(state);
         Monitor.BeforeInput(state);
-        // This is a whole-field provider call, not interruptible keystrokes or compare-and-swap.
         value.SetValue(text);
         Lease.Require(state);
     }

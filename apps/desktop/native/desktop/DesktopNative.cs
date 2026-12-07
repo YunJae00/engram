@@ -73,7 +73,6 @@ internal static class DesktopNative
     internal static bool RestoreForeground(IntPtr window)
     {
         if (window == IntPtr.Zero || !SetForegroundWindow(window)) return false;
-        // Cross-thread activation is queued; wait for the receiving window before checking it.
         UIntPtr result;
         if (SendMessageTimeout(window, 0, UIntPtr.Zero, IntPtr.Zero, 2, 250, out result) == IntPtr.Zero) return false;
         var started = unchecked((uint)Environment.TickCount);
@@ -84,7 +83,6 @@ internal static class DesktopNative
     internal static void AwaitForeground(DesktopTarget target)
     {
         UIntPtr result;
-        // Cross-thread activation completes when the target services its queue.
         if (SendMessageTimeout(target.Handle, 0, UIntPtr.Zero, IntPtr.Zero, 2, 250, out result) == IntPtr.Zero)
             throw new InvalidOperationException("The app did not acknowledge foreground activation");
         var started = unchecked((uint)Environment.TickCount);

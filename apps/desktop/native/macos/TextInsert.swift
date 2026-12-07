@@ -31,14 +31,12 @@ func selectedRange(_ element: AXUIElement) -> CFRange? {
 }
 
 extension DesktopHost {
-    // Inserts without per-character key events so an active input method cannot split or merge Hangul.
     func insertText(_ element: AXUIElement, _ chunks: [String], ready: () throws -> Void, post: (CGEvent?, CGEvent?) throws -> Void) throws -> String {
         var settable = DarwinBoolean(false)
         if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue {
             try ready()
             if AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, chunks.joined() as CFString) == .success { return "selected-text" }
         }
-        // Setting the selection unmarks any open composition; without it the keys could merge into that composition.
         guard var range = selectedRange(element), let selection = AXValueCreate(.cfRange, &range),
               AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, selection) == .success else {
             throw DesktopFailure("The open input composition could not be ended safely. Nothing was typed")

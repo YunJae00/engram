@@ -8,7 +8,6 @@ func permissionState() -> [String: Bool] {
      "inputMonitoring": IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted]
 }
 
-// Wraps InputMonitor so a missing event tap leaves the helper answering instead of exiting.
 final class HostMonitor: @unchecked Sendable {
     let input = InputMonitor()
     private var running = false

@@ -35,8 +35,6 @@ internal sealed partial class QuietAccess
         cache.Add(AutomationElement.NameProperty);
         cache.Add(ValuePattern.ValueProperty);
         var watch = Stopwatch.StartNew();
-        // Controls and regions decide completeness; text matches are best effort in the remaining budget, since
-        // legacy providers answer each text node slowly and a send button must still be found behind them.
         var regions = new[] { ControlType.Group, ControlType.Pane, ControlType.Custom };
         tree.Truncated = Collect(root, Interactive.Concat(regions), wanted, cache, watch, tree.Nodes);
         textsTruncated = tree.Truncated || Collect(root, Textual, wanted, cache, watch, tree.Nodes);
@@ -57,8 +55,6 @@ internal sealed partial class QuietAccess
         }
         return SearchLimit(found.Count, watch.ElapsedMilliseconds);
     }
-    // A targeted find may take longer than the 1800 ms broad read: legacy providers answer a few hundred
-    // nodes in several seconds, and the host waits 30 s for any single request.
     internal static bool SearchLimit(int candidates, long milliseconds) { return candidates >= 20000 || milliseconds >= 5000; }
     internal static List<object> OptionalNearby(Func<List<object>> read)
     {
@@ -75,7 +71,6 @@ internal sealed partial class QuietAccess
     internal static bool HoldsText(string value) { return !string.IsNullOrWhiteSpace(value); }
     private List<object> Nearby(DesktopTarget target, string snapshot, AutomationElement element, HashSet<string> before)
     {
-        // The write just revalidated this window; the receipt only reads button names, so no second password scan.
         Guard.Same(target);
         var root = AutomationElement.FromHandle(target.Handle);
         var area = Neighborhood(element, root);
