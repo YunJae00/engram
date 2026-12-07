@@ -51,6 +51,7 @@ async function openPart(paths: VaultPaths, friend: string, text: string): Promis
 const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })
 const questions = (job: ToolSessionJob) => job.prompt
 const flushed = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) await new Promise(next => setImmediate(next)) }
+const ripe = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) { await vi.advanceTimersByTimeAsync(1_000); await new Promise(next => setImmediate(next)) } }
 
 it('a question to a friend that is off waits in the outbox, goes once and in order when they are back, and each answer lands once with its job and part', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => `받았어요: ${questions(job).includes('식탁') ? '식탁' : '의자'}`)
@@ -121,7 +122,7 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   const [job] = await listTasks(again.paths)
   await updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
-  await flushed(async () => !(await readOutbox(again.paths)).length)
+  await ripe(async () => !(await readOutbox(again.paths)).length)
   vi.useRealTimers()
   expect(again.landed).toEqual([])
   expect(await readOutbox(again.paths)).toEqual([])
@@ -175,7 +176,7 @@ it('an entry not answered a day after it was queued is marked undelivered and la
   const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
   await ask(again, friend.id, '대패 날 갈았어요?')
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
-  await flushed(() => again.landed.length > 0)
+  await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
   expect(again.landed.map(one => one.state)).toEqual(['undelivered'])
   expect(await again.desk.resend(friend)).toBe(1)
@@ -191,7 +192,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
   await ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?')
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
-  await flushed(() => again.landed.length > 0)
+  await ripe(() => again.landed.length > 0)
   const [lost] = again.landed
   await updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' })
   expect(await again.desk.resend(friend)).toBe(1)

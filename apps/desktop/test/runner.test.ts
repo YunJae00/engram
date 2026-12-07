@@ -563,12 +563,16 @@ describe('jobs reached through the answer path', () => {
   })
 
   it('starts two teammate parts from one real assign call', async () => {
-    const starts: number[] = [], finishes: number[] = []
+    const starts: number[] = [], order: string[] = []
+    let both!: () => void
+    const bothStarted = new Promise<void>(go => { both = go })
     const engine = fakeEngine(async (job, call) => {
       if (!job.tools.some(tool => tool.name === 'assign')) {
         starts.push(Date.now())
-        await new Promise(resolve => setTimeout(resolve, 30))
-        finishes.push(Date.now())
+        order.push('start')
+        if (starts.length === 2) both()
+        await Promise.race([bothStarted, new Promise(resolve => setTimeout(resolve, 3_000))])
+        order.push('finish')
         return '찾았어요. http://example.org/source'
       }
       if (starts.length) return '지민과 서연이 함께 끝냈어요.'
@@ -578,7 +582,7 @@ describe('jobs reached through the answer path', () => {
     const out = await temp()
     const [row] = await runCases([{ id: 'fruit-parts', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '지민은 귤, 서연은 레몬 출하일을 찾아줘', grade: run => ({ assigned: run.members.length === 2, reached: starts.length === 2, delivered: run.thread.some(turn => turn.role === 'assistant' && /함께 끝냈어요/.test(turn.text)) && run.thread.filter(turn => turn.role === 'user').map(turn => turn.text).join() === '지민은 귤, 서연은 레몬 출하일을 찾아줘', timed: run.members.every(member => !!member.hiredAt && !!member.finishedAt) }) }], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ assigned: true, reached: true, delivered: true, timed: true })
-    expect(Math.max(...starts)).toBeLessThan(Math.min(...finishes))
+    expect(order).toEqual(['start', 'start', 'finish', 'finish'])
   })
 
   it('waits for a deferred report after the last teammate finishes', async () => {

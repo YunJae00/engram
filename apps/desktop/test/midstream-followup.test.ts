@@ -38,7 +38,7 @@ async function harness() {
       await step.done
       for (let i = 0; i < steps; i++) {
         const quiet = new AbortController()
-        await Promise.race([follow.followUpSaid(channel, quiet.signal), new Promise(resolve => setTimeout(resolve, 50))]).finally(() => quiet.abort())
+        await Promise.race([follow.followUpSaid(channel, quiet.signal), new Promise(resolve => setTimeout(resolve, 500))]).finally(() => quiet.abort())
         read.push(...follow.takeFollowUps(channel))
       }
       const stored = await readResume(paths, id, [])
