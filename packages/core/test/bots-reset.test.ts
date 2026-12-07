@@ -45,7 +45,7 @@ async function folders(paths: VaultPaths): Promise<string[]> {
 
 async function expectV2(paths: VaultPaths, createdAt = NOW.toISOString()): Promise<void> {
   const list = JSON.parse(await readFile(join(paths.cache, 'bots.json'), 'utf8')) as { bots: { id: string }[] }
-  expect(list).toEqual({ version: 2, bots: [{ id: expect.stringMatching(ID), name: 'Engram', purpose: '', createdAt, updatedAt: createdAt, primary: true }], dismissed: [] })
+  expect(list).toEqual({ version: 2, bots: [{ id: expect.stringMatching(ID), name: 'Openus', purpose: '', createdAt, updatedAt: createdAt, primary: true }], dismissed: [] })
 }
 
 async function expectBackedUp(paths: VaultPaths, folder: string, files: Record<string, string | Buffer>): Promise<void> {

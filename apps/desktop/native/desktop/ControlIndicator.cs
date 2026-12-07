@@ -23,7 +23,7 @@ internal sealed class ControlIndicator : Form
         ClientSize = new Size(342, 38);
         BackColor = Color.FromArgb(30, 51, 83);
         using (var shape = Shape(ClientRectangle, 15)) Region = new Region(shape);
-        Caption = new Label { Text = "Engram is using this app", ForeColor = Color.White,
+        Caption = new Label { Text = "Openus is using this app", ForeColor = Color.White,
             AutoSize = false, Bounds = new Rectangle(12, 0, 240, 38), TextAlign = ContentAlignment.MiddleLeft };
         StopButton = new Button { Text = "Stop · Esc", Bounds = new Rectangle(254, 5, 82, 28),
             FlatStyle = FlatStyle.Flat, BackColor = Color.White, ForeColor = Color.FromArgb(30, 51, 83), TabStop = false };
@@ -39,7 +39,7 @@ internal sealed class ControlIndicator : Form
         var screen = Screen.FromHandle(target.Handle).WorkingArea;
         Location = new Point(Math.Max(screen.Left, Math.Min(screen.Right - Width, (int)(bounds.Left + (bounds.Width - Width) / 2))),
             Math.Max(screen.Top, Math.Min(screen.Bottom - Height, (int)bounds.Top + 6)));
-        Caption.Text = "Engram is using this app";
+        Caption.Text = "Openus is using this app";
         StopButton.Enabled = true;
         Show();
     }

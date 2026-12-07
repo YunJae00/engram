@@ -13,8 +13,8 @@ async function main() {
   const root = await mkdtemp(join(repo, 'tmp', 'semantic-smoke-'))
   const app = await _electron.launch({
     executablePath: process.env.ENGRAM_PACKAGED_APP ?? resolve(scriptDir, process.platform === 'darwin'
-      ? `../dist/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Engram.app/Contents/MacOS/Engram`
-      : '../dist/win-unpacked/Engram.exe'),
+      ? `../dist/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Openus.app/Contents/MacOS/Openus`
+      : '../dist/win-unpacked/Openus.exe'),
     args: ['--no-sandbox'], timeout: 180000,
     env: { ...process.env, ENGRAM_USERDATA: join(root, 'profile'), ENGRAM_VAULT: join(root, 'vault'), ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_INDEX_NOW: '1' },
   })

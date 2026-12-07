@@ -156,7 +156,7 @@ it('settles first-frame waiting immediately when a deferred turn ends', async ()
   expect(workPreviews(held.lane)[0]).toMatchObject({ captureState: 'no-snapshot', current: false })
 })
 it.each([
-  ['Allow Engram in System Settings → Privacy & Security → Screen Recording', 'screen_recording_denied'],
+  ['Allow Openus in System Settings → Privacy & Security → Screen Recording', 'screen_recording_denied'],
   ["This window's accessibility scan was incomplete.", 'capture_unsafe'],
   ['The app cannot be captured safely. Observe again', 'capture_unsafe'],
   ['Other capture failure', 'capture_unavailable'],

@@ -34,7 +34,7 @@ const tools = () => officeFor('bot-one', taskOutputs(vaultPaths(root), async () 
 const slides = [{ title: '4분기 출시 계획' }, { title: '일정', bullets: ['12월 3일 출시', '랜딩 페이지 금요일 공유'] }]
 
 it('builds a deck headlessly into the task outputs, linked in the chat, without opening PowerPoint', async () => {
-  const result = JSON.parse(await tools().find(t => t.name === 'ppt_build')!.run({ slides, theme: THEME, saveAs: '/Users/someone/Documents/Engram/plan.pptx' }, { task: '슬라이드 만들어줘' }))
+  const result = JSON.parse(await tools().find(t => t.name === 'ppt_build')!.run({ slides, theme: THEME, saveAs: '/Users/someone/Documents/Openus/plan.pptx' }, { task: '슬라이드 만들어줘' }))
   expect(result.markdownLink).toMatch(/^\[plan\.pptx\]\(engram-artifact:/)
   expect(result.slides).toBe(2)
   expect(result.path.startsWith(vaultPaths(root).workspace) || result.path.includes('.engram')).toBe(true)
@@ -43,8 +43,8 @@ it('builds a deck headlessly into the task outputs, linked in the chat, without 
   expect(fake.request).not.toHaveBeenCalled()
   expect(fake.openPath).not.toHaveBeenCalled()
   expect(fake.bind).not.toHaveBeenCalled()
-  await expect(stat(join(fake.home, 'Engram'))).rejects.toMatchObject({ code: 'ENOENT' })
-  await expect(stat('/Users/someone/Documents/Engram/plan.pptx')).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(stat(join(fake.home, 'Openus'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(stat('/Users/someone/Documents/Openus/plan.pptx')).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 it('writes a Word document the same way, without opening Word', async () => {
@@ -56,7 +56,7 @@ it('writes a Word document the same way, without opening Word', async () => {
   expect((await readdir(task)).filter(name => name.endsWith('.docx'))).toEqual(['회의록.docx'])
   expect(fake.request).not.toHaveBeenCalled()
   expect(fake.openPath).not.toHaveBeenCalled()
-  await expect(stat(join(fake.home, 'Engram'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(stat(join(fake.home, 'Openus'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 it('replaces this turn\'s own file when a second input is built under its name, and shows only the last', async () => {
@@ -179,5 +179,5 @@ it('hands in one file when the same deck is built again seconds later (built byt
 it('refuses to compose where no outputs are kept instead of writing to Documents', async () => {
   const tool = officeFor('standing-watch').find(t => t.name === 'ppt_build')!
   await expect(tool.run({ slides, theme: THEME }, { task: 'Build slides' })).rejects.toThrow('keeps its outputs')
-  await expect(stat(join(fake.home, 'Engram'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(stat(join(fake.home, 'Openus'))).rejects.toMatchObject({ code: 'ENOENT' })
 })

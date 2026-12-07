@@ -41,7 +41,7 @@ export async function loadBrainConnections(): Promise<Store> {
       }
       cache = Object.fromEntries(Object.entries(raw ?? {}).filter(([provider, value]) => ['claude', 'codex'].includes(provider) && value && typeof value.baseUrl === 'string' && typeof value.key === 'string'))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Saved AI connections could not be read. Repair the connection file or reset Engram in Settings.')
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Saved AI connections could not be read. Repair the connection file or reset Openus in Settings.')
       cache = {}
     }
     return cache
@@ -138,7 +138,7 @@ export function codexProviderOverrides(profile?: string): string[] {
   if (!connection) return []
   return [
     'model_provider="engram"',
-    'model_providers.engram.name="Engram connection"',
+    'model_providers.engram.name="Openus connection"',
     `model_providers.engram.base_url=${JSON.stringify(connection.baseUrl)}`,
     `model_providers.engram.env_key="${CODEX_KEY_ENV}"`,
     'model_providers.engram.wire_api="responses"',

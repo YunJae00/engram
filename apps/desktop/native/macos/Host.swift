@@ -87,7 +87,7 @@ final class DesktopHost {
         }
         if method == "listApps" { return catalog().map { ["id": $0.id, "name": $0.name, "aliases": $0.aliases] as [String: Any] } }
         if method == "listWindows" {
-            guard AXIsProcessTrusted() else { throw DesktopFailure("Allow Engram in System Settings → Privacy & Security → Accessibility") }
+            guard AXIsProcessTrusted() else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Accessibility") }
             let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
             return ["windows": windows.compactMap { item -> [String: Any]? in
                 guard item[kCGWindowLayer as String] as? Int == 0, let id = item[kCGWindowNumber as String] as? UInt32 else { return nil }

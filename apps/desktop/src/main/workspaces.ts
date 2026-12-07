@@ -35,8 +35,8 @@ async function loadRegistry(): Promise<Registry> {
     const registry = JSON.parse(await readFile(registryPath(), 'utf8')) as Registry
     let changed = false
     for (const vault of registry.vaults) {
-      if (vault.kind !== 'personal' || vault.name !== 'Personal') continue
-      vault.name = 'Engram'
+      if (vault.kind !== 'personal' || !['Personal', 'Engram'].includes(vault.name)) continue
+      vault.name = 'Openus'
       changed = true
     }
     if (changed) {
@@ -50,7 +50,7 @@ async function loadRegistry(): Promise<Registry> {
     if (legacy.root) {
       const entry: WorkspaceInfo = {
         id: newId(),
-        name: 'Engram',
+        name: 'Openus',
         root: resolve(legacy.root),
         kind: 'personal',
         createdAt: new Date().toISOString(),
@@ -83,10 +83,10 @@ async function deletionRoot(vault: WorkspaceInfo, reg: Registry): Promise<string
     if (contains(root, await realpath(other.root).catch(() => resolve(other.root)))) throw new Error('Another workspace points inside this folder. It cannot be deleted here.')
   }
   const entries = await readdir(root)
-  if (entries.length !== 2 || !entries.includes('workspace') || !entries.includes('private')) throw new Error('This folder contains files outside Engram. Move them elsewhere before deleting the workspace.')
+  if (entries.length !== 2 || !entries.includes('workspace') || !entries.includes('private')) throw new Error('This folder contains files outside Openus. Move them elsewhere before deleting the workspace.')
   for (const path of ['workspace', 'private', 'workspace/.engram', 'workspace/notes']) {
     const info = await lstat(join(root, path))
-    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('This is not a standalone Engram workspace.')
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('This is not a standalone Openus workspace.')
   }
   return root
 }

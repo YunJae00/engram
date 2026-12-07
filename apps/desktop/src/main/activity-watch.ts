@@ -155,7 +155,7 @@ function startSampler(): void {
       if (at <= 0) return
       const appName = line.slice(0, at).trim()
       const title = line.slice(at + 1).trim()
-      if (!appName || appName.toLowerCase() === 'engram' || isScreen(appName) || appsOff.has(appName.toLowerCase())) { onSample(null); return }
+      if (!appName || ['openus', 'engram'].includes(appName.toLowerCase()) || isScreen(appName) || appsOff.has(appName.toLowerCase())) { onSample(null); return }
       onSample({ app: appName, title })
     })
   }

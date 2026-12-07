@@ -55,15 +55,15 @@ async function check(page, cache, seed, expect, failures, label) {
   try { live = JSON.parse((await readOr(join(cache, 'bots.json'), Buffer.from('{}'))).toString('utf8')) } catch (error) { failures.push(`${label}: live bots.json unreadable (${error.message})`) }
   if (live) {
     const names = (live.bots ?? []).map((b) => b.name)
-    if (live.version !== 2 || names.length !== 1 || names[0] !== 'Engram') failures.push(`${label}: live bots.json has version ${live.version} and bots ${JSON.stringify(names)}, expected version 2 with only "Engram"`)
+    if (live.version !== 2 || names.length !== 1 || names[0] !== 'Openus') failures.push(`${label}: live bots.json has version ${live.version} and bots ${JSON.stringify(names)}, expected version 2 with only "Openus"`)
   }
 
   const rows = page.locator('.sidebar-conversation-name')
   let names = []
   try {
-    await expect.poll(async () => (names = (await rows.allTextContents()).map((t) => t.trim())), { timeout: 5_000 }).toEqual(['Engram'])
+    await expect.poll(async () => (names = (await rows.allTextContents()).map((t) => t.trim())), { timeout: 5_000 }).toEqual(['Openus'])
   } catch {
-    failures.push(`${label}: sidebar lists ${JSON.stringify(names)}, expected only "Engram"`)
+    failures.push(`${label}: sidebar lists ${JSON.stringify(names)}, expected only "Openus"`)
   }
 
   let notices = []
@@ -128,6 +128,6 @@ export async function run(page, { app, paths, expect, log }) {
   }
   return {
     ok: failures.length === 0,
-    evidence: failures.length ? failures.join('; ') : 'one Engram bot at version 2; one byte-identical bots-v1 backup; _person.json kept; one notice with backup path and 2 stopped schedules; relaunch added no backup or notice',
+    evidence: failures.length ? failures.join('; ') : 'one Openus bot at version 2; one byte-identical bots-v1 backup; _person.json kept; one notice with backup path and 2 stopped schedules; relaunch added no backup or notice',
   }
 }

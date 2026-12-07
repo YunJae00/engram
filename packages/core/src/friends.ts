@@ -19,7 +19,9 @@ export interface Friend { id: string; key: string; name: string; bot: string; ow
 export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
 export interface OpenedLink extends LinkBody { id: string }
 
-export const FRIEND_LINK = 'engram://friend/'
+export const LINK_SCHEMES = ['openus', 'engram'], FRIEND_LINK = `${LINK_SCHEMES[0]}://friend/`
+const LINK_START = new RegExp(`^(?:${LINK_SCHEMES.join('|')})://friend/`)
+export const isFriendLink = (text: string): boolean => LINK_START.test(text)
 export const FRIEND_KEY = 'friend-identity'
 export const DEFAULT_RANGES = ['10.156.0.0/16']
 export const LINK_VERSION = 2, LINK_CHARS = 1_500, INVITE_MINUTES = 10, FRIENDS_MAX = 50
@@ -75,7 +77,7 @@ export function makeLink(me: Pick<Identity, 'key'>, body: Omit<LinkBody, 'v' | '
 
 export const newToken = (): string => randomBytes(9).toString('base64url')
 
-const LINK_TEXT = new RegExp(`${FRIEND_LINK}[\\w-]+(?:\\.[\\w-]+)?`, 'g')
+const LINK_TEXT = new RegExp(`(?:${LINK_SCHEMES.join('|')})://friend/[\\w-]+(?:\\.[\\w-]+)?`, 'g')
 const linksIn = (text: string): string[] => text.match(LINK_TEXT) ?? []
 
 export function withMadeLinks(answer: string, observations: string[], said: string): string {
@@ -88,8 +90,8 @@ export function withMadeLinks(answer: string, observations: string[], said: stri
 
 export function openLink(link: string, now: Date): OpenedLink | { refused: string } {
   if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
-  if (!link.startsWith(FRIEND_LINK)) return { refused: 'Not a friend link.' }
-  const [encoded = '', sum = '', ...extra] = link.slice(FRIEND_LINK.length).split('.')
+  if (!isFriendLink(link)) return { refused: 'Not a friend link.' }
+  const [encoded = '', sum = '', ...extra] = link.replace(LINK_START, '').split('.')
   const damaged = { refused: 'The link is damaged.' }
   if (extra.length || sum !== check(encoded)) return damaged
   const text = Buffer.from(encoded, 'base64url').toString('utf8'), cut = text.indexOf('\n')

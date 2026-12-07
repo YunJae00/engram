@@ -21,7 +21,7 @@ const stubbed = <T extends object>(known: T): T => new Proxy(known, { get: (t, k
 
 export const mocks = {
   electron: () => {
-    const app = stubbed({ isPackaged: false, getPath: (name: string) => join(host.home, name), getAppPath: () => host.home, getName: () => 'Engram', getVersion: () => '0.0.0', getLocale: () => 'ko', on: () => undefined, once: () => undefined, whenReady: async () => undefined, isReady: () => true })
+    const app = stubbed({ isPackaged: false, getPath: (name: string) => join(host.home, name), getAppPath: () => host.home, getName: () => 'Openus', getVersion: () => '0.0.0', getLocale: () => 'ko', on: () => undefined, once: () => undefined, whenReady: async () => undefined, isReady: () => true })
     const BrowserWindow = stubbed({ getAllWindows: () => [], getFocusedWindow: () => null })
     const ipcMain = stubbed({ handle: (name: string, run: (...args: unknown[]) => unknown) => { host.handlers.set(name, run) }, removeHandler: (name: string) => { host.handlers.delete(name) }, on: () => undefined })
     const module = stubbed({ app, ipcMain, BrowserWindow })
@@ -113,7 +113,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   host.home = join(root, 'home')
   await mkdir(host.home, { recursive: true })
   const paths = await core.initVault(join(root, 'vault'), { git: false })
-  const made = await core.createBot(paths, { name: 'Engram' })
+  const made = await core.createBot(paths, { name: 'Openus' })
   const friends = friendDesk({ paths, secrets: memorySecrets(), transport: allowed => core.pairedTransport(core.pairedHub(), '10.156.0.1', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   const bot = await updateBot(paths, made.id, { primary: true })
   const jobs: ToolSessionJob[] = [], quick: string[] = []

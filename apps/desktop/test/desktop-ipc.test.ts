@@ -105,7 +105,7 @@ describe('desktop IPC ownership and permissions', () => {
 
   it('refuses preparation without a visible app and selected source', () => {
     deps.visible = false
-    expect(() => prepare()).toThrow('Show Engram')
+    expect(() => prepare()).toThrow('Show Openus')
     deps.visible = true
     deps.bindings = []
     expect(() => prepare()).toThrow('Connect an app window')
@@ -256,8 +256,8 @@ it('records stream events and capture denial reasons', async () => {
   expect(deps.flog).toHaveBeenCalledWith('desktop-stream', JSON.stringify({ lane, event: 'retry', reason: 'track-ended', attempt: 1 }))
   expect(() => call('desktop:previewStreamEvent', lane, { event: 'bogus' })).toThrow('Invalid')
   deps.visible = false
-  expect(() => prepare()).toThrow('Show Engram')
-  expect(deps.flog.mock.calls.some(([, data]) => JSON.parse(data).reason === 'Show Engram before starting a window view.')).toBe(true)
+  expect(() => prepare()).toThrow('Show Openus')
+  expect(deps.flog.mock.calls.some(([, data]) => JSON.parse(data).reason === 'Show Openus before starting a window view.')).toBe(true)
   deps.visible = true
   prepare(); deps.capture.mockRejectedValue(new Error('Window inspection failed'))
   const callback = capture(); await flush()
@@ -267,7 +267,7 @@ it('records stream events and capture denial reasons', async () => {
 
 it('refuses window views while the owner window is minimized and allows them after restore', () => {
   deps.minimized = true
-  expect(() => prepare()).toThrow('Show Engram before starting a window view.')
+  expect(() => prepare()).toThrow('Show Openus before starting a window view.')
   deps.minimized = false
   expect(prepare()).toEqual(expect.any(String))
 })

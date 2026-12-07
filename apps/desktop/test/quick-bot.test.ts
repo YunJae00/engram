@@ -7,7 +7,7 @@ import { quickBotBounds, quickPrimary } from '../src/main/quick-bot.js'
 async function twoBots() {
   await mkdir(resolve('tmp'), { recursive: true })
   const paths = await initVault(await mkdtemp(resolve('tmp/quick-primary-')), { git: false })
-  const a = await createBot(paths, { name: 'Engram' })
+  const a = await createBot(paths, { name: 'Openus' })
   await createBot(paths, { name: 'Other' })
   return { paths, a, file: join(paths.cache, 'bots.json') }
 }

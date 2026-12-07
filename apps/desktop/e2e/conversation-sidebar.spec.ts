@@ -135,7 +135,7 @@ test('conversation rows show persisted previews, timestamps and avatars after re
   await expect(first.locator('.sidebar-conversation-content')).toHaveAttribute('title', new Date(STAMP).toLocaleString('en-US'))
 })
 
-test('Engram navigation is inside its menu and the menu stays within the window', async () => {
+test('Openus navigation is inside its menu and the menu stays within the window', async () => {
   await showSidebar()
   for (const activity of ['sky', 'list', 'mission']) await expect(page.getByTestId(`activity-${activity}`)).toHaveCount(0)
   await expect(page.getByTestId('activity-bots')).toHaveCount(0)

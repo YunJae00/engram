@@ -39,7 +39,7 @@ afterEach(() => { control.endDesktopTurn(lane); access.closeDesktopAccess() })
 it('lists two windows then binds, reads and types without cancelling its own selection', async () => {
   expect(await access.desktopWindows()).toHaveLength(2)
   const read = await control.readControlledDesktop(lane, undefined, true, 'Untitled')
-  await control.actOnDesktop(lane, { kind: 'type', snapshot: read.snapshot, text: 'Engram input test' })
+  await control.actOnDesktop(lane, { kind: 'type', snapshot: read.snapshot, text: 'Openus input test' })
   expect(fake.request).toHaveBeenCalledWith('type', expect.objectContaining({ window: '100', lease: 'native-100' }))
   expect(control.desktopControlStatus()).toMatchObject({ state: 'running', lane })
   await control.readControlledDesktop(lane, undefined, true, 'Other notes')

@@ -23,7 +23,7 @@ final class HostMonitor: @unchecked Sendable {
     func start() { try? ensureRunning() }
     func ensureRunning() throws {
         if running { return }
-        guard permissionState()["inputMonitoring"] == true else { throw DesktopFailure("Allow Engram in System Settings → Privacy & Security → Input Monitoring") }
-        do { try input.start(); running = true } catch { throw DesktopFailure("Input monitoring could not start. Quit and reopen Engram") }
+        guard permissionState()["inputMonitoring"] == true else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Input Monitoring") }
+        do { try input.start(); running = true } catch { throw DesktopFailure("Input monitoring could not start. Quit and reopen Openus") }
     }
 }

@@ -29,7 +29,7 @@ it('stops at reported token usage even when the engine ignores cancellation', as
   expect(result.tokensUsed).toBe(100)
 })
 
-it('exposes the engine cut without waiting for an Engram tool call', async () => {
+it('exposes the engine cut without waiting for an Openus tool call', async () => {
   const delivered: string[] = []
   let receive: ((text: string) => Promise<boolean>) | null = null
   const engine = { runTools: async (job: ToolSessionJob) => {

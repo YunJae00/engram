@@ -85,7 +85,7 @@ async function measureLive(engine: EngineId): Promise<void> {
   const ask = '피그마 새 기능으로 광고 문구 3개'
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
-  await createBot(paths, { name: 'Engram' })
+  await createBot(paths, { name: 'Openus' })
   const haneul = await updateBot(paths, (await createBot(paths, { name: 'Haneul', purpose: 'finds material and gives its sources' })).id, { label: 'research' })
   const bora = await updateBot(paths, (await createBot(paths, { name: 'Bora', purpose: 'writes short copy' })).id, { label: 'copy' })
   await recordFacts(paths, haneul.id, ['looked up meeting-tool prices last week'])
@@ -167,7 +167,7 @@ async function measure(engine: EngineId): Promise<void> {
   const names = jobs[0]!.tools.map(one => one.name).filter(name => name !== 'collect_results')
   out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w').replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000')
   out['lead-runner-tools'] = toolText(jobs[0]!.tools)
-  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names, { native: jobs[0]!.native! }), menu: jobs[0]!.tools.map(one => one.name), self: { name: 'Engram' } }
+  shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names, { native: jobs[0]!.native! }), menu: jobs[0]!.tools.map(one => one.name), self: { name: 'Openus' } }
   const tools = worldTools(world, task)
   const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
   await runBot({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'deep', lookup: true, persona })
@@ -522,8 +522,8 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
 
 describe('one identity on every lead path', () => {
   it('the runner and the app lead open with the who sentence holding the bot\'s name, with the role only in a teammate\'s own room, and no turn names the bot a second time', () => {
-    const who = { 'app-lead': whoLine({ name: 'Engram' }), 'app-merge': whoLine({ name: 'Engram' }), 'app-mate': whoLine({ name: '보람', role: 'bookkeeping' }), 'app-mate-renamed': whoLine({ name: '한결', role: 'bookkeeping' }) }
-    expect(who['app-lead']).toBe('You are Engram, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+    const who = { 'app-lead': whoLine({ name: 'Openus' }), 'app-merge': whoLine({ name: 'Openus' }), 'app-mate': whoLine({ name: '보람', role: 'bookkeeping' }), 'app-mate-renamed': whoLine({ name: '한결', role: 'bookkeeping' }) }
+    expect(who['app-lead']).toBe('You are Openus, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
     expect(who['app-mate']).toBe('You are 보람, bookkeeping, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
     expect(whoLine()).toBe('You are a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
     for (const engine of ENGINES) expect(shapes[engine]['lead-runner']!.system.split('\n')[0], engine).toBe(who['app-lead'])

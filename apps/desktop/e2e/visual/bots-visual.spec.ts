@@ -248,7 +248,7 @@ test.describe('visual', () => {
       await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme }))
       await mkdir(join(profile, 'mock')); await writeFile(join(profile, 'mock', 'default.txt'), 'OK')
       const app = await electron.launch({ args: [fileURLToPath(new URL('../../out/main/index.js', import.meta.url)), '--no-sandbox'], env: {
-        ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: profile, ENGRAM_ONBOARD_ROOT: join(root, 'Engram'),
+        ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: profile, ENGRAM_ONBOARD_ROOT: join(root, 'Openus'),
         ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_BROWSER_EXTERNAL: '0',
       } })
       try {

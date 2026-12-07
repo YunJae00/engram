@@ -54,7 +54,7 @@ export function SidebarMenu({ activity, onNavigate }: {
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <span className="workspace-name">Engram</span>
+        <span className="workspace-name">Openus</span>
         <ChevronDown className="workspace-chevron" size={13} strokeWidth={1.8} aria-hidden />
       </button>
 

@@ -47,7 +47,7 @@ export function stopExternalCalls(): void {
 const objectSchema = (properties: Record<string, object>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const BEGIN = { name: 'engram_begin', description: 'Start a task for the person. They approve the exact goal before any data or controls are available, and a visible conversation records the work.', inputSchema: objectSchema({ goal: { type: 'string', maxLength: 4000 } }, ['goal']) }
 const FINISH = { name: 'engram_finish', description: 'Check requested page checks, evidence receipts, document readback and supported arithmetic, then record a result. This does not prove task or visual correctness; state unverified parts explicitly.', inputSchema: objectSchema({ summary: { type: 'string', maxLength: 8000 } }, ['summary']) }
-const ROUTINE = { name: 'engram_routine', description: 'Read a saved routine and its starting URLs, method and checks. Returns instructions, not an executed result. Perform the steps with Engram tools.', inputSchema: objectSchema({ id: { type: 'string', maxLength: 200 } }, ['id']) }
+const ROUTINE = { name: 'engram_routine', description: 'Read a saved routine and its starting URLs, method and checks. Returns instructions, not an executed result. Perform the steps with Openus tools.', inputSchema: objectSchema({ id: { type: 'string', maxLength: 200 } }, ['id']) }
 const KEEP = { name: 'engram_keep', description: 'After a task\'s result is recorded, ask the person to confirm it succeeded and save its goal, starting URLs and method as a routine. Never for incomplete work.', inputSchema: objectSchema({ name: { type: 'string', minLength: 1, maxLength: 100 } }, ['name']) }
 
 function availableTools(ctx: VaultContext, lane: string, office: boolean): AgentTool[] {
@@ -62,7 +62,7 @@ async function approve(name: string, args: Record<string, unknown>, signal: Abor
   const detail = JSON.stringify(args, null, 2)
   if (detail.length > 16000) throw new Error('Request is too large to review. Split it into smaller operations.')
   const owner = askOwner()
-  if (!owner) throw new Error('The person could not be asked because Engram is not on screen. Stop and explain what remains undone.')
+  if (!owner) throw new Error('The person could not be asked because Openus is not on screen. Stop and explain what remains undone.')
   const answer = await dialog.showMessageBox(owner, { type: 'question', title: 'External AI request', message: name === KEEP.name ? 'Was this task completed correctly? Save it as a routine?' : `Allow ${name}?`, detail: `An external client requests this operation. Returned data will be sent to that client and may reach its AI provider. Only this operation is approved.\n\n${detail}`, buttons: ['Deny', name === KEEP.name ? 'Confirm and save' : 'Allow once'], defaultId: 0, cancelId: 0, signal })
   signal.throwIfAborted()
   if (answer.response !== 1) throw new Error('The person declined. Stop and explain what remains undone.')
@@ -118,7 +118,7 @@ async function changeEnabled(value: boolean): Promise<ReturnType<typeof external
       authenticated = true
       authenticatedSockets.add(socket)
       if (message.method === 'cancel') { if (id === currentId) running?.abort(); return }
-      if (!enabled || !bound || bound !== context) { send(id, undefined, 'Open a workspace in Engram and reconnect.'); return }
+      if (!enabled || !bound || bound !== context) { send(id, undefined, 'Open a workspace in Openus and reconnect.'); return }
       if (running || busy) { send(id, undefined, 'Another external operation is running. Wait for its result.'); return }
       if (seen.has(id)) { send(id, undefined, 'Duplicate request id. Inspect the prior result; do not replay an operation.'); return }
       if (seen.size >= 1000) { send(id, undefined, 'Session limit reached. Finish and reconnect.'); return }

@@ -449,7 +449,7 @@ it('an earlier version another chat\'s task folder also holds is not removed by 
   expect((await readFile(first.path)).equals(data)).toBe(true)
 })
 
-it('a file this chat made lands at the place in the person\'s folder it was asked for, while the tasks folder and Engram\'s own folders stay put', async () => {
+it('a file this chat made lands at the place in the person\'s folder it was asked for, while the tasks folder and Openus\'s own folders stay put', async () => {
   const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-7')
   await mkdir(paths.cache, { recursive: true })
   await writeFile(join(paths.cache, 'x.md'), 'x')
@@ -462,7 +462,7 @@ it('a file this chat made lands at the place in the person\'s folder it was aske
   for (const from of ['tasks', join(paths.cache, 'x.md')]) await expect(move.run({ moves: [{ from, to: '메모/x.md' }] }, { task: '' })).rejects.toThrow()
 })
 
-it('a name with folders puts the made file at that place in the person\'s folder in the same call, for text and workbooks alike, and never over a file or into Engram\'s folders', async () => {
+it('a name with folders puts the made file at that place in the person\'s folder in the same call, for text and workbooks alike, and never over a file or into Openus\'s folders', async () => {
   const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-9')
   const tools = botFileTools(paths, 'lane', [], [task])
   const run = async (name: string, args: Record<string, unknown>) => JSON.parse(await tools.find(tool => tool.name === name)!.run(args, { task: 'Keep the bike log.' }))
@@ -476,7 +476,7 @@ it('a name with folders puts the made file at that place in the person\'s folder
   expect((await readFile(join(paths.workspace, '자전거', '연비', '주행.xlsx'))).length).toBeGreaterThan(0)
   await expect(run('file_create_copy', { name: '자전거/정비-기록.md', content: '다른 내용\n' })).rejects.toThrow(/already exists/)
   expect(await readFile(join(paths.workspace, '자전거', '정비-기록.md'), 'utf8')).toBe('체인 오일 11월\n')
-  await expect(run('file_create_copy', { name: join(paths.cache, '몰래.md'), content: 'x\n' })).rejects.toThrow(/Engram's folders/)
+  await expect(run('file_create_copy', { name: join(paths.cache, '몰래.md'), content: 'x\n' })).rejects.toThrow(/Openus's folders/)
   expect(JSON.parse(await tools.find(tool => tool.name === 'file_create_copy')!.run({ name: '그냥-메모.md', content: 'y\n' }, { task: '' })).taskPath).toEqual(expect.any(String))
   const renderTool = ((options: { save(name: string, data: Buffer, args: Record<string, unknown>): Promise<Record<string, unknown>> }) => ({ name: 'render_file', description: '', argsSchema: {}, run: async (args: Record<string, unknown>) => JSON.stringify(await options.save(String(args.name), Buffer.from('%PDF-1.4\n'), args)) })) as unknown as NonNullable<Parameters<typeof fileTools>[5]['renderTool']>
   const render = fileTools(paths, 'lane', [], [task], {}, { ...appFileHost, renderTool }).find(tool => tool.name === 'render_file')!

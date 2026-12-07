@@ -46,7 +46,7 @@ test('a connected conversation edits an owned app while another conversation rec
       return window.isFocused()
     })
     expect(focused).toBe(true)
-    await page.getByTestId('bots-input').fill('In the app window "Engram owned macOS fixture", change only the Fixture message field from "owned fixture initial" to "Background draft verified" and confirm the saved field value. Keep my keyboard focus in Engram. Also read the current Calculator display without changing it. Do not send anything or touch the password field.')
+    await page.getByTestId('bots-input').fill('In the app window "Openus owned macOS fixture", change only the Fixture message field from "owned fixture initial" to "Background draft verified" and confirm the saved field value. Keep my keyboard focus in Openus. Also read the current Calculator display without changing it. Do not send anything or touch the password field.')
     await page.getByTestId('bots-input').press('Enter')
     await expect.poll(() => events.some(e => e.type === 'bot:step'), { timeout: 60000 }).toBe(true)
     await page.getByTestId(`bot-${human.id}`).click()
@@ -92,7 +92,7 @@ test('a connected conversation edits an owned app while another conversation rec
     const windows = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => w.webContents.getURL()))
     expect(windows).toHaveLength(1)
     const metadata = await app.evaluate(({ app }) => ({ version: app.getVersion(), packaged: app.isPackaged }))
-    await writeFile(join(data, 'result.json'), JSON.stringify({ passed: true, metadata, focusLosses, windows, input: 'Synthetic Playwright typing; not physical human input', permission: 'CLI inherited; not standalone packaged authorization', setupIntervention: 'Focused the owned test Engram window before measuring; no activation after task start', events }, null, 2))
+    await writeFile(join(data, 'result.json'), JSON.stringify({ passed: true, metadata, focusLosses, windows, input: 'Synthetic Playwright typing; not physical human input', permission: 'CLI inherited; not standalone packaged authorization', setupIntervention: 'Focused the owned test Openus window before measuring; no activation after task start', events }, null, 2))
     console.log('BACKGROUND_CONVERSATION_EVIDENCE', data)
   } catch (error) {
     await writeFile(join(data, 'failure.txt'), error instanceof Error ? error.stack ?? error.message : String(error))

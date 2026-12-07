@@ -109,7 +109,7 @@ test('the add menu expands above the input, attaches files and opens the app wit
   await expect.poll(visible).toBe(true)
   await popup.getByRole('button', { name: 'Quick chat actions', exact: true }).click()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => !window.webContents.getURL().endsWith('#quick'))!.minimize())
-  await popup.getByRole('button', { name: 'Open Engram', exact: true }).click()
+  await popup.getByRole('button', { name: 'Open Openus', exact: true }).click()
   await expect.poll(visible).toBe(false)
   expect(await app.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows().find(window => !window.webContents.getURL().endsWith('#quick'))!

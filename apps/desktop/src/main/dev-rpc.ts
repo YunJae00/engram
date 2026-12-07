@@ -47,7 +47,7 @@ export class DevRpc {
     if (!this.failure) this.child.stdin.write(JSON.stringify(message) + '\n')
   }
   async initialize(): Promise<void> {
-    await this.send('initialize', { clientInfo: { name: 'engram', title: 'Engram', version: '1.0' }, capabilities: { experimentalApi: true } })
+    await this.send('initialize', { clientInfo: { name: 'engram', title: 'Openus', version: '1.0' }, capabilities: { experimentalApi: true } })
     this.write({ method: 'initialized' })
   }
   send(method: string, params: Payload, timeout = 60_000): Promise<Payload> {

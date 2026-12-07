@@ -270,7 +270,7 @@ export function renderSkillMd(slug: string, folder: string, draft: SkillDraft): 
     `description: ${JSON.stringify(draft.description.replace(/[\r\n]+/g, ' ').trim())}`,
     '---',
     '',
-    `<!-- engram:skill v1 folder=${folder} — distilled by Engram from your own notes; edit freely, edits are never overwritten -->`,
+    `<!-- engram:skill v1 folder=${folder} — distilled by Openus from your own notes; edit freely, edits are never overwritten -->`,
     '',
     `# ${draft.title.trim()}`,
     '',

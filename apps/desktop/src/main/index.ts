@@ -1,4 +1,4 @@
-import { createPidLedger, engineCwd, FRIEND_LINK, joinTeam, killAllEngineChildrenSync, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
+import { createPidLedger, engineCwd, isFriendLink, joinTeam, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
 import { app, BrowserWindow, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -59,20 +59,20 @@ import { activeAccountProfile } from './account-profiles.js'
 import { recordStalls } from './stall-recorder.js'
 import { markFirstSetup } from './first-setup.js'
 import { friendLoopback } from './friend-window.js'
+import { userDataPath } from './user-data.js'
 
-if (process.env['ENGRAM_USERDATA']) app.setPath('userData', process.env['ENGRAM_USERDATA'])
+app.setPath('userData', userDataPath(app.getPath('appData'), process.env['ENGRAM_USERDATA']))
 initLog(join(app.getPath('userData'), 'logs'))
 initAgentBrowser({ profileDir: join(app.getPath('userData'), 'agent-browser-profile'), downloads: app.getPath('downloads'), freeMemory: availableMemory, importSession: autoImportSession, pagesShown: nativePagesVisible })
 
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.engram.app')
 
 const singleInstance = !app.isPackaged || app.requestSingleInstanceLock()
-const LINK_SCHEME = FRIEND_LINK.slice(0, FRIEND_LINK.indexOf(':'))
-const linkIn = (args: readonly string[]): string | undefined => args.find(arg => arg.startsWith(FRIEND_LINK))
+const linkIn = (args: readonly string[]): string | undefined => args.find(isFriendLink)
 if (!singleInstance) {
   app.quit()
 } else {
-  if (app.isPackaged) app.setAsDefaultProtocolClient(LINK_SCHEME)
+  if (app.isPackaged) for (const scheme of LINK_SCHEMES) app.setAsDefaultProtocolClient(scheme)
   app.on('open-url', (event, url) => { event.preventDefault(); surfaceMain(); friendLinkOpened(url) })
   app.on('second-instance', (_event, argv) => { surfaceMain(); const link = linkIn(argv); if (link) friendLinkOpened(link) })
   const launched = linkIn(process.argv)
@@ -208,7 +208,7 @@ async function createMainWindow(hash?: string): Promise<void> {
     minHeight: 560,
     show: false,
     backgroundColor: appGround(),
-    title: 'Engram',
+    title: 'Openus',
     ...(framelessOk
       ? {
           titleBarStyle: 'hidden' as const,
@@ -248,7 +248,7 @@ async function createMainWindow(hash?: string): Promise<void> {
     }
   })
   mainWin.webContents.on('unresponsive', () => {
-    stopDesktopControl('Engram stopped responding. Computer control was stopped.')
+    stopDesktopControl('Openus stopped responding. Computer control was stopped.')
     logResponsiveness('renderer-unresponsive')
   })
   mainWin.webContents.on('responsive', () => logResponsiveness('renderer-responsive'))
@@ -258,7 +258,7 @@ async function createMainWindow(hash?: string): Promise<void> {
   mainWin.webContents.on('did-finish-load', () => { const value = mainWin?.isFocused() ?? false; broadcast({ type: 'window:focus', value }); mainFocus(value) })
   mainWin.on('leave-full-screen', () => broadcast({ type: 'window:fullscreen', value: false }))
   mainWin.on('close', (event) => {
-    stopDesktopControl('Engram was closed.')
+    stopDesktopControl('Openus was closed.')
     abortAllChat('panel')
     if (!quitting && !isHidden) {
       event.preventDefault()
@@ -374,7 +374,7 @@ async function startResidency(ctx: VaultContext): Promise<void> {
 function registerBaseIpc(): void {
   setRoomShell({
     make: () => {
-      const win = new BrowserWindow({ width: 440, height: 680, minWidth: 340, minHeight: 420, show: false, title: 'Engram', webPreferences })
+      const win = new BrowserWindow({ width: 440, height: 680, minWidth: 340, minHeight: 420, show: false, title: 'Openus', webPreferences })
       hardenWebContents(win.webContents)
       return win
     },
@@ -420,7 +420,7 @@ function registerBaseIpc(): void {
   registerMcpIpc()
 
   ipcMain.handle('onboard:defaults', async () => ({
-    defaultRoot: process.env['ENGRAM_ONBOARD_ROOT'] ?? join(app.getPath('home'), 'Engram'),
+    defaultRoot: process.env['ENGRAM_ONBOARD_ROOT'] ?? join(app.getPath('home'), 'Openus'),
   }))
 
   ipcMain.handle('import:pick', async () => {
@@ -520,7 +520,11 @@ app.whenReady().then(async () => {
   void sweepStaleEnginePids(enginePidLedger).then(({ killed }) => {
     if (killed.length > 0) console.log(`[engram] reaped ${killed.length} engine orphan(s) from a previous run`)
   })
-  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+  if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: 'Openus' })
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
+    { label: 'Openus', submenu: [{ role: 'about', label: 'About Openus' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Openus' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Openus' }] },
+    { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+  ]) : null)
   if (!isDev) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({
@@ -601,7 +605,7 @@ app.on('before-quit', (event) => {
   markQuit(`before-quit native=${nativeBrowserRunning()} dev=${developersRunning()} runtime=${runtimeProcessesRunning()}`)
   flog('quit', `before-quit native=${nativeBrowserRunning()} dev=${developersRunning()} runtime=${runtimeProcessesRunning()}`)
   stopSemantic()
-  stopDesktopControl('Engram is closing.')
+  stopDesktopControl('Openus is closing.')
   const restoringApps = desktopRestoring()
   const restoredApps = closeDesktopAccess()
   quitting = true

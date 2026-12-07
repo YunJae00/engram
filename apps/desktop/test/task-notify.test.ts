@@ -68,7 +68,7 @@ it('holds completion while the renderer has queued work even after host pending 
 const at = (id: string, state: string, extra: object = {}) => ({ id, botId: `bot-${id}`, state, approvals: [], ...extra }) as unknown as DelegatedTask
 const open = { approvals: [{ answer: undefined }] }
 
-it('shows no in-app notice for a done task while Engram is focused', () => {
+it('shows no in-app notice for a done task while Openus is focused', () => {
   mocks.focused = true
   const broadcast = vi.fn()
   for (const task of [at('f-done', 'done'), at('f-paused', 'waiting'), at('f-q', 'waiting', { question: 'Which?' }), at('f-ap', 'waiting', open)]) notifyTask(task, broadcast)
@@ -108,7 +108,7 @@ it.each(kinds.map(([state, extra], n) => [n, state, extra] as const))('speaks th
   expect(mocks.last.body).toMatch(/[가-힣]/)
   notifyTask(at(`en-${n}`, state, { ...extra, goal: 'Tidy the report' }), vi.fn())
   expect(`${mocks.last.title} ${mocks.last.body}`).not.toMatch(/[가-힣]/)
-  if (state === 'failed') expect(mocks.last.title).toBe('Engram: Stopped')
+  if (state === 'failed') expect(mocks.last.title).toBe('Openus: Stopped')
 })
 
 const ko = [{ role: 'user', text: '보고서 정리해줘' }]
@@ -124,7 +124,7 @@ it('puts the bot name in a title that follows the conversation language', () => 
   notifyTask(at('name-latest', 'done', { goal: '보고서 정리' }), vi.fn(), 'all', [...ko, { role: 'user', text: 'Now in English' }], 'Research')
   expect(mocks.last.title).toBe('Research: Done')
   notifyTask(at('name-none', 'done', { goal: '보고서 정리' }), vi.fn())
-  expect(mocks.last.title).toBe('Engram: 다 했어요')
+  expect(mocks.last.title).toBe('Openus: 다 했어요')
 })
 
 it('keeps task contents out of the notification', () => {

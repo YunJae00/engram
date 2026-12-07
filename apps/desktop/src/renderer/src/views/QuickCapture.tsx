@@ -92,13 +92,13 @@ export function QuickCapture() {
     <div ref={barRef} className="quick-content">
     {menu && <div ref={menuRef} id="quick-actions" className="quick-menu" role="group" aria-label="Quick chat actions">
       <button type="button" disabled={attaching || busy} onClick={() => void attach()}><Paperclip size={16} aria-hidden />Attach files</button>
-      <button type="button" onClick={() => { setMenu(false); void api.quickOpenApp() }}><ExternalLink size={16} aria-hidden />Open Engram</button>
+      <button type="button" onClick={() => { setMenu(false); void api.quickOpenApp() }}><ExternalLink size={16} aria-hidden />Open Openus</button>
     </div>}
     <div className="quick-bar">
     {files.length > 0 && <div className="quick-files" aria-label="Attached files">{files.map(file => <button type="button" key={file.id} disabled={busy || attaching} aria-label={`Remove ${file.name}`} title={file.name} onClick={() => setFiles(prior => prior.filter(one => one.id !== file.id))}><span>{file.name}</span><X size={12} aria-hidden /></button>)}</div>}
     <div className="quick-row">
     <button type="button" ref={addRef} className="quick-add" aria-label="Quick chat actions" aria-controls="quick-actions" aria-expanded={menu} disabled={busy || attaching} onClick={() => setMenu(prior => !prior)} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setMenu(true) } }}>{attaching ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Plus size={20} aria-hidden />}</button>
-    <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label="Bot message" data-testid="quick-input" placeholder="Ask Engram…" maxLength={20_000} value={text} readOnly={busy}
+    <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label="Bot message" data-testid="quick-input" placeholder="Ask Openus…" maxLength={20_000} value={text} readOnly={busy}
       onChange={event => { setText(event.target.value); setError('') }}
       onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }

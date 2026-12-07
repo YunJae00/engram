@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { encodePng, resample } from './gen-engram-char-sizes.mjs'
 import { rasterize } from './svg-raster.mjs'
 
-const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'build')
-const master = (file) => rasterize(readFileSync(join(dir, file), 'utf8'))
+const source = join(dirname(fileURLToPath(import.meta.url)), '..', 'build')
+const dir = process.argv[2] ?? source
+const master = (file) => rasterize(readFileSync(join(source, file), 'utf8'))
 const regular = master('icon.svg')
 const small = master('icon-small.svg')
 const SMALL_MAX = 48
@@ -68,7 +69,7 @@ writeFileSync(join(dir, 'icon-mac.png'), mac)
 writeFileSync(join(dir, 'icon.ico'), ico)
 for (const { file, png } of catalog) writeFileSync(join(set, file), png)
 const images = catalog.map(({ size, scale, file }) => ({ size: `${size}x${size}`, idiom: 'mac', filename: file, scale: `${scale}x` }))
-writeFileSync(join(set, 'Contents.json'), JSON.stringify({ images, info: { version: 1, author: 'engram' } }, null, 2))
+writeFileSync(join(set, 'Contents.json'), JSON.stringify({ images, info: { version: 1, author: 'openus' } }, null, 2))
 console.log(
   `icons written: icon.png (${png512.length} bytes) + icon-mac.png (${mac.length} bytes, ${MAC_BODY}/${MAC_CANVAS} grid) + icon.ico (${ico.length} bytes, ${icoSizes.join('/')}px) + ${set}`,
 )

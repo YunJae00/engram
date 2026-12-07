@@ -391,7 +391,7 @@ export function closeCodexSessions(): void {
 export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec, spare?: CodexSpare, resent = false): Promise<NativeResult> {
   if (job.signal?.aborted) return { answer: '', error: 'canceled' }
   const native = job.native, key = job.sessionKey, cwd = native?.cwd ?? job.workdir
-  if (native?.mode === 'each') return { answer: '', error: 'ChatGPT uses Engram tools in Ask every time mode; native commands are disabled.', commandsDenied: true }
+  if (native?.mode === 'each') return { answer: '', error: 'ChatGPT uses Openus tools in Ask every time mode; native commands are disabled.', commandsDenied: true }
   const signature = native ? signatureOf(native, spec) : JSON.stringify([cwd, spec.config, spec.instructions, spec.model, spec.env])
   sweep()
   let session = key ? sessions.get(key) : undefined

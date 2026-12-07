@@ -1,8 +1,9 @@
 appId: dev.engram.app
-productName: Engram
+productName: Openus
 protocols:
-  - name: Engram
+  - name: Openus
     schemes:
+      - openus
       - engram
 publish:
   provider: github
@@ -40,7 +41,7 @@ linux:
     - AppImage
     - tar.gz
   category: Office
-  maintainer: engram@local
+  maintainer: openus@local
   files:
     - out/**
     - package.json
@@ -73,8 +74,8 @@ mac:
   # null: skip electron-builder signing (stale seal on CI, personal cert locally); afterPack signs ad-hoc.
   identity: null
   extendInfo:
-    NSAppleEventsUsageDescription: Engram uses app automation to read and edit documents you choose.
-    NSScreenCaptureUsageDescription: Engram captures selected app windows when you ask it to inspect them.
+    NSAppleEventsUsageDescription: Openus uses app automation to read and edit documents you choose.
+    NSScreenCaptureUsageDescription: Openus captures selected app windows when you ask it to inspect them.
   category: public.app-category.productivity
   darkModeSupport: true
   files:

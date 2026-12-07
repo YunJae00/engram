@@ -190,7 +190,7 @@ export async function resetBotsToV2(paths: VaultPaths, opts: { now?: Date; renam
 
   const stamp = now.toISOString()
   const id = `bot-${Math.max(0, now.getTime()).toString(36)}-${randomInt(0x10000).toString(16)}`
-  const list = { version: 2, bots: [{ id, name: 'Engram', purpose: '', createdAt: stamp, updatedAt: stamp, primary: true }], dismissed: [] }
+  const list = { version: 2, bots: [{ id, name: 'Openus', purpose: '', createdAt: stamp, updatedAt: stamp, primary: true }], dismissed: [] }
   await mkdir(cache, { recursive: true })
   await publish(listFile, JSON.stringify(list, null, 2))
 }

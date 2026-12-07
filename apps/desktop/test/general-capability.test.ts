@@ -182,7 +182,7 @@ it('keeps the write, command and web gates', async () => {
   await nativeDecision(policy({ sandboxed: true, mode: 'auto' }), 'Bash', { command: 'curl x', dangerouslyDisableSandbox: true })
   expect(ask).toHaveBeenCalledTimes(2)
   const web = await nativeDecision(policy({}), 'WebFetch', { url: 'https://example.com' })
-  expect(web).toEqual({ behavior: 'deny', message: 'Use Engram\'s web tools so its connection and approval checks still apply.' })
+  expect(web).toEqual({ behavior: 'deny', message: 'Use Openus\'s web tools so its connection and approval checks still apply.' })
 })
 
 it('counts a rendered file as an output', () => {

@@ -46,8 +46,8 @@ internal static class ApplicationFrameFixture
         try {
             SetProcessDpiAwarenessContext(new IntPtr(-4));
             var foreground = GetForegroundWindow();
-            using (var target = new FixtureWindow { Text = "Engram frame test", Bounds = new Rectangle(160, 140, 640, 440), BackColor = Color.White })
-            using (var cover = new FixtureWindow { Text = "Engram occlusion test", Bounds = new Rectangle(440, 220, 340, 280), BackColor = Color.WhiteSmoke }) {
+            using (var target = new FixtureWindow { Text = "Openus frame test", Bounds = new Rectangle(160, 140, 640, 440), BackColor = Color.White })
+            using (var cover = new FixtureWindow { Text = "Openus occlusion test", Bounds = new Rectangle(440, 220, 340, 280), BackColor = Color.WhiteSmoke }) {
                 target.Show(); Application.DoEvents();
                 var info = new DesktopTarget { Handle = target.Handle, Pid = Process.GetCurrentProcess().Id };
                 IntPtr frame;

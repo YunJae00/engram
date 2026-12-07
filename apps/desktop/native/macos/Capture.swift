@@ -40,7 +40,7 @@ func hiddenProbeImage(_ id: CGWindowID, until deadline: Double) -> CGImage? {
 
 extension DesktopHost {
     func capture(_ request: [String: Any], window: Target) throws -> Any {
-        guard CGPreflightScreenCaptureAccess() else { throw DesktopFailure("Allow Engram in System Settings → Privacy & Security → Screen Recording") }
+        guard CGPreflightScreenCaptureAccess() else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Screen Recording") }
         let reading = try snapshot(request, window: window)
         let preview = request["preview"] as? Bool == true
         guard (reading.complete || (preview && reading.captureSafe)), !window.minimized else { throw DesktopFailure("The app cannot be captured safely. Observe again") }

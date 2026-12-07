@@ -44,7 +44,7 @@ export class CodexAccount {
         }
       } catch { this.close(new Error('The ChatGPT runtime returned an invalid response.')) }
     })
-    this.ready = this.send('initialize', { clientInfo: { name: 'engram', title: 'Engram', version: '1.0' } }).then(() => {
+    this.ready = this.send('initialize', { clientInfo: { name: 'engram', title: 'Openus', version: '1.0' } }).then(() => {
       this.child.stdin.write(JSON.stringify({ method: 'initialized', params: {} }) + '\n')
     })
   }

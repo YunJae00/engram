@@ -29,7 +29,7 @@ import {
   readRuns,
   type ScheduleDeps,
   employeesAnswer, teamFiles, lateShown, lateOwed, updateTask, jobEnded,
-  loadBots, FRIEND_LINK, LINK_CHARS,
+  loadBots, isFriendLink, LINK_CHARS,
   recordBotSites,
   addNotice,
   noticeText,
@@ -223,7 +223,7 @@ let lastFailures: JobFailure[] = []
 const heardLinks: string[] = []
 let hearLink: ((link: string) => Promise<void>) | undefined
 export function friendLinkOpened(link: string): void {
-  if (!link.startsWith(FRIEND_LINK) || link.length > LINK_CHARS) return
+  if (!isFriendLink(link) || link.length > LINK_CHARS) return
   if (hearLink) void hearLink(link).catch(error => flog('friends', error))
   else heardLinks.push(link)
 }
@@ -685,7 +685,7 @@ export function registerIpc(ctx: VaultContext): void {
     if (typeof input !== 'string' || !input.trim()) throw new Error('Enter a message.')
     const message = input.trim()
     await readChatAttachments(paths, attachments)
-    if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Engram Settings before starting a Bot.')
+    if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Openus Settings before starting a Bot.')
     const { bot, channel, history } = await quickPrimary(paths, lane => answering.has(lane) || tasks.activeChannels().includes(lane))
     const request = { engineId: '', botId: bot.id, channel, message, history, attachments }
     refuseLongMessage(message, threadKorean(request.message, history))

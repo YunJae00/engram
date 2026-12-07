@@ -62,7 +62,7 @@ test.beforeEach(async () => {
       ...process.env,
       ENGRAM_VAULT: '',
       ENGRAM_USERDATA: userData,
-      ENGRAM_ONBOARD_ROOT: join(await mkdtemp(join(REPO_TMP, 'e2e-onboard-')), 'Engram'),
+      ENGRAM_ONBOARD_ROOT: join(await mkdtemp(join(REPO_TMP, 'e2e-onboard-')), 'Openus'),
       ENGRAM_NO_GIT: '1',
       ENGRAM_NO_AUTOTIDY: '1',
       ENGRAM_ENGINE: 'none',

@@ -230,7 +230,7 @@ test('onboarding keeps the cream surface', async () => {
     app = await electron.launch({
       timeout: 90000,
       args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
-      env: { ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: userData, ENGRAM_ONBOARD_ROOT: join(parent, 'Engram'), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0' },
+      env: { ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: userData, ENGRAM_ONBOARD_ROOT: join(parent, 'Openus'), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0' },
     })
     const page = await app.firstWindow({ timeout: 90000 })
     await expect(page.getByTestId('onboard-step-1')).toBeVisible({ timeout: 60000 })

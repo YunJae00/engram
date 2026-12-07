@@ -27,7 +27,7 @@ const ENGLISH: Record<string, string> = {
   'onboard.checkAgain': 'Check connections again',
   'onboard.back': 'Back',
   'onboard.checkingAi': 'Checking AI…',
-  'onboard.finish': 'Start Engram',
+  'onboard.finish': 'Start Openus',
   'onboard.checkError': 'Could not check AI connections. Please retry before continuing.',
   'onboard.suggestFailed': 'Could not suggest a folder. Choose one to continue.',
   'onboard.signInCancelled': 'Sign-in was cancelled. Please try again.',
@@ -53,7 +53,7 @@ const ENGLISH: Record<string, string> = {
   'composer.queueHint': 'Send after this reply',
   'composer.attaching': 'Attaching files…',
   'composer.attachLimit': 'Attach up to {count} files per message.',
-  'welcome.placeholder': 'Ask Engram…',
+  'welcome.placeholder': 'Ask Openus…',
   'welcome.openWeb': 'Open the page panel',
   'model.systemAccount': 'System account',
   'model.limit5h': '5-hour limit',
@@ -109,7 +109,7 @@ const ENGLISH: Record<string, string> = {
 }
 
 const ALLOW = new Set([
-  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
+  'Openus', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
   'Chrome', 'Edge', 'Brave', 'Windows', 'Mac', 'MCP', 'CLI', 'API', 'URL', 'JSON',
   'PNG', 'JPG', 'JPEG', 'PDF', 'Cmd', 'Ctrl', 'Shift', 'Alt', 'Esc', 'Enter',
 ])

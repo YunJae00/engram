@@ -107,7 +107,7 @@ test('no engine → connect banner shows', async () => {
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
 })
 
-test('the Engram menu only navigates', async () => {
+test('the Openus menu only navigates', async () => {
   await page.getByTestId('engram-menu-button').click()
   await expect(page.getByTestId('engram-menu')).toBeVisible()
   expect(await page.getByTestId('engram-menu').getByRole('button').evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))).toEqual(['activity-bots', 'activity-sky', 'activity-list'])
@@ -123,7 +123,7 @@ test('help lives in Settings without duplicate quick actions', async () => {
   await expect(page.getByTestId('help-panel')).toHaveCount(0)
   const panel = page.getByTestId('settings-about')
   await expect(panel).toBeVisible()
-  await expect(panel.getByRole('heading', { name: 'Engram', exact: true })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Openus', exact: true })).toBeVisible()
   await expect(panel).not.toContainText('Keyboard shortcuts')
   await expect(panel.getByTestId('settings-version')).toBeVisible()
   await expect(page.getByTestId('settings-export-logs')).toHaveCount(0)

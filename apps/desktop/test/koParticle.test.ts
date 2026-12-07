@@ -9,7 +9,7 @@ describe('Korean particles after a filled value', () => {
     expect(title('아침 날씨')).toBe('아침 날씨가 나에 대해 기억하는 것')
     expect(title('새 코멧')).toBe('새 코멧이 나에 대해 기억하는 것')
     expect(title('일정 비서')).toBe('일정 비서가 나에 대해 기억하는 것')
-    expect(title('Engram')).toBe('Engram이(가) 나에 대해 기억하는 것')
+    expect(title('Openus')).toBe('Openus이(가) 나에 대해 기억하는 것')
     expect(title('')).toBe('이(가) 나에 대해 기억하는 것')
   })
 

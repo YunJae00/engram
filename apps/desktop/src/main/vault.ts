@@ -43,7 +43,7 @@ export async function configuredVaultRoot(): Promise<string | null> {
 }
 
 export async function saveVaultRoot(root: string): Promise<void> {
-  await registerWorkspace({ name: 'Engram', root, kind: 'personal' })
+  await registerWorkspace({ name: 'Openus', root, kind: 'personal' })
 }
 
 const filing = (settings: Parameters<typeof aiSelection>[0]) => ({ ...aiSelection(settings, 'filing'), engine: 'claude' as const })

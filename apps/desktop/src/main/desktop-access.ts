@@ -203,7 +203,7 @@ export async function bindDesktopForLane(lane: string, pick: { app?: string } = 
       if (receipt.foregroundRestored) flog('harness', JSON.stringify({ kind: 'host', operation: 'foreground-restored', lane, tool: 'app_read' }))
     }
     if (generation !== epoch || choices.get(lane) !== choice) throw new Error('This window selection was cancelled.')
-    if (keptOut(target.title)) throw new Error(`The person keeps "${target.title}" out of Engram's reach in Settings. Do not work in it; say so, and that they can allow it in Settings.`)
+    if (keptOut(target.title)) throw new Error(`The person keeps "${target.title}" out of Openus's reach in Settings. Do not work in it; say so, and that they can allow it in Settings.`)
     const taken = [...bindings.values()].find((binding) => !binding.host.closed && binding.window === target.window && binding.lane !== lane)
     if (taken && laneWorking(taken.lane)) throw new Error(`"${target.title}" belongs to another chat right now.`)
     if (taken) releaseDesktop(taken.lane)

@@ -75,8 +75,8 @@ describe('a bot sounds like a coworker who commits to the job', () => {
     expect(skillIndexLines([{ name: 'weather', description: 'd' }]).join('\n')).toContain('pass over one that does not fit without a word')
   })
 
-  it('never researches Engram or other agent products on the web', () => {
-    expect(openRuleLines().join('\n')).not.toMatch(/Never search the web for Engram/)
+  it('never researches Openus or other agent products on the web', () => {
+    expect(openRuleLines().join('\n')).not.toMatch(/Never search the web for Openus/)
     expect(openRuleLines().join('\n')).not.toContain('AgentX')
   })
 

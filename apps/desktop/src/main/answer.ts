@@ -79,7 +79,7 @@ const plainCourier: WebCourier = { fetchPage: (url, signal) => fetchPlainPage(ur
 
 export async function openWorld(dir: string, engine: Engine, courier: WebCourier = plainCourier): Promise<World> {
   const paths = await initVault(join(dir, 'vault'), { git: false })
-  const bot = await createBot(paths, { name: 'Engram' })
+  const bot = await createBot(paths, { name: 'Openus' })
   return { paths, botId: bot.id, engine, courier, history: [] }
 }
 

@@ -104,8 +104,8 @@ export async function joinTeam(
   const git = simpleGit({ binary: provider.git() })
   await git.clone(remoteUrl, paths.workspace)
   const clonedGit = simpleGit({ baseDir: paths.workspace, binary: provider.git() })
-  await clonedGit.addConfig('user.name', 'Engram')
-  await clonedGit.addConfig('user.email', 'engram@local')
+  await clonedGit.addConfig('user.name', 'Openus')
+  await clonedGit.addConfig('user.email', 'openus@local')
   await initVault(root, { git: false })
   return paths
 }

@@ -413,7 +413,7 @@ describe('opening apps', () => {
     deps.launch.mockResolvedValue({ opened: true, hiddenMs: 40, cycles: 1, windowVerified: true, foregroundChanged: true, foregroundRestored: restored, title: 'Editor' })
     const result = JSON.parse(await control.openDesktopApp(lane, 'Editor'))
     expect(result).toMatchObject({ opened: true, alreadyOpen: false, foregroundChanged: true, foregroundRestored: restored, title: 'Editor' })
-    expect(result.hint).toBe(restored ? 'The app came to the front for 40 ms and was hidden back; The app stays hidden from the screen. Read it with app_read; the person watches the preview card.' : 'The app took the screen and Engram could not return focus to the previous window. Do not call open_app again this turn; observe the app before proceeding.')
+    expect(result.hint).toBe(restored ? 'The app came to the front for 40 ms and was hidden back; The app stays hidden from the screen. Read it with app_read; the person watches the preview card.' : 'The app took the screen and Openus could not return focus to the previous window. Do not call open_app again this turn; observe the app before proceeding.')
   })
   it('reopens a running process without a window and reports unverified windows honestly', async () => {
     deps.bind.mockRejectedValueOnce(new Error('No open window matches "Editor".'))

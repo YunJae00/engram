@@ -5,7 +5,7 @@ import AppKit
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let window = NSWindow(contentRect: NSRect(x: 80, y: 120, width: 500, height: 320), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "Engram owned macOS fixture"
+        window.title = "Openus owned macOS fixture"
         let text = NSTextField(frame: NSRect(x: 30, y: 220, width: 420, height: 30))
         text.stringValue = "owned fixture initial"
         text.setAccessibilityLabel("Fixture message")

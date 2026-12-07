@@ -82,8 +82,8 @@ export class GitLayer {
 
   async init(): Promise<void> {
     await this.git.init(['-b', 'main'])
-    await this.git.addConfig('user.name', 'Engram')
-    await this.git.addConfig('user.email', 'engram@local')
+    await this.git.addConfig('user.name', 'Openus')
+    await this.git.addConfig('user.email', 'openus@local')
     await this.autoCommit('vault: initial commit')
   }
 

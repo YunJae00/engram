@@ -73,7 +73,7 @@ it('erases app-owned workspaces and settings only on next boot, preserving sign-
 it('refuses mixed workspaces and linked app data before confirmation', async () => {
   const root = await vault()
   await writeFile(join(root, 'outside.txt'), 'keep')
-  await expect(request()).rejects.toThrow('outside Engram')
+  await expect(request()).rejects.toThrow('outside Openus')
   expect(fake.confirm).not.toHaveBeenCalled()
 })
 

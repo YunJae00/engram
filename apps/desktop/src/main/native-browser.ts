@@ -101,7 +101,7 @@ export async function openNativeBrowser(): Promise<BrowserContext> {
   if (running?.context) return running.context
   if (!owner || owner.isDestroyed() || !home) throw new Error('Open the main window before starting the embedded browser')
   const executable = home.executable
-  if (!existsSync(executable)) throw new Error('Embedded browser is missing. Reinstall Engram or build the browser host.')
+  if (!existsSync(executable)) throw new Error('Embedded browser is missing. Reinstall Openus or build the browser host.')
   const requestedPort = Number(process.env['ENGRAM_AGENT_CDP'])
   const port = Number.isInteger(requestedPort) && requestedPort >= 1024 && requestedPort <= 65535 ? requestedPort : await freePort()
   const handle = owner.getNativeWindowHandle().readBigUInt64LE().toString()

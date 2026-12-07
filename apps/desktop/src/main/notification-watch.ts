@@ -8,6 +8,7 @@ import type { VaultContext } from './vault.js'
 
 const PRIVATE_RE = /password|passcode|비밀번호|인증\s*번호|verification code|security code|one-time|\botp\b|일회용/i
 const RETAIN_DAYS = 60
+const SELF = new Set(['openus', 'engram'])
 const DAY_MS = 86_400_000
 
 let vault: VaultContext | null = null
@@ -50,7 +51,7 @@ export async function readToasts(ctx: VaultContext, since: number, until = Date.
 
 async function off(toast: Toast): Promise<boolean> {
   const key = toastApp(toast, await appPaths())
-  return key === 'engram' || appKey(toast.app) === 'engram' || appsOff.has(key) || appsOff.has(appKey(toast.app))
+  return SELF.has(key) || SELF.has(appKey(toast.app)) || appsOff.has(key) || appsOff.has(appKey(toast.app))
 }
 
 export function onToastLine(json: string): void {

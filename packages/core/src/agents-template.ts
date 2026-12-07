@@ -9,8 +9,9 @@ export const AGENTS_MD_SHIPPED = [
   'a6ac304d6a3783a5',
   '4e6b93921044b7b1',
   '0ca1f1947659ed75',
+  'd779046162a567e1',
 ] as const
-export const AGENTS_MD_V1 = `# AGENTS.md — Engram librarian rules (v1)
+export const AGENTS_MD_V1 = `# AGENTS.md — Openus librarian rules (v1)
 
 This file is the single rulebook for the AI engine working in this vault.
 The librarian must behave identically no matter which engine runs it.

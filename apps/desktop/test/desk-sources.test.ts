@@ -78,7 +78,7 @@ it('reads downloads when the history has only one origin column', async () => {
   expect((await readNote(paths, DESK_NOTES.downloads)).body).toContain('work.example: 1 file, such as report.xlsx')
 })
 
-it.runIf(process.platform === 'win32')('reads recent files by name, leaving out Engram\'s own workspace', async () => {
+it.runIf(process.platform === 'win32')('reads recent files by name, leaving out Openus\'s own workspace', async () => {
   fake.settings = { workMap: false, workFiles: true, workApps: false }
   const recent = join(root, 'appdata', 'Microsoft', 'Windows', 'Recent')
   await mkdir(recent, { recursive: true })

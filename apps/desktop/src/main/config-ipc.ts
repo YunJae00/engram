@@ -102,13 +102,13 @@ export function registerConfigIpc(ctx: VaultContext): void {
 }
 
 export async function writeLogs(ctx: VaultContext, into: string): Promise<string> {
-    const target = join(into, `engram-logs-${Date.now()}`)
+    const target = join(into, `openus-logs-${Date.now()}`)
     await mkdir(target, { recursive: true })
     await cp(join(ctx.paths.views, 'logs'), join(target, 'librarian'), { recursive: true }).catch(() => undefined)
     await cp(join(app.getPath('userData'), 'logs'), join(target, 'field'), { recursive: true }).catch(() => undefined)
     await cp(join(app.getPath('userData'), 'engine-pids.json'), join(target, 'engine-pids.json')).catch(() => undefined)
     const versions = [
-      `engram ${app.getVersion()}`,
+      `Openus ${app.getVersion()}`,
       `electron ${process.versions.electron}`,
       `chrome ${process.versions.chrome}`,
       `node ${process.versions.node}`,

@@ -49,7 +49,7 @@ describe('a brain reached by key', () => {
     await setBrainConnection('codex', { baseUrl: 'https://gateway.example/v1/gateway', key: 'ck', model: 'gpt-5.6-terra' })
     expect(connectionEnvironment('codex')).toEqual({ ENGRAM_CODEX_KEY: 'ck' })
     expect(codexProviderOverrides()).toEqual([
-      'model_provider="engram"', 'model_providers.engram.name="Engram connection"', 'model_providers.engram.base_url="https://gateway.example/v1/gateway"',
+      'model_provider="engram"', 'model_providers.engram.name="Openus connection"', 'model_providers.engram.base_url="https://gateway.example/v1/gateway"',
       'model_providers.engram.env_key="ENGRAM_CODEX_KEY"', 'model_providers.engram.wire_api="responses"', 'model="gpt-5.6-terra"',
     ])
   })

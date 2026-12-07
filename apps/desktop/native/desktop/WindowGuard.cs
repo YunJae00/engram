@@ -51,7 +51,7 @@ internal sealed class WindowGuard : IDisposable
     private readonly Dictionary<string, Tuple<int, long, string>> Identities = new Dictionary<string, Tuple<int, long, string>>();
     private static readonly HashSet<string> ProtectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "engram", "electron", "system", "idle", "csrss", "smss", "services", "lsass", "wininit", "winlogon",
+        "openus", "engram", "electron", "system", "idle", "csrss", "smss", "services", "lsass", "wininit", "winlogon",
         "logonui", "consent", "credentialuibroker", "dwm", "sihost", "shellexperiencehost", "lockapp",
         "securityhealthhost", "securityhealthservice", "securityhealthsystray", "sechealthui", "msmpeng"
         , "cmd", "powershell", "pwsh", "windowsterminal", "wt", "conhost", "openconsole", "mintty", "bash",
@@ -188,11 +188,11 @@ internal sealed class WindowGuard : IDisposable
         using (var process = Process.GetProcessById(targetPid))
         {
             if (process.SessionId != SessionId || ProtectedNames.Contains(process.ProcessName))
-                throw new InvalidOperationException("System and Engram windows cannot be shared");
+                throw new InvalidOperationException("System and Openus windows cannot be shared");
             started = process.StartTime.ToUniversalTime().Ticks;
         }
         if (string.Equals(ProcessPath(targetPid), OwnerPath, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Engram windows cannot be shared");
+            throw new InvalidOperationException("Openus windows cannot be shared");
         RequireUserDesktop(thread);
         RequireUserProcess(targetPid);
         var generation = Lifetime.Track(handle);
@@ -223,7 +223,7 @@ internal sealed class WindowGuard : IDisposable
         using (var process = Process.GetProcessById(targetPid))
         {
             if (process.SessionId != SessionId || ProtectedNames.Contains(process.ProcessName))
-                throw new InvalidOperationException("System and Engram windows cannot be shared");
+                throw new InvalidOperationException("System and Openus windows cannot be shared");
             started = process.StartTime.ToUniversalTime().Ticks;
         }
         var normalized = raw.ToString(CultureInfo.InvariantCulture);
@@ -231,7 +231,7 @@ internal sealed class WindowGuard : IDisposable
         if (pid != 0 && Identities.TryGetValue(normalized, out prior) && (prior.Item1 != targetPid || prior.Item2 != started))
             throw new InvalidOperationException("The application process was replaced. Select the window again.");
         if (string.Equals(ProcessPath(targetPid), OwnerPath, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Engram windows cannot be shared");
+            throw new InvalidOperationException("Openus windows cannot be shared");
         RequireUserDesktop(thread);
         RequireUserProcess(targetPid);
         var generation = pid == 0 ? Lifetime.Select(handle) : Lifetime.Require(handle);

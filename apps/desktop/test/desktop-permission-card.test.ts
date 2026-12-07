@@ -23,7 +23,7 @@ import { answerHtml } from '../src/renderer/src/markdown.js'
 
 const LABELS = { en: { accessibility: 'Accessibility', screenRecording: 'Screen Recording', inputMonitoring: 'Input Monitoring' }, ko: { accessibility: '손쉬운 사용', screenRecording: '화면 기록', inputMonitoring: '입력 모니터링' } }
 const DENIED = { accessibility: 'Accessibility', screenRecording: 'Screen Recording', inputMonitoring: 'Input Monitoring' }
-const denial = (name: PermissionName) => new Error(`Allow Engram in System Settings → Privacy & Security → ${DENIED[name]}`)
+const denial = (name: PermissionName) => new Error(`Allow Openus in System Settings → Privacy & Security → ${DENIED[name]}`)
 const NAMES = Object.keys(DENIED) as PermissionName[]
 
 beforeEach(() => { vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin'); fake.send.mockClear(); fake.open.mockClear(); fake.ax.mockClear(); fake.screen = 'denied' })

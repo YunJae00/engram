@@ -86,14 +86,14 @@ const TABLE: [keyof typeof en, string][] = [
   ['sidebar.notificationsNew', 'Notifications, {n} new'],
   ['sidebar.clearRead', 'Clear read'],
   ['sidebar.clearFailed', 'Could not clear notifications. Try again.'],
-  ['sidebar.noticesEmpty', 'Nothing new. Scheduled results and ways of working Engram notices show up here.'],
+  ['sidebar.noticesEmpty', 'Nothing new. Scheduled results and ways of working Openus notices show up here.'],
   ['sidebar.noticeRunning', 'Running…'],
   ['sidebar.scheduled', 'Scheduled'],
   ['sidebar.stopTask', 'Stop “{name}”'],
   ['sidebar.stop', 'Stop'],
   ['sidebar.stopFailed', 'Could not stop it. Try again.'],
-  ['sidebar.engramMenu', 'Engram menu'],
-  ['sidebar.explore', 'Explore Engram'],
+  ['sidebar.engramMenu', 'Openus menu'],
+  ['sidebar.explore', 'Explore Openus'],
   ['sidebar.workspaces', 'Workspaces'],
   ['sidebar.deleteWorkspace', 'Delete workspace'],
   ['sidebar.deleteWorkspaceNamed', 'Delete workspace {name}'],
@@ -117,7 +117,7 @@ const PINNED_KO: Partial<Record<keyof typeof en, string>> = {
 
 const ALLOW_PHRASES = ['Claude Code', 'Claude Desktop']
 const ALLOW = new Set([
-  'Engram', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
+  'Openus', 'Claude', 'ChatGPT', 'Codex', 'OpenAI', 'Gemini', 'Sky', 'Orbit', 'GitHub', 'Obsidian',
   'Chrome', 'Edge', 'Brave', 'Windows', 'Mac', 'MCP', 'CLI', 'API', 'URL', 'JSON',
   'PNG', 'JPG', 'JPEG', 'PDF', 'Cmd', 'Ctrl', 'Shift', 'Alt', 'Esc', 'Enter',
 ])

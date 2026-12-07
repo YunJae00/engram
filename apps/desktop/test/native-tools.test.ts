@@ -29,7 +29,7 @@ describe('native tool policy', () => {
     expect((await nativeDecision(policy(), 'Read', { file_path: join(root, 'outside', 'x.txt') })).message).toContain('attach')
   })
 
-  it('reads what the person keeps in their workspace, but not Engram\'s store or another chat\'s task folder, and writes nothing there', async () => {
+  it('reads what the person keeps in their workspace, but not Openus\'s store or another chat\'s task folder, and writes nothing there', async () => {
     const workspace = join(root, 'ws'), store = join(workspace, '.engram'), mine = join(workspace, 'tasks', 'bot-1')
     await Promise.all([join(workspace, 'fixtures'), store, mine, join(workspace, 'tasks', 'bot-2')].map(path => mkdir(path, { recursive: true })))
     const inside: NativePolicy = { cwd: mine, roots: [mine], workspace, cacheDir: store, privateDir, commands: { allowed: false }, named: 'fixtures/meeting-notes.md 오타 고쳐줘\nbots.json이랑 theirs.md, kept.md도 봐줘' }
@@ -185,7 +185,7 @@ describe('native tool policy', () => {
   it('leaves questions to ask_person and refuses unknown tools', async () => {
     expect((await nativeDecision(policy(), 'AskUserQuestion', {})).message).toContain('ask_person')
     expect((await nativeDecision(policy(), 'WebFetch', { url: 'http://127.0.0.1/admin' })).behavior).toBe('deny')
-    expect((await nativeDecision(policy(), 'WebSearch', { query: 'search' })).message).toContain('Engram\'s web tools')
+    expect((await nativeDecision(policy(), 'WebSearch', { query: 'search' })).message).toContain('Openus\'s web tools')
     expect((await nativeDecision(policy(), 'Mystery', {})).behavior).toBe('deny')
     for (const name of ['Agent', 'Task', 'Skill']) expect((await nativeDecision(policy(), name, {})).behavior).toBe('deny')
   })

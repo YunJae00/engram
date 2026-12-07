@@ -1,6 +1,6 @@
 # Third-party notices
 
-Engram is licensed under MIT. Third-party software retains its own licenses.
+Openus is licensed under MIT. Third-party software retains its own licenses.
 
 ## OpenAI Codex
 

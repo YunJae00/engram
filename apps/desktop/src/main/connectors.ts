@@ -70,7 +70,7 @@ export function connectorClient(deps: { secrets: SecretStore; openBrowser(url: s
     }
     const provider: OAuthClientProvider = {
       get redirectUrl() { return back?.url ?? NO_RETURN },
-      get clientMetadata() { return { client_name: 'Engram', redirect_uris: [back?.url ?? NO_RETURN], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } },
+      get clientMetadata() { return { client_name: 'Openus', redirect_uris: [back?.url ?? NO_RETURN], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } },
       state: () => state,
       clientInformation: async () => {
         const client = (await kept(connector.id)).client
@@ -97,7 +97,7 @@ export function connectorClient(deps: { secrets: SecretStore; openBrowser(url: s
     }
     const open = async (): Promise<{ client: Client; transport: StreamableHTTPClientTransport }> => {
       const transport = new StreamableHTTPClientTransport(new URL(connector.address), { authProvider: provider, fetch: guarded })
-      const client = new Client({ name: 'Engram', version: '1.0.0' })
+      const client = new Client({ name: 'Openus', version: '1.0.0' })
       await client.connect(transport, { signal: deadline, timeout: ms })
       return { client, transport }
     }
@@ -148,7 +148,7 @@ async function listenForCode(state: string): Promise<{ url: string; code: Promis
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
     if (url.pathname !== '/callback') { response.writeHead(404).end(); return }
-    response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('Engram: you can close this tab.')
+    response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('Openus: you can close this tab.')
     settle(url.searchParams.get('state') === state ? url.searchParams.get('code') ?? undefined : undefined)
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

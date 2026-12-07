@@ -62,7 +62,7 @@ test('low memory rejects a new embedded browser without blocking the app', async
   expect(await page.evaluate(() => window.engram.botsList())).toHaveLength(4)
 })
 
-test('Engram keeps navigation in its menu with aligned icons and leaves status in the sidebar footer', async () => {
+test('Openus keeps navigation in its menu with aligned icons and leaves status in the sidebar footer', async () => {
   const sidebar = page.getByTestId('app-sidebar')
   await expect(sidebar.locator('.sidebar-nav-row')).toHaveCount(0)
   await expect(sidebar.getByTestId('sidebar-search-toggle')).toHaveCount(0)

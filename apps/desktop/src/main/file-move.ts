@@ -27,7 +27,7 @@ async function placer(paths: VaultPaths) {
     if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error('Each move needs a from and a to path.')
     const path = resolve(root, value)
     const real = resolve(await actual(dirname(path)), path.slice(dirname(path).length + 1))
-    if (real === root || !within(root, real) || own.some(folder => within(folder, real) || within(real, folder)) || within(real, tasks)) throw new Error(`Only the person's own files inside ${paths.workspace} can be moved, not Engram's folders: ${value}`)
+    if (real === root || !within(root, real) || own.some(folder => within(folder, real) || within(real, folder)) || within(real, tasks)) throw new Error(`Only the person's own files inside ${paths.workspace} can be moved, not Openus's folders: ${value}`)
     return real
   }
   return { root, place }

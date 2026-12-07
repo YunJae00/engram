@@ -275,7 +275,7 @@ it('requires an explicit app when no window is bound instead of reading the huma
   expect(fake.read).not.toHaveBeenCalled()
 })
 it('preserves the Accessibility permission boundary in the model observation', async () => {
-  fake.quietScan.mockRejectedValueOnce(new Error('Allow Engram in System Settings → Privacy & Security → Accessibility'))
+  fake.quietScan.mockRejectedValueOnce(new Error('Allow Openus in System Settings → Privacy & Security → Accessibility'))
   const tool = desktopAgentTools('bot-one', desk).find(tool => tool.name === 'app_read')!
   const result = JSON.parse(await tool.run({ app: 'Fixture' }, { task: 'Read the fixture' }))
   expect(result).toMatchObject({ error: 'accessibility_denied', delivery: 'not_delivered' })
@@ -312,7 +312,7 @@ it('rejects a snapshot without the consequential target before requesting approv
 })
 
 it.each(['read_desktop', 'look_desktop', 'list_windows', 'open_app'])('wraps permission denial consistently for %s', async name => {
-  const error = new Error('Allow Engram in System Settings → Privacy & Security → Accessibility')
+  const error = new Error('Allow Openus in System Settings → Privacy & Security → Accessibility')
   fake.ensure.mockRejectedValue(error)
   fake.windows.mockRejectedValue(error)
   fake.open.mockRejectedValue(error)
@@ -325,7 +325,7 @@ it.each(['read_desktop', 'look_desktop', 'list_windows', 'open_app'])('wraps per
 it('a blocked permission comes back in the notes app result as retry blocked with the settings link, not in the description', async () => {
   expect(desktopAgentTools('bot-one', desk).find(tool => tool.name === 'app_read')!.description).not.toMatch(/retry:blocked|settingsUrl/)
   fake.quietSet.mockResolvedValue({ snapshot: 'a'.repeat(32), landed: true })
-  fake.quietScan.mockRejectedValue(new Error('Allow Engram in System Settings → Privacy & Security → Accessibility'))
+  fake.quietScan.mockRejectedValue(new Error('Allow Openus in System Settings → Privacy & Security → Accessibility'))
   const tool = desktopAgentTools('bot-one', desk).find(tool => tool.name === 'app_set')!
   const result = JSON.parse(await tool.run({ app: 'Notes', snapshot: 'a'.repeat(32), control: 'c3', reader: 'app', text: 'Shopping: milk, eggs' }, { task: 'Write the shopping note' }))
   expect(result).toMatchObject({ retry: 'blocked', settingsUrl: expect.stringContaining('Privacy_Accessibility') })

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.8.147",
   "license": "MIT",
-  "description": "Engram — a self-organizing knowledge vault with an AI librarian",
+  "description": "Openus — a self-organizing knowledge vault with an AI librarian",
   "author": "YunJae Kwon",
   "type": "module",
   "main": "out/main/index.js",

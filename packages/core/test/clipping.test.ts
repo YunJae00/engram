@@ -3,7 +3,7 @@ import { clipUrl, parseHtmlClip } from '../src/clipping.js'
 
 const HTML = `<!doctype html>
 <html><head>
-<title>Engram &amp; Friends — Release Notes</title>
+<title>Openus &amp; Friends — Release Notes</title>
 <meta name="description" content="What changed in v2">
 </head><body>
 <nav>Home | Docs</nav>
@@ -18,7 +18,7 @@ const HTML = `<!doctype html>
 describe('url clipping', () => {
   it('extracts title, description and readable text', () => {
     const clip = parseHtmlClip('https://example.com/notes', HTML)
-    expect(clip.title).toBe('Engram & Friends — Release Notes')
+    expect(clip.title).toBe('Openus & Friends — Release Notes')
     expect(clip.description).toBe('What changed in v2')
     expect(clip.text).toContain('Faster sweeps & better cards.')
     expect(clip.text).toContain('Second paragraph.')
@@ -28,7 +28,7 @@ describe('url clipping', () => {
 
   it('clipUrl renders markdown via injected fetch', async () => {
     const md = await clipUrl('https://example.com/notes', async () => ({ text: async () => HTML }))
-    expect(md).toContain('# Engram & Friends — Release Notes')
+    expect(md).toContain('# Openus & Friends — Release Notes')
     expect(md).toContain('> https://example.com/notes')
   })
 

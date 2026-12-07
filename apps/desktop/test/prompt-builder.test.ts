@@ -93,7 +93,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     const world = await openWorld(dir, recorder('mock', jobs))
     await answer(world, '날씨 정리해줘', { tools: web.slice(0, 2), context: () => context })
     const job = jobs[0]!
-    expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[]), undefined, { name: 'Engram' }))
+    expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[]), undefined, { name: 'Openus' }))
     for (const value of Object.values(context).filter((value): value is string => typeof value === 'string')) {
       expect(job.prompt, name).toContain(value)
       expect(job.system, name).not.toContain(value)

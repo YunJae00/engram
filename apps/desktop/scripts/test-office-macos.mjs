@@ -14,8 +14,8 @@ const baseline = `function run(argv) {
  const app = Application(argv[0]), kind = argv[1]; let doc;
  try {
    doc = app.make({new: kind === 'excel' ? 'workbook' : kind === 'word' ? 'document' : 'presentation'});
-   if (kind === 'excel') { doc.worksheets[0].ranges['A1'].value = 'Owned Engram baseline'; app.saveWorkbookAs(doc, {filename: argv[2], fileFormat: 'Excel XML file format'}); }
-   else if (kind === 'word') { doc.textObject.content = 'Owned Engram baseline\\r'; app.saveAs(doc, {fileName: argv[2], fileFormat: 'format document default'}); }
+   if (kind === 'excel') { doc.worksheets[0].ranges['A1'].value = 'Owned Openus baseline'; app.saveWorkbookAs(doc, {filename: argv[2], fileFormat: 'Excel XML file format'}); }
+   else if (kind === 'word') { doc.textObject.content = 'Owned Openus baseline\\r'; app.saveAs(doc, {fileName: argv[2], fileFormat: 'format document default'}); }
    else app.save(doc, {in: Path(argv[2])});
    const name = argv[2].split('/').pop();
    doc = (kind === 'excel' ? app.workbooks : kind === 'word' ? app.documents : app.presentations).byName(name);
@@ -42,7 +42,7 @@ try {
       if (kind === 'excel') {
         execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', 'function run(argv) { Application("Microsoft Excel").open(Path(argv[0])); }', file])
         const before = invoke('excel.read', { workbook: file, sheet: 'Sheet1', range: 'A1' })
-        assert.equal(before.rows[0][0], 'Owned Engram baseline')
+        assert.equal(before.rows[0][0], 'Owned Openus baseline')
         invoke('excel.write', { workbook: file, sheet: 'Sheet1', cells: [{ cell: 'B1', value: 12 }, { cell: 'C1', value: '=SUM(B1:B1)' }] })
         const after = invoke('excel.read', { workbook: file, sheet: 'Sheet1', range: 'B1:C1' })
         assert.deepEqual(after.rows, [[12, 12]])

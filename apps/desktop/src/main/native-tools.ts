@@ -136,7 +136,7 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
   }
   if (FREE.has(name)) return allow
   if (name === 'AskUserQuestion') return deny('Ask with ask_person instead.')
-  if (name === 'WebFetch' || name === 'WebSearch') return deny('Use Engram\'s web tools so its connection and approval checks still apply.')
+  if (name === 'WebFetch' || name === 'WebSearch') return deny('Use Openus\'s web tools so its connection and approval checks still apply.')
   return deny(`${name} is not available in this chat.`)
 }
 

@@ -8,7 +8,7 @@ import type { VaultPaths } from './vault.js'
 
 export const PROFILE_NOTE_ID = 'n-person-profile'
 export const PROFILE_TYPE = 'profile'
-const INTRO = '# About me\n\nWhat Engram has learned about how you work. Every bot reads this; edit or delete any line.\n'
+const INTRO = '# About me\n\nWhat Openus has learned about how you work. Every bot reads this; edit or delete any line.\n'
 
 export function profileLines(body: string): string[] {
   return body.split('\n').filter((line) => /^\s*[-*]\s+\S/.test(line)).map(normalizeFact).filter(Boolean)

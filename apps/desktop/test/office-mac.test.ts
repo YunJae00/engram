@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(async () => { closeMacOffice(); vi.clearAllMocks(); await rm(directory, { recursive: true, force: true }) })
 it('binds revisions to unchanged disk contents and consumes a failed edit', async () => {
   const read = await macOfficeRequest('word.read', { file }) as { revision: string }
-  await writeFile(file, 'changed outside Engram')
+  await writeFile(file, 'changed outside Openus')
   const edit = { file, revision: read.revision, edits: [{ kind: 'append', text: 'More' }] }
   await expect(macOfficeRequest('word.edit', edit)).rejects.toThrow('Read this document again')
   await writeFile(file, 'owned fixture bytes')

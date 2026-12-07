@@ -14,7 +14,7 @@ describe('writeCapture — repeats do not become duplicate memories', () => {
   })
 
   it('folds a burst of identical captures into one inbox item', async () => {
-    const text = '- bge search\n- Engram chronicle\n- sample-project UAT'
+    const text = '- bge search\n- Openus chronicle\n- sample-project UAT'
     const results = []
     for (let i = 0; i < 5; i++) results.push(await writeCapture(inbox, text))
 

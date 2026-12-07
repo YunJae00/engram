@@ -44,7 +44,7 @@ export function registerDesktopIpc(): void {
   handle('desktop:overlayStatus', overlayStatus)
   handle('desktop:prepare', (lane: string) => {
     const reject = (reason: string): never => { flog('desktop-stream', JSON.stringify({ lane, event: 'failed', reason })); throw new Error(reason) }
-    if (!desktopVisible()) reject('Show Engram before starting a window view.')
+    if (!desktopVisible()) reject('Show Openus before starting a window view.')
     const sender = desktopOwner()!.webContents
     const binding = desktopBindings().find((item) => item.lane === lane)
     if (!binding) return reject('Connect an app window before starting its live view.')

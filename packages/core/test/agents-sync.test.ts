@@ -7,7 +7,7 @@ import { initVault, syncAgentsMd, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const agentsPath = (paths: VaultPaths) => join(paths.workspace, 'AGENTS.md')
-const OLD_SHIPPED = '# AGENTS.md — Engram 사서 규칙 (v1)\n\n오래된 규칙\n'
+const OLD_SHIPPED = '# AGENTS.md — Openus 사서 규칙 (v1)\n\n오래된 규칙\n'
 
 async function vault(name: string): Promise<VaultPaths> {
   return initVault(await tmpVaultRoot(name), { git: false })

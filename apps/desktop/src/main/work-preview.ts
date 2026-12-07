@@ -217,7 +217,7 @@ export function showWorkPreview(binding: DesktopBinding, working = true): void {
 
 export function previewFailureReason(error: unknown): NonNullable<WorkPreviewDto['captureReason']> {
   const reason = error instanceof Error ? error.message : String(error)
-  if (/Allow Engram in System Settings.*Screen Recording/i.test(reason)) return 'screen_recording_denied'
+  if (/Allow Openus in System Settings.*Screen Recording/i.test(reason)) return 'screen_recording_denied'
   if (/accessibility scan was incomplete|safe screenshot geometry|safely capture|captured safely|complete accessibility scan/i.test(reason)) return 'capture_unsafe'
   return 'capture_unavailable'
 }

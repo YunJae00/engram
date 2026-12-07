@@ -54,7 +54,7 @@ describe('binding the app the bot needs', () => {
     await bindDesktopForLane(lane, { app: 'Excel' })
     setDesktopAppsOff(['Excel'])
     expect(desktopBinding(lane)).toBeUndefined()
-    await expect(bindDesktopForLane(lane, { app: 'Excel' })).rejects.toThrow('out of Engram')
+    await expect(bindDesktopForLane(lane, { app: 'Excel' })).rejects.toThrow('out of Openus')
     fake.request.mockResolvedValueOnce({ pid: 200, title: 'Quarterly workbook - Excel' })
     await expect(chooseDesktop(lane, 'window:100:0')).rejects.toThrow('turned off')
   })
@@ -116,7 +116,7 @@ describe('binding the app the bot needs', () => {
     try {
       expect(keptOut('Quarterly workbook - Excel')).toBe('excel')
       expect(keptOut('Excel tips - Browser')).toBeUndefined()
-      await expect(bindDesktopForLane(lane, { app: 'Quarterly' })).rejects.toThrow('out of Engram')
+      await expect(bindDesktopForLane(lane, { app: 'Quarterly' })).rejects.toThrow('out of Openus')
       expect((await bindDesktopForLane(lane, { app: 'Planning' })).name).toBe('Planning notes - Notepad')
     } finally { setDesktopAppsOff([]) }
   })

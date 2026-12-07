@@ -28,7 +28,7 @@ async function linkSessionContext(ctx: VaultContext): Promise<boolean> {
   const line = `@${contextPath(ctx).replace(/\\/g, '/')}`
   const block = [
     IMPORT_BEGIN,
-    '<!-- Engram keeps this file up to date with what you are working on.',
+    '<!-- Openus keeps this file up to date with what you are working on.',
     '     Delete this block to stop importing it. -->',
     line,
     IMPORT_END,

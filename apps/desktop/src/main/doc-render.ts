@@ -62,7 +62,7 @@ export function composeDoc(spec: DocSpec): Document {
   for (const one of spec.blocks) { const made = block(one, t); if (Array.isArray(made)) children.push(...made); else children.push(made) }
   const footer = new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], color: t.colors.mute, size: 18, font: t.fonts.body })] })] })
   const doc = new Document({
-    creator: 'Engram',
+    creator: 'Openus',
     title: spec.title ?? '',
     background: { color: t.colors.paper },
     numbering: { config: [{ reference: 'ordered', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.START }] }] },

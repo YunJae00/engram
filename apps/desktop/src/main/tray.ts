@@ -60,7 +60,7 @@ export function createTray(actions: TrayActions): TrayHandle {
   const tray = new Tray(trayIcon())
   let updateReady: string | undefined
   const build = (): void => {
-    tray.setToolTip(updateReady ? `Engram — update ${updateReady} ready` : 'Engram')
+    tray.setToolTip(updateReady ? `Openus — update ${updateReady} ready` : 'Openus')
     tray.setContextMenu(
       Menu.buildFromTemplate([
         ...(updateReady !== undefined
@@ -69,7 +69,7 @@ export function createTray(actions: TrayActions): TrayHandle {
               { type: 'separator' as const },
             ]
           : []),
-        { label: 'Open Engram', click: actions.onOpen },
+        { label: 'Open Openus', click: actions.onOpen },
         { label: 'New Bot', accelerator: 'CommandOrControl+Shift+Space', click: actions.onQuickCapture },
         { type: 'separator' },
         { label: 'Quit', click: actions.onQuit },

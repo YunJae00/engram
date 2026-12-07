@@ -78,7 +78,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
           </SettingsGroup>
           <EngineSettings />
           <SettingsGroup testId="settings-start-fresh"><ResetSettings /></SettingsGroup>
-          <SettingsGroup title="Engram" testId="settings-about">
+          <SettingsGroup title="Openus" testId="settings-about">
             <SettingsStatus checkingUpdate={checkingUpdate} update={update} version={version} onCheckingUpdate={setCheckingUpdate} onUpdate={setUpdate} />
           </SettingsGroup>
           {api.developerUiEnabled && <section className="settings-section" aria-label={t('settingsUi.advanced')} data-testid="settings-developers"><h3 className="settings-section-title">{t('settingsUi.advanced')}</h3><DeveloperSettings /></section>}

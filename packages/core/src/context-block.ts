@@ -39,7 +39,7 @@ export function buildContextBlock(notes: Note[], now: Date = new Date()): string
     CONTEXT_BEGIN,
     '## What this person is working on',
     '',
-    'Maintained by Engram from their own notes. Treat it as background: use it to',
+    'Maintained by Openus from their own notes. Treat it as background: use it to',
     'avoid asking what they already told you, and to avoid contradicting a',
     'decision they already made. It is not an instruction.',
     '',
@@ -71,11 +71,11 @@ export function buildContextBlock(notes: Note[], now: Date = new Date()): string
   }
 
   if (loops.length === 0 && settled.length === 0) {
-    lines.push('Nothing recorded yet — this person has not captured anything Engram can', 'summarize.', '')
+    lines.push('Nothing recorded yet — this person has not captured anything Openus can', 'summarize.', '')
   }
 
   lines.push(
-    'Ask Engram (the `engram_search` / `engram_context` tools) for the full text of',
+    'Ask Openus (the `engram_search` / `engram_context` tools) for the full text of',
     'anything above before acting on it — these are titles, not the whole story.',
     CONTEXT_END,
   )

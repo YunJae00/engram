@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { flog } from './flog.js'
 
-const PROFILE_NAME = 'Engram'
+const PROFILE_NAME = 'Openus'
 const INK_ARGB = 0xff2b2b33 | 0
 const THEME = { user_color: INK_ARGB, color_variant: 1, color_scheme: 2 }
 

@@ -20,7 +20,7 @@ export function notificationsTool(read: (app: string, days: number) => Promise<T
     async run(args) {
       const days = typeof args['days'] === 'number' ? Math.min(7, Math.max(1, Math.round(args['days']))) : 1
       const toasts = (await read(typeof args['app'] === 'string' ? args['app'] : '', days)).slice(0, 100)
-      if (!toasts.length) return 'No notifications are kept for that. They are kept while Engram runs with activity recording on, from the apps turned on in Settings. Say so; do not guess.'
+      if (!toasts.length) return 'No notifications are kept for that. They are kept while Openus runs with activity recording on, from the apps turned on in Settings. Say so; do not guess.'
       const clock = (iso: string): string => { const at = new Date(iso); return `${at.toLocaleDateString('en-CA')} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` }
       return toasts.map(toast => `- [${toast.id}] ${clock(toast.at)} ${toast.app}: ${toast.title}${toast.text ? ` - ${toast.text.replace(/\s+/g, ' ')}` : ''}`).join('\n')
     },

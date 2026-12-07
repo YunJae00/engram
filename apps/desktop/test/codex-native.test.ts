@@ -225,7 +225,7 @@ describe('ChatGPT with its own tools', () => {
     expect((await pending).error).toBe('canceled')
   })
 
-  it('falls back to Engram tools instead of using approval that can bypass the sandbox', async () => {
+  it('falls back to Openus tools instead of using approval that can bypass the sandbox', async () => {
     const sent: { method: string; params: Data }[] = []
     const decide = vi.fn(async () => ({ behavior: 'allow' as const }))
     const hands = native(decide)
@@ -484,7 +484,7 @@ it('reuses a directly opened session after spare warming without changing its wo
   closeCodexSessions()
 })
 
-describe('a ChatGPT turn with only Engram tools keeps its runtime open', () => {
+describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
   type Proc = { id: number; sent: { method: string; params: Data }[]; shutdown: ReturnType<typeof vi.fn>; crash(error: Error): void }
   function kept(reply: (turn: { proc: Proc; words: string; notify(method: string, params: Data): void }) => void | Promise<void>) {
     const procs: Proc[] = []

@@ -90,7 +90,7 @@ describe('native runtime permission hooks', () => {
     expect(oldHost.onResult).toHaveBeenCalledTimes(2)
   })
 
-  it('rejects already-canceled calls without asking and leaves Engram tools to their own checks', async () => {
+  it('rejects already-canceled calls without asking and leaves Openus tools to their own checks', async () => {
     const decide = vi.fn(async (): Promise<NativeDecision> => ({ behavior: 'allow' }))
     const host = native(decide), options = nativeOptions(() => host), abort = new AbortController()
     abort.abort()

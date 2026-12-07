@@ -44,7 +44,7 @@ function flushNotice(botId: string): void {
 }
 
 type Said = readonly { role: string; text: string }[]
-const label = (name?: string): string => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Engram'
+const label = (name?: string): string => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Openus'
 export function noticeText(task: Pick<DelegatedTask, 'state' | 'goal' | 'question' | 'approvals'>, transcript: Said = [], name?: string): readonly [string, string] {
   const paused = task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer)
   const [title, body] = WORDS[closingLang(transcript, task.goal)][paused ? 'paused' : task.state === 'done' ? 'done' : task.state === 'failed' ? 'failed' : task.question ? 'question' : 'approval']

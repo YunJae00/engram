@@ -65,9 +65,9 @@ test.describe.serial('minimal sidebar', () => {
     await expect(heads).toHaveCount(2)
   })
 
-  test('the Engram wordmark keeps its descenders and still ellipsizes long names', async () => {
+  test('the Openus wordmark keeps its descenders and still ellipsizes long names', async () => {
     const name = page.locator('.app-sidebar-head .workspace-name')
-    await expect(name).toHaveText('Engram')
+    await expect(name).toHaveText('Openus')
     const short = await descent(name)
     expect(short.bottom).toBeLessThanOrEqual(short.clientHeight + 0.5)
     await name.evaluate(node => { node.textContent = 'Pygmy jogging group '.repeat(3) })

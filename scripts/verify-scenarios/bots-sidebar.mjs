@@ -37,7 +37,7 @@ async function seed(page, paths) {
     await api.sidebarChange({ kind: 'chat', change: { action: 'move-item', id: ids['Alpha Bot'], folder: folder('Section A') } })
     await api.sidebarChange({ kind: 'chat', change: { action: 'move-item', id: ids['Beta Bot'], folder: folder('Section B') } })
     await api.sidebarChange({ kind: 'chat', change: { action: 'pin-item', id: ids['Pin Bot'], pinned: true } })
-    ids.Engram = (await api.botsList()).find((b) => b.primary && b.name === 'Engram')?.id
+    ids.Openus = (await api.botsList()).find((b) => b.primary && b.name === 'Openus')?.id
     return ids
   }, NAMES)
   const chats = join(paths.cache, 'bot-chats')
@@ -85,18 +85,18 @@ export async function run(page, { paths }) {
   const activeIsPin = () => inPage((id) => globalThis.__botsSidebar.active() === globalThis.__botsSidebar.ti(id), ids['Pin Bot'])
 
   const check = async (id, body) => {
-    const reason = ids.Engram ? await body().catch(short) : 'seeding found no primary Engram bot'
+    const reason = ids.Openus ? await body().catch(short) : 'seeding found no primary Openus bot'
     if (reason) { checks[id] = reason; failures.push(id) } else checks[id] = 'pass'
   }
 
   await check('hero', async () => {
     if (!await HERO.isVisible()) return 'no visible .sidebar-primary'
-    if (!(await HERO.innerText()).includes('Engram')) return 'hero text lacks Engram'
+    if (!(await HERO.innerText()).includes('Openus')) return 'hero text lacks Openus'
     const box = await page.locator('.sidebar-primary .bot-avatar').first().boundingBox({ timeout: WAIT_MS })
     if (!box || Math.abs(box.width - 64) > 1 || Math.abs(box.height - 64) > 1) return `hero avatar ${box ? `${box.width}x${box.height}` : 'missing'}, expected 64x64`
     if (!await page.locator('.sidebar-primary .bot-avatar-primary').first().isVisible()) return 'no visible .bot-avatar-primary'
     if (await noTree()) return 'no role=tree'
-    if (await TREE.locator(`[data-testid="bot-${ids.Engram}"]`).count()) return 'primary Engram is listed in the tree'
+    if (await TREE.locator(`[data-testid="bot-${ids.Openus}"]`).count()) return 'primary Openus is listed in the tree'
   })
 
   await check('tree-rows', async () => {
@@ -243,7 +243,7 @@ export async function run(page, { paths }) {
       if (primary.length !== 1 || primary[0] !== ids['Pin Bot']) return `botsList primary is ${JSON.stringify(primary)}, expected only Pin Bot`
       if (!(await HERO.innerText({ timeout: WAIT_MS })).includes('Pin Bot')) return 'hero does not show Pin Bot'
       if (await TREE.locator(`[data-testid="bot-${ids['Pin Bot']}"]`).count()) return 'Pin Bot is still listed in the tree'
-      return await TREE.locator(`[data-testid="bot-${ids.Engram}"]`).first().isVisible() ? '' : 'Engram row not visible in the tree'
+      return await TREE.locator(`[data-testid="bot-${ids.Openus}"]`).first().isVisible() ? '' : 'Openus row not visible in the tree'
     })
   })
 

@@ -92,7 +92,7 @@ it('never recycles an unknown id, a broad folder, a mixed folder or a linked vau
   await writeFile(join(mixed.root, 'keep.txt'), 'unrelated')
   await remove(mixed.id)
   await finishWorkspaceDeletion()
-  expect(fixture.error).toHaveBeenLastCalledWith('Workspace deletion did not finish', expect.stringContaining('outside Engram'))
+  expect(fixture.error).toHaveBeenLastCalledWith('Workspace deletion did not finish', expect.stringContaining('outside Openus'))
   const linked = await vault('source')
   const alias = join(fixture.base, 'alias')
   await symlink(linked.root, alias, 'junction')

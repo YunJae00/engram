@@ -64,7 +64,7 @@ async function launch(uiLanguage: 'en' | 'ko' = 'en') {
   await mkdir(SHOTS, { recursive: true })
   const userData = await mkdtemp(join(REPO_TMP, 'e2e-home-'))
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage }))
-  vaultRoot = join(await mkdtemp(join(REPO_TMP, 'e2e-copy-')), '작업 공간', 'Engram')
+  vaultRoot = join(await mkdtemp(join(REPO_TMP, 'e2e-copy-')), '작업 공간', 'Openus')
   app = await electron.launch({
     timeout: 90000,
     args: [MAIN_ENTRY, '--no-sandbox'],
@@ -178,7 +178,7 @@ test('a Korean UI shows Korean onboarding chrome on every step', async () => {
   const leftovers = () => page.getByTestId('onboarding').evaluate(root => [...root.querySelectorAll('*')].flatMap(el => {
     const own = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent ?? '').join(' ')
     return [own, el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '', el.getAttribute('placeholder') ?? '']
-  }).filter(text => /[A-Za-z]{3,}/.test(text.replace(/Engram|Claude|ChatGPT/g, ''))))
+  }).filter(text => /[A-Za-z]{3,}/.test(text.replace(/Openus|Claude|ChatGPT/g, ''))))
   await expect(page.getByRole('heading', { name: '작업 폴더를 골라 주세요', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '작업 폴더 찾아보기', exact: true })).toHaveText('찾아보기…')
   await expect(page.getByTestId('onboard-next')).toHaveText('계속')
@@ -197,6 +197,6 @@ test('a Korean UI shows Korean onboarding chrome on every step', async () => {
   await expect(page.getByRole('heading', { name: '나에게 맞추기', exact: true })).toBeVisible()
   expect(await leftovers()).toEqual([])
   await page.getByTestId('onboard-prefs-next').click()
-  await expect(page.getByTestId('onboard-finish')).toHaveText('Engram 시작하기')
+  await expect(page.getByTestId('onboard-finish')).toHaveText('Openus 시작하기')
   expect(await leftovers()).toEqual([])
 })

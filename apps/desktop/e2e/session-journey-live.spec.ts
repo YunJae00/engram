@@ -86,7 +86,7 @@ test('connected conversations deliver visible results with isolated work surface
     expect(metadata.windows).toHaveLength(1)
     const audit = (await Promise.all((await readdir(join(paths.cache, 'audit'))).filter(name => name.endsWith('.jsonl')).map(name => readFile(join(paths.cache, 'audit', name), 'utf8')))).join('\n')
     await writeFile(join(data, 'audit.jsonl'), audit)
-    await writeFile(join(data, 'result.json'), JSON.stringify({ metadata, model, requests, prompts, events, input: 'Playwright synthetic UI input', permissionAttribution: 'CLI launched; does not establish standalone Engram authorization' }, null, 2))
+    await writeFile(join(data, 'result.json'), JSON.stringify({ metadata, model, requests, prompts, events, input: 'Playwright synthetic UI input', permissionAttribution: 'CLI launched; does not establish standalone Openus authorization' }, null, 2))
     const answers = events.filter(e => (e as { type: string }).type === 'chat:done') as { text: string; channel: string }[]
     if (!process.env.ENGRAM_JOURNEY_ONLY) expect(answers.find(a => a.channel === `bot-${browser.id}`)?.text).toMatch(/cannot|unavailable|could not|not (?:published|verified)|inaccessible|unconfirmed|unknown|403/i)
     const records = audit.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as { channel: string; tool: string; kind: string; detail: string })

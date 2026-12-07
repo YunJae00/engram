@@ -47,7 +47,7 @@ export const MEMORY_MCP_TOOLS = [
     name: 'engram_search',
     annotations: { readOnlyHint: true },
     description:
-      "Search the user's Engram second brain (their personal notes, decisions and memories). Returns matching note titles with ids, status and short excerpts. Use to check what the user already knows or decided.",
+      "Search the user's Openus second brain (their personal notes, decisions and memories). Returns matching note titles with ids, status and short excerpts. Use to check what the user already knows or decided.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -139,7 +139,7 @@ async function resolveVault(opts: McpOptions): Promise<ResolvedVault> {
     }
     const current = reg.vaults.find((v) => v.id === reg.current)
     if (current) return { paths: vaultPaths(current.root), workspace: current.name ?? basename(current.root) }
-    throw new Error('no current workspace in the registry — open the Engram app once')
+    throw new Error('no current workspace in the registry — open the Openus app once')
   }
   const envRoot = process.env['ENGRAM_VAULT']
   if (envRoot) {
@@ -210,9 +210,9 @@ async function runCapture({ paths, workspace }: ResolvedVault, text: string): Pr
   const { file, duplicate } = await writeCapture(paths.inbox, text, 'user', CWD_LABEL)
   const fileName = safeInboxName(file)
   if (duplicate) {
-    return `Already captured to Engram workspace "${workspace}" (${fileName}) — identical text was still waiting to be filed, so nothing was duplicated. Nothing else to do.`
+    return `Already captured to Openus workspace "${workspace}" (${fileName}) — identical text was still waiting to be filed, so nothing was duplicated. Nothing else to do.`
   }
-  return `Captured to Engram workspace "${workspace}" (${fileName}). The librarian will file it — nothing else to do. If that is the wrong workspace, tell the user to switch it in the Engram app and recapture.`
+  return `Captured to Openus workspace "${workspace}" (${fileName}). The librarian will file it — nothing else to do. If that is the wrong workspace, tell the user to switch it in the Openus app and recapture.`
 }
 
 async function runSearch({ paths, workspace }: ResolvedVault, query: string, limit: number): Promise<string> {
@@ -231,7 +231,7 @@ async function runSearch({ paths, workspace }: ResolvedVault, query: string, lim
   const aliasNote = expanded !== query ? ` (query expanded via the user's aliases: "${expanded}")` : ''
   if (hits.length === 0 && woken.length === 0) {
     await recordRecallMiss(paths, query).catch(() => {})
-    return `No matches in workspace "${workspace}" for "${query}"${aliasNote}. (Search follows the workspace active in the Engram app.) If the user finds the answer elsewhere, offer to capture it — this question has now been recorded as a memory gap.`
+    return `No matches in workspace "${workspace}" for "${query}"${aliasNote}. (Search follows the workspace active in the Openus app.) If the user finds the answer elsewhere, offer to capture it — this question has now been recorded as a memory gap.`
   }
   const lines = hits.map((hit) => {
     const note = byId.get(hit.id)
@@ -281,7 +281,7 @@ async function runContext({ paths, workspace }: ResolvedVault, query: string): P
   const woken = triggeredNotes(expanded, notes)
   if (hits.length === 0 && woken.length === 0) {
     await recordRecallMiss(paths, query).catch(() => {})
-    return `The user's Engram workspace "${workspace}" has no notes matching "${query}". (Search follows the workspace active in the Engram app.) This question was recorded as a memory gap — if the answer emerges, offer to capture it.`
+    return `The user's Openus workspace "${workspace}" has no notes matching "${query}". (Search follows the workspace active in the Openus app.) This question was recorded as a memory gap — if the answer emerges, offer to capture it.`
   }
   const entry = (note: Note, marker?: string): string => {
     const links = Object.entries(note.front.link_reasons ?? {})
@@ -317,7 +317,7 @@ async function runContext({ paths, workspace }: ResolvedVault, query: string): P
     for (const id of included) await recordRecall(paths, id).catch(() => {})
     await recordRecallReceipt(paths, 'mcp-context', [...included]).catch(() => {})
   })()
-  return `--- Engram context (workspace "${workspace}") ---\n${entries.join('\n\n')}`
+  return `--- Openus context (workspace "${workspace}") ---\n${entries.join('\n\n')}`
 }
 
 async function runBrief({ paths, workspace }: ResolvedVault): Promise<string> {
@@ -328,7 +328,7 @@ async function runBrief({ paths, workspace }: ResolvedVault): Promise<string> {
   }
   const { notes } = await indexFor(paths)
   const lines = [
-    `Engram workspace "${workspace}" — ${notes.length} living notes, ${waiting} capture(s) waiting for the librarian.`,
+    `Openus workspace "${workspace}" — ${notes.length} living notes, ${waiting} capture(s) waiting for the librarian.`,
   ]
   const receipts = await countRecallReceipts(paths, Date.now() - 7 * 86_400_000).catch(() => ({ total: 0, topIds: [] as [string, number][] }))
   if (receipts.total > 0) {
@@ -432,7 +432,7 @@ export function startMcpServer(
             capabilities: { tools: {} },
             serverInfo: { name: 'engram', version: '0.1.0' },
             instructions: opts.instructions ?? (
-              "Engram is the user's second brain — their real decisions, projects and memories, kept locally. " +
+              "Openus is the user's second brain — their real decisions, projects and memories, kept locally. " +
               'BEFORE answering anything about their past work, decisions, or preferences, call engram_search or engram_context. ' +
               'Use engram_trace to walk relations from a hit (what replaced what, why things are linked). ' +
               'When a durable fact or decision emerges, offer to engram_capture it. ' +
@@ -454,7 +454,7 @@ export function startMcpServer(
           const result = opts.call ? await opts.call(name, args, controller.signal) : { content: [{ type: 'text', text: await callMemoryTool(opts, name, args) }] }
           if (!controller.signal.aborted) send({ id, result })
         } catch (err) {
-          send({ id, result: { content: [{ type: 'text', text: `Engram error: ${String((err as Error).message ?? err)}` }], isError: true } })
+          send({ id, result: { content: [{ type: 'text', text: `Openus error: ${String((err as Error).message ?? err)}` }], isError: true } })
         } finally { pending.delete(id) }
       } else {
         send({ id, error: { code: -32601, message: `method not found: ${method}` } })

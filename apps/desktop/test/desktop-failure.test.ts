@@ -37,8 +37,8 @@ it('offers a targeted alternative when only one provider operation is unsupporte
 })
 
 it.each([
-  ['Allow Engram in System Settings → Privacy & Security → Accessibility', 'accessibility_denied'],
-  ['Allow Engram in System Settings → Privacy & Security → Screen Recording', 'screen_recording_denied'],
+  ['Allow Openus in System Settings → Privacy & Security → Accessibility', 'accessibility_denied'],
+  ['Allow Openus in System Settings → Privacy & Security → Screen Recording', 'screen_recording_denied'],
   ['Allow input monitoring and accessibility before computer control', 'input_monitoring_denied'],
   ['The computer connection closed. Allow input monitoring and accessibility before computer control', 'input_monitoring_denied'],
 ])('blocks permission retries with a distinct code: %s', (reason, error) => {
@@ -56,5 +56,5 @@ it('recognizes macOS protected windows and transient preparation', () => {
   expect(recoverablePreparation('The selected window is no longer in front')).toBe(true)
 })
 it('reports a blocked local read without suggesting a web substitute', () => {
-  expect(desktopFailure('Allow Engram in System Settings → Privacy & Security → Screen Recording').hint).toContain('Do not replace a local app read with web search')
+  expect(desktopFailure('Allow Openus in System Settings → Privacy & Security → Screen Recording').hint).toContain('Do not replace a local app read with web search')
 })

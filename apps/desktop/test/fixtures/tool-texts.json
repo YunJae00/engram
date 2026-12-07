@@ -176,7 +176,7 @@
     "args": {}
   },
   "engram_search": {
-    "description": "Search the user's Engram second brain (their personal notes, decisions and memories). Returns matching note titles with ids, status and short excerpts. Use to check what the user already knows or decided.",
+    "description": "Search the user's Openus second brain (their personal notes, decisions and memories). Returns matching note titles with ids, status and short excerpts. Use to check what the user already knows or decided.",
     "args": {
       "query": "Search terms, in any language.",
       "limit": "Max results (default 8)."
@@ -187,7 +187,7 @@
     "args": {}
   },
   "engram_routine": {
-    "description": "Read a saved routine and its starting URLs, method and checks. Returns instructions, not an executed result. Perform the steps with Engram tools.",
+    "description": "Read a saved routine and its starting URLs, method and checks. Returns instructions, not an executed result. Perform the steps with Openus tools.",
     "args": {}
   }
 }

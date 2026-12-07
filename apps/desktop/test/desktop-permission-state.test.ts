@@ -28,19 +28,19 @@ it('reports each permission without prompting', async () => {
 })
 
 it('names the missing permission in its guidance', async () => {
-  const screen = await permissionFailure('Allow Engram in System Settings → Privacy & Security → Screen Recording', 'a', { ask: '카톡 화면 보여 줘' })
+  const screen = await permissionFailure('Allow Openus in System Settings → Privacy & Security → Screen Recording', 'a', { ask: '카톡 화면 보여 줘' })
   expect(screen).toMatchObject({ error: 'screen_recording_denied', permission: 'screenRecording', retry: 'blocked' })
   expect(screen.hint).toContain('화면 기록')
   expect(screen.settingsUrl).toBe('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
   expect(screen.hint).not.toMatch(/손쉬운 사용|입력 모니터링/)
-  const input = await permissionFailure('Allow Engram in System Settings → Privacy & Security → Input Monitoring', 'b', { ask: 'click send in Slack' })
+  const input = await permissionFailure('Allow Openus in System Settings → Privacy & Security → Input Monitoring', 'b', { ask: 'click send in Slack' })
   expect(input).toMatchObject({ error: 'input_monitoring_denied', permission: 'inputMonitoring' })
   expect(input.hint).toContain('Input Monitoring')
   expect(input.settingsUrl).toBe('x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent')
-  const ax = await permissionFailure('Allow Engram in System Settings → Privacy & Security → Accessibility', 'c', { ask: '메모 앱 읽어 줘', delivered: true })
+  const ax = await permissionFailure('Allow Openus in System Settings → Privacy & Security → Accessibility', 'c', { ask: '메모 앱 읽어 줘', delivered: true })
   expect(ax).toMatchObject({ error: 'accessibility_denied', permission: 'accessibility', delivery: 'delivered_unverified' })
   expect(ax.hint).toContain('손쉬운 사용')
-  expect(ax.hint).toContain('/Applications/Engram.app')
+  expect(ax.hint).toContain('/Applications/Openus.app')
   expect((await permissionFailure('Read the app before acting', 'd', { ask: '읽어 줘' })).permission).toBeUndefined()
 })
 
@@ -50,7 +50,7 @@ it('a bot can read the permission state', async () => {
   expect(tool.name).toBe('permission_state')
   const ko = await tool.run({}, { task: '권한 뭐 켜져 있어?' })
   for (const line of ['손쉬운 사용: 켜짐', '화면 기록: 꺼짐', '입력 모니터링: 꺼짐', '앱 창을 읽고', '스크린샷', 'Esc를 누르면', '직접 바꾸지 않습니다']) expect(ko).toContain(line)
-  const en = await tool.run({}, { task: 'what permissions does Engram have?' })
+  const en = await tool.run({}, { task: 'what permissions does Openus have?' })
   for (const line of ['Accessibility: on', 'Screen Recording: off', 'Input Monitoring: off', 'read app windows', 'screenshots', 'press Esc']) expect(en).toContain(line)
   const calls = (fakeHost.request as ReturnType<typeof vi.fn>).mock.calls
   expect(calls).toHaveLength(2)
@@ -63,14 +63,14 @@ it('first turn shows the real input monitoring state', async () => {
   const slow = { request: vi.fn(() => new Promise(resolve => setTimeout(() => resolve({ accessibility: false, screenRecording: true, inputMonitoring: true }), 30))) as never }
   const tool = fresh.permissionStateTool(() => slow)
   expect(tool.description).not.toMatch(/not checked|확인 안 됨/)
-  const answer = await tool.run({}, { task: 'what permissions does Engram have?' })
+  const answer = await tool.run({}, { task: 'what permissions does Openus have?' })
   for (const line of ['Accessibility: off', 'Screen Recording: on', 'Input Monitoring: on']) expect(answer).toContain(line)
   expect(answer).not.toContain('not checked yet')
 
   vi.resetModules()
   const silent = await import('../src/main/desktop-permission-state.js')
   const hung = { request: vi.fn((_m: string, _a: unknown, signal?: AbortSignal) => new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))) as never }
-  expect(await silent.permissionStateTool(() => hung).run({}, { task: 'what permissions does Engram have?' })).toContain('Input Monitoring: not checked yet')
+  expect(await silent.permissionStateTool(() => hung).run({}, { task: 'what permissions does Openus have?' })).toContain('Input Monitoring: not checked yet')
 }, 10_000)
 
 it('permission read needs no app-control consent', async () => {

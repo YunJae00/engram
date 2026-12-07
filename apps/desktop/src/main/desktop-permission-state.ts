@@ -18,7 +18,7 @@ const NEED = {
   en: {
     accessibility: 'needed to read app windows and press, set or type in their controls',
     screenRecording: 'needed to take screenshots of app windows for look_desktop and the preview card',
-    inputMonitoring: 'needed to take the keyboard and mouse; Engram watches your input so it stops when you move or press Esc',
+    inputMonitoring: 'needed to take the keyboard and mouse; Openus watches your input so it stops when you move or press Esc',
   },
   ko: {
     accessibility: '앱 창을 읽고 버튼을 누르거나 글자를 넣을 때 필요합니다',
@@ -36,7 +36,7 @@ export async function readPermissionState(host: Pick<DesktopHost, 'request'>, si
   const value = await host.request<unknown>('permissionState', {}, signal)
   const record = value as Record<string, unknown> | null
   if (!record || typeof record !== 'object' || Array.isArray(record) || !ORDER.every(name => typeof record[name] === 'boolean'))
-    throw new Error('Engram could not read its macOS permissions.')
+    throw new Error('Openus could not read its macOS permissions.')
   lastRead = { accessibility: record.accessibility as boolean, screenRecording: record.screenRecording as boolean, inputMonitoring: record.inputMonitoring as boolean }
   return lastRead
 }
@@ -45,17 +45,17 @@ function describePermissionState(state: KnownState, ko: boolean): string {
   const lang = ko ? 'ko' : 'en'
   const word = (on: boolean | undefined) => on === undefined ? (ko ? '아직 확인 안 됨' : 'not checked yet') : on ? (ko ? '켜짐' : 'on') : (ko ? '꺼짐' : 'off')
   const lines = ORDER.map(name => `${LABEL[lang][name]}: ${word(state[name])} — ${NEED[lang][name]}`)
-  if (ORDER.some(name => state[name] === false)) lines.push(ko ? '시스템 설정 → 개인정보 보호 및 보안에서 켤 수 있습니다. Engram은 이 설정을 직접 바꾸지 않습니다.'
-    : 'Turn it on in System Settings → Privacy & Security; Engram never changes these settings itself.')
+  if (ORDER.some(name => state[name] === false)) lines.push(ko ? '시스템 설정 → 개인정보 보호 및 보안에서 켤 수 있습니다. Openus는 이 설정을 직접 바꾸지 않습니다.'
+    : 'Turn it on in System Settings → Privacy & Security; Openus never changes these settings itself.')
   return lines.join('\n')
 }
 
 export function permissionGuidance(code: PermissionCode, ko: boolean): string {
   const name = CODE_PERMISSION[code]
-  if (!ko) return `Engram does not have ${LABEL.en[name]}. Ask the person to allow Engram in System Settings → Privacy & Security → ${LABEL.en[name]}; it is ${NEED.en[name]}.`
+  if (!ko) return `Openus does not have ${LABEL.en[name]}. Ask the person to allow Openus in System Settings → Privacy & Security → ${LABEL.en[name]}; it is ${NEED.en[name]}.`
   const label = LABEL.ko[name]
-  return `Engram에 '${label}' 권한이 없습니다. 시스템 설정 → 개인정보 보호 및 보안 → ${label}에서 Engram을 켜 달라고 요청하세요. ${NEED.ko[name]}.`
-    + (name === 'accessibility' ? ' 이미 켜져 있으면 −로 지운 뒤 +로 /Applications/Engram.app을 다시 추가하세요(macOS는 권한을 빌드마다 따로 기억합니다).' : '')
+  return `Openus에 '${label}' 권한이 없습니다. 시스템 설정 → 개인정보 보호 및 보안 → ${label}에서 Openus를 켜 달라고 요청하세요. ${NEED.ko[name]}.`
+    + (name === 'accessibility' ? ' 이미 켜져 있으면 −로 지운 뒤 +로 /Applications/Openus.app을 다시 추가하세요(macOS는 권한을 빌드마다 따로 기억합니다).' : '')
 }
 
 function permissionStateNow(): KnownState {
@@ -130,7 +130,7 @@ export function registerPermissionCardIpc(): void {
   handle('desktop:permissionCard', lane => typeof lane === 'string' ? cards.get(lane) ?? null : null)
   handle('desktop:permissionPane', openPermissionPane)
   if (testing()) Object.assign(globalThis, { __engramPermissionWait: (lane: string, name: PermissionName, task: string) =>
-    waitForPermission(lane, { ...desktopFailure(`Allow Engram in System Settings → ${LABEL.en[name]}`), permission: name }, { task }) })
+    waitForPermission(lane, { ...desktopFailure(`Allow Openus in System Settings → ${LABEL.en[name]}`), permission: name }, { task }) })
 }
 const testing = () => !app.isPackaged && process.env['ENGRAM_TEST_PERMISSIONS'] === '1'
 const WAIT_MS = 10 * 60_000, FIRST_MS = 2000, MAX_MS = 5000

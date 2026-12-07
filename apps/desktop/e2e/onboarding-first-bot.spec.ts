@@ -47,7 +47,7 @@ const landed = () => page.locator('[data-testid="bots-thread"] [data-testid="bot
 
 test.beforeEach(async () => {
   await mkdir(REPO_TMP, { recursive: true })
-  vaultRoot = join(await mkdtemp(join(REPO_TMP, 'e2e-first-bot-')), 'Engram')
+  vaultRoot = join(await mkdtemp(join(REPO_TMP, 'e2e-first-bot-')), 'Openus')
   await launch()
 })
 
@@ -57,7 +57,7 @@ test('finishing with the bot step renames the primary bot and keeps one bot', as
   await toStep4()
   await expect(page.locator('[data-testid="onboard-step-4"] .bot-avatar')).toBeVisible()
   await expect(page.getByTestId('onboard-bot-name')).toHaveValue('')
-  await expect(page.getByTestId('onboard-bot-name')).toHaveAttribute('placeholder', 'Engram')
+  await expect(page.getByTestId('onboard-bot-name')).toHaveAttribute('placeholder', 'Openus')
   await page.getByTestId('onboard-bot-name').click()
   await page.keyboard.type('Sol')
   await expect(page.getByTestId('onboard-bot-name')).toHaveValue('Sol')
@@ -75,7 +75,7 @@ test('re-running onboarding on the same vault keeps exactly one primary bot', as
   await toStep4()
   await page.getByTestId('onboard-finish').click()
   await expect(landed()).toBeVisible({ timeout: 60000 })
-  await expect(landed()).toContainText('Engram')
+  await expect(landed()).toContainText('Openus')
   await closeTestApp(app)
   await launch()
   await toStep4()
@@ -103,10 +103,10 @@ test('each step after the AI step can be skipped', async () => {
   expect(await page.locator('.onboard-card').evaluate(card => card.scrollWidth <= card.clientWidth)).toBe(true)
   await page.getByTestId('onboard-bot-name').fill('Ignored')
   await page.getByTestId('onboard-bot-skip').click()
-  await expect(landed()).toContainText('Engram', { timeout: 60000 })
+  await expect(landed()).toContainText('Openus', { timeout: 60000 })
   const list = await bots()
   expect(list).toHaveLength(1)
-  expect(list[0]).toMatchObject({ primary: true, name: 'Engram' })
+  expect(list[0]).toMatchObject({ primary: true, name: 'Openus' })
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => [settings.workMap, settings.workFiles, settings.workApps]))).toEqual([false, false, false])
 })
 

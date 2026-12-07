@@ -76,7 +76,7 @@ export function activityLine(entries: readonly AuditEntry[], when: '오늘' | '�
   const lead = when === '오늘' ? '오늘은' : '어제는'
   if (!entries.length) return `${lead} 아직 한 일이 없어요.`
   const who = new Map<string, number>()
-  for (const entry of entries) if (entry.kind === 'step') who.set(entry.bot ?? 'Engram', (who.get(entry.bot ?? 'Engram') ?? 0) + 1)
+  for (const entry of entries) if (entry.kind === 'step') who.set(entry.bot ?? 'Openus', (who.get(entry.bot ?? 'Openus') ?? 0) + 1)
   const sites = [...new Set(entries.flatMap(entry => { try { return entry.url ? [new URL(entry.url)] : [] } catch { return [] } }).filter(url => /^https?:$/.test(url.protocol)).map(url => url.origin))].slice(0, 5)
   const asked = entries.filter(entry => entry.kind === 'approval').length
   const people = [...who].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => `${name} ${count}번`).join(', ')

@@ -98,7 +98,7 @@ export function Onboarding() {
   const loginAction = (action: Promise<unknown>) => void action.catch(() => setError(t('onboard.loginWindowFailed')))
 
   return <div className="onboarding" data-testid="onboarding"><div className="onboard-card">
-    <div className="onboard-progress" aria-label={t('onboard.stepOf', { step })}><strong>Engram</strong><span>{step} / 4</span></div>
+    <div className="onboard-progress" aria-label={t('onboard.stepOf', { step })}><strong>Openus</strong><span>{step} / 4</span></div>
     {step === 1 ? <section data-testid="onboard-step-1">
       <h1>{t('onboard.workspaceTitle')}</h1>
       <div className="onboard-folder">
@@ -135,7 +135,7 @@ export function Onboarding() {
       <h1>{t('onboard.botTitle')}</h1>
       <div className="onboard-ai-content onboard-bot">
         <BotAvatar id="onboard-primary" primary size={64} state="idle" theme={avatarTheme} />
-        <label className="onboard-bot-field"><span>{t('createBot.name')}</span><input data-testid="onboard-bot-name" value={botName} placeholder="Engram" maxLength={60} disabled={finishing} onChange={event => setBotName(event.target.value)} /></label>
+        <label className="onboard-bot-field"><span>{t('createBot.name')}</span><input data-testid="onboard-bot-name" value={botName} placeholder="Openus" maxLength={60} disabled={finishing} onChange={event => setBotName(event.target.value)} /></label>
         <label className="onboard-bot-field"><span>{t('onboard.botLabel')}</span><input data-testid="onboard-bot-label" value={botLabel} disabled={finishing} onChange={event => setBotLabel(clipLabel(event.target.value))} /></label>
       </div>
     </section>}
