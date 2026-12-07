@@ -15,7 +15,8 @@ const SIZES = [1024, 512, 256, 128, 64, 48, 40, 32, 24, 20, 16]
 const SMALL_MAX = 48
 
 const lum = (img: Img, i: number) => (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000
-const violet = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2] >= 60 && img.data[i + 2] - img.data[i + 1] >= 20 && img.data[i] >= img.data[i + 1]
+const blue = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2] >= 160 && img.data[i + 2] - img.data[i] >= 80
+const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 220
 const master = (file: string) => rasterize(readFileSync(new URL(file, BUILD), 'utf8')) as Img
 const regular = master('icon.svg')
 const small = master('icon-small.svg')
@@ -66,22 +67,26 @@ describe('orb and icon masters', () => {
       let fringe = 0
       for (let i = 0; i < img.data.length; i += 4) {
         const al = img.data[i + 3]
-        if (al > 0 && al < 255 && lum(img, i) > 24) fringe++
+        if (al > 0 && al < 255 && lum(img, i) > 40) fringe++
       }
       expect(fringe, `${name} light fringe on the rounded edge`).toBe(0)
     }
   })
 
-  it('keeps one silhouette for both masters: the small one only thickens the arc and widens the bloom', () => {
-    let alphaDiff = 0, lit = 0, litSmall = 0
+  it('keeps one silhouette for both masters: the small one only enlarges the two bubbles', () => {
+    let alphaDiff = 0, back = 0, front = 0, backSmall = 0, frontSmall = 0
     for (let i = 0; i < regular.data.length; i += 4) {
       if (regular.data[i + 3] !== small.data[i + 3]) alphaDiff++
-      if (violet(regular, i)) lit++
-      if (violet(small, i)) litSmall++
+      if (blue(regular, i)) back++
+      if (white(regular, i)) front++
+      if (blue(small, i)) backSmall++
+      if (white(small, i)) frontSmall++
     }
     expect(alphaDiff).toBe(0)
-    expect(lit).toBeGreaterThan(1000)
-    expect(litSmall).toBeGreaterThan(lit * 1.5)
+    expect(back).toBeGreaterThan(100_000)
+    expect(front).toBeGreaterThan(150_000)
+    expect(backSmall).toBeGreaterThan(back)
+    expect(frontSmall).toBeGreaterThan(front)
   })
 
   it('gives every orb its own color rule in bot-orb.css', () => {
@@ -116,21 +121,17 @@ describe('icon sizes', () => {
     for (const size of [64, 128, 256]) expect(icoEntry(size).data.equals((resample(regular, size) as Img).data), `${size} regular`).toBe(true)
   })
 
-  it('keeps a violet arc with a brighter bloom at its centre on the 24px icon', () => {
+  it('keeps a blue back bubble above and left of a white front bubble on the 24px icon', () => {
     const img = icoEntry(24)
-    const row = Array.from({ length: 24 }, (_, y) => Math.max(...Array.from({ length: 24 }, (_, x) => lum(img, (y * 24 + x) * 4))))
-    const y = row.indexOf(Math.max(...row))
-    expect(y / 24).toBeGreaterThanOrEqual(0.4)
-    expect(y / 24).toBeLessThanOrEqual(0.75)
-    const across = Array.from({ length: 24 }, (_, x) => Math.max(lum(img, ((y - 1) * 24 + x) * 4), lum(img, (y * 24 + x) * 4), lum(img, ((y + 1) * 24 + x) * 4)))
-    const peak = across.indexOf(Math.max(...across))
-    expect(peak === 11 || peak === 12, 'bloom sits at the centre').toBe(true)
-    expect(across[peak]! - across[4]!, 'bloom is brighter than the arc').toBeGreaterThan(25)
-    expect(across.filter(v => v >= 40).length, 'arc spans the tile').toBeGreaterThanOrEqual(8)
-    let count = 0
-    for (let i = 0; i < img.data.length; i += 4) if (violet(img, i)) count++
-    expect(count).toBeGreaterThanOrEqual(6)
-    expect(Math.max(...row.slice(0, 6)), 'no highlight above').toBeLessThan(40)
+    const found = { back: { n: 0, x: 0, y: 0 }, front: { n: 0, x: 0, y: 0 } }
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
+      const i = (y * 24 + x) * 4, kind = blue(img, i) ? found.back : white(img, i) ? found.front : undefined
+      if (kind) { kind.n++; kind.x += x; kind.y += y }
+    }
+    expect(found.back.n).toBeGreaterThanOrEqual(30)
+    expect(found.front.n).toBeGreaterThanOrEqual(60)
+    expect(found.back.x / found.back.n).toBeLessThan(found.front.x / found.front.n - 3)
+    expect(found.back.y / found.back.n).toBeLessThan(found.front.y / found.front.n - 3)
   })
 
   it('fails loudly on a bad SVG or PNG instead of drawing something else', () => {

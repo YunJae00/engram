@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
@@ -124,57 +125,60 @@ function icoEntry(size: number): Img {
 }
 
 const lum = (img: Img, i: number) => (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000
-const violet = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2] >= 60 && img.data[i + 2] - img.data[i + 1] >= 20 && img.data[i] >= img.data[i + 1]
+const blue = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2] >= 160 && img.data[i + 2] - img.data[i] >= 80
+const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 220
 const at = (img: Img, x: number, y: number) => (y * img.width + x) * 4
 
-it('draws the violet earthrise on a black rounded square', () => {
+function bubbles(img: Img) {
+  const found = { blue: { n: 0, x: 0, y: 0 }, white: { n: 0, x: 0, y: 0 } }
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    const kind = blue(img, at(img, x, y)) ? found.blue : white(img, at(img, x, y)) ? found.white : undefined
+    if (kind) { kind.n++; kind.x += x / img.width; kind.y += y / img.height }
+  }
+  for (const kind of Object.values(found)) { kind.x /= kind.n || 1; kind.y /= kind.n || 1 }
+  return found
+}
+
+it('draws a blue back bubble and a white front bubble on a dark rounded square', () => {
   const icons: Img[] = [decodePng(readFileSync(new URL('../build/icon.png', import.meta.url)), 'icon.png'), ...[256, 128, 64, 48, 32, 24, 16].map(icoEntry)]
   for (const img of icons) {
     const W = img.width
-    for (const [x, y] of [[1, W >> 1], [W >> 1, W - 2]]) {
+    for (const [x, y] of [[1, W >> 1], [W >> 1, 1]]) {
       expect(img.data[at(img, x, y) + 3], `${W}px opaque at ${x},${y}`).toBe(255)
-      expect(lum(img, at(img, x, y)), `${W}px black at ${x},${y}`).toBeLessThan(24)
+      expect(lum(img, at(img, x, y)), `${W}px dark at ${x},${y}`).toBeLessThan(40)
     }
     expect(img.data[3], `${W}px rounded corner`).toBe(0)
-    let count = 0, highlight = 0
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-      if (y < W / 4) highlight = Math.max(highlight, lum(img, at(img, x, y)))
-      if (!violet(img, at(img, x, y))) continue
-      count++
-      expect(y, `${W}px violet row`).toBeGreaterThanOrEqual(Math.floor(0.35 * W))
-      expect(y, `${W}px violet row`).toBeLessThanOrEqual(Math.ceil(0.8 * W))
-    }
-    expect(count, `${W}px violet arc`).toBeGreaterThanOrEqual(Math.max(3, W * W * 0.004))
-    expect(highlight, `${W}px has no highlight in the top quarter`).toBeLessThan(40)
+    const { blue: back, white: front } = bubbles(img)
+    expect(back.n, `${W}px back bubble`).toBeGreaterThanOrEqual(Math.max(3, W * W * 0.08))
+    expect(front.n, `${W}px front bubble`).toBeGreaterThanOrEqual(Math.max(3, W * W * 0.12))
+    expect(back.x, `${W}px back bubble sits left`).toBeLessThan(front.x)
+    expect(back.y, `${W}px back bubble sits higher`).toBeLessThan(front.y)
   }
   const mac = decodePng(readFileSync(new URL('../build/icon-mac.png', import.meta.url)), 'icon-mac.png')
   expect(mac.data[at(mac, 110, 512) + 3]).toBe(255)
-  expect(lum(mac, at(mac, 110, 512))).toBeLessThan(24)
+  expect(lum(mac, at(mac, 110, 512))).toBeLessThan(40)
   expect(mac.data[at(mac, 50, 512) + 3]).toBe(0)
 })
 
-it('keeps the arc visible at 16px and 16@2x', () => {
+it('keeps both bubbles apart and visible at 16px and 16@2x', () => {
   const set = new URL('../build/Engram.xcassets/AppIcon.appiconset/', import.meta.url)
   for (const img of [decodePng(readFileSync(new URL('icon_16x16.png', set)), '16'), decodePng(readFileSync(new URL('icon_16x16@2x.png', set)), '16@2x'), icoEntry(16), icoEntry(32)]) {
-    const W = img.width
-    let low = 255, high = 0, count = 0
-    const rows = new Array<number>(W).fill(0)
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-      const i = at(img, x, y)
-      if (img.data[i + 3] !== 255) continue
-      const v = lum(img, i)
-      low = Math.min(low, v); high = Math.max(high, v); rows[y] = Math.max(rows[y]!, v)
-      if (violet(img, i)) count++
-    }
-    expect(high - low, `${W}px is not a flat tile`).toBeGreaterThanOrEqual(70)
-    expect(count, `${W}px violet`).toBeGreaterThanOrEqual(W === 16 ? 3 : 8)
-    const columns = new Set<number>()
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) if (img.data[at(img, x, y) + 3] === 255 && lum(img, at(img, x, y)) >= high / 2) columns.add(x)
-    expect(columns.size, `${W}px arc width`).toBeGreaterThanOrEqual(W / 4)
-    const brightest = rows.indexOf(Math.max(...rows))
-    expect(brightest / W, `${W}px arc row`).toBeGreaterThanOrEqual(0.4)
-    expect(brightest / W, `${W}px arc row`).toBeLessThanOrEqual(0.75)
+    const { blue: back, white: front } = bubbles(img)
+    expect(back.n, `${img.width}px back bubble`).toBeGreaterThanOrEqual(img.width === 16 ? 6 : 24)
+    expect(front.n, `${img.width}px front bubble`).toBeGreaterThanOrEqual(img.width === 16 ? 10 : 40)
+    expect(front.x - back.x, `${img.width}px bubbles overlap but are offset`).toBeGreaterThan(0.1)
   }
+})
+
+it('regenerates exactly the committed icon files', () => {
+  const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  mkdirSync(tmp, { recursive: true })
+  const out = mkdtempSync(join(tmp, 'app-icon-gen-'))
+  execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/gen-icon.mjs', import.meta.url)), out], { stdio: 'pipe' })
+  const set = 'Engram.xcassets/AppIcon.appiconset/'
+  const files = ['icon.png', 'icon-mac.png', 'icon.ico', ...readdirSync(new URL(`../build/${set}`, import.meta.url)).map(name => `${set}${name}`)]
+  expect(readdirSync(join(out, set)).length).toBe(files.length - 3)
+  for (const file of files) expect(readFileSync(join(out, file)).equals(readFileSync(new URL(`../build/${file}`, import.meta.url))), file).toBe(true)
 })
 
 it('rasterizes the supported SVG subset and refuses the rest', () => {
@@ -189,6 +193,9 @@ it('rasterizes the supported SVG subset and refuses the rest', () => {
   const round = rasterize(svg('<rect id="body" width="8" height="8" rx="4" fill="#102030"/>'), 8, 1) as Img
   expect([...round.data.subarray(0, 4)]).toEqual([0, 0, 0, 0])
   expect([...round.data.subarray(at(round, 4, 4), at(round, 4, 4) + 4)]).toEqual([0x10, 0x20, 0x30, 255])
+  const tri = rasterize(svg(`${body}<polygon points="0,0 8,0 0,8" fill="#ffffff"/>`), 8, 1) as Img
+  expect([tri.data[at(tri, 1, 1)], tri.data[at(tri, 6, 6)]]).toEqual([255, 0])
+  expect(() => rasterize(svg(`${body}<polygon points="0,0 8,0" fill="#ffffff"/>`))).toThrow('bad points on polygon')
   expect(() => rasterize(svg(`${body}<path d="M0 0"/>`))).toThrow('unsupported <path>')
   expect(() => rasterize(svg(`${body}<circle cx="4" cy="4" r="2" fill="#ffffff" filter="url(#f)"/>`))).toThrow('unsupported attribute filter on circle')
   expect(() => rasterize(svg('<circle cx="4" cy="4" r="2" fill="#ffffff"/>'))).toThrow('<rect id="body">')

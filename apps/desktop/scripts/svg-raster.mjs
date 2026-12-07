@@ -6,6 +6,7 @@ const ALLOWED = {
   stop: ['offset', 'stop-color', 'stop-opacity'],
   rect: ['id', 'x', 'y', 'width', 'height', 'rx', 'fill', 'fill-opacity'],
   circle: ['cx', 'cy', 'r', 'fill', 'fill-opacity'],
+  polygon: ['points', 'fill', 'fill-opacity'],
 }
 
 function num(attrs, name, element, fallback) {
@@ -49,11 +50,15 @@ function parse(svgText) {
     } else if (name === 'stop') {
       if (!gradient) throw new Error('svg-raster: stop outside a gradient')
       gradient.stops.push([num(attrs, 'offset', name), ...hex(attrs['stop-color'], name), num(attrs, 'stop-opacity', name, 1)])
-    } else if (name === 'rect' || name === 'circle') {
+    } else if (name === 'rect' || name === 'circle' || name === 'polygon') {
       const url = /^url\(#([\w-]+)\)$/.exec(attrs.fill ?? '')
       const paint = url ? url[1] : hex(attrs.fill, name)
+      const points = (attrs.points ?? '').trim().split(/[\s,]+/).map(Number)
+      if (name === 'polygon' && (points.length < 6 || points.length % 2 || !points.every(Number.isFinite))) throw new Error('svg-raster: bad points on polygon')
       const shape = name === 'circle'
         ? { cx: num(attrs, 'cx', name), cy: num(attrs, 'cy', name), r: num(attrs, 'r', name) }
+        : name === 'polygon'
+        ? { points }
         : { x: num(attrs, 'x', name, 0), y: num(attrs, 'y', name, 0), w: num(attrs, 'width', name), h: num(attrs, 'height', name), rx: num(attrs, 'rx', name, 0) }
       shapes.push({ ...shape, id: attrs.id, paint, opacity: num(attrs, 'fill-opacity', name, 1) })
     }
@@ -73,6 +78,14 @@ function parse(svgText) {
 }
 
 function inside(shape, x, y) {
+  if (shape.points) {
+    const p = shape.points
+    let odd = false
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      if ((p[i + 1] > y) !== (p[j + 1] > y) && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd
+    }
+    return odd
+  }
   if (shape.r !== undefined) return (x - shape.cx) ** 2 + (y - shape.cy) ** 2 <= shape.r * shape.r
   const hw = shape.w / 2, hh = shape.h / 2
   const dx = Math.abs(x - shape.x - hw), dy = Math.abs(y - shape.y - hh)

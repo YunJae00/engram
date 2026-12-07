@@ -1,12 +1,28 @@
 import { Menu, Tray, nativeImage } from 'electron'
 
-const BODY = { cx: 12, cy: 14, rx: 10, ry: 8 }
-const BUMP = { cx: 12, cy: 6.5, r: 3.2 }
-const MARK_BOX = { cx: 12, cy: 12.65, size: 20 }
+const BACK = { x: 1, y: 2, w: 14, h: 11, r: 4.5, tail: [3, 10, 2, 17, 8, 12.5] }
+const FRONT = { x: 8, y: 8.5, w: 15, h: 11.5, r: 4.5, tail: [20, 17, 22, 22.5, 15.5, 19.5] }
+const GAP = 1.6
+const MARK_BOX = { cx: 12, cy: 12, size: 22 }
+
+type Bubble = typeof BACK
+
+function inBox({ x, y, w, h, r }: Bubble, gx: number, gy: number, grow: number): boolean {
+  const dx = Math.max(Math.abs(gx - x - w / 2) - w / 2 + r, 0), dy = Math.max(Math.abs(gy - y - h / 2) - h / 2 + r, 0)
+  return Math.abs(gx - x - w / 2) <= w / 2 + grow && Math.abs(gy - y - h / 2) <= h / 2 + grow && dx * dx + dy * dy <= (r + grow) ** 2
+}
+
+function inTail([ax, ay, bx, by, cx, cy]: number[], gx: number, gy: number): boolean {
+  const side = (px: number, py: number, qx: number, qy: number) => (qx - px) * (gy - py) - (qy - py) * (gx - px)
+  const one = side(ax!, ay!, bx!, by!), two = side(bx!, by!, cx!, cy!), three = side(cx!, cy!, ax!, ay!)
+  return (one >= 0 && two >= 0 && three >= 0) || (one <= 0 && two <= 0 && three <= 0)
+}
+
+const inBubble = (bubble: Bubble, gx: number, gy: number, grow = 0): boolean => inBox(bubble, gx, gy, grow) || inTail(bubble.tail, gx, gy)
 
 function markAlpha(gx: number, gy: number): number {
-  if (((gx - BODY.cx) / BODY.rx) ** 2 + ((gy - BODY.cy) / BODY.ry) ** 2 <= 1) return 1
-  return (gx - BUMP.cx) ** 2 + (gy - BUMP.cy) ** 2 <= BUMP.r ** 2 ? 1 : 0
+  if (inBubble(FRONT, gx, gy)) return 1
+  return inBubble(BACK, gx, gy) && !inBubble(FRONT, gx, gy, GAP) ? 1 : 0
 }
 
 function paintGlyph(scale: number): Buffer {
