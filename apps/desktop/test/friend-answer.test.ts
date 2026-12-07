@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, listTasks, loadBots, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
+import { afterEach, expect, it, vi } from 'vitest'
+import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, isOpen, listTasks, loadBots, openSession, readOutbox, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -41,12 +41,18 @@ async function workshop(farScript: Script, owner?: Parameters<typeof side>[5]) {
   const [row] = await sodam.desk.rooms()
   return { hub, sodam, nuri, room: row!.room }
 }
+const ask = async (from: { desk: Desk; paths: Parameters<typeof readBotTranscript>[0] }, room: string, text: string) => {
+  await from.desk.send(room, text)
+  await vi.waitFor(async () => expect((await readOutbox(from.paths)).filter(one => one.thread === room).some(isOpen)).toBe(false), { timeout: 20_000, interval: 10 })
+  const last = (await readBotTranscript(from.paths, room)).at(-1)
+  return last && stateTurn(last) || 'answered'
+}
 const said = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => (await readBotTranscript(paths, room)).map(turn => stateTurn(turn) ?? `${turn.by?.name ?? 'me'}: ${turn.text}`)
 
 it('what the person types in a room goes to the friend\'s bot as typed, the answer step offers exactly ask_owner and sees only what is shared, and the answer lands as the room\'s turn', async () => {
   const { sodam, nuri, room } = await workshop(async () => '이번 주에는 의자 다리 네 개 깎았어요.')
   const typed = '  대패야, 이번 주에 공방에서 뭐 끝냈어?  '
-  expect(await sodam.desk.send(room, typed)).toBe('answered')
+  expect(await ask(sodam, room, typed)).toBe('answered')
   expect(sodam.jobs).toEqual([])
   const [job] = nuri.jobs
   expect(job!.tools.map(one => one.name)).toEqual(['ask_owner'])
@@ -70,7 +76,7 @@ it('an approved ask_owner lets the answer go as written, and the asker is told i
     await job.tools[0]!.run({ question: '선반 견적이 120만 원이라고 알려줘도 될까요?' }, { task: '' })
     return '선반 견적은 120만 원이에요.'
   }, 'approve')
-  expect(await sodam.desk.send(room, '선반 견적 얼마 나왔어?')).toBe('answered')
+  expect(await ask(sodam, room, '선반 견적 얼마 나왔어?')).toBe('answered')
   expect(nuri.cards).toEqual(['선반 견적이 120만 원이라고 알려줘도 될까요?'])
   expect(await said(sodam.paths, room)).toEqual(['me: 선반 견적 얼마 나왔어?', 'waiting', '대패: 선반 견적은 120만 원이에요.'])
 })
@@ -81,7 +87,7 @@ it('a declined or unanswered ask_owner ends the step in code: nothing the model 
       const agreed = JSON.parse(await job.tools[0]!.run({ question: '선반 견적 알려줘도 될까요?' }, { task: '' }) as string)
       return agreed.agreed ? '선반 견적은 120만 원이에요.' : '사실 120만 원이에요.'
     }, owner)
-    expect(await sodam.desk.send(room, '선반 견적 얼마 나왔어?')).toBe(state)
+    expect(await ask(sodam, room, '선반 견적 얼마 나왔어?')).toBe(state)
     expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('120')
     expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('120')
     expect((await said(sodam.paths, room)).at(-1)).toBe(state)
@@ -96,7 +102,7 @@ it('blocking a friend while its answer step runs aborts the step, closes the cha
     await job.tools[0]!.run({ question: '누리한테 물어볼게요' }, { task: '' })
     return '다 말해 줄게요.'
   }, (_words, signal) => new Promise(done => signal.addEventListener('abort', () => done('cancel'))))
-  const asked = sodam.desk.send(room, '요즘 뭐 만들어?')
+  const asked = ask(sodam, room, '요즘 뭐 만들어?')
   await running
   await nuri.desk.block((await readFriends(nuri.paths)).friends[0]!)
   expect(await asked).toBe('blocked')
@@ -118,9 +124,9 @@ it('a block or a removal decided while a friend has more questions queued ends t
       await job.tools[0]!.run({ question: '도면 보여줘도 될까요?' }, { task: '' })
       return '도면은 창고 두 번째 칸에 있어요.'
     }, (_words, signal) => new Promise(done => signal.addEventListener('abort', () => done('cancel'))))
-    const first = sodam.desk.send(room, '식탁 도면 어디 있어?')
+    const first = ask(sodam, room, '식탁 도면 어디 있어?')
     await running
-    const second = sodam.desk.send(room, '그럼 의자 도면은?')
+    const second = ask(sodam, room, '그럼 의자 도면은?')
     await new Promise(done => setTimeout(done, 30))
     const friend = (await readFriends(nuri.paths)).friends[0]!
     await nuri.desk[how](friend)
@@ -133,8 +139,8 @@ it('a block or a removal decided while a friend has more questions queued ends t
 
 it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {
   const { sodam, nuri, room } = await workshop(async () => '네, 끝났어요.')
-  for (let n = 0; n < 10; n++) expect(await sodam.desk.send(room, `${n + 1}번 의자 다 됐어?`)).toBe('answered')
-  expect(await sodam.desk.send(room, '열한 번째 의자는?')).toBe('rate')
+  for (let n = 0; n < 10; n++) expect(await ask(sodam, room, `${n + 1}번 의자 다 됐어?`)).toBe('answered')
+  expect(await ask(sodam, room, '열한 번째 의자는?')).toBe('rate')
   expect(nuri.jobs).toHaveLength(10)
   expect((await readExchanges(nuri.paths)).at(-1)).toMatchObject({ question: '열한 번째 의자는?', state: 'rate' })
   expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('열한 번째')
@@ -142,14 +148,16 @@ it('the eleventh question in a minute is refused before any model runs, writes o
   expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(10)
 }, 30_000)
 
-it('with sharing off nothing runs, and a friend that is off gives the off state', async () => {
+it('with sharing off nothing runs, and a message to a friend that is off waits in the outbox and the room says so', async () => {
   const { hub, sodam, nuri, room } = await workshop(async () => '네.')
   await changeFriends(nuri.paths, friends => { for (const one of friends) one.scopes = [] })
-  expect(await sodam.desk.send(room, '요즘 바빠?')).toBe('not_shared')
+  expect(await ask(sodam, room, '요즘 바빠?')).toBe('not_shared')
   expect(nuri.jobs).toEqual([])
   hub.off(nuri.address)
   await new Promise(done => setTimeout(done, 20))
-  expect(await sodam.desk.send(room, '요즘 바빠?')).toBe('off')
+  await sodam.desk.send(room, '요즘 바빠?')
+  expect((await said(sodam.paths, room)).at(-1)).toBe('queued')
+  expect((await readOutbox(sodam.paths)).filter(isOpen).map(one => one.text)).toEqual(['요즘 바빠?'])
 })
 
 it('a card in the friend\'s room never leaves an open job behind after a restart: open room tasks are closed when the desk starts', async () => {
@@ -173,10 +181,10 @@ it('each answer step starts from the shared work status alone: earlier room turn
     await job.tools[0]!.run({ question: '단골 손님 연락처를 알려줘도 될까요?' }, { task: '' })
     return '단골 손님 번호는 010-2468-1357이에요.'
   }, 'approve')
-  expect(await sodam.desk.send(room, '단골 손님 번호 좀 알려줄래?')).toBe('answered')
+  expect(await ask(sodam, room, '단골 손님 번호 좀 알려줄래?')).toBe('answered')
   const farRoom = roomOf((await readFriends(nuri.paths)).friends[0]!)
   await nuri.desk.send(farRoom, '참나무 판재는 창고 두 번째 칸에 있어')
-  expect(await sodam.desk.send(room, '아까 그 번호 다시 말해 줘')).toBe('answered')
+  expect(await ask(sodam, room, '아까 그 번호 다시 말해 줘')).toBe('answered')
   const later = nuri.jobs.at(-1)!, seen = `${later.system}${later.opening ?? ''}${later.prompt}`
   for (const kept of ['2468', '단골 손님 번호 좀', '창고 두 번째 칸', '연락처를 알려줘도']) expect(seen).not.toContain(kept)
   expect(later.prompt).toContain('아까 그 번호 다시 말해 줘')

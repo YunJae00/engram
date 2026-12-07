@@ -4,7 +4,7 @@ import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, type Friend, type OutboxEntry } from 'core'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
@@ -53,6 +53,7 @@ export function teamRunner(deps: {
   busy?(channel: string): boolean
   run?: typeof runBot
   answerMs?: number
+  peer?(entry: { friend: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
@@ -285,6 +286,23 @@ export function teamRunner(deps: {
     return { retry, ...(next ? { next } : {}) }
   }
 
+  const friendWaits = new Map<string, { channel: string; go(): void }>()
+  async function settleFriend(taskId: string, part: string, back: { answer?: string; reason?: string }): Promise<void> {
+    let landed: ReturnType<typeof friendLanded>, channel = ''
+    await change(taskId, task => { landed = friendLanded(task, part, back, now()); channel = channelOf(task) })
+    const wait = friendWaits.get(`${taskId}/${part}`)
+    friendWaits.delete(`${taskId}/${part}`)
+    wait?.go()
+    if (landed! === 'late') await report?.(channel, taskId)
+  }
+  async function waitFriend(taskId: string, leadChannel: string, m: TeamMember): Promise<void> {
+    const waited = new Promise<void>(go => friendWaits.set(`${taskId}/${m.id}`, { channel: leadChannel, go }))
+    await change(taskId, task => { const one = task.team?.members.find(x => x.id === m.id); if (one?.state === 'hired') one.state = 'working' })
+    const queued = await deps.peer!({ friend: m.friend!, text: m.brief, from: 'bot', thread: leadChannel, job: taskId, part: m.id })
+    if ('refused' in queued) await settleFriend(taskId, m.id, { reason: 'no_answer' })
+    await waited
+  }
+
   async function chain(taskId: string, leadChannel: string, id: string, kit: TurnKit, budget: number): Promise<void> {
     const first = await runOne(taskId, leadChannel, id, undefined, kit, budget)
     let next = first.next
@@ -298,8 +316,10 @@ export function teamRunner(deps: {
 
   async function dispatch(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<() => Promise<void[]>> {
     const share = Math.floor(Math.max(0, await tokensLeft(taskId)) / ids.length)
-    const light = new Set(((await find(taskId))?.team?.members ?? []).filter(m => m.lookup && ids.includes(m.id)).map(m => m.id))
-    return () => Promise.all(ids.map(id => (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, kit, share))))
+    const members = (await find(taskId))?.team?.members ?? []
+    const light = new Set(members.filter(m => m.lookup && ids.includes(m.id)).map(m => m.id))
+    const friend = (id: string) => deps.peer ? members.find(m => m.id === id && m.friend) : undefined
+    return () => Promise.all(ids.map(id => friend(id) ? waitFriend(taskId, leadChannel, friend(id)!) : (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, kit, share))))
   }
 
   async function later(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<void> {
@@ -317,6 +337,7 @@ export function teamRunner(deps: {
         for (const m of t.team?.members ?? []) { const read = reading.get(`${taskId}/${m.id}`); if (ids.includes(m.id) && read?.size) m.sources = [...read] }
         return ids
       })
+      for (const id of late ?? []) { const wait = friendWaits.get(`${taskId}/${id}`); friendWaits.delete(`${taskId}/${id}`); wait?.go() }
       if (late?.length) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
     }
     await arm()
@@ -341,6 +362,7 @@ export function teamRunner(deps: {
         screen.delete(task.id)
       }
       notes.delete(channel)
+      for (const [key, wait] of friendWaits) if (wait.channel === channel) { friendWaits.delete(key); wait.go() }
     } finally { halting.delete(channel) }
     return stopped
   }
@@ -387,6 +409,23 @@ export function teamRunner(deps: {
         job: taskId => ({ change: work => change(taskId, work), later: ids => later(taskId, leadChannel, ids, laterKits.get(taskId) ?? kit) }),
       }
       return [assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
+    },
+    async askFriend(channel: string, kit: TurnKit, friend: Pick<Friend, 'id' | 'name'>, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }> {
+      const leadChannel = leadOf(channel)
+      const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
+      if (!task || !deps.peer || laneMember(channel)) return { refused: 'No running work in this thread to bring the answer back to.' }
+      const made = await change(task.id, (t, all) => friendPart(t, friend, question, now(), all, !reachable)) ?? { refused: 'The work in this thread ended.' }
+      if ('refused' in made) return made
+      if (reachable) { await later(task.id, leadChannel, [made.id], kit); return made }
+      const queued = await deps.peer({ friend: friend.id, text: question, from: 'bot', thread: leadChannel, job: task.id, part: made.id })
+      if ('refused' in queued) { await settleFriend(task.id, made.id, { reason: 'no_answer' }); return queued }
+      return made
+    },
+    async askCard(channel: string): Promise<string> {
+      return (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadOf(channel))?.team?.ask ?? ''
+    },
+    async landed(entry: OutboxEntry): Promise<void> {
+      if (entry.job && entry.part) await settleFriend(entry.job, entry.part, entry.state === 'answered' ? { answer: entry.answer ?? '' } : { reason: entry.state === 'undelivered' ? 'not_delivered' : entry.reason ?? 'no_answer' })
     },
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
       const lane = laneMember(channel)

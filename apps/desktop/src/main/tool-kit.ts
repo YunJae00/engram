@@ -1,4 +1,4 @@
-import { activationRerank, botTools, connectorTools, friendTool, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { availableMemory } from './available-memory.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
@@ -55,10 +55,10 @@ export interface MenuInputs extends ToolKitInputs {
   }
   evidence?: AgentTool[]
   attachments?: AgentTool[]
-  team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools'>; kit: TurnKit; changed(): void }
+  team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
   apps?: { desk: DeskPort; office: OfficePort; consent: Consent }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
-  friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<boolean> }
+  friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid> }
   plan?: boolean
 }
 
@@ -78,6 +78,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...bot && !channel.includes('~') ? [host.preferences.tool(host.confirm)] : [],
     ...connectors && bot && !isHelperLane(channel) ? connectorTools({ paths, ...connectors }) : [],
     ...friends && bot && !isHelperLane(channel) ? [friendTool({ paths, ...friends })] : [],
+    ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, question, reachable) => team.runner.askFriend(channel, team.kit, friend, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
 }

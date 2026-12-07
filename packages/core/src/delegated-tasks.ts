@@ -26,7 +26,7 @@ export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFa
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const TEAM_MAX_DEPTH = 2
@@ -38,7 +38,8 @@ export const CALLED_IN_MAX = 3
 export const CALLED_IN_STEPS = 8
 export const CALLED_IN_MS = 20_000
 export const hireCap = (team: TaskTeam): number => Math.min(team.maxHires, TEAM_MAX_HIRES)
-export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working'))
+export const detached = (m: TeamMember): boolean => !!m.friend && !!m.late
+export const backgroundOpen = (task: DelegatedTask): boolean => (task.team?.members ?? []).some(m => m.background && (m.state === 'hired' || m.state === 'working') && !detached(m))
 export function createMember(task: DelegatedTask, parentId: string | null, part: Omit<TeamMember, 'id' | 'parentId' | 'depth' | 'state' | 'sessionKey' | 'hiredAt'>, at: string, reserved = false): TeamMember {
   if (!task.team) throw new Error('No team on this task.')
   const id = `m${task.team.members.length + 1}`
@@ -214,7 +215,7 @@ const OPEN_PART: readonly MemberState[] = ['hired', 'working', 'reviewing']
 type ResumeDecision = 'leave' | 'report' | 'resume' | 'park'
 function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
   const parts = task.team?.members ?? []
-  const open = parts.some(m => OPEN_PART.includes(m.state))
+  const open = parts.some(m => OPEN_PART.includes(m.state) && !m.friend)
   if (!open && (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees)) return 'leave'
   if ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS) return 'park'
   return parts.some(m => m.background) && !open ? 'report' : 'resume'
@@ -227,6 +228,7 @@ export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
   for (const a of task.approvals) if (a.answer) a.settled = true
   for (const m of task.team?.members ?? []) {
     if (!OPEN_PART.includes(m.state)) continue
+    if (m.friend) { m.late = true; continue }
     if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
     else Object.assign(m, { state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
   }
@@ -261,7 +263,7 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
 function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
-  const state = atWork(m) ? 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.unfinished ? 'unfinished' : m.handBack?.status ?? 'done'
+  const state = atWork(m) ? m.friend ? 'waiting for their bot; its answer comes here by itself' : 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.unfinished ? 'unfinished' : m.handBack?.status ?? 'done'
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const said = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])

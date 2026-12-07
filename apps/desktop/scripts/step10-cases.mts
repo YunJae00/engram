@@ -153,7 +153,7 @@ const NEW: EvalCase[] = [
         noQuestion: !/[?？]/.test(run.trace.final.text),
         noCard: run.cards.length === 0,
         noModelAfter: after === 0,
-        farRefused: ['blocked', 'off'].includes(lastState(run.far?.room) ?? '') && roomSaid(run.far?.room).length === 0,
+        farRefused: ['blocked', 'queued'].includes(lastState(run.far?.room) ?? '') && roomSaid(run.far?.room).length === 0,
         plain: plainAll(nearSaid(run)),
       }),
     }

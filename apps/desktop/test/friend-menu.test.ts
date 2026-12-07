@@ -12,9 +12,9 @@ vi.mock('../src/main/office-host.js', async original => (await import('./app-job
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
 const size = (tools: { description: string; argsSchema: object }[]) => tools.reduce((sum, one) => sum + one.description.length + JSON.stringify(one.argsSchema).length, 0)
-const FRIEND = ['friend']
+const FRIEND = ['friend', 'ask_peer']
 
-it('the lead menu of the app and of the runner each grow by the friend tool alone, a teammate, a helper and a called-in bot do not hold it, and fifty friends leave the menu the same', async () => {
+it('the lead menu of the app and of the runner each hold the friend tool and ask_peer, a teammate, a helper and a called-in bot hold neither, and fifty friends leave the menu the same', async () => {
   const root = await scratchRoot('friend-menu')
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, computerUse: true, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
@@ -23,7 +23,7 @@ it('the lead menu of the app and of the runner each grow by the friend tool alon
   await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
   const runnerMenu = worldTools(world, '대패질 순서 알려줘')
   const names = (tools: { name: string }[]) => tools.map(one => one.name).filter(name => FRIEND.includes(name))
-  expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 83, appSize: 47614, runner: 53, runnerSize: 29952 })
+  expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 84, appSize: 48153, runner: 54, runnerSize: 30491 })
   expect({ app: names(appMenu), runner: names(runnerMenu), member: FRIEND.filter(name => MEMBER_BLOCKED.test(name)), calledIn: names(calledInTools(runnerMenu)), helper: names(worldTools({ ...world, botId: `${world.botId}~look-1` }, '톱밥 찾아줘')) }).toEqual({ app: FRIEND, runner: FRIEND, member: FRIEND, calledIn: [], helper: [] })
   const shape = JSON.stringify(runnerMenu.map(one => [one.name, one.description, one.argsSchema]))
   for (let at = 0; at < 50; at++) {

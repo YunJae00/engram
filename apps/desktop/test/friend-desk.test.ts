@@ -51,7 +51,7 @@ it('a question from an active friend with nothing shared comes back not shared, 
   const hub = pairedHub(), { sodam, nuri } = await befriend(hub)
   await changeFriends(sodam.paths, friends => { for (const one of friends) one.scopes = [] })
   const asking = await knock(hub, nuri.secrets, sodam.address, '127.0.0.3')
-  expect(await asking!.ask('의자 다리 몇 개 남았어?')).toMatchObject({ state: 'TASK_STATE_REJECTED', refused: 'not_shared' })
+  expect(await asking!.wait((await asking!.send({ id: 'q1', text: '의자 다리 몇 개 남았어?' })).id)).toMatchObject({ state: 'TASK_STATE_REJECTED', refused: 'not_shared' })
   const [friend] = (await readFriends(sodam.paths)).friends
   await sodam.desk.block(friend!)
   await asking!.closed

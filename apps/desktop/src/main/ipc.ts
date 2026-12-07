@@ -124,7 +124,7 @@ import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } 
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
-import { friendDesk, isRoom, OWNER_MS } from './friends.js'
+import { friendDesk, friendStanding, isRoom, OWNER_MS } from './friends.js'
 import { closeRoom, onRoomFocus, openRoom, roomFocused } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
@@ -712,7 +712,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (turn.role !== 'user' && !roomFocused(room)) unread.set(room, (unread.get(room) ?? 0) + 1)
       broadcast({ type: 'room:changed', room })
     },
-  } })
+  }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
   onRoomFocus(room => { if (unread.delete(room)) broadcast({ type: 'room:changed', room }) })
   ipcMain.handle('rooms:list', async () => (await friends.rooms()).map(row => ({ ...row, unread: unread.get(row.room) ?? 0 })))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { if (typeof room === 'string' && (await friends.rooms()).some(row => row.room === room)) await openRoom(room) })
@@ -976,7 +976,7 @@ export function registerIpc(ctx: VaultContext): void {
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   const told = taskNotices(paths, broadcast)
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c) })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c), peer: entry => friends.queue(entry) })
   const tasks = taskRunner({
     paths,
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
@@ -1390,7 +1390,7 @@ export function registerIpc(ctx: VaultContext): void {
         ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
       } } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
-      friends: { desk: friends, named: () => input.said ?? '', card: async what => ['approve', 'always'].includes(await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel') },
+      friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel' },
       plan: permission === 'plan',
     })
   }

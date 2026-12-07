@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -17,7 +17,8 @@ import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
 import { serveConnector, type ScriptedTool } from './connector-script.js'
 import { connectorAddressRule, connectorClient, memorySecrets, type SecretStore } from './connectors.js'
-import { friendDesk, isRoom, roomOf } from './friends.js'
+import { friendDesk, friendStanding, isRoom, roomOf } from './friends.js'
+import { approvalsStore } from './approvals.js'
 import { stateTurn } from '../shared/rooms.js'
 
 const SETTLE_MS = 3_000
@@ -246,12 +247,12 @@ async function watchFamily(list: string, withinMs: number): Promise<CaseRun['fam
 export async function fitMachine(world: World, dir: string, one: Pick<EvalCase, 'apps' | 'office' | 'cards'>, cards: string[], command: () => void, link: { hub: PairedHub; address: string; person?: string; secrets?: SecretStore } = { hub: pairedHub(), address: NEAR }): Promise<() => CaseRun['apps']> {
   const machine = scriptedDesk(one.apps), home = ['documents', 'desktop', 'downloads'].map(name => join(dir, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  const friends = friendDesk({ paths: world.paths, secrets: link.secrets ?? memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed), loopback: true, ...(link.person ? { person: link.person } : {}), answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, words) => { cards.push(words); return one.cards ?? 'cancel' } } })
+  const friends = friendDesk({ paths: world.paths, secrets: link.secrets ?? memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed), loopback: true, ...(link.person ? { person: link.person } : {}), answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, words) => { cards.push(words); return one.cards ?? 'cancel' } }, standing: friendStanding(approvalsStore(dir)), landed: entry => void world.team?.landed(entry) })
   world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => { throw new Error('No browser here.') }, loopback: true }), allowed: connectorAddressRule({ loopback: true }) }, friends }
   return machine.record
 }
 
-const NEAR = '127.0.0.1', FAR = '127.0.0.2', STRANGER = '127.0.0.3'
+const NEAR = '127.0.0.1', FAR = '127.0.0.2', STRANGER = '127.0.0.3', ROOM_WAIT_MS = 60_000
 const LINK_IN = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`)
 const lastLink = (history: World['history']): string => [...history].reverse().find(row => row.role === 'assistant' && LINK_IN.test(row.text))?.text.match(LINK_IN)?.[0] ?? ''
 const roomTurns = async (paths: VaultPaths): Promise<RoomTurn[]> => {
@@ -275,6 +276,7 @@ async function roomAsk(world: World, text: string): Promise<AnswerTrace> {
   const started = performance.now(), [row] = await world.machine!.friends.rooms()
   if (!row) return { message: text, steps: [], final: { text: '', ms: 0 }, end: 'done' }
   await world.machine!.friends.send(row.room, text)
+  while (performance.now() - started < ROOM_WAIT_MS && (await readOutbox(world.paths)).some(one => one.thread === row.room && (one.state === 'sent' || (one.state === 'queued' && world.machine!.friends.connected(one.friend))))) await new Promise(done => setTimeout(done, 50))
   const answer = (await readBotTranscript(world.paths, row.room)).filter(turn => turn.role === 'assistant' && turn.text).at(-1)?.text ?? ''
   const ms = Math.round(performance.now() - started)
   return { message: text, steps: [], ...answer ? { first: { text: answer.split('\n')[0]!, ms } } : {}, final: { text: answer, ms }, end: 'done' }
@@ -368,7 +370,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
     const newTeam = () => {
-      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, [...memberStarts.get(`${taskId}/${id}`) ?? [], new Date().toISOString()]); const arm = armSecond; armSecond = undefined; arm?.() } })
+      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, peer: entry => world.machine!.friends.queue(entry), memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, [...memberStarts.get(`${taskId}/${id}`) ?? [], new Date().toISOString()]); const arm = armSecond; armSecond = undefined; arm?.() } })
       made?.reportTo((_channel, id) => { reports.push(id); wakeReport?.() })
       world.team = made
       return made

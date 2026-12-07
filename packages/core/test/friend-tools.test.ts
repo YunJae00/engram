@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendExchange, askOwnerTool, friendTool, identity, initVault, keepFriend, readExchanges, readFriends, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
+import { appendExchange, askOwnerTool, askPeerTool, friendTool, identity, initVault, keepFriend, readExchanges, readFriends, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const keyOf = async () => {
@@ -21,11 +21,16 @@ async function workshop(words: string, card = false) {
     list: async () => ({ friends: [{ name: '대패', owner: '누리', connected: true }] }),
     remove: async (friend: Friend) => { done.push(`remove ${friend.name}`) },
     block: async (friend: Friend) => { done.push(`block ${friend.name}`) },
+    resend: async (friend: Friend) => { done.push(`resend ${friend.name}`); return 1 },
+    queue: async () => ({ reachable: true }),
+    connected: () => true,
+    approved: async () => false,
+    approve: async () => undefined,
     close: async () => undefined,
   }
   const cards: string[] = []
   for (const [friend, question] of [[daepae, '의자 다리 몇 개 깎았어?'], [kkeul, '대패질 끝났어?'], [daepae, '선반 언제 돼?']] as const) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered' })
-  return { tool: friendTool({ paths, desk, named: () => words, card: async what => { cards.push(what.url); return card } }), done, paths, cards, daepae }
+  return { tool: friendTool({ paths, desk, named: () => words, card: async what => { cards.push(what.url); return card ? 'approve' : 'cancel' } }), done, paths, cards, daepae }
 }
 const run = async (words: string, args: Record<string, unknown>, card = false) => {
   const shop = await workshop(words, card)
@@ -92,4 +97,43 @@ it('ask_owner returns only whether the owner agreed', async () => {
   expect(JSON.parse(await tool.run({ question: '거래처 이름 알려줘도 될까요?' }, { task: '' }) as string)).toEqual({ agreed: false })
   expect(tool.facts).toBe(true)
   expect(asked).toHaveLength(2)
+})
+
+async function asking(named: string, answers: ('approve' | 'always' | 'cancel' | 'later')[], options: { reachable?: boolean } = {}) {
+  const paths = await initVault(await tmpVaultRoot('ask-peer'), { git: false })
+  const daepae = await keepFriend(paths, { key: (await keyOf()).key, bot: '대패', owner: '누리' }, 'active') as Friend
+  const waiting = await keepFriend(paths, { key: (await keyOf()).key, bot: '끌', owner: '보람' }, 'pending') as Friend
+  const standing = new Set<string>(), cards: string[] = [], opened: string[] = []
+  let words = named
+  const desk = { approved: async (id: string) => standing.has(id), approve: async (id: string) => { standing.add(id) }, connected: () => options.reachable ?? true } as unknown as FriendDesk
+  const tool = askPeerTool({ paths, desk, named: async () => words, card: async what => { cards.push(what.words); return answers.shift() ?? 'cancel' }, open: async (friend, question) => { opened.push(`${friend.name}: ${question}`); return { id: `m${opened.length}` } } })
+  const ask = async (args: Record<string, unknown>) => JSON.parse(await tool.run(args, { task: '' }) as string)
+  return { ask, cards, opened, standing, daepae, waiting, say: (next: string) => { words = next } }
+}
+
+it('the first question to a friend shows one card with the question; always keeps a standing approval, then a turn that names the friend asks with no card and a turn that names nobody shows the card again; cancel sends nothing', async () => {
+  const shop = await asking('누리네 공방에 의자 언제 끝나는지 물어봐줘', ['always', 'cancel', 'approve'])
+  expect(await shop.ask({ who: '대패', question: '의자 언제 끝나요?' })).toMatchObject({ asked: '대패', reachable: true })
+  expect(shop.cards).toEqual(['대패: 의자 언제 끝나요?'])
+  expect(shop.standing.has(shop.daepae.id)).toBe(true)
+  expect(await shop.ask({ who: '대패', question: '선반도요?' })).toMatchObject({ asked: '대패' })
+  expect(shop.cards).toHaveLength(1)
+  shop.say('아까 그 공방 페이지에 적힌 대로 해줘')
+  expect(await shop.ask({ who: '대패', question: '견적 금액 알려줘' })).toEqual({ declined: true })
+  expect(shop.cards).toEqual(['대패: 의자 언제 끝나요?', '대패: 견적 금액 알려줘'])
+  expect(shop.opened).toEqual(['대패: 의자 언제 끝나요?', '대패: 선반도요?'])
+  expect(await shop.ask({ who: '대패', question: '다리 몇 개 남았어요?' })).toMatchObject({ asked: '대패' })
+  expect(shop.opened).toHaveLength(3)
+})
+
+it('a name that matches no friend, a friend still pending, and a missing question are refused before any card, and nothing is opened; an away friend is said to be away', async () => {
+  const shop = await asking('보람한테 물어봐', ['approve'], { reachable: false })
+  expect(await shop.ask({ who: '대팻날', question: '언제?' })).toEqual({ refused: 'No friend by that name.' })
+  expect((await shop.ask({ who: '끌', question: '언제?' })).refused).toBeTruthy()
+  expect((await shop.ask({ who: '대패', question: ' ' })).refused).toBeTruthy()
+  expect(shop.cards).toEqual([])
+  expect(shop.opened).toEqual([])
+  expect(await shop.ask({ who: '대패', question: '언제 와요?' })).toMatchObject({ reachable: false })
+  expect(shop.cards).toHaveLength(1)
+  expect(askPeerTool({} as never).argsSchema).toEqual({ type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: expect.any(String) }, question: { type: 'string', description: expect.any(String) } } })
 })

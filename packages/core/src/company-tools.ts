@@ -5,6 +5,7 @@ import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot 
 import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
+import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import type { VaultPaths } from './vault.js'
@@ -170,14 +171,36 @@ export function lateParts(task: DelegatedTask): string[] {
   const open = parts.filter(atWork)
   return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
-export function markLate(task: DelegatedTask): string[] { const ids = lateParts(task); for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.late = true; return ids }
+export function markLate(task: DelegatedTask): string[] {
+  const ids = [...lateParts(task), ...(task.team?.members ?? []).filter(m => m.friend && atWork(m) && !m.late).map(m => m.id)]
+  for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.late = true
+  return ids
+}
 export function lateShown(task: DelegatedTask): void {
   const team = task.team
   if (!team?.members.some(m => m.late)) return
   team.lateTold = true
-  if (!team.members.some(m => m.late && atWork(m))) team.lateDone = true
+  if (!team.members.some(m => m.late && atWork(m) && !m.friend)) team.lateDone = true
 }
-export const lateOwed = (task: DelegatedTask): boolean => !!task.team?.members.some(m => m.late) && !task.team.lateDone
+export const lateOwed = (task: DelegatedTask): boolean => !!task.team?.members.some(m => m.late && !m.friend) && !task.team.lateDone
+
+export function friendPart(task: DelegatedTask, friend: { id: string; name: string }, question: string, at: string, tasks: readonly DelegatedTask[], away: boolean): { id: string } | { refused: string } {
+  task.team ??= newTeam()
+  const refused = hireRefusal(task, null, 1, 0, tasks)
+  if (refused) return { refused }
+  return { id: createMember(task, null, { role: friend.name, brief: question, friend: friend.id, background: true, ...away ? { late: true as const } : {} }, at).id }
+}
+
+export function friendLanded(task: DelegatedTask, part: string, back: { answer?: string; reason?: string }, at: string): 'joined' | 'late' | undefined {
+  const m = task.team?.members.find(one => one.id === part)
+  if (!m?.friend || !atWork(m)) return undefined
+  Object.assign(m, back.answer !== undefined ? { state: 'done', result: back.answer } : { state: 'failed', result: `Failed: ${REFUSED_WORDS[back.reason ?? ''] ?? REFUSED_WORDS['no_answer']}` }, { finishedAt: at })
+  if (!m.late) return 'joined'
+  task.team!.lateTold = true
+  delete task.team!.lateDone
+  if (ENDED.includes(task.state)) { task.state = 'waiting'; task.awaitingEmployees = true }
+  return 'late'
+}
 
 const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : m.unfinished ? 'unfinished' : (m.review ? m.review.ok : m.state !== 'failed') ? m.review ? 'done' : m.state : 'nothing found'
 const handBack = (m: TeamMember): Record<string, unknown> => ({ who: m.role, ...(m.topic ? { part: m.topic } : {}), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })

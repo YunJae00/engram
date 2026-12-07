@@ -7,8 +7,8 @@
       "codex": { "system": 837, "tools": 0, "toolChars": 359, "turn": 16, "conversation": 0, "fixedTypical": 1207, "fixedCap": 1388, "withMessage": 3388, "withAttachments": null }
     },
     "runner-lead": {
-      "claude": { "system": 2152, "tools": 51, "toolChars": 29809, "turn": 408, "conversation": 34385, "fixedTypical": 32356, "fixedCap": 66430, "withMessage": 68430, "withAttachments": null },
-      "codex": { "system": 2152, "tools": 51, "toolChars": 29146, "turn": 408, "conversation": 34385, "fixedTypical": 31693, "fixedCap": 65769, "withMessage": 67769, "withAttachments": null }
+      "claude": { "system": 2152, "tools": 51, "toolChars": 29906, "turn": 408, "conversation": 34385, "fixedTypical": 32453, "fixedCap": 66527, "withMessage": 68527, "withAttachments": null },
+      "codex": { "system": 2152, "tools": 51, "toolChars": 29243, "turn": 408, "conversation": 34385, "fixedTypical": 31790, "fixedCap": 65866, "withMessage": 67866, "withAttachments": null }
     },
     "app-lead-every-tool-computer-use-off": {
       "claude": { "system": 8881, "tools": 77, "toolChars": 70892, "turn": 1384, "conversation": 36410, "fixedTypical": 81152, "fixedCap": 117564, "withMessage": 119564, "withAttachments": 240368 },
@@ -20,7 +20,7 @@
     },
     "app-lead-no-desktop-no-office": {
       "claude": { "system": 2552, "tools": 51, "toolChars": 29735, "turn": 1147, "conversation": 36410, "fixedTypical": 33429, "fixedCap": 69841, "withMessage": 71841, "withAttachments": 192645 },
-      "codex": { "system": 2728, "tools": 51, "toolChars": 27301, "turn": 1147, "conversation": 36410, "fixedTypical": 30682, "fixedCap": 67094, "withMessage": 69094, "withAttachments": 189898 }
+      "codex": { "system": 2728, "tools": 51, "toolChars": 27848, "turn": 1147, "conversation": 36410, "fixedTypical": 30682, "fixedCap": 67094, "withMessage": 69094, "withAttachments": 189898 }
     },
     "app-lead-merge": {
       "claude": { "system": 8549, "tools": 76, "toolChars": 70662, "turn": 3769, "conversation": 36410, "fixedTypical": 82980, "fixedCap": 119392, "withMessage": null, "withAttachments": null },

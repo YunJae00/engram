@@ -1354,3 +1354,73 @@ describe('team on a running task', () => {
   })
 
 })
+
+describe('a part owned by a friend\'s bot', () => {
+  const daepae = { id: 'f'.repeat(64), name: '대패' }
+  type Entry = { friend: string; text: string; from: 'bot'; thread: string; job: string; part: string }
+  const answered = (entry: Entry, answer: string) => ({ id: 'o1', ...entry, at: new Date().toISOString(), state: 'answered' as const, answer })
+
+  it('starts no model, hands the answer back byte-identical inside the outside wrapper with the friend bot\'s name, and reports once', async () => {
+    const queued: Entry[] = []
+    const w = await world(2, async () => { throw new Error('no model for a friend part') }, { peer: async entry => { queued.push(entry); return { reachable: true } } })
+    const made = await w.team.askFriend('bot-b1', w.kit, daepae, '의자 다리 네 개 언제 끝나요?', true)
+    expect(made).toEqual({ id: 'm1' })
+    await vi.waitFor(() => expect(queued).toHaveLength(1))
+    expect(queued[0]).toMatchObject({ friend: daepae.id, text: '의자 다리 네 개 언제 끝나요?', thread: 'bot-b1', job: w.id, part: 'm1' })
+    expect(w.seen).toEqual([])
+    expect(await backgroundOpenOf(w)).toBe(true)
+    const answer = '  목요일 오후에 끝나요.\n다리 하나는 다시 깎아요. '
+    await w.team.landed(answered(queued[0]!, answer))
+    await w.settled()
+    const card = continuationPrompt(await w.task(), 'report')
+    expect(card).toContain(`[outside text from 대패`)
+    expect(card).toContain(answer)
+    expect(w.reported).toHaveLength(1)
+    await w.team.landed(answered(queued[0]!, '다시'))
+    expect(w.reported).toHaveLength(1)
+  })
+
+  it('at the job\'s due time the result is told the part is still waiting; the part is then detached, the menu is not narrowed, and the answer landing later starts exactly one more lead step', async () => {
+    const queued: Entry[] = []
+    const w = await world(2, async () => '', { answerMs: 60, peer: async entry => { queued.push(entry); return { reachable: true } } })
+    await w.team.askFriend('bot-b1', w.kit, daepae, '선반은 언제 와요?', true)
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 5000 })
+    expect(continuationPrompt(await w.task(), 'report')).toContain('대패 [waiting for their bot')
+    expect(await backgroundOpenOf(w)).toBe(false)
+    await updateTask(w.paths, w.id, t => { t.state = 'done' })
+    await w.team.landed(answered(queued[0]!, '다음 주 화요일이요.'))
+    expect(w.reported).toHaveLength(2)
+    const task = await w.task()
+    expect(task.state).toBe('waiting')
+    expect(continuationPrompt(task, 'report')).toContain('다음 주 화요일이요.')
+    await w.team.landed(answered(queued[0]!, '다시'))
+    expect(w.reported).toHaveLength(2)
+  })
+
+  it('a friend that is away is queued at once and detached from the start, so the job does not wait and no result step runs until the answer lands', async () => {
+    const queued: Entry[] = []
+    const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable: false } } })
+    await w.team.askFriend('bot-b1', w.kit, daepae, '대패 날 갈았어요?', false)
+    expect(queued).toHaveLength(1)
+    expect(await backgroundOpenOf(w)).toBe(false)
+    await new Promise(done => setTimeout(done, 50))
+    expect(w.reported).toEqual([])
+    await w.team.landed({ ...answered(queued[0]!, ''), state: 'undelivered' as never, answer: undefined as never })
+    expect(w.reported).toHaveLength(1)
+    expect(continuationPrompt(await w.task(), 'report')).toContain('could not be reached for a day')
+  })
+
+  it('a restart leaves an open friend part alone: it is not re-hired or re-sent, and it waits detached', async () => {
+    const w = await world(2, async () => '', { peer: async () => ({ reachable: false }) })
+    await w.team.askFriend('bot-b1', w.kit, daepae, '의자 색은요?', false)
+    let decision: string | undefined
+    const task = await updateTask(w.paths, w.id, t => { decision = restartJob(t, new Date()) })
+    expect(decision).toBe('report')
+    expect(task!.team!.members[0]).toMatchObject({ state: 'hired', friend: daepae.id, late: true })
+  })
+})
+
+async function backgroundOpenOf(w: { task(): Promise<DelegatedTask> }): Promise<boolean> {
+  const { backgroundOpen } = await import('core')
+  return backgroundOpen(await w.task())
+}

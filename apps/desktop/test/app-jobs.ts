@@ -256,6 +256,7 @@ export async function friendJob(engineId: EngineId, root: string, question = 'Ïù
     await near.accept(reply)
     const [friend] = await near.rooms()
     await near.send(friend!.room, question)
+    for (let waited = 0; !jobs.length && waited < 10_000; waited += 10) await new Promise(done => setTimeout(done, 10))
     return jobs[0]!
   } finally { await Promise.all([near.close(), far.close()]) }
 }

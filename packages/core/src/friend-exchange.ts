@@ -71,6 +71,13 @@ export function dropExchanges(paths: VaultPaths, friend?: string): Promise<numbe
   })
 }
 
+export const REFUSED_WORDS: Record<string, string> = {
+  declined: 'Their owner chose not to share that.', not_shared: 'They do not share their work status with you.', blocked: 'They no longer take questions from you.',
+  removed: 'You are no longer their friend.', rate: 'They got too many questions; ask again later.', too_long: 'The question was too long for them.',
+  no_answer: 'They gave no answer this time.', not_text: 'They take only text and small files.', file_refused: 'They could not take the attached files.',
+  not_delivered: 'Their bot could not be reached for a day, so the question was not delivered; it can be sent again on request.',
+}
+
 export type OutboxState = 'queued' | 'sent' | 'answered' | 'refused' | 'undelivered'
 export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; task?: string; answer?: string; reason?: string }
 export const OUTBOX_OPEN = 50, OUTBOX_MS = 86_400_000
@@ -110,8 +117,10 @@ export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick
   })
 }
 
-export function expireOutbox(paths: VaultPaths, now: Date): Promise<OutboxEntry[]> {
-  return changeOutbox(paths, entries => entries.filter(one => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()).map(one => { one.state = 'undelivered'; return { ...one } }))
+export async function expireOutbox(paths: VaultPaths, now: Date): Promise<OutboxEntry[]> {
+  const due = (one: OutboxEntry) => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()
+  if (!(await readOutbox(paths)).some(due)) return []
+  return changeOutbox(paths, entries => entries.filter(due).map(one => { one.state = 'undelivered'; return { ...one } }))
 }
 
 export function resendOutbox(paths: VaultPaths, friend: string, now: Date): Promise<number> {

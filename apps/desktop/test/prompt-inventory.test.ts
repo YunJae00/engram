@@ -57,7 +57,7 @@ import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { fileMoveTool } from '../src/main/file-move.js'
 import { notificationsTool } from '../src/main/host-tools.js'
 import { connectorTools } from '../../../packages/core/src/connectors.js'
-import { askOwnerTool, friendTool } from '../../../packages/core/src/friend-tools.js'
+import { askOwnerTool, askPeerTool, friendTool } from '../../../packages/core/src/friend-tools.js'
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
@@ -187,6 +187,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('helper.persona', HELPER_PERSONA.who)
   add('friend.persona', FRIEND_PERSONA.who)
   add('tool.ask_owner', toolText(askOwnerTool({ ask: async () => false })))
+  add('tool.ask_peer', toolText(askPeerTool({} as never)))
   add('teammate.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))

@@ -46,8 +46,8 @@ export interface TaskView { id: string; state: string; answer?: string; refused?
 export interface Session {
   readonly id: string
   readonly remote: string
-  ask(text: string, messageId?: string, onWaiting?: () => void): Promise<TaskView>
-  get(taskId: string): Promise<TaskView>
+  send(message: { id: string; text: string }): Promise<TaskView>
+  wait(taskId: string, onWaiting?: () => void): Promise<TaskView>
   close(): void
   readonly closed: Promise<void>
 }
@@ -60,9 +60,14 @@ export const A2A = {
   notFound: -32001, notSupported: -32005, noMethod: -32601, badParams: -32602,
 } as const
 
-interface Part { text?: string; data?: { reason?: string } }
-interface Status { state: string; message?: { messageId: string; role: string; parts: Part[] }; timestamp: string }
-interface Task { id: string; contextId: string; status: Status }
+export interface Part { text?: string; data?: { reason?: string } }
+export interface Status { state: string; message?: { messageId: string; role: string; parts: Part[] }; timestamp: string }
+export interface Task { id: string; contextId: string; status: Status }
+export interface Served { tasks: Map<string, Task>; byMessage: Map<string, Task>; out?: (frame: string) => void }
+export function servedMemory(): (friend: string) => Served {
+  const all = new Map<string, Served>()
+  return friend => all.get(friend) ?? all.set(friend, { tasks: new Map(), byMessage: new Map() }).get(friend)!
+}
 
 const view = (task: Task): TaskView => {
   const part = task.status.message?.parts[0]
@@ -83,7 +88,7 @@ const parse = (frame: string): Record<string, unknown> | undefined => {
 
 export interface Opened { id: string; key: string; session: Session }
 
-export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: (from: string, text: string, waiting: () => void) => Promise<Outcome>, ms = HELLO_MS): Promise<Opened | undefined> {
+export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: (from: string, text: string, waiting: () => void) => Promise<Outcome>, ms = HELLO_MS, memory = servedMemory()): Promise<Opened | undefined> {
   if (!allowed(channel.remote)) { channel.close(); return Promise.resolve(undefined) }
   const nonce = randomBytes(32).toString('base64url')
   let theirs: { key: string; nonce: string } | undefined, proven = false, accepted = false
@@ -95,33 +100,37 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
   const timer = setTimeout(fail, ms)
   const proof = (key: string, own: string, other: string) => [HELLO_TAG, channel.binding, own, other, key].join('\n')
 
-  const tasks = new Map<string, Task>(), byMessage = new Map<string, Task>()
+  const tasks = new Map<string, Task>()
+  const mine = () => memory(fingerprint(theirs!.key))
+  const out = (frame: string) => channel.send(frame)
   const calls = new Map<number, (value: Record<string, unknown>) => void>()
   const watchers = new Map<string, (task: Task) => void>()
   let lastCall = 0
   const reply = (id: unknown, body: Record<string, unknown>) => channel.send(JSON.stringify({ jsonrpc: '2.0', id, ...body }))
   const keep = (messageId: string, task: Task) => {
-    tasks.set(task.id, task); byMessage.set(messageId, task)
-    if (tasks.size > KEPT_TASKS) { const [oldest] = tasks.keys(); tasks.delete(oldest!); for (const [key, one] of byMessage) if (one.id === oldest) byMessage.delete(key) }
+    const { tasks: kept, byMessage } = mine()
+    kept.set(task.id, task); byMessage.set(messageId, task)
+    if (kept.size > KEPT_TASKS) { const [oldest] = kept.keys(); kept.delete(oldest!); for (const [key, one] of byMessage) if (one.id === oldest) byMessage.delete(key) }
   }
 
   const request = (frame: Record<string, unknown>) => {
     const { id, method } = frame, params = frame['params'] as Record<string, unknown> | undefined
     if (method === A2A.get) {
-      const task = tasks.get(String(params?.['id']))
+      const task = mine().tasks.get(String(params?.['id']))
       return reply(id, task ? { result: { task } } : { error: { code: A2A.notFound, message: 'Task not found' } })
     }
     if (method !== A2A.send) return reply(id, { error: { code: A2A.noMethod, message: 'Method not found' } })
     const message = params?.['message'] as { messageId?: unknown; parts?: Part[] } | undefined
     if (typeof message?.messageId !== 'string' || !Array.isArray(message.parts)) return reply(id, { error: { code: A2A.badParams, message: 'Invalid params' } })
-    const known = byMessage.get(message.messageId)
+    const known = mine().byMessage.get(message.messageId)
     if (known) return reply(id, { result: { task: known } })
     const text = message.parts.length === 1 && typeof message.parts[0]?.text === 'string' ? message.parts[0].text : undefined
     const task: Task = { id: randomUUID(), contextId: randomUUID(), status: statusOf(text === undefined ? { refused: 'not_text' } : undefined) }
     keep(message.messageId, task)
     reply(id, { result: { task } })
     if (text === undefined) return
-    const push = () => reply(id, { result: { statusUpdate: { taskId: task.id, contextId: task.contextId, status: task.status } } })
+    const served = mine()
+    const push = () => served.out?.(JSON.stringify({ jsonrpc: '2.0', id, result: { statusUpdate: { taskId: task.id, contextId: task.contextId, status: task.status } } }))
     void serve(fingerprint(theirs!.key), text, () => { task.status = statusOf('waiting'); push() }).catch((): Outcome => ({ refused: 'not_shared' })).then(outcome => {
       task.status = statusOf('answer' in outcome && outcome.answer.length > ANSWER_CHARS ? { refused: 'too_long' } : outcome)
       push()
@@ -152,10 +161,11 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
   const session: Session = {
     id: '', remote: channel.remote, closed,
     close: () => channel.close(),
-    get: async taskId => view(await call(A2A.get, { id: taskId })),
-    ask: async (text, messageId = randomUUID(), onWaiting) => {
-      const task = await call(A2A.send, { message: { messageId, role: A2A.user, parts: [{ text }] } })
+    send: async message => view(await call(A2A.send, { message: { messageId: message.id, role: A2A.user, parts: [{ text: message.text }] } })),
+    wait: async (taskId, onWaiting) => {
+      const task = await call(A2A.get, { id: taskId })
       if (A2A.final.includes(task.status.state as never)) return view(task)
+      if (view(task).refused === 'waiting') onWaiting?.()
       return new Promise<TaskView>((resolve, reject) => {
         watchers.set(task.id, current => { if (A2A.final.includes(current.status.state as never)) { watchers.delete(task.id); resolve(view(current)) } else if (view(current).refused === 'waiting') onWaiting?.() })
         void closed.then(() => { if (watchers.delete(task.id)) reject(new Error('closed')) })
@@ -178,6 +188,7 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     if (frame['ok'] !== true) return fail()
     accepted = true
     clearTimeout(timer)
+    mine().out = out
     result({ id: fingerprint(theirs.key), key: theirs.key, session: { ...session, id: fingerprint(theirs.key) } })
   }
 
@@ -189,7 +200,7 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     if (parsed['jsonrpc'] !== '2.0') return channel.close()
     if (typeof parsed['method'] === 'string') request(parsed)
     else response(parsed)
-  }, () => { clearTimeout(timer); endClosed(); result(undefined) })
+  }, () => { clearTimeout(timer); if (theirs && mine().out === out) delete mine().out; endClosed(); result(undefined) })
   return done
 }
 

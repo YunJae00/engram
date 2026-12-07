@@ -1,5 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
-import { dropExchanges, readExchanges } from './friend-exchange.js'
+import { dropExchanges, readExchanges, type OutboxEntry } from './friend-exchange.js'
+import { QUESTION_CHARS } from './friend-link.js'
 import { changeFriends, readFriends, type Friend } from './friends.js'
 import type { VaultPaths } from './vault.js'
 
@@ -9,14 +10,21 @@ export interface FriendDesk {
   list(): Promise<Record<string, unknown>>
   remove(friend: Friend): Promise<void>
   block(friend: Friend): Promise<void>
+  resend(friend: Friend): Promise<number>
+  queue(entry: Omit<OutboxEntry, 'id' | 'at' | 'state'>): Promise<{ reachable: boolean } | { refused: string }>
+  connected(id: string): boolean
+  approved(id: string): Promise<boolean>
+  approve(id: string): Promise<void>
   close(): Promise<void>
 }
 
+export type CardSaid = 'approve' | 'always' | 'cancel' | 'later'
+
 const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 
-export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner'
+export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask'
 
-export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<boolean> }): AgentTool {
+export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid> }): AgentTool {
   const pick = async (who: string): Promise<Friend | { refused: string }> => {
     const words = deps.named(), name = who.trim()
     const found = (await readFriends(deps.paths)).friends.filter(one => [one.name, one.bot, one.owner].includes(name))
@@ -49,7 +57,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     const friend = typeof who === 'string' && who.trim() ? await pick(who) : undefined
     if (friend && 'refused' in friend) return friend
     if (drop === true) {
-      if (!friend && !await deps.card({ words: 'friend log', url: FRIEND_LOG_CARD })) return { declined: true }
+      if (!friend && !['approve', 'always'].includes(await deps.card({ words: 'friend log', url: FRIEND_LOG_CARD }))) return { declined: true }
       return { deleted: await dropExchanges(deps.paths, friend?.id) }
     }
     return { exchanges: (await readExchanges(deps.paths, friend?.id)).map(({ at, name, direction, question, answer, state }) => ({ at, name, direction, question, ...answer === undefined ? {} : { answer }, state })) }
@@ -69,6 +77,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
         share: { type: 'object', description: 'Turn sharing your team\'s work status with a named friend on or off.', properties: { who: { type: 'string' }, on: { type: 'boolean' } }, required: ['who', 'on'] },
         ranges: { type: 'array', items: { type: 'string' }, description: 'Network ranges friends may connect from, as the person wrote them.' },
         log: { type: 'object', description: 'List what was exchanged with friends\' bots, or delete it; who for one friend.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
+        resend: { type: 'string', description: 'Name of a friend whose undelivered messages go again.' },
       },
     },
     async run(args) {
@@ -82,6 +91,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       if ('share' in args) result['share'] = await share(args['share'])
       if ('ranges' in args) result['ranges'] = await ranges(args['ranges'])
       if ('log' in args) result['log'] = await log(args['log'])
+      if (typeof args['resend'] === 'string') {
+        const friend = await pick(args['resend'])
+        result['resend'] = 'refused' in friend ? friend : { name: friend.name, queuedAgain: await deps.desk.resend(friend) }
+      }
       if (args['invite'] === true) result['invite'] = await deps.desk.invite()
       if (args['list'] === true || !Object.keys(result).length) result['list'] = await deps.desk.list()
       return JSON.stringify(result)
@@ -101,6 +114,41 @@ export function askOwnerTool(host: OwnerHost): AgentTool {
       const question = typeof args['question'] === 'string' ? args['question'].trim() : ''
       if (!question) return JSON.stringify({ refused: 'Give the question.' })
       return JSON.stringify({ agreed: await host.ask(question) })
+    },
+  }
+}
+
+export interface PeerHost {
+  paths: VaultPaths
+  desk: FriendDesk
+  named(): Promise<string>
+  card(what: { words: string; url: string }): Promise<CardSaid>
+  open(friend: Friend, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }>
+}
+
+export function askPeerTool(host: PeerHost): AgentTool {
+  return {
+    name: 'ask_peer',
+    facts: true,
+    description: 'Ask a friend\'s bot something for the person. Its answer comes back to this thread by itself, in a second or a day. Returns whether it went now or waits until they are back.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'The friend\'s name exactly as on the friends list.' }, question: { type: 'string', description: 'What to ask, with what they need to answer.' } } },
+    async run(args) {
+      const who = typeof args['who'] === 'string' ? args['who'].trim() : '', question = typeof args['question'] === 'string' ? args['question'].trim() : ''
+      if (!who || !question) return JSON.stringify({ refused: 'Give who and question.' })
+      if (question.length > QUESTION_CHARS) return JSON.stringify({ refused: `A question holds at most ${QUESTION_CHARS} characters.` })
+      const friend = (await readFriends(host.paths)).friends.find(one => one.name === who)
+      if (!friend) return JSON.stringify({ refused: 'No friend by that name.' })
+      if (friend.status !== 'active') return JSON.stringify({ refused: friend.status === 'blocked' ? 'That friend is blocked.' : 'That friend has not finished adding the person yet.' })
+      const words = await host.named()
+      if (![friend.name, friend.bot, friend.owner].some(one => one && words.includes(one)) || !await host.desk.approved(friend.id)) {
+        const said = await host.card({ words: `${friend.name}: ${question}`, url: FRIEND_ASK_CARD })
+        if (said === 'always') await host.desk.approve(friend.id)
+        else if (said !== 'approve') return JSON.stringify({ declined: true })
+      }
+      const reachable = host.desk.connected(friend.id)
+      const part = await host.open(friend, question, reachable)
+      if ('refused' in part) return JSON.stringify(part)
+      return JSON.stringify({ asked: friend.name, reachable, answer: reachable ? 'comes back to this thread by itself' : 'they are away; the question goes when they are back and the answer comes to this thread by itself' })
     },
   }
 }
