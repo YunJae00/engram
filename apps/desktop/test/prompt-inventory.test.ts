@@ -61,7 +61,7 @@ import { askOwnerTool, askPeerTool, friendTool } from '../../../packages/core/sr
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
-import { openWorld, worldTools } from '../src/main/answer.js'
+import { friendsLine, openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
 import { devInstructions } from '../src/main/dev-instructions.js'
@@ -188,6 +188,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('friend.persona', FRIEND_PERSONA.who)
   add('tool.ask_owner', toolText(askOwnerTool({ ask: async () => false })))
   add('tool.ask_peer', toolText(askPeerTool({} as never)))
+  add('lead.friends', friendsLine([{ name: '{bot}', owner: '{owner}', connected: true }, { name: '{bot 2}', owner: '{owner 2}', connected: false }]))
   add('teammate.handoff-brief', handoffBrief('{brief}', '{from}', '{result}', '{job}'))
   const task = { id: 't-1', goal: '{goal}', result: '{result}', state: 'running' } as unknown as DelegatedTask
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) add(`task.continuation.${reason}`, continuationPrompt(task, reason, '{detail}'))

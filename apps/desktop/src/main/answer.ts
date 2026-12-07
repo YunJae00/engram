@@ -35,6 +35,7 @@ export interface World {
   room?: Speaker & { speaker: string }
   clock?(): Date
   machine?: Machine
+  friends?: Pick<Desk, 'list'>
 }
 
 export const peekIn = (paths: VaultPaths): Peek => async watch => watch.tool === 'files' ? peekFiles(paths, watch.args['folder']) : null
@@ -139,6 +140,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
   try { return await answering.run(rest) } finally { answering.end() }
 }
 
+type FriendLine = { name: string; owner: string; connected: boolean }
+export const friendsLine = (friends: readonly FriendLine[]): string => friends.length ? `Friends' bots, asked with ask_peer: ${friends.map(one => `${one.name} (${one.owner}'s bot, ${one.connected ? 'reachable now' : 'away'})`).join(', ')}.` : ''
+
 export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal' | 'waits' | 'result'> = {}): Answering {
   const { paths, botId, room } = world
   const lane = laneOf(world)
@@ -218,7 +222,9 @@ export function beginAnswer(world: World, message: string, options: Pick<AnswerO
       const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
       const me = (await loadBots(paths)).find(bot => bot.id === botId)
       const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
-      const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
+      const desk = world.friends ?? world.machine?.friends
+      const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
+      const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
       const handed = new AbortController()
       const escalate: AgentTool = { ...ESCALATE_TOOL, facts: true, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
       try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }

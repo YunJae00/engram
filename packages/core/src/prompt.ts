@@ -116,7 +116,7 @@ export const QUICK_BASE = [
   'When it starts no work (a greeting, thanks, small talk, something they only tell you, or something common knowledge answers), write nothing and hand nothing off. When unsure, hand it off.',
 ].join('\n')
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
-export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; firstLine?: FirstLine; escalated?: { why: string; heard: readonly string[] } }
+export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; firstLine?: FirstLine; escalated?: { why: string; heard: readonly string[] } }
 export interface PromptInput {
   task: string
   flags: SessionFlags
@@ -148,7 +148,7 @@ export function firstLineNote(line?: FirstLine): string {
 }
 
 export function contextText(context: PromptContext = {}): string {
-  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.handedBack ? `${HANDED_BACK}\n${outside(context.handedBack, 'teammates')}` : '', context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, firstLineNote(context.firstLine), escalateLine(context.escalated)].filter(Boolean).join('\n\n')
+  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.handedBack ? `${HANDED_BACK}\n${outside(context.handedBack, 'teammates')}` : '', context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, firstLineNote(context.firstLine), escalateLine(context.escalated)].filter(Boolean).join('\n\n')
 }
 
 export function promptFor(role: 'quick', input: QuickInput): string

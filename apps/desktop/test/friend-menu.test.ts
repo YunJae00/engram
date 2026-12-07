@@ -34,3 +34,23 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   expect((await readFriends(world.paths)).friends).toHaveLength(50)
   expect(JSON.stringify(worldTools(world, '대패질 순서 알려줘').map(one => [one.name, one.description, one.argsSchema]))).toBe(shape)
 }, 60_000)
+
+it('the lead\'s context holds one line per friend from live state, name, whose bot and whether it is reachable, and no such line with no friend', async () => {
+  const { answer } = await import('../src/main/answer.js')
+  const root = await scratchRoot('friend-line')
+  const jobs: import('core').ToolSessionJob[] = []
+  const world = await openWorld(join(root, 'runner'), recorder('claude', jobs))
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
+  await answer(world, '공방 일정 알려줘')
+  const before = jobs.at(-1)!
+  expect(`${before.system}\n${before.opening ?? ''}\n${before.prompt}`).not.toContain('Friends\' bots')
+  const made = await identity(memorySecrets(), true)
+  if (!made || made === 'no_secure_storage') throw new Error('no key')
+  await keepFriend(world.paths, { key: made.key, bot: '대패', owner: '누리' }, 'active')
+  await answer(world, '공방 일정 알려줘')
+  const after = jobs.at(-1)!
+  expect(`${after.system}\n${after.opening ?? ''}\n${after.prompt}`).toContain('Friends\' bots, asked with ask_peer: 대패 (누리\'s bot, away).')
+  expect(after.tools.map(tool => tool.name)).toContain('ask_peer')
+  expect(JSON.stringify(after.tools)).toBe(JSON.stringify(before.tools))
+}, 60_000)
