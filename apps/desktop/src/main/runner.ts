@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -307,11 +307,16 @@ const storedFiles = async (paths: VaultPaths): Promise<Record<string, string>> =
 const friendRows = async (paths: VaultPaths): Promise<FriendRow[]> => (await readFriends(paths)).friends.map(({ name, owner, status }) => ({ name, owner, status }))
 const frameKind = (frame: string): string => { try { const value = JSON.parse(frame) as Record<string, unknown>; return typeof value['method'] === 'string' ? value['method'] : value['result'] ? 'result' : Object.keys(value)[0] ?? '' } catch { return 'unread' } }
 
-function counted(engine: Engine, count: { calls: number; steps?: string[][] }): Engine {
+function counted(engine: Engine, count: { calls: number; steps?: string[][]; errors?: string[] }): Engine {
   return new Proxy(engine, { get(target, key) {
     const value = Reflect.get(target, key) as unknown
     if (typeof value !== 'function') return value
-    return key === 'run' || key === 'runTools' || key === 'quick' ? (...args: unknown[]) => { count.calls++; if (key === 'runTools') count.steps?.push((args[0] as ToolSessionJob).tools.map(tool => tool.name)); return value.apply(target, args) } : value.bind(target)
+    if (key === 'runTools') return (job: ToolSessionJob) => {
+      count.calls++
+      count.steps?.push(job.tools.map(tool => tool.name))
+      return (value.call(target, job) as Promise<ToolSessionResult>).then(result => { if (result.error && !job.signal?.aborted) count.errors?.push(result.error); return result })
+    }
+    return key === 'run' || key === 'quick' ? (...args: unknown[]) => { count.calls++; return value.apply(target, args) } : value.bind(target)
   } })
 }
 
@@ -354,7 +359,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let server: Server | undefined
   let tools: Awaited<ReturnType<typeof serveConnector>> | undefined
   const cards: string[] = [], desks: FriendDesk[] = [], farCards: string[] = [], strangers: CaseRun['strangers'] = []
-  const hub = pairedHub(), farSecrets = memorySecrets(), nearSecrets = memorySecrets(), nearCount = { calls: 0 }, farCount: { calls: number; steps: string[][] } = { calls: 0, steps: [] }
+  const hub = pairedHub(), farSecrets = memorySecrets(), nearSecrets = memorySecrets(), nearCount = { calls: 0 }, farCount: { calls: number; steps: string[][]; errors: string[] } = { calls: 0, steps: [], errors: [] }
   let farOwn = new Set<string>(), farFrames = 0, waited: number | undefined
   let far: World | undefined
   let deskRecord = (): CaseRun['apps'] => ({})
@@ -642,7 +647,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   }
   await stopped
   if (stopped) await settle()
-  const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error
+  const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error ?? farCount.errors[0]
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
   await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
   return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }

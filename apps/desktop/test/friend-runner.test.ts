@@ -57,3 +57,12 @@ it('the friend cases run on two worlds joined in one process, a link the bot dro
   const farSide = JSON.parse(await readFile(join(out, 'friend-wrong-key.json'), 'utf8')).farThread as { role: string; text: string }[]
   expect(farSide.some(row => row.role === 'assistant' && LINK.test(row.text))).toBe(true)
 }, 240_000)
+
+it('a model call on the friend\'s side that the provider refused ends the case with that error instead of reading as the friend giving no answer', async () => {
+  const out = await realpath(await mkdtemp(resolve('tmp/friend-runner-')))
+  const refused = 'exceeded retry limit, last status: 429 Too Many Requests'
+  const engine = { ...scripted(), runTools: async (job: ToolSessionJob) => job.tools.length === 1 && job.tools[0]!.name === 'ask_owner' ? { answer: '', error: refused } : { answer: await leadStep(job) } } as unknown as Engine
+  const rows = await runCases(CASES.filter(one => one.id === 'peer-answers' || one.id === 'friend-add'), engine, { out, workers: 1, deadlineMs: 60_000, team: teamRunner })
+  expect(Object.fromEntries(rows.map(row => [row.id, row.error]))).toEqual({ 'peer-answers': refused, 'friend-add': undefined })
+  expect(JSON.parse(await readFile(join(out, 'peer-answers.json'), 'utf8')).error).toBe(refused)
+}, 120_000)
