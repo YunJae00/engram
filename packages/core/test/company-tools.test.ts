@@ -423,7 +423,7 @@ test('a part that ended with no accepted hand-back is said as unfinished, and an
   const out = card(failing.task)
   expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'done'], ['서연', 'unfinished']])
   expect(out.backs[0]!.result).toBe('지민 결과 https://example.com/a')
-  expect(continuationPrompt(failing.task, 'report')).toContain('what was handed back, not how it was made')
+  expect(continuationPrompt(failing.task, 'report')).toContain('what was handed back, crediting each named teammate or friend by name, not how it was made')
   expect(failing.task.team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual([['done', undefined, '지민 결과 https://example.com/a'], ['done', true, undefined]])
   const asking = await office(() => ({ answer: '어느 달인가요?', asked: true }))
   await asking.assign({ ask: 'a', parts: [{ who: '지민', brief: 'a' }] })

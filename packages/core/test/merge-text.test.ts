@@ -20,6 +20,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
     expect(HANDED_BACK.length).toBe(446)
+    expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
     const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
     expect(back.note).toBeUndefined()
     expect(back.reports.map(one => one.state)).toEqual(['done', 'still working'])

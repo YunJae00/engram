@@ -137,3 +137,11 @@ it('a name that matches no friend, a friend still pending, and a missing questio
   expect(shop.cards).toHaveLength(1)
   expect(askPeerTool({} as never).argsSchema).toEqual({ type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: expect.any(String) }, question: { type: 'string', description: expect.any(String) } } })
 })
+
+it('asking a friend\'s bot is set apart from handing work to a teammate: the description rules teammates out, and a teammate\'s name is refused before any card', async () => {
+  const shop = await asking('목공팀 다온한테 선반 치수 재 달라고 해줘', ['approve'])
+  expect(askPeerTool({} as never).description).toMatch(/^Ask a friend's bot, never a teammate,/)
+  expect(await shop.ask({ who: '다온', question: '선반 치수 알려줘' })).toEqual({ refused: 'No friend by that name.' })
+  expect(shop.cards).toEqual([])
+  expect(shop.opened).toEqual([])
+})

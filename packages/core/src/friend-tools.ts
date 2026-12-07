@@ -136,7 +136,7 @@ export function askPeerTool(host: PeerHost): AgentTool {
   return {
     name: 'ask_peer',
     facts: true,
-    description: 'Ask a friend\'s bot something for the person. Its answer comes back to this thread by itself, in a second or a day. Returns whether it went now or waits until they are back.',
+    description: 'Ask a friend\'s bot, never a teammate, something for the person. Its answer comes back to this thread by itself, in a second or a day. Returns whether it went now or waits.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'The friend\'s name exactly as on the friends list.' }, question: { type: 'string', description: 'What to ask, with what they need to answer.' } } },
     async run(args) {
       const who = typeof args['who'] === 'string' ? args['who'].trim() : '', question = typeof args['question'] === 'string' ? args['question'].trim() : ''
