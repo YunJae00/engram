@@ -3,9 +3,13 @@ import { defineConfig } from 'vitest/config'
 const TIMING_SENSITIVE = [
   'apps/desktop/test/c12a-runner.test.ts',
   'apps/desktop/test/c13a-runner.test.ts',
+  'apps/desktop/test/friend-answer.test.ts',
+  'apps/desktop/test/friend-ask.test.ts',
   'apps/desktop/test/process-client.test.ts',
   'apps/desktop/test/runtime-boundary.test.ts',
   'apps/desktop/test/stack16-merge.test.ts',
+  'apps/desktop/test/team-assign-sources.test.ts',
+  'apps/desktop/test/team-runner.test.ts',
   'packages/core/test/engine-timeout.test.ts',
   'packages/core/test/reaper.test.ts',
   'packages/core/test/spawn-argv-guard.test.ts',

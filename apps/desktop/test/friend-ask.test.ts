@@ -163,6 +163,7 @@ it('the desk tries every active friend that is not reached at start, then 30 s a
   expect(again.tries.map(time => time - start)).toEqual([0, RETRY_AT[0], RETRY_AT[1], RETRY_AT[1]! + RETRY_EVERY, RETRY_AT[1]! + 2 * RETRY_EVERY])
   hub.on(nuri.address)
   await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
   await vi.waitFor(() => expect(again.landed.map(one => one.answer)).toEqual(['네, 끝났어요.']), { timeout: 10_000 })
 })
@@ -200,6 +201,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   expect(await member()).toMatchObject({ state: 'working', late: true })
   hub.on(nuri.address)
   await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  await ripe(() => again.landed.length > 1)
   vi.useRealTimers()
   await vi.waitFor(() => expect(again.landed.map(one => one.state)).toEqual(['undelivered', 'answered']), { timeout: 10_000 })
   let joined: string | undefined
