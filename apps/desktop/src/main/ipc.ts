@@ -132,7 +132,7 @@ import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-
 import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { fullMenu, noteSearch } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
-import { chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
+import { appImage, chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { endQuietTurn } from './desktop-quiet.js'
 import { botChatRequest } from './chat-request.js'
@@ -712,7 +712,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (turn.role !== 'user' && !roomFocused(room)) unread.set(room, (unread.get(room) ?? 0) + 1)
       broadcast({ type: 'room:changed', room })
     },
-  }, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
+  }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
   onRoomFocus(room => { if (unread.delete(room)) broadcast({ type: 'room:changed', room }) })
   ipcMain.handle('rooms:list', async () => (await friends.rooms()).map(row => ({ ...row, unread: unread.get(row.room) ?? 0 })))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { if (typeof room === 'string' && (await friends.rooms()).some(row => row.room === room)) await openRoom(room) })
@@ -1486,7 +1486,7 @@ export function registerIpc(ctx: VaultContext): void {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: request.message }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const handedBack = employeesAnswer(reporting)
       if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)

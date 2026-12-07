@@ -102,7 +102,8 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       }
       if (args['invite'] === true) result['invite'] = await deps.desk.invite()
       if (args['list'] === true || !Object.keys(result).length) result['list'] = await deps.desk.list()
-      return JSON.stringify(result)
+      const card = [result['invite'], result['reinvite']].map(one => (one as { markdownLink?: unknown } | undefined)?.markdownLink).find(one => typeof one === 'string')
+      return JSON.stringify({ ...result, ...card ? { markdownLink: card } : {} })
     },
   }
 }

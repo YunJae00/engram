@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { ruleCovers, ruleFor, fingerprintOf, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { join } from 'node:path'
+import jsQR from 'jsqr'
+import qrcode from 'qrcode-generator'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
 import type { RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -31,6 +34,28 @@ export interface FriendDeskDeps {
   standing?: { covers(friend: string): Promise<boolean>; keep(friend: string): Promise<void>; forget(friend: string): Promise<void> }
   landed?(entry: OutboxEntry): void
   files?: FilePort
+  image?: ImagePort
+}
+
+export interface Pixels { width: number; height: number; data: Uint8Array }
+export interface ImagePort { png(pixels: Pixels): Buffer; pixels(bytes: Buffer): Pixels | undefined }
+const QR_CELL = 8, QR_MARGIN = 4
+
+export function qrImage(text: string, image: ImagePort): Buffer {
+  const code = qrcode(0, 'M')
+  code.addData(text, 'Byte')
+  code.make()
+  const cells = code.getModuleCount() + QR_MARGIN * 2, size = cells * QR_CELL, data = new Uint8Array(size * size * 4).fill(255)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const row = Math.floor(y / QR_CELL) - QR_MARGIN, col = Math.floor(x / QR_CELL) - QR_MARGIN
+    if (row >= 0 && col >= 0 && row < cells - 2 * QR_MARGIN && col < cells - 2 * QR_MARGIN && code.isDark(row, col)) data.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3)
+  }
+  return image.png({ width: size, height: size, data })
+}
+
+export function qrText(bytes: Buffer, image: ImagePort): string | undefined {
+  const pixels = image.pixels(bytes)
+  return pixels ? jsQR(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height)?.data || undefined : undefined
 }
 
 export interface FilePort {
@@ -285,7 +310,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       first.invitation.drop(); clearTimeout(first.timer); timers.delete(first.timer); invites.delete(oldest)
     }
     invites.set(token, { invitation, ...only ? { only: only.id } : {}, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
-    return { link, validMinutes: INVITE_MINUTES, done: 'Nobody is a friend yet. The person gives this link to the other person; friends only after the other bot answers with a reply link and the person opens it here.' }
+    const card = deps.image ? (await saveArtifact(join(deps.paths.cache, 'artifacts'), 'friend-link.png', qrImage(link, deps.image), undefined, true)).markdownLink : undefined
+    return { link, validMinutes: INVITE_MINUTES, ...card ? { markdownLink: card } : {}, done: 'Nobody is a friend yet. The person gives this link to the other person; friends only after the other bot answers with a reply link and the person opens it here.' }
   }
 
   async function accept(text: string): Promise<Record<string, unknown>> {

@@ -18,7 +18,7 @@ export function outputCards(steps: AgentLoopStep[], answer: string, cwd = ''): F
   const edits = (step: AgentLoopStep): string | undefined => step.tool === 'file_edit_package' && typeof step.args['sourcePath'] === 'string' ? fileName(basename(step.args['sourcePath'])).toLowerCase() : undefined
   const outputs: { link: string; id: string; name: string; source: string; composed: boolean; fresh: boolean; edits?: string | undefined; taskPath?: string | undefined }[] = []
   for (const step of steps) {
-    if (!['file_create_copy', 'file_create_workbook', 'file_edit_package', 'capture_evidence', ...COMPOSED].includes(step.tool)) continue
+    if (!['file_create_copy', 'file_create_workbook', 'file_edit_package', 'capture_evidence', 'friend', ...COMPOSED].includes(step.tool)) continue
     try {
       const result = JSON.parse(step.observation) as { markdownLink?: unknown; taskPath?: unknown }
       const match = typeof result.markdownLink === 'string' && result.markdownLink.match(/^\[[^\]\r\n]+\]\(engram-artifact:([A-Za-z0-9%_.-]+)\)$/)

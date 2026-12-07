@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBot, initVault, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
-import { friendDesk, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type OwnerSaid } from '../src/main/friends.js'
+import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
 import { randomUUID } from 'node:crypto'
 
@@ -229,4 +229,28 @@ it('a message with a file to a friend that is off waits in the outbox and arrive
   await vi.waitFor(async () => expect((await turns(sodam, friend)).at(-1)).toBe('assistant:87이요.'), { timeout: 10_000 })
   expect(back.jobs).toHaveLength(1)
   expect([...back.store.values()].map(one => one.bytes.toString())).toEqual(['폭 87'])
+})
+
+const SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
+const rawImage: ImagePort = {
+  png: ({ width, height, data }) => Buffer.concat([SIGNATURE, Buffer.from(JSON.stringify([width, height]) + '\n'), Buffer.from(data)]),
+  pixels: bytes => { if (!bytes.subarray(0, 8).equals(SIGNATURE)) return undefined; const cut = bytes.indexOf(10, 8); const [width, height] = JSON.parse(bytes.subarray(8, cut).toString()) as [number, number]; return { width, height, data: bytes.subarray(cut + 1) } },
+}
+
+it('an invite made into a QR image and read back from that image is the same link, the image is a file card of the turn, and an image with no code reads as nothing', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const hub = pairedHub(), root = await realpath(await mkdtemp(resolve('tmp/friend-ask-')))
+  const paths = await initVault(join(root, 'vault'), { git: false })
+  await createBot(paths, { name: '톱밥' })
+  const desk = friendDesk({ paths, secrets: memorySecrets(), person: '소담', loopback: true, image: rawImage, transport: allowed => pairedTransport(hub, '127.0.0.1', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
+  open.push(desk)
+  const { friendTool } = await import('core')
+  const tool = friendTool({ paths, desk, named: () => '친구 링크 만들어줘', card: async () => 'cancel' })
+  const result = JSON.parse(await tool.run({ invite: true }, { task: '' }) as string) as { invite: { link: string }; markdownLink: string }
+  const id = decodeURIComponent(/\(engram-artifact:([^)]+)\)/.exec(result.markdownLink)![1]!)
+  expect(id.endsWith('-friend-link.png')).toBe(true)
+  const png = await readFile(join(paths.cache, 'artifacts', id))
+  expect(qrText(png, rawImage)).toBe(result.invite.link)
+  expect(qrText(rawImage.png({ width: 40, height: 40, data: new Uint8Array(40 * 40 * 4).fill(255) }), rawImage)).toBeUndefined()
+  expect(qrText(Buffer.from('not an image'), rawImage)).toBeUndefined()
 })
