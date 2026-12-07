@@ -139,7 +139,7 @@ it('a block or a removal decided while a friend has more questions queued ends t
     expect(nuri.cards, how).toEqual(['도면 보여줘도 될까요?'])
     expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('창고')
   }
-}, 10_000)
+})
 
 it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {
   const { sodam, nuri, room } = await workshop(async () => '네, 끝났어요.')

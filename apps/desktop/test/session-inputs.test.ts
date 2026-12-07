@@ -117,14 +117,14 @@ async function play(engine: (typeof ENGINES)[number], script: Script): Promise<P
   const session = runToolSession({ engine: fake, workdir: '/tmp' as EngineCwd, tools }, 'Read the parts and answer.', {
     guided: false, native, session: `inputs-${Math.random()}`, ...(script.lookup ? { lookup: true } : {}),
     takeSteer: () => { const due = queue.filter(one => one.at <= Date.now() - t0); queue.splice(0, due.length); return due.map(one => one.text) },
-    steered: signal => new Promise<void>(go => { const tick = setInterval(() => { if (signal.aborted || queue.some(one => one.at <= Date.now() - t0)) { clearInterval(tick); go() } }, 10) }),
+    steered: signal => new Promise<void>(go => { signal.addEventListener('abort', () => go(), { once: true }); if (signal.aborted) go(); else if (queue.length) setTimeout(go, Math.max(0, Math.min(...queue.map(one => one.at)) - (Date.now() - t0))) }),
     onMetric: metric => {
       if (metric.operation === 'give') { const [row, charge] = Object.entries(metric.counts!).find(([key]) => key !== 'extra')!; played.gives.push({ row, charge, extra: metric.counts!['extra']! }) }
       if (metric.operation === 'report-wait') played.deadlines.set(metric.counts!['response']!, metric.counts!['until']!)
       if (metric.operation === 'response-start') played.starts.push({ estimate: metric.counts!['estimate']!, stopped: metric.counts!['stopped']! })
     },
   }).then(result => { played.answer = result.answer }, error => { played.answer = `error ${String(error)}` }).finally(() => { ended = true })
-  for (let spent = 0; !ended && spent < 120_000; spent += 10) await vi.advanceTimersByTimeAsync(10)
+  for (let spent = 0; !ended && spent < 120_000; spent += 100) await vi.advanceTimersByTimeAsync(100)
   await session
   return played
 }

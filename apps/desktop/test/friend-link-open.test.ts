@@ -13,7 +13,7 @@ import { friendLinkOpened, registerIpc } from '../src/main/ipc.js'
 
 let base = ''
 beforeAll(async () => { base = await scratchRoot('friend-link-open') })
-afterAll(async () => { await rm(base, { recursive: true, force: true }) })
+afterAll(async () => { await rm(base, { recursive: true, force: true, maxRetries: 5 }) })
 
 it('a friend link opened from outside the app, even before the app is ready, arrives as one message of the person in the main thread and takes the one path; any other address is ignored', async () => {
   const world = await appWorld('claude', join(base, 'open'))
