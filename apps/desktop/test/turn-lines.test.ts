@@ -9,7 +9,7 @@ import { fileWorkTools } from '../../../packages/core/src/file-work.js'
 import { priorOutputLines } from '../../../packages/core/src/prior-outputs.js'
 import { runToolSession, scheduledTurn, type AgentTool, type EngineCwd, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({
-  nativeImage: { createFromBuffer: () => ({ isEmpty: () => false, getSize: () => ({ width: 8, height: 8 }) }) },
+  nativeImage: { createFromBuffer: () => ({ isEmpty: () => false, getSize: () => ({ width: 8, height: 8 }), toBitmap: () => Buffer.alloc(8 * 8 * 4, 255) }) },
   ipcMain: { removeHandler: vi.fn(), handle: vi.fn() },
 }))
 vi.mock('../src/main/desktop-access.js', () => ({ desktopOwner: () => undefined }))

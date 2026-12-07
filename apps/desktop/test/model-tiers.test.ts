@@ -205,7 +205,7 @@ describe('instant first line', () => {
     expect(ipc).not.toMatch(/beginFirstLine|firstLineNote|await firstLine/)
     expect(turn).toContain('const up = firstLineState(channel)')
     expect(turn).not.toMatch(/await firstLine/)
-    expect(turn).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
+    expect(turn).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
     expect(turn).toContain("const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now")
     expect(turn.indexOf('const decided = await quick')).toBeLessThan(turn.indexOf("lead('work'"))
     expect(turn.indexOf('beginFirstLine({')).toBeLessThan(turn.indexOf('runBot('))
@@ -712,7 +712,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
   })
   it('no wording picks a lane: every chat turn of a bot gets the whole menu, team tools included, and the live team comes in the turn context', () => {
     expect(chat).not.toMatch(/takesCompanyLane|COMPANY_LANE_TOOLS|companyNote|lastReplyOf/)
-    expect(chat).toContain('audit, primary: bot.primary === true, named, said: request.message }))\n')
+    expect(chat).toContain("audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\\n') }))\n")
     expect(source('answer.ts')).toContain('const jobs = await listTasks(paths)\n')
     expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))\n')
     expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],')
