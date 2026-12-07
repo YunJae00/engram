@@ -3,9 +3,11 @@ import { FRIEND_PORTS, type FriendLinkBridge, type LinkRequest, type SavedPeer, 
 declare global { interface Window { friendLink: FriendLinkBridge } }
 
 const GATHER_MS = 3_000, CERT_DAYS = 360
-const peers = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel; local?: WireOffer; remote?: WireOffer; saved?: string }>()
+const peers = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel; local?: WireOffer; remote?: WireOffer; late?: [string, number][] }>()
 let lastHandle = 0
 
+const candidate = ([address, port]: [string, number], at: number): string => `candidate:${at + 1} 1 udp ${2122260223 - at} ${address} ${port} typ host`
+const friendPorts = (address: string): [string, number][] => Array.from({ length: FRIEND_PORTS.max - FRIEND_PORTS.min + 1 }, (_, at) => [address, FRIEND_PORTS.min + at])
 const attribute = (sdp: string, name: string): string => new RegExp(`^a=${name}:(.+)$`, 'm').exec(sdp)?.[1]?.trim() ?? ''
 
 function compact(sdp: string): WireOffer {
@@ -43,7 +45,7 @@ const withCredentials = (sdp: string, one: { u: string; p: string }) => sdp.repl
 function expand(one: WireOffer, setup: string): string {
   return ['v=0', `o=- ${Date.now()} 2 IN IP4 127.0.0.1`, 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0',
     `a=ice-ufrag:${one.u}`, `a=ice-pwd:${one.p}`, `a=fingerprint:sha-256 ${[...atob(one.f)].map(char => char.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(':')}`, `a=setup:${setup}`, 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144',
-    ...one.c.map(([address, port], at) => `a=candidate:${at + 1} 1 udp ${2122260223 - at} ${address} ${port} typ host`), ...one.c.length ? ['a=end-of-candidates'] : [], ''].join('\r\n')
+    ...one.c.map((pair, at) => `a=${candidate(pair, at)}`), ...one.c.length ? ['a=end-of-candidates'] : [], ''].join('\r\n')
 }
 
 const gathered = (pc: RTCPeerConnection): Promise<void> => new Promise(done => {
@@ -70,7 +72,8 @@ async function start(): Promise<number> {
   dc.addEventListener('open', () => void (async () => {
     const peer = peers.get(handle)
     if (!peer?.local || !peer.remote) return closed()
-    window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: peer.saved ?? await remoteAddress(pc), peer: peer.remote.f })
+    for (const [at, pair] of (peer.late ?? []).entries()) await pc.addIceCandidate({ candidate: candidate(pair, at), sdpMid: '0' })
+    window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: await remoteAddress(pc), peer: peer.remote.f })
   })())
   dc.addEventListener('message', event => { if (typeof event.data === 'string') window.friendLink.post({ event: 'frame', handle, frame: event.data }) })
   dc.addEventListener('close', closed)
@@ -88,10 +91,10 @@ async function local(handle: number): Promise<WireOffer> {
 
 async function again(peer: SavedPeer, dial: boolean): Promise<number> {
   const handle = await start(), one = peers.get(handle)!, mine = await fingerprintOf(), offers = mine < peer.f
-  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dial ? Array.from({ length: FRIEND_PORTS.max - FRIEND_PORTS.min + 1 }, (_, at) => [peer.a, FRIEND_PORTS.min + at] as [string, number]) : [] }
+  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dial ? friendPorts(peer.a) : [] }
   one.local = { ...local, f: mine, s: '', c: [] }
   one.remote = remote
-  one.saved = peer.a
+  one.late = dial ? [] : friendPorts(peer.a)
   if (offers) {
     const offer = await one.pc.createOffer()
     await one.pc.setLocalDescription({ type: 'offer', sdp: withCredentials(offer.sdp!, local) })

@@ -1,0 +1,59 @@
+import { beforeAll, expect, it } from 'vitest'
+import type { LinkCall, LinkPost } from '../src/shared/friend-link.js'
+
+const later = (work: () => void) => setTimeout(work, 0)
+const request = <T>(result: T) => { const one: { result?: T; onsuccess?: () => void } = {}; later(() => { one.result = result; one.onsuccess?.() }); return one }
+const store = { get: () => request(undefined), put: () => request(undefined) }
+
+class FakeChannel extends EventTarget { readyState = 'connecting' }
+class FakeConnection extends EventTarget {
+  static all: FakeConnection[] = []
+  static generateCertificate = async () => ({ expires: Date.now() + 1e10, getFingerprints: () => [{ value: 'AB:CD:EF' }] })
+  iceGatheringState = 'complete'
+  connectionState = 'new'
+  localDescription?: { sdp: string }
+  signaled: string[] = []
+  from = ''
+  dc = new FakeChannel()
+  constructor() { super(); FakeConnection.all.push(this) }
+  createDataChannel() { return this.dc }
+  async createOffer() { return { sdp: 'a=ice-ufrag:x\r\na=ice-pwd:y\r\n' } }
+  async createAnswer() { return { sdp: 'a=ice-ufrag:x\r\na=ice-pwd:y\r\n' } }
+  async setLocalDescription(one: { sdp: string }) { this.localDescription = one }
+  async setRemoteDescription(one: { sdp: string }) { this.signaled.push(...one.sdp.split('\r\n').filter(line => line.startsWith('a=candidate:')).map(line => line.slice(2))) }
+  async addIceCandidate(one: { candidate: string }) { this.signaled.push(one.candidate) }
+  async getStats() {
+    const known = this.signaled.some(line => line.split(' ')[4] === this.from)
+    return new Map<string, unknown>([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { remoteCandidateId: 'r' }], ['r', known ? { address: this.from } : {}]])
+  }
+}
+
+const posts: LinkPost[] = []
+let send: (call: LinkCall) => void = () => {}
+beforeAll(async () => {
+  Object.assign(globalThis, {
+    RTCPeerConnection: FakeConnection,
+    indexedDB: { open: () => { const one = request({ createObjectStore() {}, transaction: () => ({ objectStore: () => store }), close() {} }); return one } },
+    window: { friendLink: { listen: (fn: (call: LinkCall) => void) => { send = fn }, post: (post: LinkPost) => posts.push(post) } },
+  })
+  await import('../src/renderer/src/friend-link.js')
+})
+
+async function reconnect(saved: string, from: string, dial: boolean): Promise<string> {
+  const id = Math.random()
+  send({ id, op: 'again', peer: { a: saved, f: 'Zm9v' }, dial })
+  await expect.poll(() => posts.some(post => 'id' in post && post.id === id)).toBe(true)
+  const pc = FakeConnection.all.at(-1)!
+  pc.from = from
+  pc.dc.dispatchEvent(new Event('open'))
+  let opened: Extract<LinkPost, { event: 'open' }> | undefined
+  await expect.poll(() => (opened = posts.find((post): post is Extract<LinkPost, { event: 'open' }> => 'event' in post && post.event === 'open' && post.handle === FakeConnection.all.length))).toBeTruthy()
+  return opened!.remote
+}
+
+it('a friend coming back from a network other than the one remembered is reported at the address it actually connects from, so the allowed ranges judge that address', async () => {
+  expect(await reconnect('172.20.4.9', '203.0.113.50', false)).toBe('')
+  expect(await reconnect('172.20.4.9', '172.20.4.9', false)).toBe('172.20.4.9')
+  expect(await reconnect('192.168.31.2', '198.51.100.7', true)).toBe('')
+  expect(await reconnect('192.168.31.2', '192.168.31.2', true)).toBe('192.168.31.2')
+})
