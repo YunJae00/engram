@@ -29,7 +29,7 @@ import {
   readRuns,
   type ScheduleDeps,
   employeesAnswer, teamFiles, lateShown, lateOwed, updateTask, jobEnded,
-  loadBots,
+  loadBots, FRIEND_LINK, LINK_CHARS,
   recordBotSites,
   addNotice,
   noticeText,
@@ -220,6 +220,13 @@ function toReport(report: RunReport & { briefWritten?: boolean }): SweepReportDt
 }
 
 let lastFailures: JobFailure[] = []
+const heardLinks: string[] = []
+let hearLink: ((link: string) => Promise<void>) | undefined
+export function friendLinkOpened(link: string): void {
+  if (!link.startsWith(FRIEND_LINK) || link.length > LINK_CHARS) return
+  if (hearLink) void hearLink(link).catch(error => flog('friends', error))
+  else heardLinks.push(link)
+}
 
 let draining = false
 let manualSweepInFlight = false
@@ -714,6 +721,11 @@ export function registerIpc(ctx: VaultContext): void {
     },
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
   onRoomFocus(room => { if (unread.delete(room)) broadcast({ type: 'room:changed', room }) })
+  hearLink = async link => {
+    const primary = (await loadBots(paths)).find(bot => bot.primary)
+    if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).map(turn => ({ role: turn.role, text: turn.text })) })
+  }
+  for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   ipcMain.handle('rooms:list', async () => (await friends.rooms()).map(row => ({ ...row, unread: unread.get(row.room) ?? 0 })))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { if (typeof room === 'string' && (await friends.rooms()).some(row => row.room === room)) await openRoom(room) })
   ipcMain.handle('rooms:turns', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? readBotTranscript(paths, room) : [])

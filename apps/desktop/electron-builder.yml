@@ -1,5 +1,9 @@
 appId: dev.engram.app
 productName: Engram
+protocols:
+  - name: Engram
+    schemes:
+      - engram
 publish:
   provider: github
   owner: YunJae00

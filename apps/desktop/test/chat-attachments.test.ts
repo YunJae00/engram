@@ -11,7 +11,7 @@ import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type 
 const state = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), clipboard: vi.fn(), owner: { webContents: { mainFrame: {} } } }))
 vi.mock('electron', () => ({
   clipboard: { writeText: state.clipboard },
-  nativeImage: { createFromBuffer: (data: Buffer) => ({ isEmpty: () => data.toString() !== 'valid image', getSize: () => ({ width: 8, height: 8 }) }) },
+  nativeImage: { createFromBuffer: (data: Buffer) => ({ isEmpty: () => data.toString() !== 'valid image', getSize: () => ({ width: 8, height: 8 }), toBitmap: () => Buffer.alloc(8 * 8 * 4, 255) }) },
   ipcMain: { removeHandler: vi.fn(), handle: (name: string, handler: (...args: unknown[]) => unknown) => state.handlers.set(name, handler) },
 }))
 vi.mock('../src/main/desktop-access.js', () => ({ desktopOwner: () => state.owner }))
@@ -269,7 +269,8 @@ it('sends only explicitly attached image bytes through read_attachment and hands
   const paths = vaultPaths(root)
   const image = await saveChatAttachment(paths, 'chart.png', Buffer.from('valid image'))
   const read = await readChatAttachments(paths, [image.id])
-  expect(Object.keys(read).sort()).toEqual(['context', 'evidencePaths', 'paths', 'tools'])
+  expect(Object.keys(read).sort()).toEqual(['codes', 'context', 'evidencePaths', 'paths', 'tools'])
+  expect(read.codes).toEqual([])
   expect(read.tools.map(tool => tool.name)).toEqual(['read_attachment'])
   expect(read.context).toContain(image.id)
   const tool = read.tools[0]!

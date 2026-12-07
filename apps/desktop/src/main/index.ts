@@ -1,4 +1,4 @@
-import { createPidLedger, engineCwd, joinTeam, killAllEngineChildrenSync, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
+import { createPidLedger, engineCwd, FRIEND_LINK, joinTeam, killAllEngineChildrenSync, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
 import { app, BrowserWindow, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import type { NoteDto, OnboardPayload } from '../shared/types.js'
 import { registerConfigIpc, registerSettingsIpc, setBrainChoiceHook } from './config-ipc.js'
 import { allowNavigation, isAllowedExternalUrl, RENDERER_CSP } from './security.js'
 import { detectApiKeyEnv } from './installer.js'
-import { abortAllChat, broadcast, drainAbsorbQueue, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto } from './ipc.js'
+import { abortAllChat, broadcast, drainAbsorbQueue, friendLinkOpened, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto } from './ipc.js'
 import { fixMacPath } from './macos-path.js'
 import { registerMcpIpc } from './mcp-connect.js'
 import { setExternalContext } from './external-connection.js'
@@ -67,10 +67,16 @@ initAgentBrowser({ profileDir: join(app.getPath('userData'), 'agent-browser-prof
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.engram.app')
 
 const singleInstance = !app.isPackaged || app.requestSingleInstanceLock()
+const LINK_SCHEME = FRIEND_LINK.slice(0, FRIEND_LINK.indexOf(':'))
+const linkIn = (args: readonly string[]): string | undefined => args.find(arg => arg.startsWith(FRIEND_LINK))
 if (!singleInstance) {
   app.quit()
 } else {
-  app.on('second-instance', () => surfaceMain())
+  if (app.isPackaged) app.setAsDefaultProtocolClient(LINK_SCHEME)
+  app.on('open-url', (event, url) => { event.preventDefault(); surfaceMain(); friendLinkOpened(url) })
+  app.on('second-instance', (_event, argv) => { surfaceMain(); const link = linkIn(argv); if (link) friendLinkOpened(link) })
+  const launched = linkIn(process.argv)
+  if (launched) friendLinkOpened(launched)
 }
 
 function surfaceMain(): void {
