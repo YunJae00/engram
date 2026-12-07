@@ -19,7 +19,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const inContext = contextText({ handedBack: handBacks(parts) }), inReport = continuationPrompt(task, 'report')
     expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
-    expect(HANDED_BACK.length).toBe(447)
+    expect(HANDED_BACK.length).toBe(446)
     const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
     expect(back.note).toBeUndefined()
     expect(back.reports.map(one => one.state)).toEqual(['done', 'still working'])

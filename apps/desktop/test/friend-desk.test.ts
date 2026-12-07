@@ -20,10 +20,11 @@ const friendsOf = async (paths: Awaited<ReturnType<typeof side>>['paths']) => (a
 
 async function befriend(hub: PairedHub) {
   const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
-  const { link } = await sodam.desk.invite() as { link: string }
+  const { link, done } = await sodam.desk.invite() as { link: string; done: string }
+  expect(done).toBe('Nobody is a friend yet.')
   const accepted = await nuri.desk.accept(link) as { reply: string; from: unknown; done: string }
   expect(accepted.from).toEqual({ name: '톱밥', owner: '소담' })
-  expect(accepted.done).toBe('Not friends yet. The person must send this reply link back to 소담; friends only once they open it on their side.')
+  expect(accepted.done).toBe('Not friends yet. This reply link goes back to 소담.')
   expect(await friendsOf(nuri.paths)).toEqual([{ name: '톱밥', owner: '소담', status: 'pending' }])
   expect(await sodam.desk.accept(accepted.reply)).toEqual({ friend: { name: '대패', owner: '누리' }, done: 'Friends now, on both sides.' })
   await new Promise(done => setTimeout(done, 20))
@@ -45,6 +46,19 @@ it('an invite, its reply and the reply opened make both sides friends, and each 
   expect(await friendsOf(sodam.paths)).toEqual([{ name: '대패', owner: '누리', status: 'active' }])
   expect(await friendsOf(nuri.paths)).toEqual([{ name: '톱밥', owner: '소담', status: 'active' }])
   expect(await sodam.desk.list()).toEqual({ friends: [{ name: '대패', owner: '누리', connected: true }], waiting: [], blocked: [] })
+})
+
+it('every step of making a friend reports only where the friendship stands, never a later step for the person to take', async () => {
+  const hub = pairedHub(), { sodam, nuri } = await befriend(hub)
+  const friend = (await readFriends(sodam.paths)).friends[0]!
+  const again = await sodam.desk.invite(friend) as { done: string }
+  const fresh = await nuri.desk.invite() as { link: string; done: string }
+  const third = await side(hub, '127.0.0.3', '끌', '하늬')
+  const replied = await third.desk.accept(fresh.link) as { done: string }
+  for (const done of [again.done, fresh.done, replied.done]) {
+    expect(done.split(/(?<=\.) /).length).toBeLessThanOrEqual(2)
+    expect(done).not.toMatch(/;|\bonce\b|\bafter\b|\bthen\b|\bopens?\b/)
+  }
 })
 
 it('a question from an active friend with nothing shared comes back not shared, and after a block or a removal the friend is closed at the hello', async () => {

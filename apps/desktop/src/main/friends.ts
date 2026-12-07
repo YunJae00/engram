@@ -317,7 +317,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     }
     invites.set(token, { invitation, ...only ? { only: only.id } : {}, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
     const card = deps.image ? (await saveArtifact(join(deps.paths.cache, 'artifacts'), 'friend-link.png', qrImage(link, deps.image), undefined, true)).markdownLink : undefined
-    return { link, validMinutes: INVITE_MINUTES, ...card ? { markdownLink: card } : {}, done: 'Nobody is a friend yet. The person gives this link to the other person; friends only after the other bot answers with a reply link and the person opens it here.' }
+    return { link, validMinutes: INVITE_MINUTES, ...card ? { markdownLink: card } : {}, done: 'Nobody is a friend yet.' }
   }
 
   async function accept(text: string): Promise<Record<string, unknown>> {
@@ -362,7 +362,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       if (channel !== 'unreachable' && await connect(channel, id => id === link.id)) await noteUp(link.id, channel)
       else await dropPending(link.id)
     })
-    return { reply, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. The person must send this reply link back to ${friend.owner || friend.name}; friends only once they open it on their side.` }
+    return { reply, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. This reply link goes back to ${friend.owner || friend.name}.` }
   }
 
   async function list(): Promise<Record<string, unknown>> {
