@@ -1,4 +1,5 @@
 import { rename } from 'node:fs/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 const RETRY_DELAYS_MS = [20, 40, 80, 160, 320] as const
 const TRANSIENT_WINDOWS_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY'])
@@ -12,7 +13,7 @@ export async function renameWithRetry(source: string, target: string, platform: 
       const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
       const delay = RETRY_DELAYS_MS[attempt]
       if (platform !== 'win32' || typeof code !== 'string' || !TRANSIENT_WINDOWS_ERRORS.has(code) || delay === undefined) throw error
-      await new Promise<void>((resolve) => setTimeout(resolve, delay))
+      await sleep(delay)
     }
   }
 }

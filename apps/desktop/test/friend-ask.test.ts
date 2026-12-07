@@ -5,6 +5,7 @@ import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, 
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
+import { ripe, settled } from './helpers/fake-clock.js'
 import { randomUUID } from 'node:crypto'
 
 const open: Desk[] = []
@@ -51,7 +52,6 @@ async function openPart(paths: VaultPaths, friend: string, text: string): Promis
 const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })
 const questions = (job: ToolSessionJob) => job.prompt
 const flushed = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) await new Promise(next => setImmediate(next)) }
-const ripe = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) { await vi.advanceTimersByTimeAsync(1_000); await new Promise(next => setImmediate(next)) } }
 
 it('a question to a friend that is off waits in the outbox, goes once and in order when they are back, and each answer lands once with its job and part', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => `받았어요: ${questions(job).includes('식탁') ? '식탁' : '의자'}`)
@@ -117,10 +117,10 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   await new Promise(done => setTimeout(done, 20))
   await sodam.desk.close()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
-  await ask(again, friend.id, '택배 송장 번호 나왔어요?')
-  const [job] = await listTasks(again.paths)
-  await updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
+  const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  await settled(ask(again, friend.id, '택배 송장 번호 나왔어요?'))
+  const [job] = await settled(listTasks(again.paths))
+  await settled(updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' }))
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
   await ripe(async () => !(await readOutbox(again.paths)).length)
   vi.useRealTimers()
@@ -153,9 +153,9 @@ it('the desk tries every active friend that is not reached at start, then 30 s a
   await sodam.desk.close()
   hub.off(nuri.address)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const start = Date.now()
-  const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
-  await ask(again, friend.id, '의자 다 됐어요?')
+  const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  const start = again.tries[0]!
+  await settled(ask(again, friend.id, '의자 다 됐어요?'))
   for (const [n, at] of [RETRY_AT[0]!, RETRY_AT[1]!, RETRY_AT[1]! + RETRY_EVERY, RETRY_AT[1]! + 2 * RETRY_EVERY].entries()) {
     await vi.advanceTimersByTimeAsync(start + at - Date.now())
     await flushed(() => again.tries.length > n + 1)
@@ -174,8 +174,8 @@ it('an entry not answered a day after it was queued is marked undelivered and la
   await new Promise(done => setTimeout(done, 20))
   await sodam.desk.close()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
-  await ask(again, friend.id, '대패 날 갈았어요?')
+  const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  await settled(ask(again, friend.id, '대패 날 갈았어요?'))
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
   await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
@@ -190,15 +190,15 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   await new Promise(done => setTimeout(done, 20))
   await sodam.desk.close()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
-  await ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?')
+  const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  await settled(ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?'))
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
   await ripe(() => again.landed.length > 0)
   const [lost] = again.landed
-  await updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' })
-  expect(await again.desk.resend(friend)).toBe(1)
+  await settled(updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' }))
+  expect(await settled(again.desk.resend(friend))).toBe(1)
   const member = async () => (await listTasks(again.paths)).find(task => task.id === lost!.job)!.team!.members.find(one => one.id === lost!.part)!
-  expect(await member()).toMatchObject({ state: 'working', late: true })
+  expect(await settled(member())).toMatchObject({ state: 'working', late: true })
   hub.on(nuri.address)
   await vi.advanceTimersByTimeAsync(RETRY_EVERY)
   await ripe(() => again.landed.length > 1)
