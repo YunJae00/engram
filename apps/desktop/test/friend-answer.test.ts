@@ -109,6 +109,28 @@ it('blocking a friend while its answer step runs aborts the step, closes the cha
   expect(nuri.jobs).toHaveLength(1)
 })
 
+it('a block or a removal decided while a friend has more questions queued ends them all: no queued question starts a step, asks the owner or gets an answer', async () => {
+  for (const [how, state] of [['block', 'blocked'], ['remove', 'removed']] as const) {
+    let started: () => void = () => {}
+    const running = new Promise<void>(done => { started = done })
+    const { sodam, nuri, room } = await workshop(async job => {
+      started()
+      await job.tools[0]!.run({ question: '도면 보여줘도 될까요?' }, { task: '' })
+      return '도면은 창고 두 번째 칸에 있어요.'
+    }, (_words, signal) => new Promise(done => signal.addEventListener('abort', () => done('cancel'))))
+    const first = sodam.desk.send(room, '식탁 도면 어디 있어?')
+    await running
+    const second = sodam.desk.send(room, '그럼 의자 도면은?')
+    await new Promise(done => setTimeout(done, 30))
+    const friend = (await readFriends(nuri.paths)).friends[0]!
+    await nuri.desk[how](friend)
+    expect([await first, await second]).toEqual([state, state])
+    expect(nuri.jobs, how).toHaveLength(1)
+    expect(nuri.cards, how).toEqual(['도면 보여줘도 될까요?'])
+    expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('창고')
+  }
+}, 10_000)
+
 it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {
   const { sodam, nuri, room } = await workshop(async () => '네, 끝났어요.')
   for (let n = 0; n < 10; n++) expect(await sodam.desk.send(room, `${n + 1}번 의자 다 됐어?`)).toBe('answered')

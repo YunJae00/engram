@@ -11,6 +11,9 @@ vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const rea
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 import { closeRoom, openRoom, setRoomShell } from '../src/main/room-window.js'
+import { botThreads } from '../src/renderer/src/lib/botThreadsLive.js'
+import { useThreadT } from '../src/renderer/src/lib/useThreadT.js'
+import { threadT } from '../src/renderer/src/lib/threadLang.js'
 
 it('a room view holds one thread view and the input, and no list, top bar or pane', () => {
   const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef' }))
@@ -51,4 +54,19 @@ it('a room id opened twice gives one window, focused the second time, and closin
   expect(made[0]!.closed).toBe(true)
   await openRoom('friend-aa')
   expect(made).toHaveLength(3)
+})
+
+it('a room\'s turns are the thread every part of its window takes the language from: a Korean room gives Korean card words and state line whatever the app language', () => {
+  const room = 'friend-fedcba9876543210'
+  botThreads.load(room, [
+    { role: 'user', text: '다음 달 납품 일정 알려줄 수 있어?' },
+    { role: 'assistant', text: '', progress: true, work: ['waiting'] },
+  ])
+  const Card = () => { const words = useThreadT(room); return createElement('p', null, `${words('card.continue')}|${words('card.decline')}|${words('card.needsOk')}`) }
+  const ko = threadT('ko')
+  expect(renderToStaticMarkup(createElement(Card))).toBe(`<p>${ko('card.continue')}|${ko('card.decline')}|${ko('card.needsOk')}</p>`)
+  expect(ko('card.continue')).not.toBe(threadT('en')('card.continue'))
+  const html = renderToStaticMarkup(createElement(RoomView, { room }))
+  expect(html).toContain(tIn('ko', 'room.waiting'))
+  expect(html).not.toContain(tIn('en', 'room.waiting'))
 })

@@ -64,11 +64,18 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   })
 
   async function answerFriend(friend: Friend, question: string, waiting: () => void): Promise<Outcome> {
-    const room = roomOf(friend), mine = (await loadBots(deps.paths)).find(one => one.primary)
-    await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name } })
     const abort = new AbortController()
     let ended: Refusal | undefined, clock: NodeJS.Timeout | undefined
     const end = (reason: Refusal) => { ended ??= reason; abort.abort() }
+    const step = { stop: end }
+    steps.set(friend.id, new Set([...steps.get(friend.id) ?? [], step]))
+    const status = closed ? undefined : (await book()).friends.find(one => one.id === friend.id)?.status
+    if (status !== 'active' || ended) {
+      steps.get(friend.id)?.delete(step)
+      return { refused: ended ?? (closed ? 'no_answer' : status === 'blocked' ? 'blocked' : 'removed') }
+    }
+    const room = roomOf(friend), mine = (await loadBots(deps.paths)).find(one => one.primary)
+    await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name } })
     const tick = () => { clearTimeout(clock); clock = setTimeout(() => end('no_answer'), ANSWER_MS) }
     const ask = async (words: string): Promise<boolean> => {
       clearTimeout(clock)
@@ -89,8 +96,6 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
     })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
-    const step = { stop: end }
-    steps.set(friend.id, new Set([...steps.get(friend.id) ?? [], step]))
     const outcome = await run
     steps.get(friend.id)?.delete(step)
     if ('answer' in outcome) await keepTurn(room, { role: 'assistant', text: outcome.answer, ...mine ? { by: { id: mine.id, name: mine.name } } : {} })
@@ -107,10 +112,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const serveOne = async (id: string, question: string, waiting: () => void): Promise<Outcome> => {
     const admitted = await admit(id, question)
-    const outcome = 'refused' in admitted ? { refused: admitted.refused } : await inLane(id, async (): Promise<Outcome> => {
-      const now = (await book()).friends.find(one => one.id === id)
-      return now?.status === 'active' ? answerFriend(admitted.friend, question, waiting) : { refused: now ? 'blocked' : 'removed' }
-    })
+    const outcome = 'refused' in admitted ? { refused: admitted.refused } : await inLane(id, () => answerFriend(admitted.friend, question, waiting))
     const friend = admitted.friend
     if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, ...'answer' in outcome ? { answer: outcome.answer } : {}, state: 'answer' in outcome ? 'answered' : outcome.refused })
     return outcome
@@ -261,22 +263,22 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
 
   async function remove(friend: Friend): Promise<void> {
-    await halt(friend.id, 'removed')
-    sessions.get(friend.id)?.close()
-    deps.answer.left?.(roomOf(friend))
     await changeFriends(deps.paths, (_friends, all) => {
       const at = all.findIndex(one => (one as Friend).id === friend.id)
       if (at >= 0) all.splice(at, 1)
     })
+    await halt(friend.id, 'removed')
+    sessions.get(friend.id)?.close()
+    deps.answer.left?.(roomOf(friend))
   }
 
   async function block(friend: Friend): Promise<void> {
-    await halt(friend.id, 'blocked')
-    sessions.get(friend.id)?.close()
     await changeFriends(deps.paths, friends => {
       const found = friends.find(one => one.id === friend.id)
       if (found) { found.status = 'blocked'; delete found.link }
     })
+    await halt(friend.id, 'blocked')
+    sessions.get(friend.id)?.close()
   }
 
   async function close(): Promise<void> {

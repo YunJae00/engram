@@ -1,24 +1,25 @@
-import { useEffect, useState } from 'react'
-import type { ChatTurnDto } from '../../../shared/types.js'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { stateTurn, type RoomState } from '../../../shared/rooms.js'
 import { api } from '../api.js'
-import { t } from '../i18n.js'
+import { threadLang, threadT } from '../lib/threadLang.js'
 import { botThreads } from '../lib/botThreadsLive.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotMessages } from '../components/BotMessages.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 
 export function RoomView({ room }: { room: string }) {
-  const [turns, setTurns] = useState<ChatTurnDto[]>([])
+  const shown = () => botThreads.thread(room).messages
+  const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
   useEffect(() => {
     let live = true
-    const load = () => void api.roomTurns(room).then(next => { if (live) setTurns(next) }).catch(() => undefined)
+    const load = () => void api.roomTurns(room).then(next => { if (live) botThreads.load(room, next) }).catch(() => undefined)
     load()
     const off = api.onEvent(event => { if (event.type === 'room:changed' && event.room === room) load() })
     return () => { live = false; off() }
   }, [room])
   const messages = turns.filter(turn => !stateTurn(turn))
+  const t = threadT(threadLang(turns))
   const last = turns.at(-1), state = local ?? (last ? stateTurn(last) : undefined)
   const send = (text: string, attachments: readonly unknown[]) => {
     if (attachments.length) { setLocal('not_text'); return }

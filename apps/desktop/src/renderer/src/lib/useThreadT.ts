@@ -5,6 +5,7 @@ import { threadLang, threadT, type ThreadTranslate } from './threadLang.js'
 const NONE: { role: string; text: string }[] = []
 
 export function useThreadT(botId?: string | null): ThreadTranslate {
-  const messages = useSyncExternalStore(botThreads.subscribe, () => (botId ? botThreads.thread(botId).messages : NONE))
+  const shown = () => (botId ? botThreads.thread(botId).messages : NONE)
+  const messages = useSyncExternalStore(botThreads.subscribe, shown, shown)
   return threadT(threadLang(messages))
 }
