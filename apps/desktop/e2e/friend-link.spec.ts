@@ -16,7 +16,7 @@ async function launch(name: string, again?: Folders): Promise<{ app: ElectronApp
   await mkdir(TMP, { recursive: true })
   const root = again?.root ?? await mkdtemp(join(TMP, `e2e-friend-${name}-`)), mock = again?.mock ?? await mkdtemp(join(TMP, `e2e-friend-mock-${name}-`))
   await writeFile(join(mock, 'BOT-STEP.json'), '{"tool":"friend","args":{{task}}}')
-  await writeFile(join(mock, 'BOT-ANSWER.md'), '{{done}}')
+  await writeFile(join(mock, 'BOT-ANSWER.md'), 'Sure. {{done}}')
   await writeFile(join(mock, 'default.md'), '네.')
   const paths = await initVault(root, { git: false }), userData = again?.userData ?? await mkdtemp(join(TMP, `e2e-friend-userdata-${name}-`))
   if (!again) await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
@@ -41,9 +41,9 @@ async function say(side: Awaited<ReturnType<typeof launch>>, args: Record<string
   let links: string[] = []
   await expect.poll(async () => {
     const turns = await readBotTranscript(side.paths, side.bot, 200)
-    const answer = turns.slice(before).reverse().find(turn => turn.role === 'assistant')?.text ?? ''
-    links = answer.match(LINK) ?? []
-    return answer.length
+    const answers = turns.slice(before).filter(turn => turn.role === 'assistant').map(turn => turn.text)
+    links = answers.flatMap(text => text.match(LINK) ?? [])
+    return answers.join('').length
   }, { timeout: 60_000 }).toBeGreaterThan(0)
   return links
 }

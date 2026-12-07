@@ -3,7 +3,7 @@ import { FRIEND_PORTS, type FriendLinkBridge, type LinkRequest, type SavedPeer, 
 declare global { interface Window { friendLink: FriendLinkBridge } }
 
 const GATHER_MS = 3_000, CERT_DAYS = 360
-const peers = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel; local?: WireOffer; remote?: WireOffer }>()
+const peers = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel; local?: WireOffer; remote?: WireOffer; saved?: string }>()
 let lastHandle = 0
 
 const attribute = (sdp: string, name: string): string => new RegExp(`^a=${name}:(.+)$`, 'm').exec(sdp)?.[1]?.trim() ?? ''
@@ -70,7 +70,7 @@ async function start(): Promise<number> {
   dc.addEventListener('open', () => void (async () => {
     const peer = peers.get(handle)
     if (!peer?.local || !peer.remote) return closed()
-    window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: await remoteAddress(pc), peer: peer.remote.f })
+    window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: peer.saved ?? await remoteAddress(pc), peer: peer.remote.f })
   })())
   dc.addEventListener('message', event => { if (typeof event.data === 'string') window.friendLink.post({ event: 'frame', handle, frame: event.data }) })
   dc.addEventListener('close', closed)
@@ -91,6 +91,7 @@ async function again(peer: SavedPeer, dial: boolean): Promise<number> {
   const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dial ? Array.from({ length: FRIEND_PORTS.max - FRIEND_PORTS.min + 1 }, (_, at) => [peer.a, FRIEND_PORTS.min + at] as [string, number]) : [] }
   one.local = { ...local, f: mine, s: '', c: [] }
   one.remote = remote
+  one.saved = peer.a
   if (offers) {
     const offer = await one.pc.createOffer()
     await one.pc.setLocalDescription({ type: 'offer', sdp: withCredentials(offer.sdp!, local) })
