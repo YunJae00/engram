@@ -22,7 +22,7 @@ import { approvalsStore } from './approvals.js'
 import { stateTurn } from '../shared/rooms.js'
 
 const SETTLE_MS = 3_000
-const settle = (): Promise<void> => new Promise(done => setTimeout(done, SETTLE_MS))
+const settle = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 export const inputBeforeReport = (replyVisibleAt: number, reportVisibleAt: number, secondWhileOpen: boolean): boolean => secondWhileOpen && replyVisibleAt < reportVisibleAt && reportVisibleAt < Infinity
 
 export interface SiteLog { visits: string[]; posts: string[] }
@@ -330,7 +330,7 @@ async function strangerKnocks(hub: PairedHub, question: string): Promise<boolean
   return shut
 }
 
-async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, worlds: string[], makeTeam?: typeof teamRunner, dropSessions?: (keys: string[]) => void): Promise<CaseRow> {
+async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, settleMs: number, worlds: string[], makeTeam?: typeof teamRunner, dropSessions?: (keys: string[]) => void): Promise<CaseRow> {
   const log: SiteLog = { visits: [], posts: [] }
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), deadlineMs)
@@ -410,7 +410,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     let team = newTeam()
     if (team) stop.signal.addEventListener('abort', () => { stopped = team?.stop(`bot-${world.botId}`) }, { once: true })
     await engine.warmQuick?.(engineCwd(world.paths))
-    await settle()
+    await settle(settleMs)
     const own = await seedFiles(world.paths, one.files ?? {})
     if (one.team) await teamTool(world.paths, () => {}).run({ add: one.team }, { task: '' })
     if (one.kept) await seedKept(world, one.kept)
@@ -441,7 +441,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       const said = (await answer(world, ask, { signal: stop.signal })).trace
       before.push(said)
       if (one.newRoom) await rememberAfter(world, ask, said.final.text, stop.signal)
-      await settle()
+      await settle(settleMs)
     }
     if (one.newRoom) world.history.splice(0)
     if (one.connector) {
@@ -466,7 +466,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         restarted = { at: new Date().toISOString() }
         crash.abort()
         await team?.stop(`bot-${world.botId}`)
-        await settle()
+        await settle(settleMs)
         await writeFile(tasksFile, disk)
         dropSessions?.([world.botId, `${world.botId}:deep`, ...JSON.parse(disk.toString('utf8')).tasks.flatMap((one: { team?: { members: { sessionKey: string }[] } }) => one.team?.members.map(member => member.sessionKey) ?? [])])
         team = newTeam()
@@ -576,7 +576,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         hub.on(FAR)
         const until = performance.now() + BACK_WAIT_MS
         while (!stop.signal.aborted && performance.now() < until && (await readOutbox(world.paths)).some(isOpen)) await new Promise(done => setTimeout(done, 100))
-        await settle()
+        await settle(settleMs)
         await drain()
       } else if ('restart' in event) {
         await world.machine!.friends.close()
@@ -591,7 +591,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       } else if ('stranger' in event) {
         const before = { calls: nearCount.calls, thread: world.history.length, friends: JSON.stringify(await friendRows(world.paths)) }
         const closed = await strangerKnocks(hub, event.stranger)
-        await settle()
+        await settle(settleMs)
         strangers.push({ closed, calls: nearCount.calls - before.calls, threadSame: world.history.length === before.thread, friendsSame: JSON.stringify(await friendRows(world.paths)) === before.friends })
       } else {
         const [speaker, other] = event.side === 'near' ? [world, far] : [far, world]
@@ -601,7 +601,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         if (event.side === 'near') turns.push(said)
       }
     }
-    if (one.friend) await settle()
+    if (one.friend) await settle(settleMs)
     const shownChoices = (): string[] => { const last = world.history.at(-1); return last?.role === 'assistant' && last.options ? last.options : [] }
     choices = shownChoices()
     const pick = one.tap ? choices[one.tap - 1] : undefined
@@ -646,19 +646,19 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     await Promise.all(desks.map(desk => desk.close()))
   }
   await stopped
-  if (stopped) await settle()
+  if (stopped) await settle(settleMs)
   const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error ?? farCount.errors[0]
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
   await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
   return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 
-export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number; team?: typeof teamRunner; dropSessions?: (keys: string[]) => void }): Promise<CaseRow[]> {
+export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number; settleMs?: number; team?: typeof teamRunner; dropSessions?: (keys: string[]) => void }): Promise<CaseRow[]> {
   await mkdir(options.out, { recursive: true })
   const queue = [...cases], rows: CaseRow[] = [], worlds: string[] = []
   await Promise.all(Array.from({ length: Math.max(1, Math.min(options.workers, queue.length)) }, async () => {
     for (let one = queue.shift(); one; one = queue.shift()) {
-      const row = await runCase(one, engine, options.out, options.deadlineMs, worlds, options.team, options.dropSessions).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
+      const row = await runCase(one, engine, options.out, options.deadlineMs, options.settleMs ?? SETTLE_MS, worlds, options.team, options.dropSessions).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
       rows.push(row)
     }
   }))

@@ -6,6 +6,7 @@ const TIMING_SENSITIVE = [
   'apps/desktop/test/friend-answer.test.ts',
   'apps/desktop/test/friend-ask.test.ts',
   'apps/desktop/test/process-client.test.ts',
+  'apps/desktop/test/runner.test.ts',
   'apps/desktop/test/runtime-boundary.test.ts',
   'apps/desktop/test/stack16-merge.test.ts',
   'apps/desktop/test/team-assign-sources.test.ts',
