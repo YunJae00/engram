@@ -1,7 +1,7 @@
 import { appendFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { appendExchange, createBot, dropExchanges, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
+import { appendExchange, createBot, dropExchanges, dropOutbox, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
 import { updateBot } from '../src/bots.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -65,4 +65,37 @@ it('one exchange is one log line with secrets redacted, a bad line is skipped on
   expect((await readExchanges(paths)).map(one => one.name)).toEqual(['끌'])
   expect(await dropExchanges(paths)).toBe(2)
   expect(await readFile(join(paths.cache, 'friend-log.jsonl'), 'utf8')).toBe('')
+})
+
+it('the outbox keeps entries in the order queued, settles one id once, marks open entries undelivered a day after they were queued, refuses the fifty-first open one for a friend, and resend queues the undelivered again', async () => {
+  const paths = { cache: join(await tmpVaultRoot('outbox'), '.engram') } as unknown as import('../src/index.js').VaultPaths
+  const at = new Date(2026, 11, 7, 9, 0)
+  const ask = (id: string, friend = 'nuri') => queueOutbox(paths, { id, friend, text: `선반 ${id}개 언제 돼?`, from: 'bot', thread: 'bot-b1' }, at)
+  for (const id of ['1', '2', '3']) await ask(id)
+  await ask('x', 'boram')
+  expect(sendable(await readOutbox(paths), 'nuri').map(one => one.id)).toEqual(['1', '2', '3'])
+  expect(await settleOutbox(paths, '1', { state: 'sent', task: 't1' })).toMatchObject({ state: 'sent', task: 't1' })
+  expect(await settleOutbox(paths, '1', { state: 'answered', answer: '목요일에 끝나요.' })).toMatchObject({ state: 'answered' })
+  expect(await settleOutbox(paths, '1', { state: 'answered', answer: '다시' })).toBeUndefined()
+  expect(sendable(await readOutbox(paths), 'nuri').map(one => one.id)).toEqual(['2', '3'])
+  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS - 1))).length).toBe(0)
+  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS))).map(one => one.id)).toEqual(['2', '3', 'x'])
+  for (let n = 0; n < OUTBOX_OPEN; n++) expect(await ask(`more-${n}`)).toHaveProperty('id')
+  expect(await ask('too-many')).toHaveProperty('refused')
+  expect(await resendOutbox(paths, 'nuri', at)).toBe(2)
+  expect((await readOutbox(paths)).filter(one => one.friend === 'nuri' && one.state === 'queued').map(one => one.id).slice(0, 2)).toEqual(['2', '3'])
+  await dropOutbox(paths, 'boram')
+  expect((await readOutbox(paths)).some(one => one.friend === 'boram')).toBe(true)
+  await settleOutbox(paths, 'x', { state: 'queued' })
+  expect((await readOutbox(paths)).find(one => one.id === 'x')!.state).toBe('undelivered')
+})
+
+it('an outbox file that is not JSON reads as empty and is copied before the first write over it', async () => {
+  const paths = { cache: join(await tmpVaultRoot('outbox'), '.engram') } as unknown as import('../src/index.js').VaultPaths
+  const { mkdir, readdir, writeFile } = await import('node:fs/promises')
+  await mkdir(paths.cache, { recursive: true })
+  await writeFile(join(paths.cache, 'friend-outbox.json'), '{ not json')
+  expect(await readOutbox(paths)).toEqual([])
+  await queueOutbox(paths, { id: 'a', friend: 'nuri', text: '대패 날 갈았어?', from: 'person', thread: 'friend-1' }, new Date())
+  expect((await readdir(paths.cache)).some(name => name.startsWith('friend-outbox.json.corrupt-'))).toBe(true)
 })

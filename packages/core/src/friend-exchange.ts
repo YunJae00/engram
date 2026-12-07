@@ -6,6 +6,7 @@ import { teamContext, teamDone } from './company-tools.js'
 import type { DelegatedTask } from './delegated-tasks.js'
 import { QUESTION_CHARS } from './friend-link.js'
 import type { Friend } from './friends.js'
+import { changeRecordFile, readRecordFile } from './record-file.js'
 import { localDay } from './schedule.js'
 import type { VaultPaths } from './vault.js'
 
@@ -67,5 +68,62 @@ export function dropExchanges(paths: VaultPaths, friend?: string): Promise<numbe
     const kept = all.filter(line => friend !== undefined && parsed(line)?.friend !== friend)
     if (kept.length !== all.length) await writeFile(logPath(paths), kept.map(line => `${line}\n`).join(''))
     return all.length - kept.length
+  })
+}
+
+export type OutboxState = 'queued' | 'sent' | 'answered' | 'refused' | 'undelivered'
+export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; task?: string; answer?: string; reason?: string }
+export const OUTBOX_OPEN = 50, OUTBOX_MS = 86_400_000
+
+const outboxPath = (paths: VaultPaths) => join(paths.cache, 'friend-outbox.json')
+const isEntry = (value: unknown): value is OutboxEntry => {
+  const one = value as OutboxEntry | null
+  return typeof one === 'object' && one !== null && ['id', 'friend', 'text', 'thread', 'at'].every(field => typeof one[field as keyof OutboxEntry] === 'string') && ['person', 'bot'].includes(one.from) && ['queued', 'sent', 'answered', 'refused', 'undelivered'].includes(one.state)
+}
+export const isOpen = (entry: OutboxEntry): boolean => entry.state === 'queued' || entry.state === 'sent'
+
+export async function readOutbox(paths: VaultPaths): Promise<OutboxEntry[]> {
+  return (await readRecordFile(outboxPath(paths), 'entries')).records.filter(isEntry)
+}
+
+export function changeOutbox<T>(paths: VaultPaths, work: (entries: OutboxEntry[], all: unknown[]) => T): Promise<T> {
+  return changeRecordFile(outboxPath(paths), 'entries', stored => work(stored.records.filter(isEntry), stored.records))
+}
+
+export function queueOutbox(paths: VaultPaths, entry: Omit<OutboxEntry, 'at' | 'state'>, now: Date): Promise<OutboxEntry | { refused: string }> {
+  return changeOutbox(paths, (entries, all) => {
+    if (entries.filter(one => one.friend === entry.friend && isOpen(one)).length >= OUTBOX_OPEN) return { refused: `At most ${OUTBOX_OPEN} messages may wait for one friend.` }
+    const made: OutboxEntry = { ...entry, at: now.toISOString(), state: 'queued' }
+    all.push(made)
+    return made
+  })
+}
+
+export const sendable = (entries: readonly OutboxEntry[], friend: string): OutboxEntry[] => entries.filter(one => one.friend === friend && one.state === 'queued')
+
+export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick<OutboxEntry, 'state' | 'task' | 'answer' | 'reason'>>): Promise<OutboxEntry | undefined> {
+  return changeOutbox(paths, entries => {
+    const entry = entries.find(one => one.id === id)
+    if (!entry || !isOpen(entry)) return undefined
+    Object.assign(entry, change)
+    return { ...entry }
+  })
+}
+
+export function expireOutbox(paths: VaultPaths, now: Date): Promise<OutboxEntry[]> {
+  return changeOutbox(paths, entries => entries.filter(one => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()).map(one => { one.state = 'undelivered'; return { ...one } }))
+}
+
+export function resendOutbox(paths: VaultPaths, friend: string, now: Date): Promise<number> {
+  return changeOutbox(paths, entries => {
+    const again = entries.filter(one => one.friend === friend && one.state === 'undelivered')
+    for (const one of again) { one.state = 'queued'; one.at = now.toISOString(); delete one.task }
+    return again.length
+  })
+}
+
+export function dropOutbox(paths: VaultPaths, friend: string): Promise<void> {
+  return changeOutbox(paths, (_entries, all) => {
+    for (let at = all.length - 1; at >= 0; at--) if (isEntry(all[at]) && (all[at] as OutboxEntry).friend === friend && isOpen(all[at] as OutboxEntry)) all.splice(at, 1)
   })
 }
