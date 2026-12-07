@@ -55,27 +55,27 @@ const gathered = (pc: RTCPeerConnection): Promise<void> => new Promise(done => {
 })
 
 async function remoteAddress(pc: RTCPeerConnection): Promise<string> {
-  const stats = await pc.getStats()
-  let address = ''
-  stats.forEach((one: { type: string; selectedCandidatePairId?: string }) => {
-    if (one.type !== 'transport' || !one.selectedCandidatePairId) return
-    const pair = stats.get(one.selectedCandidatePairId) as { remoteCandidateId?: string } | undefined
-    const remote = pair?.remoteCandidateId ? stats.get(pair.remoteCandidateId) as { address?: string } | undefined : undefined
-    address = remote?.address ?? ''
-  })
-  return address
+  for (const until = Date.now() + GATHER_MS; ;) {
+    const stats = await pc.getStats()
+    let address = ''
+    stats.forEach((one: { type: string; state?: string; remoteCandidateId?: string }) => {
+      if (!address && one.type === 'candidate-pair' && one.state === 'succeeded' && one.remoteCandidateId) address = (stats.get(one.remoteCandidateId) as { address?: string } | undefined)?.address ?? ''
+    })
+    if (address || Date.now() > until) return address
+    await new Promise(done => setTimeout(done, 100))
+  }
 }
 
 async function start(): Promise<number> {
   const handle = ++lastHandle, pc = new RTCPeerConnection({ iceServers: [], certificates: [await certificate()] }), dc = pc.createDataChannel('friend', { negotiated: true, id: 0 })
   const closed = () => { if (!peers.delete(handle)) return; pc.close(); window.friendLink.post({ event: 'closed', handle }) }
-  dc.addEventListener('open', () => void (async () => {
+  const open = new Promise<void>(done => dc.addEventListener('open', () => void (async () => {
     const peer = peers.get(handle)
     if (!peer?.local || !peer.remote) return closed()
     for (const [at, pair] of (peer.late ?? []).entries()) await pc.addIceCandidate({ candidate: candidate(pair, at), sdpMid: '0' })
     window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: await remoteAddress(pc), peer: peer.remote.f })
-  })())
-  dc.addEventListener('message', event => { if (typeof event.data === 'string') window.friendLink.post({ event: 'frame', handle, frame: event.data }) })
+  })().finally(done)))
+  dc.addEventListener('message', event => { if (typeof event.data === 'string') { const frame = event.data; void open.then(() => window.friendLink.post({ event: 'frame', handle, frame })) } })
   dc.addEventListener('close', closed)
   pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') closed() })
   peers.set(handle, { pc, dc })

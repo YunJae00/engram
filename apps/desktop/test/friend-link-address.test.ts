@@ -24,7 +24,7 @@ class FakeConnection extends EventTarget {
   async addIceCandidate(one: { candidate: string }) { this.signaled.push(one.candidate) }
   async getStats() {
     const known = this.signaled.some(line => line.split(' ')[4] === this.from)
-    return new Map<string, unknown>([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { remoteCandidateId: 'r' }], ['r', known ? { address: this.from } : {}]])
+    return new Map<string, unknown>([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { type: 'candidate-pair', state: 'succeeded', remoteCandidateId: 'r' }], ['r', {}], ['q', { type: 'candidate-pair', state: 'in-progress', remoteCandidateId: 's' }], ['s', { address: this.signaled[0]?.split(' ')[4] }], ...known ? [['h', { type: 'candidate-pair', state: 'succeeded', remoteCandidateId: 'v' }], ['v', { address: this.from }]] as [string, unknown][] : []])
   }
 }
 
@@ -46,8 +46,10 @@ async function reconnect(saved: string, from: string, dial: boolean): Promise<st
   const pc = FakeConnection.all.at(-1)!
   pc.from = from
   pc.dc.dispatchEvent(new Event('open'))
+  pc.dc.dispatchEvent(new MessageEvent('message', { data: 'hello' }))
   let opened: Extract<LinkPost, { event: 'open' }> | undefined
-  await expect.poll(() => (opened = posts.find((post): post is Extract<LinkPost, { event: 'open' }> => 'event' in post && post.event === 'open' && post.handle === FakeConnection.all.length))).toBeTruthy()
+  await expect.poll(() => (opened = posts.find((post): post is Extract<LinkPost, { event: 'open' }> => 'event' in post && post.event === 'open' && post.handle === FakeConnection.all.length)), { timeout: 5_000 }).toBeTruthy()
+  await expect.poll(() => posts.findIndex(post => 'event' in post && post.event === 'frame' && post.handle === opened!.handle)).toBeGreaterThan(posts.indexOf(opened!))
   return opened!.remote
 }
 
@@ -56,4 +58,4 @@ it('a friend coming back from a network other than the one remembered is reporte
   expect(await reconnect('172.20.4.9', '172.20.4.9', false)).toBe('172.20.4.9')
   expect(await reconnect('192.168.31.2', '198.51.100.7', true)).toBe('')
   expect(await reconnect('192.168.31.2', '192.168.31.2', true)).toBe('192.168.31.2')
-})
+}, 20_000)
