@@ -43,8 +43,11 @@ jobs:
       matrix:
         os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    # A healthy run takes about 10 minutes; a hung install must not hold a runner for an hour.
-    timeout-minutes: 25
+    # A healthy run is about 10 minutes. On a loaded Intel runner, especially when a
+    # main push starts e2e at the same time as a release validate, setup plus check
+    # can take more than 25 minutes and must still finish. Cap well under an hour so
+    # a hung install cannot sit on the runner.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
