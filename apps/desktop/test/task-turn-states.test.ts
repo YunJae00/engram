@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { appendBotTurn, AuthError, listTasks, QuotaError, readBotTranscript } from 'core'
 const heard = vi.hoisted(() => ({ events: [] as { type: string; text?: string }[] }))
@@ -130,6 +131,11 @@ for (const row of failures) {
   })
 }
 
+const onDisk = (cache: string) => ({
+  state: (JSON.parse(readFileSync(join(cache, 'tasks.json'), 'utf8')) as { tasks: { state: string }[] }).tasks.at(-1)!.state,
+  texts: readFileSync(join(cache, 'bot-chats', `${BOT}.jsonl`), 'utf8').split('\n').filter(Boolean).map(line => (JSON.parse(line) as { text: string }).text),
+})
+
 for (const row of failures) {
   it(`${row.id} after a restart: the job read back from disk still knows whether its answer was delivered`, async () => {
     const sale = '중고 자전거 판매글 올릴 문구 다듬고 가격도 한 번 비교해줘'
@@ -143,7 +149,8 @@ for (const row of failures) {
     await appendBotTurn(before.paths, BOT, { role: 'user', text: sale, at: new Date().toISOString() })
     void before.chat(sale)
     await vi.waitFor(() => expect(before.sent).toHaveLength(2))
-    const reopened = await setup(async () => row.fail(), undefined, before.paths)
+    const disk: { state: string; texts: string[] }[] = []
+    const reopened = await setup(async () => row.fail(), undefined, before.paths, event => { if (event.type === 'tasks:changed') disk.push(onDisk(before.paths.cache)) })
     await reopened.runner.resume()
     const task = await reopened.settle(row.after ? 'done' : 'failed')
     const stored = (await readBotTranscript(reopened.paths, BOT)).map(turn => turn.text)
@@ -153,6 +160,9 @@ for (const row of failures) {
       expect(stored).toEqual([sale, draft])
     } else {
       expect(stored).toEqual([sale, row.line])
+      const failed = disk.filter(seen => seen.state === 'failed')
+      expect(failed.length).toBeGreaterThan(0)
+      expect(failed.map(seen => seen.texts)).toEqual(failed.map(() => [sale, row.line]))
     }
   })
 }

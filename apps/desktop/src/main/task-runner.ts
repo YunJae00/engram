@@ -105,8 +105,13 @@ export function taskRunner(deps: {
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
-  const edit = async (id: string, change: (task: DelegatedTask) => void) => { const task = await updateTask(paths, id, change); changed(); return task }
   const close = (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal) => closeTask(paths, deps.broadcast, { task, channel, error, goal })
+  type Ending = { channel?: string; error?: unknown; goal?: string }
+  const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
+    const task = await updateTask(paths, id, change, undefined, ending && (async t => { const end = ending(t); if (end) await close(t, end.channel, end.error, end.goal) }))
+    changed()
+    return task
+  }
 
   async function turn(id: string, request: ChatRequestDto, extra?: TaskTurn): Promise<DelegatedTask | undefined> {
     const started = await edit(id, (t) => {
@@ -116,11 +121,8 @@ export function taskRunner(deps: {
         t.state = 'failed'; logTask(t, 'Stopped at the task budget or fallback turn limit.'); return
       }
       t.state = 'running'; if (!extra?.waits) delete t.question; t.turns++
-    })
-    if (!started || started.state !== 'running' || stopped.has(channelOf(started))) {
-      if (started?.state === 'failed') await close(started)
-      return started
-    }
+    }, t => t.state === 'failed' ? {} : undefined)
+    if (!started || started.state !== 'running' || stopped.has(channelOf(started))) return started
     if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
@@ -170,8 +172,7 @@ export function taskRunner(deps: {
         if (lateOwed(t) && !backgroundOpen(t)) reports.set(id, channelOf(t))
       }
       else { t.state = 'done'; continuations.delete(id); logTask(t, 'Done') }
-    })
-    if (after?.state === 'failed' && !outcome?.errored && !outcome?.answer.trim()) await close(after)
+    }, t => t.state === 'failed' && !outcome?.errored && !outcome?.answer.trim() ? {} : undefined)
     return after
   }
 
@@ -230,8 +231,8 @@ export function taskRunner(deps: {
         if (cancelled) { t.state = 'stopped'; logTask(t, 'Stopped by you') }
         else if (t.answered && t.result?.trim()) { t.state = 'done'; logTask(t, `Done; a later turn failed after the answer: ${why}`) }
         else { t.state = 'failed'; logTask(t, `Failed: ${why}`) }
-      })
-      if (!cancelled && after?.state !== 'done') await close(after, channel, error)
+      }, t => cancelled || t.state === 'done' ? undefined : { channel, error })
+      if (!after && !cancelled) await close(after, channel, error)
       await finished(after)
     } finally { running.delete(id); if (channel && !heldChannel) release(channel); approved.delete(id) }
   }
@@ -289,8 +290,8 @@ export function taskRunner(deps: {
         else await finished(after)
       } catch (error) {
         const cancelled = stopped.has(channel)
-        const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') { t.state = cancelled ? 'stopped' : 'failed'; logTask(t, cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) } }) : undefined
-        if (!cancelled) await close(failed, channel, error, request.message)
+        const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') { t.state = cancelled ? 'stopped' : 'failed'; logTask(t, cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) } }, () => cancelled ? undefined : { channel, error, goal: request.message }) : undefined
+        if (!failed && !cancelled) await close(undefined, channel, error, request.message)
         await finished(failed)
         if (cancelled) return
         throw error

@@ -163,11 +163,11 @@ async function writeTasks(paths: VaultPaths, { tasks, unreadable }: TaskFile): P
 }
 
 let queue: Promise<unknown> = Promise.resolve()
-function mutate<T>(paths: VaultPaths, work: (tasks: DelegatedTask[]) => T): Promise<T> {
+function mutate<T>(paths: VaultPaths, work: (tasks: DelegatedTask[]) => T | Promise<T>): Promise<T> {
   const next = queue.then(async () => {
     await keepFirstCopy(file(paths))
     const { tasks, unreadable } = await readTasks(paths)
-    const out = work(tasks)
+    const out = await work(tasks)
     trimSuperseded(tasks)
     const finished = tasks.filter((t) => ['done', 'failed', 'stopped'].includes(t.state))
     const drop = new Set(finished.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(KEEP_FINISHED).map((t) => t.id))
@@ -192,14 +192,15 @@ export async function createTask(paths: VaultPaths, goal: string, botId: string,
   return mutate(paths, (tasks) => { tasks.push(task); return task })
 }
 
-export function updateTask(paths: VaultPaths, id: string, change: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => void, now = new Date()): Promise<DelegatedTask | undefined> {
-  return mutate(paths, (tasks) => {
+export function updateTask(paths: VaultPaths, id: string, change: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => void, now = new Date(), beforeWrite?: (task: DelegatedTask) => Promise<void>): Promise<DelegatedTask | undefined> {
+  return mutate(paths, async (tasks) => {
     const task = tasks.find((t) => t.id === id)
     if (!task) return undefined
     change(task, tasks)
     task.updatedAt = now.toISOString()
     if (['done', 'failed', 'stopped'].includes(task.state)) task.finishedAt ??= task.updatedAt
     task.log = task.log.slice(-LOG_LINES)
+    await beforeWrite?.(task)
     return structuredClone(task)
   })
 }

@@ -7,14 +7,24 @@ import { clockedTests } from '../../../scripts/clocked-tests.mjs'
 import config from '../../../vitest.config.js'
 
 const tests = (): [string, string][] => execFileSync('git', ['ls-files', '-z'], { cwd: REPO, encoding: 'utf8' }).split('\0')
-  .filter(file => /(^|\/)(test|e2e)\/.*\.(ts|mts|mjs)$|\.test\.(ts|mts|mjs)$/.test(file)).map(file => [file, readFileSync(join(REPO, file), 'utf8')])
+  .filter(file => /(^|\/)(test|e2e)\/.*\.(ts|mts|mjs)$|\.test\.(ts|mts|mjs)$/.test(file) && file !== 'apps/desktop/test/machine-independent.test.ts').map(file => [file, readFileSync(join(REPO, file), 'utf8')])
 
 it('a test reaches the pinned vendor runtime outside the repo only through the one helper that skips it when absent', () => {
-  expect(tests().filter(([file, text]) => text.includes('local-testers') && file !== 'apps/desktop/test/helpers/pinned-runtime.ts' && file !== 'apps/desktop/test/machine-independent.test.ts').map(([file]) => file)).toEqual([])
+  expect(tests().filter(([file, text]) => text.includes('local-testers') && file !== 'apps/desktop/test/helpers/pinned-runtime.ts').map(([file]) => file)).toEqual([])
 })
 
 it('a time bound on a pinned vendor runtime goes through runtimeMs, so a slow CI machine gets its allowance and the factory Mac keeps the tight bound', () => {
   expect(tests().filter(([, text]) => text.includes('/pinned-runtime.js') && /toBeLessThan(OrEqual)?\(\s*[\d_.]+\s*\)/.test(text)).map(([file]) => file)).toEqual([])
+})
+
+it('a test that starts a real process bounds its elapsed clock time through runtimeMs, never a raw number', () => {
+  const starts = /from '(node:child_process|[./]+\/src\/main\/process-client\.js|[./]+\/src\/engine\/spawn\.js|\.\/helpers\/pinned-runtime\.js)'/
+  const raw = /expect\(\s*(performance|Date)\.now\(\)\s*-[^;]*?\)\s*\.toBeLessThan(OrEqual)?\(\s*[\d_.]+\s*\)/
+  expect(tests().filter(([, text]) => starts.test(text) && raw.test(text)).map(([file]) => file)).toEqual([])
+  expect(raw.test('expect(performance.now() - started).toBeLessThanOrEqual(500)')).toBe(true)
+  expect(raw.test('expect(Date.now() - at, \'gone\').toBeLessThan(1_500)')).toBe(true)
+  expect(raw.test('expect(performance.now() - started).toBeLessThanOrEqual(runtimeMs(500))')).toBe(false)
+  expect(raw.test('expect(text.length).toBeLessThan(500)')).toBe(false)
 })
 
 it('no test turns a file URL into a path with .pathname, which breaks on a drive letter', () => {
