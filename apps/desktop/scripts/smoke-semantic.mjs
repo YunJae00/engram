@@ -35,7 +35,7 @@ async function main() {
     const helper = join(runtime.resources, 'bin', 'desktop', process.platform === 'darwin' ? 'EngramDesktop' : 'EngramDesktop.exe')
     const native = await new Promise((resolve, reject) => execFile(helper, ['--self-test'], { timeout: 30000 }, (error, stdout) => error ? reject(error) : resolve(stdout)))
     assert.match(String(native), /passed/i)
-    console.log(JSON.stringify({ root, status, dimensions: metadata.dim, packagedNativeSelfTest: 'passed' }))
+    console.log(JSON.stringify({ root, dimensions: metadata.dim, model: metadata.model, packagedNativeSelfTest: 'passed' }))
   } finally { await app.close() }
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

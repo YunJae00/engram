@@ -8,6 +8,48 @@ import { git, note, prepareNext, save, sh } from './runtime.mjs'
 
 const PACKAGES = ['package.json', 'apps/desktop/package.json']
 
+const RELEASE_FIXED = [
+  '.github/workflows/release.yml',
+  '.github/workflows/ci.yml',
+  '.github/workflows/smoke.yml',
+  'scripts/verify-cli.mjs',
+  'apps/desktop/scripts/smoke-semantic.mjs',
+  'apps/desktop/electron-builder.yml',
+]
+
+export function releasePaths(worktree) {
+  const text = readFileSync(join(worktree, '.github/workflows/smoke.yml'), 'utf8')
+  const names = text.match(/^ *SCENARIOS: (.+)$/m)?.[1].trim().split(/\s+/) ?? []
+  return [...RELEASE_FIXED, ...names.map(name => `scripts/verify-scenarios/${name}.mjs`)]
+}
+
+export async function unmergedReleaseWork(worktree, { remote = 'origin', head = 'HEAD', keep = ['main', 'next'], since } = {}) {
+  const refs = (await sh(worktree, 'git', ['for-each-ref', '--format=%(refname:short)', `refs/remotes/${remote}/`])).out.trim().split('\n').filter(Boolean)
+  const paths = releasePaths(worktree)
+  const leftover = []
+  for (const ref of refs) {
+    const name = ref.slice(remote.length + 1)
+    if (!name || name === 'HEAD' || keep.includes(name)) continue
+    const merged = await sh(worktree, 'git', ['merge-base', '--is-ancestor', ref, head])
+    if (merged.code === 0) continue
+    const range = since ? `${since}..${ref}` : `${head}...${ref}`
+    const recent = (await sh(worktree, 'git', ['log', '--pretty=%H', range, '--', ...paths])).out.trim()
+    if (!recent) continue
+    const files = (await sh(worktree, 'git', ['diff', '--name-only', `${head}...${ref}`, '--', ...paths])).out.trim().split('\n').filter(Boolean)
+    const unique = []
+    for (const file of files) {
+      const tip = await sh(worktree, 'git', ['rev-parse', `${ref}:${file}`])
+      if (tip.code !== 0) continue
+      const here = await sh(worktree, 'git', ['rev-parse', `${head}:${file}`])
+      if (here.code === 0 && here.out.trim() === tip.out.trim()) continue
+      unique.push(file)
+    }
+    if (unique.length) leftover.push({ branch: name, files: unique })
+  }
+  return leftover
+}
+
+
 export function setVersion(text, version) {
   if (!/"version":\s*"[^"]*"/.test(text)) throw new Error('no version field')
   return text.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`)
@@ -18,7 +60,13 @@ export async function release(ctx, ledger, kind) {
   const { remote } = ctx.opts
   const { baseBranch, mainBranch } = ctx.roles
   const worktree = await prepareNext(ctx)
-  const version = bumpVersion(JSON.parse(readFileSync(join(worktree, 'package.json'), 'utf8')).version, kind)
+  const current = JSON.parse(readFileSync(join(worktree, 'package.json'), 'utf8')).version
+  const leftover = await unmergedReleaseWork(worktree, { remote, since: `v${current}` })
+  if (leftover.length) {
+    const list = leftover.map(one => `${one.branch} (${one.files.join(', ')})`).join('; ')
+    throw new Error(`refusing to release: these branches still have unmerged work the release run uses: ${list}`)
+  }
+  const version = bumpVersion(current, kind)
   for (const file of PACKAGES) {
     const path = join(worktree, file)
     writeFileSync(path, setVersion(readFileSync(path, 'utf8'), version))
