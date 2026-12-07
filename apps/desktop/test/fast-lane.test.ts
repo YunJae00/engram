@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
@@ -142,7 +143,7 @@ it('gives a counted news ask with fewer rows, a full list and an ask with no cou
 })
 
 it('a turn the person stops ends as stopped with no error, and a turn that really breaks keeps its error', async () => {
-  const temporary = new URL('../../../tmp/', import.meta.url).pathname
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'stopped-turn-'))
   try {

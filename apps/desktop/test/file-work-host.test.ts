@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
-import { dirname, resolve, join } from 'node:path'
+import { basename, dirname, resolve, join } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 
 const state = vi.hoisted(() => ({ stopped: false, confirm: vi.fn(), dialog: vi.fn(), getPath: vi.fn() }))
@@ -425,7 +425,7 @@ it('a later turn changes a composed file in place in the task folder, under its 
   const { ipcMain, shell } = await import('electron')
   registerArtifactIpc(paths)
   const handler = (channel: string) => vi.mocked(ipcMain.handle).mock.calls.findLast(call => call[0] === channel)![1] as (event: unknown, id: string) => Promise<unknown>
-  for (const id of [first.path.split('/').at(-1)!, edited.artifact]) {
+  for (const id of [basename(first.path), edited.artifact]) {
     expect(await handler('artifact:info')(null, id)).toMatchObject({ size: (await readFile(third.path)).length, previous: [] })
     await handler('artifact:reveal')(null, id)
     expect(vi.mocked(shell.showItemInFolder)).toHaveBeenLastCalledWith(third.path)

@@ -1,3 +1,4 @@
+import './helpers/as-mac.js'
 import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'

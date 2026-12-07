@@ -1,3 +1,4 @@
+import './helpers/as-mac.js'
 import { readFileSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

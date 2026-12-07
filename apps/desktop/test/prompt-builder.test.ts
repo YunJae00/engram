@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-
 import { firstLineNote } from './ack-prompt.js'
 import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
+import { REPO, repoSources } from './helpers/repo.js'
 
 const parent = JSON.parse(readFileSync(new URL('fixtures/prompts-parent.json', import.meta.url), 'utf8')) as Record<string, unknown>
 const scratch: string[] = []
@@ -132,17 +133,15 @@ describe('one prompt builder: every role builds its system text from the four pa
   })
 
   it('shared prompt sentences live only in core/prompt.ts; tool-owned rules live with their tools', () => {
-    const root = new URL('../../../', import.meta.url)
-    const home = new URL('packages/core/src/prompt.ts', root).pathname
-    const sources = ['packages/core/src', 'apps/desktop/src'].flatMap(dir => readdirSync(new URL(dir, root), { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name)).map(name => new URL(`${dir}/${name}`, root).pathname)).filter(path => path !== home)
+    const home = join(REPO, 'packages/core/src/prompt.ts')
+    const sources = repoSources(['packages/core/src', 'apps/desktop/src']).filter(([path]) => path !== 'packages/core/src/prompt.ts')
     const sentences = [...readFileSync(home, 'utf8').matchAll(/'((?:[^'\\\n]|\\.){60,})'|`([^`$]{60,})/g)].map(match => (match[1] ?? match[2])!)
     expect(SPEAK_RULE.split('\n').every(clause => readFileSync(home, 'utf8').includes(clause))).toBe(true)
     expect(sentences.some(sentence => whoLine().endsWith(sentence.replaceAll("\\'", "'")))).toBe(true)
     for (const old of ['When the turn says a first line from you is already on screen', 'When the job is done, reply as one message', 'Write to the person in the language of their message', 'Speak to the person directly']) expect(sentences.some(sentence => sentence.includes(lineOf(web0.system, old)))).toBe(false)
     expect(sentences.length).toBeGreaterThan(15)
     const names = /\b(?:const|function)\s+(COLLEAGUE|whoLine|SPEAK_RULE|promptParts|sandboxFact|DESKTOP_TASK_RULE|DESKTOP_GATE_RULE|PLAN_RULE|PLANNED_BROWSER_LINE|PAGE_STEPS_LINE|DESKTOP_SEQUENCE_LINE|TASK_PLAN_LINE|HELPER_PERSONA|HANDED_BACK|sessionRules|personaLines|openSystemLines|conversationLines|resumeLines|skillIndexLines|firstLinePrompt|firstLineNote)\b/
-    for (const path of sources) {
-      const text = readFileSync(path, 'utf8')
+    for (const [path, text] of sources) {
       expect(text, path).not.toMatch(names)
       for (const sentence of sentences) expect(text.includes(sentence), `${path}: ${sentence}`).toBe(false)
     }

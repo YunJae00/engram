@@ -1,9 +1,11 @@
-import { chmod, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { copyFile, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { addBotTask, BOTS_COPY, createBot, loadBots, loadBotsStrict, markBotTask, renameBot } from '../src/bots.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { copyRefused, tmpVaultRoot } from './helpers.js'
+
+vi.mock('node:fs/promises', async real => { const fs = await real<typeof import('node:fs/promises')>(); return { ...fs, copyFile: vi.fn(fs.copyFile) } })
 
 const OLD = JSON.stringify({ bots: [{ id: 'bot-1', name: '라온', purpose: '', createdAt: '2026-01-01T00:00:00.000Z', primary: true, tasks: [{ id: 'task-1', name: '빵', goal: '식빵 굽는 시간 알려줘', schedule: { days: [1], hour: 6, minute: 0 }, chat: 'bot-1', paused: true }] }], dismissed: [] }) + '\n'
 
@@ -23,10 +25,8 @@ it('when the copy cannot be made the write is refused and the bots file is uncha
   const paths = await initVault(await tmpVaultRoot('bots-copy-fails'), { git: false })
   await mkdir(paths.cache, { recursive: true })
   await writeFile(join(paths.cache, 'bots.json'), OLD)
-  await chmod(paths.cache, 0o555)
-  try {
-    await expect(renameBot(paths, 'bot-1', '다른 이름')).rejects.toThrow()
-  } finally { await chmod(paths.cache, 0o755) }
+  vi.mocked(copyFile).mockRejectedValueOnce(copyRefused())
+  await expect(renameBot(paths, 'bot-1', '다른 이름')).rejects.toThrow()
   expect(await readFile(join(paths.cache, 'bots.json'), 'utf8')).toBe(OLD)
 })
 

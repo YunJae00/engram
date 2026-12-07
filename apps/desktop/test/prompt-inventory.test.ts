@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { repoSources } from './helpers/repo.js'
 import type { AgentTool } from '../../../packages/core/src/agent-loop.js'
 import { stepPrompt, wrapUpPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { screenPrompt } from '../../../packages/core/src/agent-screen.js'
@@ -71,7 +72,6 @@ import { emptyRetryNote } from '../src/main/team-runner.js'
 
 type Entry = string | { unreachable: string } | { length: number; sha256: string }
 const FIXTURE = new URL('fixtures/prompt-inventory.json', import.meta.url)
-const ROOT = new URL('../../../', import.meta.url).pathname
 
 const UNREACHABLE: Record<string, string> = {
   'team.brief': 'apps/desktop/src/main/team.ts:sync:brief',
@@ -310,10 +310,7 @@ const CALL_SITES: Record<string, string[]> = {
 const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts']
 
 function sources(): [string, string][] {
-  return ['apps/desktop/src', 'packages/core/src'].flatMap(dir => (readdirSync(join(ROOT, dir), { recursive: true }) as string[])
-    .filter(file => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-    .map(file => join(ROOT, dir, file))
-    .map(path => [relative(ROOT, path), readFileSync(path, 'utf8')] as [string, string]))
+  return repoSources(['apps/desktop/src', 'packages/core/src']).filter(([file]) => !/\.test\.tsx?$/.test(file))
 }
 
 const callSiteFiles = (files: [string, string][]): string[] => files.filter(([, text]) => SWEEP.test(text)).map(([path]) => path).sort()

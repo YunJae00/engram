@@ -43,9 +43,13 @@ async function workshop(farScript: Script, owner?: Parameters<typeof side>[5]) {
 }
 const ask = async (from: { desk: Desk; paths: Parameters<typeof readBotTranscript>[0] }, room: string, text: string) => {
   await from.desk.send(room, text)
-  await vi.waitFor(async () => expect((await readOutbox(from.paths)).filter(one => one.thread === room).some(isOpen)).toBe(false), { timeout: 20_000, interval: 10 })
-  const last = (await readBotTranscript(from.paths, room)).at(-1)
-  return last && stateTurn(last) || 'answered'
+  return vi.waitFor(async () => {
+    expect((await readOutbox(from.paths)).filter(one => one.thread === room).some(isOpen)).toBe(false)
+    const last = (await readBotTranscript(from.paths, room)).at(-1)
+    const state = last && stateTurn(last) || 'answered'
+    expect(state).not.toBe('waiting')
+    return state
+  }, { timeout: 20_000, interval: 10 })
 }
 const said = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => (await readBotTranscript(paths, room)).map(turn => stateTurn(turn) ?? `${turn.by?.name ?? 'me'}: ${turn.text}`)
 

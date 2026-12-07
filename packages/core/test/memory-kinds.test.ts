@@ -1,12 +1,14 @@
-import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { KIND_BUDGET, loadBotMemory, memoryBlock, PERSON_MEMORY, recallFacts, recordFacts, type BotFact } from '../src/bot-memory.js'
 import { botTools } from '../src/bot-tools.js'
 import { createBot } from '../src/bots.js'
 import { employeeWriteBack, TEAM_MEMORY, teamDone, teammateOf } from '../src/company-tools.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { copyRefused, tmpVaultRoot } from './helpers.js'
+
+vi.mock('node:fs/promises', async real => { const fs = await real<typeof import('node:fs/promises')>(); return { ...fs, cp: vi.fn(fs.cp) } })
 
 const NOW = new Date('2026-12-06T03:00:00Z')
 const MEMORY_CEILING = 2037
@@ -61,10 +63,8 @@ describe('the store is copied before the new code first rewrites it', () => {
     await plant(paths, PERSON_MEMORY, [fact('p', '가게는 망원동에 있다')])
     await plant(paths, 'florist', [fact('f', '화환 주문은 하루 전까지 받는다')])
     const held = await readFile(join(store(paths), 'florist.json'), 'utf8')
-    await chmod(join(store(paths), `${PERSON_MEMORY}.json`), 0o000)
-    try {
-      await expect(recordFacts(paths, 'florist', ['꽃병은 매주 월요일에 씻는다'], NOW)).rejects.toThrow()
-    } finally { await chmod(join(store(paths), `${PERSON_MEMORY}.json`), 0o644) }
+    vi.mocked(cp).mockRejectedValueOnce(copyRefused())
+    await expect(recordFacts(paths, 'florist', ['꽃병은 매주 월요일에 씻는다'], NOW)).rejects.toThrow()
     expect(await readFile(join(store(paths), 'florist.json'), 'utf8')).toBe(held)
     await recordFacts(paths, 'florist', ['꽃병은 매주 월요일에 씻는다'], NOW)
     expect((await readdir(copy(paths))).sort()).toEqual([`${PERSON_MEMORY}.json`, 'florist.json'])

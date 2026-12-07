@@ -1,6 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { listTasks, type Engine, type ToolSessionJob } from 'core'
 import { navigationTools } from '../../../packages/core/src/bot-navigation-tools.js'
@@ -12,6 +12,7 @@ vi.mock('../src/main/office-host.js', async original => (await import('./app-job
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
 import { appWorld, host, scratchRoot } from './app-jobs.js'
+import { REPO, repoSources } from './helpers/repo.js'
 import { registerIpc } from '../src/main/ipc.js'
 
 let base = ''
@@ -73,9 +74,7 @@ it('no app menu holds app_do, whatever the courier offers', () => {
   expect(quietDesktopTools(quiet).map(tool => tool.name)).not.toContain('app_do')
 })
 
-const ROOT = new URL('../../../', import.meta.url).pathname
-const product = (): [string, string][] => ['apps/desktop/src', 'packages/core/src'].flatMap(dir => (readdirSync(join(ROOT, dir), { recursive: true }) as string[])
-  .filter(file => /\.tsx?$/.test(file)).map(file => [relative(ROOT, join(ROOT, dir, file)), readFileSync(join(ROOT, dir, file), 'utf8')] as [string, string]))
+const product = (): [string, string][] => repoSources(['apps/desktop/src', 'packages/core/src'])
 
 it('no product file holds a quick call written with a non-null mark, and none posts to a decision endpoint', () => {
   const sweep = /engine\.run\(|collectResult\(|\.quick\(|runTools\.call\(|sdk\.query\(|thread\/start|turn\/start/
@@ -86,5 +85,5 @@ it('no product file holds a quick call written with a non-null mark, and none po
 })
 
 it('the connection kinds are two', () => {
-  expect(readFileSync(join(ROOT, 'apps/desktop/src/shared/ipc-types-3.ts'), 'utf8')).toMatch(/BrainConnectionProvider = 'claude' \| 'codex'\n/)
+  expect(readFileSync(join(REPO, 'apps/desktop/src/shared/ipc-types-3.ts'), 'utf8')).toMatch(/BrainConnectionProvider = 'claude' \| 'codex'\n/)
 })

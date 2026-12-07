@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -9,6 +9,7 @@ import { NATIVE_OUTPUT_BYTES, type ToolSessionJob } from 'core'
 import { codexBinary } from '../src/main/engine-cloud.js'
 import { RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
 import { modelEndpoint, toolServer, type Endpoint, type Reply } from './helpers/model-endpoint.js'
+import { CLAUDE_RUNTIME, withClaudeRuntime, withPosixProcessGroups } from './helpers/pinned-runtime.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 vi.mock('../src/main/process-client.js', async () => {
@@ -21,7 +22,6 @@ vi.mock('../src/main/process-client.js', async () => {
   return import(pathToFileURL(join(outdir, 'process-client.js')).href)
 })
 
-const CLAUDE_HOME = process.env['ENGRAM_CLAUDE_RUNTIME_HOME'] ?? resolve(__dirname, '../../../../../../local-testers/seed/runtimes/claude/0.3.272')
 const open: { close(): unknown }[] = []
 afterEach(async () => { for (const one of open.splice(0)) await one.close() })
 
@@ -59,12 +59,11 @@ async function codexOrder(reply: Reply): Promise<Order> {
 }
 
 async function claudeOrder(reply: Reply): Promise<Order> {
-  if (!existsSync(join(CLAUDE_HOME, 'sdk', 'sdk.mjs'))) throw new Error(`the pinned Claude runtime is not at ${CLAUDE_HOME}`)
-  const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string; parent_tool_use_id?: string | null; event?: { type: string } }>; createSdkMcpServer: (input: unknown) => unknown; tool: (...args: unknown[]) => unknown }
+  const sdk = await import(pathToFileURL(join(CLAUDE_RUNTIME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string; parent_tool_use_id?: string | null; event?: { type: string } }>; createSdkMcpServer: (input: unknown) => unknown; tool: (...args: unknown[]) => unknown }
   const endpoint = await modelEndpoint('anthropic', index => index === 0 ? { ...reply, calls: [{ name: 'probe' }] } : { text: 'done', input: 2_000 })
   open.push(endpoint)
   const tools = sdk.createSdkMcpServer({ name: 'probe', version: '1', tools: [sdk.tool('probe', 'probe', {}, async () => { endpoint.mark('tool-call-arrived'); endpoint.mark('tool-call-answered'); return { content: [{ type: 'text', text: 'ok' }] } })] })
-  const query = sdk.query({ prompt: 'go', options: { cwd: mkdtempSync(join(tmpdir(), 'rb-c-')), pathToClaudeCodeExecutable: join(CLAUDE_HOME, 'runtime', 'claude'), mcpServers: { probe: tools }, tools: [], allowedTools: ['mcp__probe__probe'], persistSession: false, settingSources: [], includePartialMessages: true, model: 'claude-sonnet-4-5', maxTurns: 3,
+  const query = sdk.query({ prompt: 'go', options: { cwd: mkdtempSync(join(tmpdir(), 'rb-c-')), pathToClaudeCodeExecutable: join(CLAUDE_RUNTIME, 'runtime', 'claude'), mcpServers: { probe: tools }, tools: [], allowedTools: ['mcp__probe__probe'], persistSession: false, settingSources: [], includePartialMessages: true, model: 'claude-sonnet-4-5', maxTurns: 3,
     env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'rb-cc-')), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } } })
   for await (const message of query) {
     if (message.type === 'stream_event' && message.event?.type === 'message_start' && !message.parent_tool_use_id) endpoint.mark('usage-notification')
@@ -80,7 +79,7 @@ function order(endpoint: Endpoint): Order {
 }
 
 describe('runtime report order (pinned facts of the measured runtimes)', () => {
-  it('claude 0.3.272 reports a response input before its first tool call reaches the app', async () => {
+  withClaudeRuntime('claude 0.3.272 reports a response input before its first tool call reaches the app', async () => {
     const seen = await claudeOrder({ input: 1_000 })
     expect(seen.marks.indexOf('usage-notification')).toBeLessThan(seen.marks.indexOf('tool-call-arrived'))
   })
@@ -135,7 +134,7 @@ async function codexCommandOutput(): Promise<number[]> {
 }
 
 async function claudeCommandOutput(size: number): Promise<number[]> {
-  const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string }> }
+  const sdk = await import(pathToFileURL(join(CLAUDE_RUNTIME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string }> }
   let after: Record<string, unknown> | undefined
   const endpoint = await modelEndpoint('anthropic', (index, body) => {
     if (index === 0) return { calls: [{ name: 'Bash', args: { command: 'cat big.txt', description: 'print the file' } }], input: 1_000 }
@@ -145,7 +144,7 @@ async function claudeCommandOutput(size: number): Promise<number[]> {
   open.push(endpoint)
   const cwd = mkdtempSync(join(tmpdir(), 'rb-big-'))
   writeFileSync(join(cwd, 'big.txt'), '가나다라마바사아자차\n'.repeat(size / 31))
-  const query = sdk.query({ prompt: 'go', options: { cwd, pathToClaudeCodeExecutable: join(CLAUDE_HOME, 'runtime', 'claude'), tools: ['Bash'], allowedTools: ['Bash'], permissionMode: 'bypassPermissions', persistSession: false, settingSources: [], model: 'claude-sonnet-4-5', maxTurns: 3,
+  const query = sdk.query({ prompt: 'go', options: { cwd, pathToClaudeCodeExecutable: join(CLAUDE_RUNTIME, 'runtime', 'claude'), tools: ['Bash'], allowedTools: ['Bash'], permissionMode: 'bypassPermissions', persistSession: false, settingSources: [], model: 'claude-sonnet-4-5', maxTurns: 3,
     env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'rb-cc-')), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } } })
   for await (const message of query) if (message.type === 'result') break
   return ((after?.['messages'] ?? []) as { content?: unknown }[]).flatMap(message => Array.isArray(message.content) ? message.content as { type: string; content?: unknown }[] : []).filter(block => block.type === 'tool_result').map(block => Buffer.byteLength(typeof block.content === 'string' ? block.content : JSON.stringify(block.content)))
@@ -157,7 +156,7 @@ describe('a native command that prints a lot reaches the model within NATIVE_OUT
     expect(sizes).toHaveLength(1)
     expect(sizes[0]!).toBeLessThanOrEqual(NATIVE_OUTPUT_BYTES)
   })
-  it.each([30_000, 1_000_000])('claude 0.3.272 with the adapter\'s output limit, a command that prints %i bytes', async size => {
+  withClaudeRuntime.each([30_000, 1_000_000])('claude 0.3.272 with the adapter\'s output limit, a command that prints %i bytes', async size => {
     const sizes = await claudeCommandOutput(size)
     expect(sizes).toHaveLength(1)
     expect(sizes[0]!).toBeLessThanOrEqual(NATIVE_OUTPUT_BYTES)
@@ -235,13 +234,13 @@ describe('what each runtime has started when its session is ready (the baseline)
     expect(startedBy(child.pid!).filter(command => !STARTUP.includes(command))).toEqual([])
   })
 
-  it('claude 0.3.272 runtime', async () => {
-    const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string; subtype?: string }> & { interrupt(): Promise<void> } }
+  withClaudeRuntime('claude 0.3.272 runtime', async () => {
+    const sdk = await import(pathToFileURL(join(CLAUDE_RUNTIME, 'sdk', 'sdk.mjs')).href) as { query: (input: unknown) => AsyncIterable<{ type: string; subtype?: string }> & { interrupt(): Promise<void> } }
     const endpoint = await modelEndpoint('anthropic', () => ({ text: 'done', input: 1_000 }))
     open.push(endpoint)
     let root = 0
     const spawnDetached = (options: { command: string; args: string[]; cwd?: string; env?: NodeJS.ProcessEnv }) => { const child = spawn(options.command, options.args, { cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true }); root = child.pid!; open.push({ close: () => { try { process.kill(-root, 'SIGKILL') } catch { child.kill() } } }); return child }
-    const query = sdk.query({ prompt: 'go', options: { cwd: mkdtempSync(join(tmpdir(), 'rb-c-')), pathToClaudeCodeExecutable: join(CLAUDE_HOME, 'runtime', 'claude'), spawnClaudeCodeProcess: spawnDetached, tools: ['Bash'], allowedTools: ['Bash'], permissionMode: 'bypassPermissions', persistSession: false, settingSources: [], model: 'claude-sonnet-4-5', maxTurns: 1,
+    const query = sdk.query({ prompt: 'go', options: { cwd: mkdtempSync(join(tmpdir(), 'rb-c-')), pathToClaudeCodeExecutable: join(CLAUDE_RUNTIME, 'runtime', 'claude'), spawnClaudeCodeProcess: spawnDetached, tools: ['Bash'], allowedTools: ['Bash'], permissionMode: 'bypassPermissions', persistSession: false, settingSources: [], model: 'claude-sonnet-4-5', maxTurns: 1,
       env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'rb-cc-')), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } } })
     let ready: { pid: number; command: string }[] | undefined
     for await (const message of query) {
@@ -278,7 +277,7 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
   const cwd = mkdtempSync(join(resolve('tmp'), `rb-cut-${engine}-`))
   writeFileSync(join(cwd, 'family.mjs'), FAMILY_SCRIPT)
   const started = Date.now()
-  const runtime = basename(engine === 'claude' ? join(CLAUDE_HOME, 'runtime', 'claude') : codexBinary()!)
+  const runtime = basename(engine === 'claude' ? join(CLAUDE_RUNTIME, 'runtime', 'claude') : codexBinary()!)
   const run: CutRun = { bodies: [], requestAt: [], messageAt: 0, gone: false, grew: true, runtimesBefore: ownRuntimes(runtime), runtimesAtCommand: [], runtimesAfter: [] }
   const command = `${JSON.stringify(process.execPath)} family.mjs`
   const endpoint = await modelEndpoint(engine === 'claude' ? 'anthropic' : 'openai', (index, body) => {
@@ -310,10 +309,10 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
   let runTools: (job: ToolSessionJob) => Promise<{ answer: string; error?: string }>
   if (engine === 'claude') {
     const { SessionPool } = await import('../src/main/engine-claude-session.js')
-    const sdk = await import(pathToFileURL(join(CLAUDE_HOME, 'sdk', 'sdk.mjs')).href)
+    const sdk = await import(pathToFileURL(join(CLAUDE_RUNTIME, 'sdk', 'sdk.mjs')).href)
     const pool = new SessionPool()
     open.push({ close: async () => { const mine = ownChildren(); pool.closeAll(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([]), { timeout: 5_000 }).catch(() => undefined) } })
-    runTools = job => pool.run(job, { sdk, binary: join(CLAUDE_HOME, 'runtime', 'claude'), workdir: cwd, model: 'claude-sonnet-4-5', env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } })
+    runTools = job => pool.run(job, { sdk, binary: join(CLAUDE_RUNTIME, 'runtime', 'claude'), workdir: cwd, model: 'claude-sonnet-4-5', env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } })
   } else {
     const { appServer, closeCodexSessions, runCodexNative } = await import('../src/main/codex-native.js')
     open.push({ close: async () => { const mine = ownChildren(); closeCodexSessions(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([]), { timeout: 5_000 }).catch(() => undefined) } })
@@ -341,7 +340,8 @@ const codexCommands = ((): boolean => { try { execFileSync('sandbox-exec', ['-p'
 
 describe('a native command is ended with the cut, on the real runtimes', () => {
   for (const engine of ['claude', 'codex'] as const) {
-    it(`${engine}: a message 300 ms after the command started ends all four of its processes within a second and is the next input`, async () => {
+    const onRuntime = engine === 'claude' ? withClaudeRuntime : withPosixProcessGroups
+    onRuntime(`${engine}: a message 300 ms after the command started ends all four of its processes within a second and is the next input`, async () => {
       const run = await cutWhileCommandRuns(engine, 'message')
       expect(run.gone).toBe(true)
       expect(run.grew).toBe(false)
@@ -354,7 +354,7 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       expect(run.answer).toBe('바꾼 주제로 답했어요.')
     }, 60_000)
 
-    it(`${engine}: a stop 300 ms after the command started ends its processes and the runtime within three seconds and nothing follows`, async () => {
+    onRuntime(`${engine}: a stop 300 ms after the command started ends its processes and the runtime within three seconds and nothing follows`, async () => {
       const run = await cutWhileCommandRuns(engine, 'stop')
       expect(run.gone).toBe(true)
       expect(run.grew).toBe(false)
@@ -362,7 +362,7 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       expect(run.requestAt.filter(at => at > run.messageAt)).toEqual([])
     }, 60_000)
 
-    it(`${engine}: when the first end of the commands fails, the runtime is killed and the message goes to a new one`, async () => {
+    onRuntime(`${engine}: when the first end of the commands fails, the runtime is killed and the message goes to a new one`, async () => {
       const run = await cutWhileCommandRuns(engine, 'message', true)
       const old = run.runtimesAtCommand.filter(pid => !run.runtimesBefore.includes(pid))
       expect(old).toHaveLength(1)

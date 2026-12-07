@@ -1,7 +1,7 @@
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createTask, listTasks, updateTask, type DelegatedTask } from '../src/delegated-tasks.js'
 import { addUnread, dropUnread, noteAction, noteDone, notePlan, noteTurn, resumeText, type JobRecord } from '../src/job-record.js'
 import { taskPlan } from '../src/agent-plan.js'
@@ -9,6 +9,9 @@ import { resumeLines } from '../src/prompt.js'
 import type { AgentLoopResult, AgentLoopStep } from '../src/agent-loop.js'
 import type { VaultPaths } from '../src/vault.js'
 import { inside } from './outside-text.js'
+import { copyRefused } from './helpers.js'
+
+vi.mock('node:fs/promises', async real => { const fs = await real<typeof import('node:fs/promises')>(); return { ...fs, copyFile: vi.fn(fs.copyFile) } })
 
 async function tempPaths(): Promise<VaultPaths> {
   const root = await mkdtemp(join(tmpdir(), 'engram-record-'))
@@ -46,11 +49,9 @@ it('fails the write and leaves the tasks file as it was when the copy cannot be 
   await mkdir(paths.cache, { recursive: true })
   const before = oldFile([oldTask('a')])
   await writeFile(stored(paths), before)
-  await chmod(paths.cache, 0o555)
-  try {
-    await expect(updateTask(paths, 'a', t => { t.turns = 2 })).rejects.toThrow()
-    expect(await readFile(stored(paths), 'utf8')).toBe(before)
-  } finally { await chmod(paths.cache, 0o755) }
+  vi.mocked(copyFile).mockRejectedValueOnce(copyRefused())
+  await expect(updateTask(paths, 'a', t => { t.turns = 2 })).rejects.toThrow()
+  expect(await readFile(stored(paths), 'utf8')).toBe(before)
 })
 
 it('copies a tasks file that is not JSON too, and still refuses to overwrite it', async () => {

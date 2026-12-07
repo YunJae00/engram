@@ -1,11 +1,15 @@
 import { defineConfig } from 'vitest/config'
 
 const TIMING_SENSITIVE = [
+  'apps/desktop/test/process-client.test.ts',
+  'apps/desktop/test/stack16-merge.test.ts',
   'packages/core/test/engine-timeout.test.ts',
   'packages/core/test/reaper.test.ts',
   'packages/core/test/spawn-argv-guard.test.ts',
   'packages/core/test/spawn-lifecycle.test.ts',
 ]
+
+const MACHINE = { TZ: 'Asia/Seoul' }
 
 export default defineConfig({
   test: {
@@ -16,6 +20,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          env: MACHINE,
           testTimeout: 120_000,
           hookTimeout: 120_000,
           include: [
@@ -31,6 +36,7 @@ export default defineConfig({
         test: {
           name: 'timing',
           environment: 'node',
+          env: MACHINE,
           testTimeout: 120_000,
           hookTimeout: 120_000,
           include: TIMING_SENSITIVE,

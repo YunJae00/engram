@@ -1,3 +1,4 @@
+import './helpers/as-mac.js'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { calledInTools, identity, keepFriend, readFriends } from 'core'

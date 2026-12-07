@@ -1,3 +1,4 @@
+import './helpers/as-mac.js'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'

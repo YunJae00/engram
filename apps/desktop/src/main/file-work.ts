@@ -336,7 +336,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
   } } : {}), run: async (args, context) => {
     assertDesktopTurnNotStopped(lane)
     const place = typeof args.name === 'string' ? args.name : ''
-    if (!mover || !MAKES.test(tool.name) || !place.includes('/')) return make(tool, args, context)
+    if (!mover || !MAKES.test(tool.name) || basename(place) === place) return make(tool, args, context)
     await assertFreeTarget(paths, place)
     const out = await make(tool, { ...args, name: basename(place) }, context), made = JSON.parse(out) as { taskPath?: unknown }
     if (typeof made.taskPath !== 'string') return out

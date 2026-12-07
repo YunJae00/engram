@@ -1,3 +1,4 @@
+import './helpers/as-mac.js'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

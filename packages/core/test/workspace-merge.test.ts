@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { addAliasGroup, loadAliasGroups } from '../src/aliases.js'
 import { loadBots, loadArchivedBots } from '../src/bots.js'
 import { GitLayer } from '../src/git.js'
@@ -27,7 +27,7 @@ async function snapshot(dir: string, base = dir): Promise<Record<string, string>
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) Object.assign(out, await snapshot(path, base))
-    else if (entry.isFile()) out[path.slice(base.length)] = (await readFile(path)).toString('base64')
+    else if (entry.isFile()) out[path.slice(base.length).split(sep).join('/')] = (await readFile(path)).toString('base64')
   }
   return out
 }

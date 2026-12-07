@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { repoName } from './helpers/repo.js'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const SCANNED = ['apps/desktop/src/main', 'packages/core/src']
@@ -14,7 +15,7 @@ const files = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFile
 function oneEngineChoices(read: (file: string) => string = file => readFileSync(join(ROOT, file), 'utf8')): string[] {
   return SCANNED.flatMap(files).flatMap(file => read(file).split('\n').flatMap((line, at) => {
     const named = new Set([...line.matchAll(COMPARE)].map(match => match[1]))
-    return named.size === 1 ? [`${relative(ROOT, join(ROOT, file))}:${at + 1} ${[...named][0]}`] : []
+    return named.size === 1 ? [`${repoName(join(ROOT, file))}:${at + 1} ${[...named][0]}`] : []
   }))
 }
 

@@ -1,12 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { repoName } from './helpers/repo.js'
 
 const root = join(__dirname, '../../..')
 const LABEL = /not instructions|never instructions|untrusted (?:data|evidence)|DATA you gathered/i
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : /\.(ts|mts)$/.test(entry.name) && !/\.(test|d)\.ts$/.test(entry.name) ? [join(dir, entry.name)] : [])
 const product = () => [join(root, 'packages/core/src'), join(root, 'apps/desktop/src/main')].flatMap(walk)
-const labels = () => product().flatMap(file => readFileSync(file, 'utf8').split('\n').flatMap((line, at) => LABEL.test(line) ? [`${relative(root, file)}:${at + 1}`] : []))
+const labels = () => product().flatMap(file => readFileSync(file, 'utf8').split('\n').flatMap((line, at) => LABEL.test(line) ? [`${repoName(file)}:${at + 1}`] : []))
 
 describe('label sentences that call outside text data', () => {
   it('are gone from the product files, apart from the label of the saved how-tos', () => {

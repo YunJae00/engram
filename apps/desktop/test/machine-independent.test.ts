@@ -1,0 +1,16 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { REPO } from './helpers/repo.js'
+
+const tests = (): [string, string][] => execFileSync('git', ['ls-files', '-z'], { cwd: REPO, encoding: 'utf8' }).split('\0')
+  .filter(file => /(^|\/)(test|e2e)\/.*\.(ts|mts|mjs)$|\.test\.(ts|mts|mjs)$/.test(file)).map(file => [file, readFileSync(join(REPO, file), 'utf8')])
+
+it('a test reaches the pinned vendor runtime outside the repo only through the one helper that skips it when absent', () => {
+  expect(tests().filter(([file, text]) => text.includes('local-testers') && file !== 'apps/desktop/test/helpers/pinned-runtime.ts' && file !== 'apps/desktop/test/machine-independent.test.ts').map(([file]) => file)).toEqual([])
+})
+
+it('no test turns a file URL into a path with .pathname, which breaks on a drive letter', () => {
+  expect(tests().filter(([, text]) => /import\.meta\.url\)?\.pathname|\.pathname\b.*import\.meta\.url/.test(text)).map(([file]) => file)).toEqual([])
+})

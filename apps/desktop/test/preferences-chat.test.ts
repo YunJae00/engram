@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { preferences } from 'core'
 
@@ -76,7 +77,7 @@ it('exports logs without a folder picker, and away from the real Downloads when 
   expect(fake.logs).toHaveBeenLastCalledWith(ctx, '/fake/downloads')
   process.env['ENGRAM_USERDATA'] = '/fake/moved'
   await chat()('로그 좀 모아줘', { do: 'export_logs' })
-  expect(fake.logs).toHaveBeenLastCalledWith(ctx, '/fake/userData/exports')
+  expect(fake.logs).toHaveBeenLastCalledWith(ctx, join('/fake/userData', 'exports'))
   expect(fake.dialog).not.toHaveBeenCalled()
 })
 
