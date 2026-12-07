@@ -1,6 +1,9 @@
 export interface WireOffer { u: string; p: string; f: string; s: string; c: [string, number][] }
 
-export type LinkRequest = { op: 'offer' } | { op: 'answer'; offer: WireOffer } | { op: 'finish'; handle: number; answer: WireOffer }
+export interface SavedPeer { a: string; f: string }
+export const FRIEND_PORTS = { min: 47_800, max: 47_831 }
+
+export type LinkRequest = { op: 'offer' } | { op: 'answer'; offer: WireOffer } | { op: 'finish'; handle: number; answer: WireOffer } | { op: 'again'; peer: SavedPeer; dial: boolean }
 
 export type LinkCall =
   | (LinkRequest & { id: number })
@@ -9,7 +12,7 @@ export type LinkCall =
 
 export type LinkPost =
   | { id: number; result?: { handle: number; local?: WireOffer }; error?: string }
-  | { event: 'open'; handle: number; binding: string; remote: string }
+  | { event: 'open'; handle: number; binding: string; remote: string; peer: string }
   | { event: 'frame'; handle: number; frame: string }
   | { event: 'closed'; handle: number }
 

@@ -5,7 +5,7 @@ import { changeFriends, readFriends, type Friend } from './friends.js'
 import type { VaultPaths } from './vault.js'
 
 export interface FriendDesk {
-  invite(): Promise<Record<string, unknown>>
+  invite(only?: Friend): Promise<Record<string, unknown>>
   accept(link: string): Promise<Record<string, unknown>>
   list(): Promise<Record<string, unknown>>
   remove(friend: Friend): Promise<void>
@@ -78,6 +78,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
         ranges: { type: 'array', items: { type: 'string' }, description: 'Network ranges friends may connect from, as the person wrote them.' },
         log: { type: 'object', description: 'List what was exchanged with friends\' bots, or delete it; who for one friend.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
         resend: { type: 'string', description: 'Name of a friend whose undelivered messages go again.' },
+        reinvite: { type: 'string', description: 'Name of a friend to reconnect with by a new link only their bot can answer.' },
       },
     },
     async run(args) {
@@ -94,6 +95,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       if (typeof args['resend'] === 'string') {
         const friend = await pick(args['resend'])
         result['resend'] = 'refused' in friend ? friend : { name: friend.name, queuedAgain: await deps.desk.resend(friend) }
+      }
+      if (typeof args['reinvite'] === 'string') {
+        const friend = await pick(args['reinvite'])
+        result['reinvite'] = 'refused' in friend ? friend : await deps.desk.invite(friend)
       }
       if (args['invite'] === true) result['invite'] = await deps.desk.invite()
       if (args['list'] === true || !Object.keys(result).length) result['list'] = await deps.desk.list()

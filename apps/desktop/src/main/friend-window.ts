@@ -1,15 +1,18 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import { channelEnd, type Channel, type Transport } from 'core'
-import type { LinkCall, LinkPost, LinkRequest, WireOffer } from '../shared/friend-link.js'
+import { FRIEND_PORTS, type LinkCall, type LinkPost, type LinkRequest, type SavedPeer, type WireOffer } from '../shared/friend-link.js'
 
 export const friendLoopback = (): boolean => !app.isPackaged && process.env['ENGRAM_FRIEND_LOOPBACK'] === '1'
-const CALL_MS = 15_000
+const CALL_MS = 15_000, DIAL_MS = 20_000
 
 let win: BrowserWindow | undefined, loading: Promise<BrowserWindow> | undefined, lastCall = 0
 const calls = new Map<number, (post: Extract<LinkPost, { id: number }>) => void>()
 const ends = new Map<number, ReturnType<typeof channelEnd>>()
-const opened = new Map<number, (open: { binding: string; remote: string } | undefined) => void>()
+type Open = { binding: string; remote: string; peer: string }
+const opened = new Map<number, (open: Open | undefined) => void>()
+const peers = new WeakMap<Channel, SavedPeer>(), standing = new Map<string, number>()
+let arrived: ((channel: Channel) => void) | undefined
 
 function received(post: LinkPost): void {
   if ('id' in post) { calls.get(post.id)?.(post); calls.delete(post.id); return }
@@ -23,11 +26,12 @@ function received(post: LinkPost): void {
 
 function page(): Promise<BrowserWindow> {
   loading ??= (async () => {
-    const ses = session.fromPartition('friend-link')
+    const ses = session.fromPartition('persist:friend-link')
     ses.setPermissionRequestHandler((_contents, _permission, done) => done(false))
     ses.setPermissionCheckHandler((contents, permission) => permission === 'media' && !!win && contents?.id === win.webContents.id)
     const made = new BrowserWindow({ show: false, webPreferences: { session: ses, preload: join(import.meta.dirname, '../preload/friend-link.mjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false, webSecurity: true } })
     win = made
+    made.webContents.setWebRTCUDPPortRange(FRIEND_PORTS)
     ipcMain.on('friend-link:post', posted)
     made.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     made.webContents.on('will-navigate', event => event.preventDefault())
@@ -57,12 +61,28 @@ async function call(work: LinkRequest): Promise<{ handle: number; local?: WireOf
 
 const tell = (work: Exclude<LinkCall, { id: number }>): void => { win?.webContents.send('friend-link:call', work) }
 
-const opening = (handle: number): Promise<{ binding: string; remote: string } | undefined> => new Promise(resolve => opened.set(handle, resolve))
+const opening = (handle: number): Promise<Open | undefined> => new Promise(resolve => opened.set(handle, resolve))
 
-function channelFor(handle: number, open: { binding: string; remote: string }): Channel {
+function channelFor(handle: number, open: Open): Channel {
   const end = channelEnd(open.binding, open.remote, frame => tell({ op: 'send', handle, frame }), () => { ends.delete(handle); tell({ op: 'close', handle }) })
   ends.set(handle, end)
+  peers.set(end.channel, { a: open.remote, f: open.peer })
+  const listening = standing.get(open.peer)
+  if (listening !== undefined && listening !== handle) { standing.delete(open.peer); tell({ op: 'close', handle: listening }) }
   return end.channel
+}
+
+const savedPeer = (text: string, allowed: (address: string) => boolean): SavedPeer | undefined => {
+  try { const one = JSON.parse(text) as SavedPeer; return typeof one.a === 'string' && typeof one.f === 'string' && allowed(one.a) ? { a: one.a, f: one.f } : undefined } catch { return undefined }
+}
+
+async function listen(peer: SavedPeer): Promise<void> {
+  const { handle } = await call({ op: 'again', peer, dial: false })
+  standing.set(peer.f, handle)
+  const open = await opening(handle)
+  if (!open || standing.get(peer.f) !== handle) return
+  standing.delete(peer.f)
+  arrived?.(channelFor(handle, open))
 }
 
 function wire(offer: WireOffer, allowed: (address: string) => boolean): string {
@@ -104,8 +124,19 @@ export function friendWindowTransport(allowed: (address: string) => boolean): Tr
       if (!mine.c.length) { tell({ op: 'close', handle }); return 'unreachable' }
       return { answer: JSON.stringify(mine), channel: opening(handle).then(ready => ready ? channelFor(handle, ready) : 'unreachable') }
     },
-    again: async () => 'unreachable',
-    next: channel => channel.remote,
-    incoming: () => undefined,
+    async again(saved) {
+      const peer = savedPeer(saved, allowed)
+      if (!peer) return 'unreachable'
+      const listening = standing.get(peer.f)
+      if (listening !== undefined) { standing.delete(peer.f); tell({ op: 'close', handle: listening }) }
+      const { handle } = await call({ op: 'again', peer, dial: true })
+      const open = await Promise.race([opening(handle), new Promise<undefined>(done => setTimeout(done, DIAL_MS))])
+      if (open) return channelFor(handle, open)
+      tell({ op: 'close', handle })
+      void listen(peer).catch(() => undefined)
+      return 'unreachable'
+    },
+    next: channel => JSON.stringify(peers.get(channel) ?? { a: channel.remote, f: '' }),
+    incoming: listener => { arrived = listener },
   }
 }

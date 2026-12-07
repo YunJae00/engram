@@ -135,3 +135,17 @@ it('removing a friend drops its open entries and forgets its standing approval; 
   expect(forgot).toEqual([friend!.id, friend!.id])
   expect(await readOutbox(sodam.paths)).toEqual([])
 })
+
+it('a new link made for a named friend reconnects the two with no new friend made, and a reply from any other bot is refused', async () => {
+  const { hub, sodam, nuri, friend } = await shop(async () => '네.')
+  const { link } = await sodam.desk.invite(friend) as { link: string }
+  const { reply } = await nuri.desk.accept(link) as { reply: string }
+  expect(await sodam.desk.accept(reply)).toMatchObject({ friend: { name: '대패', owner: '누리' } })
+  expect((await readFriends(sodam.paths)).friends.map(one => [one.name, one.status])).toEqual([['대패', 'active']])
+  expect((await readFriends(nuri.paths)).friends.map(one => [one.name, one.status])).toEqual([['톱밥', 'active']])
+  const other = await side(hub, '127.0.0.5', '끌', '보람', async () => '네.')
+  const second = await sodam.desk.invite(friend) as { link: string }
+  const { reply: stranger } = await other.desk.accept(second.link) as { reply: string }
+  expect(await sodam.desk.accept(stranger)).toEqual({ refused: expect.stringContaining('another bot') })
+  expect((await readFriends(sodam.paths)).friends).toHaveLength(1)
+})

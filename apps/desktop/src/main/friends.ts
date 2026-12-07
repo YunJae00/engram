@@ -3,7 +3,7 @@ import { ruleCovers, ruleFor, fingerprintOf, servedMemory, HELLO_MS, allowedAddr
 import type { RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 
-export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, RETRY_AT = [30_000, 120_000], RETRY_EVERY = 600_000
+export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, RETRY_AT = [30_000, 120_000], RETRY_EVERY = 600_000, REACH_AFTER_MS = 5_000
 const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.' }
 const FAR = { refused: 'The other bot could not be reached from this computer.' }
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
@@ -46,7 +46,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   let ranges = DEFAULT_RANGES, closed = false
   let allowed = allowedAddress(ranges, { loopback: deps.loopback })
   const transport = deps.transport(address => allowed(address))
-  const invites = new Map<string, { invitation: Invitation; timer: NodeJS.Timeout }>()
+  const invites = new Map<string, { invitation: Invitation; timer: NodeJS.Timeout; only?: string }>()
   const opened = new Set<string>(), timers = new Set<NodeJS.Timeout>()
   const sessions = new Map<string, Session>(), served = servedMemory()
   const lastMinute = new Map<string, number[]>(), lanes = new Map<string, Promise<unknown>>()
@@ -157,7 +157,14 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if (!done || closed) { done?.session.close(); return undefined }
     sessions.get(done.id)?.close()
     sessions.set(done.id, done.session)
-    void done.session.closed.then(() => { if (sessions.get(done.id) === done.session) sessions.delete(done.id) })
+    void done.session.closed.then(() => {
+      if (sessions.get(done.id) !== done.session) return
+      sessions.delete(done.id)
+      if (!closed) later(REACH_AFTER_MS, () => void (async () => {
+        const friend = sessions.has(done.id) || closed ? undefined : (await book()).friends.find(one => one.id === done.id && one.status === 'active')
+        if (friend) await reach(friend)
+      })().catch(() => undefined))
+    })
     return done.session
   }
 
@@ -243,7 +250,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     retry(0)
   })
 
-  async function invite(): Promise<Record<string, unknown>> {
+  async function invite(only?: Friend): Promise<Record<string, unknown>> {
     await ready
     const me = await identity(deps.secrets, true)
     if (me === 'no_secure_storage' || !me) return NO_KEY
@@ -257,7 +264,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const [oldest, first] = invites.entries().next().value!
       first.invitation.drop(); clearTimeout(first.timer); timers.delete(first.timer); invites.delete(oldest)
     }
-    invites.set(token, { invitation, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
+    invites.set(token, { invitation, ...only ? { only: only.id } : {}, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
     return { link, validMinutes: INVITE_MINUTES, done: 'Nobody is a friend yet. The person gives this link to the other person; friends only after the other bot answers with a reply link and the person opens it here.' }
   }
 
@@ -274,6 +281,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const invited = invites.get(link.token)
       if (!invited) return { refused: 'This reply does not answer a friend link made here, or it was already used.' }
       invites.delete(link.token); clearTimeout(invited.timer); timers.delete(invited.timer)
+      if (invited.only && invited.only !== link.id) { invited.invitation.drop(); return { refused: 'This reply comes from another bot than the friend this link was made for.' } }
       const channel = await invited.invitation.open(link.wire).catch(error => { invited.invitation.drop(); throw error })
       if (channel === 'unreachable') return FAR
       if (!await connect(channel, id => id === link.id)) return { refused: 'The bot that answered could not prove it is the one that made this reply, so nobody was added.' }
@@ -282,7 +290,6 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       await noteUp(friend.id, channel)
       return { friend: { name: friend.name, owner: friend.owner }, done: 'Friends now, on both sides.' }
     }
-    if (known?.status === 'active') return { already: { name: known.name, owner: known.owner } }
     if (opened.has(link.token)) return { refused: 'This friend link was already opened.' }
     opened.add(link.token)
     const answered = await answerInvite(me, link).catch(error => { opened.delete(link.token); throw error })

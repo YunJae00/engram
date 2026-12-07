@@ -1,8 +1,8 @@
-import type { FriendLinkBridge, LinkRequest, WireOffer } from '../../shared/friend-link.js'
+import { FRIEND_PORTS, type FriendLinkBridge, type LinkRequest, type SavedPeer, type WireOffer } from '../../shared/friend-link.js'
 
 declare global { interface Window { friendLink: FriendLinkBridge } }
 
-const GATHER_MS = 3_000
+const GATHER_MS = 3_000, CERT_DAYS = 360
 const peers = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel; local?: WireOffer; remote?: WireOffer }>()
 let lastHandle = 0
 
@@ -14,10 +14,36 @@ function compact(sdp: string): WireOffer {
   return { u: attribute(sdp, 'ice-ufrag'), p: attribute(sdp, 'ice-pwd'), f: btoa(String.fromCharCode(...bytes)), s: attribute(sdp, 'setup'), c }
 }
 
+const stored = <T>(work: (store: IDBObjectStore) => IDBRequest<T>, mode: IDBTransactionMode): Promise<T> => new Promise((resolve, reject) => {
+  const opening = indexedDB.open('friend-link', 1)
+  opening.onupgradeneeded = () => opening.result.createObjectStore('own')
+  opening.onerror = () => reject(opening.error)
+  opening.onsuccess = () => {
+    const request = work(opening.result.transaction('own', mode).objectStore('own'))
+    request.onsuccess = () => { resolve(request.result); opening.result.close() }
+    request.onerror = () => { reject(request.error); opening.result.close() }
+  }
+})
+let own: Promise<RTCCertificate> | undefined
+const certificate = (): Promise<RTCCertificate> => own ??= (async () => {
+  const kept = await stored<RTCCertificate | undefined>(store => store.get('certificate'), 'readonly').catch(() => undefined)
+  if (kept && kept.expires > Date.now() + 86_400_000) return kept
+  const made = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256', expires: CERT_DAYS * 86_400_000 } as EcKeyGenParams)
+  await stored(store => store.put(made, 'certificate'), 'readwrite')
+  return made
+})()
+const fingerprintOf = async (): Promise<string> => btoa(String.fromCharCode(...((await certificate()).getFingerprints()[0]?.value ?? '').split(':').map(pair => parseInt(pair, 16))))
+
+async function agreed(mine: string, theirs: string, side: string): Promise<{ u: string; p: string }> {
+  const digest = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`engram-friend-again-1 ${[mine, theirs].sort().join(' ')} ${side}`))))).replace(/=/g, '')
+  return { u: digest.slice(0, 8), p: digest.slice(8, 32) }
+}
+const withCredentials = (sdp: string, one: { u: string; p: string }) => sdp.replace(/^a=ice-ufrag:.*$/m, `a=ice-ufrag:${one.u}`).replace(/^a=ice-pwd:.*$/m, `a=ice-pwd:${one.p}`)
+
 function expand(one: WireOffer, setup: string): string {
   return ['v=0', `o=- ${Date.now()} 2 IN IP4 127.0.0.1`, 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0',
     `a=ice-ufrag:${one.u}`, `a=ice-pwd:${one.p}`, `a=fingerprint:sha-256 ${[...atob(one.f)].map(char => char.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(':')}`, `a=setup:${setup}`, 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144',
-    ...one.c.map(([address, port], at) => `a=candidate:${at + 1} 1 udp ${2122260223 - at} ${address} ${port} typ host`), 'a=end-of-candidates', ''].join('\r\n')
+    ...one.c.map(([address, port], at) => `a=candidate:${at + 1} 1 udp ${2122260223 - at} ${address} ${port} typ host`), ...one.c.length ? ['a=end-of-candidates'] : [], ''].join('\r\n')
 }
 
 const gathered = (pc: RTCPeerConnection): Promise<void> => new Promise(done => {
@@ -38,13 +64,13 @@ async function remoteAddress(pc: RTCPeerConnection): Promise<string> {
   return address
 }
 
-function start(): number {
-  const handle = ++lastHandle, pc = new RTCPeerConnection({ iceServers: [] }), dc = pc.createDataChannel('friend', { negotiated: true, id: 0 })
+async function start(): Promise<number> {
+  const handle = ++lastHandle, pc = new RTCPeerConnection({ iceServers: [], certificates: [await certificate()] }), dc = pc.createDataChannel('friend', { negotiated: true, id: 0 })
   const closed = () => { if (!peers.delete(handle)) return; pc.close(); window.friendLink.post({ event: 'closed', handle }) }
   dc.addEventListener('open', () => void (async () => {
     const peer = peers.get(handle)
     if (!peer?.local || !peer.remote) return closed()
-    window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: await remoteAddress(pc) })
+    window.friendLink.post({ event: 'open', handle, binding: [peer.local.f, peer.remote.f].sort().join(' '), remote: await remoteAddress(pc), peer: peer.remote.f })
   })())
   dc.addEventListener('message', event => { if (typeof event.data === 'string') window.friendLink.post({ event: 'frame', handle, frame: event.data }) })
   dc.addEventListener('close', closed)
@@ -60,14 +86,32 @@ async function local(handle: number): Promise<WireOffer> {
   return peer.local
 }
 
+async function again(peer: SavedPeer, dial: boolean): Promise<number> {
+  const handle = await start(), one = peers.get(handle)!, mine = await fingerprintOf(), offers = mine < peer.f
+  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dial ? Array.from({ length: FRIEND_PORTS.max - FRIEND_PORTS.min + 1 }, (_, at) => [peer.a, FRIEND_PORTS.min + at] as [string, number]) : [] }
+  one.local = { ...local, f: mine, s: '', c: [] }
+  one.remote = remote
+  if (offers) {
+    const offer = await one.pc.createOffer()
+    await one.pc.setLocalDescription({ type: 'offer', sdp: withCredentials(offer.sdp!, local) })
+    await one.pc.setRemoteDescription({ type: 'answer', sdp: expand(remote, 'active') })
+  } else {
+    await one.pc.setRemoteDescription({ type: 'offer', sdp: expand(remote, 'actpass') })
+    const answer = await one.pc.createAnswer()
+    await one.pc.setLocalDescription({ type: 'answer', sdp: withCredentials(answer.sdp!, local) })
+  }
+  return handle
+}
+
 async function run(call: LinkRequest): Promise<{ handle: number; local?: WireOffer }> {
+  if (call.op === 'again') return { handle: await again(call.peer, call.dial) }
   if (call.op === 'offer') {
-    const handle = start(), { pc } = peers.get(handle)!
+    const handle = await start(), { pc } = peers.get(handle)!
     await pc.setLocalDescription(await pc.createOffer())
     return { handle, local: await local(handle) }
   }
   if (call.op === 'answer') {
-    const handle = start(), peer = peers.get(handle)!
+    const handle = await start(), peer = peers.get(handle)!
     peer.remote = call.offer
     await peer.pc.setRemoteDescription({ type: 'offer', sdp: expand(call.offer, 'actpass') })
     await peer.pc.setLocalDescription(await peer.pc.createAnswer())
