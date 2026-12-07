@@ -11,7 +11,7 @@ import { localDay } from './schedule.js'
 import type { VaultPaths } from './vault.js'
 
 export type Guarded = 'removed' | 'blocked' | 'rate' | 'too_long' | 'not_shared'
-export const RATE_MINUTE = 10, RATE_DAY = 200, SHARED_DAYS = 14, LOG_LIST = 200, LOG_CHARS = 2_000
+export const RATE_MINUTE = 10, RATE_DAY = 200, SHARED_DAYS = 14, LOG_LIST = 200, LOG_CHARS = 2_000, FILE_COUNT = 3, FILE_BYTES = 524_288, FILES_BYTES = 1_048_576, DAY_BYTES = 20_971_520
 
 export function guard(friend: Friend | undefined, question: string, now: Date, lastMinute: readonly number[]): Guarded | undefined {
   if (!friend || friend.status === 'pending') return 'removed'
@@ -20,6 +20,13 @@ export function guard(friend: Friend | undefined, question: string, now: Date, l
   if (lastMinute.filter(at => at > now.getTime() - 60_000).length >= RATE_MINUTE || today >= RATE_DAY) return 'rate'
   if (question.length > QUESTION_CHARS) return 'too_long'
   if (!friend.scopes.includes('work')) return 'not_shared'
+  return undefined
+}
+
+export function fileGuard(friend: Pick<Friend, 'day'>, files: readonly { name: string; size: number }[], now: Date, nameError: (name: string, size: number) => string | null): 'file_refused' | undefined {
+  if (!files.length) return undefined
+  const total = files.reduce((sum, one) => sum + one.size, 0), today = friend.day?.date === localDay(now) ? friend.day.bytes ?? 0 : 0
+  if (files.length > FILE_COUNT || files.some(one => one.size > FILE_BYTES) || total > FILES_BYTES || today + total > DAY_BYTES || files.some(one => nameError(one.name, one.size) !== null)) return 'file_refused'
   return undefined
 }
 
@@ -36,7 +43,7 @@ export async function sharedWith(paths: VaultPaths, friend: Friend, tasks: reado
   return scrubbed([live, ...done.length ? ['Finished, last two weeks:', ...done.map(line => `- ${line}`)] : []].filter(Boolean).join('\n'))
 }
 
-export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; state: string }
+export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string }
 
 const logPath = (paths: VaultPaths) => join(paths.cache, 'friend-log.jsonl')
 const writing = new Map<string, Promise<unknown>>()

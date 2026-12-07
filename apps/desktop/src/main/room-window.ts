@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 
 export interface RoomShell { make(): BrowserWindow; load(win: BrowserWindow, hash: string): Promise<void> }
 
@@ -8,6 +8,7 @@ let shell: RoomShell | undefined
 
 export const setRoomShell = (given: RoomShell): void => { shell = given }
 export const onRoomFocus = (listener: (room: string) => void): void => { focusListeners.add(listener) }
+export const isRoomWindow = (contents: WebContents): boolean => [...rooms.values()].some(win => !win.isDestroyed() && win.webContents === contents)
 export const roomFocused = (room: string): boolean => { const win = rooms.get(room); return !!win && !win.isDestroyed() && win.isFocused() }
 
 export async function openRoom(room: string): Promise<void> {

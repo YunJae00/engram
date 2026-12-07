@@ -132,7 +132,7 @@ import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-
 import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { fullMenu, noteSearch } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
-import { chatAttachmentIds, readChatAttachments, registerChatAttachmentIpc } from './chat-attachments.js'
+import { chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { endQuietTurn } from './desktop-quiet.js'
 import { botChatRequest } from './chat-request.js'
@@ -712,14 +712,15 @@ export function registerIpc(ctx: VaultContext): void {
       if (turn.role !== 'user' && !roomFocused(room)) unread.set(room, (unread.get(room) ?? 0) + 1)
       broadcast({ type: 'room:changed', room })
     },
-  }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
+  }, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
   onRoomFocus(room => { if (unread.delete(room)) broadcast({ type: 'room:changed', room }) })
   ipcMain.handle('rooms:list', async () => (await friends.rooms()).map(row => ({ ...row, unread: unread.get(row.room) ?? 0 })))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { if (typeof room === 'string' && (await friends.rooms()).some(row => row.room === room)) await openRoom(room) })
   ipcMain.handle('rooms:turns', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? readBotTranscript(paths, room) : [])
-  ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown) => {
-    if (typeof room !== 'string' || typeof text !== 'string' || !text.trim() || text.length > MESSAGE_CHARS) return
-    void friends.send(room, text).catch(error => flog('friends', error))
+  ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
+    const files = Array.isArray(attachments) && attachments.every(one => typeof one === 'string') ? attachments as string[] : []
+    if (typeof room !== 'string' || typeof text !== 'string' || (!text.trim() && !files.length) || text.length > MESSAGE_CHARS) return
+    void friends.send(room, text, files).catch(error => flog('friends', error))
   })
   registerArtifactIpc(ctx.paths)
   registerChatAttachmentIpc(ctx.paths)

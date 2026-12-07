@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { stateTurn, type RoomState } from '../../../shared/rooms.js'
+import type { ChatAttachmentDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { threadLang, threadT } from '../lib/threadLang.js'
 import { botThreads } from '../lib/botThreadsLive.js'
@@ -21,12 +22,12 @@ export function RoomView({ room }: { room: string }) {
   const messages = turns.filter(turn => !stateTurn(turn))
   const t = threadT(threadLang(turns))
   const last = turns.at(-1), state = local ?? (last ? stateTurn(last) : undefined)
-  const send = (text: string, attachments: readonly unknown[]) => {
-    if (attachments.length) { setLocal('not_text'); return }
-    if (!text) return
+  const send = (text: string, attachments: readonly ChatAttachmentDto[]) => {
+    if (!text && !attachments.length) return
     setLocal(null)
     botThreads.setDraft(room, '')
-    void api.roomSend(room, text)
+    botThreads.setAttachments(room, [])
+    void api.roomSend(room, text, attachments.map(one => one.id))
   }
   return (
     <div className="bots-view room-view" data-testid="room-view">

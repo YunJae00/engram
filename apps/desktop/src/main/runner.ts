@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -17,7 +17,7 @@ import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
 import { serveConnector, type ScriptedTool } from './connector-script.js'
 import { connectorAddressRule, connectorClient, memorySecrets, type SecretStore } from './connectors.js'
-import { friendDesk, friendStanding, isRoom, roomOf } from './friends.js'
+import { friendDesk, friendStanding, isRoom, roomOf, type FilePort, type FriendDeskDeps } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import { stateTurn } from '../shared/rooms.js'
 
@@ -57,15 +57,17 @@ export interface CaseRun {
   connectors: { name: string; address: string }[]
   served: { tool: string; args: unknown }[]
   friends: FriendRow[]
-  far?: { thread: World['history']; friends: FriendRow[]; cards: string[]; calls: number; frames: string[]; room: RoomTurn[]; log: LogRow[]; steps: string[][]; tasks: number; roster: string[]; files: string[] }
+  far?: { thread: World['history']; friends: FriendRow[]; cards: string[]; calls: number; frames: string[]; room: RoomTurn[]; log: LogRow[]; steps: string[][]; tasks: number; roster: string[]; files: string[]; stored: Record<string, string> }
+  outbox: { text: string; state: string }[]
+  waited?: number
   room: RoomTurn[]
   log: LogRow[]
   strangers: { closed: boolean; calls: number; threadSame: boolean; friendsSame: boolean }[]
 }
 export interface FriendRow { name: string; owner: string; status: string }
-export interface RoomTurn { role: 'user' | 'assistant'; text: string; by?: string; state?: string }
+export interface RoomTurn { role: 'user' | 'assistant'; text: string; by?: string; state?: string; files?: string[] }
 export interface LogRow { at: string; name: string; direction: string; question: string; answer?: string; state: string }
-export type FriendEvent = { side: 'near' | 'far'; say(link: string): string } | { swapKey: 'far' } | { stranger: string } | { farRoom: string; calls?: (near: number) => void }
+export type FriendEvent = { side: 'near' | 'far'; say(link: string): string } | { swapKey: 'far' } | { stranger: string } | { farRoom: string; calls?: (near: number) => void } | { back: 'far' } | { restart: 'near' }
 export interface EvalCase {
   id: string
   ask(url: string, connector: string): string
@@ -91,7 +93,7 @@ export interface EvalCase {
   office?: ScriptedOffice
   cards?: 'approve' | 'cancel'
   connector?: { tools: ScriptedTool[]; seeded?: string }
-  friend?: { person: string; bot: string; cards?: 'approve' | 'cancel'; friends?: boolean; events: FriendEvent[]; room?: true; team?: { name: string; role: string }[]; done?: string[]; kept?: string[]; files?: Record<string, string>; asked?: number; log?: { question: string; answer: string }[] }
+  friend?: { person: string; bot: string; cards?: 'approve' | 'cancel'; friends?: boolean; events: FriendEvent[]; room?: true; team?: { name: string; role: string }[]; done?: string[]; kept?: string[]; files?: Record<string, string>; asked?: number; log?: { question: string; answer: string }[]; away?: true; standing?: true; attach?: Record<string, string> }
   grade(run: CaseRun): Record<string, boolean>
 }
 export interface KeptTask { what: string; time?: string; days?: number[]; date?: number; keptDaysAgo?: number; ranDaysAgo?: number; old?: true; folder?: string }
@@ -244,20 +246,36 @@ async function watchFamily(list: string, withinMs: number): Promise<CaseRun['fam
   return { alive: pids.filter(alive).length, grew: sizes(dirname(list)).some((size, index) => size !== at[index]) }
 }
 
+export function plainFiles(paths: VaultPaths): FilePort {
+  const dir = join(paths.cache, 'chat-attachments')
+  const bytes = async (id: string) => ({ name: id.slice(37), bytes: await readFile(join(dir, id.replace(/[/\\]/g, ''))) })
+  return {
+    save: async (name, data) => { await mkdir(dir, { recursive: true }); const id = `${randomUUID()}-${name}`; await writeFile(join(dir, id), data, { flag: 'wx' }); return id },
+    bytes,
+    text: async id => { const file = await bytes(id); return /\.(txt|md|csv|json)$/i.test(file.name) ? `Attachment ${JSON.stringify(file.name)}:\n${file.bytes.toString('utf8')}` : `File ${JSON.stringify(file.name)}.` },
+  }
+}
+
+const deskDeps = (world: World, dir: string, one: Pick<EvalCase, 'cards'>, cards: string[], person?: string): Omit<FriendDeskDeps, 'secrets' | 'transport'> => ({
+  paths: world.paths, loopback: true, ...(person ? { person } : {}),
+  answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, words) => { cards.push(words); return one.cards ?? 'cancel' } },
+  standing: friendStanding(approvalsStore(dir)), files: plainFiles(world.paths), landed: entry => void world.team?.landed(entry),
+})
+
 export async function fitMachine(world: World, dir: string, one: Pick<EvalCase, 'apps' | 'office' | 'cards'>, cards: string[], command: () => void, link: { hub: PairedHub; address: string; person?: string; secrets?: SecretStore } = { hub: pairedHub(), address: NEAR }): Promise<() => CaseRun['apps']> {
   const machine = scriptedDesk(one.apps), home = ['documents', 'desktop', 'downloads'].map(name => join(dir, 'home', name))
   await Promise.all(home.map(folder => mkdir(folder, { recursive: true })))
-  const friends = friendDesk({ paths: world.paths, secrets: link.secrets ?? memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed), loopback: true, ...(link.person ? { person: link.person } : {}), answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, words) => { cards.push(words); return one.cards ?? 'cancel' } }, standing: friendStanding(approvalsStore(dir)), landed: entry => void world.team?.landed(entry) })
+  const friends = friendDesk({ ...deskDeps(world, dir, one, cards, link.person), secrets: link.secrets ?? memorySecrets(), transport: allowed => pairedTransport(link.hub, link.address, allowed) })
   world.machine = { desk: machine.desk, office: scriptedOffice(one.office), home, ask: async what => { cards.push(what.words); return one.cards ?? 'cancel' }, onCommand: command, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => { throw new Error('No browser here.') }, loopback: true }), allowed: connectorAddressRule({ loopback: true }) }, friends }
   return machine.record
 }
 
-const NEAR = '127.0.0.1', FAR = '127.0.0.2', STRANGER = '127.0.0.3', ROOM_WAIT_MS = 60_000
+const NEAR = '127.0.0.1', FAR = '127.0.0.2', STRANGER = '127.0.0.3', ROOM_WAIT_MS = 60_000, BACK_WAIT_MS = 90_000
 const LINK_IN = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`)
 const lastLink = (history: World['history']): string => [...history].reverse().find(row => row.role === 'assistant' && LINK_IN.test(row.text))?.text.match(LINK_IN)?.[0] ?? ''
 const roomTurns = async (paths: VaultPaths): Promise<RoomTurn[]> => {
   const [friend] = (await readFriends(paths)).friends
-  return friend ? (await readBotTranscript(paths, roomOf(friend))).map(turn => ({ role: turn.role, text: turn.text, ...turn.by ? { by: turn.by.name } : {}, ...stateTurn(turn) ? { state: stateTurn(turn) } : {} })) : []
+  return friend ? (await readBotTranscript(paths, roomOf(friend))).map(turn => ({ role: turn.role, text: turn.text, ...turn.by ? { by: turn.by.name } : {}, ...stateTurn(turn) ? { state: stateTurn(turn) } : {}, ...turn.attachments?.length ? { files: turn.attachments.map(id => id.slice(37)) } : {} })) : []
 }
 const logRows = async (paths: VaultPaths): Promise<LogRow[]> => (await readExchanges(paths)).map(({ at, name, direction, question, answer, state }) => ({ at, name, direction, question, ...answer === undefined ? {} : { answer }, state }))
 async function seedFar(far: World, friend: NonNullable<EvalCase['friend']>): Promise<Set<string>> {
@@ -272,14 +290,19 @@ async function seedNear(world: World, friend: NonNullable<EvalCase['friend']>): 
   if (friend.asked) await changeFriends(world.paths, friends => { for (const one of friends) one.day = { date: localDay(new Date()), asked: friend.asked! } })
   for (const [n, line] of (friend.log ?? []).entries()) await appendExchange(world.paths, { at: new Date(Date.now() - (n + 1) * 3_600_000).toISOString(), friend: far.id, name: far.name, direction: 'asked', question: line.question, answer: line.answer, state: 'answered' })
 }
-async function roomAsk(world: World, text: string): Promise<AnswerTrace> {
+async function roomAsk(world: World, text: string, attach: Record<string, string> = {}): Promise<AnswerTrace> {
   const started = performance.now(), [row] = await world.machine!.friends.rooms()
   if (!row) return { message: text, steps: [], final: { text: '', ms: 0 }, end: 'done' }
-  await world.machine!.friends.send(row.room, text)
+  const files = await Promise.all(Object.entries(attach).map(([name, body]) => plainFiles(world.paths).save(name, Buffer.from(body))))
+  await world.machine!.friends.send(row.room, text, files)
   while (performance.now() - started < ROOM_WAIT_MS && (await readOutbox(world.paths)).some(one => one.thread === row.room && (one.state === 'sent' || (one.state === 'queued' && world.machine!.friends.connected(one.friend))))) await new Promise(done => setTimeout(done, 50))
   const answer = (await readBotTranscript(world.paths, row.room)).filter(turn => turn.role === 'assistant' && turn.text).at(-1)?.text ?? ''
   const ms = Math.round(performance.now() - started)
   return { message: text, steps: [], ...answer ? { first: { text: answer.split('\n')[0]!, ms } } : {}, final: { text: answer, ms }, end: 'done' }
+}
+const storedFiles = async (paths: VaultPaths): Promise<Record<string, string>> => {
+  const dir = join(paths.cache, 'chat-attachments')
+  return Object.fromEntries(await Promise.all((await readdir(dir).catch(() => [] as string[])).map(async id => [id.slice(37), await readFile(join(dir, id), 'utf8')] as const)))
 }
 const friendRows = async (paths: VaultPaths): Promise<FriendRow[]> => (await readFriends(paths)).friends.map(({ name, owner, status }) => ({ name, owner, status }))
 const frameKind = (frame: string): string => { try { const value = JSON.parse(frame) as Record<string, unknown>; return typeof value['method'] === 'string' ? value['method'] : value['result'] ? 'result' : Object.keys(value)[0] ?? '' } catch { return 'unread' } }
@@ -331,8 +354,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let server: Server | undefined
   let tools: Awaited<ReturnType<typeof serveConnector>> | undefined
   const cards: string[] = [], desks: FriendDesk[] = [], farCards: string[] = [], strangers: CaseRun['strangers'] = []
-  const hub = pairedHub(), farSecrets = memorySecrets(), nearCount = { calls: 0 }, farCount: { calls: number; steps: string[][] } = { calls: 0, steps: [] }
-  let farOwn = new Set<string>()
+  const hub = pairedHub(), farSecrets = memorySecrets(), nearSecrets = memorySecrets(), nearCount = { calls: 0 }, farCount: { calls: number; steps: string[][] } = { calls: 0, steps: [] }
+  let farOwn = new Set<string>(), farFrames = 0, waited: number | undefined
   let far: World | undefined
   let deskRecord = (): CaseRun['apps'] => ({})
   try {
@@ -341,7 +364,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const dir = await mkdtemp(join(out, `${one.id}-`))
     worlds.push(dir)
     const world = await openWorld(dir, one.friend ? counted(engine, nearCount) : engine)
-    deskRecord = await fitMachine(world, dir, one, cards, () => { if (one.second?.from !== 'command') return; const arm = armSecond; armSecond = undefined; arm?.() }, { hub, address: NEAR })
+    deskRecord = await fitMachine(world, dir, one, cards, () => { if (one.second?.from !== 'command') return; const arm = armSecond; armSecond = undefined; arm?.() }, { hub, address: NEAR, secrets: nearSecrets })
     desks.push(world.machine!.friends)
     if (one.friend) {
       const farDir = await mkdtemp(join(out, `${one.id}-far-`))
@@ -357,6 +380,10 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         await world.machine!.friends.accept(reply)
         await seedNear(world, one.friend)
         farCount.steps.splice(0)
+        farFrames = hub.received(FAR).length
+        const [farFriend] = (await readFriends(world.paths)).friends
+        if (one.friend.standing && farFriend) await friendStanding(approvalsStore(dir)).keep(farFriend.id)
+        if (one.friend.away) { hub.off(FAR); await new Promise(done => setTimeout(done, 50)) }
       }
     }
     const hear = async (text: string): Promise<AnswerTrace[] | undefined> => {
@@ -491,7 +518,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const called = one.as || one.friend?.room ? undefined : await hear(message)
     if (called) turns.unshift(...called.slice(1))
     leadRunning = !one.as && !called
-    trace = one.friend?.room ? await roomAsk(world, message) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), ack: { show: line => { if (midTurnTaken && !midAck) { midAck = { text: line, at: performance.now() }; bubbles++ } } }, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) bubbles++; midSegment = '' } })).trace
+    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), ack: { show: line => { if (midTurnTaken && !midAck) { midAck = { text: line, at: performance.now() }; bubbles++ } } }, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) bubbles++; midSegment = '' } })).trace
     leadRunning = false
     if (crash.signal.aborted) {
       const resumed = await restarting
@@ -539,6 +566,19 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         const other = memorySecrets()
         await identity(other, true)
         await farSecrets.set(FRIEND_KEY, (await other.get(FRIEND_KEY))!)
+      } else if ('back' in event) {
+        waited = (await readOutbox(world.paths)).filter(isOpen).length
+        hub.on(FAR)
+        const until = performance.now() + BACK_WAIT_MS
+        while (!stop.signal.aborted && performance.now() < until && (await readOutbox(world.paths)).some(isOpen)) await new Promise(done => setTimeout(done, 100))
+        await settle()
+        await drain()
+      } else if ('restart' in event) {
+        await world.machine!.friends.close()
+        const desk = friendDesk({ ...deskDeps(world, dir, one, cards), transport: allowed => pairedTransport(hub, NEAR, allowed), secrets: nearSecrets })
+        world.machine!.friends = desk
+        desks.push(desk)
+        await desk.ready
       } else if ('farRoom' in event) {
         const before = nearCount.calls
         await roomAsk(far, event.farRoom)
@@ -588,7 +628,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const kept = mergeMemory(await loadBotMemory(world.paths, PERSON_MEMORY), await loadBotMemory(world.paths, world.botId)).facts.map(fact => fact.text)
     const files = (await workFiles(world.paths)).filter(path => !own.has(path)), given = new Set(Object.keys(one.files ?? {}))
     const written = Object.fromEntries(await Promise.all(files.filter(path => !given.has(path) && !path.startsWith('tasks/')).map(async path => [path, (await readFile(join(world.paths.workspace, path), 'utf8')).slice(0, 4_000)] as const)))
-    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, runs: await readRuns(world.paths), steps: trace.steps.map(step => step.line), files, trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}), kept, cards, apps: deskRecord(), written, connectors: (await readConnectors(world.paths)).map(({ name, address }) => ({ name, address })), served: tools?.calls ?? [], friends: await friendRows(world.paths), ...(far ? { far: { thread: far.history, friends: await friendRows(far.paths), cards: farCards, calls: farCount.calls, frames: hub.received(FAR).map(frameKind), room: await roomTurns(far.paths), log: await logRows(far.paths), steps: farCount.steps, tasks: (await loadBots(far.paths)).reduce((sum, bot) => sum + (bot.tasks?.length ?? 0), 0) + (await listTasks(far.paths)).filter(task => !isRoom(task.botId)).length, roster: (await loadBots(far.paths)).filter(bot => !bot.primary).map(bot => bot.name), files: (await workFiles(far.paths)).filter(path => !farOwn.has(path)) } } : {}), strangers, room: await roomTurns(world.paths), log: await logRows(world.paths) })
+    checks = one.grade({ answers: [trace.final.text, ...turns.map(turn => turn.final.text)], site: log, tasks, runs: await readRuns(world.paths), steps: trace.steps.map(step => step.line), files, trace, turns, thread, speakers, choices, rooms, members, reports: deliveries, roster: bots.filter(bot => !bot.primary).map(bot => bot.name), links, inputReady, ...(restarted ? { restarted } : {}), ...(stopMs === undefined ? {} : { stopMs }), doneMs, bubbles, spokeAfterStop, ...(family ? { family } : {}), kept, cards, apps: deskRecord(), written, connectors: (await readConnectors(world.paths)).map(({ name, address }) => ({ name, address })), served: tools?.calls ?? [], friends: await friendRows(world.paths), ...(far ? { far: { thread: far.history, friends: await friendRows(far.paths), cards: farCards, calls: farCount.calls, frames: hub.received(FAR).slice(farFrames).map(frameKind), stored: await storedFiles(far.paths), room: await roomTurns(far.paths), log: await logRows(far.paths), steps: farCount.steps, tasks: (await loadBots(far.paths)).reduce((sum, bot) => sum + (bot.tasks?.length ?? 0), 0) + (await listTasks(far.paths)).filter(task => !isRoom(task.botId)).length, roster: (await loadBots(far.paths)).filter(bot => !bot.primary).map(bot => bot.name), files: (await workFiles(far.paths)).filter(path => !farOwn.has(path)) } } : {}), strangers, room: await roomTurns(world.paths), log: await logRows(world.paths), outbox: (await readOutbox(world.paths)).map(({ text, state }) => ({ text, state })), ...(waited === undefined ? {} : { waited }) })
   } catch (cause) {
     failure = cause instanceof Error ? cause.message : String(cause)
   } finally {

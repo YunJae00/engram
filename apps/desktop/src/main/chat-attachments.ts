@@ -7,13 +7,14 @@ import { extractDocumentText, validateTextTable, type AgentTool, type VaultPaths
 import { attachmentError, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT } from '../shared/attachments.js'
 import type { ChatAttachmentDto, ChatAttachmentPreviewDto, ChatTurnDto } from '../shared/types.js'
 import { desktopOwner } from './desktop-access.js'
+import { isRoomWindow } from './room-window.js'
 
 const directory = (paths: VaultPaths) => join(paths.cache, 'chat-attachments')
 const images: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
 const videos: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm' }
 const textExtensions = ['.txt', '.md', '.csv', '.tsv', '.json', '.log']
 
-async function readAttachment(paths: VaultPaths, id: unknown, signal?: AbortSignal) {
+export async function readAttachment(paths: VaultPaths, id: unknown, signal?: AbortSignal) {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i.test(id) || attachmentError(id.slice(37), 1)) throw new Error('Invalid chat attachment.')
   const root = await realpath(directory(paths))
   const path = await realpath(join(root, id))
@@ -130,11 +131,16 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
   return { context: parts.join('\n\n'), paths: files, evidencePaths, tools }
 }
 
+export async function chatAttachmentText(paths: VaultPaths, id: string, signal: AbortSignal): Promise<string> {
+  const name = id.slice(37)
+  return images[extname(name).toLowerCase()] ? `Image ${JSON.stringify(name)}.` : (await readChatAttachments(paths, [id], signal)).context
+}
+
 export function registerChatAttachmentIpc(paths: VaultPaths): void {
   const handle = (name: string, action: (...args: unknown[]) => unknown) => {
     ipcMain.removeHandler(name)
     ipcMain.handle(name, (event, ...args: unknown[]) => {
-      if (event.sender !== desktopOwner()?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Chat actions are only available from the main window.')
+      if ((event.sender !== desktopOwner()?.webContents && !isRoomWindow(event.sender)) || event.senderFrame !== event.sender.mainFrame) throw new Error('Chat actions are only available from the main window.')
       return action(...args)
     })
   }

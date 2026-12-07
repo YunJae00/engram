@@ -70,6 +70,7 @@ export const en = {
   'room.removed': 'You\'re no longer friends',
   'room.too_long': 'That message is too long',
   'room.not_text': 'Only text can be sent',
+  'room.file_refused': 'The files couldn\'t go. Up to three small files can be sent',
   'card.friendLog': 'Delete everything exchanged with friends?',
   'sidebar.noMatches': 'No matches found',
   'sidebar.empty': 'Your conversations will appear here.',

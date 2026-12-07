@@ -368,5 +368,6 @@ export const ko4 = {
   'room.removed': '이제 친구가 아니에요',
   'room.too_long': '메시지가 너무 길어요',
   'room.not_text': '글만 보낼 수 있어요',
+  'room.file_refused': '파일을 보낼 수 없었어요. 작은 파일 세 개까지 보낼 수 있어요',
   'card.friendLog': '친구들과 주고받은 기록을 모두 지울까요?',
 } satisfies Partial<Record<StringKey, string>>

@@ -1,7 +1,7 @@
 import { appendFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { appendExchange, createBot, dropExchanges, dropOutbox, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
+import { appendExchange, createBot, dropExchanges, dropOutbox, fileGuard, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
 import { updateBot } from '../src/bots.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -98,4 +98,22 @@ it('an outbox file that is not JSON reads as empty and is copied before the firs
   expect(await readOutbox(paths)).toEqual([])
   await queueOutbox(paths, { id: 'a', friend: 'nuri', text: '대패 날 갈았어?', from: 'person', thread: 'friend-1' }, new Date())
   expect((await readdir(paths.cache)).some(name => name.startsWith('friend-outbox.json.corrupt-'))).toBe(true)
+})
+
+it('files from a friend are refused as a whole past three a message, 512 KB each, 1 MB together, 20 MB a day, or a name or kind the attachment check refuses', () => {
+  const ok = (name: string) => /^[^/\\]+\.(txt|png)$/.test(name) ? null : 'bad'
+  const kb = (n: number) => n * 1024
+  const at = new Date(2026, 11, 7, 9, 0)
+  expect(fileGuard({}, [], at, ok)).toBeUndefined()
+  expect(fileGuard({}, [{ name: '치수.txt', size: kb(400) }], at, ok)).toBeUndefined()
+  expect(fileGuard({}, Array.from({ length: 4 }, (_, n) => ({ name: `${n}.txt`, size: 10 })), at, ok)).toBe('file_refused')
+  expect(fileGuard({}, [{ name: '큰도면.png', size: kb(600) }], at, ok)).toBe('file_refused')
+  expect(fileGuard({}, [{ name: 'a.txt', size: kb(380) }, { name: 'b.txt', size: kb(380) }, { name: 'c.txt', size: kb(380) }], at, ok)).toBe('file_refused')
+  expect(fileGuard({ day: { date: localDay(at), asked: 3, bytes: 20 * 1024 * 1024 - kb(10) } }, [{ name: 'a.txt', size: kb(11) }], at, ok)).toBe('file_refused')
+  expect(fileGuard({ day: { date: '2026-12-06', asked: 3, bytes: 20 * 1024 * 1024 } }, [{ name: 'a.txt', size: kb(11) }], at, ok)).toBeUndefined()
+  expect(fileGuard({}, [{ name: '../열쇠.txt', size: 5 }], at, ok)).toBe('file_refused')
+  expect(fileGuard({}, [{ name: '실행.exe', size: 5 }], at, ok)).toBe('file_refused')
+  const seen: string[] = []
+  expect(fileGuard({}, [{ name: 'a.txt', size: kb(600) }], at, name => { seen.push(name); return null })).toBe('file_refused')
+  expect(seen).toEqual([])
 })

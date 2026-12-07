@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { FRIEND_LINK, type Engine, type ToolSessionJob } from 'core'
 import { runCases } from '../src/main/runner.js'
+import { teamRunner } from '../src/main/team-runner.js'
 import { CASES } from '../scripts/step10-cases.mts'
 
 const LINK = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`)
@@ -13,12 +14,24 @@ async function answerStep(job: ToolSessionJob): Promise<string> {
     return said.agreed ? '한빛가구 견적은 420만 원으로 정해졌어요.' : '그건 말씀드리기 어려워요.'
   }
   if (job.prompt.includes('이사')) return '그건 제가 아는 내용이 아니에요.'
+  const width = /폭 (\d+)센티/.exec(job.prompt)?.[1]
+  if (width) return `선반 폭은 ${width}센티예요.`
   return '이번 주에는 포스터 시안, 결제 오류 수정, 미팅 자료 정리를 끝냈어요.'
 }
 
 async function leadStep(job: ToolSessionJob): Promise<string> {
   const friend = job.tools.find(one => one.name === 'friend')!
   const asked = /Task: ([^\n]*)/.exec(job.prompt)?.[1] ?? job.prompt
+  const handed = /\[outside text from 하람봇[^\]]*\]\n?([\s\S]*?)\n?\[end/.exec(job.prompt)?.[1]
+  if (job.prompt.includes('Results:')) return handed ? `하람봇이 알려줬어요. ${handed.trim()}` : '하람봇 답은 아직 기다리는 중이에요.'
+  if (/물어봐/.test(asked)) {
+    const said = JSON.parse(String(await job.tools.find(one => one.name === 'ask_peer')!.run({ who: '하람봇', question: '이번 주에 팀이 뭐 끝냈어요?' }, { task: '' })).split('\n')[0]!)
+    return said.reachable ? '하람봇한테 물어볼게요.' : '하람봇이 지금 꺼져 있어서, 들어오면 바로 물어볼게요.'
+  }
+  if (/요약/.test(asked)) {
+    await job.tools.find(one => one.name === 'open_page')!.run({ url: /(http\S+)/.exec(asked)![1] }, { task: '' })
+    return '220방 사포로 샌딩한 뒤 오일을 두 번 바르고, 바를 때마다 여덟 시간 건조하면 돼요.'
+  }
   const link = job.prompt.match(LINK)?.[0]
   const args = link ? { accept: link } : /차단/.test(asked) ? { block: '하람봇' } : /지워/.test(asked) ? { log: { who: '하람봇', delete: true } } : /주고받/.test(asked) ? { log: { who: '하람봇' } } : /링크/.test(asked) ? { invite: true } : { list: true }
   const said = JSON.parse(String(await friend.run(args, { task: '' })).split('\n')[0]!)
@@ -36,7 +49,7 @@ const scripted = (): Engine => ({ id: 'claude', desktopToolIsolation: true, dete
 
 it('the friend cases run on two worlds joined in one process, a link the bot dropped or mangled still reaches the other side exactly, and each world\'s desk closes in the case teardown', async () => {
   const out = await realpath(await mkdtemp(resolve('tmp/friend-runner-')))
-  const rows = await runCases(CASES, scripted(), { out, workers: 2, deadlineMs: 60_000 })
+  const rows = await runCases(CASES, scripted(), { out, workers: 2, deadlineMs: 120_000, team: teamRunner })
   const failed = Object.fromEntries(rows.map(row => [row.id, [...Object.entries(row.checks).filter(([, ok]) => !ok).map(([name]) => name), ...row.error ? [row.error] : []]]))
   expect(failed).toEqual(Object.fromEntries(CASES.map(one => [one.id, []])))
   expect(rows.map(row => row.end)).toEqual(CASES.map(() => 'done'))
