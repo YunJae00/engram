@@ -130,9 +130,10 @@ export async function expireOutbox(paths: VaultPaths, now: Date): Promise<Outbox
   return changeOutbox(paths, entries => entries.filter(due).map(one => { one.state = 'undelivered'; return { ...one } }))
 }
 
+export const resendable = (one: OutboxEntry, friend: string): boolean => one.friend === friend && one.state === 'undelivered' && !one.task
 export function resendOutbox(paths: VaultPaths, friend: string, now: Date): Promise<number> {
   return changeOutbox(paths, entries => {
-    const again = entries.filter(one => one.friend === friend && one.state === 'undelivered' && !one.task)
+    const again = entries.filter(one => resendable(one, friend))
     for (const one of again) { one.state = 'queued'; one.at = now.toISOString() }
     return again.length
   })

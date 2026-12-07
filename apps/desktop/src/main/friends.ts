@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
 import type { RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -408,6 +408,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
 
   async function resend(friend: Friend): Promise<number> {
+    for (const entry of await readOutbox(deps.paths)) if (resendable(entry, friend.id) && entry.job && entry.part) await updateTask(deps.paths, entry.job, task => reopenFriendPart(task, entry.part!))
     const count = await resendOutbox(deps.paths, friend.id, now())
     void deliver(friend.id).catch(() => undefined)
     return count

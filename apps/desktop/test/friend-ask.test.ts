@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, createTask, friendPart, initVault, listTasks, updateTask, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
+import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, updateTask, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -180,6 +180,32 @@ it('an entry not answered a day after it was queued is marked undelivered and la
   expect(again.landed.map(one => one.state)).toEqual(['undelivered'])
   expect(await again.desk.resend(friend)).toBe(1)
   expect((await readOutbox(again.paths)).filter(isOpen).map(one => one.text)).toEqual(['대패 날 갈았어요?'])
+})
+
+it('a bot question whose part ended undelivered is sent when the person asks again, and its answer joins that work as a late part', async () => {
+  const { hub, sodam, nuri, friend } = await shop(async () => '수요일 오후에 가능해요.')
+  hub.off(nuri.address)
+  await new Promise(done => setTimeout(done, 20))
+  await sodam.desk.close()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
+  await ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?')
+  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
+  await flushed(() => again.landed.length > 0)
+  const [lost] = again.landed
+  await updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' })
+  expect(await again.desk.resend(friend)).toBe(1)
+  const member = async () => (await listTasks(again.paths)).find(task => task.id === lost!.job)!.team!.members.find(one => one.id === lost!.part)!
+  expect(await member()).toMatchObject({ state: 'working', late: true })
+  hub.on(nuri.address)
+  await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(again.landed.map(one => one.state)).toEqual(['undelivered', 'answered']), { timeout: 10_000 })
+  let joined: string | undefined
+  await updateTask(again.paths, lost!.job!, task => { joined = friendLanded(task, lost!.part!, { answer: again.landed[1]!.answer! }, new Date().toISOString()) })
+  expect(joined).toBe('late')
+  expect(await member()).toMatchObject({ state: 'done', result: '수요일 오후에 가능해요.' })
+  expect(nuri.jobs).toHaveLength(1)
 })
 
 it('removing a friend drops its open entries and forgets its standing approval; blocking forgets the approval', async () => {
