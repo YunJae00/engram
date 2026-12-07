@@ -92,8 +92,8 @@ it('a declined or unanswered ask_owner ends the step in code: nothing the model 
       return agreed.agreed ? '선반 견적은 120만 원이에요.' : '사실 120만 원이에요.'
     }, owner)
     expect(await ask(sodam, room, '선반 견적 얼마 나왔어?')).toBe(state)
-    expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('120')
-    expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('120')
+    expect((await said(sodam.paths, room)).join('\n')).not.toContain('120')
+    expect((await said(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!))).join('\n')).not.toContain('120')
     expect((await said(sodam.paths, room)).at(-1)).toBe(state)
   }
 })

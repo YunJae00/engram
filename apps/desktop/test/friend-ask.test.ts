@@ -50,7 +50,7 @@ async function openPart(paths: VaultPaths, friend: string, text: string): Promis
 }
 const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })
 const questions = (job: ToolSessionJob) => job.prompt
-const flushed = async (done: () => boolean) => { for (let n = 0; n < 5_000 && !done(); n++) await new Promise(next => setImmediate(next)) }
+const flushed = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) await new Promise(next => setImmediate(next)) }
 
 it('a question to a friend that is off waits in the outbox, goes once and in order when they are back, and each answer lands once with its job and part', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => `받았어요: ${questions(job).includes('식탁') ? '식탁' : '의자'}`)
@@ -121,7 +121,7 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   const [job] = await listTasks(again.paths)
   await updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
   await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
-  await flushed(() => false)
+  await flushed(async () => !(await readOutbox(again.paths)).length)
   vi.useRealTimers()
   expect(again.landed).toEqual([])
   expect(await readOutbox(again.paths)).toEqual([])
