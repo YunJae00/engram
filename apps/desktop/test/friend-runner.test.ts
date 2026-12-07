@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { FRIEND_LINK, type Engine, type ToolSessionJob } from 'core'
-import { runCases } from '../src/main/runner.js'
+import { runCases } from './helpers/run-cases.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { CASES } from '../scripts/step10-cases.mts'
 

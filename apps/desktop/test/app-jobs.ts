@@ -244,6 +244,7 @@ export async function friendJob(engineId: EngineId, root: string, question = 'Ïù
   const { friendDesk } = await import('../src/main/friends.js')
   const { memorySecrets } = await import('../src/main/connectors.js')
   const hub = core.pairedHub(), jobs: ToolSessionJob[] = []
+  const first = new Promise<ToolSessionJob>(resolve => { jobs.push = job => { resolve(job); return 1 } })
   const side = async (name: string, person: string, address: string, engine: Engine) => {
     const paths = await core.initVault(join(root, name), { git: false })
     await core.createBot(paths, { name })
@@ -256,7 +257,6 @@ export async function friendJob(engineId: EngineId, root: string, question = 'Ïù
     await near.accept(reply)
     const [friend] = await near.rooms()
     await near.send(friend!.room, question)
-    for (let waited = 0; !jobs.length && waited < 10_000; waited += 10) await new Promise(done => setTimeout(done, 10))
-    return jobs[0]!
+    return await first
   } finally { await Promise.all([near.close(), far.close()]) }
 }

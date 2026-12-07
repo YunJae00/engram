@@ -4,7 +4,8 @@ import { expect, it } from 'vitest'
 import { addConnector, calledInTools, readConnectors, type Engine, type ToolSessionJob } from 'core'
 import { MEMBER_BLOCKED } from '../../../packages/core/src/team-hire-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
-import { fitMachine, runCases } from '../src/main/runner.js'
+import { fitMachine } from '../src/main/runner.js'
+import { runCases } from './helpers/run-cases.js'
 import { recorder } from './app-jobs.js'
 
 const NAMES = ['connect', 'use_connector']

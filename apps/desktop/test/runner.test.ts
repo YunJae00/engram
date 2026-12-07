@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { continuationPrompt, createTask, HANDED_BACK, handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, updateTask, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
-import { inputBeforeReport, loadCases, runCases as runAll, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
+import { inputBeforeReport, loadCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
+import { runCases } from './helpers/run-cases.js'
 import { STOP_WORDS } from '../src/main/locale/stop-words.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { voiceFaults } from '../scripts/reply-checks.mts'
@@ -13,7 +14,6 @@ import { logCallInputs } from '../src/main/session-diagnostics.js'
 import { unwrapped } from '../../../packages/core/test/outside-text.js'
 
 const scratch: string[] = []
-const runCases = (cases: EvalCase[], engine: Engine, options: Parameters<typeof runAll>[2]) => runAll(cases, engine, { settleMs: 100, ...options })
 const resultRows = (reports: CaseRun['reports']) => reports.map(report => ({ role: 'assistant' as const, text: report.text, result: true }))
 const temp = async () => { const root = join(process.cwd(), 'tmp'); await mkdir(root, { recursive: true }); const dir = await mkdtemp(join(root, 'runner-test-')); scratch.push(dir); return dir }
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
