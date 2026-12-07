@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, initVault, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
+import { createBot, createTask, friendPart, initVault, listTasks, updateTask, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -42,7 +42,13 @@ async function shop(farScript: Script, owner?: () => Promise<OwnerSaid>) {
   const [friend] = (await readFriends(sodam.paths)).friends
   return { hub, sodam, nuri, friend: friend! }
 }
-const ask = (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', job: 't1', part: `m-${text.length}` })
+async function openPart(paths: VaultPaths, friend: string, text: string): Promise<{ job: string; part: string }> {
+  const task = await createTask(paths, text, 'b1')
+  let part = ''
+  await updateTask(paths, task.id, t => { t.state = 'running'; const made = friendPart(t, { id: friend, name: '누리' }, text, new Date().toISOString(), [], true); if ('id' in made) part = made.id })
+  return { job: task.id, part }
+}
+const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })
 const questions = (job: ToolSessionJob) => job.prompt
 const flushed = async (done: () => boolean) => { for (let n = 0; n < 5_000 && !done(); n++) await new Promise(next => setImmediate(next)) }
 
@@ -57,7 +63,8 @@ it('a question to a friend that is off waits in the outbox, goes once and in ord
   await nuri.desk.close()
   const back = await side(hub, nuri.address, '대패', '누리', async job => `받았어요: ${questions(job).includes('식탁') ? '식탁' : '의자'}`, undefined, nuri)
   await vi.waitFor(() => expect(sodam.landed).toHaveLength(2), { timeout: 10_000 })
-  expect(sodam.landed.map(one => [one.text, one.state, one.answer, one.job])).toEqual([['의자 다리 몇 개 남았어요?', 'answered', '받았어요: 의자', 't1'], ['식탁 상판은 다 말랐어요?', 'answered', '받았어요: 식탁', 't1']])
+  const jobs = (await listTasks(sodam.paths)).map(task => [task.goal, task.id, task.team?.members[0]?.id])
+  expect(sodam.landed.map(one => [one.text, one.state, one.answer, one.job, one.part])).toEqual([['의자 다리 몇 개 남았어요?', 'answered', '받았어요: 의자', ...jobs.find(([goal]) => goal === '의자 다리 몇 개 남았어요?')!.slice(1)], ['식탁 상판은 다 말랐어요?', 'answered', '받았어요: 식탁', ...jobs.find(([goal]) => goal === '식탁 상판은 다 말랐어요?')!.slice(1)]])
   expect(back.jobs).toHaveLength(2)
   expect(hub.received(back.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(2)
   expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'answered'], ['asked', 'answered']])
@@ -82,6 +89,62 @@ it('a question sent before the asking side restarts is settled after the restart
   expect(nuri.jobs).toHaveLength(1)
   expect(hub.received(nuri.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(1)
   expect((await readOutbox(again.paths)).some(isOpen)).toBe(false)
+})
+
+it('a question waits in the outbox only while its part of the work is open: parts stopped or settled before the friend is back are never sent and never land, the open one goes once', async () => {
+  const { hub, sodam, nuri, friend } = await shop(async job => `답: ${questions(job).slice(-12)}`)
+  hub.off(nuri.address)
+  await new Promise(done => setTimeout(done, 20))
+  for (const text of ['물감 몇 통 샀어요?', '붓은 몇 호예요?', '캔버스 크기는요?']) await ask(sodam, friend.id, text)
+  const [stopped, settled] = await listTasks(sodam.paths)
+  await updateTask(sodam.paths, stopped!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
+  await updateTask(sodam.paths, settled!.id, t => { t.team!.members[0]!.state = 'failed' })
+  hub.on(nuri.address)
+  await nuri.desk.close()
+  const back = await side(hub, nuri.address, '대패', '누리', async job => `답: ${questions(job).slice(-12)}`, undefined, nuri)
+  await vi.waitFor(() => expect(sodam.landed).toHaveLength(1), { timeout: 10_000 })
+  expect(sodam.landed.map(one => one.text)).toEqual(['캔버스 크기는요?'])
+  expect(back.jobs).toHaveLength(1)
+  expect(hub.received(back.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(1)
+  expect((await readOutbox(sodam.paths)).map(one => one.text)).toEqual(['캔버스 크기는요?'])
+  expect((await readExchanges(sodam.paths)).map(one => one.question)).toEqual(['캔버스 크기는요?'])
+})
+
+it('a stopped part queued for a friend who never comes back is dropped at expiry, not told as undelivered', async () => {
+  const { hub, sodam, nuri, friend } = await shop(async () => '네.')
+  hub.off(nuri.address)
+  await new Promise(done => setTimeout(done, 20))
+  await sodam.desk.close()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const again = await side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam)
+  await ask(again, friend.id, '택배 송장 번호 나왔어요?')
+  const [job] = await listTasks(again.paths)
+  await updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
+  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
+  await flushed(() => false)
+  vi.useRealTimers()
+  expect(again.landed).toEqual([])
+  expect(await readOutbox(again.paths)).toEqual([])
+  expect(await readExchanges(again.paths)).toEqual([])
+})
+
+it('when the answering side restarts after it accepted a question, the asker settles it as unanswered once and the question is not run a second time', async () => {
+  const { hub, sodam, nuri, friend } = await shop(async job => {
+    await job.tools.find(tool => tool.name === 'ask_owner')!.run({ question: '견적' }, { task: '' })
+    return '못 받을 답이에요.'
+  }, () => new Promise<OwnerSaid>(() => {}))
+  await ask(sodam, friend.id, '책장 칠은 무슨 색으로 해요?')
+  await vi.waitFor(async () => expect((await readOutbox(sodam.paths))[0]?.state).toBe('sent'))
+  await vi.waitFor(() => expect(nuri.jobs).toHaveLength(1))
+  await nuri.desk.close()
+  const back = await side(hub, nuri.address, '대패', '누리', async () => '다시 돌린 답이에요.', undefined, nuri)
+  await vi.waitFor(() => expect(sodam.landed).toHaveLength(1), { timeout: 10_000 })
+  expect(sodam.landed[0]).toMatchObject({ state: 'refused', reason: 'no_answer' })
+  await new Promise(done => setTimeout(done, 50))
+  expect(back.jobs).toHaveLength(0)
+  expect(hub.received(nuri.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(1)
+  expect((await readOutbox(sodam.paths)).some(isOpen)).toBe(false)
+  expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'no_answer']])
 })
 
 it('the desk tries every active friend that is not reached at start, then 30 s and 2 min after it, then every 10 min, and a friend reached that way gets what waited', async () => {

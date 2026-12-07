@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
 import type { RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -242,12 +242,13 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if (following.has(entry.id)) return
     following.add(entry.id)
     void session.wait(task, () => { if (entry.from === 'person') void keepState(entry.thread, 'waiting') })
-      .then(view => land(entry, view), async (error: unknown) => { if (String(error).includes('not found')) { await settleOutbox(deps.paths, entry.id, { state: 'queued', task: undefined }); following.delete(entry.id); await deliver(entry.friend) } })
+      .then(view => land(entry, view), async (error: unknown) => { if (String(error).includes('not found')) await land(entry, { refused: 'no_answer' }) })
       .catch(() => undefined).finally(() => following.delete(entry.id))
   }
   const deliver = (id: string): Promise<void> => inLane(`out:${id}`, async () => {
     const session = sessions.get(id)
     if (!session || closed) return
+    await dropEnded()
     const entries = await readOutbox(deps.paths)
     for (const entry of entries.filter(one => one.friend === id && one.state === 'sent' && one.task)) follow(session, entry, entry.task!)
     for (const entry of sendable(entries, id)) {
@@ -267,7 +268,12 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     void deliver(entry.friend).catch(() => undefined)
     return { reachable }
   }
+  async function dropEnded(): Promise<void> {
+    const tasks = await listTasks(deps.paths)
+    await dropOutbox(deps.paths, entry => entry.state === 'queued' && !!entry.job && !friendPartOpen(tasks.find(task => task.id === entry.job), entry.part ?? ''))
+  }
   async function expire(): Promise<void> {
+    await dropEnded()
     for (const entry of await expireOutbox(deps.paths, now())) await land(entry, 'not_delivered')
   }
   async function tick(): Promise<void> {
@@ -386,7 +392,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     })
     await halt(friend.id, 'removed')
     sessions.get(friend.id)?.close()
-    await dropOutbox(deps.paths, friend.id)
+    await dropOutbox(deps.paths, entry => entry.friend === friend.id)
     await deps.standing?.forget(friend.id)
     deps.answer.left?.(roomOf(friend))
   }

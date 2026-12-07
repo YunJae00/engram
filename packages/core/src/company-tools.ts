@@ -191,9 +191,11 @@ export function friendPart(task: DelegatedTask, friend: { id: string; name: stri
   return { id: createMember(task, null, { role: friend.name, brief: question, friend: friend.id, background: true, ...away ? { late: true as const } : {} }, at).id }
 }
 
+const openFriendPart = (task: DelegatedTask | undefined, part: string): TeamMember | undefined => task?.team?.members.find(one => one.id === part && !!one.friend && atWork(one))
+export const friendPartOpen = (task: DelegatedTask | undefined, part: string): boolean => !!openFriendPart(task, part)
 export function friendLanded(task: DelegatedTask, part: string, back: { answer?: string; reason?: string }, at: string): 'joined' | 'late' | undefined {
-  const m = task.team?.members.find(one => one.id === part)
-  if (!m?.friend || !atWork(m)) return undefined
+  const m = openFriendPart(task, part)
+  if (!m) return undefined
   Object.assign(m, back.answer !== undefined ? { state: 'done', result: back.answer } : { state: 'failed', result: `Failed: ${REFUSED_WORDS[back.reason ?? ''] ?? REFUSED_WORDS['no_answer']}` }, { finishedAt: at })
   if (!m.late) return 'joined'
   task.team!.lateTold = true

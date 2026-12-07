@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, appendBotTurn, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
+import { ANSWER_NOW, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -1408,6 +1408,17 @@ describe('a part owned by a friend\'s bot', () => {
     await w.team.landed({ ...answered(queued[0]!, ''), state: 'undelivered' as never, answer: undefined as never })
     expect(w.reported).toHaveLength(1)
     expect(continuationPrompt(await w.task(), 'report')).toContain('could not be reached for a day')
+  })
+
+  it('stopping the thread closes a friend part that is still queued, so its question no longer counts as open work to send', async () => {
+    const queued: Entry[] = []
+    const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable: false } } })
+    await w.team.askFriend('bot-b1', w.kit, daepae, '현관 페인트 다 말랐어요?', false)
+    expect(friendPartOpen(await w.task(), queued[0]!.part)).toBe(true)
+    await w.team.stop('bot-b1')
+    expect(friendPartOpen(await w.task(), queued[0]!.part)).toBe(false)
+    await w.team.landed(answered(queued[0]!, '네, 말랐어요.'))
+    expect(w.reported).toEqual([])
   })
 
   it('a restart leaves an open friend part alone: it is not re-hired or re-sent, and it waits detached', async () => {

@@ -132,14 +132,15 @@ export async function expireOutbox(paths: VaultPaths, now: Date): Promise<Outbox
 
 export function resendOutbox(paths: VaultPaths, friend: string, now: Date): Promise<number> {
   return changeOutbox(paths, entries => {
-    const again = entries.filter(one => one.friend === friend && one.state === 'undelivered')
-    for (const one of again) { one.state = 'queued'; one.at = now.toISOString(); delete one.task }
+    const again = entries.filter(one => one.friend === friend && one.state === 'undelivered' && !one.task)
+    for (const one of again) { one.state = 'queued'; one.at = now.toISOString() }
     return again.length
   })
 }
 
-export function dropOutbox(paths: VaultPaths, friend: string): Promise<void> {
-  return changeOutbox(paths, (_entries, all) => {
-    for (let at = all.length - 1; at >= 0; at--) if (isEntry(all[at]) && (all[at] as OutboxEntry).friend === friend && isOpen(all[at] as OutboxEntry)) all.splice(at, 1)
+export async function dropOutbox(paths: VaultPaths, drop: (entry: OutboxEntry) => boolean): Promise<void> {
+  if (!(await readOutbox(paths)).some(one => isOpen(one) && drop(one))) return
+  await changeOutbox(paths, (_entries, all) => {
+    for (let at = all.length - 1; at >= 0; at--) if (isEntry(all[at]) && isOpen(all[at] as OutboxEntry) && drop(all[at] as OutboxEntry)) all.splice(at, 1)
   })
 }
