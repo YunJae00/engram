@@ -57,7 +57,7 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
   expect(reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
   expect(sources).toEqual(Object.values(answers).map(([, page]) => page))
   expect(prompt).toContain('its source link')
-  expect(prompt).toContain('Write the one result for the person from the ask card')
+  expect(prompt).toContain('Write the one result from the ask card')
 })
 
 test('C3 (c8b run) → k1: when every teammate says nothing new was found, the lead is given exactly those words to write from, and nothing is produced without a hand-back', () => {

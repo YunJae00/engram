@@ -70,7 +70,7 @@ test('a split research ask: assign starts each part in the background and the re
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
   expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
-  expect(prompt).toContain('Write the one result for the person from the ask card')
+  expect(prompt).toContain('Write the one result from the ask card')
   expect(prompt).toContain('what was handed back, not how it was made')
   expect(prompt).not.toMatch(/더라고요|네요|in every sentence/)
 })
@@ -443,4 +443,19 @@ test('a part one teammate asked of another is a part of the job: the result step
   const note = teamNote(task.team)
   expect(note).toContain('도경 handed back:\n배양토는 14포대 남았어요.')
   expect(note).not.toContain('helper handed back')
+})
+
+test('a job with one part, a friend\'s bot, reaches the result step under its name with the rule to credit it by name', async () => {
+  const { friendPart, friendLanded } = await import('../src/company-tools.js')
+  const { HANDED_BACK } = await import('../src/prompt.js')
+  const task = job([])
+  task.team!.hires = 0
+  const part = friendPart(task, { id: 'f-dodam', name: '도담봇' }, '창고 선반 재배치 일정 알려줄래', at, [task], false)
+  if ('refused' in part) throw new Error(part.refused)
+  expect(friendLanded(task, part.id, { answer: '목요일 오후에 끝나요.' }, NOW.toISOString())).toBe('joined')
+  const step = continuationPrompt(task, 'report')
+  expect(step.startsWith(HANDED_BACK)).toBe(true)
+  expect(readCard(step).parts.map(one => [one.who, one.result])).toEqual([['도담봇', '목요일 오후에 끝나요.']])
+  expect(HANDED_BACK.split(/(?<=\.) /).find(one => one.includes('by name'))).not.toMatch(/two or more/)
+  expect(HANDED_BACK).not.toMatch(/teammates' parts/)
 })

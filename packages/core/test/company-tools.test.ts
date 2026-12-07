@@ -451,7 +451,7 @@ test('a handoff with no new brief joins the job the agent is on, or takes their 
   expect(o.task.team!.members[0]).toMatchObject({ lookup: true, title: '홍보 문구 3개', background: true, givenBy: { task: earlier.id, part: 'm1' } })
   o.finish(o.later.at(-1)!)
   expect(card(o.task).backs.map(r => [r.who, r.state, r.result])).toEqual([['서연', 'done', '서연 결과 https://example.com/m1']])
-  expect(continuationPrompt(o.task, 'report')).toContain('Write the one result for the person from the ask card')
+  expect(continuationPrompt(o.task, 'report')).toContain('Write the one result from the ask card')
   expect(o.task.team!.members[0]!.lookup).toBe(true)
   expect(o.task.team!.members[0]!.brief).toBe(handoffBrief('홍보 문구 3개', '지민', '11월 20일 서울 AI 서밋 https://example.com/summit', '행사'))
   expect(handedFrom(o.task.team!.members[0]!.brief)).toEqual({ brief: '홍보 문구 3개', from: '지민', job: '행사', result: '11월 20일 서울 AI 서밋 https://example.com/summit' })
