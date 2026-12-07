@@ -69,7 +69,7 @@ export function derive(rootPath) {
   const checker = program.getTypeChecker()
   const product = new Set(files)
   const sources = files.map(file => program.getSourceFile(file))
-  const rel = node => relative(root, node.getSourceFile().fileName)
+  const rel = node => relative(root, node.getSourceFile().fileName).replaceAll('\\', '/')
   const isProduct = node => product.has(node.getSourceFile().fileName)
   const text = node => node.getText().replace(/\s+/g, ' ')
   const skip = node => ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node) ? skip(node.expression) : node

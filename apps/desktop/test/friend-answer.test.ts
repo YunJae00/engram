@@ -134,7 +134,7 @@ it('a block or a removal decided while a friend has more questions queued ends t
     await new Promise(done => setTimeout(done, 30))
     const friend = (await readFriends(nuri.paths)).friends[0]!
     await nuri.desk[how](friend)
-    expect([await first, await second]).toEqual([state, state])
+    expect(await Promise.all([first, second])).toEqual([state, state])
     expect(nuri.jobs, how).toHaveLength(1)
     expect(nuri.cards, how).toEqual(['도면 보여줘도 될까요?'])
     expect(JSON.stringify(await readBotTranscript(sodam.paths, room))).not.toContain('창고')
