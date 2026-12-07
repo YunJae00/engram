@@ -9,7 +9,7 @@ import { NATIVE_OUTPUT_BYTES, type ToolSessionJob } from 'core'
 import { codexBinary } from '../src/main/engine-cloud.js'
 import { RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
 import { modelEndpoint, toolServer, type Endpoint, type Reply } from './helpers/model-endpoint.js'
-import { CLAUDE_RUNTIME, withClaudeRuntime, withPosixProcessGroups } from './helpers/pinned-runtime.js'
+import { CLAUDE_RUNTIME, runtimeMs, withClaudeRuntime, withPosixProcessGroups } from './helpers/pinned-runtime.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 vi.mock('../src/main/process-client.js', async () => {
@@ -88,7 +88,7 @@ describe('runtime report order (pinned facts of the measured runtimes)', () => {
     const seen = await codexOrder({ input: 1_000, usageAfterMs: gap })
     expect(seen.answered).toBeDefined()
     expect(seen.marks.indexOf('tool-call-answered')).toBeLessThan(seen.marks.indexOf('usage-notification'))
-    expect(seen.usage! - seen.answered!).toBeLessThan(200)
+    expect(seen.usage! - seen.answered!).toBeLessThan(runtimeMs(200))
   })
 
   it('codex 0.155.1 gives no report when the stream carries no usage', async () => {
@@ -296,7 +296,7 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
     run.runtimesAtCommand = ownRuntimes(runtime)
     if (kind === 'stop') stop.abort()
     else { waiting.push('그거 말고 다른 걸로 해 줘'); for (const go of [...wakes]) go() }
-    checked = wait(kind === 'stop' ? 3_000 : 1_000).then(async () => {
+    checked = wait(runtimeMs(kind === 'stop' ? 3_000 : 1_000)).then(async () => {
       run.gone = listed().length === 4 && listed().every(pid => !living(pid))
       run.runtimesAfter = ownRuntimes(runtime)
       const at = sizes()
@@ -347,7 +347,7 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       expect(run.grew).toBe(false)
       const next = run.requestAt.findIndex(at => at > run.messageAt)
       expect(next).toBeGreaterThan(0)
-      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(1_500)
+      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(runtimeMs(1_500))
       expect(run.bodies[next]).toContain('The command that was running was stopped at their message')
       expect(run.bodies[next]).toContain('그거 말고 다른 걸로 해 줘')
       expect(run.bodies.join('\n')).not.toContain('family-output-line')
@@ -372,7 +372,7 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       expect(run.grew).toBe(false)
       const next = run.requestAt.findIndex(at => at > run.messageAt)
       expect(next).toBeGreaterThan(0)
-      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(1_500)
+      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(runtimeMs(1_500))
       expect(run.bodies[next]).toContain('그거 말고 다른 걸로 해 줘')
       expect(run.answer).toBe('바꾼 주제로 답했어요.')
     }, 60_000)

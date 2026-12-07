@@ -19,8 +19,8 @@
       "entry": [
         "src/main/index.ts!",
         "src/main/{embedding,process,codex,claude-history,vault-git}-worker.ts!",
-        "src/renderer/index.html!",
-        "src/renderer/friend-link.html!",
+        "src/renderer/src/main.tsx!",
+        "src/renderer/src/friend-link.ts!",
         "native/macos/Office.js!",
         "scripts/**/*.{mjs,mts,ts}!",
         "e2e/**/*.spec.ts",

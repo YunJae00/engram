@@ -13,6 +13,10 @@ it('a test reaches the pinned vendor runtime outside the repo only through the o
   expect(tests().filter(([file, text]) => text.includes('local-testers') && file !== 'apps/desktop/test/helpers/pinned-runtime.ts' && file !== 'apps/desktop/test/machine-independent.test.ts').map(([file]) => file)).toEqual([])
 })
 
+it('a time bound on a pinned vendor runtime goes through runtimeMs, so a slow CI machine gets its allowance and the factory Mac keeps the tight bound', () => {
+  expect(tests().filter(([, text]) => text.includes('/pinned-runtime.js') && /toBeLessThan(OrEqual)?\(\s*[\d_.]+\s*\)/.test(text)).map(([file]) => file)).toEqual([])
+})
+
 it('no test turns a file URL into a path with .pathname, which breaks on a drive letter', () => {
   expect(tests().filter(([, text]) => /import\.meta\.url\)?\.pathname|\.pathname\b.*import\.meta\.url/.test(text)).map(([file]) => file)).toEqual([])
 })
