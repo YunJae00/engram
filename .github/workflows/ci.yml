@@ -25,6 +25,10 @@ on:
         type: choice
         options: [windows-latest, windows-2022]
         default: windows-latest
+      skip_e2e:
+        description: Run only the checks, not the Electron shards
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ inputs.ref || github.ref }}-${{ inputs.native_only || false }}-${{ inputs.native_runner || 'windows-latest' }}
