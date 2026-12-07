@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, extname, join, relative, resolve } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
+import { repoPath } from './repo-path.mjs'
 
 const RENDERER = join('apps', 'desktop', 'src', 'renderer', 'src')
 const STYLESHEET = join(RENDERER, 'styles.css')
@@ -54,7 +55,7 @@ for (const file of walk(RENDERER, [])) {
   for (const { names, interpolated } of classAttributes(readFileSync(file, 'utf8'))) {
     const missing = names.filter((name) => !defined.has(name))
     if (missing.length === 0) continue
-    const where = relative(RENDERER, file)
+    const where = repoPath(RENDERER, file)
     if (missing.length === names.length && !interpolated) {
       if (!(names.length === 1 && PARENT_STYLED.has(names[0]))) fatal.push({ where, names })
       continue

@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { repoPath } from './repo-path.mjs'
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/
 const HANGUL_PROPERTY = /\\p\{(Script|sc|Script_Extensions|scx)=Hang/i
@@ -67,10 +68,10 @@ export function derive(rootPath) {
   const files = productFiles(root)
   const program = ts.createProgram(files, OPTIONS, compilerHost())
   const checker = program.getTypeChecker()
-  const product = new Set(files)
+  const product = new Set(files.map(file => repoPath(root, file)))
   const sources = files.map(file => program.getSourceFile(file))
-  const rel = node => relative(root, node.getSourceFile().fileName).replaceAll('\\', '/')
-  const isProduct = node => product.has(node.getSourceFile().fileName)
+  const rel = node => repoPath(root, node.getSourceFile().fileName)
+  const isProduct = node => product.has(rel(node))
   const text = node => node.getText().replace(/\s+/g, ' ')
   const skip = node => ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node) ? skip(node.expression) : node
   const resolve = node => {

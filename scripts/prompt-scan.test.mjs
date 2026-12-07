@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix, win32 } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { derive, scan } from './prompt-scan.mjs'
+import { repoPath } from './repo-path.mjs'
 
 const CORE = 'packages/core/src'
 const MAIN = 'apps/desktop/src/main'
@@ -203,4 +205,18 @@ test('the news period is the model\'s period argument: no period words are read 
   const { matching } = JSON.parse(readFileSync(new URL('./prompt-ledger.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(matching).filter(key => /search-template\.ts#(NEWS_ASK|PERIODS|newsPeriod)$/.test(key)), [])
   assert.equal(matching['packages/core/src/bot-navigation-tools.ts#navigationTools'].hits, 1)
+})
+
+test('repo paths are posix and the same whichever slash a file arrives with', () => {
+  for (const file of ['C:\\repo\\packages\\core\\src\\a.ts', 'C:/repo/packages/core/src/a.ts', 'C:\\repo/packages\\core/src/a.ts']) {
+    assert.equal(repoPath('C:\\repo', file, win32), 'packages/core/src/a.ts')
+  }
+  assert.equal(repoPath('/repo', '/repo/packages/core/src/a.ts', posix), 'packages/core/src/a.ts')
+})
+
+test('scans compare files only through repoPath', () => {
+  const scripts = dirname(fileURLToPath(import.meta.url))
+  const raw = readdirSync(scripts).filter(name => /-scan\.mjs$/.test(name))
+    .filter(name => /\brelative\b[^\n]*from 'node:path'|(?<!repoPath\([^\n]*)\.fileName\b|replaceAll\('\\\\'/.test(readFileSync(join(scripts, name), 'utf8')))
+  assert.deepEqual(raw, [])
 })
