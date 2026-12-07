@@ -121,10 +121,41 @@ function reachable(args, sites) {
   }))
 }
 
+
+function apiNames(files) {
+  const names = new Set()
+  for (const file of files) {
+    walk(parse(file), node => {
+      if (!ts.isVariableDeclaration(node) || node.name.getText() !== 'api' || !node.initializer || !ts.isObjectLiteralExpression(node.initializer)) return
+      for (const prop of node.initializer.properties) {
+        if (prop.name && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))) names.add(prop.name.text)
+      }
+    })
+  }
+  return names
+}
+
+function unknownEngramCalls(files, names) {
+  const problems = []
+  for (const file of files) {
+    const source = parse(file)
+    walk(source, node => {
+      if (!ts.isPropertyAccessExpression(node)) return
+      const obj = node.expression.getText()
+      if (!/(^|\.)engram$/.test(obj)) return
+      const name = node.name.text
+      if (names.has(name)) return
+      const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1
+      problems.push(`${file.path}:${line}: calls engram.${name} which the preload does not expose`)
+    })
+  }
+  return problems
+}
+
 export function ipcWireProblems(files) {
   const main = files.filter(one => one.path.startsWith(MAIN) && /\.tsx?$/.test(one.path))
   const preload = files.filter(one => one.path.startsWith(PRELOAD) && /\.tsx?$/.test(one.path))
-  const callers = files.filter(one => one.path.startsWith(SCENARIOS) || (one.path.startsWith(`${DESKTOP}src/`) && !one.path.startsWith(PRELOAD) && !TEST_PATH.test(one.path) && /\.tsx?$/.test(one.path)))
+  const callers = files.filter(one => one.path.startsWith(SCENARIOS) || one.path.startsWith(`${DESKTOP}scripts/`) || (one.path.startsWith(`${DESKTOP}src/`) && !one.path.startsWith(PRELOAD) && !TEST_PATH.test(one.path) && /\.(tsx?|mjs)$/.test(one.path)))
   const tests = files.filter(one => one.path.startsWith(DESKTOP) && TEST_PATH.test(one.path) && /\.tsx?$/.test(one.path))
   const channels = handled(main)
   const members = bridged(preload)
@@ -150,6 +181,7 @@ export function ipcWireProblems(files) {
     if (!entry) problems.push(`${call.where}: the test drives ${call.channel}, which no screen calls`)
     else if (call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
   }
+  problems.push(...unknownEngramCalls(callers, apiNames(preload)))
   return [...new Set(problems)]
 }
 

@@ -21,16 +21,14 @@ async function main() {
   try {
     const page = await app.firstWindow({ timeout: 120000 })
     await page.getByTestId('shell').waitFor({ timeout: 120000 })
-    let status
+    const index = join(root, 'vault/workspace/.engram/vectors.json')
     const until = Date.now() + 180000
+    let metadata
     while (Date.now() < until) {
-      status = await page.evaluate(() => globalThis.engram.semanticStatus())
-      if (status.status === 'ready') break
-      if (status.status === 'error') throw new Error(status.detail)
+      try { metadata = JSON.parse(await readFile(index, 'utf8')) } catch { metadata = undefined }
+      if (metadata?.dim && metadata?.model) break
       await new Promise(resolve => setTimeout(resolve, 500))
     }
-    assert.equal(status?.status, 'ready', JSON.stringify(status))
-    const metadata = JSON.parse(await readFile(join(root, 'vault/workspace/.engram/vectors.json'), 'utf8'))
     assert.equal(metadata.dim, 1024)
     assert.equal(metadata.model, 'Xenova/bge-m3')
     const runtime = await app.evaluate(() => ({ resources: process.resourcesPath }))
