@@ -34,3 +34,12 @@ it('searches a default results page until the person\'s own search is learned, a
   expect(said).toContain('현재 온도 14.5°')
   expect(said).not.toMatch(/no search address|Where should I search/)
 })
+
+it('searches where the person would: a Korean ask goes to the Korean results page even when the query is written in English', async () => {
+  const asked: string[] = []
+  const run = (query: string, task: string) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '', text: '', links: [] } } }, guided: false } as unknown as BotToolDeps)
+    .find(tool => tool.name === 'search_web')!.run({ query }, { task, steps: [], read: '' } as never)
+  await run('Lisbon tram fares 2026', '리스본 트램 요금 얼마인지 봐줘')
+  await run('Lisbon tram fares 2026', 'How much is a Lisbon tram ride?')
+  expect(asked.map(url => new URL(url).host)).toEqual(['search.naver.com', 'www.bing.com'])
+})

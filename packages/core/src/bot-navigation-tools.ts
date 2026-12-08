@@ -141,7 +141,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         async run(args, context) {
           const query = str(args, 'query'), started = Date.now()
           if (!query) return 'search_web needs something to look for'
-          const general = (await deps.searchTemplate?.()) || defaultSearchTemplate(query)
+          const general = (await deps.searchTemplate?.()) || defaultSearchTemplate(context.task || query)
           const news = args['kind'] === 'news', chosen = ['day', 'week', 'month'].find(one => one === args['period']) as Parameters<typeof newsTemplate>[1]
           const asked = `${query} ${context.task ?? ''}`.replace(HOST_TODAY, ' '), asOf = new Date()
           const begun = periodSpans(asked, asOf).filter(span => span.from.getTime() <= asOf.getTime()).sort((a, b) => a.from.getTime() - b.from.getTime())[0]

@@ -706,7 +706,7 @@
       "hits": 1,
       "class": "parse",
       "against": [
-        "packages/core/src/bot-navigation-tools.ts#navigationTools(query)",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(context.task || query)",
         "query"
       ],
       "owner": "none"
