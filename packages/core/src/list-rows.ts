@@ -1,0 +1,61 @@
+import type { BotAvatar } from './bots.js'
+
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean }
+export interface ListBot { id: string; name: string; createdAt: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
+export interface ListFriend { room: string; name: string; owner: string; connected: boolean; turns: readonly ListTurn[] }
+export interface ListInput { bots: readonly ListBot[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
+
+export interface ListRow {
+  room: string
+  kind: 'bot' | 'friend'
+  name: string
+  line: string
+  mine: boolean
+  at?: string
+  unread: number
+  working: boolean
+  primary?: true
+  avatar?: BotAvatar
+  owner?: string
+  connected?: boolean
+}
+export interface ListSection { owner?: string; connected?: boolean; rows: ListRow[] }
+export interface ListRows { people: ListSection[]; chats: ListRow[] }
+
+const LINE_CHARS = 120
+
+export function lineOf(text: string): string {
+  const first = text.split('\n').map(one => one.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]+/g, '').replace(/^\s*(?:#+|>|[-+]|\d+\.)\s+/, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
+  return first.length > LINE_CHARS ? `${first.slice(0, LINE_CHARS - 1)}…` : first
+}
+
+function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
+  const said = turns.filter(turn => !turn.progress && turn.text.trim())
+  const last = said.at(-1)
+  const seen = input.seen[room] ?? input.since
+  return {
+    room, kind, name,
+    line: last ? lineOf(last.text) : '',
+    mine: last?.role === 'user',
+    ...last ? { at: last.at } : {},
+    unread: said.filter(turn => turn.role === 'assistant' && turn.at > seen).length,
+    working: input.working.includes(room),
+  }
+}
+
+export function listRows(input: ListInput): ListRows {
+  const ids = new Set<string>()
+  const bots = input.bots.filter(bot => { if (ids.has(bot.id)) return false; ids.add(bot.id); return true })
+  const ordered = [...bots].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || a.createdAt.localeCompare(b.createdAt))
+  const mine = ordered.map(bot => ({ ...row(bot.id, 'bot', bot.name, bot.turns, input), ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {} }))
+  const owners = new Map<string, ListFriend[]>()
+  for (const friend of input.friends) { const owner = friend.owner.trim() || friend.name; owners.set(owner, [...owners.get(owner) ?? [], friend]) }
+  const friends = [...owners].sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([owner, list]) => ({
+    owner,
+    connected: list.some(one => one.connected),
+    rows: list.map(one => ({ ...row(one.room, 'friend', one.name, one.turns, input), owner, connected: one.connected })),
+  }))
+  const people: ListSection[] = [{ rows: mine }, ...friends]
+  const chats = people.flatMap(section => section.rows).filter(one => one.at).sort((a, b) => b.at!.localeCompare(a.at!))
+  return { people, chats }
+}

@@ -1,0 +1,69 @@
+import { expect, it } from 'vitest'
+import { lineOf, listRows, type ListBot, type ListInput } from '../src/list-rows.js'
+
+const since = '2026-12-08T00:00:00.000Z'
+const bot = (id: string, createdAt: string, extra: Partial<ListBot> = {}): ListBot => ({ id, name: id, createdAt, turns: [], ...extra })
+const input = (over: Partial<ListInput>): ListInput => ({ bots: [], friends: [], working: [], seen: {}, since, ...over })
+
+it('with only the lead there is one section, the lead row, and no chats', () => {
+  const rows = listRows(input({ bots: [bot('lead', '2026-01-01', { primary: true })] }))
+  expect(rows.people).toHaveLength(1)
+  expect(rows.people[0]!.owner).toBeUndefined()
+  expect(rows.people[0]!.rows.map(one => [one.room, one.kind, one.primary, one.line, one.unread, one.working])).toEqual([['lead', 'bot', true, '', 0, false]])
+  expect(rows.chats).toEqual([])
+})
+
+it('puts my bots first with the lead on top and teammates in hiring order, then one section per friend', () => {
+  const rows = listRows(input({
+    bots: [bot('b', '2026-03-01'), bot('lead', '2026-05-01', { primary: true }), bot('a', '2026-02-01')],
+    friends: [
+      { room: 'friend-2', name: '하늘봇', owner: '하람', connected: false, turns: [] },
+      { room: 'friend-1', name: '바다봇', owner: '가온', connected: true, turns: [] },
+      { room: 'friend-3', name: '숲봇', owner: '하람', connected: true, turns: [] },
+    ],
+  }))
+  expect(rows.people.map(section => section.owner)).toEqual([undefined, '가온', '하람'])
+  expect(rows.people[0]!.rows.map(one => one.room)).toEqual(['lead', 'a', 'b'])
+  expect(rows.people[2]).toMatchObject({ owner: '하람', connected: true })
+  expect(rows.people[2]!.rows.map(one => [one.room, one.kind, one.owner])).toEqual([['friend-2', 'friend', '하람'], ['friend-3', 'friend', '하람']])
+})
+
+it('a row carries the last said line, its time, who said it, unread replies since the room was seen, and live work', () => {
+  const turns = [
+    { role: 'user' as const, text: '부산 날씨 알려줘', at: '2026-12-08T01:00:00.000Z' },
+    { role: 'assistant' as const, text: '지금 확인할게요.', at: '2026-12-08T01:00:01.000Z' },
+    { role: 'assistant' as const, text: '', at: '2026-12-08T01:00:02.000Z', progress: true },
+    { role: 'assistant' as const, text: '**부산**은 지금 [맑아요](https://weather.example)\n\n| 도시 | 날씨 |', at: '2026-12-08T01:00:09.000Z' },
+  ]
+  const rows = listRows(input({ bots: [bot('lead', '2026-01-01', { primary: true, turns })], working: ['lead'], seen: { lead: '2026-12-08T01:00:05.000Z' } }))
+  expect(rows.people[0]!.rows[0]).toMatchObject({ line: '부산은 지금 맑아요', at: '2026-12-08T01:00:09.000Z', mine: false, unread: 1, working: true })
+  const unseen = listRows(input({ bots: [bot('lead', '2026-01-01', { turns })] }))
+  expect(unseen.people[0]!.rows[0]!.unread).toBe(2)
+  const before = listRows(input({ bots: [bot('lead', '2026-01-01', { turns })], since: '2026-12-09T00:00:00.000Z' }))
+  expect(before.people[0]!.rows[0]!.unread).toBe(0)
+})
+
+it('lists every bot once even when the store repeats or hides one, and the chats tab is newest first', () => {
+  const said = (at: string) => [{ role: 'assistant' as const, text: at, at }]
+  const rows = listRows(input({
+    bots: [bot('lead', '2026-01-01', { primary: true, turns: said('2026-12-01') }), bot('x', '2026-01-02', { turns: said('2026-12-05') }), bot('x', '2026-01-02'), bot('quiet', '2026-01-03')],
+    friends: [{ room: 'friend-1', name: '바다봇', owner: '가온', connected: true, turns: said('2026-12-03') }],
+  }))
+  expect(rows.people[0]!.rows.map(one => one.room)).toEqual(['lead', 'x', 'quiet'])
+  expect(rows.chats.map(one => one.room)).toEqual(['x', 'friend-1', 'lead'])
+})
+
+it('keeps a many-bot list in order and whole', () => {
+  const many = Array.from({ length: 40 }, (_, i) => bot(`t${String(i).padStart(2, '0')}`, `2026-02-${String(i % 28 + 1).padStart(2, '0')}T${String(i).padStart(2, '0')}:00`))
+  const rows = listRows(input({ bots: [...many, bot('lead', '2026-12-01', { primary: true })] }))
+  expect(rows.people[0]!.rows).toHaveLength(41)
+  expect(rows.people[0]!.rows[0]!.room).toBe('lead')
+  const order = rows.people[0]!.rows.slice(1).map(one => many.find(b => b.id === one.room)!.createdAt)
+  expect(order).toEqual([...order].sort())
+})
+
+it('reads one plain line out of a formatted reply and caps it', () => {
+  expect(lineOf('\n\n## 제목\n본문')).toBe('제목')
+  expect(lineOf('- 첫째\n- 둘째')).toBe('첫째')
+  expect(lineOf('가'.repeat(300))).toHaveLength(120)
+})
