@@ -216,7 +216,7 @@ const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Scr
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
   G2: ['app-merge'],
-  G3: ['app-merge', 'menu:lead', 'menu:app:app', 'menu:app:merge', 'menu:app:build'],
+  G3: ['app-merge', 'menu:app:build'],
   G4: ['page_steps'],
 }
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }

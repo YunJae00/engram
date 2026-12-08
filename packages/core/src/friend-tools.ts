@@ -50,10 +50,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     const unknown = [...hidden, ...shown].filter(name => !mine.some(bot => bot.name === name))
     if (unknown.length) return { refused: `No bot of yours is named ${unknown.join(', ')}.`, yourBots: mine.map(bot => bot.name) }
     const before = shownTo(friend, mine), sees = mine.filter(bot => !hidden.includes(bot.name) && (shown.includes(bot.name) || before.includes(bot)))
-    const bots = hidden.length || shown.length ? { shows: sees.length === mine.length ? null : sees.map(bot => bot.id) } : {}
-    await deps.desk.share(friend, { ...on === undefined ? {} : { on }, ...bots })
+    const change = hidden.length || shown.length ? { shows: sees.length === mine.length ? null : sees.map(bot => bot.id) } : {}
+    await deps.desk.share(friend, { ...on === undefined ? {} : { on }, ...change })
     const now = (await readFriends(deps.paths)).friends.find(one => one.id === friend.id) ?? friend
-    return { name: friend.name, sharing: now.scopes.includes('work'), ...'shows' in bots ? { sees: shownTo(now, mine).map(bot => bot.name) } : {} }
+    return { name: friend.name, sharing: now.scopes.includes('work'), ...'shows' in change ? { sees: shownTo(now, mine).map(bot => bot.name) } : {} }
   }
   const ranges = async (value: unknown): Promise<Record<string, unknown>> => {
     const given = Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string').map(one => one.trim()).filter(Boolean) : []
@@ -75,20 +75,20 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
   return {
     name: 'friend', acts: false,
     facts: true,
-    description: 'Make a friend link for another person\'s bot, open a friend or reply link the person pasted this turn, list friends, or remove or block one the person names. Returns what was done or why not.',
+    description: 'Make a friend link, open a friend or reply link the person pasted this turn, list friends, remove or block one they name, or set what a friend sees: your bots, work status.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
-        invite: { type: 'boolean', description: 'Make a new friend link for the person to give to someone.' },
-        accept: { type: 'string', description: 'A friend link or reply link, copied exactly from the person\'s message.' },
+        invite: { type: 'boolean', description: 'A new friend link for the person to pass on.' },
+        accept: { type: 'string', description: 'A friend or reply link, exactly as the person pasted it.' },
         list: { type: 'boolean', description: 'List friends.' },
-        remove: { type: 'string', description: 'Name of a friend\'s bot or its owner, to remove.' },
-        block: { type: 'string', description: 'Name of a friend\'s bot or its owner, to block.' },
-        share: { type: 'object', description: 'For a named friend: turn sharing your team\'s work status on or off, and hide or show your bots, by name, to them.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
-        ranges: { type: 'array', items: { type: 'string' }, description: 'Network ranges friends may connect from, as the person wrote them.' },
-        log: { type: 'object', description: 'List what was exchanged with friends\' bots, or delete it; who for one friend.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
-        resend: { type: 'string', description: 'Name of a friend whose undelivered messages go again.' },
-        reinvite: { type: 'string', description: 'Name of a friend to reconnect with by a new link only their bot can answer.' },
+        remove: { type: 'string', description: 'A friend\'s bot or its owner, to remove.' },
+        block: { type: 'string', description: 'A friend\'s bot or its owner, to block.' },
+        share: { type: 'object', description: 'Per named friend: turn sharing your team\'s work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
+        ranges: { type: 'array', items: { type: 'string' }, description: 'Ranges friends may connect from, as the person wrote them.' },
+        log: { type: 'object', description: 'List or delete the friend exchange log; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
+        resend: { type: 'string', description: 'A friend to resend undelivered messages to.' },
+        reinvite: { type: 'string', description: 'A friend to reconnect by a link only they can answer.' },
       },
     },
     async run(args) {

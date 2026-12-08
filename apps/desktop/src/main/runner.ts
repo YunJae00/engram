@@ -95,7 +95,7 @@ export interface EvalCase {
   office?: ScriptedOffice
   cards?: 'approve' | 'cancel'
   connector?: { tools: ScriptedTool[]; seeded?: string }
-  friend?: { person: string; bot: string; cards?: 'approve' | 'cancel'; friends?: boolean; events: FriendEvent[]; room?: true | string; team?: { name: string; role: string }[]; done?: string[]; kept?: string[]; files?: Record<string, string>; asked?: number; log?: { question: string; answer: string }[]; away?: true; standing?: true; attach?: Record<string, string> }
+  friend?: { person: string; bot: string; near?: string; cards?: 'approve' | 'cancel'; friends?: boolean; events: FriendEvent[]; room?: true | string; team?: { name: string; role: string }[]; done?: string[]; kept?: string[]; files?: Record<string, string>; asked?: number; log?: { question: string; answer: string }[]; away?: true; standing?: true; attach?: Record<string, string> }
   grade(run: CaseRun): Record<string, boolean>
 }
 export interface KeptTask { what: string; time?: string; days?: number[]; date?: number; keptDaysAgo?: number; ranDaysAgo?: number; old?: true; folder?: string }
@@ -372,7 +372,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const dir = await mkdtemp(join(out, `${one.id}-`))
     worlds.push(dir)
     const world = await openWorld(dir, one.friend ? counted(engine, nearCount) : engine)
-    deskRecord = await fitMachine(world, dir, one, cards, () => { if (one.second?.from !== 'command') return; const arm = armSecond; armSecond = undefined; arm?.() }, { hub, address: NEAR, secrets: nearSecrets })
+    deskRecord = await fitMachine(world, dir, one, cards, () => { if (one.second?.from !== 'command') return; const arm = armSecond; armSecond = undefined; arm?.() }, { hub, address: NEAR, secrets: nearSecrets, ...one.friend?.near ? { person: one.friend.near } : {} })
     desks.push(world.machine!.friends)
     if (one.friend) {
       const farDir = await mkdtemp(join(out, `${one.id}-far-`))
