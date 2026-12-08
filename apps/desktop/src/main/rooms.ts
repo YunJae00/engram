@@ -7,9 +7,9 @@ export interface RoomSeen { since: string; seen: Map<string, string> }
 
 export const roomSeen = (now = new Date()): RoomSeen => ({ since: now.toISOString(), seen: new Map() })
 
-export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string, focused: () => boolean): Promise<boolean> {
+export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): Promise<boolean> {
   const last = (await readBotTranscript(paths, room, 1).catch(() => []))[0]
-  if (!last || !focused() || seen.seen.get(room) === turnKey(last)) return false
+  if (!last || seen.seen.get(room) === turnKey(last)) return false
   seen.seen.set(room, turnKey(last))
   return true
 }

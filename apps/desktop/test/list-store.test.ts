@@ -11,7 +11,7 @@ it('a reply that lands in a closed room raises that row\'s unread count, and ope
   const lead = await createBot(paths, { name: '지우', purpose: '  여행 준비 담당 ' }), mate = await createBot(paths, { name: '서연' })
   const seen = roomSeen(new Date(at(0)))
   await appendBotTurn(paths, lead.id, { role: 'user', text: '강릉 바다 물때 봐줘', at: at(1) })
-  await lookAt(paths, seen, lead.id, () => true)
+  await lookAt(paths, seen, lead.id)
   const working = await readList(paths, [], [lead.id], seen)
   expect(working.people[0]!.rows.find(row => row.room === lead.id)).toMatchObject({ working: true, unread: 0, mine: true, line: '강릉 바다 물때 봐줘' })
   await appendBotTurn(paths, lead.id, { role: 'assistant', text: '부산은 지금 맑아요.', at: at(3) })
@@ -21,7 +21,7 @@ it('a reply that lands in a closed room raises that row\'s unread count, and ope
   expect(landed.people[0]!.rows.find(row => row.room === mate.id)).toMatchObject({ unread: 0 })
   expect(landed.people[0]!.rows.map(row => row.role)).toEqual(['여행 준비 담당', undefined])
   expect(landed.chats.map(row => row.room)).toEqual([lead.id])
-  await lookAt(paths, seen, lead.id, () => true)
+  await lookAt(paths, seen, lead.id)
   expect((await readList(paths, [], [], seen)).people[0]!.rows.find(row => row.room === lead.id)!.unread).toBe(0)
 })
 
@@ -29,22 +29,16 @@ it('a reply that started streaming while its room was open but finished after it
   const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
   const own = await createBot(paths, { name: '도윤' }), friend = 'friend-fedcba9876543210'
   const seen = roomSeen(new Date(at(0)))
-  let open = true
   for (const room of [own.id, friend]) {
-    await appendBotTurn(paths, room, { role: 'user', text: '제주 렌터카 가격 비교해줘', at: at(1) })
-    await lookAt(paths, seen, room, () => open)
+    await appendBotTurn(paths, room, { role: 'user', text: '렌터카 업체 세 곳 알아봐 줄래요', at: at(1) })
+    await lookAt(paths, seen, room)
+    expect(await lookAt(paths, seen, room)).toBe(false)
+    await appendBotTurn(paths, room, { role: 'assistant', text: '세 곳 찾아 놨어요.', at: at(2) })
   }
-  open = false
-  for (const room of [own.id, friend]) {
-    expect(await lookAt(paths, seen, room, () => open)).toBe(false)
-    await appendBotTurn(paths, room, { role: 'assistant', text: '세 곳 비교해 봤어요.', at: at(2) })
-    expect(await lookAt(paths, seen, room, () => open)).toBe(false)
-  }
-  const rows = (await readList(paths, [{ room: friend, name: '바다', owner: '하람', connected: true }], [], seen)).people.flatMap(section => section.rows)
-  expect(rows.map(row => [row.room, row.unread])).toEqual([[own.id, 1], [friend, 1]])
-  open = true
-  for (const room of [own.id, friend]) expect(await lookAt(paths, seen, room, () => open)).toBe(true)
-  expect((await readList(paths, [{ room: friend, name: '바다', owner: '하람', connected: true }], [], seen)).people.flatMap(section => section.rows).map(row => row.unread)).toEqual([0, 0])
+  const list = () => readList(paths, [{ room: friend, name: '바다', owner: '하람', connected: true }], [], seen).then(rows => rows.people.flatMap(section => section.rows))
+  expect((await list()).map(row => [row.room, row.unread])).toEqual([[own.id, 1], [friend, 1]])
+  for (const room of [own.id, friend]) expect(await lookAt(paths, seen, room)).toBe(true)
+  expect((await list()).map(row => row.unread)).toEqual([0, 0])
 })
 
 it('a reply finished while its room is focused is seen even when its first token is older than the last look', async () => {
@@ -52,10 +46,10 @@ it('a reply finished while its room is focused is seen even when its first token
   const bot = await createBot(paths, { name: '서연' })
   const seen = roomSeen(new Date(at(0)))
   await appendBotTurn(paths, bot.id, { role: 'user', text: '내일 회의 몇 시야?', at: at(5) })
-  await lookAt(paths, seen, bot.id, () => true)
+  await lookAt(paths, seen, bot.id)
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: '오후 3시예요.', at: at(4) })
   expect((await readList(paths, [], [], seen)).people[0]!.rows[0]!.unread).toBe(1)
-  await lookAt(paths, seen, bot.id, () => true)
+  await lookAt(paths, seen, bot.id)
   expect((await readList(paths, [], [], seen)).people[0]!.rows[0]!.unread).toBe(0)
 })
 
