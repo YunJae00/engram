@@ -40,18 +40,20 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     return { [done]: { name: friend.name, owner: friend.owner } }
   }
   const share = async (value: unknown): Promise<Record<string, unknown>> => {
-    const { who, on, bots } = (value ?? {}) as { who?: unknown; on?: unknown; bots?: unknown }
-    const names = Array.isArray(bots) && bots.every(one => typeof one === 'string') ? bots.map(one => one.trim()) : undefined
-    if (typeof who !== 'string' || (on !== undefined && typeof on !== 'boolean') || (bots !== undefined && !names) || (on === undefined && !names)) return { refused: 'Give who, and on or bots.' }
+    const { who, on, hide, show } = (value ?? {}) as { who?: unknown; on?: unknown; hide?: unknown; show?: unknown }
+    const list = (given: unknown) => given === undefined ? [] : Array.isArray(given) && given.every(one => typeof one === 'string') ? given.map(one => one.trim()) : undefined
+    const hidden = list(hide), shown = list(show)
+    if (typeof who !== 'string' || (on !== undefined && typeof on !== 'boolean') || !hidden || !shown || (on === undefined && !hidden.length && !shown.length)) return { refused: 'Give who, and on, hide or show.' }
     const friend = await pick(who)
     if ('refused' in friend) return friend
     const mine = await loadBots(deps.paths)
-    const unknown = names?.filter(name => !mine.some(bot => bot.name === name))
-    if (unknown?.length) return { refused: `No bot of yours is named ${unknown.join(', ')}.`, yourBots: mine.map(bot => bot.name) }
-    const shows = names && (mine.every(bot => names.includes(bot.name)) ? null : mine.filter(bot => names.includes(bot.name)).map(bot => bot.id))
-    await deps.desk.share(friend, { ...on === undefined ? {} : { on }, ...shows === undefined ? {} : { shows } })
+    const unknown = [...hidden, ...shown].filter(name => !mine.some(bot => bot.name === name))
+    if (unknown.length) return { refused: `No bot of yours is named ${unknown.join(', ')}.`, yourBots: mine.map(bot => bot.name) }
+    const before = shownTo(friend, mine), sees = mine.filter(bot => !hidden.includes(bot.name) && (shown.includes(bot.name) || before.includes(bot)))
+    const bots = hidden.length || shown.length ? { shows: sees.length === mine.length ? null : sees.map(bot => bot.id) } : {}
+    await deps.desk.share(friend, { ...on === undefined ? {} : { on }, ...bots })
     const now = (await readFriends(deps.paths)).friends.find(one => one.id === friend.id) ?? friend
-    return { name: friend.name, sharing: now.scopes.includes('work'), ...names ? { sees: shownTo(now, mine).map(bot => bot.name) } : {} }
+    return { name: friend.name, sharing: now.scopes.includes('work'), ...'shows' in bots ? { sees: shownTo(now, mine).map(bot => bot.name) } : {} }
   }
   const ranges = async (value: unknown): Promise<Record<string, unknown>> => {
     const given = Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string').map(one => one.trim()).filter(Boolean) : []
@@ -82,7 +84,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
         list: { type: 'boolean', description: 'List friends.' },
         remove: { type: 'string', description: 'Name of a friend\'s bot or its owner, to remove.' },
         block: { type: 'string', description: 'Name of a friend\'s bot or its owner, to block.' },
-        share: { type: 'object', description: 'For a named friend: turn sharing your team\'s work status on or off, and set exactly which of your bots they see and can talk to (every name for all).', properties: { who: { type: 'string' }, on: { type: 'boolean' }, bots: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
+        share: { type: 'object', description: 'For a named friend: turn sharing your team\'s work status on or off, and hide or show your bots, by name, to them.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
         ranges: { type: 'array', items: { type: 'string' }, description: 'Network ranges friends may connect from, as the person wrote them.' },
         log: { type: 'object', description: 'List what was exchanged with friends\' bots, or delete it; who for one friend.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
         resend: { type: 'string', description: 'Name of a friend whose undelivered messages go again.' },
