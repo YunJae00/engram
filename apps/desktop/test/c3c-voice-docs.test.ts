@@ -22,7 +22,7 @@ import { displayTaskAnswer } from '../src/renderer/src/lib/threadLang.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
 const COLLEAGUE_RULE = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
-const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' })
+const tool = (name: string): AgentTool => ({ name, acts: name === 'ppt_build' || name === 'file_edit_package', description: name, argsSchema: { type: 'object' }, run: async () => '' })
 const MENU = ['keep_in_mind', 'search_memory', 'file_read', 'find_files', 'file_move', 'ppt_build', 'file_read_package', 'file_edit_package', 'search_web', 'open_page', 'ask_person'].map(tool)
 const LEAD_MENU = [...chatMenu(MENU).map(one => one.name), 'build']
 async function lead(message: string, history: { role: 'user' | 'assistant'; text: string }[] = [], said: string[] = []) {

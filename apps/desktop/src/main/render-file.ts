@@ -93,7 +93,7 @@ export function renderTool(options: {
   const text = { type: 'string', maxLength: INLINE_BYTES }
   const side = { type: 'integer', minimum: 200, maximum: 4096 }
   return {
-    name: 'render_file',
+    name: 'render_file', acts: true,
     description: 'Make a PDF (A4) or PNG from HTML or Markdown in the task folder; name ends in .pdf or .png. Only task-folder files load and the network is off. Returns the file and a link to put in the answer.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string' }, source: { type: 'string' }, html: text, markdown: text, width: side, height: side } },
     async run(args, context) {

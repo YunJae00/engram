@@ -14,7 +14,7 @@ const end = { type: 'string', description: 'Who asks, a teammate name or a role;
 
 export function teamTool(paths: VaultPaths, changed: (created: string[]) => void): AgentTool {
   return {
-    name: 'team',
+    name: 'team', acts: false,
     facts: true,
     description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
     argsSchema: {

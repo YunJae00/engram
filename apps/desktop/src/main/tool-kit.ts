@@ -64,36 +64,18 @@ export interface MenuInputs extends ToolKitInputs {
 
 const PLAN_BLOCKED = /^(team$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
 
-export type Menu = 'chat' | 'build'
-
-export const TOOL_MENU: Readonly<Record<string, Menu>> = {
-  read_attachment: 'chat', search_memory: 'chat', read_note: 'chat', propose_note: 'chat', propose_edit: 'chat', read_pages: 'chat', open_page: 'chat',
-  search_web: 'chat', read_open_page: 'chat', look: 'chat', scroll: 'chat', reveal: 'chat', ask_person: 'chat', schedule: 'chat', team: 'chat', assign: 'chat',
-  steer: 'chat', stop: 'chat', desk_activity: 'chat', notifications: 'chat', standing_approvals: 'chat', teammate_settings: 'chat', preferences: 'chat',
-  connect: 'chat', use_connector: 'chat', friend: 'chat', ask_peer: 'chat', keep_in_mind: 'chat', search_chats: 'chat', work_calculate: 'chat',
-  file_read: 'chat', file_read_workbook: 'chat', file_read_package: 'chat', find_files: 'chat', file_move: 'chat', find_procedure: 'chat',
-  run_procedure: 'chat', press: 'chat', type_text: 'chat', choose: 'chat', hover: 'chat', press_key: 'chat', press_point: 'chat', page_steps: 'chat',
-  page_each: 'chat', wait_for: 'chat', verify: 'chat', capture_evidence: 'chat', upload_file: 'chat',
-  app_press: 'build', open_skill: 'build', find_skills: 'build', keep_how_to: 'build', file_create_copy: 'build', file_edit_package: 'build',
-  file_create_workbook: 'build', render_file: 'build', excel_workbooks: 'build', excel_read: 'build', excel_write: 'build', outlook_mail: 'build',
-  outlook_read: 'build', outlook_draft: 'build', outlook_calendar: 'build', word_write: 'build', word_read: 'build', word_edit: 'build', ppt_build: 'build',
-  ppt_read: 'build', ppt_edit: 'build', app_read: 'build', app_set: 'build', app_text: 'build', list_apps: 'build', open_app: 'build', list_windows: 'build',
-  read_desktop: 'build', look_desktop: 'build', desktop_action: 'build', desktop_sequence: 'build', system_volume: 'build', permission_state: 'build',
-  read_live_document: 'build', edit_live_document: 'build', compose_live_document: 'build',
-}
-
-export const chatMenu = (tools: AgentTool[]): AgentTool[] => tools.filter(tool => TOOL_MENU[tool.name] === 'chat')
+export const chatMenu = (tools: AgentTool[]): AgentTool[] => tools.filter(tool => tool.acts === false)
 
 export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const { channel, paths, host, apps, team, connectors, friends } = inputs
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
-  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], apps.consent, apps.desk) : []
+  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], apps.consent, apps.desk).map(tool => ({ ...tool, acts: true })) : []
   return [...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
     ...kit.team, ...team ? team.runner.tools(channel, team.kit, team.changed) : [],
     deskActivityTool(host.activity),
     notificationsTool(host.notifications),
-    standingApprovalsTool(host.approvals),
+    { ...standingApprovalsTool(host.approvals), acts: false },
     ...bot && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), host.changed)] : [],
     ...bot && !channel.includes('~') ? [host.preferences.tool(host.confirm)] : [],
     ...connectors && bot && !isHelperLane(channel) ? connectorTools({ paths, ...connectors }) : [],

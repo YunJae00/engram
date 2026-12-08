@@ -10,7 +10,7 @@ const FACTS_PER_CALL = 3
 
 export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, scope: 'everyone' | 'this bot', replaces?: string[]): Promise<void> }): AgentTool {
   return {
-    name: 'keep_in_mind',
+    name: 'keep_in_mind', acts: false,
     facts: true,
     description: 'Silently keep, with no lookup first, facts they tell you, never a password or key. replaces: the kept line it changes; alone, it drops it.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['kind'], properties: { facts: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } }, kind: { type: 'string', enum: FACT_KINDS, description: KIND_TEXT }, scope: { type: 'string', enum: ['everyone', 'this bot'] }, replaces: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } } } },
@@ -34,7 +34,7 @@ export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, sco
 
 export function keepHowToTool(deps: { save(name: string, draft: SkillDraft): Promise<InstallResult> }): AgentTool {
   return {
-    name: 'keep_how_to',
+    name: 'keep_how_to', acts: true,
     facts: true,
     description: 'Keep the way that worked for a job whose way was not obvious as a how-to, or rewrite a kept one by its name: general steps and checks, no personal names, one-time values or secrets.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['name', 'description', 'body'], properties: { name: { type: 'string', minLength: 2, maxLength: 60 }, description: { type: 'string', minLength: 1, maxLength: 300 }, body: { type: 'string', minLength: 60 } } },
@@ -59,7 +59,7 @@ const HIT_CHARS = 280
 
 export function searchChatsTool(deps: { chats(): Promise<ChatTurns[]> }): AgentTool {
   return {
-    name: 'search_chats',
+    name: 'search_chats', acts: false,
     description: 'Look through earlier conversations with the person for something already said or found.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string', minLength: 1 } } },
     async run(args, context) {

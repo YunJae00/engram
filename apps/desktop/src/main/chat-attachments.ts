@@ -135,7 +135,7 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
     const { name, data, mimeType } = pictures.get(args['id'])!
     return { text: `Attached image ${JSON.stringify(name)}.`, image: fitImage({ data, mimeType }) }
   }
-  const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', description: 'View an image explicitly attached to this message. Use the attachment id from the message.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args) => (await read(args)).text, runRich: read }] : []
+  const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', acts: false, description: 'View an image explicitly attached to this message. Use the attachment id from the message.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args) => (await read(args)).text, runRich: read }] : []
   return { context: parts.join('\n\n'), paths: files, evidencePaths, tools, codes }
 }
 

@@ -41,7 +41,7 @@ import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, ENDED_LOG } from './task-closing.js'
 
 export interface TurnOutcome { delivered?: boolean; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
-export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?(): string; quiet?: boolean }
+export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
 const savedFile = (text = '') => /\]\(engram-artifact:/.test(text)
@@ -127,7 +127,7 @@ export function taskRunner(deps: {
     if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
-    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, { ...extra, tokenBudget: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)) }))
+    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), tokenBudget: { value: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)), enumerable: true } })))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')
@@ -280,10 +280,10 @@ export function taskRunner(deps: {
         const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
         const hint = (): string => { const found = playbook(); return found ? playbookContext(found) : '' }
         const extra: TaskTurn | undefined = asked
-          ? { context: () => `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
-          : resumed ? { context: () => `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
-          : request.scheduled ? { context: () => [scheduledTurn(request.late), hint()].filter(Boolean).join('\n\n') }
-          : { context: hint }
+          ? { context: `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
+          : resumed ? { context: `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
+          : request.scheduled ? { get context() { return [scheduledTurn(request.late), hint()].filter(Boolean).join('\n\n') } }
+          : { get context() { return hint() || undefined } }
         after = await turn(task.id, { ...request, channel }, extra)
         if (after?.state === 'running') await carryOn(after.id, nextReason(after), '', channel)
         else await finished(after)

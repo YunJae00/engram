@@ -25,7 +25,7 @@ function normalizedUrl(value: string): string {
 
 export function browserReadBatch(courier: WebCourier, wallMet?: (url: string) => void, emit?: (metric: HarnessMetric) => void): AgentTool {
   return {
-    name: 'read_pages',
+    name: 'read_pages', acts: false,
     description: 'Read 1 to 4 known web addresses in order in the current tab, each checked for its ready text. Stops at the first mismatch, sign-in or error and never submits.',
     argsSchema: { type: 'object', properties: { pages: { type: 'array', minItems: 1, maxItems: 4, items: {
       type: 'object', properties: { url: { type: 'string' }, ready: { type: 'string' }, find: { type: 'string' } }, required: ['url', 'ready'], additionalProperties: false,

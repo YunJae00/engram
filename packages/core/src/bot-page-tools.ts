@@ -49,7 +49,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.press) {
     const press = courier.press
     tools.push({
-      name: 'press',
+      name: 'press', acts: false,
       description: 'Press a link, tab or button on the open page, by its words or its number in the control list. Anything that would submit, save, send or buy asks the person first. Returns the page after the press.',
       argsSchema: { type: 'object', properties: { target: { type: 'string' }, find: { type: 'string' } }, required: ['target'] },
       async run(args, context) {
@@ -62,7 +62,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.typeText) {
     const typeText = courier.typeText
     tools.push({
-      name: 'type_text',
+      name: 'type_text', acts: false,
       description: 'Type into a text field on the open page, by its words or number; enter presses Enter after it and is refused in posting forms. Never a password. Returns the page after it.',
       argsSchema: { type: 'object', properties: { target: { type: 'string' }, text: { type: 'string' }, reader: READER, enter: { type: 'boolean' }, find: { type: 'string' } }, required: ['target', 'text', 'reader'] },
       async run(args, context) {
@@ -77,7 +77,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.choose) {
     const choose = courier.choose
     tools.push({
-      name: 'choose',
+      name: 'choose', acts: false,
       description: 'Pick an entry from a dropdown or list on the open page, by the words on the list or its number and the words on the entry. Returns the page after the choice.',
       argsSchema: { type: 'object', properties: { target: { type: 'string' }, option: { type: 'string' }, find: { type: 'string' } }, required: ['target', 'option'] },
       async run(args, context) {
@@ -91,7 +91,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.scroll) {
     const scroll = courier.scroll
     tools.push({
-      name: 'scroll',
+      name: 'scroll', acts: false,
       description: 'Scroll the open page or its open dialog: down, up, left, right, top, bottom, or to given words or a control number. Returns what is then in view.',
       argsSchema: { type: 'object', properties: { to: { type: 'string' }, find: { type: 'string' } }, required: ['to'] },
       async run(args, context) {
@@ -103,7 +103,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.hover) {
     const hover = courier.hover
     tools.push({
-      name: 'hover',
+      name: 'hover', acts: false,
       description: 'Rest the pointer on something on the open page, by its words or number, for a menu that opens on hover. Returns the page after it.',
       argsSchema: { type: 'object', properties: { target: { type: 'string' }, find: { type: 'string' } }, required: ['target'] },
       async run(args, context) {
@@ -116,7 +116,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.pressKey) {
     const pressKey = courier.pressKey
     tools.push({
-      name: 'press_key',
+      name: 'press_key', acts: false,
       description: 'Press one key on the open page: Escape, Tab, PageDown, an arrow key, or Enter where it does not post. Returns the page after the key.',
       argsSchema: { type: 'object', properties: { key: { type: 'string' }, find: { type: 'string' } }, required: ['key'] },
       async run(args, context) {
@@ -129,7 +129,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.reveal) {
     const reveal = courier.reveal
     tools.push({
-      name: 'reveal',
+      name: 'reveal', acts: false,
       description: 'Open the folded part of the open page that holds the given words, such as a closed section or an unselected tab. Returns what came into view.',
       argsSchema: { type: 'object', properties: { find: { type: 'string' } }, required: ['find'] },
       async run(args, context) {
@@ -142,7 +142,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (courier.pressPoint) {
     const pressPoint = courier.pressPoint
     tools.push({
-      name: 'press_point',
+      name: 'press_point', acts: false,
       description: 'Press a point on the open page, given as fractions across and down the page picture. Anything that would submit or commit is refused. Returns the page after the press.',
       argsSchema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, find: { type: 'string' } }, required: ['x', 'y'] },
       async run(args, context) {
@@ -156,7 +156,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   const { press, typeText, choose, pressKey } = courier
   if (press && typeText && choose && pressKey) {
     tools.push({
-      name: 'page_steps',
+      name: 'page_steps', acts: false,
       description:
         `make moves on the open page - one move, or several known moves in order in one call: press a link, tab, date or button; type into a field ("enter": true presses Enter after it, for a search box - refused in posting forms; websites may autosave typed text); choose an entry in a list; rest the pointer on a menu that opens on hover; press a key (Escape, ArrowDown, Tab, PageDown); scroll the page or its dialog ("down", "up", "bottom", "top", or to words or #12). Controls are named by their words or their number from the latest page report. At anything that would submit, save, send or buy, the app asks the person first. The page is read once at the end, so a move that needs what an earlier one reveals (a list that only opens after a press) goes in a new call. Stops at the first move that fails, changes nothing or waits for approval - args: {"steps": [{"do": "press", "target": "Time Report"}, {"do": "choose", "target": "Project", "option": "ChatX"}, {"do": "type", "target": "#12", "text": "4"}, {"do": "hover", "target": "Menu"}, {"do": "scroll", "to": "down"}, {"do": "type", "target": "Search", "text": "invoice", "enter": true}, {"do": "key", "key": "Tab"}]}`,
       argsSchema: { type: 'object', properties: { steps: { type: 'array', maxItems: PAGE_STEPS_MAX, items: { type: 'object', properties: { do: { type: 'string', enum: ['type', 'choose', 'press', 'hover', 'key', 'scroll'] }, target: { type: 'string' }, text: { type: 'string' }, reader: READER, enter: { type: 'boolean' }, option: { type: 'string' }, key: { type: 'string' }, to: { type: 'string' } }, required: ['do'] } } }, required: ['steps'] },
@@ -206,7 +206,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     const taken =
       'the page as a picture, the visible part of it: what you read off it, say as read from the picture; where the words of the page and the picture differ, prefer the words; and a thing you can see but cannot name is pressed with press_point, in fractions of this picture'
     tools.push({
-      name: 'look',
+      name: 'look', acts: false,
       description: 'See the open page as a picture, for a canvas or image page, a chart, a map, or a control the words do not name. Returns what the picture shows.',
       argsSchema: { type: 'object', properties: {} },
       async run() {

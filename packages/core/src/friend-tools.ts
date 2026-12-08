@@ -63,7 +63,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     return { exchanges: (await readExchanges(deps.paths, friend?.id)).map(({ at, name, direction, question, answer, state }) => ({ at, name, direction, question, ...answer === undefined ? {} : { answer }, state })) }
   }
   return {
-    name: 'friend',
+    name: 'friend', acts: false,
     facts: true,
     description: 'Make a friend link for another person\'s bot, open a friend or reply link the person pasted this turn, list friends, or remove or block one the person names. Returns what was done or why not.',
     argsSchema: {
@@ -134,7 +134,7 @@ export interface PeerHost {
 
 export function askPeerTool(host: PeerHost): AgentTool {
   return {
-    name: 'ask_peer',
+    name: 'ask_peer', acts: false,
     facts: true,
     description: 'Ask a friend\'s bot, never a teammate, something for the person. Its answer comes back to this thread by itself, in a second or a day. Returns whether it went now or waits.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'The friend\'s name exactly as on the friends list.' }, question: { type: 'string', description: 'What to ask, with what they need to answer.' } } },

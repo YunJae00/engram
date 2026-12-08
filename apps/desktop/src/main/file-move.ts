@@ -45,7 +45,7 @@ export async function assertFreeTarget(paths: VaultPaths, value: string): Promis
 
 export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () => void): AgentTool {
   return {
-    name: 'file_move',
+    name: 'file_move', acts: false,
     description: "Move or rename the person's files and folders by paths relative to their workspace folder, up to 500 at once. Makes missing folders, never overwrites or deletes, needs no approval.",
     argsSchema: { type: 'object', additionalProperties: false, required: ['moves'], properties: {
       moves: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } },

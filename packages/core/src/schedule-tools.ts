@@ -69,7 +69,7 @@ export function scheduleFrom(args: Record<string, unknown>, now: Date): Schedule
 export function scheduleTool(deps: ScheduleDeps): AgentTool {
   const watchable = deps.watchable ?? []
   return {
-    name: 'schedule',
+    name: 'schedule', acts: false,
     facts: true,
     description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating, or whenever something new appears; list what is kept and how it ran, or remove one by id.',
     argsSchema: {

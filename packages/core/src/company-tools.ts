@@ -244,7 +244,7 @@ const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'objec
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
-    name: 'assign',
+    name: 'assign', acts: false,
     facts: true,
     description: 'Start a background job and leave its parts to it: they run side by side, each by a teammate or a helper; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
@@ -386,7 +386,7 @@ export const RUNNING_JOB_TOOLS: readonly string[] = ['steer', 'stop']
 
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
-    name: 'steer',
+    name: 'steer', acts: false,
     facts: true,
     description: 'Change a running job; it stays one job with one result. add joins parts, replace puts parts in place of the ones job names, and an empty replace takes them off. Returns the job as it now stands.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
@@ -404,7 +404,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
 
 export function stopTool(stopAll: () => Promise<string[]>): AgentTool {
   return {
-    name: 'stop',
+    name: 'stop', acts: false,
     facts: true,
     description: 'Stop every job here now, teammates included.',
     argsSchema: { type: 'object', properties: {} },

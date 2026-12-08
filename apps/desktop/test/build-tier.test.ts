@@ -3,28 +3,44 @@ import { expect, it, vi } from 'vitest'
 import type { Engine, ToolSessionJob, ToolSessionResult } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
-import { chatMenu, TOOL_MENU } from '../src/main/tool-kit.js'
+import { chatMenu } from '../src/main/tool-kit.js'
 import { appWorld, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
-const MAKES = /^(file_create_|file_edit_|render_file$|excel_write$|word_(write|edit)$|ppt_(build|edit)$|outlook_draft$|app_(set|press|text)$|desktop_|edit_live_document$|compose_live_document$|system_volume$)/
 const names = (tools: { name: string }[]): string[] => tools.map(tool => tool.name).sort()
-const rows = (menu: 'chat' | 'build'): string[] => Object.keys(TOOL_MENU).filter(name => TOOL_MENU[name] === menu).sort()
 const noAttachments = { context: '', paths: [], evidencePaths: [], tools: [] }
+const READS = [
+  'ask_peer', 'ask_person', 'assign', 'choose', 'connect', 'desk_activity', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook',
+  'find_files', 'find_procedure', 'find_skills', 'friend', 'hover', 'keep_in_mind', 'look', 'notifications', 'open_page', 'open_skill', 'page_each',
+  'page_steps', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit', 'propose_note', 'read_attachment', 'read_note', 'read_open_page',
+  'read_pages', 'reveal', 'run_procedure', 'schedule', 'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer',
+  'stop', 'team', 'teammate_settings', 'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'work_calculate',
+]
+const ACTS = [
+  'app_press', 'app_read', 'app_set', 'app_text', 'capture_evidence', 'compose_live_document', 'desktop_action', 'desktop_sequence',
+  'edit_live_document', 'excel_read', 'excel_workbooks', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package',
+  'keep_how_to', 'list_apps', 'list_windows', 'look_desktop', 'open_app', 'outlook_calendar', 'outlook_draft', 'outlook_mail', 'outlook_read',
+  'permission_state', 'ppt_build', 'ppt_edit', 'ppt_read', 'read_desktop', 'read_live_document', 'render_file', 'system_volume', 'word_edit',
+  'word_read', 'word_write',
+]
 
-it('the app menu is exactly the table, the chat menu is exactly its chat rows, and nothing on the chat menu makes, changes or runs anything', async () => {
+it('every tool says whether it acts on the computer, the chat menu is exactly the tools that do not, and a tool that writes a file never reaches it', async () => {
   const root = await scratchRoot('build-tier-menu')
   for (const engineId of ['claude', 'codex'] as const) {
     const app = await appWorld(engineId, join(root, engineId))
-    const full = await app.toolSet({ channel: app.channel, native: undefined, computerUse: true, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
-    expect(names(full), engineId).toEqual(Object.keys(TOOL_MENU).sort())
-    expect(names(chatMenu(full)), engineId).toEqual(rows('chat'))
-    expect(rows('chat').filter(name => MAKES.test(name))).toEqual([])
-    expect(rows('build').filter(name => MAKES.test(name)).length).toBeGreaterThan(10)
+    const full = await app.toolSet({ channel: app.channel, native: undefined, computerUse: true, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', acts: false, description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
+    expect(Object.fromEntries(full.map(tool => [tool.name, tool.acts])), engineId).toEqual(Object.fromEntries([...READS.map(name => [name, false]), ...ACTS.map(name => [name, true])]))
+    expect(names(chatMenu(full)), engineId).toEqual([...READS].sort())
+    expect(full.find(tool => tool.name === 'capture_evidence')?.acts, engineId).toBe(true)
   }
 }, 60_000)
+
+it('a tool that does not say whether it acts stays off the chat menu', () => {
+  const unsaid = { name: 'save_summary', description: '', argsSchema: {}, run: async () => '' }
+  expect(chatMenu([unsaid, { ...unsaid, name: 'read_summary', acts: false }, { ...unsaid, name: 'write_summary', acts: true }]).map(tool => tool.name)).toEqual(['read_summary'])
+})
 
 type Script = (job: ToolSessionJob) => Promise<ToolSessionResult>
 const scripted = (jobs: ToolSessionJob[], lead: Script, build: Script): Engine => ({
@@ -59,7 +75,7 @@ it('a summary of a named file stays on the small lead, and a slide deck goes to 
   expect(jobs.map(job => job.tier)).toEqual(['small', 'small', 'big'])
   expect(names(jobs[1]!.tools)).toEqual(names(jobs[0]!.tools))
   expect(jobs[1]!.tools.map(tool => tool.name)).toContain('build')
-  expect(jobs[1]!.tools.map(tool => tool.name).filter(name => MAKES.test(name))).toEqual([])
+  expect(jobs[1]!.tools.map(tool => tool.name).filter(name => ACTS.includes(name))).toEqual([])
   expect(jobs[1]!.native).toBeUndefined()
   expect(jobs[2]!.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['file_create_copy', 'file_edit_package', 'desktop_action', 'search_web']))
   expect(jobs[2]!.tools.map(tool => tool.name)).not.toContain('build')

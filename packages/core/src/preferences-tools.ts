@@ -169,7 +169,7 @@ export function preferences(host: PreferenceHost, clock: () => Date = () => new 
   }
   return {
     tool: confirm => ({
-      name: 'preferences',
+      name: 'preferences', acts: false,
       facts: true,
       description: 'Show or change one of the person\'s app preferences: start at login, what the app may learn from, which apps it may use, review rules. do names it; on turns it on or off. Returns the value now set.',
       argsSchema: { type: 'object', additionalProperties: false, required: ['do'], properties: { do: { type: 'string', enum: [...PREFERENCE_ACTIONS] }, on: { type: 'boolean' }, name: { type: 'string' } } },

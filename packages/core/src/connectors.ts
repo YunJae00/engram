@@ -139,7 +139,7 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
   }
 
   const connect: AgentTool = {
-    name: 'connect',
+    name: 'connect', acts: false,
     facts: true,
     description: 'Connect an outside service by its https address, list connected services, or remove one. add runs only for an address the person wrote this turn. Returns what was done or why not.',
     argsSchema: {
@@ -160,7 +160,7 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
   }
 
   const useConnector: AgentTool = {
-    name: 'use_connector',
+    name: 'use_connector', acts: false,
     description: 'Read from a connected service. Without tool, lists its read-only tools and their argument schemas; with tool, calls one with args. Tools that change things are not available.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['name'],

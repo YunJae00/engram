@@ -269,14 +269,14 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
   return [
     calculationTool(options.assertActive),
     {
-      name: 'file_read',
+      name: 'file_read', acts: false,
       description: 'Read a saved file at a path the person approves: text, CSV and scripts as they are; DOCX, PPTX, XLSX, PDF, HWPX as text; images as pictures. Up to 20 MB, in pages by offset until nextOffset is null.',
       argsSchema: schema({ path: key, offset: { type: 'integer', minimum: 0 } }, ['path']),
       run: async (args, context) => (await readFile(args, context)).text,
       runRich: readFile,
     },
     {
-      name: 'file_create_copy',
+      name: 'file_create_copy', acts: true,
       description: 'Save a new text, CSV or JSON file in the output folder and read it back; sourcePath and expectedSha256 revise a read file as a copy. Returns its link.',
       argsSchema: schema({ name: key, content: { type: 'string', maxLength: CONTENT_BYTES }, sourcePath: key, expectedSha256: key, fromPath: key }, ['name']),
       async run(args, context) {
@@ -310,7 +310,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     },
     ...documentTools(readSource, save),
     ...(options.findFiles ? [{
-      name: 'find_files',
+      name: 'find_files', acts: false,
       description: 'Find the person\'s saved files by words in their names, in folders they made available. Returns paths and names only, no content.',
       argsSchema: schema({ query: { type: 'string', minLength: 1, maxLength: 120 } }, ['query']),
       async run(args: Record<string, unknown>, context: { signal?: AbortSignal }): Promise<string> {

@@ -9,7 +9,7 @@ function bounded(value: number): number {
 
 export function calculationTool(assertActive?: () => void): AgentTool {
   return {
-    name: 'work_calculate',
+    name: 'work_calculate', acts: false,
     description: 'Named calculations, up to 100 per call; a value may refer to an earlier id. Floating point: use integer minor units for money.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['calculations'], properties: {
       calculations: { type: 'array', minItems: 1, maxItems: 100, items: {

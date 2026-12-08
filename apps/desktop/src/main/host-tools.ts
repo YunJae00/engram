@@ -2,7 +2,7 @@ import type { AgentTool, Toast } from 'core'
 
 export function deskActivityTool(summary: (days: number) => Promise<string | null>): AgentTool {
   return {
-    name: 'desk_activity',
+    name: 'desk_activity', acts: false,
     description: 'Read what the person had open on this computer over 1 to 7 days: apps and window titles with times and hours per app.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { days: { type: 'integer', minimum: 1, maximum: 7 } } },
     async run(args) {
@@ -14,7 +14,7 @@ export function deskActivityTool(summary: (days: number) => Promise<string | nul
 
 export function notificationsTool(read: (app: string, days: number) => Promise<Toast[]>): AgentTool {
   return {
-    name: 'notifications',
+    name: 'notifications', acts: false,
     description: 'List notifications the apps on this computer showed in the last 1 to 7 days, for one app or all: time, app, title and text, newest first.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { app: { type: 'string' }, days: { type: 'integer', minimum: 1, maximum: 7 } } },
     async run(args) {

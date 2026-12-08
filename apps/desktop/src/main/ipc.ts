@@ -1499,7 +1499,7 @@ export function registerIpc(ctx: VaultContext): void {
         signal,
         internal: !!turn?.quiet,
         waits: !!turn?.waits,
-        ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context?.(), team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+        ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
         onUsage: tokens => { tokensUsed += tokens },
         waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
         onToolStart: () => { toolStarted = true },

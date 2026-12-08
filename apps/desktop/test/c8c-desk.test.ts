@@ -12,7 +12,6 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { answer, openWorld } from '../src/main/answer.js'
 import { buildDeck } from '../src/main/deck-render.js'
-import { TOOL_MENU } from '../src/main/tool-kit.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
@@ -86,7 +85,7 @@ describe('which desk turns think briefly (D5, F1)', () => {
     const asks = ['방금 만든 모임 PPT 2번 슬라이드 문구 더 짧게 다듬어줘', 'fixtures/plants.xlsx에 10월 행 추가해줘', '가을 바자회 안내 PPT 3장 새로 만들어줘', '바자회 회의록으로 워드 보고서 만들어줘']
     for (const [at, ask] of asks.entries()) await answer(await worldIn(`w${at}`, engine), ask, { tools: tools() })
     expect(shapes).toHaveLength(asks.length)
-    for (const shape of shapes) expect(shape).toEqual({ tools: [...tools().map(tool => tool.name).filter(name => TOOL_MENU[name] === 'chat'), 'build'], tier: 'small' })
+    for (const shape of shapes) expect(shape).toEqual({ tools: [...tools().filter(tool => tool.acts === false).map(tool => tool.name), 'build'], tier: 'small' })
   })
 })
 

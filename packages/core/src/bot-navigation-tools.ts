@@ -71,7 +71,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
     if (deps.batchReads !== false) tools.push(browserReadBatch(courier, deps.wallMet, deps.onMetric))
     tools.push(
       {
-        name: 'open_page',
+        name: 'open_page', acts: false,
         description:
           'Open a web address or a local .html file in the built-in browser and read it. A long page comes in parts: part picks one, find jumps to the part holding a word.',
         argsSchema: { type: 'object', properties: { url: { type: 'string' }, part: { type: 'integer' }, find: { type: 'string' } }, required: ['url'] },
@@ -135,7 +135,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         },
       },
       {
-        name: 'search_web',
+        name: 'search_web', acts: false,
         description: 'Search the web the way the person searches, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
         argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] }, period: { type: 'string', enum: ['day', 'week', 'month'] } }, required: ['query'] },
         async run(args, context) {
@@ -199,7 +199,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         },
       },
       {
-        name: 'read_open_page',
+        name: 'read_open_page', acts: false,
         description:
             'Read the page that is open, form values included. A delta replaces only the lines it names; a long page comes in parts (part, find). An unchanged page is not proof that something worked.',
         argsSchema: { type: 'object', properties: { part: { type: 'integer' }, find: { type: 'string' } } },

@@ -77,7 +77,7 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
 export function botTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = [
     {
-      name: 'search_memory',
+      name: 'search_memory', acts: false,
       description:
         "Search the person's notes for a topic. Returns the matching notes with their ids.",
       argsSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
@@ -126,7 +126,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
       },
     },
     {
-      name: 'read_note',
+      name: 'read_note', acts: false,
       description: 'Read one note in full by its id.',
       argsSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
       async run(args) {
@@ -147,7 +147,7 @@ ${note.body.slice(0, 2_000)}`
       },
     },
     {
-      name: 'find_procedure',
+      name: 'find_procedure', acts: false,
       description:
         'Start a website chore: finds a task or browser procedure the person saved for it, or says that none fits.',
       argsSchema: { type: 'object', properties: { task: { type: 'string' } }, required: ['task'] },
@@ -189,7 +189,7 @@ ${note.body.slice(0, 2_000)}`
       },
     },
     {
-      name: 'open_skill',
+      name: 'open_skill', acts: false,
       description:
         'Read a saved how-to in full by its exact name; path reads a reference file inside that how-to. Files over 100 KB are refused.',
       argsSchema: { type: 'object', properties: { name: { type: 'string' }, path: { type: 'string' } }, required: ['name'] },
@@ -204,7 +204,7 @@ ${note.body.slice(0, 2_000)}`
       },
     },
     {
-      name: 'propose_note',
+      name: 'propose_note', acts: false,
       description:
         'Save a written note or summary the person asked for. It shows an approval card and saves only what they approve.',
       argsSchema: {
@@ -229,7 +229,7 @@ ${note.body.slice(0, 2_000)}`
       },
     },
     {
-      name: 'propose_edit',
+      name: 'propose_edit', acts: false,
       description: 'Propose replacing an existing note with a new body.',
       argsSchema: {
         type: 'object',
@@ -258,7 +258,7 @@ ${note.body.slice(0, 2_000)}`
   ]
 
   tools.push({
-    name: 'find_skills',
+    name: 'find_skills', acts: false,
     description: 'Find up to five saved how-tos by topic. Returns names and descriptions, not permission to act.',
     argsSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['query'], additionalProperties: false },
     async run(args) {
@@ -272,7 +272,7 @@ ${note.body.slice(0, 2_000)}`
   tools.push(...navigationTools(deps))
 
   tools.push({
-    name: 'ask_person',
+    name: 'ask_person', acts: false,
     facts: true,
     description:
       'Ask the person something only they can answer; options holds up to four short answers.',
@@ -294,7 +294,7 @@ ${note.body.slice(0, 2_000)}`
   if (deps.runProcedure) {
     const runProcedure = deps.runProcedure
     tools.push({
-      name: 'run_procedure',
+      name: 'run_procedure', acts: false,
       description: 'Start a saved procedure by id with its slot values. Returns its steps to carry out against what is on screen now; again is true only when the person said to repeat it.',
       argsSchema: {
         type: 'object',

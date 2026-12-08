@@ -78,7 +78,7 @@ export function workbookTool(directory: string, assertActive?: () => void): Agen
     { type: 'object', additionalProperties: false, properties: { formula: { type: 'string', maxLength: 1000 } }, required: ['formula'] },
   ] } } }
   return {
-    name: 'file_create_workbook',
+    name: 'file_create_workbook', acts: true,
     description: 'Make a new .xlsx without an app: one sheet or up to 10, rows with simple formulas, and charts. At most 10,000 cells; formulas are not evaluated. Returns its link and the first rows read back.',
     argsSchema: { type: 'object', additionalProperties: false, properties: {
       name: { type: 'string', maxLength: 120, pattern: '\\.xlsx$', description: 'Plain output filename ending in .xlsx. No directory.' }, sheet: sheetSchema, rows: rowsSchema,
