@@ -48,7 +48,7 @@ test('the team is flat: a second teammate is added beside the first, into no gro
   const layout = await readSidebarLayout(paths, await ids())
   expect(layout.chat.folders.map(one => one.name)).toEqual(['마케팅팀'])
   expect(layout.chat.items.filter(item => item.folder === folder.id).map(item => item.id)).toEqual([(await named('지민'))!.id])
-  expect(await context(paths)).toBe('Your team now, from live state:\n- 지민 (리서치 담당). Now: no work in hand.\n- 서연 (카피 담당). Now: no work in hand.')
+  expect(await context(paths)).toBe('Your team, to split work with:\n- 지민 (리서치 담당). Now: no work in hand.\n- 서연 (카피 담당). Now: no work in hand.')
 })
 
 test('removing archives (memory and transcript kept, restorable) and a rename keeps id, memory, role and way of speaking', async () => {
@@ -138,7 +138,7 @@ test('the live team lines give each teammate their state from stored tasks: work
     task({ id: 'e', botId: id('하린'), state: 'waiting', goal: '로고 시안' }),
   ]
   const lines = (await context(paths, tasks)).split('\n')
-  expect(lines[0]).toBe('Your team now, from live state:')
+  expect(lines[0]).toBe('Your team, to split work with:')
   expect(lines.find(line => line.startsWith('- 지민'))).toMatch(/^- 지민 \(리서치 담당\)\. Now: working on [^\n]*서울 IT 행사 일정[^\n]*\.$/)
   expect(lines.find(line => line.startsWith('- 도윤'))).toMatch(/^- 도윤 \(영업 담당\)\. Now: working on 리니어 신기능 조사/)
   expect(lines.find(line => line.startsWith('- 하린'))).toMatch(/^- 하린 \(디자인 담당\)\. Now: waiting for an answer on 로고 시안/)
@@ -1040,7 +1040,7 @@ test('c5 C4: "다들 뭐 하고 있어?" is answered from one live line per team
   await c.run({ add: [{ name: '지민', role: '리서치 담당' }] })
   const one = await loadBots(c.paths), kim = one.find(bot => bot.name === '지민')!.id
   const did = (id: string, botId: string, topic: string): TeamMember => member({ id, botId, state: 'released', brief: `이번 주 ${topic} 신기능 조사해서 알려줘`, topic, result: 'x', finishedAt: '2026-11-16T01:05:00.000Z' })
-  expect(await context(c.paths)).toBe('Your team now, from live state:\n- 지민 (리서치 담당). Now: no work in hand.')
+  expect(await context(c.paths)).toBe('Your team, to split work with:\n- 지민 (리서치 담당). Now: no work in hand.')
   expect(await context(c.paths, [teamTask([did('m1', kim, '노션')], { state: 'done' })])).toMatch(/^- 지민 \(리서치 담당\)\. Now: no work in hand\. Last finished: [^\n]*노션[^\n]* \(2026-11-16\)\.$/m)
   await c.run({ add: [{ name: '서연', role: '카피 담당' }, { name: '도윤', role: '리서치 담당' }] })
   const bots = await loadBots(c.paths), id = (name: string) => bots.find(bot => bot.name === name)!.id

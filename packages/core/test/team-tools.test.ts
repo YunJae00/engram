@@ -121,7 +121,7 @@ test('an ordinary turn carries only who is on the team and what they are on now:
   const before = await teamContext(paths, own.id, [])
   for (let day = 1; day <= 20; day++) await recordFacts(paths, TEAM_MEMORY, [`${day}일 바람 예보 정리 → 정리했어요 (파도, 2027-05-${String(day).padStart(2, '0')})`], new Date(2027, 4, day, 12))
   expect(await teamContext(paths, own.id, [])).toBe(before)
-  expect(before).toBe('Your team now, from live state:\n- 파도 (날씨 담당). Now: no work in hand.')
+  expect(before).toBe('Your team, to split work with:\n- 파도 (날씨 담당). Now: no work in hand.')
   expect((await run({ done: ['2027-05-01', '2027-05-31'] }) as { done: string[] }).done).toHaveLength(20)
 })
 
