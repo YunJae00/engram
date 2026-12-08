@@ -44,7 +44,7 @@ export const AppNotices = memo(function AppNotices({
           <span>{unhealthyText}</span>
           <button
             className="connect-banner-btn"
-            onClick={() => reason === 'auth' || reason === 'quota' ? onOpenSettings() : window.dispatchEvent(new Event('engram:open-diagnostics'))}
+            onClick={onOpenSettings}
           >
             {reason === 'auth' ? t('banner.login') : t('banner.check')}
           </button>

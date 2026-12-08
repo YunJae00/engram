@@ -93,7 +93,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   quickPickFiles(count: number): Promise<ChatAttachmentDto[]>
   resetApp(): Promise<boolean>
   showQuickBot(): Promise<void>
-  readonly developerUiEnabled: boolean
   pathForFile(file: File): string
   chatSend(request: ChatRequestDto): Promise<void>
   chatAttach(name: string, data: Uint8Array): Promise<ChatAttachmentDto>
@@ -142,6 +141,7 @@ export interface OnboardPayload {
   importFolder: string | null
   teamUrl: string | null
   firstCapture: string | null
+  personName: string
 }
 
 export interface AppSettingsDto {

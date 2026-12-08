@@ -202,15 +202,6 @@ export const en = {
   'botInfo.browserTabs': 'Browser tabs',
   'botInfo.desktop': 'Desktop',
   'botInfo.newTab': 'New tab',
-  'createBot.title': 'New bot',
-  'createBot.name': 'Name',
-  'createBot.avatarChange': 'Change',
-  'createBot.create': 'Create',
-  'createBot.cancel': 'Cancel',
-  'createBot.failed': 'Could not create the bot.',
-  'createBot.saveFailed': 'The bot was created, but its look and label were not saved. Try Create again.',
-  'avatarPicker.open': 'Change avatar',
-  'avatarPicker.default': 'Default',
   'live.fold': 'Fold the page away',
   'live.back': 'Back',
   'live.forward': 'Forward',
@@ -370,11 +361,6 @@ export const en = {
   'type.reference': 'Reference',
   'type.note': 'Note',
 
-  'list.filter': 'Filter notes…',
-  'list.allOwners': 'All owners',
-  'list.more': 'Show all {n}',
-  'list.empty': 'No notes to show',
-
   'ws.join': 'Join team workspace…',
 
 
@@ -528,13 +514,7 @@ export const en = {
   'diag.close': 'Close',
 
   'onboard.continue': 'Continue',
-  'onboard.skip': 'Skip',
   'onboard.stepOf': 'Step {step} of 2',
-  'onboard.workspaceTitle': 'Choose a workspace folder',
-  'onboard.workspaceLabel': 'Workspace folder',
-  'onboard.folderPath': 'Folder path',
-  'onboard.browseLabel': 'Browse for workspace folder',
-  'onboard.browse': 'Browse…',
   'onboard.aiTitle': 'Connect your AI',
   'onboard.finishInBrowser': 'Finish in your browser',
   'onboard.openingSignIn': 'Opening sign-in…',
@@ -547,7 +527,6 @@ export const en = {
   'onboard.retryCheck': 'Retry check',
   'onboard.connect': 'Connect',
   'onboard.openBrowser': 'Open browser',
-  'onboard.prefsTitle': 'Make it yours',
   'onboard.checkAgain': 'Check connections again',
   'onboard.back': 'Back',
   'onboard.checkingAi': 'Checking AI…',
@@ -559,9 +538,6 @@ export const en = {
   'onboard.notVerified': 'Your AI connection is not verified. Connect it and try again.',
   'onboard.finishFailed': 'Could not finish setup. Please try again.',
   'onboard.loginWindowFailed': 'Could not update the sign-in window. Please try again.',
-  'onboard.pickerFailed': 'Could not open the folder picker. Type a path instead.',
-  'onboard.botTitle': 'Name your first bot',
-  'onboard.botLabel': 'Label (optional)',
 
 
 

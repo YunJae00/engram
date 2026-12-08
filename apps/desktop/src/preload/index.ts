@@ -12,7 +12,6 @@ import type {
 } from '../shared/types.js'
 
 const api: EngramApi = {
-  developerUiEnabled: process.argv.includes('--engram-developer-fixture'),
   quickBot: (message, attachments) => ipcRenderer.invoke('quick:bot', message, attachments),
   quickLayout: height => ipcRenderer.invoke('quick:layout', height),
   quickOpenApp: () => ipcRenderer.invoke('quick:openApp'),

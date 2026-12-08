@@ -12,7 +12,7 @@ import { fixMacPath } from './macos-path.js'
 import { registerMcpIpc } from './mcp-connect.js'
 import { setExternalContext } from './external-connection.js'
 import { watchNotes, type NotesWatchHandle } from './notes-watch.js'
-import { loadSettings } from './settings.js'
+import { loadSettings, updateSettings } from './settings.js'
 import { semanticNotesChanged, startSemantic, stopSemantic, warmSemantic } from './semantic.js'
 import { syncSessionContext } from './session-context.js'
 import { agentBrowserRunning, closeAgentBrowser, initAgentBrowser, setAgentBrowser } from './agent-browser.js'
@@ -146,7 +146,6 @@ const webPreferences = {
   webviewTag: false,
   allowRunningInsecureContent: false,
   webSecurity: true,
-  additionalArguments: !app.isPackaged && isHidden && process.env['ENGRAM_DEVELOPER_FIXTURE'] === '1' ? ['--engram-developer-fixture'] : [],
 }
 
 function hardenWebContents(contents: WebContents): void {
@@ -443,10 +442,12 @@ function registerBaseIpc(): void {
     await mkdir(folder, { recursive: true })
     await verifySetupConnection(engine, engineCwd({ workspace: folder, privateDir: '' }))
     if (profile !== activeAccountProfile(selection.engine) || JSON.stringify(selection) !== JSON.stringify(aiSelection(await loadSettings(), 'filing'))) throw new Error('Your AI selection changed during the check. Try again.')
+    if (typeof payload.personName !== 'string' || !payload.personName.trim() || payload.personName.trim().length > 40) throw new Error('Enter your name.')
     if (payload.teamUrl) await joinTeam(payload.root, payload.teamUrl)
     const ctx = await bootVault(payload.root)
     await saveVaultRoot(payload.root)
     await markFirstSetup(ctx)
+    await updateSettings(settings => ({ ...settings, personName: payload.personName.trim() }))
     if (payload.importFolder) {
       await runImport(ctx.paths, payload.importFolder, {
         onProgress: (done, total) => broadcast({ type: 'import:progress', done, total }),

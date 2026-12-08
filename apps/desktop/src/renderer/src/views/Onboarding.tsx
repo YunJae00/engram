@@ -74,9 +74,9 @@ export function Onboarding() {
       const available = states.find(brain => brain.id === 'claude' && connectionConfirmed(brain))
       setBrains(held => [...held.filter(brain => brain.id !== 'claude'), ...states])
       if (!available) throw new Error(t('onboard.notVerified'))
-      await api.settingsSet({ defaultEngine: 'claude', personName: name.trim() })
+      await api.settingsSet({ defaultEngine: 'claude' })
       await api.aiSelectionSet('filing', { engine: 'claude', model: '' })
-      await api.onboardComplete({ root: root.trim(), importFolder: null, teamUrl: null, firstCapture: null })
+      await api.onboardComplete({ root: root.trim(), importFolder: null, teamUrl: null, firstCapture: null, personName: name.trim() })
     }
     catch (cause) { const message = apiErrorText(cause instanceof Error ? cause.message : t('onboard.finishFailed')); completing.current = false; setFinishing(false); const aiFailed = /AI|Claude|ChatGPT|connection/i.test(message); setCheckFailed(aiFailed ? 'claude' : null); if (aiFailed) setStep(1); setError(message) }
   }

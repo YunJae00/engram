@@ -107,7 +107,7 @@ export function ListBody({ rows, onSettings, personName }: { rows: ListRows | nu
     <header className="list-head">
       <div className="list-tools">
         {searching
-          ? <label className="list-search"><Search size={14} aria-hidden /><input autoFocus data-testid="list-search" placeholder={t('list.search')} aria-label={t('list.search')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { setQuery(''); setSearching(false) } }} /><button className="list-icon small" aria-label={t('list.close')} onClick={() => { setQuery(''); setSearching(false) }}><X size={12} aria-hidden /></button></label>
+          ? <label className="list-search"><Search size={14} aria-hidden /><input autoFocus data-testid="list-search" placeholder={t('list.search')} aria-label={t('list.search')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) { setQuery(''); setSearching(false) } }} /><button className="list-icon small" aria-label={t('list.close')} onClick={() => { setQuery(''); setSearching(false) }}><X size={12} aria-hidden /></button></label>
           : <button className="list-icon" data-testid="list-search-open" aria-label={t('list.search')} title={t('list.search')} onClick={() => setSearching(true)}><Search size={17} aria-hidden /></button>}
         <span className="list-anchor">
           <button className="list-icon" data-testid="list-plus" aria-label={t('list.add')} title={t('list.add')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Plus size={19} aria-hidden /></button>

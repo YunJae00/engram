@@ -23,9 +23,10 @@ export interface ListSection { owner?: string; connected?: boolean; rows: ListRo
 export interface ListRows { people: ListSection[]; chats: ListRow[] }
 
 const LINE_CHARS = 120
+const LINE_SCAN = 40
 
 export function lineOf(text: string): string {
-  const first = text.split('\n').map(one => one.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]+/g, '').replace(/^\s*(?:#+|>|[-+]|\d+\.)\s+/, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
+  const first = text.split('\n', LINE_SCAN).map(one => one.slice(0, LINE_CHARS * 4).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]+/g, '').replace(/^\s*(?:#+|>|[-+]|\d+\.)\s+/, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
   return first.length > LINE_CHARS ? `${first.slice(0, LINE_CHARS - 1)}…` : first
 }
 

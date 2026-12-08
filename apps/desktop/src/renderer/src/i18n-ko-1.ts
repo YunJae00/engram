@@ -39,7 +39,6 @@ export const ko1 = {
   'settings.cancel': '취소',
   'model.autoDetail': '앱이 알아서 골라요',
   'onboard.continue': '계속',
-  'onboard.skip': '건너뛰기',
   'topbar.tabBots': '봇',
   'topbar.tabSky': '코스모스',
   'topbar.syncNone': '동기화 —',
