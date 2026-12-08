@@ -11,7 +11,7 @@ import { inside } from '../../../packages/core/test/outside-text.js'
 async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn<(prompt: string) => Promise<string>>(async () => '')
   let out = ''
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async () => page }
   const engine = { id: 'claude', quick, desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { if (page) out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const root = await mkdtemp(join(tmpdir(), 'fast-lane-'))
   try {
@@ -23,7 +23,7 @@ async function turn(page: string, ask: string, draft: string) {
 it('gives a short question and a short job the same call, and the host asks neither to be brief', async () => {
   const jobs: { told: string; tools: string[]; maxCalls: number; tier?: string; effort?: string }[] = []
   const engine = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push({ told: [job.system, job.opening, job.prompt].join('\n'), tools: job.tools.map(one => one.name), maxCalls: job.maxCalls, ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return { answer: '네.' } } } as unknown as Engine
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => '' }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async () => '' }
   const root = await mkdtemp(join(tmpdir(), 'fast-lane-'))
   try {
     for (const ask of ['하루는 몇 분이야?', '휴가 신청 메일 써줘']) await answer(await openWorld(join(root, String(jobs.length)), engine), ask, { tools: [search] })
@@ -41,7 +41,7 @@ it('gives a lookup the chat menu like any turn, the shell only to the build step
   expect(ipc).toContain('takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal)')
   expect(ipc).not.toMatch(/steerReplied|voice: \(\) => chatEngine/)
   expect(ipc).toContain('await record.end(result, [...stored.unread, ...steered])')
-  expect(readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')).toContain(': { context: hint }')
+  expect(readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')).toContain(': { get context() { return hint() || undefined } }')
   expect(ipc).not.toContain('steered: followUpSaid,')
   expect(ipc).toContain('stop: stopChat,')
   expect(ipc).not.toMatch(/reply: !\(turn\?\.context/)
@@ -74,8 +74,8 @@ it('streams a lookup turn\'s words as they come, like any turn, with nothing hel
     const pieces = ['Now I have solid sources for all 5 items. ', 'Let me verify the article URL by reading it directly.', ...note.match(/[^]{1,40}/g)!, '지금 1달러에 1,385원이에요.']
     const engine = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { await new Promise(done => setTimeout(done, 20)); for (const piece of pieces) job.onToken?.(piece); return { answer: '지금 1달러에 1,385원이에요.' } } } as unknown as Engine
     const seen: string[] = []
-    const search = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async () => '' }
-    const { trace } = await answer(await openWorld(root, engine), '원달러 환율 지금 얼마야?', { tools: [search], onToken: text => { seen.push(text) } })
+    const search = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => '' }
+    const { trace } = await answer(await openWorld(root, engine), '1달러면 우리 돈으로 얼마야?', { tools: [search], onToken: text => { seen.push(text) } })
     expect(seen).toEqual(pieces)
     expect(trace.final.text).toBe('지금 1달러에 1,385원이에요.')
   } finally { await rm(root, { recursive: true, force: true }) }

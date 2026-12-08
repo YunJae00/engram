@@ -81,7 +81,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs)')
   })
   it('opens a document turn with its first step and closes with what is in the file (D2, D4 judge)', () => {
-    const line = promptFor({ task: '위 회의록으로 워드 보고서 만들어줘', flags: { desktop: false } })
+    const line = promptFor({ task: '아까 받은 녹취록을 워드 문서로 정리해줘', flags: { desktop: false } })
     expect(line.system).not.toMatch(/"[^"]*[가-힣][^"]*"/)
     expect(promptFor({ task: 'Make a report from the notes', flags: { desktop: false } }).system).not.toMatch(/"[A-Z][^"]*"/)
     expect(BUILT).toContain('Answer first, with no preface or recap')

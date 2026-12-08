@@ -24,7 +24,7 @@ describe('answer is the one entry the app and the runner share', () => {
   it('hands the app\'s persona, memory, history, notes and tool list to the engine call', async () => {
     let told = '', menu: string[] = []
     const engine = fake(async job => { told = [job.system, job.opening, job.prompt].join('\n'); menu = job.tools.map(tool => tool.name); return '반납일은 금요일이에요.' })
-    const shelf: AgentTool = { name: 'read_note', description: 'finds a book on the shelf', argsSchema: { type: 'object' }, run: async () => '3층 서가' }
+    const shelf: AgentTool = { name: 'read_note', description: 'finds a book on the shelf', argsSchema: { type: 'object' }, acts: false, run: async () => '3층 서가' }
     const world = { ...await openWorld(await temp(), engine), history: [{ role: 'user' as const, text: '지난주에 빌린 책은 "바다의 지도"야' }, { role: 'assistant' as const, text: '"바다의 지도" 기억할게요.' }] }
     const { trace, result } = await answer(world, '그 책 반납일 언제야?', { tools: [shelf], persona: { who: 'You are 하람, the reading-room helper.', rule: '' }, memory: 'The person reads on the 3rd floor.', context: () => ({ turn: 'The library closes at 9.' }) })
     expect(told).toContain('하람, the reading-room helper')
@@ -50,11 +50,11 @@ describe('answer is the one entry the app and the runner share', () => {
 
   it('a telling is answered by the lead in one step, with the person\'s words as the task', async () => {
     let told = ''
-    const lead = vi.fn(async (job: ToolSessionJob) => { told = job.system + job.opening + job.prompt; return '목요일 오후 반차시군요.' })
-    const { trace } = await answer(await openWorld(await temp(), fake(lead)), '나 이번 주 목요일 오후 반차야')
+    const lead = vi.fn(async (job: ToolSessionJob) => { told = job.system + job.opening + job.prompt; return '모레 연차시군요.' })
+    const { trace } = await answer(await openWorld(await temp(), fake(lead)), '나 모레 하루 연차 냈어')
     expect(lead).toHaveBeenCalledOnce()
-    expect(trace.first?.text).toBe('목요일 오후 반차시군요.')
-    expect(told).toContain('나 이번 주 목요일 오후 반차야')
+    expect(trace.first?.text).toBe('모레 연차시군요.')
+    expect(told).toContain('나 모레 하루 연차 냈어')
   })
 
   it('starts the lead at once, with no other model call waited for first', async () => {
@@ -77,18 +77,18 @@ describe('answer is the one entry the app and the runner share', () => {
   })
 
   it('streams the lead\'s words as the first text on a greeting', async () => {
-    const engine = fake(async job => { await wait(30); job.onToken?.('반가워요, 오늘도 잘 부탁드려요.'); await wait(30); return '반가워요, 오늘도 잘 부탁드려요.' })
+    const engine = fake(async job => { await wait(30); job.onToken?.('반가워요, 좋은 아침이에요.'); await wait(30); return '반가워요, 좋은 아침이에요.' })
     const tokens: string[] = []
     const { trace } = await answer(await openWorld(await temp(), engine), '사서님 안녕하세요', { onToken: text => { tokens.push(text) } })
-    expect(tokens).toEqual(['반가워요, 오늘도 잘 부탁드려요.'])
-    expect(trace.first?.text).toBe('반가워요, 오늘도 잘 부탁드려요.')
+    expect(tokens).toEqual(['반가워요, 좋은 아침이에요.'])
+    expect(trace.first?.text).toBe('반가워요, 좋은 아침이에요.')
     expect(trace.first!.ms).toBeLessThan(trace.final.ms)
   })
 
   it('a common-knowledge question is one lead step on the small tier, and the lead\'s words are the answer', async () => {
     const tiers: unknown[] = []
     const lead = vi.fn(async (job: ToolSessionJob) => { tiers.push(job.tier); return '한 시간은 3,600초예요. 하루면 86,400초고요.' })
-    const { result, trace } = await answer(await openWorld(await temp(), fake(lead)), '한 시간은 몇 초야?')
+    const { result, trace } = await answer(await openWorld(await temp(), fake(lead)), '1시간이 몇 초인지 궁금해')
     expect(lead).toHaveBeenCalledOnce()
     expect(tiers).toEqual(['small'])
     expect(result?.answer).toBe('한 시간은 3,600초예요. 하루면 86,400초고요.')
@@ -124,9 +124,9 @@ describe('answer is the one entry the app and the runner share', () => {
     const jobs: { tools: string[]; maxCalls: number; tier?: string; effort?: string; searchedBefore: number }[] = []
     let searches = 0
     const engine = fake(async job => { jobs.push({ tools: job.tools.map(tool => tool.name), maxCalls: job.maxCalls, ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}), searchedBefore: searches }); return '알아봤어요.' })
-    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async () => { searches++; return 'results for "x"\n1. x' } }
-    const open: AgentTool = { name: 'open_page', description: 'opens a page', argsSchema: { type: 'object' }, run: async () => 'page' }
-    const shelf: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, run: async () => 'unused' }
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => { searches++; return 'results for "x"\n1. x' } }
+    const open: AgentTool = { name: 'open_page', description: 'opens a page', argsSchema: { type: 'object' }, acts: false, run: async () => 'page' }
+    const shelf: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
     for (const ask of ['오사카 이번 주말 비 소식 좀 찾아봐 줄래', '어제 나스닥 마감 시세랑 엔화 환율 알아봐 줘', '봇 두 개 써서 성수동 팝업이랑 연남동 전시 따로 조사해줘', '탕비실 커피머신 세척 순서 정리해 볼래'])
       await answer(await openWorld(await temp(), engine), ask, { tools: [search, open, shelf], maxCalls: 12 })
     expect(searches).toBe(0)
@@ -140,8 +140,8 @@ describe('answer is the one entry the app and the runner share', () => {
   it('gives a deck, a note, a file question, a correction and a plain telling the same chat menu and call shape: the small tier, no light effort, no shorter turn, no file read for the model, and build in place of the file-making tool', async () => {
     const jobs: { tools: string[]; maxCalls: number; tier?: string; effort?: string; system: string }[] = [], prompts: string[] = []
     const engine = fake(async job => { jobs.push({ tools: job.tools.map(tool => tool.name), maxCalls: job.maxCalls, ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}), system: job.system }); prompts.push(job.prompt); return '했어요.' })
-    const reader: AgentTool = { name: 'file_read', description: 'reads a file', argsSchema: { type: 'object' }, run: async () => 'unused' }
-    const build: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, run: async () => 'unused' }
+    const reader: AgentTool = { name: 'file_read', description: 'reads a file', argsSchema: { type: 'object' }, acts: false, run: async () => 'unused' }
+    const build: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
     const dir = await temp()
     const world = await openWorld(dir, engine)
     await writeFile(join(world.paths.workspace, 'kitchen-duty.md'), '- 월: 설거지 담당 민서')
@@ -169,7 +169,7 @@ describe('answer is the one entry the app and the runner share', () => {
 
   it('gives a lookup ask the lead\'s own first line, like any other ask', async () => {
     const engine = fake(async job => { job.onToken?.('오사카 주말 예보부터 볼게요.'); job.onReset?.(); return '오사카는 토요일 오후에 비가 와요.' })
-    const { trace } = await answer(await openWorld(await temp(), engine), '오사카 이번 주말 비 소식 좀 찾아봐 줄래')
+    const { trace } = await answer(await openWorld(await temp(), engine), '오사카는 토요일에 비 온대? 알아봐 줘')
     expect(trace.first?.text).toBe('오사카 주말 예보부터 볼게요.')
   })
 
@@ -244,8 +244,8 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
   it('words the person sent while the lead ran reach the build step that carries the job on, so it makes the changed scope', async () => {
     const jobs: ToolSessionJob[] = []
     const typed = ['아 동쪽 화단도 같이 넣어줘']
-    const plots: AgentTool = { name: 'read_note', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, run: async () => '북쪽, 남쪽, 서쪽 화단' }
-    const deck: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object', properties: {} }, run: async () => 'unused' }
+    const plots: AgentTool = { name: 'read_note', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '북쪽, 남쪽, 서쪽 화단' }
+    const deck: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object', properties: {} }, acts: true, run: async () => 'unused' }
     const engine = fake(async job => {
       jobs.push(job)
       if (jobs.length > 1) return '네 화단 모종 배치를 발표 자료로 만들었어요.'
@@ -282,12 +282,12 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     let calls = 0
     const engine = fake(async job => {
       calls++
-      job.onToken?.('발주서 엑셀 만들게요.')
+      job.onToken?.('정산표 시트 짤게요.')
       stop.abort()
-      await build(job).run({ what: '발주서 엑셀' }).catch(() => undefined)
+      await build(job).run({ what: '정산표 시트' }).catch(() => undefined)
       return ''
     })
-    const { trace } = await answer(await openWorld(await temp(), engine), '창고 재고로 다음 달 발주서 엑셀 만들어줘', { signal: stop.signal })
+    const { trace } = await answer(await openWorld(await temp(), engine), '매출 장부로 분기 정산표 시트 짜줘', { signal: stop.signal })
     await wait(30)
     expect(calls).toBe(1)
     expect(trace.end).toBe('stop')

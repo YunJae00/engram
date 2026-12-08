@@ -87,9 +87,9 @@ describe('decisions and tasks are said once (D1)', () => {
 
 describe('first lines in a thread do not share a frame (D4, D3, D5)', () => {
   it('shows the lead its own earlier lines in the thread and no line the host made up', () => {
-    const fresh = leadSees('위 회의록으로 워드 보고서 만들어줘')
+    const fresh = leadSees('아까 받은 녹취록을 워드 문서로 정리해줘')
     expect(fresh).not.toContain('보고서 구성부터 잡을게요.')
-    const later = leadSees('fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', ['보고서 구성부터 잡을게요.'])
+    const later = leadSees('fixtures/budget.csv를 분기별로 묶어서 그래프까지 붙여줘', ['보고서 구성부터 잡을게요.'])
     expect(later.split('보고서 구성부터 잡을게요.')).toHaveLength(2)
     expect(later).not.toContain('엑셀로 바로 묶어 볼게요.')
     expect(leadSees('회의록 요약해줘', ['지금 시세 확인할게요.'])).toBe(leadSees('회의록 요약해줘', ['보고서 구성부터 잡을게요.']).replace('보고서 구성부터 잡을게요.', '지금 시세 확인할게요.'))

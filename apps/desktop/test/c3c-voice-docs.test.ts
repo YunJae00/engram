@@ -36,12 +36,12 @@ async function lead(message: string, history: { role: 'user' | 'assistant'; text
 }
 
 describe('the first line is the lead\'s own words, not a host waiting line', () => {
-  const ask = '"회의 늦어서 죄송합니다"를 정중한 영어 이메일 한 줄로 써줘'
+  const ask = '"답장이 늦어 미안해요"라는 말을 공손한 영문 메일 문장으로 옮겨줘'
 
   it('a turn with no tool call shows the lead\'s answer alone, with no line above it and no first-line module', () => {
     const store = createBotThreads()
     store.begin('1', ask)
-    const reply = '이렇게 쓰면 돼요. I sincerely apologize for being late to the meeting.'
+    const reply = '이렇게 쓰면 돼요. I sincerely apologize for my late reply.'
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: reply })
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: reply })
     expect(store.thread('1').messages.map(message => message.text)).toEqual([ask, reply])
@@ -51,12 +51,12 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
 
   it('stack-3: a lookup\'s first line is the lead\'s own and stays after a reset, and nothing is held back from the stream', () => {
     const store = createBotThreads()
-    store.begin('1', '엔비디아 오늘 주가 알려줘')
+    store.begin('1', '애플 주식 지금 얼마야')
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 시세 확인할게요.\n\n' })
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '', reset: true })
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 1주에 181달러예요.' })
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: '지금 1주에 181달러예요.' })
-    expect(store.thread('1').messages.map(message => message.text)).toEqual(['엔비디아 오늘 주가 알려줘', '지금 시세 확인할게요.\n\n', '지금 1주에 181달러예요.'])
+    expect(store.thread('1').messages.map(message => message.text)).toEqual(['애플 주식 지금 얼마야', '지금 시세 확인할게요.\n\n', '지금 1주에 181달러예요.'])
     const ipc = source('ipc.ts')
     expect(ipc).not.toContain('ack: { channel,')
     expect(ipc).toContain("if (!signal.aborted) broadcast({ type: 'chat:token', channel, text })")
@@ -94,7 +94,7 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
   })
 
   it('a step line with no tool call after it is simply the start of the answer, one row', async () => {
-    const { trace, rows } = await lead('fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘', [], ['회의록부터 읽어볼게요.\n\n', '할 일은 세 가지예요.'])
+    const { trace, rows } = await lead('fixtures/meeting-notes.md 읽고 담당자별로 정리해줘', [], ['회의록부터 읽어볼게요.\n\n', '할 일은 세 가지예요.'])
     expect(trace.first?.text).toBe('회의록부터 읽어볼게요.')
     expect(rows.filter(row => row.role === 'assistant')).toEqual([{ role: 'assistant', text: '회의록부터 읽어볼게요.\n\n할 일은 세 가지예요.' }])
   })
@@ -102,7 +102,7 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
   it('a short ask answered with no tool call leaves no line above the answer, and the answer is posted as the model wrote it', () => {
     const store = createBotThreads()
     store.begin('1', ask)
-    const reply = '이렇게 쓰면 돼요. I apologize for being late to the meeting.'
+    const reply = '이렇게 쓰면 돼요. I apologize for the late reply.'
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: reply })
     expect(store.thread('1').messages.map(message => message.text)).toEqual([ask, reply])
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
@@ -127,12 +127,12 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
   })
 
   it('tells the lead nothing about a pending first line: its words are the answer from the start', async () => {
-    const { told } = await lead('엔비디아 오늘 주가 알려줘')
+    const { told } = await lead('애플 주식 지금 얼마야')
     expect(told).not.toMatch(/first line to the person is being sent|already sent to the person this turn/)
   })
 
   it('the host has no safety line for any ask, and naming the step is the lead\'s alone', async () => {
-    for (const message of ['엔비디아 오늘 주가 알려줘', '회의록 요약해줘', '이번 주 경쟁사 신기능 조사해줘']) {
+    for (const message of ['애플 주식 지금 얼마야', '회의록 요약해줘', '요즘 경쟁사 신제품 동향 알아봐줘']) {
       const { calls, trace } = await lead(message, [], ['지금 확인해 볼게요.\n\n'])
       expect(calls, message).toBe(1)
       expect(trace.first?.text, message).toBe('지금 확인해 볼게요.')
@@ -141,7 +141,7 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
   })
 
   it('takes thanks, praise and goodbyes to the lead like any message, in one model call, and shows the reply it writes', async () => {
-    for (const message of ['고마워 수고했어', '덕분에 살았어요', '내일 봐요']) {
+    for (const message of ['오늘 정말 고마웠어요', '덕분에 살았어요', '내일 봐요']) {
       const { calls, posted } = await lead(message, [], ['별말씀을요.'])
       expect(calls, message).toBe(1)
       expect(posted, message).toBe('별말씀을요.')
@@ -175,7 +175,7 @@ describe('the lead\'s words stream as written, before and between tool calls', (
 
   it('holds nothing back: every piece the lead streams reaches the thread as written', async () => {
     for (const narration of ['I\'ll read the file first.', 'I\'ll read the sales data and build the monthly summary workbook with a chart.', '3번 슬라이드 제목이 "지역별 실적"으로 되어 있네요. 그 부분만 바꿔요.']) {
-      const pieces = [narration, '3번 슬라이드 제목을 "핵심 지표"로 바꿨어요.']
+      const pieces = [narration, '그 장표의 제목을 "주요 성과"로 바꿨어요.']
       expect(await streamed(pieces), narration).toEqual(pieces)
     }
     expect(source('answer.ts')).not.toMatch(/firstLineState|held/)

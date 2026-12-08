@@ -108,14 +108,14 @@ describe('how the bot is told to talk', () => {
   it('leaves the first line to the lead itself, in the one -요 register and answer first, with no second prompt that echoes the request', () => {
     expect(SPEAK_RULE).toMatch(/in Korean only -요 endings, never -습니다 or 반말/)
     expect(SPEAK_RULE).toMatch(/Answer first, with no preface or recap/)
-    const lead = promptFor({ task: '엔비디아 오늘 주가 알려줘', flags: { desktop: false, tools: ['search_web'] } })
+    const lead = promptFor({ task: '애플 주식 지금 얼마야', flags: { desktop: false, tools: ['search_web'] } })
     expect(lead.system).toContain(SPEAK_RULE)
     expect(lead.system.replace(SPEAK_RULE, '')).not.toMatch(/"[^"]*[가-힣][^"]*"/)
   })
 
   it('answers a greeting, a thanks or a one-step question through the same one lead prompt as any work, whatever the wording', () => {
     const flags = { desktop: false, tools: ['search_web'] }
-    const systems = ['오후도 힘내요', '덕분에 살았어요', '광년은 몇 킬로미터야?', '엔비디아 오늘 주가 알려줘'].map(said => {
+    const systems = ['오후도 힘내요', '덕분에 살았어요', '광년은 몇 킬로미터야?', '애플 주식 지금 얼마야'].map(said => {
       const lead = promptFor({ task: said, flags })
       expect(lead.prompt).toContain(said)
       return lead.system

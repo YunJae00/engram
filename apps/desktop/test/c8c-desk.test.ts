@@ -150,8 +150,8 @@ describe('first lines across a document thread (D5, F1)', () => {
     for (const line of said) expect(prompt).toContain(line)
   })
   it('the lead gets the same prompt whatever an earlier line ends in, apart from that line', async () => {
-    const one = await told('lines-a', '3번 슬라이드 본문 고쳐줘', ['회의록 내용 정리할게요.', '장표 흐름 구성할게요.'])
-    const other = await told('lines-b', '3번 슬라이드 본문 고쳐줘', ['회의록 내용 정리할게요.', '장표 흐름 짜볼게요.'])
+    const one = await told('lines-a', '5번 장표 본문 다듬어줘', ['회의록 내용 정리할게요.', '장표 흐름 구성할게요.'])
+    const other = await told('lines-b', '5번 장표 본문 다듬어줘', ['회의록 내용 정리할게요.', '장표 흐름 짜볼게요.'])
     expect(other).toBe(one.replace('장표 흐름 구성할게요.', '장표 흐름 짜볼게요.'))
   })
 })

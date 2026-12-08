@@ -17,7 +17,7 @@ async function turn(draft: string, said: string, options: AgentLoopOptions = {})
 }
 async function deskTurn(draft: string, said: string, file: { name: string; text: string }) {
   const jobs: ToolSessionJob[] = [], voiced: string[] = [], seen: string[] = []
-  const read: AgentTool = { name: 'file_read', description: 'reads a saved file', argsSchema: { type: 'object' }, run: async args => args['path'] === file.name ? file.text : '' }
+  const read: AgentTool = { name: 'file_read', description: 'reads a saved file', argsSchema: { type: 'object' }, acts: false, run: async args => args['path'] === file.name ? file.text : '' }
   const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, quick: async (prompt: string) => { voiced.push(prompt); return '{"problems":[]}' }, runTools: async (job: ToolSessionJob) => {
     jobs.push(job)
     const out = await job.tools.find(tool => tool.name === 'file_read')!.run({ path: file.name })

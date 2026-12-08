@@ -10,7 +10,7 @@ import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
-const tool = (name: string, run: (args: Record<string, unknown>) => Promise<string> = async () => ''): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run })
+const tool = (name: string, run: (args: Record<string, unknown>) => Promise<string> = async () => ''): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, run })
 async function lead(message: string, menu: AgentTool[], draft: (job: ToolSessionJob) => Promise<string> = async () => '네.', files: Record<string, string> = {}) {
   const jobs: ToolSessionJob[] = []
   const engine = { id: 'claude', desktopToolIsolation: true, quick: async () => 'NONE', detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await draft(job) } } } as unknown as Engine
@@ -23,7 +23,7 @@ async function lead(message: string, menu: AgentTool[], draft: (job: ToolSession
 
 describe('c13c: a short ask has one owner for its reply shape', () => {
   it('a short ask gets the rules, menu and call shape of any other ask, with no host note of its own', async () => {
-    const menu = [tool('file_read'), tool('search_web'), tool('word_write')]
+    const menu = [tool('file_read'), tool('search_web'), { ...tool('word_write'), acts: true }]
     const short = await lead('‘다음 주 월요일 휴무입니다’를 일본어 한 줄로 써줘', menu)
     const work = await lead('분리수거 요일 안내문 워드로 만들어줘', menu)
     expect(short.job.system).toBe(work.job.system)

@@ -177,8 +177,8 @@ async function measure(engine: EngineId): Promise<void> {
   const lookup = await lead(engine, '도쿄 날씨', web.slice(0, 3), { lookup: true })
   out['lead-lookup'] = ruleText(lookup, '도쿄 날씨')
   shape['lead-lookup'] = { system: lookup.system, flags: flagsOf(web.slice(0, 3).map(one => one.name), { lookup: true }), menu: lookup.tools.map(one => one.name) }
-  const teammate = await lead(engine, '서울 날씨 찾아줘', web.slice(0, 3), { role: 'teammate', lookup: true, persona })
-  out['teammate'] = ruleText(teammate, '서울 날씨 찾아줘')
+  const teammate = await lead(engine, '인천 날씨 알아봐줘', web.slice(0, 3), { role: 'teammate', lookup: true, persona })
+  out['teammate'] = ruleText(teammate, '인천 날씨 알아봐줘')
   shape['teammate'] = { system: teammate.system, flags: flagsOf(web.slice(0, 3).map(one => one.name), { lookup: true }), menu: teammate.tools.map(one => one.name), persona }
   const helper: ToolSessionJob[] = []
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helper), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => web, onStep: () => {} }, '부산 날씨', 0)

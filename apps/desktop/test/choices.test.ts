@@ -15,7 +15,7 @@ const fake = (lead: (job: ToolSessionJob) => Promise<string>): Engine => ({
   run: async function* () { yield { type: 'result', text: '' } },
   runTools: async (job: ToolSessionJob) => ({ answer: await lead(job) }),
 }) as unknown as Engine
-const ask: AgentTool = { name: 'ask_person', description: 'ask', argsSchema: { type: 'object' }, run: async args => formatAsk(String(args['question']), args['options'] as string[]) }
+const ask: AgentTool = { name: 'ask_person', description: 'ask', argsSchema: { type: 'object' }, acts: false, run: async args => formatAsk(String(args['question']), args['options'] as string[]) }
 
 describe('a question\'s options are kept on its row', () => {
   it('stores the question alone with its options, and the next turn reads them under the question', async () => {

@@ -35,7 +35,7 @@ it('stack-8: no chat turn asks for light effort or picks a model; the result ste
   try {
     const jobs: { tools: string[]; tier?: string; effort?: string }[] = []
     const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push({ tools: job.tools.map(tool => tool.name), ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return { answer: '했어요.' } } } as unknown as Engine
-    const tools = ['ppt_build', 'file_read', 'file_edit_package', 'search_web'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => 'ok' }))
+    const tools = ['ppt_build', 'file_read', 'file_edit_package', 'search_web'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: !['file_read', 'search_web'].includes(name), run: async () => 'ok' }))
     for (const ask of ['다음 분기 채용 계획 PPT 4장 만들어줘', '그 덱에서 부록 슬라이드는 지워줘', '엔비디아 오늘 주가 알려줘'])
       await answer(await openWorld(dir, engine), ask, { tools })
     expect(jobs).toHaveLength(3)

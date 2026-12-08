@@ -47,7 +47,7 @@ it('keeps a first line where it was shown: ask, first line, the change, the answ
   replaced.noteUser(BOT, '아 그냥 도요타로 봐 줘', [], true)
   replaced.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
   replaced.handleEvent({ type: 'chat:done', channel, text: '도요타는 2,950엔이에요.' })
-  expect(said(replaced)).toEqual(['테슬라 오늘 주가 알려줘', '지금 시세 확인할게요.\n\n', '아 그냥 도요타로 봐 줘', '도요타는 2,950엔이에요.'])
+  expect(said(replaced)).toEqual([...said(live).slice(0, 3), '도요타는 2,950엔이에요.'])
   const early = createBotThreads(BOT)
   early.begin(BOT, '광주 전주 여수 날씨')
   early.noteUser(BOT, '아 순천도 넣어 줘', [], true)

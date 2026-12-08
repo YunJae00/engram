@@ -45,7 +45,7 @@ it('stack-9 (c9a Codex r3): the statistic row reaches the model with the rest; t
   expect(answer).toContain('더 찾으면')
   const quick = vi.fn(async () => '')
   let out = ''
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => held }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async () => held }
   const engine = { id: 'claude', quick, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer } } } as unknown as Engine
   const dir = await mkdtemp(join(tmpdir(), 'stack9-'))
   const result = await answerAsk(await openWorld(dir, engine), ask, { tools: [search], ack: { interactive: false } }).finally(() => rm(dir, { recursive: true, force: true }))

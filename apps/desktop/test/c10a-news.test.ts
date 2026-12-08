@@ -9,7 +9,7 @@ import { inside } from '../../../packages/core/test/outside-text.js'
 async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn(async () => '')
   let out = '', ran = 0
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => { ran++; return page } }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async () => { ran++; return page } }
   const engine = { id: 'claude', quick, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const dir = await mkdtemp(join(tmpdir(), 'c10a-news-'))
   try {
