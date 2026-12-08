@@ -143,11 +143,12 @@ it('a block or a removal decided while a friend has more questions queued ends t
   }
 })
 
-it('what a friend may reach is read from the current record when a queued answer starts: hiding the bot or turning sharing off meanwhile refuses it with no model call', async () => {
-  for (const [change, state] of [[{ shows: [] }, 'hidden'], [{ on: false }, 'not_shared']] as const) {
+it('what a friend may reach is read from the current record when a queued answer starts: a bot hidden meanwhile is refused with no model call, and sharing turned off meanwhile leaves the work out of the answer\'s context', async () => {
+  for (const change of [{ shows: [] }, { on: false }]) {
     let started: () => void = () => {}, release: (said: OwnerSaid) => void = () => {}
     const running = new Promise<void>(done => { started = done })
     const { sodam, nuri, room } = await workshop(async job => {
+      if (nuri.jobs.length > 1) return '그건 제가 말씀드릴 수 없어요.'
       started()
       await job.tools[0]!.run({ question: '책상 치수 알려줘도 될까요?' }, { task: '' })
       return '책상은 가로 120이에요.'
@@ -159,9 +160,16 @@ it('what a friend may reach is read from the current record when a queued answer
     await nuri.desk.share((await readFriends(nuri.paths)).friends[0]!, change)
     release('approve')
     await Promise.all([first, second])
-    expect(nuri.jobs, state).toHaveLength(1)
-    expect((await readExchanges(nuri.paths)).map(one => one.state), state).toEqual(['answered', state])
-    expect((await said(sodam.paths, room)).slice(-2), state).toEqual(['대패: 책상은 가로 120이에요.', state])
+    if ('shows' in change) {
+      expect(nuri.jobs).toHaveLength(1)
+      expect((await readExchanges(nuri.paths)).map(one => one.state)).toEqual(['answered', 'hidden'])
+      expect((await said(sodam.paths, room)).slice(-2)).toEqual(['대패: 책상은 가로 120이에요.', 'hidden'])
+    } else {
+      expect(nuri.jobs).toHaveLength(2)
+      expect(nuri.jobs[0]!.prompt).toContain('의자 다리 네 개 깎기 끝')
+      expect(nuri.jobs[1]!.prompt).not.toContain('의자 다리 네 개 깎기 끝')
+      expect((await said(sodam.paths, room)).slice(-2)).toEqual(['대패: 책상은 가로 120이에요.', '대패: 그건 제가 말씀드릴 수 없어요.'])
+    }
   }
 })
 
@@ -191,11 +199,22 @@ it('the eleventh question in a minute is refused before any model runs, writes o
   expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(10)
 }, 30_000)
 
-it('with sharing off nothing runs, and a message to a friend that is off waits in the outbox and the room says so', async () => {
-  const { hub, sodam, nuri, room } = await workshop(async () => '네.')
+it('with sharing off the addressed bot still answers as itself from an empty data context, and a hidden bot is still refused before any model call', async () => {
+  const { sodam, nuri, room } = await workshop(async () => '그런 건 제가 알려 드릴 수가 없어요.')
   await changeFriends(nuri.paths, friends => { for (const one of friends) one.scopes = [] })
-  expect(await ask(sodam, room, '요즘 바빠?')).toBe('not_shared')
-  expect(nuri.jobs).toEqual([])
+  expect(await ask(sodam, room, '다음 달 납품 일정 어떻게 돼?')).toBe('answered')
+  const [job] = nuri.jobs
+  expect(job!.tools.map(one => one.name)).toEqual(['ask_owner'])
+  expect(`${job!.system}${job!.opening ?? ''}`).toContain('You are 대패')
+  expect(`${job!.system}${job!.opening ?? ''}${job!.prompt}`).not.toMatch(/의자 다리|화분|work status below/)
+  expect((await said(sodam.paths, room)).at(-1)).toBe('대패: 그런 건 제가 알려 드릴 수가 없어요.')
+  await nuri.desk.share((await readFriends(nuri.paths)).friends[0]!, { shows: [] })
+  expect(await ask(sodam, room, '그럼 언제쯤 한가해?')).toBe('hidden')
+  expect(nuri.jobs).toHaveLength(1)
+})
+
+it('a message to a friend that is off waits in the outbox and the room says so', async () => {
+  const { hub, sodam, nuri, room } = await workshop(async () => '네.')
   hub.off(nuri.address)
   await new Promise(done => setTimeout(done, 20))
   await sodam.desk.send(room, '요즘 바빠?')

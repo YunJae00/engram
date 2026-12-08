@@ -19,7 +19,6 @@ export function guard(friend: Friend | undefined, question: string, now: Date, l
   const today = friend.day?.date === localDay(now) ? friend.day.asked : 0
   if (lastMinute.filter(at => at > now.getTime() - 60_000).length >= RATE_MINUTE || today >= RATE_DAY) return 'rate'
   if (question.length > QUESTION_CHARS) return 'too_long'
-  if (!friend.scopes.includes('work')) return 'not_shared'
   return undefined
 }
 

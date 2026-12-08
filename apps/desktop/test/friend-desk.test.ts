@@ -61,11 +61,11 @@ it('every step of making a friend reports only where the friendship stands, neve
   }
 })
 
-it('a question from an active friend with nothing shared comes back not shared, and after a block or a removal the friend is closed at the hello', async () => {
+it('a question from an active friend with nothing shared still goes on to the answer step, which here has no model and gives no answer, and after a block or a removal the friend is closed at the hello', async () => {
   const hub = pairedHub(), { sodam, nuri } = await befriend(hub)
   await changeFriends(sodam.paths, friends => { for (const one of friends) one.scopes = [] })
   const asking = await knock(hub, nuri.secrets, sodam.address, '127.0.0.3')
-  expect(await asking!.wait((await asking!.send({ id: 'q1', text: '의자 다리 몇 개 남았어?' })).id)).toMatchObject({ state: 'TASK_STATE_REJECTED', refused: 'not_shared' })
+  expect(await asking!.wait((await asking!.send({ id: 'q1', text: '의자 다리 몇 개 남았어?' })).id)).toMatchObject({ state: 'TASK_STATE_REJECTED', refused: 'no_answer' })
   const [friend] = (await readFriends(sodam.paths)).friends
   await sodam.desk.block(friend!)
   await asking!.closed

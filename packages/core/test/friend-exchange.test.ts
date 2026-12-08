@@ -15,14 +15,14 @@ const keyOf = async () => {
 const now = new Date(2026, 11, 7, 10, 0)
 const friend = (over: Partial<Friend> = {}): Friend => ({ id: 'a', key: 'k', name: '대패', bot: '대패', owner: '누리', status: 'active', scopes: ['work'], addedAt: now.toISOString(), ...over })
 
-it('the guards are tried in order: active now, then the rate, then the size, then a scope', () => {
+it('the guards are tried in order: active now, then the rate, then the size; scopes never refuse a question', () => {
   const long = 'ㄱ'.repeat(8_001), full = Array.from({ length: RATE_MINUTE }, () => now.getTime() - 1_000)
   expect(guard(undefined, long, now, full)).toBe('removed')
   expect(guard(friend({ status: 'pending' }), long, now, full)).toBe('removed')
   expect(guard(friend({ status: 'blocked', scopes: [] }), long, now, full)).toBe('blocked')
   expect(guard(friend({ scopes: [] }), long, now, full)).toBe('rate')
   expect(guard(friend({ scopes: [] }), long, now, [])).toBe('too_long')
-  expect(guard(friend({ scopes: [] }), '의자 다 됐어?', now, [])).toBe('not_shared')
+  expect(guard(friend({ scopes: [] }), '의자 다 됐어?', now, [])).toBeUndefined()
   expect(guard(friend(), '의자 다 됐어?', now, [])).toBeUndefined()
 })
 

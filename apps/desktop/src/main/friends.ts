@@ -113,7 +113,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   const access = async (id: string, addressed: string): Promise<{ refused: Refusal } | { friend: Friend; bot: Bot }> => {
     const friend = closed ? undefined : (await book()).friends.find(one => one.id === id)
     const bot = friend?.status === 'active' ? addressedBot(friend, await loadBots(deps.paths), addressed) : undefined
-    const refused: Refusal | undefined = closed ? 'no_answer' : friend?.status === 'blocked' ? 'blocked' : friend?.status !== 'active' ? 'removed' : !friend.scopes.includes('work') ? 'not_shared' : bot ? undefined : 'hidden'
+    const refused: Refusal | undefined = closed ? 'no_answer' : friend?.status === 'blocked' ? 'blocked' : friend?.status !== 'active' ? 'removed' : bot ? undefined : 'hidden'
     return refused || !friend || !bot ? { refused: refused ?? 'removed' } : { friend, bot }
   }
 
@@ -152,7 +152,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const shared = await sharedWith(deps.paths, fresh.friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
       tick()
       const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
-      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
+      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }, !!shared), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
     })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
