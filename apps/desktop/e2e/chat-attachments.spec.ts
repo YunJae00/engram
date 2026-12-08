@@ -146,6 +146,27 @@ test('going to another room window and coming back preserves and sends the multi
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().getByRole('img', { name: 'pixel.png' })).toBeVisible()
 })
 
+test('in a small room window an image and a long draft stay inside a bounded composer, with attach and Send on screen', async () => {
+  await page.setViewportSize({ width: 340, height: 420 })
+  const pixel = await app.evaluate(({ nativeImage }) => nativeImage.createFromBitmap(Buffer.from([255, 0, 0, 255]), { width: 1, height: 1 }).toPNG().toString('base64'))
+  await page.getByTestId('bots-input-files').setInputFiles({ name: 'tiny.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') })
+  await expect(page.getByLabel('Attached files').getByRole('img', { name: 'tiny.png' })).toBeVisible()
+  const draft = Array.from({ length: 24 }, (_, i) => `Note ${i + 1} about the picture.`).join('\n')
+  await page.getByTestId('bots-input').fill(draft)
+  const input = page.getByTestId('bots-input')
+  await expect.poll(() => input.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
+  for (const id of ['bots-input-send', 'bots-input-add']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 })
+  const composer = (await page.locator('.bots-write').boundingBox())!
+  expect(composer.y + composer.height).toBeLessThanOrEqual(420)
+  expect(composer.height).toBeLessThanOrEqual(420 * 0.7)
+  expect((await page.getByTestId('bots-thread').boundingBox())!.height).toBeGreaterThan(40)
+  await page.getByTestId('bots-input-send').click()
+  await expect(input).toHaveValue('')
+  await expect(page.getByLabel('Attached files')).toHaveCount(0)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
+  await page.setViewportSize({ width: 1280, height: 840 })
+})
+
 test('long pasted text previews stay bounded while copy preserves the entire saved text', async () => {
   const text = 'Reference for the task\n' + 'Detailed source material.\n'.repeat(3000) + '마지막 줄 😀'
   await page.getByTestId('bots-input').evaluate((node, text) => {

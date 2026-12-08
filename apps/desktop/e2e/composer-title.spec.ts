@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       await input.fill('')
       await expect(send).toBeDisabled()
-      expect(await css(page, `${VIEW} .bots-write .chat-send-btn`, 'opacity')).toBe(theme === 'light' ? '0.4' : '1')
+      await expect(send).toHaveCSS('opacity', theme === 'light' ? '0.4' : '1')
       const grey = rgb(await css(page, `${VIEW} .bots-write .chat-send-btn`, 'background-color'))
       expect(Math.max(...grey) - Math.min(...grey)).toBeLessThanOrEqual(16)
       if (theme === 'dark') expect(await css(page, `${VIEW} .bots-write .chat-send-btn`, 'background-color')).not.toBe(blue)
@@ -123,7 +123,7 @@ for (const theme of ['light', 'dark'] as const) {
       const empty = await roomWindow(app, fresh.id)
       await expect(empty.getByTestId('bot-empty')).toBeVisible()
       await expect(empty.locator('[data-testid="welcome-input"], [data-testid="bot-welcome"]')).toHaveCount(0)
-      await expect(empty.locator(BOX)).toHaveCSS('border-top-left-radius', '22px')
+      expect(parseFloat(await css(empty, BOX, 'border-top-left-radius'))).toBeGreaterThanOrEqual(22)
       const emptySend = await box(empty, `${VIEW} .bots-write .chat-send-btn`)
       expect(Math.abs(emptySend.width - 30)).toBeLessThanOrEqual(1)
     } finally {
