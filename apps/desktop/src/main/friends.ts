@@ -110,17 +110,26 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return { friend: { ...friend }, bot }
   })
 
-  async function answerFriend(friend: Friend, bot: Bot, question: string, waiting: () => void, files: readonly string[]): Promise<Outcome> {
+  const access = async (id: string, addressed: string): Promise<{ refused: Refusal } | { friend: Friend; bot: Bot }> => {
+    const friend = closed ? undefined : (await book()).friends.find(one => one.id === id)
+    const bot = friend?.status === 'active' ? addressedBot(friend, await loadBots(deps.paths), addressed) : undefined
+    const refused: Refusal | undefined = closed ? 'no_answer' : friend?.status === 'blocked' ? 'blocked' : friend?.status !== 'active' ? 'removed' : !friend.scopes.includes('work') ? 'not_shared' : bot ? undefined : 'hidden'
+    return refused || !friend || !bot ? { refused: refused ?? 'removed' } : { friend, bot }
+  }
+
+  async function answerFriend(id: string, addressed: string, question: string, waiting: () => void, files: readonly string[]): Promise<Outcome> {
     const abort = new AbortController()
     let ended: Refusal | undefined, clock: NodeJS.Timeout | undefined
     const end = (reason: Refusal) => { ended ??= reason; abort.abort() }
     const step = { stop: end }
-    steps.set(friend.id, new Set([...steps.get(friend.id) ?? [], step]))
-    const status = closed ? undefined : (await book()).friends.find(one => one.id === friend.id)?.status
-    if (status !== 'active' || ended) {
-      steps.get(friend.id)?.delete(step)
-      return { refused: ended ?? (closed ? 'no_answer' : status === 'blocked' ? 'blocked' : 'removed') }
+    steps.set(id, new Set([...steps.get(id) ?? [], step]))
+    const opened = await access(id, addressed)
+    if ('refused' in opened || ended) {
+      steps.get(id)?.delete(step)
+      return { refused: ended ?? ('refused' in opened ? opened.refused : 'removed') }
     }
+    const { friend } = opened
+    let bot = opened.bot
     const room = roomOf(friend)
     await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name }, ...files.length ? { attachments: [...files] } : {} })
     const tick = () => { clearTimeout(clock); clock = setTimeout(() => end('no_answer'), ANSWER_MS) }
@@ -137,15 +146,18 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const run = (async (): Promise<Outcome> => {
       const ready = await deps.answer.engine()
       if (!ready) return { refused: 'no_answer' }
-      const shared = await sharedWith(deps.paths, friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
       tick()
-      const read = await Promise.all(files.map(id => deps.files!.text(id, abort.signal)))
+      const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
+      const fresh = await access(id, addressed)
+      if ('refused' in fresh) return fresh
+      bot = fresh.bot
+      const shared = await sharedWith(deps.paths, fresh.friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
       const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
     })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
     const outcome = await run
-    steps.get(friend.id)?.delete(step)
+    steps.get(id)?.delete(step)
     if ('answer' in outcome) await keepTurn(room, { role: 'assistant', text: outcome.answer, by: { id: bot.id, name: bot.name } })
     else if (outcome.refused !== 'blocked' && outcome.refused !== 'removed') await keepState(room, outcome.refused)
     return outcome
@@ -167,7 +179,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   const serveOne = async (id: string, question: string, waiting: () => void, files: FriendFile[], bot?: string): Promise<Outcome> => {
     const admitted = await admit(id, question, files, await loadBots(deps.paths), bot)
     const kept = 'refused' in admitted ? undefined : await keepFiles(files)
-    const outcome: Outcome = 'refused' in admitted ? { refused: admitted.refused } : !kept ? { refused: 'file_refused' } : await inLane(id, () => answerFriend(admitted.friend, admitted.bot, question, waiting, kept))
+    const outcome: Outcome = 'refused' in admitted ? { refused: admitted.refused } : !kept ? { refused: 'file_refused' } : await inLane(id, () => answerFriend(id, admitted.bot.id, question, waiting, kept))
     const friend = admitted.friend
     if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, ...'answer' in outcome ? { answer: outcome.answer } : {}, ...files.length ? { files: sized(files) } : {}, state: 'answer' in outcome ? 'answered' : outcome.refused })
     return outcome
