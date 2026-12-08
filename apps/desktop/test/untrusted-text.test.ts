@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { repoPath } from '../../../scripts/repo-path.mjs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -52,7 +53,7 @@ it.each([
 it('the only HTML a renderer injects is the answer renderer\'s, so untrusted text has one way onto the page', () => {
   const root = join(import.meta.dirname, '../src/renderer/src')
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(file => /\.tsx?$/.test(file))
-  const injecting = files.filter(file => /dangerouslySetInnerHTML|\.innerHTML\s*=|outerHTML\s*=|insertAdjacentHTML|document\.write/.test(readFileSync(join(root, file), 'utf8')))
+  const injecting = files.filter(file => /dangerouslySetInnerHTML|\.innerHTML\s*=|outerHTML\s*=|insertAdjacentHTML|document\.write/.test(readFileSync(join(root, file), 'utf8'))).map(file => repoPath(root, join(root, file)))
   expect(injecting).toEqual(['components/Answer.tsx'])
   expect(readFileSync(join(root, 'components/Answer.tsx'), 'utf8')).toMatch(/dangerouslySetInnerHTML=\{\{ __html: answerHtml\(/)
 })
