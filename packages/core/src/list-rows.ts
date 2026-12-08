@@ -10,6 +10,7 @@ export interface ListRow {
   kind: 'bot' | 'friend'
   name: string
   line: string
+  lang: 'ko' | 'en'
   mine: boolean
   at?: string
   unread: number
@@ -34,9 +35,11 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
   const said = turns.filter(turn => !turn.progress && turn.text.trim())
   const last = said.at(-1)
   const seen = input.seen[room] ?? input.since
+  const asked = [...said].reverse().find(turn => turn.role === 'user')?.text ?? said[0]?.text ?? ''
   return {
     room, kind, name,
     line: last ? lineOf(last.text) : '',
+    lang: /[\uac00-\ud7a3]/.test(asked) ? 'ko' : 'en',
     mine: last?.role === 'user',
     ...last ? { at: last.at } : {},
     unread: said.filter(turn => turn.role === 'assistant' && turn.at > seen).length,
