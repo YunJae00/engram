@@ -37,7 +37,7 @@ const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)]
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1748, 'lead-runner-tools': 14460, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2061, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2050, 'app-lead-full': 2050, 'app-merge': 5012, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1748, 'lead-runner-tools': 13987, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2061, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2050, 'app-lead-full': 2050, 'app-merge': 5012, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -161,10 +161,10 @@ async function measure(engine: EngineId): Promise<void> {
   out['lead-runner'] = ruleText(jobs[0]!, task).replaceAll(dir, '/w').replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000')
   out['lead-runner-tools'] = toolText(jobs[0]!.tools)
   shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names, { native: jobs[0]!.native! }), menu: jobs[0]!.tools.map(one => one.name), self: { name: 'Openus' } }
-  const tools = worldTools(world, task)
+  const laneTools = (lane: string) => worldTools({ ...world, botId: lane.slice('bot-'.length) }, task)
   const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
-  await runBot({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'teammate', lookup: true, persona })
-  await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helps), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => tools, onStep: () => {} }, task, 0)
+  await runBot({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: laneTools(`bot-${world.botId}~team-m1`).filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'teammate', lookup: true, persona })
+  await lookAsHelper({ channel: `bot-${world.botId}`, engine: recorder(engine, helps), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async lane => laneTools(lane), onStep: () => {} }, task, 0)
   out['teammate-reads-tools'] = toolText(reads[0]!.tools)
   out['helper-tools'] = toolText(helps[0]!.tools)
   if (engine === 'claude') Object.assign(runner, { names, lead: jobs[0]!, dir, menus: { lead: jobs[0]!.tools, reads: reads[0]!.tools, helper: helps[0]!.tools } })
@@ -222,7 +222,7 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'build', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'build', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }

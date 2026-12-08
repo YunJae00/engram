@@ -68,7 +68,8 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
   const insisted = new Set<string>()
   if (deps.courier) {
     const courier = measuredCourier(deps.courier, deps.onMetric)
-    if (deps.batchReads !== false) tools.push(browserReadBatch(courier, deps.wallMet, deps.onMetric))
+    const batch = deps.batchReads !== false
+    if (batch) tools.push(browserReadBatch(courier, deps.wallMet, deps.onMetric))
     tools.push(
       {
         name: 'open_page', acts: false,
@@ -187,9 +188,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             `results for "${query}" at ${page.url || url}:`,
             ...(links.length > 0
               ? [
-                  'Results, each as title — its own address — what it says — its date. Answer from them when they hold the fact and cite that result\'s address; open one (read_pages for several) only for a number none of them shows.',
+                  `Results, each as title — its own address — what it says — its date. Answer from them when they hold the fact and cite that result's address; open one${batch ? ' (read_pages for several)' : ''} only for a number none of them shows.`,
                   ...(period && older.length ? [`${recent.length ? `The first ${recent.length} are from the last ${period}; the ones after them are` : `None is from the last ${period}: these are`} older, most recent first, and say their year. Each row is a different event. When the recent ones hold fewer of what the person asked for than the number they asked for, the next most recent older ones fill that number, each with its own date and year.`] : []),
-                  ...(counted ? [`They asked for ${count}: list the ${count} rows that are what they asked for, each with its own article address and its date; a row that only touches the topic (a statistic, a plan, an opinion piece) is not one. When a title does not say enough, open the article (read_pages). When fewer than ${count} are here, search once more in other words before you answer.`] : []),
+                  ...(counted ? [`They asked for ${count}: list the ${count} rows that are what they asked for, each with its own article address and its date; a row that only touches the topic (a statistic, a plan, an opinion piece) is not one. When a title does not say enough, open the article${batch ? ' (read_pages)' : ''}. When fewer than ${count} are here, search once more in other words before you answer.`] : []),
                   ...links.map(one => `- ${[one.title.slice(0, RESULT_TITLE_CAP), one.url, one.snippet, one.date].filter(Boolean).join(' — ')}`),
                   '',
                 ]

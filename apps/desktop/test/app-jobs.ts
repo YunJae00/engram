@@ -223,7 +223,7 @@ export async function helperJob(engineId: EngineId, root: string, question = 'ë¶
   const jobs: ToolSessionJob[] = []
   const world = await openWorld(root, recorder(engineId, []))
   await fitMachine(world, root, {}, [], () => undefined)
-  await lookAsHelper({ channel: `bot-${world.botId}`, engine: recorder(engineId, jobs), workdir: core.engineCwd(world.paths), guided: false, toolsFor: async () => worldTools(world, question), onStep: () => undefined }, question, 0)
+  await lookAsHelper({ channel: `bot-${world.botId}`, engine: recorder(engineId, jobs), workdir: core.engineCwd(world.paths), guided: false, toolsFor: async lane => worldTools({ ...world, botId: lane.slice('bot-'.length) }, question), onStep: () => undefined }, question, 0)
   return jobs[0]!
 }
 

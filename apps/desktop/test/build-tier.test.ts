@@ -15,7 +15,7 @@ const READS = [
   'ask_peer', 'ask_person', 'assign', 'choose', 'connect', 'desk_activity', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook',
   'find_files', 'find_procedure', 'friend', 'hover', 'keep_in_mind', 'look', 'notifications', 'open_page', 'page_each',
   'page_steps', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit', 'propose_note', 'read_attachment', 'read_note', 'read_open_page',
-  'read_pages', 'reveal', 'run_procedure', 'schedule', 'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer',
+  'reveal', 'run_procedure', 'schedule', 'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer',
   'stop', 'team', 'teammate_settings', 'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'work_calculate',
 ]
 const ACTS = [

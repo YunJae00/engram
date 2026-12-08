@@ -146,3 +146,15 @@ describe('the tool kit built from plain inputs', () => {
     expect(deck).toContain('checked')
   })
 })
+
+describe('who reads several pages in one call', () => {
+  const webOf = (channel: string, web?: Inputs['web']) => toolKit({ paths, channel, log: () => undefined, retrieve: async () => [], courier: agentCourier({ network: offline, touchedAt: () => 0, lane: channel }), ...(web ? { web } : {}) }).web.map(tool => tool.name)
+
+  it('the voice in a room reads one page at a time and hands several to the team; a teammate or helper keeps the batch reader', () => {
+    expect(webOf('bot-greenhouse')).toContain('open_page')
+    expect(webOf('bot-greenhouse')).not.toContain('read_pages')
+    expect(webOf('bot-greenhouse~team-m2')).toContain('read_pages')
+    expect(webOf('bot-greenhouse~look-1')).toContain('read_pages')
+    expect(webOf('bot-greenhouse~team-m2', { batchReads: false })).not.toContain('read_pages')
+  })
+})

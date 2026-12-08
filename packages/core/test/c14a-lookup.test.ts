@@ -8,14 +8,14 @@ import { judged, JUDGED } from './rules.js'
 
 const ASK = '국내 로봇 스타트업 인수 뉴스 4개'
 const row = (n: number, title: string) => ({ title, url: `https://press-${n}.example/${n}`, says: `로봇 업계 소식 ${n}`, when: `${n}일 전` })
-function finder(rows: ReturnType<typeof row>[]) {
+function finder(rows: ReturnType<typeof row>[], batchReads = true) {
   const fetched: string[] = []
   const fetchPage = async (url: string, signal?: AbortSignal) => {
     fetched.push(url)
     if (signal?.aborted) throw new Error('stopped')
     return { url, title: '', text: rows.map(one => `${one.title}\n${one.says}\n`).join('\n'), links: rows.flatMap(one => [{ text: one.title, url: one.url }, { text: one.when, url: one.url }]) }
   }
-  const tool = navigationTools({ courier: { fetchPage }, guided: false, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
+  const tool = navigationTools({ courier: { fetchPage }, guided: false, batchReads, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
   return { fetched, tool }
 }
 const addresses = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
@@ -97,6 +97,10 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     const out = await finder(four).tool.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(out).toContain('When a title does not say enough, open the article (read_pages).')
     expect(out).toContain('open one (read_pages for several) only for a number none of them shows')
+    const single = await finder(four, false).tool.run({ query: ASK, kind: 'news' }, { task: ASK })
+    expect(single).toContain('When a title does not say enough, open the article. When fewer')
+    expect(single).toContain('open one only for a number none of them shows')
+    expect(single).not.toContain('read_pages')
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember)).tool).toBeUndefined()
   })
 })
