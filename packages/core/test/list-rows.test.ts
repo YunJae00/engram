@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { lineOf, listRows, type ListBot, type ListInput } from '../src/list-rows.js'
+import { lineOf, listRows, turnKey, type ListBot, type ListInput } from '../src/list-rows.js'
 
 const since = '2026-12-08T00:00:00.000Z'
 const bot = (id: string, createdAt: string, extra: Partial<ListBot> = {}): ListBot => ({ id, name: id, createdAt, turns: [], ...extra })
@@ -35,7 +35,7 @@ it('a row carries the last said line, its time, who said it, unread replies sinc
     { role: 'assistant' as const, text: '', at: '2026-12-08T01:00:02.000Z', progress: true },
     { role: 'assistant' as const, text: '**부산**은 지금 [맑아요](https://weather.example)\n\n| 도시 | 날씨 |', at: '2026-12-08T01:00:09.000Z' },
   ]
-  const rows = listRows(input({ bots: [bot('lead', '2026-01-01', { primary: true, turns })], working: ['lead'], seen: { lead: '2026-12-08T01:00:05.000Z' } }))
+  const rows = listRows(input({ bots: [bot('lead', '2026-01-01', { primary: true, turns })], working: ['lead'], seen: { lead: turnKey(turns[2]!) } }))
   expect(rows.people[0]!.rows[0]).toMatchObject({ line: '부산은 지금 맑아요', at: '2026-12-08T01:00:09.000Z', mine: false, unread: 1, working: true })
   const unseen = listRows(input({ bots: [bot('lead', '2026-01-01', { turns })] }))
   expect(unseen.people[0]!.rows[0]!.unread).toBe(2)

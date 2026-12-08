@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { listRows, type ListBot, type ListInput } from '../../../packages/core/src/list-rows.js'
+import { listRows, turnKey, type ListBot, type ListInput } from '../../../packages/core/src/list-rows.js'
 
 const bot = (id: string, turns: ListBot['turns']): ListBot => ({ id, name: id, createdAt: '2026-01-01T00:00:00.000Z', turns })
 const a = { role: 'assistant' as const, text: 'one', at: '2026-01-02T00:00:01.000Z' }
@@ -9,8 +9,8 @@ const rowOf = (over: Partial<ListInput>, id = 'x') => listRows(input(over)).peop
 
 it('a row counts the bot answers after the room was last seen, and working is its own flag', () => {
   expect(rowOf({ bots: [bot('x', [a, b])] })).toMatchObject({ unread: 2, working: false, line: 'two', mine: false })
-  expect(rowOf({ bots: [bot('x', [a, b])], seen: { x: a.at } }).unread).toBe(1)
-  expect(rowOf({ bots: [bot('x', [a, b])], seen: { x: b.at } }).unread).toBe(0)
+  expect(rowOf({ bots: [bot('x', [a, b])], seen: { x: turnKey(a) } }).unread).toBe(1)
+  expect(rowOf({ bots: [bot('x', [a, b])], seen: { x: turnKey(b) } }).unread).toBe(0)
   expect(rowOf({ bots: [bot('x', [a, b])], since: b.at }).unread).toBe(0)
   expect(rowOf({ bots: [bot('x', [a])], working: ['x'] })).toMatchObject({ unread: 1, working: true })
 })
@@ -23,6 +23,6 @@ it('my own turns, progress lines and blank answers are never unread and never th
 })
 
 it('unread is kept per room', () => {
-  const rows = listRows(input({ bots: [bot('x', [a, b]), bot('y', [a])], seen: { x: b.at } })).people[0]!.rows
+  const rows = listRows(input({ bots: [bot('x', [a, b]), bot('y', [a])], seen: { x: turnKey(b) } })).people[0]!.rows
   expect(rows.map(row => [row.room, row.unread])).toEqual([['x', 0], ['y', 1]])
 })
