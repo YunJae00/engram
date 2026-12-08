@@ -1,7 +1,7 @@
 {
   "name": "desktop",
   "private": true,
-  "version": "0.8.148",
+  "version": "0.8.149",
   "license": "MIT",
   "description": "Openus — a self-organizing knowledge vault with an AI librarian",
   "author": "YunJae Kwon",
