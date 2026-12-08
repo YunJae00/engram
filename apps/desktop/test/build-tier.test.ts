@@ -4,6 +4,7 @@ import type { Engine, ToolSessionJob, ToolSessionResult } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
 import { chatMenu } from '../src/main/tool-kit.js'
+import { readsMacPermissions } from '../src/main/desktop-opt-in.js'
 import { appWorld, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -22,7 +23,7 @@ const ACTS = [
   'app_press', 'app_read', 'app_set', 'app_text', 'capture_evidence', 'compose_live_document', 'desktop_action', 'desktop_sequence',
   'edit_live_document', 'excel_read', 'excel_workbooks', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package',
   'find_skills', 'keep_how_to', 'list_apps', 'open_skill', 'list_windows', 'look_desktop', 'open_app', 'outlook_calendar', 'outlook_draft', 'outlook_mail', 'outlook_read',
-  'permission_state', 'ppt_build', 'ppt_edit', 'ppt_read', 'read_desktop', 'read_live_document', 'render_file', 'system_volume', 'word_edit',
+  ...(readsMacPermissions() ? ['permission_state'] : []), 'ppt_build', 'ppt_edit', 'ppt_read', 'read_desktop', 'read_live_document', 'render_file', 'system_volume', 'word_edit',
   'word_read', 'word_write',
 ]
 
