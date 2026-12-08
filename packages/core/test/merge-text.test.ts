@@ -31,7 +31,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('assign, steer and schedule say what one call does and returns, at most 220, with no Korean and no other tool\'s name; schedule ends no turn', () => {
     const assign = assignTool({} as VaultPaths, host, () => undefined), steer = steerTool({} as VaultPaths, host, () => undefined)
     const duty = scheduleTool({ ...SCHEDULE, watchable: ['notifications'] }), plain = scheduleTool(SCHEDULE)
-    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([209, 194, 194, 194])
+    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([220, 194, 194, 194])
     for (const tool of [assign, steer, duty]) expect(tool.description).not.toMatch(/\p{Script=Hangul}|\b(?:assign|steer|schedule|stop)\b/u)
     expect(duty.closes).toBeUndefined()
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }

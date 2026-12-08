@@ -1410,7 +1410,7 @@ test('the job menu with steer and stop sends the model no more text than assign 
 
 test('assign says who it is for, that it never waits and where a handed-on result goes, so a named-teammate or two-step ask is not done by the lead or the waiting hire menu', () => {
   const said = assignTool({} as never, {} as AssignHost, () => {}).description
-  expect(said).toBe('Hand an ask\'s parts to teammates or helpers: they run side by side, faster than you doing them one by one; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.')
+  expect(said).toBe('Start a background job and leave its parts to it: teammates or helpers do them at once, faster than you one by one; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.')
 })
 
 test('a chained ask with the names as they are on the team goes to the team as it is with nobody added, and assign\'s description holds no Korean', async () => {
