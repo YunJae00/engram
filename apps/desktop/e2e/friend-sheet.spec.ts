@@ -74,6 +74,9 @@ test('two people become friends through the add-friend sheet, and one sees the o
   await give.getByTestId('friend-open').click()
   await expect(give.getByTestId('friend-outcome')).toHaveAttribute('data-ok', 'true')
   await expect(give.getByTestId('friend-outcome')).toContainText('Haram')
+  await expect(take.getByTestId('friend-outcome')).toHaveAttribute('data-ok', 'true')
+  await expect(take.getByTestId('friend-outcome')).toContainText('Sodam')
+  await far.list.keyboard.press('Escape')
   await near.list.keyboard.press('Escape')
 
   await expect.poll(async () => (await readFriends(far.paths)).friends.map(one => [one.owner, one.status]), { timeout: 30_000 }).toEqual([['Sodam', 'active']])

@@ -697,7 +697,7 @@ export function registerIpc(ctx: VaultContext): void {
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: room => broadcast({ type: 'room:changed', room }),
-  }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: () => broadcast({ type: 'room:changed', room: '' }) })
+  }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   onRoomFocus(room => void look(room).then(() => broadcast({ type: 'room:changed', room })))
   hearLink = async link => {
@@ -711,13 +711,11 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); return open ? readBotTranscript(paths, open) : [] })
   const sheetLink = (link: unknown): FriendSheetDto => typeof link === 'string' ? { link, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: true }
   ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => sheetLink((await friends.invite())['link']))
-  ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto> => {
+  ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
     if (typeof text !== 'string' || !text.trim() || text.length > 4000) return { refused: true }
     const done = await friends.accept(text.trim()).catch((error: unknown) => { flog('friends', error); return {} as Record<string, unknown> })
     if (typeof done['reply'] === 'string') return sheetLink(done['reply'])
-    const friend = done['friend'] as { name: string; owner: string } | undefined
-    if (!friend) return { refused: true }
-    return { added: friend.owner || friend.name }
+    return done['friend'] ? null : { refused: true }
   })
   ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
     const files = Array.isArray(attachments) && attachments.every(one => typeof one === 'string') ? attachments as string[] : []

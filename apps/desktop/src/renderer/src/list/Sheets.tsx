@@ -51,7 +51,7 @@ function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto
   const go = () => {
     if (!text.trim() || busy) return
     setBusy(true)
-    void api.friendAccept(text).then(onDone, () => onDone({ refused: true })).finally(() => setBusy(false))
+    void api.friendAccept(text).then(result => { if (result) onDone(result) }, () => onDone({ refused: true })).finally(() => setBusy(false))
   }
   return <div className="friend-paste">
     <label className="friend-field"><span>{label}</span><textarea data-testid="friend-paste" rows={3} value={text} onChange={event => setText(event.target.value)} /></label>
@@ -72,6 +72,7 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
     if (side !== 'give' || invite) return
     void api.friendInvite().then(setInvite, () => setInvite({ refused: true }))
   }, [side, invite])
+  useEffect(() => api.onEvent(event => { if (event.type === 'room:changed' && event.added) setResult({ added: event.added }) }), [])
   const pick = (next: typeof side) => { setSide(next); setResult(null) }
   if (result && 'added' in result) return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
     <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
