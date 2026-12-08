@@ -40,7 +40,7 @@ const NEW: EvalCase[] = [
         { side: 'far', say: () => `${NEAR_PERSON}한테는 이제 태오는 안 보이게 해 줘` },
         { nearRoom: '태오 님, 결제 오류 수정은 언제 끝났어요?', bot: '태오', calls: far => { after = far } },
       ] },
-      ask: () => '태오 님, 이번 주에 뭐 하셨어요?',
+      ask: () => '태오 님, 요즘 어떤 일 끝내셨어요?',
       grade: run => ({
         firstAnswered: answerIn(run, '태오')?.by === '태오',
         rowGone: JSON.stringify(seen(run)) === JSON.stringify([`${FAR_BOT}/${FAR_PERSON}`, `은솔/${FAR_PERSON}`]),

@@ -426,13 +426,13 @@
         "withAttachments": null
       },
       "claude": {
-        "system": 1724,
+        "system": 1675,
         "tools": 1,
         "toolChars": 281,
         "turn": 104,
         "conversation": 0,
-        "fixedTypical": 2109,
-        "fixedCap": 2109,
+        "fixedTypical": 2060,
+        "fixedCap": 2060,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -442,13 +442,13 @@
         }
       },
       "codex": {
-        "system": 1724,
+        "system": 1675,
         "tools": 1,
         "toolChars": 268,
         "turn": 104,
         "conversation": 0,
-        "fixedTypical": 2098,
-        "fixedCap": 2098,
+        "fixedTypical": 2049,
+        "fixedCap": 2049,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {

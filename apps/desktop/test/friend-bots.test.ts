@@ -9,7 +9,7 @@ import { stateTurn } from '../src/shared/rooms.js'
 const open: Desk[] = []
 afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
 
-const engineOf = (jobs: ToolSessionJob[]): Engine => ({ id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: `${job.system.match(/You are ([^,]+),/)?.[1]}예요.` } } }) as unknown as Engine
+const engineOf = (jobs: ToolSessionJob[]): Engine => ({ id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: `${job.system.match(/You are ([^,.]+)[,.]/)?.[1]}예요.` } } }) as unknown as Engine
 
 async function side(hub: PairedHub, address: string, bots: { name: string; purpose?: string }[], person: string, secrets: FriendSecrets = memorySecrets()) {
   const root = await realpath(await mkdtemp(resolve('tmp/friend-bots-')))
@@ -51,11 +51,11 @@ it('a friend sees every bot the owner shows, and each one answers as itself with
   expect(new Set(rooms.map(one => one.room)).size).toBe(2)
   expect(rooms[0]!.room).toBe(roomOf((await readFriends(sodam.paths)).friends[0]!))
   for (const [n, row] of rooms.entries()) {
-    await sodam.desk.send(row.room, '이번 주에 뭐 끝냈어요?')
+    await sodam.desk.send(row.room, '요즘 끝낸 일 있어요?')
     expect(await lastState(sodam.paths, row.room)).toBe(`${row.name}: ${row.name}예요.`)
     const job = nuri.jobs[n]!
     expect(job.tools.map(one => one.name)).toEqual(['ask_owner'])
-    expect(job.system).toContain(`You are ${row.name}${row.name === '끌' ? ', 마감 담당' : ''}, your owner's bot,`)
+    expect(job.system).toContain(`You are ${row.name}${row.name === '끌' ? ', 마감 담당' : ''}. Answer your owner's friend`)
     expect(job.prompt).toContain('의자 다리 네 개 깎기 끝')
     expect(`${job.system}${job.opening ?? ''}${job.prompt}`).not.toContain('화분')
   }
