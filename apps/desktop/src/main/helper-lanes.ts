@@ -22,7 +22,7 @@ export async function lookAsHelper(input: {
     const result = await runBot({ engine: input.engine, workdir: input.workdir, tools }, question, {
       ...(signal ? { signal } : {}),
       guided: input.guided,
-      role: 'deep',
+      role: 'helper',
       lookup: true,
       maxCalls: HELPER_CALLS,
       persona: HELPER_PERSONA,

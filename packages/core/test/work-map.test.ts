@@ -99,7 +99,7 @@ it('labels the places through one fast call and reads the purposes back', async 
   const labelled = await labelWorkMap(engine, process.cwd() as EngineCwd, map, 1_000, new AbortController().signal)
   expect(unwrapped(jobs[0]!.prompt)).toBe(unwrapped(labelPrompt(map)))
   expect(inside(jobs[0]!.prompt, 'browser history')).toBe(inside(labelPrompt(map), 'browser history'))
-  expect(jobs[0]).toMatchObject({ effort: 'low', modelHint: 'fast', jsonSchema: { type: 'object', properties: { labels: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, purpose: { type: 'string' }, work: { type: 'boolean' } }, required: ['n', 'purpose', 'work'], additionalProperties: false } } }, required: ['labels'], additionalProperties: false } })
+  expect(jobs[0]).toMatchObject({ effort: 'low', jsonSchema: { type: 'object', properties: { labels: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, purpose: { type: 'string' }, work: { type: 'boolean' } }, required: ['n', 'purpose', 'work'], additionalProperties: false } } }, required: ['labels'], additionalProperties: false } })
   expect(jobs[0]!.prompt).not.toContain('Reply with JSON')
   expect(labelled.places.map(place => [place.host, place.purpose, place.work])).toEqual([['hr.saebyeok.example', '근태 기록', true], ['video.example', 'Rain sounds', false]])
 })

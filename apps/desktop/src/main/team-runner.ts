@@ -5,6 +5,7 @@ import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
 import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, type Friend, type OutboxEntry } from 'core'
+import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
@@ -26,15 +27,13 @@ export const emptyRetryNote = (words: readonly string[], others: readonly string
 ].join('\n')
 
 type Deps = Parameters<typeof runBot>[0]
-type Native = NonNullable<Parameters<typeof runBot>[2]>['native']
 export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-(m\d+)$/.exec(lane)
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 
 export interface TurnKit {
   engine: Deps['engine']; workdir: Deps['workdir']; guided: boolean; said(): string
-  nativeFor(lane: string): Promise<Native>
-  toolsFor(lane: string, native: Native): Promise<AgentTool[]>
+  toolsFor(lane: string): Promise<AgentTool[]>
 }
 
 const TERMINAL = ['done', 'failed', 'stopped']
@@ -207,8 +206,7 @@ export function teamRunner(deps: {
       try {
         const links = me.botId ? await readLinks(paths).catch(() => ({ rules: [], log: [] })) : { rules: [], log: [] }
         const askable = links.rules.length ? addressable(links.rules, await linkRoster(paths), links.log, asker).map(mate => mate.name) : []
-        const native = me.lookup ? undefined : await kit.nativeFor(lane)
-        const menu = (await kit.toolsFor(lane, native)).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!me.lookup || LOOKUP_TOOLS.has(tool.name)))
+        const menu = chatMenu(await kit.toolsFor(lane)).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!me.lookup || LOOKUP_TOOLS.has(tool.name)))
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
@@ -224,13 +222,12 @@ export function teamRunner(deps: {
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
           const result = await (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
-            signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used),
+            signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
             onStart: begun,
             onUsage: tokens => { begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
-            ...(native ? { native } : {}),
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
             onStep: line => deps.step(leadChannel, line),
-            ...(me.lookup ? { role: 'deep' as const, lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft(), onToken: begun } : {}),
+            ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft(), onToken: begun } : {}),
           })
           if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
           answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
@@ -242,7 +239,7 @@ export function teamRunner(deps: {
         }
       } catch (error) { errored = true; flog('team', error) }
       const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
-        signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'deep' as const,
+        signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate' as const,
         ...(me.lookup ? { light: true } : {}),
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
       })

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { HANDED_BACK, QUICK_BASE, SPEAK_RULE } from '../src/prompt.js'
+import { HANDED_BACK, SPEAK_RULE } from '../src/prompt.js'
 import { assignTool } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 
 const host = {} as Parameters<typeof assignTool>[1]
 
 describe('every text that writes what the person sees sets one register, and the merged result keeps each part on its own row', () => {
-  it('the first line and the lead both name the -요 ending and rule out the -습니다 ending for Korean', () => {
-    for (const text of [QUICK_BASE, SPEAK_RULE]) {
+  it('the lead, which now writes the first line too, names the -요 ending and rules out the -습니다 ending for Korean', () => {
+    for (const text of [SPEAK_RULE]) {
       expect(text).toMatch(/in Korean[^)]*-요[^)]*never -습니다/)
     }
   })

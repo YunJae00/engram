@@ -7,12 +7,11 @@ export interface TraceCall { name: string; args: Record<string, unknown>; ms: nu
 
 export type TraceRecord =
   | {
-    kind: 'job'; at: string; sessionKey?: string; modelHint?: string; effort?: string
+    kind: 'job'; at: string; sessionKey?: string; tier?: string; effort?: string
     system: string; systemHash: string; opening?: string; prompt: string
     menu: { name: string; description: number; schema: number }[]; maxCalls: number
     calls: TraceCall[]; firstTokenMs?: number; endMs: number; usage: number[]; answer: number; error?: string; note?: string
   }
-  | { kind: 'quick'; at: string; prompt: string; endMs: number; answer: number; handOff?: string; error?: string }
 
 export type TraceSink = (record: TraceRecord) => void
 
@@ -59,27 +58,13 @@ export function traced<T extends Engine>(engine: T, sink?: TraceSink): T {
       throw thrown
     } finally {
       write(() => ({
-        kind: 'job', at, sessionKey: job.sessionKey, modelHint: job.modelHint, effort: job.effort,
+        kind: 'job', at, sessionKey: job.sessionKey, tier: job.tier, effort: job.effort,
         system: job.system, systemHash: hashOf(job.system), opening: job.opening, prompt: job.prompt,
         menu: job.tools.map(tool => ({ name: tool.name, description: tool.description.length, schema: JSON.stringify(tool.argsSchema).length })),
         maxCalls: job.maxCalls, calls, firstTokenMs, endMs: since(), usage, answer: result?.answer.length ?? 0,
         error: error ?? result?.error, note: result?.note,
       }))
     }
-  }
-  const quick = engine.quick?.bind(engine)
-  if (quick) engine.quick = async (prompt, options) => {
-    const at = new Date().toISOString(), since = clock()
-    let answer = '', handOff: string | undefined, error: string | undefined
-    try {
-      const reply = await quick(prompt, options)
-      answer = reply.text
-      handOff = reply.handOff
-      return reply
-    } catch (thrown) {
-      error = messageOf(thrown)
-      throw thrown
-    } finally { write(() => ({ kind: 'quick', at, prompt, endMs: since(), answer: answer.length, ...(handOff === undefined ? {} : { handOff }), error })) }
   }
   return engine
 }

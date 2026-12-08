@@ -79,7 +79,6 @@ export function buildJ9(
   const inputKey = digest(`${memberIds.join(',')}|${members.map((n) => n.front.updated).sort().join(',')}`)
   return {
     kind: 'J9',
-    modelHint: 'default',
     inputKey,
     ...withPrompt(agentsMd, 'J9', {
       notes: recent.map((n) => ({ id: n.front.id, title: noteTitle(n), excerpt: n.body.slice(0, 300) })),

@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { currentModelCallContext, modelCall } from './model-call-metrics.js'
-import { askInTurn } from './voice-line.js'
-import { ENGINE_BUDGETS, MODEL_TIER, UTILITY_BASE, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { ENGINE_BUDGETS, pickEngineTier, UTILITY_BASE, type EngineDetection, type EngineTierMap, type Tier, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { claudeFirstCallBytes, textOf, type SessionPool, type SessionSdk } from './engine-claude-session.js'
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
@@ -10,12 +9,11 @@ import { withLease, workerPool } from './worker-pool.js'
 import { claudeRetryAfterMs, cloudErrorKind } from './usage-limit.js'
 import { CLAUDE_RUNTIME_VERSION, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
-import { VoiceSession } from './engine-claude-voice.js'
 
-export function chosenModel(hint?: string, runtimeVersion = CLAUDE_RUNTIME_VERSION): string {
-  const forced = process.env['ENGRAM_CLAUDE_MODEL']?.trim()
-  if (forced) return forced
-  return hint === 'fast' ? 'haiku' : hint === 'smart' ? 'sonnet' : workModelFor(runtimeVersion)
+export const claudeTiers = (runtimeVersion = CLAUDE_RUNTIME_VERSION): EngineTierMap => ({ small: { model: 'haiku', effort: 'low' }, big: { model: workModelFor(runtimeVersion), effort: 'high' } })
+
+export function chosenTier(tier?: Tier, runtimeVersion = CLAUDE_RUNTIME_VERSION): { model: string; effort: import('core').ReasoningEffort } {
+  return pickEngineTier(claudeTiers(runtimeVersion), tier, { model: process.env['ENGRAM_CLAUDE_MODEL'] })
 }
 
 export const tierPurpose = new AsyncLocalStorage<string>()
@@ -23,7 +21,7 @@ function runPurpose(): string {
   const purpose = tierPurpose.getStore() ?? currentModelCallContext()?.purpose
   return !purpose || purpose === 'memory-maintenance' ? 'librarian' : purpose === 'bot-title' ? 'title' : purpose
 }
-const tier = (purpose: string, model: string, hint = 'work'): string => { flog('model-tier', JSON.stringify({ purpose, hint, model })); return model }
+const tier = (purpose: string, chosen: Tier = 'small'): { model: string; effort: import('core').ReasoningEffort } => { const picked = chosenTier(chosen); flog('model-tier', JSON.stringify({ purpose, tier: chosen, model: picked.model })); return picked }
 
 
 interface AgentSdk {
@@ -69,12 +67,10 @@ const MODELS_TIMEOUT_MS = 60_000
 interface ClaudeState {
   catalogs: Map<string, { rows?: ClaudeModelChoice[]; pending?: Promise<ClaudeModelChoice[]> }>
   generation: number
-  voices: (VoiceSession | undefined)[]
-  voiceKeys: string[]
 }
 const states = new WeakMap<ClaudeInputs, ClaudeState>()
 function stateOf(inputs: ClaudeInputs): ClaudeState {
-  const state = states.get(inputs) ?? { catalogs: new Map(), generation: 0, voices: [], voiceKeys: [] }
+  const state = states.get(inputs) ?? { catalogs: new Map(), generation: 0 }
   states.set(inputs, state)
   return state
 }
@@ -142,32 +138,6 @@ export class ClaudeEngine implements CloudEngine {
   private readonly status = new StatusCache()
   forgetStatus(): void { this.status.forget() }
 
-  async warmQuick(workdir: string): Promise<void> { await Promise.all(Array.from({ length: WARM_LANES }, (_, lane) => this.voiceFor(workdir, lane))) }
-  async quick(prompt: string, options: { workdir: string; timeoutMs: number; onHandOff?(said: string): void }): Promise<QuickReply> {
-    const metric = modelCall('claude', prompt.length, 'low')
-    tier('quick', chosenModel(MODEL_TIER.quick), MODEL_TIER.quick)
-    let lane: number | undefined
-    try { return await askInTurn(one => { lane = one; return this.voiceFor(options.workdir, one) }, prompt, options.timeoutMs, quickLanes(), options.onHandOff) }
-    catch (error) {
-      const voice = lane === undefined ? undefined : this.state.voices[lane]
-      if (voice && !voice.closed && !voice.ready) { voice.close(); void this.voiceFor(options.workdir, lane).catch(() => undefined) }
-      throw error
-    }
-    finally {
-      metric.end()
-      if (lane !== undefined && (this.state.voices[lane]?.spent || this.state.voices[lane]?.closed)) void this.voiceFor(options.workdir, lane).catch(() => undefined)
-    }
-  }
-  private async voiceFor(workdir: string, lane = 0): Promise<VoiceSession | undefined> {
-    await this.inputs.loadConnections()
-    const binary = this.inputs.binary()
-    if (!binary) return undefined
-    const spec = { sdk: await this.sdk(), binary, env: this.env, workdir, model: chosenModel(MODEL_TIER.quick), ...(lane >= WARM_LANES ? { idleMs: EXTRA_VOICE_IDLE_MS } : {}) }
-    const key = JSON.stringify([spec.binary, spec.model, this.accountProfile])
-    const voice = this.state.voices[lane]
-    if (!voice || voice.closed || voice.spent || this.state.voiceKeys[lane] !== key) { voice?.close(); this.state.voices[lane] = new VoiceSession(spec); this.state.voiceKeys[lane] = key }
-    return this.state.voices[lane]
-  }
   confirmAuth(): void { this.status.set({ installed: true, loggedIn: true, conclusive: true }) }
 
   detect(): Promise<EngineDetection> {
@@ -221,7 +191,8 @@ export class ClaudeEngine implements CloudEngine {
     const timer = setTimeout(() => abort.abort(), budget)
     const onAbort = (): void => abort.abort()
     job.signal?.addEventListener('abort', onAbort, { once: true })
-    const metric = modelCall('claude', job.prompt.length, job.effort)
+    const picked = tier(runPurpose(), job.tier)
+    const metric = modelCall('claude', job.prompt.length, job.effort ?? picked.effort)
     try {
       const stream = sdk.query({
         prompt: job.prompt,
@@ -238,7 +209,7 @@ export class ClaudeEngine implements CloudEngine {
           persistSession: false,
           settingSources: [],
           ...(job.jsonSchema ? { outputFormat: { type: 'json_schema', schema: job.jsonSchema } } : {}),
-          model: tier(runPurpose(), chosenModel(job.modelHint), job.modelHint),
+          ...picked,
           ...(job.effort ? { effort: job.effort } : {}),
         },
       })
@@ -282,29 +253,25 @@ export class ClaudeEngine implements CloudEngine {
     const lease = await workerPool.lease(job.signal)
     if (!lease) return { answer: '', error: 'canceled' }
     job.onStart?.()
-    const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort, job.tools.length)
+    const { model, effort } = tier('tools', job.tier)
+    const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort ?? effort, job.tools.length)
     const onToken = job.onToken
-    job = { ...job, onToken: text => { metric.token(); onToken?.(text) } }
-    return Promise.all([this.sdk(), tier('work', chosenModel(job.modelHint), job.modelHint), this.inputs.loadConnections()]).then(([sdk, model]) => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
+    job = { ...job, effort: job.effort ?? effort, onToken: text => { metric.token(); onToken?.(text) } }
+    return Promise.all([this.sdk(), this.inputs.loadConnections()]).then(([sdk]) => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
   }
 
   async warm(job: ToolSessionJob): Promise<void> {
     if (job.signal?.aborted) return
     const binary = this.inputs.binary()
     if (!binary || !job.native) return
-    const [sdk, model] = await Promise.all([this.sdk(), chosenModel(), this.inputs.loadConnections()])
+    const [sdk] = await Promise.all([this.sdk(), this.inputs.loadConnections()])
     if (job.signal?.aborted) return
-    this.inputs.sessions.warm({ sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started }, job)
+    const { model, effort } = chosenTier(job.tier)
+    this.inputs.sessions.warm({ sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started }, { ...job, effort: job.effort ?? effort })
   }
   spareReady(): boolean { return this.inputs.sessions.spareReady }
   claimWorkFolder(channel: string, fallback: string): string { return this.inputs.sessions.claimWorkFolder(channel, fallback) }
   private async sdk(): Promise<SessionSdk> { return (await this.inputs.sdk()) as SessionSdk }
 }
 
-export function trimWarm(inputs: ClaudeInputs): void { inputs.sessions.trim(workerPool.target + 1 - stateOf(inputs).voices.filter(voice => voice && !voice.closed).length) }
-
-export function closeVoices(inputs: ClaudeInputs): void {
-  for (const voice of stateOf(inputs).voices) voice?.close()
-}
-const QUICK_LANES = 3, WARM_LANES = 2, EXTRA_VOICE_IDLE_MS = 2 * 60_000
-const quickLanes = (): number => Math.max(WARM_LANES, Math.min(QUICK_LANES, workerPool.target))
+export function trimWarm(inputs: ClaudeInputs): void { inputs.sessions.trim(workerPool.target + 1) }

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, join, sep } from 'node:path'
 import { setCloudEngineFactory, traced, traceFolder, type Engine } from 'core'
-import { ClaudeEngine, closeVoices, trimWarm, type ClaudeInputs } from './engine-claude.js'
+import { ClaudeEngine, trimWarm, type ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { CodexEngine } from './engine-codex.js'
 import { afterFirstClaudeSession, claudeSessionStarted, installedClaudeBinary, loadClaudeSdk } from './claude-runtime.js'
@@ -94,7 +94,6 @@ export function closeClaudeSession(key: string): void {
 
 export function closeClaudeSessions(): void {
   claudeSessions.closeAll()
-  closeVoices(claudeInputs)
 }
 
 const instances = new Map<string, CloudEngine>()

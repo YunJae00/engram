@@ -1,3 +1,4 @@
+import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot } from './worker-pool.js'
 import { EMPLOYEES_REPORT_LOG } from '../shared/task-waits.js'
@@ -40,7 +41,7 @@ import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, ENDED_LOG } from './task-closing.js'
 
 export interface TurnOutcome { delivered?: boolean; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
-export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; learned?: boolean; quiet?: boolean }
+export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?(): string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
 const savedFile = (text = '') => /\]\(engram-artifact:/.test(text)
@@ -276,15 +277,13 @@ export function taskRunner(deps: {
         if (task !== resumed && request.scheduled === true) task = await edit(task.id, t => { t.scheduled = true }) ?? task
         owners.set(channel, task.id)
         thisRun.add(task.id)
-        const playbook = asked ? undefined : await findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined })
-        const extra = asked
-          ? { context: `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
-          : resumed ? { context: `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
-          : request.scheduled ? { context: [
-            scheduledTurn(request.late),
-            playbook ? playbookContext(playbook) : '',
-          ].filter(Boolean).join('\n\n') }
-          : playbook ? { context: playbookContext(playbook), learned: true } : undefined
+        const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
+        const hint = (): string => { const found = playbook(); return found ? playbookContext(found) : '' }
+        const extra: TaskTurn | undefined = asked
+          ? { context: () => `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
+          : resumed ? { context: () => `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
+          : request.scheduled ? { context: () => [scheduledTurn(request.late), hint()].filter(Boolean).join('\n\n') }
+          : { context: hint }
         after = await turn(task.id, { ...request, channel }, extra)
         if (after?.state === 'running') await carryOn(after.id, nextReason(after), '', channel)
         else await finished(after)

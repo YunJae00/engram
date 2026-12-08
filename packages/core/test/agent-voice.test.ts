@@ -58,8 +58,8 @@ describe('a bot sounds like a coworker who commits to the job', () => {
     for (const prompt of prompts) for (const rule of [SPEAK_RULE]) expect(prompt).toContain(rule)
   })
 
-  it('opens with the job and its outcome, and that line replaces naming what will be looked at first', () => {
-    expect(promptFor('work', { task: 't', flags: BASE, context: { firstLine: { pending: true } } }).prompt).not.toBe(promptFor('work', { task: 't', flags: BASE }).prompt)
+  it('opens with the job and its outcome, and a build step is told the first line already sent', () => {
+    expect(promptFor({ task: 't', flags: BASE, context: { build: { what: 'deck', said: '발표 자료 만들게요.', heard: [] } } }).prompt).toContain('"발표 자료 만들게요."')
     expect(openRuleLines().join('\n')).not.toContain('세 도시 날씨 조사해서 PDF로 정리해줄게요.')
     expect(openRuleLines().join('\n')).not.toMatch(/not a step or what you will look at first/)
   })
@@ -88,7 +88,7 @@ describe('a bot sounds like a coworker who commits to the job', () => {
   })
 
   it('uses a record selector as navigation when an inventory has no detail links', () => {
-    const job = promptFor('work', { task: '창고 페이지에서 품목별 재고 수량을 모아줘', flags: { desktop: false, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] } })
+    const job = promptFor({ task: '창고 페이지에서 품목별 재고 수량을 모아줘', flags: { desktop: false, tools: ['open_page', 'read_open_page', 'choose', 'press', 'read_pages'] } })
     expect(job.prompt).toContain('창고 페이지에서 품목별 재고 수량을 모아줘')
     expect(job.system).toContain('fill in and press through web pages')
     expect(job.system).not.toMatch(/page_steps|page_each/)

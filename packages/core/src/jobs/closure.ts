@@ -47,7 +47,6 @@ export function buildJ13(paths: VaultPaths, agentsMd: string, input: ClosureInpu
     .digest('hex')
   return {
     kind: 'J13',
-    modelHint: 'default',
     inputKey,
     ...withPrompt(agentsMd, 'J13', {
       loops: loops.map((n) => ({

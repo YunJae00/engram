@@ -56,7 +56,6 @@ export function buildJ10(paths: VaultPaths, agentsMd: string, input: ReturnType<
   const date = now.toISOString().slice(0, 10)
   return {
     kind: 'J10',
-    modelHint: 'default',
     inputKey: `${date}:${digestHash(JSON.stringify(input))}`,
     ...withPrompt(agentsMd, 'J10', input),
     async apply(result) {

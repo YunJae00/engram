@@ -41,10 +41,8 @@ export function conversationProgress(paths: VaultPaths) {
       if (!('channel' in event) || !event.channel?.startsWith('bot-') || ('by' in event && event.by)) return
       const channel = event.channel
       if (event.type === 'chat:token') {
-        if (event.reset) {
-          if (event.drop) { pending.delete(channel); since.delete(channel) }
-          else void flush(channel)
-        } else { if (!pending.get(channel)) since.set(channel, new Date().toISOString()); pending.set(channel, (pending.get(channel) ?? '') + event.text) }
+        if (event.reset) void flush(channel)
+        else { if (!pending.get(channel)) since.set(channel, new Date().toISOString()); pending.set(channel, (pending.get(channel) ?? '') + event.text) }
       } else if (event.type === 'bot:step') {
         if (pending.get(channel)?.trim()) broadcast({ type: 'chat:token', channel, text: '', reset: true })
         if (!/^\s*<- /.test(event.line)) work.set(channel, [...(work.get(channel) ?? []).slice(-63), event.line])

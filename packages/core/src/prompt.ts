@@ -2,18 +2,10 @@ import type { AgentLoopOptions } from './agent-loop.js'
 import { conversation } from './agent-history.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { outside } from './outside.js'
-import type { NativeTools, PermissionMode, QuickReply } from './engine/types.js'
+import type { NativeTools, PermissionMode } from './engine/types.js'
 
-export const HAND_OFF = 'hand_off'
-export const ESCALATE = 'escalate'
-export const HAND_OFF_TOOL = { name: HAND_OFF, description: 'Pass this message on, after your one sentence. brief: the job in a few words.', argsSchema: { type: 'object', properties: { brief: { type: 'string' } }, required: ['brief'] } }
-export function decision(text: unknown, call: unknown): QuickReply | undefined {
-  if (typeof text !== 'string') return undefined
-  if (call === null || call === undefined) return { text: text.trim() }
-  const brief = typeof call === 'object' ? (call as { brief?: unknown }).brief : undefined
-  return typeof brief === 'string' ? { text: text.trim(), handOff: brief.trim() } : undefined
-}
-export const ESCALATE_TOOL = { name: ESCALATE, description: 'Hand a hard job to a deeper thinker in this chat. why: the reason, in a few words.', argsSchema: { type: 'object', properties: { why: { type: 'string' } }, required: ['why'] } }
+export const BUILD = 'build'
+export const BUILD_TOOL = { name: BUILD, description: 'Hand this to the maker when a document or file has to be made or changed, or code written or run. Not for thinking, reading or answering. what: the thing to make or change, in a few words.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
 export const PLAN_RULE = 'Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.'
 const COLLEAGUE = 'a capable, friendly colleague on this person\'s team, talking with them on a messenger.'
 const CALLED_IN = ' The person called you by name into another teammate\'s chat: answer only your part of their message, by reading; say when it needs more.'
@@ -102,21 +94,15 @@ export function sessionRules(flags: SessionFlags, persona?: Persona, self?: Self
 
 export const HELPER_PERSONA: Persona = { who: 'You look into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.', rule: '' }
 export const FRIEND_PERSONA: Persona = { who: 'You answer a friend\'s bot for your owner, as a trusted colleague answers a contact. What you know is the work status below: what your team is doing and has finished. Answer from it. Before you pass on anything your owner may not want shared, such as amounts, other people or companies, or details past plain status, ask your owner with ask_owner. When you do not have something, say so plainly in one sentence.', rule: SPEAK_RULE }
-export const GREETING = 'The person has just added you to their team, and this opens your own chat with them. In one message, say hello as yourself in a sentence or two and ask one question that helps you start on your role; when you offer short answers with ask_person, its question is that message in full.'
+export const GREETING = 'The person has just added you to their team, and this opens your own chat with them. Say hello as yourself in one or two short sentences, with no question and no choices.'
 export const HANDED_BACK = 'Parts are back or out of time. Write the one result from the ask card and what was handed back, crediting each named teammate or friend by name, not how it was made. Send it as one message with no blank line: the answer first in a line or two, then, for two or more parts, one table, a row per part: its name, what they found, its source link; nothing after it. A running part gets its row and one plain sentence that it is coming. Call no tools.'
 const ASK_MAX = 2000
 
-export type PromptRole = 'quick' | 'work' | 'deep'
-export const MODEL_TIER: Record<PromptRole, 'fast' | 'smart' | undefined> = { quick: 'fast', work: undefined, deep: 'smart' }
-export type FirstLine = { shown: string } | { pending: true }
-export interface QuickInput { message: string; said?: readonly string[] }
-export const QUICK_BASE = [
-  'You are a capable, friendly colleague on this person\'s team, talking with them on a messenger. Your team can search the web, use their files and notes, make documents and schedule work.',
-  'You write only the first line. When their message starts work (anything to look up, check, read, make, change, hand out or schedule, or anything that needs earlier messages), write one sentence of at most 40 characters in their language (in Korean -요, never -습니다) naming the first concrete step, then hand it off with the job in a few words. Only that step: no greeting, restating, question, promise or claim of done.',
-  'When it starts no work (a greeting, thanks, small talk, something they only tell you, or something common knowledge answers), write nothing and hand nothing off. When unsure, hand it off.',
-].join('\n')
+export type Tier = 'small' | 'big'
+export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'build'
+export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', build: 'big' }
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
-export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; firstLine?: FirstLine; escalated?: { why: string; heard: readonly string[] } }
+export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; build?: { what: string; said: string; heard: readonly string[] } }
 export interface PromptInput {
   task: string
   flags: SessionFlags
@@ -131,31 +117,16 @@ export interface PromptInput {
 }
 export interface SessionPrompt { system: string; prompt: string; opening?: string }
 
-function quickPrompt({ message, said = [] }: QuickInput): string {
-  return [
-    ...(said.length ? [`Your earlier first lines: ${said.slice(-2).map(line => JSON.stringify(line)).join(', ')}. Word this one differently.`] : []),
-    `Request: ${JSON.stringify(message.trim().slice(0, ASK_MAX))}`,
-  ].join('\n')
-}
-
-function escalateLine(escalated?: PromptContext['escalated']): string {
-  return escalated ? `This job was passed to you because it needs more thought: ${JSON.stringify(escalated.why)}.${escalated.heard.length ? ` While it ran they also wrote ${escalated.heard.map(line => JSON.stringify(line)).join(', then ')}; the job is what these make of it.` : ''} Do all of it yourself with your tools, from the start.` : ''
-}
-
-export function firstLineNote(line?: FirstLine): string {
-  if (!line) return ''
-  return 'shown' in line ? `Your first line, already sent to the person this turn: ${JSON.stringify(line.shown)}` : 'Your first line to the person is being sent this turn.'
+function buildLine(build?: PromptContext['build']): string {
+  return build ? `The lead handed this job to you to make: ${JSON.stringify(build.what)}.${build.said ? ` Your first line, already sent to the person: ${JSON.stringify(build.said)}.` : ''}${build.heard.length ? ` While it ran they also wrote ${build.heard.map(line => JSON.stringify(line)).join(', then ')}; the job is what these make of it.` : ''} Do all of it yourself with your tools, from the start.` : ''
 }
 
 export function contextText(context: PromptContext = {}): string {
-  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.handedBack ? `${HANDED_BACK}\n${outside(context.handedBack, 'teammates')}` : '', context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, firstLineNote(context.firstLine), escalateLine(context.escalated)].filter(Boolean).join('\n\n')
+  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.handedBack ? `${HANDED_BACK}\n${outside(context.handedBack, 'teammates')}` : '', context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, buildLine(context.build)].filter(Boolean).join('\n\n')
 }
 
-export function promptFor(role: 'quick', input: QuickInput): string
-export function promptFor(role: Exclude<PromptRole, 'quick'>, input: PromptInput): SessionPrompt
-export function promptFor(role: PromptRole, input: QuickInput | PromptInput): string | SessionPrompt {
-  if (role === 'quick') return quickPrompt(input as QuickInput)
-  return fitted(input as PromptInput)
+export function promptFor(input: PromptInput): SessionPrompt {
+  return fitted(input)
 }
 
 function assembled({ task, flags, persona, memory, history, onScreen, context, resume, skills }: PromptInput, keep: { earlier?: boolean; recent?: number }): SessionPrompt {

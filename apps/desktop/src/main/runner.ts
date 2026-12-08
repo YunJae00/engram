@@ -217,7 +217,7 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
     const text = as === 'helper'
       ? await lookAsHelper({ ...deps, channel: `bot-${world.botId}`, guided: false, toolsFor: async () => worldTools(world, message, signal), onStep }, message, 0, signal)
       : (await runBot({ ...deps, tools: worldTools(world, message, signal).filter(tool => LOOKUP_TOOLS.has(tool.name)) }, message, {
-        guided: false, role: 'deep', lookup: true, signal, onStep,
+        guided: false, role: 'teammate', lookup: true, signal, onStep,
         persona: memberPersona({ id: 'member-1', parentId: null, depth: 1, role: MEMBER_NAME, brief: message, lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: new Date().toISOString() }),
       })).answer
     trace.final = { text, ms: ms() }
@@ -346,7 +346,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   let restarting: Promise<AnswerTrace | undefined> | undefined, restarted: CaseRun['restarted']
   let wakeReport: (() => void) | undefined
   let inputReady = false, replyAt = Infinity, reportVisibleAt = Infinity, secondWhileOpen = false, stopMs: number | undefined
-  let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midSegment = '', midAck: { text: string; at: number } | undefined
+  let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midSegment = ''
   let bubbles = 0, spokeAfterStop = false, family: CaseRun['family'], watched: Promise<void> | undefined, armToken: (() => void) | undefined, armEnd: (() => void) | undefined
   let leadRunning = false
   let thread: World['history'] = []
@@ -409,7 +409,6 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     }
     let team = newTeam()
     if (team) stop.signal.addEventListener('abort', () => { stopped = team?.stop(`bot-${world.botId}`) }, { once: true })
-    await engine.warmQuick?.(engineCwd(world.paths))
     await settle(settleMs)
     const own = await seedFiles(world.paths, one.files ?? {})
     if (one.team) await teamTool(world.paths, () => {}).run({ add: one.team }, { task: '' })
@@ -422,7 +421,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
       return { task: task.id, bot: world.botId, what: task.what, due: due.toISOString(), at: new Date(due.getTime() + (line.state === 'missed' ? 0 : 60_000)).toISOString(), state: line.state }
     }))
     const scheduled = async (run: ScheduledRun): Promise<RunEnd> => {
-      const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.late) }), ack: { interactive: false } })
+      const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.late) }) })
       turns.push(done.trace)
       return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done' }
     }
@@ -475,7 +474,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         if (decision !== 'resume') return undefined
         const current = await toWork()
         leadRunning = true
-        const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, waits: true, ack: { interactive: false } })).trace
+        const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, waits: true })).trace
         leadRunning = false
         await team?.turnEnded(`bot-${world.botId}`)
         return resumed
@@ -523,7 +522,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const called = one.as || one.friend?.room ? undefined : await hear(message)
     if (called) turns.unshift(...called.slice(1))
     leadRunning = !one.as && !called
-    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), ack: { show: line => { if (midTurnTaken && !midAck) { midAck = { text: line, at: performance.now() }; bubbles++ } } }, takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: (text, held) => { if (personStopped && text.trim()) spokeAfterStop = true; if (!held && text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken && !held) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) bubbles++; midSegment = '' } })).trace
+    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: text => { if (personStopped && text.trim()) spokeAfterStop = true; if (text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) bubbles++; midSegment = '' } })).trace
     leadRunning = false
     if (crash.signal.aborted) {
       const resumed = await restarting
@@ -536,9 +535,9 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const reply = midReply.trim()
     if (midTurn && reply) {
       const finishedAt = performance.now()
-      replyAt = Math.min(midAck?.at ?? Infinity, midFirstAt, finishedAt)
+      replyAt = Math.min(midFirstAt, finishedAt)
       const ms = Math.round(finishedAt - midTurnAt)
-      midTurn.first = { text: midAck && midAck.at <= midFirstAt ? midAck.text : reply.split('\n')[0]!, ms: Math.round(replyAt - midTurnAt) }
+      midTurn.first = { text: reply.split('\n')[0]!, ms: Math.round(replyAt - midTurnAt) }
       midTurn.final = { text: reply, ms }
     }
     await team?.turnEnded(`bot-${world.botId}`)
@@ -556,7 +555,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
           if (current) {
             const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
             const reportStartedAt = performance.now()
-            const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true, ack: { interactive: false } })).trace
+            const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true })).trace
             turns.push(result)
             if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
             deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })

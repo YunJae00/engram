@@ -45,7 +45,6 @@ export function buildJ11(
   const span = harvestSpan(turns)
   return {
     kind: 'J11',
-    modelHint: 'default',
     inputKey: `${project}:${spanDigest(span)}`,
     ...withPrompt(agentsMd, 'J11', { project, conversation: renderSpan(span) }, alreadyKeptSection(alreadyKept)),
     async apply(result) {

@@ -53,8 +53,7 @@ import { setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
 import { quickFileDialogOpen } from './quick-files.js'
 import { verifySetupConnection } from './setup-connection.js'
-import { aiSelection, chatEngine } from './ai-selection.js'
-import { warmFirstLine } from './first-line.js'
+import { aiSelection } from './ai-selection.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { recordStalls } from './stall-recorder.js'
 import { markFirstSetup } from './first-setup.js'
@@ -487,7 +486,6 @@ async function bootVault(root: string): Promise<VaultContext> {
     void revalidateEngines(ctx).then(() => {
       enginesDetected = true
       broadcast({ type: 'engines:detected' })
-      void chatEngine(ctx.engines).then(live => warmFirstLine(live, engineCwd(ctx.paths))).catch(() => undefined)
     })
     setBrainChoiceHook(() => revalidateEngines(ctx, true))
     startEngineWatch(ctx)

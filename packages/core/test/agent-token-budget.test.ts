@@ -107,17 +107,17 @@ it('starts no tool after the session deadline and passes the model tier to the e
   const said: string[] = []
   let hint: unknown
   const engine = { runTools: async (job: ToolSessionJob) => {
-    hint = job.modelHint
+    hint = job.tier
     said.push(await job.tools[0]!.run({}) as string)
     await new Promise(resolve => setTimeout(resolve, 30))
     said.push(await job.tools[0]!.run({}) as string)
     return { answer: 'Seoul 12C' }
   } } as unknown as Engine
   let ran = 0
-  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 10, role: 'deep' })
+  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 10, role: 'build' })
   expect(ran).toBe(1)
   expect(said[1]).toContain(ANSWER_NOW)
-  expect(hint).toBe('smart')
+  expect(hint).toBe('big')
   expect(result.stopped).toBe('calls')
   expect(result.answer).toContain('Seoul 12C')
 })

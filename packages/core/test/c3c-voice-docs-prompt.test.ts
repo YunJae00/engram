@@ -7,11 +7,11 @@ import { documentTools } from '../src/document-tools.js'
 const flags = { engineId: 'claude', desktop: false, native: { cwd: '/vault/workspace/tasks/bot-1', mode: 'auto', workspace: '/vault/workspace' } as never }
 const rules = sessionRules(flags)
 
-it('asks for nothing before the first tool call once the host has shown a first line', () => {
+it('asks for nothing before the first tool call, and a build step is told its first line was already sent', () => {
   expect(rules).not.toContain('Before the first tool call, say')
-  expect(leadPrompt({ context: { firstLine: { shown: '세 도시 날씨 볼게요.' } } })).toContain('"세 도시 날씨 볼게요."')
+  expect(leadPrompt({ context: { build: { what: '날씨 표', said: '세 도시 날씨 볼게요.', heard: [] } } })).toContain('"세 도시 날씨 볼게요."')
   expect(rules).not.toMatch(/first line/)
-  expect(leadPrompt({ context: { firstLine: { shown: '세 도시 날씨 볼게요.' } } })).not.toMatch(/write nothing before your first tool call/)
+  expect(leadPrompt({ context: { build: { what: '날씨 표', said: '세 도시 날씨 볼게요.', heard: [] } } })).not.toMatch(/write nothing before your first tool call/)
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
@@ -22,7 +22,7 @@ it('says the first line once in the work rules, and never on a turn that does no
     expect(count(text, 'first line')).toBe(0)
     expect(count(text, 'restates the job')).toBe(0)
   }
-  expect(leadPrompt({ context: { firstLine: { pending: true } } })).not.toBe(leadPrompt())
+  expect(leadPrompt({ context: { build: { what: 'x', said: '', heard: [] } } })).not.toBe(leadPrompt())
   expect(count(openRuleLines({ kind: 'lookup' }).join('\n'), 'restates the job')).toBe(0)
 })
 

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { AuthError, collectResult, engineCwd, OutageError, QuotaError, type Engine, type EngineId } from '../engine/types.js'
 import type { VaultPaths } from '../vault.js'
 import type { JobKind } from './prompts.js'
+import { MODEL_TIER } from '../prompt.js'
 
 export interface JobSpec {
   kind: JobKind
@@ -12,7 +13,6 @@ export interface JobSpec {
   prompt: string
   jsonSchema?: unknown
   reply?: string
-  modelHint?: 'fast' | 'default'
   apply(resultText: string): Promise<string[]>
 }
 
@@ -51,7 +51,6 @@ export interface RunnerOptions {
   signal?: AbortSignal
   shouldStop?(): boolean
   concurrency?: number
-  modelHint?: 'fast'
   retryDelayMs?: number
 }
 
@@ -63,7 +62,6 @@ export class JobRunner {
   private signal?: AbortSignal
   private shouldStop?: () => boolean
   private concurrency: number
-  private modelHint?: 'fast'
   private retryDelayMs: number
 
   constructor(
@@ -79,7 +77,6 @@ export class JobRunner {
     this.shouldStop = options.shouldStop
     this.retryDelayMs = options.retryDelayMs ?? 2_000
     this.concurrency = Math.max(1, options.concurrency ?? 1)
-    this.modelHint = options.modelHint
   }
 
   private journalPath(): string {
@@ -141,7 +138,7 @@ export class JobRunner {
       ...(job.jsonSchema ? { jsonSchema: job.jsonSchema } : {}),
       timeoutMs: this.timeoutMs,
       signal: this.signal,
-      modelHint: job.modelHint === 'default' ? 'smart' : (job.modelHint ?? this.modelHint),
+      tier: MODEL_TIER.chore,
     })
   }
 

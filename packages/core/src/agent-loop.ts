@@ -9,7 +9,7 @@ import { checkOfficeResult } from './office-verification.js'
 import type { WebPage } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
 import type { JobPlan } from './job-record.js'
-import { contextText, type FirstLine, type Persona, type PromptContext, type PromptRole } from './prompt.js'
+import { contextText, MODEL_TIER, type ModelRole, type Persona, type PromptContext } from './prompt.js'
 
 export interface AgentToolContext {
   task: string
@@ -53,12 +53,11 @@ export interface AgentLoopOptions {
   takeSteer?(): string[]
   steered?(signal: AbortSignal): Promise<void>
   onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void
-  firstLine?(): FirstLine | undefined
   compactObservations?: boolean
   onMetric?(metric: HarnessMetric): void
   signal?: AbortSignal
   context?: PromptContext
-  role?: Exclude<PromptRole, 'quick'>
+  role?: ModelRole
   persona?: Persona
   history?: { role: 'user' | 'assistant'; text: string; at?: string; attachments?: string[]; by?: string; options?: string[] }[]
   memory?: string
@@ -190,7 +189,7 @@ async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopSte
     prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, contextText(options.context)),
     workdir: deps.workdir,
     timeoutMs: CALL_TIMEOUT_MS,
-    modelHint: 'fast',
+    tier: MODEL_TIER[options.role ?? 'lead'],
     ...(options.signal ? { signal: options.signal } : {}),
   })
 }
@@ -274,7 +273,7 @@ async function agentLoop(
         prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, contextText(options.context)),
         workdir: deps.workdir,
         timeoutMs: CALL_TIMEOUT_MS,
-        modelHint: 'fast',
+        tier: MODEL_TIER[options.role ?? 'lead'],
         jsonSchema: guided ? stepSchema(tools) : openStepSchema(tools),
         ...(options.signal ? { signal: options.signal } : {}),
       })

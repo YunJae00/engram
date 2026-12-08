@@ -128,7 +128,7 @@ export function applyLabels(map: WorkMap, raw: string): WorkMap {
 const LABEL_SCHEMA = { type: 'object', properties: { labels: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, purpose: { type: 'string' }, work: { type: 'boolean' } }, required: ['n', 'purpose', 'work'], additionalProperties: false } } }, required: ['labels'], additionalProperties: false }
 
 export async function labelWorkMap(engine: Engine, workdir: EngineCwd, map: WorkMap, timeoutMs: number, signal: AbortSignal): Promise<WorkMap> {
-  return applyLabels(map, await collectResult(engine, { effort: 'low', prompt: labelPrompt(map), jsonSchema: LABEL_SCHEMA, workdir, timeoutMs, modelHint: 'fast', signal }))
+  return applyLabels(map, await collectResult(engine, { effort: 'low', prompt: labelPrompt(map), jsonSchema: LABEL_SCHEMA, workdir, timeoutMs, signal }))
 }
 
 const rhythmText = (place: WorkPlace): string => {

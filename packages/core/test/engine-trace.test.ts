@@ -24,7 +24,6 @@ function greenhouse(steps: { tool: string; args: Record<string, unknown> }[]): {
       job.onToken?.('need water.')
       return { answer: 'Tomatoes need water.', note: 'read two beds' }
     },
-    quick: async prompt => ({ text: `a line about ${prompt}`, ...(prompt.includes('frost') ? {} : { handOff: prompt }) }),
   }
   return { engine, seen }
 }
@@ -36,7 +35,7 @@ function job(extra: Partial<ToolSessionJob> = {}): ToolSessionJob {
     opening: 'Yesterday the basil wilted.',
     prompt: 'Which bed is driest?',
     sessionKey: 'garden-room',
-    modelHint: 'smart',
+    tier: 'big',
     effort: 'medium',
     maxCalls: 4,
     tools: [
@@ -61,7 +60,8 @@ it('records one job with both tool calls in order, their times, result hashes, t
   await traced(engine, record => records.push(record)).runTools!(job({ onToken: () => undefined, onUsage: () => undefined }))
   const record = jobRecord(records)
   expect(record).toMatchObject({
-    sessionKey: 'garden-room', modelHint: 'smart', effort: 'medium', maxCalls: 4,
+    sessionKey: 'garden-room',
+    tier: 'big', effort: 'medium', maxCalls: 4,
     system: SYSTEM, systemHash: hash16(SYSTEM), opening: 'Yesterday the basil wilted.', prompt: 'Which bed is driest?',
     usage: [310, 55], answer: 'Tomatoes need water.'.length, note: 'read two beds',
   })
@@ -85,15 +85,12 @@ it('marks a throwing tool as thrown and still hands the error to the caller', as
   expect(record.error).toBe('probe unplugged')
 })
 
-it('records one quick call', async () => {
+it('records the tier of a tool session, and there is no second quick call to record', async () => {
   const records: TraceRecord[] = []
   const engine = traced(greenhouse([]).engine, record => records.push(record))
-  const answer = await engine.quick!('frost tonight', { workdir: '/fixture', timeoutMs: 300 })
-  expect(answer).toEqual({ text: 'a line about frost tonight' })
-  const handed = await engine.quick!('water the beds', { workdir: '/fixture', timeoutMs: 300 })
-  expect(handed).toEqual({ text: 'a line about water the beds', handOff: 'water the beds' })
-  expect(records).toEqual([expect.objectContaining({ kind: 'quick', prompt: 'frost tonight', answer: answer.text.length }), expect.objectContaining({ kind: 'quick', prompt: 'water the beds', handOff: 'water the beds' })])
-  expect(records[0]).not.toHaveProperty('handOff')
+  expect('quick' in engine).toBe(false)
+  await engine.runTools!(job())
+  expect(records.map(record => [record.kind, record.tier])).toEqual([['job', 'big']])
 })
 
 it('gives the caller the same answer, streamed text and tool results with or without the trace', async () => {
@@ -124,7 +121,6 @@ it('hands the caller the answer even when the trace sink breaks while writing', 
   const { engine } = greenhouse([{ tool: 'soil', args: { bed: 'west' } }])
   const wrapped = traced(engine, () => { throw new Error('ledger is full') })
   expect((await wrapped.runTools!(job())).answer).toBe('Tomatoes need water.')
-  expect(await wrapped.quick!('hail warning', { workdir: '/fixture', timeoutMs: 300 })).toEqual({ text: 'a line about hail warning', handOff: 'hail warning' })
 })
 
 it('times the first token and keeps usage when the caller passes no stream or usage callbacks', async () => {

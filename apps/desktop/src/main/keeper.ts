@@ -61,7 +61,6 @@ async function collectResult(engine: Engine, prompt: string, workdir: ReturnType
       prompt,
       workdir,
       effort: 'low',
-      modelHint: 'smart',
       timeoutMs: ENGINE_BUDGETS.job,
     })) {
       if (event.type === 'token') streamed += event.text

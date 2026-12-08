@@ -4,12 +4,11 @@ import { mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { logSessionTools } from './session-diagnostics.js'
-import { ENGINE_BUDGETS, NATIVE_OUTPUT_BYTES, pickEngineTier, type EngineTierMap, type QuickReply, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { ENGINE_BUDGETS, NATIVE_OUTPUT_BYTES, pickEngineTier, type EngineTierMap, type Tier, type EngineDetection, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { codexBinary, withHelpersOnPath, type CloudEngine } from './engine-cloud.js'
 import { commandText, LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions, type RunText } from './run-text.js'
 import { cloudErrorKind } from './usage-limit.js'
 import { CodexAccount } from './codex-account.js'
-import { loadSettings } from './settings.js'
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
 import { brainConnection, hasBrainConnection, clearBrainConnection, codexProviderOverrides, loadBrainConnections, probeConnection } from './brain-connections.js'
 import { inputSchemaOf, startToolServer, type ToolServer } from './codex-tool-server.js'
@@ -27,7 +26,7 @@ export const RUNTIME_TOOLS_OFF = [
 const TOOL_SERVER = 'engram_tools'
 const TOKEN_ENV = 'ENGRAM_BOT_TOOL_TOKEN'
 const endpointOf = (server: ToolServer): string => `{url=${JSON.stringify(server.url)},bearer_token_env_var="${TOKEN_ENV}",tool_timeout_sec=900,default_tools_approval_mode="approve",omit_tools_from=["deferred"]}`
-export const CODEX_TIER: EngineTierMap = { fast: { effort: 'low' }, work: { effort: 'medium' }, smart: { model: 'gpt-6-astra', effort: 'high' } }
+export const CODEX_TIER: EngineTierMap = { small: { model: 'gpt-6-luna', effort: 'low' }, big: { model: 'gpt-6.2-astra', effort: 'high' } }
 const NATIVE_KEEP = new Set(['shell_tool', 'unified_exec', 'shell_snapshot', 'shell_snapshot_v2'])
 const NATIVE_OUTPUT_LIMIT = `tool_output_token_limit=${NATIVE_OUTPUT_BYTES / 4 - 250}`
 export const NATIVE_TOOLS_OFF = RUNTIME_TOOLS_OFF.filter(entry => entry !== 'include_apply_patch_tool=false' && !NATIVE_KEEP.has(entry.slice('features.'.length, -'=false'.length)))
@@ -106,44 +105,32 @@ export class CodexEngine implements CloudEngine {
   private readonly status = new StatusCache()
   forgetStatus(): void { this.status.forget() }
 
-  private async selected(job: { modelHint?: 'fast' | 'smart'; model?: string; effort?: ToolSessionJob['effort'] }) {
-    const settingsModel = job.model === undefined ? (await loadSettings()).codexModel : ''
-    return pickEngineTier(CODEX_TIER, job.modelHint, settingsModel, { ...job, model: job.model ?? brainConnection('codex', this.accountProfile)?.model ?? (job.modelHint === 'fast' ? settingsModel : undefined) })
+  private selected(job: { tier?: Tier; model?: string; effort?: ToolSessionJob['effort'] }) {
+    return pickEngineTier(CODEX_TIER, job.tier, { model: job.model || brainConnection('codex', this.accountProfile)?.model, ...(job.effort ? { effort: job.effort } : {}) })
   }
 
-  async warmQuick(workdir: string): Promise<void> {
-    for (let lane = 0; lane < VOICE_LANES; lane++) await this.voiceFor('quick', workdir, true)
-    await this.warmTurns(workdir)
-  }
-  async quick(prompt: string, options: { workdir: string; timeoutMs: number; onHandOff?(said: string): void }): Promise<QuickReply> {
-    const { model, effort } = pickEngineTier(CODEX_TIER, 'fast', '', { model: brainConnection('codex', this.accountProfile)?.model ?? (await loadSettings()).codexModel })
-    const metric = modelCall('codex', prompt.length, effort)
-    try {
-      return await this.ask('quick', options.workdir, prompt, { timeoutMs: options.timeoutMs, ...(effort ? { effort } : {}), ...(model ? { model } : {}), onText: () => metric.token(), ...(options.onHandOff ? { onHandOff: options.onHandOff } : {}) })
-    } finally { metric.end() }
-  }
-  private async ask(role: 'quick' | 'text', workdir: string, words: string, options: VoiceAsk): Promise<VoiceReply> {
+  private async ask(workdir: string, words: string, options: VoiceAsk): Promise<VoiceReply> {
     const started = Date.now()
-    const voice = await this.voiceFor(role, workdir)
+    const voice = await this.voiceFor(workdir)
     try { return await voice.ask(words, options) } catch (error) {
       if (!(error instanceof VoiceLost)) throw error
       const left = options.timeoutMs === undefined ? undefined : options.timeoutMs - (Date.now() - started)
       if (left !== undefined && left <= 0) throw error
-      return (await this.voiceFor(role, workdir)).ask(words, { ...options, ...(left === undefined ? {} : { timeoutMs: left }) })
+      return (await this.voiceFor(workdir)).ask(words, { ...options, ...(left === undefined ? {} : { timeoutMs: left }) })
     }
   }
-  private async voiceFor(role: 'quick' | 'text', workdir: string, spread = false): Promise<CodexVoice> {
+  private async voiceFor(workdir: string): Promise<CodexVoice> {
     await loadBrainConnections()
     const binary = codexBinary()
     if (!binary) throw new Error('the ChatGPT runtime is not part of this build')
     const base = withHelpersOnPath(binary, this.env)
     const catalog = await mcpCatalog(binary, workdir, base, new AbortController().signal)
     const config = [...disableMcpOverrides(catalog, {}), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
-    const key = JSON.stringify([role, this.accountProfile, base, config, role === 'text' ? workdir : ''])
+    const key = JSON.stringify([this.accountProfile, base, config, workdir])
     const held = (voices.get(key) ?? []).filter(voice => !voice.closed)
-    const idle = spread ? undefined : held.find(voice => !voice.busy)
+    const idle = held.find(voice => !voice.busy)
     if (idle || held.length >= VOICE_LANES) { voices.set(key, held); return idle ?? held[0]! }
-    const voice = new CodexVoice({ rpc: appServer(binary), env: base, config, cwd: workdir, handsOff: role === 'quick' })
+    const voice = new CodexVoice({ rpc: appServer(binary), env: base, config, cwd: workdir })
     voices.set(key, [...held, voice])
     return voice
   }
@@ -199,7 +186,7 @@ export class CodexEngine implements CloudEngine {
       yield { type: 'error', message: 'the ChatGPT runtime is not part of this build', kind: 'crash' }
       return
     }
-    const selected = await this.selected(job)
+    const selected = this.selected(job)
     const abort = new AbortController()
     const budget = job.timeoutMs ?? ENGINE_BUDGETS.job
     const timer = setTimeout(() => abort.abort(), budget)
@@ -209,7 +196,7 @@ export class CodexEngine implements CloudEngine {
     const said: string[] = []
     let wake: (() => void) | undefined, done = false
     try {
-      const reply = this.ask('text', job.workdir, job.prompt, {
+      const reply = this.ask(job.workdir, job.prompt, {
         signal: abort.signal, ...(selected.effort ? { effort: selected.effort } : {}), ...(selected.model ? { model: selected.model } : {}),
         ...(job.jsonSchema ? { outputSchema: strictSchema(job.jsonSchema) } : {}),
         onText: delta => { metric.token(); said.push(delta); wake?.() },
@@ -258,7 +245,7 @@ export class CodexEngine implements CloudEngine {
       try {
         const endpoint = endpointOf(server)
         const catalog = await mcpCatalog(binary, cwd, env, job.signal ?? new AbortController().signal)
-        const selected = await this.selected(job)
+        const selected = this.selected(job)
         job.signal?.throwIfAborted()
         const warmed = await warmCodexSession({ rpc: appServer(binary), env,
           config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpoint }), ...NATIVE_TOOLS_OFF, NATIVE_OUTPUT_LIMIT, ...codexProviderOverrides(this.accountProfile)],
@@ -284,7 +271,7 @@ export class CodexEngine implements CloudEngine {
     logSessionTools('codex', job)
     const binary = codexBinary()
     if (!binary) return { answer: '', error: 'the ChatGPT runtime is not part of this build' }
-    const selected = await this.selected(job)
+    const selected = this.selected(job)
     const metric = modelCall('codex', job.prompt.length + job.system.length, selected.effort, job.tools.length)
     const onToken = job.onToken
     job = { ...job, onToken: text => { metric.token(); onToken?.(text) } }

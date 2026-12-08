@@ -1,21 +1,19 @@
 import { join } from 'node:path'
-import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, createBot, engineCwd, ESCALATE_TOOL, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { backgroundOpen, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
-import { botNativeTools, commandSandbox, workFolderFor } from './native-tools.js'
+import { botNativeTools, commandSandbox } from './native-tools.js'
 import type { OfficePort } from './office-live.js'
 import type { Ask } from './page-actions.js'
-import { beginFirstLine, endFirstLine, firstLineReady, firstLineSpoke, firstLineState } from './first-line.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
-import { fullMenu } from './tool-kit.js'
+import { chatMenu, fullMenu } from './tool-kit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import { threadKorean } from './usage-limit.js'
 import type { teamRunner } from './team-runner.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
-type AckInputs = Parameters<typeof beginFirstLine>[0]
 
 function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
   const name = isUntitledBotName(bot.name.trim()) ? '' : bot.name.trim(), role = bot.primary ? '' : bot.label?.trim(), brief = bot.purpose.trim()
@@ -47,8 +45,7 @@ export interface AnswerTrace {
   first?: { text: string; ms: number }
   steps: { line: string; ms: number }[]
   final: { text: string; ms: number }
-  brief?: string
-  escalated?: { why: string; said: string; ms: number }
+  built?: { what: string; said: string; ms: number }
   end: 'done' | 'stop'
   error?: string
 }
@@ -60,19 +57,19 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   result?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
-  ack?: Partial<Omit<AckInputs, 'message' | 'workdir' | 'signal'>>
   context?(): PromptContext
   skills?(): Promise<NonNullable<LoopOptions['skills']>>
-  onToken?(text: string, held: boolean): void
+  onToken?(text: string): void
   onReset?(tool?: string): void
   onStep?(line: string): void
 }
 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown }
 
-export interface Answering {
-  run(options?: Omit<AnswerOptions, 'signal' | 'ack'>): Promise<Answered>
-  end(): void
+export function whenReady<T>(work: Promise<T>): () => T | undefined {
+  let value: T | undefined
+  void work.then(done => { value = done }, () => undefined)
+  return () => value
 }
 
 const plainCourier: WebCourier = { fetchPage: (url, signal) => fetchPlainPage(url, signal, fetch) }
@@ -91,10 +88,10 @@ const quietPreferences: PreferenceHost = {
 
 const engineCommands = (engine: Engine): boolean => engine.id === 'claude' || engine.id === 'codex'
 
-export async function commandsFor(world: World, channel: string, message: string, member?: { lead: string }): Promise<NativeTools | undefined> {
+export async function commandsFor(world: World, channel: string, message: string): Promise<NativeTools | undefined> {
   const machine = world.machine
   if (!machine || !engineCommands(world.engine)) return undefined
-  return botNativeTools({ paths: world.paths, channel, home: machine.home, ...(member ? { member: channel, cwd: await workFolderFor(world.paths, member.lead) } : {}), commands: commandSandbox(world.engine.id), mode: 'auto', named: message, ask: machine.ask, onStep: line => machine.onCommand(line), audit: () => {} })
+  return botNativeTools({ paths: world.paths, channel, home: machine.home, commands: commandSandbox(world.engine.id), mode: 'auto', named: message, ask: machine.ask, onStep: line => machine.onCommand(line), audit: () => {} })
 }
 
 function menuFor(world: World, channel: string, message: string, signal: AbortSignal | undefined, own?: NativeTools): AgentTool[] {
@@ -122,7 +119,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), personal: message, assertActive: () => signal?.throwIfAborted() } } : {}),
     host: { activity: async () => null, notifications: async () => [], approvals: approvalsStore(paths.cache), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
-    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, nativeFor: lane => commandsFor(world, lane, message, { lead: channel }), toolsFor: async (lane, native) => menuFor(world, lane, message, signal, native) }, changed: () => {} } } : {}),
+    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal) }, changed: () => {} } } : {}),
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, consent: { enabled: async () => true, enable: async () => {}, ask: machine.ask } }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
   })
 }
@@ -135,128 +132,100 @@ const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !t
 const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: string[]): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}), ...(options?.length ? { options } : {}) })
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
-  const { signal, ack, internal, waits, result, ...rest } = options
-  const answering = beginAnswer(world, message, { ...(signal ? { signal } : {}), ...(ack ? { ack } : {}), ...(internal ? { internal } : {}), ...(waits ? { waits } : {}), ...(result ? { result } : {}) })
-  try { return await answering.run(rest) } finally { answering.end() }
-}
-
-type FriendLine = { name: string; owner: string; connected: boolean }
-export const friendsLine = (friends: readonly FriendLine[]): string => friends.length ? `Friends' bots, asked with ask_peer: ${friends.map(one => `${one.name} (${one.owner}'s bot, ${one.connected ? 'reachable now' : 'away'})`).join(', ')}.` : ''
-
-export function beginAnswer(world: World, message: string, options: Pick<AnswerOptions, 'signal' | 'ack' | 'internal' | 'waits' | 'result'> = {}): Answering {
   const { paths, botId, room } = world
   const lane = laneOf(world)
   const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
-  const { signal, ack: asked = {}, internal, waits, result: resultRow } = options
+  const { signal, internal, waits, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   if (!internal) world.history.push({ role: 'user', text: message })
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
-  const channel = asked.channel ?? `bot-${lane}`
-  const korean = asked.korean ?? threadKorean(message, world.history)
-  const turn = signal ?? new AbortController().signal
+  const channel = `bot-${lane}`
+  const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
-  const shownFirst = () => { if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) }) }
-  const ack = (said: string, hide = asked.hide): ReturnType<typeof beginFirstLine> => {
-    const begun = beginFirstLine({
-      interactive: true, limited: false, secret: false, engine: async () => engine,
-      ...asked, hide,
-      channel, message: said, korean, workdir: engineCwd(paths), signal: turn,
-      show: line => { shownFirst(); trace.first ??= { text: line, ms: ms() }; asked.show?.(line) },
+  let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
+  const heard: string[] = []
+  const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
+  let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room ? undefined : await commandsFor(world, channel, message))
+  let memory: string | undefined
+  const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
+    const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
+    const picked = shortlist()
+    return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {
+      guided: false,
+      session: lane,
+      history,
+      ...loop,
+      ...(memory ? { memory } : {}),
+      ...(picked ? { skills: picked } : {}),
+      role,
+      ...(role === 'build' ? { session: `${loop.session ?? lane}:build` } : {}),
+      ...(commands ? { native: commands } : {}),
+      ...(ended ? { signal: ended } : {}),
+      ...(steer ? { takeSteer: steer } : {}),
+      context: notes,
+      onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
+      onToken: text => {
+        streamed += text
+        const shown = streamed.trim()
+        if (shown && !firstDone) {
+          if (!trace.first) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) })
+          trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
+          firstDone = shown.includes('\n')
+        }
+        onToken?.(text)
+      },
+      onReset: tool => { said = streamed.trim() || said; streamed = ''; onReset?.(tool) },
     })
-    firstLineReady(channel)
-    return begun
   }
-  const quick = ack(message)
-  const run = async (options: Omit<AnswerOptions, 'signal' | 'ack'> = {}): Promise<Answered> => {
-    const { takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
-    let streamed = '', said = '', spoke = false, firstLine = false, result: AgentLoopResult | undefined, failure: unknown
-    const heard: string[] = []
-    const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) void ack(words.at(-1)!, undefined); return words })
-    let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room ? undefined : await commandsFor(world, channel, message))
-    let shortlist: LoopOptions['skills'], memory: string | undefined
-    const lead = (role: 'work' | 'deep', notes: PromptContext, menu: AgentTool[], stop?: AbortSignal): Promise<AgentLoopResult> => {
-      const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
-      return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {
-        guided: false,
-        session: lane,
-        history,
-        ...loop,
-        ...(memory ? { memory } : {}),
-        ...(shortlist ? { skills: shortlist } : {}),
-        role,
-        ...(role === 'deep' ? { session: `${loop.session ?? lane}:deep` } : {}),
-        ...(native ? { native } : {}),
-        ...(ended ? { signal: ended } : {}),
-        ...(steer ? { takeSteer: steer, firstLine: () => firstLineState(channel) } : {}),
-        context: notes,
-        onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
-        onToken: text => {
-          const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now
-          if (!hold) {
-            firstLineSpoke(channel)
-            streamed += text
-            const shown = streamed.trim()
-            if (shown && (!trace.first || spoke) && !firstLine) {
-              spoke = true
-              shownFirst()
-              trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
-              firstLine = shown.includes('\n')
-            }
-          }
-          onToken?.(text, hold)
-        },
-        onReset: tool => { said = streamed.trim() || said; streamed = ''; onReset?.(tool) },
-      })
-    }
+  try {
+    memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
+    const jobs = await listTasks(paths)
+    if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
+    const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
+    const me = (await loadBots(paths)).find(bot => bot.id === botId)
+    const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
+    const desk = world.friends ?? world.machine?.friends
+    const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine() }
+    const chat = chatMenu(everyTool)
+    const handed = new AbortController()
+    const build: AgentTool = { ...BUILD_TOOL, facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
     try {
-      const decided = await quick
-      if (decided) trace.brief = decided.brief
-      shortlist = skills ? await skills() : undefined
-      memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
-      const up = firstLineState(channel)
-      const jobs = await listTasks(paths)
-      if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
-      const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
-      const me = (await loadBots(paths)).find(bot => bot.id === botId)
-      const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
-      const desk = world.friends ?? world.machine?.friends
-      const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-      const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }
-      const handed = new AbortController()
-      const escalate: AgentTool = { ...ESCALATE_TOOL, facts: true, run: async args => { trace.escalated = { why: String(args['why'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
-      try { result = loop.role === 'deep' ? await lead('deep', notes, everyTool) : await lead('work', notes, [...everyTool, escalate], handed.signal) }
-      catch (cause) {
-        const passed = trace.escalated
-        if (!passed || signal?.aborted) throw cause
-        streamed = ''
-        result = await lead('deep', { ...notes, ...(passed.said ? { firstLine: { shown: passed.said } } : {}), escalated: { why: passed.why, heard } }, everyTool)
-      }
-      result = { ...result, answer: withMadeLinks(result.answer.trim() ? result.answer : streamed.trim(), result.steps.map(step => step.observation), message) }
-      trace.final = { text: result.answer, ms: ms() }
+      if (loop.role && loop.role !== 'lead') result = await step(loop.role, notes, everyTool, native)
+      else result = await step('lead', notes, chat.length < everyTool.length || native ? [...chat, build] : chat, undefined, handed.signal)
     } catch (cause) {
-      failure = cause
-      trace.final = { text: streamed, ms: ms() }
-      if (!signal?.aborted) trace.error = cause instanceof Error ? cause.message : String(cause)
+      const passed = trace.built
+      if (!passed || signal?.aborted) throw cause
+      streamed = ''
+      result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
     }
-    if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
-    if (signal?.aborted) trace.end = 'stop'
-    const apart = firstApart(trace)
-    if (firstRow && apart) firstRow.text = apart
-    const choices = result?.asked ? result.options : undefined
-    if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))
-    else world.history.push(replyRow(trace, resultRow, by, choices))
-    return { trace, ...(result ? { result } : { failure }) }
+    result = { ...result, answer: withMadeLinks(result.answer.trim() ? result.answer : streamed.trim(), result.steps.map(one => one.observation), message) }
+    trace.final = { text: result.answer, ms: ms() }
+  } catch (cause) {
+    failure = cause
+    trace.final = { text: streamed, ms: ms() }
+    if (!signal?.aborted) trace.error = cause instanceof Error ? cause.message : String(cause)
   }
-  return { run, end: () => endFirstLine(channel) }
+  if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
+  if (signal?.aborted) trace.end = 'stop'
+  const apart = firstApart(trace)
+  if (firstRow && apart) firstRow.text = apart
+  const choices = result?.asked ? result.options : undefined
+  if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))
+  else world.history.push(replyRow(trace, resultRow, by, choices))
+  return { trace, ...(result ? { result } : { failure }) }
 }
+
+type FriendLine = { name: string; owner: string; connected: boolean }
+export const friendsLine = (friends: readonly FriendLine[]): string => friends.length ? `Friends' bots, asked with ask_peer: ${friends.map(one => `${one.name} (${one.owner}'s bot, ${one.connected ? 'reachable now' : 'away'})`).join(', ')}.` : ''
 
 export interface CallInOptions {
   signal?: AbortSignal
   heard?(called: Bot[]): Promise<void> | void
-  each?(bot: Bot, world: World): Promise<Pick<AnswerOptions, 'tools' | 'ack' | 'onToken' | 'onReset' | 'onStep'>> | Pick<AnswerOptions, 'tools' | 'ack' | 'onToken' | 'onReset' | 'onStep'>
+  each?(bot: Bot, world: World): Promise<Pick<AnswerOptions, 'tools' | 'onToken' | 'onReset' | 'onStep'>> | Pick<AnswerOptions, 'tools' | 'onToken' | 'onReset' | 'onStep'>
 }
 
 export interface CalledAnswer extends Answered { rows: World['history'] }
@@ -278,7 +247,7 @@ export async function callIn(world: World, message: string, options: CallInOptio
   for (const bot of called) hold(bot.id, 1)
   const answers = prepared.map(async ({ speaking, own }) => {
     const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(CALLED_IN_MS)])
-    const done = await answer(speaking, message, { ...own, internal: true, signal, role: 'deep', maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)) }).finally(() => hold(speaking.botId, -1))
+    const done = await answer(speaking, message, { ...own, internal: true, signal, role: 'teammate', maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)) }).finally(() => hold(speaking.botId, -1))
     const rows = world.history.filter(row => !before.has(row) && row.by?.id === speaking.botId)
     if (!options.signal?.aborted) return { ...done, rows }
     for (const row of rows) world.history.splice(world.history.indexOf(row), 1)
@@ -297,7 +266,7 @@ export async function greet(world: Pick<World, 'paths' | 'engine' | 'courier'>, 
     const bot = (await loadBots(world.paths)).find(one => one.id === botId)
     if (!bot || bot.primary || (await readBotTranscript(world.paths, botId, 1)).length) return
     const own: World = { paths: world.paths, botId, engine: world.engine, ...(world.courier ? { courier: world.courier } : {}), history: [] }
-    const { trace } = await answer(own, GREETING, { internal: true, ack: { interactive: false }, tools: worldTools(own, GREETING).filter(tool => tool.name === 'ask_person') })
+    const { trace } = await answer(own, GREETING, { internal: true, tools: [] })
     const row = own.history.at(-1)
     if (!trace.error && row?.role === 'assistant' && row.text.trim() && !(await readBotTranscript(world.paths, botId, 1)).length) await keep(row)
   } finally { greeting.delete(botId) }

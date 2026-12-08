@@ -1,4 +1,4 @@
-import { decision, HAND_OFF_TOOL, QUICK_BASE, UTILITY_BASE, type ReasoningEffort } from 'core'
+import { UTILITY_BASE, type ReasoningEffort } from 'core'
 import type { CodexRpc, CodexRpcFactory } from './codex-native.js'
 import { flog } from './flog.js'
 
@@ -6,9 +6,8 @@ type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const IDLE_MS = 60 * 60_000
-const decisionSchema = () => ({ type: 'object', properties: { text: { type: 'string' }, [HAND_OFF_TOOL.name]: { description: HAND_OFF_TOOL.description, anyOf: [{ ...HAND_OFF_TOOL.argsSchema, additionalProperties: false }, { type: 'null' }] } }, required: ['text', HAND_OFF_TOOL.name], additionalProperties: false })
 
-interface CodexVoiceSpec { rpc: CodexRpcFactory; env: NodeJS.ProcessEnv; config: string[]; cwd: string; handsOff?: boolean }
+interface CodexVoiceSpec { rpc: CodexRpcFactory; env: NodeJS.ProcessEnv; config: string[]; cwd: string }
 export interface VoiceAsk {
   timeoutMs?: number
   signal?: AbortSignal
@@ -16,17 +15,9 @@ export interface VoiceAsk {
   model?: string
   outputSchema?: unknown
   onText?(delta: string): void
-  onHandOff?(said: string): void
 }
-export interface VoiceReply { text: string; handOff?: string }
+export interface VoiceReply { text: string }
 export class VoiceLost extends Error {}
-
-function decided(answer: string): VoiceReply | undefined {
-  try {
-    const parsed = object(JSON.parse(answer))
-    return decision(parsed['text'], parsed[HAND_OFF_TOOL.name])
-  } catch { return undefined }
-}
 
 interface Asking { turnId: string; said: string; answer: string; options: VoiceAsk; done(reply: VoiceReply | Error): void }
 
@@ -81,7 +72,7 @@ export class CodexVoice {
           const started = await this.rpc.send('turn/start', {
             threadId, input: [{ type: 'text', text: words, text_elements: [] }],
             approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' },
-            ...(options.effort ? { effort: options.effort } : {}), ...(options.model ? { model: options.model } : {}), ...(this.spec.handsOff || options.outputSchema ? { outputSchema: this.spec.handsOff ? decisionSchema() : options.outputSchema } : {}),
+            ...(options.effort ? { effort: options.effort } : {}), ...(options.model ? { model: options.model } : {}), ...(options.outputSchema ? { outputSchema: options.outputSchema } : {}),
           })
           asking.turnId = text(object(started['turn'])['id'])
           if (settled) this.interrupt(threadId, asking.turnId)
@@ -104,7 +95,7 @@ export class CodexVoice {
   private thread(): Promise<string> {
     const opening = (async () => {
       await this.opened
-      const started = await this.rpc.send('thread/start', { cwd: this.spec.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: this.spec.handsOff ? QUICK_BASE : UTILITY_BASE })
+      const started = await this.rpc.send('thread/start', { cwd: this.spec.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, baseInstructions: UTILITY_BASE })
       const id = text(object(started['thread'])['id'])
       if (!id) throw new Error('The ChatGPT runtime did not open a session.')
       return id
@@ -130,11 +121,7 @@ export class CodexVoice {
     if (method === 'item/completed' && type === 'agentMessage') asking.answer = text(item['text']) || asking.answer
     if (method !== 'turn/completed') return
     if (text(object(params['turn'])['status']) !== 'completed') { asking.done(new Error('The voice could not answer.')); return }
-    if (!this.spec.handsOff) { asking.done({ text: asking.answer || asking.said }); return }
-    const reply = decided(asking.answer || asking.said)
-    if (!reply) { asking.done(new Error('The voice could not answer.')); return }
-    if (reply.handOff !== undefined) asking.options.onHandOff?.(reply.text)
-    asking.done(reply)
+    asking.done({ text: asking.answer || asking.said })
   }
 
   private rest(): void {

@@ -1,4 +1,5 @@
 import { classifyEngineError, type EngineErrorKind } from './classify.js'
+import type { Tier } from '../prompt.js'
 
 export { classifyEngineError, type EngineErrorKind } from './classify.js'
 
@@ -51,7 +52,7 @@ export interface EngineJobInput {
   workdir: EngineCwd
   timeoutMs?: number
   signal?: AbortSignal
-  modelHint?: 'fast' | 'smart'
+  tier?: Tier
   jsonSchema?: object
 }
 
@@ -60,13 +61,9 @@ export type EngineEvent =
   | { type: 'result'; text: string }
   | { type: 'error'; message: string; kind?: EngineErrorKind; retryAfterMs?: number }
 
-export interface QuickReply { text: string; handOff?: string }
-
 export interface Engine {
   warm?(job: ToolSessionJob): Promise<void>
   spareReady?(): boolean
-  warmQuick?(workdir: string): Promise<void>
-  quick?(prompt: string, options: { workdir: string; timeoutMs: number; onHandOff?(said: string): void }): Promise<QuickReply>
   claimWorkFolder?(channel: string, fallback: string): string
   readonly id: EngineId
   readonly desktopToolIsolation?: boolean
@@ -112,7 +109,7 @@ export interface ToolSessionJob {
   native?: NativeTools
   onContextReset?(): void
   model?: string
-  modelHint?: 'fast' | 'smart'
+  tier?: Tier
   effort?: ReasoningEffort
   workdir: EngineCwd
   system: string

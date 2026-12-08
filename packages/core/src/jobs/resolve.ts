@@ -50,7 +50,6 @@ export function buildJ12(
   const { card, notes } = entry
   return {
     kind: 'J12',
-    modelHint: 'default',
     inputKey: card.id,
     ...withPrompt(agentsMd, 'J12', {
       question: { type: card.cardType, rationale: card.rationale },

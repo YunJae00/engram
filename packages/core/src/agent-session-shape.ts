@@ -15,7 +15,7 @@ export function sessionShape(deps: Pick<AgentLoopDeps, 'engine' | 'tools'>, opti
   const scoped = sessionMenu(desktopScopeTools(deps.tools))
   const tools = [...scoped, ...(browser ? [collectionProgress([]).tool] : []), ...(planned && desktop ? [taskPlan([]).tool] : [])]
   return {
-    system: promptFor('work', { task: '', flags: sessionFlags(scoped, { native: options.native }) }).system,
+    system: promptFor({ task: '', flags: sessionFlags(scoped, { native: options.native }) }).system,
     tools: tools.map(tool => ({ name: tool.name, description: tool.description, argsSchema: tool.argsSchema })),
   }
 }

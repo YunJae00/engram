@@ -6,7 +6,6 @@ export interface BotMessage extends ChatTurnDto {
   error?: boolean
   errorKind?: string
   provider?: string
-  checking?: boolean
   open?: boolean
   work?: string[]
 }
@@ -120,12 +119,11 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   }
   if (event.reset) {
     if (!row?.text.trim()) return next
-    if (event.drop) { next[at] = { ...row, checking: true }; return next }
     next[at] = { ...row, streaming: false, progress: true, open: true }
     return [...next, { role: 'assistant', text: '', streaming: true, by: event.by }]
   }
   if (!row) return [...next, { role: 'assistant', text: event.text, streaming: true, by: event.by }]
-  next[at] = row.checking ? { ...row, text: event.text, checking: undefined } : { ...row, text: row.text + event.text }
+  next[at] = { ...row, text: row.text + event.text }
   return next
 }
 
@@ -368,7 +366,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       settle(
         id,
         cut
-          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, checking: undefined, progress: true, work: current.workLines }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker!, work: [] }]
+          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true, work: current.workLines }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker!, work: [] }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m)),
         { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, queued: [] },
@@ -387,7 +385,7 @@ export function createBotThreads(initialSelected: string | null = null) {
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
           doneSeen: current.doneSeen + 1,
           ...(event.working && !current.busy ? { adopted: true, messages: seated(current.messages) } : {}),
-          ...(!event.working ? { workLines: [], keptWork: current.workLines.length ? current.workLines : current.keptWork, messages: withWork(current.messages.filter(m => m.by || !m.streaming || (m.text && !m.checking)).map(m => m.by ? m : { ...m, streaming: false }), current.workLines) } : {}),
+          ...(!event.working ? { workLines: [], keptWork: current.workLines.length ? current.workLines : current.keptWork, messages: withWork(current.messages.filter(m => m.by || !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }), current.workLines) } : {}),
         })
         return id
       }
@@ -409,10 +407,6 @@ export function createBotThreads(initialSelected: string | null = null) {
         if (at < 0) return id
         const next = [...current.messages]
         if (event.reset) {
-          if (event.drop) {
-            if (next[at]!.text.trim()) { next[at] = { ...next[at]!, checking: true }; patch(id, { messages: underAsides(next, at) }, true) }
-            return id
-          }
           if (next[at]!.text.trim()) {
             next[at] = { ...next[at]!, streaming: false, progress: true, work: current.workLines }
             next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true })
@@ -420,13 +414,13 @@ export function createBotThreads(initialSelected: string | null = null) {
           patch(id, { messages: next, workLines: next.length > current.messages.length ? [] : current.workLines }, true)
           return id
         }
-        next[at] = next[at]!.checking ? { ...next[at]!, text: event.text, checking: undefined } : { ...next[at]!, text: next[at]!.text + event.text }
+        next[at] = { ...next[at]!, text: next[at]!.text + event.text }
         patch(id, { messages: next }, true)
         return id
       }
       if (event.type === 'chat:done') {
         const at = streamingAt(current.messages), next = [...current.messages]
-        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, checking: undefined, ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
+        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
         settle(id, at >= 0 ? underAsides(next, at) : next)
         return id
       }

@@ -106,7 +106,6 @@ export async function rememberTurn(deps: {
       jsonSchema: REMEMBER_SCHEMA,
       workdir: deps.workdir,
       timeoutMs: REMEMBER_TIMEOUT_MS,
-      modelHint: 'fast',
       effort: 'low',
       signal,
       }), deps.signal)
@@ -154,7 +153,7 @@ async function sortOnce(deps: { engine: Engine; workdir: EngineCwd; paths: Vault
     const open = (await loadBotMemory(deps.paths, id)).facts.filter(fact => fact.kind === undefined)
     for (let at = 0; at < open.length; at += SORT_LINES) {
       const part = open.slice(at, at + SORT_LINES)
-      const said = await yielding(signal => collectResult(deps.engine, { prompt: sortPrompt(part.map(fact => fact.text)), jsonSchema: SORT_SCHEMA, workdir: deps.workdir, timeoutMs: SORT_TIMEOUT_MS, modelHint: 'fast', effort: 'low', signal }), deps.signal)
+      const said = await yielding(signal => collectResult(deps.engine, { prompt: sortPrompt(part.map(fact => fact.text)), jsonSchema: SORT_SCHEMA, workdir: deps.workdir, timeoutMs: SORT_TIMEOUT_MS, effort: 'low', signal }), deps.signal)
       if (said === undefined) return
       await applyKinds(deps.paths, id, sortedKinds(said, part.map(fact => fact.id)))
     }

@@ -7,7 +7,7 @@ import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
-import { firstLineNote, MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
+import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
 import { taskPlan } from './agent-plan.js'
@@ -87,7 +87,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
 export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
   { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW], charge: 'class' },
   { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW], charge: 'bytes' },
-  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND, firstLineNote({ pending: true }), firstLineNote({ shown: '' })], charge: 'message' },
+  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND], charge: 'message' },
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
@@ -439,9 +439,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     else response.turned.add(turnLater)
   }).finally(() => { hosts--; ready() }) }
   const sessionCalls = calls.map((call): ToolSessionCall => ({ ...call, run: args => hostCall(call, args) }))
-  const tier = MODEL_TIER[options.role ?? 'work']
   const promptInput = { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }
-  const built = promptFor(options.role ?? 'work', promptInput)
+  const built = promptFor(promptInput)
   let checkedAt = Date.now()
   const watchdog = setInterval(() => {
     const elapsed = Date.now() - checkedAt
@@ -479,7 +478,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     prompt: built.prompt,
     ...(built.opening ? { opening: built.opening } : {}),
     ...(options.session ? { sessionKey: options.session } : {}),
-    ...(tier ? { modelHint: tier } : {}),
+    tier: MODEL_TIER[options.role ?? 'lead'],
     ...(options.lookup || options.light ? { effort: 'low' as const } : {}),
     ...(options.native ? { native: {
       ...options.native,
@@ -548,12 +547,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const rebuild = (made: { system: string; prompt: string; opening?: string }): void => { job.system = made.system; job.prompt = made.prompt; if (made.opening) job.opening = made.opening; else delete job.opening }
   if (job.native && counted() > line.stop) {
     delete job.native
-    rebuild(promptFor(options.role ?? 'work', { ...promptInput, flags: sessionFlags(deps.tools, { lookup: options.lookup }) }))
+    rebuild(promptFor({ ...promptInput, flags: sessionFlags(deps.tools, { lookup: options.lookup }) }))
   }
   const firstLine = line.ceiling - EXTRA_BYTES
   const fixed = firstBytes({ ...job, prompt: '', opening: undefined }) + (job.native ? line.vendor.on : line.vendor.off)
   for (let room = firstLine - fixed; counted() > firstLine && room > 0; room -= counted() - firstLine) {
-    rebuild(promptFor(options.role ?? 'work', { ...promptInput, flags: sessionFlags(deps.tools, { native: job.native, lookup: options.lookup }), room }))
+    rebuild(promptFor({ ...promptInput, flags: sessionFlags(deps.tools, { native: job.native, lookup: options.lookup }), room }))
   }
   const firstCallCount = counted()
   job.firstCallCount = firstCallCount
@@ -563,7 +562,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)
   const freshJob = (): ToolSessionJob => {
     const message = heldMessages.at(-1)
-    const rebuilt = message ? promptFor(options.role ?? 'work', { task: message, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: [...options.history ?? [], { role: 'user', text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }) : built
+    const rebuilt = message ? promptFor({ task: message, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: [...options.history ?? [], { role: 'user', text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }) : built
     return { ...job, native: undefined, onResponseStart: undefined, onCallInput: undefined, system: rebuilt.system, prompt: rebuilt.prompt, tools: [], signal, fresh: true }
   }
   let session: ToolSessionResult
@@ -574,9 +573,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     if (signal.aborted) end()
   })
   const cutText = (said: string[], back: string[]): string => {
-    const natives = [...running].filter(one => one.native), line = options.firstLine?.()
+    const natives = [...running].filter(one => one.native)
     for (const one of natives) { if (one.step) one.step.observation = NATIVE_PARTIAL; running.delete(one); queued = Math.max(0, queued - 1) }
-    const notes = [line ? firstLineNote(line) : '', shown ? CUT_SHOWN : '', natives.length ? CUT_COMMAND : ''].filter(Boolean).map(note => give('message', note, true) ?? '')
+    const notes = [shown ? CUT_SHOWN : '', natives.length ? CUT_COMMAND : ''].filter(Boolean).map(note => give('message', note, true) ?? '')
     if (shown) job.onReset?.()
     shown = false
     return withSteer([...back, ...notes].filter(Boolean).join('\n\n'), said)

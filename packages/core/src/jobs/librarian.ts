@@ -321,7 +321,6 @@ function pairJob(kind: 'J3' | 'J4', paths: VaultPaths, agentsMd: string, delta: 
   const payload = { changed: changed.map(noteSummary), corpus: fitting((candidates ?? boundedCandidates(changed, corpus, 60)).map(candidateSummary), HALF) }
   return {
     kind,
-    modelHint: 'default',
     inputKey: digest(changed.map((n) => n.front.id).sort().join(',')),
     ...withPrompt(agentsMd, kind, payload),
     apply: async (result) => applyCards(paths, kind, cardsOf(kind, result), now),
@@ -385,7 +384,6 @@ export function buildJ7(
   const kept = fitting(clusters.map((c) => c.map(candidateSummary)), PAYLOAD_CHARS - 100 - sizeOf(knownAliases))
   return {
     kind: 'J7',
-    modelHint: 'default',
     inputKey: digest(kept.map((c) => c.map((n) => n.id).sort().join(',')).join(';')),
     ...withPrompt(agentsMd, 'J7', { clusters: kept, known_aliases: knownAliases }),
     async apply(result) {
@@ -542,7 +540,6 @@ export function buildJ8(paths: VaultPaths, agentsMd: string, summary: unknown, n
   const date = now.toISOString().slice(0, 10)
   return {
     kind: 'J8',
-    modelHint: 'default',
     inputKey: `${date}:${digest(JSON.stringify(summary))}`,
     ...withPrompt(agentsMd, 'J8', summary),
     async apply(result) {

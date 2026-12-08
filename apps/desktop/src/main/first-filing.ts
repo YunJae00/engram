@@ -52,7 +52,7 @@ async function fileOnce(ctx: VaultContext, signal: AbortSignal): Promise<void> {
   await refreshDeskNotes(ctx)
   signal.throwIfAborted()
   reportFirstSetup({ phase: 'filing', done: 0, total: 0 })
-  const report = await prepareInitialFiling(ctx.paths, [engine], { signal, concurrency: SKY_PARALLEL, modelHint: 'fast', includeWorkMap: withMap, withheld: await withheldDeskNotes(), onProgress: (done, total, stage) => reportFirstSetup({ phase: 'filing', done, total, stage }) })
+  const report = await prepareInitialFiling(ctx.paths, [engine], { signal, concurrency: SKY_PARALLEL, includeWorkMap: withMap, withheld: await withheldDeskNotes(), onProgress: (done, total, stage) => reportFirstSetup({ phase: 'filing', done, total, stage }) })
   signal.throwIfAborted()
   noteRunOutcome(ctx, report, engine)
   if (report.haltReason || report.failed.length || report.deferred) throw new Error(`paused (${report.haltReason ?? `${report.failed.length} failed, ${report.deferred} deferred`})`)

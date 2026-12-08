@@ -14,6 +14,7 @@ import {
 import { findMergeClusters } from '../src/jobs/cluster.js'
 import { buildJ9 } from '../src/jobs/hub.js'
 import { buildJ10, digestInput } from '../src/jobs/digest.js'
+import { MODEL_TIER } from '../src/prompt.js'
 import { jobKindOf } from '../src/jobs/prompts.js'
 import { sweep, loadState } from '../src/jobs/sweep.js'
 import { createNote } from '../src/notes.js'
@@ -156,18 +157,13 @@ describe('every librarian job runs tool-free', () => {
     for (const job of jobs) expect(Object.keys(job), job.kind).not.toContain('disallowTools')
   })
 
-  it('judgment jobs (J3/J4/J7/J8) pin the smart model; mechanical jobs inherit the run hint', () => {
+  it('no librarian job picks a model: every background job runs on the small tier', () => {
     const p = {} as VaultPaths
     const note = makeNote('n-1', '# t\n\nbody')
     const corpus = [makeNote('n-2', '# other\n\nx')]
-    expect(buildJ3(p, '', [note], corpus, NOW).modelHint).toBe('default')
-    expect(buildJ4(p, '', [note], corpus, NOW).modelHint).toBe('default')
-    expect(buildJ7(p, '', [[note, corpus[0]!]], NOW).modelHint).toBe('default')
-    expect(buildJ8(p, '', { date: '2026-07-05', executed: 1 }, NOW).modelHint).toBe('default')
-    expect(buildJ9(p, '', [note, corpus[0]!], null, NOW).modelHint).toBe('default')
-    expect(buildJ10(p, '', digestInput([note], NOW), NOW).modelHint).toBe('default')
-    expect(buildJ1(p, '', 'f.md', 'content', NOW).modelHint).toBeUndefined()
-    expect(buildJ5(p, '', [note], NOW).modelHint).toBeUndefined()
+    const jobs = [buildJ3(p, '', [note], corpus, NOW), buildJ4(p, '', [note], corpus, NOW), buildJ7(p, '', [[note, corpus[0]!]], NOW), buildJ8(p, '', { date: '2026-07-05', executed: 1 }, NOW), buildJ9(p, '', [note, corpus[0]!], null, NOW), buildJ10(p, '', digestInput([note], NOW), NOW), buildJ1(p, '', 'f.md', 'content', NOW), buildJ5(p, '', [note], NOW)]
+    for (const job of jobs) expect(Object.keys(job)).not.toContain('modelHint')
+    expect(MODEL_TIER.chore).toBe('small')
   })
 })
 

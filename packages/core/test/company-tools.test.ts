@@ -1378,11 +1378,11 @@ test('s1a: one path: the lead\'s step calls team, assign or schedule add from on
   const replies: Record<string, unknown>[] = []
   const turn = async (message: string, name: string, args: Record<string, unknown>, lead: string) => {
     const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => {
-      seen.push({ tools: job.tools.map(tool => tool.name), effort: job.effort, hint: job.modelHint })
+      seen.push({ tools: job.tools.map(tool => tool.name), effort: job.effort, hint: job.tier })
       replies.push(JSON.parse(String(await job.tools.find(tool => tool.name === name)!.run(args))) as Record<string, unknown>)
       return { answer: lead }
     } } as never
-    return (await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: menu }, message, { guided: false, role: 'deep' })).answer
+    return (await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: menu }, message, { guided: false, role: 'lead' })).answer
   }
   expect(await turn('다온 새로 뽑아, 숙소 담당', 'team', { add: [{ name: '다온', role: '숙소 담당' }] }, '다온을 숙소 담당으로 넣었어요.')).toBe('다온을 숙소 담당으로 넣었어요.')
   expect(await turn('이안을 채용해줘요. 통역 담당이에요', 'team', { add: [{ name: '이안', role: '통역 담당' }] }, '이안도 함께해요.')).toBe('이안도 함께해요.')

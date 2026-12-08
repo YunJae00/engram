@@ -28,7 +28,7 @@ export async function titleFor(engine: Engine, workdir: EngineCwd, message: stri
     let streamed = ''
     let final: string | null = null
     try {
-      for await (const event of engine.run({ prompt, jsonSchema: TITLE_SCHEMA, workdir, effort: 'low', modelHint: 'fast', timeoutMs: TITLE_BUDGET_MS })) {
+      for await (const event of engine.run({ prompt, jsonSchema: TITLE_SCHEMA, workdir, effort: 'low', timeoutMs: TITLE_BUDGET_MS })) {
         if (event.type === 'token') streamed += event.text
         else if (event.type === 'result') final = event.text
         else if (event.type === 'error') return null

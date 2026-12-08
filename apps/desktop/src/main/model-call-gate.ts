@@ -70,7 +70,5 @@ export function gateModelCalls<T extends Engine>(engine: T): T {
     try { return await withModelCallContext(currentModelCallContext() ?? { channel: 'background', purpose: 'conversation' }, () => tools(task ? job : { ...job, effort: 'low' })) }
     finally { release() }
   }
-  const quick = engine.quick?.bind(engine)
-  if (quick) engine.quick = (prompt, options) => withModelCallContext({ channel: currentModelCallContext()?.channel ?? 'aside', purpose: 'aside' }, () => quick(prompt, options))
   return engine
 }
