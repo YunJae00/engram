@@ -1,7 +1,7 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
 import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
-import { isCharacterId } from './bot-character.js'
+import { isCharacterId, resolveCharacter } from './bot-character.js'
 import type { Bot, BotAvatar } from './bots.js'
 import { ConnectorError } from './connectors.js'
 import { changeRecordFile, readRecordFile } from './record-file.js'
@@ -170,7 +170,7 @@ const wireAvatar = (value: unknown): BotAvatar | undefined => {
 }
 
 export function cardFor(friend: Pick<Friend, 'shows' | 'scopes'>, bots: readonly Pick<Bot, 'id' | 'name' | 'primary' | 'avatar'>[]): FriendCard {
-  return { bots: shownTo(friend, bots).slice(0, CARD_BOTS).map(bot => ({ id: bot.id, name: wireName(bot.name), ...bot.primary ? { lead: true as const } : {}, ...wireAvatar(bot.avatar) ? { avatar: wireAvatar(bot.avatar)! } : {} })), scopes: friend.scopes.includes('work') ? ['work'] : [] }
+  return { bots: shownTo(friend, bots).slice(0, CARD_BOTS).map(bot => ({ id: bot.id, name: wireName(bot.name), ...bot.primary ? { lead: true as const } : {}, avatar: wireAvatar(bot.avatar) ?? { character: resolveCharacter(bot.id, bot.avatar) } })), scopes: friend.scopes.includes('work') ? ['work'] : [] }
 }
 
 export function readFriendCard(value: unknown): FriendCard | undefined {

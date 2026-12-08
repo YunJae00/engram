@@ -88,6 +88,7 @@ export const en = {
   'roomHead.typing': 'Typing…',
   'roomHead.working': 'Working',
   'friendSheet.title': 'Add friend',
+  'friendSheet.done': 'Done',
   'friendSheet.give': 'Invite',
   'friendSheet.take': 'Got an invite',
   'friendSheet.giveHint': 'Show this code to your friend, or copy it and send it.',

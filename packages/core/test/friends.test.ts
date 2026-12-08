@@ -3,6 +3,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
+import { resolveCharacter } from '../src/bot-character.js'
 import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -170,7 +171,7 @@ it('a bot list from the wire keeps only plain capped names, safe ids and drawn a
 
 it('the card sent to a friend holds only the bots shown to that friend, by name and avatar, and an old record reads as one bot', () => {
   const bots = [{ id: 'bot-a', name: '해나', primary: true as const, avatar: { image: 'x.png' }, purpose: '비밀 역할' }, { id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' as const } }]
-  expect(cardFor({ scopes: ['work'] }, bots)).toEqual({ bots: [{ id: 'bot-a', name: '해나', lead: true }, { id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' } }], scopes: ['work'] })
+  expect(cardFor({ scopes: ['work'] }, bots)).toEqual({ bots: [{ id: 'bot-a', name: '해나', lead: true, avatar: { character: resolveCharacter('bot-a', undefined) } }, { id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' } }], scopes: ['work'] })
   expect(cardFor({ scopes: [], shows: ['bot-b'] }, bots)).toEqual({ bots: [{ id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' } }], scopes: [] })
   expect(friendBots({ bot: '대패' })).toEqual([{ id: '', name: '대패', lead: true }])
   expect(addressedBot({ shows: ['bot-b'] }, bots)).toBeUndefined()

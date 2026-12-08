@@ -377,6 +377,7 @@ export const ko4 = {
   'roomHead.typing': '입력 중…',
   'roomHead.working': '일하는 중',
   'friendSheet.title': '친구 추가',
+  'friendSheet.done': '확인',
   'friendSheet.give': '초대하기',
   'friendSheet.take': '초대 받기',
   'friendSheet.giveHint': '친구에게 이 코드를 보여 주거나 복사해서 보내 주세요.',

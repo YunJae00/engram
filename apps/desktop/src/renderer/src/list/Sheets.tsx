@@ -55,13 +55,13 @@ function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto
   }
   return <div className="friend-paste">
     <label className="friend-field"><span>{label}</span><textarea data-testid="friend-paste" rows={3} value={text} onChange={event => setText(event.target.value)} /></label>
-    <button className="list-pill primary" data-testid="friend-open" disabled={!text.trim() || busy} onClick={go}>{t('friendSheet.open')}</button>
+    <button className="list-pill tint" data-testid="friend-open" disabled={!text.trim() || busy} onClick={go}>{t('friendSheet.open')}</button>
   </div>
 }
 
 function Outcome({ result }: { result: FriendSheetDto | null }) {
-  if (!result || 'link' in result) return null
-  return <p className="friend-outcome" role="status" data-testid="friend-outcome" data-ok={'added' in result || undefined}>{'added' in result ? t('friendSheet.added', { name: result.added }) : t('friendSheet.refused')}</p>
+  if (!result || !('refused' in result)) return null
+  return <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.refused')}</p>
 }
 
 export function AddFriendSheet({ onClose }: { onClose(): void }) {
@@ -73,6 +73,13 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
     void api.friendInvite().then(setInvite, () => setInvite({ refused: true }))
   }, [side, invite])
   const pick = (next: typeof side) => { setSide(next); setResult(null) }
+  if (result && 'added' in result) return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
+    <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
+      <Face name={result.added} size={64} />
+      <p>{t('friendSheet.added', { name: result.added })}</p>
+      <button className="list-pill tint" data-testid="friend-done" onClick={onClose}>{t('friendSheet.done')}</button>
+    </div>
+  </Sheet>
   return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
     <h2 className="sheet-title">{t('friendSheet.title')}</h2>
     <div className="segmented" role="tablist">

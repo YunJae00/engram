@@ -892,55 +892,6 @@ body.bubble-host { background: transparent; }
   font-family: var(--font); font-weight: 650;
   font-size: var(--fs-small); color: var(--fg-faint);
 }
-.view-section-count { font-family: var(--font); font-weight: 500; font-size: var(--fs-micro); color: var(--fg-faint); }
-.list-view > .empty-state { flex: 1; min-height: 0; height: auto; }
-
-.pin-mark { display: inline-flex; align-items: center; color: var(--fg-faint); }
-.meta-pin { vertical-align: -2px; margin-left: 4px; }
-
-.list-view { display: flex; flex-direction: column; height: 100%; background: var(--panel-bg); }
-.list-owner-filter {
-  flex-shrink: 0;
-  padding: 7px 10px; border-radius: var(--radius-m);
-  border: 1px solid var(--input-border); background: var(--input-bg);
-  font-family: var(--font); font-size: var(--fs-small); color: var(--fg-dim);
-}
-.list-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 var(--page-gutter); }
-.list-row {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 var(--page-gutter); padding: 7px var(--space-3); text-align: left;
-  border-radius: var(--radius-m);
-  cursor: pointer; transition: background 100ms ease;
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 38px;
-}
-.list-row:hover { background: var(--hover-bg); }
-.list-row.active { background: var(--selected-soft); }
-.list-row:focus { outline: none; }
-.list-dot-slot { display: inline-flex; align-items: center; justify-content: center; width: 12px; flex-shrink: 0; color: var(--clay); }
-.list-title {
-  flex: 1; min-width: 0;
-  font-family: var(--font); font-size: var(--fs-body); color: var(--fg-strong);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.list-type { font-family: var(--font); font-size: var(--fs-badge); text-transform: uppercase; letter-spacing: 0.1em; color: var(--fg-faint); flex-shrink: 0; }
-.list-owner {
-  flex-shrink: 0;
-  font-family: var(--font); font-size: var(--fs-micro); color: var(--fg-dim);
-  padding: 1px 8px; border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--input-border) 80%, transparent);
-  background: var(--hover-bg);
-}
-.list-date { font-family: var(--font); font-size: var(--fs-micro); color: var(--fg-faint); width: 82px; text-align: right; flex-shrink: 0; }
-.list-more {
-  display: block; margin: var(--space-2) var(--page-gutter) 0;
-  padding: 7px 12px; border-radius: var(--radius-s);
-  border: 1px dashed var(--border); background: transparent;
-  font-family: var(--font); font-size: var(--fs-micro); letter-spacing: 0.04em; color: var(--fg-dim);
-  text-align: center; cursor: pointer;
-}
-.list-more:hover { background: var(--hover-bg); color: var(--fg); }
-
 .tour-overlay { position: fixed; inset: 0; z-index: 140; }
 .tour-overlay.dimmed { background: rgba(15, 17, 26, 0.55); }
 .tour-highlight {

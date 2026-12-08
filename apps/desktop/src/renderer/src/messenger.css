@@ -124,7 +124,8 @@
 .list-empty p { margin-bottom: 10px; }
 .list-pill { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 14px; border-radius: 14px; background: var(--control-bg); color: var(--label); font: var(--t-body); font-weight: 500; transition: background var(--motion) var(--motion-ease); }
 .list-pill:hover { background: var(--control-hover); }
-.list-pill.primary { background: var(--tint); color: var(--on-tint); }
+.list-pill.tint { background: var(--tint); color: var(--on-tint); }
+.list-pill.tint:hover:not(:disabled) { background: var(--tint); filter: brightness(1.08); }
 .list-pill:disabled { opacity: 0.45; cursor: default; }
 .list-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px var(--row-pad); border-top: var(--hairline) solid var(--separator); }
 
@@ -160,6 +161,7 @@
 .friend-field { display: flex; flex-direction: column; gap: 6px; font: var(--t-secondary); color: var(--label-2); }
 .friend-field textarea { resize: none; padding: 8px 10px; border-radius: 8px; border: var(--hairline) solid var(--separator); background: var(--window-bg); color: var(--label); font: var(--t-body); }
 .friend-outcome { margin-top: 12px; text-align: center; color: var(--label); }
+.friend-done { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0 4px; font: var(--t-name); color: var(--label); animation: pop-in var(--motion) var(--motion-ease); }
 .friend-limits { margin-top: 14px; font: var(--t-secondary); color: var(--label-3); text-align: center; }
 
 .room-window { background: var(--window-bg); }
@@ -192,7 +194,7 @@
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes grow-in { from { opacity: 0; transform: scaleX(0.9); } }
 @media (prefers-reduced-motion: reduce) {
-  .list-menu, .sheet, .sheet-scrim, .list-search, .room-window .bubble-msg, .typing-row { animation: none; }
+  .list-menu, .sheet, .sheet-scrim, .list-search, .friend-done, .room-window .bubble-msg, .typing-row { animation: none; }
   .list-row-main, .list-icon, .list-tabs button, .list-pill { transition: none; }
 }
 
