@@ -6,8 +6,8 @@ import type { FileCard } from './agent-loop.js'
 import { forgetBotMemory } from './bot-memory.js'
 import { isSchedule, keptAt, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
-import { cleanOptions, parseAsk } from './ask.js'
-import { repliesIn, withoutReplies } from './agent-history.js'
+import { parseAsk } from './ask.js'
+import { withoutReplies } from './agent-history.js'
 import { botPatchError } from './bot-fields.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
 
@@ -420,8 +420,7 @@ function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; o
   if (role !== 'assistant') return { text }
   const ask = parseAsk(text)
   if (ask) return { text: ask.question, ...(ask.options.length ? { options: ask.options } : {}) }
-  const replies = cleanOptions(repliesIn(text))
-  return { text: withoutReplies(text), ...(replies.length ? { options: replies } : {}) }
+  return { text: withoutReplies(text) }
 }
 
 export function readTurn({ by, mentions, options, ...turn }: BotTurn): BotTurn {

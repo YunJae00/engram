@@ -16,7 +16,7 @@ const KINDS: { kind: string; stored: Record<string, unknown>; read: Record<strin
   { kind: 'a question stored as ASK JSON without choices', stored: { role: 'assistant', text: 'ASK: {"question":"화분이 몇 개예요?","options":[]}', at: at(4) }, read: { role: 'assistant', text: '화분이 몇 개예요?', at: at(4) } },
   { kind: 'a question stored as ASK text with an OPTIONS line', stored: { role: 'assistant', text: 'ASK: Which pot first?\nOPTIONS: ["Fern","Cactus"]', at: at(5) }, read: { role: 'assistant', text: 'Which pot first?', options: ['Fern', 'Cactus'], at: at(5) } },
   { kind: 'a question with choices stored on the row', stored: { role: 'assistant', text: '누구한테 맡길까요?', options: ['하린', '도겸'], at: at(6) }, read: { role: 'assistant', text: '누구한테 맡길까요?', options: ['하린', '도겸'], at: at(6) } },
-  { kind: 'an answer with a replies block of several replies', stored: { role: 'assistant', text: '물은 주 1회면 돼요.\n\n```replies\n고마워\n비료도 알려줘\n```', at: at(7) }, read: { role: 'assistant', text: '물은 주 1회면 돼요.', options: ['고마워', '비료도 알려줘'], at: at(7) } },
+  { kind: 'an answer with a replies block of several replies', stored: { role: 'assistant', text: '물은 주 1회면 돼요.\n\n```replies\n고마워\n비료도 알려줘\n```', at: at(7) }, read: { role: 'assistant', text: '물은 주 1회면 돼요.', at: at(7) } },
   { kind: 'an answer with a replies block of one reply', stored: { role: 'assistant', text: '좋아요.\n```replies\n고마워\n```', at: at(8) }, read: { role: 'assistant', text: '좋아요.', at: at(8) } },
   { kind: 'an answer with files, evidence and the ask it answered', stored: { role: 'assistant', text: '정리했어요.', asked: '정리해줘', files: [{ name: '물주기.xlsx', href: 'engram-artifact:x' }], evidence: { checks: [], grounding: { status: 'pass', basis: 'b' }, sources: [] }, at: at(9) }, read: { role: 'assistant', text: '정리했어요.', asked: '정리해줘', files: [{ name: '물주기.xlsx', href: 'engram-artifact:x' }], evidence: { checks: [], grounding: { status: 'pass', basis: 'b' }, sources: [] }, at: at(9) } },
   { kind: 'an aside, a scheduled turn and attachments', stored: { role: 'user', text: '', attachments: ['a.png'], aside: true, scheduled: true, at: at(10) }, read: { role: 'user', text: '', attachments: ['a.png'], aside: true, scheduled: true, at: at(10) } },
@@ -54,6 +54,13 @@ it('the list line, the room rows and the last-turn preview read a stored questio
   const row = listRows({ bots: [{ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns }], friends: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!
   expect(row.line).toBe('어느 화분이요?')
   expect(await readFile(file, 'utf8')).toBe(raw)
+})
+
+it('only a question the bot asked shows choices; a suggestion block on an answer never does', async () => {
+  const raw = KINDS.map(one => JSON.stringify(one.stored)).join('\n') + '\n'
+  const { paths, bot } = await storedBot(raw)
+  const choices = (await readBotTranscript(paths, bot.id)).filter(turn => turn.options).map(turn => turn.text)
+  expect(choices).toEqual(['어느 화분이요?', 'Which pot first?', '누구한테 맡길까요?'])
 })
 
 it('the list line skips an error line the way it skips progress', () => {

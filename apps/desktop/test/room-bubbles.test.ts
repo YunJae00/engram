@@ -77,3 +77,21 @@ it('an old question row reads as its question with its choices, in the room and 
   expect(html).not.toMatch(/ASK:|&quot;question&quot;/)
   expect(await readFile(file, 'utf8')).toBe(before)
 })
+
+it('an old answer with a suggestion block reads as the answer alone, with no choices under it, in the room and in the list row', async () => {
+  const { mkdtemp } = await import('node:fs/promises')
+  const { resolve } = await import('node:path')
+  const { appendBotTurn, createBot, initVault, readBotTranscript } = await import('core')
+  const { readList, roomSeen } = await import('../src/main/rooms.js')
+  const paths = await initVault(await mkdtemp(resolve('tmp/room-replies-')), { git: false })
+  const bot = await createBot(paths, { name: '누리' })
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '자전거 체인 기름 얼마나 자주 칠해?', at: at(9, 0) })
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: '300km마다 한 번이면 충분해요.\n\n```replies\n비 온 뒤에는?\n추천 오일 알려줘\n```', at: at(9, 1) })
+  const row = (await readList(paths, [], [], roomSeen(new Date(at(8, 0))))).people[0]!.rows.find(one => one.room === bot.id)!
+  expect(row.line).toBe('300km마다 한 번이면 충분해요.')
+  botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id }))
+  expect(html).toContain('300km마다 한 번이면 충분해요.')
+  expect(html).not.toContain('reply-chip')
+  expect(html).not.toMatch(/replies|비 온 뒤에는|추천 오일/)
+})
