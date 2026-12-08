@@ -8,15 +8,10 @@ vi.mock('electron', () => ({ app: { getPath: () => 'C:/home', isPackaged: false 
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
-import * as firstLine from '../src/main/first-line.js'
-const FIRST_LINE_FUNCTIONS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
-const functionsOf = (module: object): string[] => Object.entries(module).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
-const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
-import { cleanLine } from '../src/main/first-line.js'
-import { quickPrompt } from './ack-prompt.js'
+const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { learningTools } from '../src/main/learning-wiring.js'
 import { answer, openWorld } from '../src/main/answer.js'
-import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { openRuleLines } from '../../../packages/core/test/rules.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
@@ -33,7 +28,7 @@ async function turn(draft: string, said: string, options: AgentLoopOptions = {})
 }
 
 describe('a document ask makes the document (D3, D4, D5)', () => {
-  it('tells a document ask to make the document, not ask about it, on the one menu, and leaves the real gates where they are', async () => {
+  it('tells a document ask to make the document, not ask about it, by handing it from the chat menu to the build menu, and leaves the real gates where they are', async () => {
     expect(COLLEAGUE_RULE).not.toContain('is made, not asked about')
     for (const part of MAKES_NOT_ASKS) expect(BUILT, part).toContain(part)
     const ask = '이번 학기 스터디 출석부 엑셀로 하나 만들어 줘'
@@ -43,6 +38,8 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
       const jobs: ToolSessionJob[] = [], draft = '이름별로 주차 칸을 둔 출석부로 만들었어요.'
       const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
         jobs.push(job)
+        const handOff = job.tools.find(tool => tool.name === 'build')
+        if (calls && handOff) { await handOff.run({ what: '스터디 출석부 엑셀' }, { task: ask }); throw new Error('handed to the build step') }
         if (calls) await job.tools.find(tool => tool.name === 'file_create_workbook')!.run(book, { task: ask })
         return { answer: draft }
       } } as unknown as Engine
@@ -52,10 +49,12 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
       return { result, jobs, world, draft, files }
     }
     const asked = await made(true)
-    expect(asked.jobs).toHaveLength(1)
-    const told = `${asked.jobs[0]!.system}\n${asked.jobs[0]!.prompt}`
+    expect(asked.jobs).toHaveLength(2)
+    expect(asked.jobs.map(job => job.tier)).toEqual(['small', 'big'])
+    expect(asked.jobs[0]!.tools.map(tool => tool.name).filter(name => ['file_create_workbook', 'file_edit_package', 'file_create_copy', 'build'].includes(name))).toEqual(['build'])
+    const told = `${asked.jobs[1]!.system}\n${asked.jobs[1]!.prompt}`
     for (const part of [...MAKES_NOT_ASKS, OWN_MATERIAL]) expect(told, part).toContain(part)
-    expect(asked.jobs[0]!.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['file_create_workbook', 'file_edit_package', 'file_create_copy']))
+    expect(asked.jobs[1]!.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['file_create_workbook', 'file_edit_package', 'file_create_copy']))
     expect(asked.result!.steps.map(step => step.tool)).toEqual(['file_create_workbook'])
     const receipt = JSON.parse(asked.result!.steps[0]!.observation) as { path: string; completeReadback: boolean; sheets: { rows: unknown[][] }[] }
     expect(receipt.completeReadback).toBe(true)
@@ -65,8 +64,9 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(asked.world.history.at(-1)).toEqual({ role: 'assistant', text: asked.draft })
     const spoken = await made(false)
     expect(spoken.result!.steps).toEqual([])
+    expect(spoken.jobs.map(job => job.tier)).toEqual(['small'])
     expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
-    expect(source('answer.ts')).toContain('[...everyTool, escalate]')
+    expect(source('answer.ts')).toContain('[...chat, build]')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
     expect(core('prompt.ts')).toContain('press it: the app asks them first')
     expect(core('bot-page-tools.ts')).toContain('The page needs the person to sign in or pass a check.')
@@ -78,12 +78,12 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(core('document-tools.ts')).not.toMatch(/description: [`'][^`']*\p{Script=Hangul}/u)
     const ipc = source('ipc.ts')
     expect(ipc).toContain('const earlierOutputs = await linkedOutputs(artifactDirectory(paths), savedHistory)')
-    expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs)')
+    expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context?.(), team: team.note(channel), outputs: priorOutputLines(earlierOutputs)')
   })
   it('opens a document turn with its first step and closes with what is in the file (D2, D4 judge)', () => {
-    const line = quickPrompt('위 회의록으로 워드 보고서 만들어줘')
-    expect(line.split('\nRequest:')[0]).not.toMatch(/"[^"]*[가-힣][^"]*"/)
-    expect(quickPrompt('Make a report from the notes').split('\nRequest:')[0]).not.toMatch(/"[A-Z][^"]*"/)
+    const line = promptFor({ task: '위 회의록으로 워드 보고서 만들어줘', flags: { desktop: false } })
+    expect(line.system).not.toMatch(/"[^"]*[가-힣][^"]*"/)
+    expect(promptFor({ task: 'Make a report from the notes', flags: { desktop: false } }).system).not.toMatch(/"[A-Z][^"]*"/)
     expect(BUILT).toContain('Answer first, with no preface or recap')
   })
 })
@@ -143,24 +143,23 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
 })
 
 describe('small talk never sounds like a help desk (Q1)', () => {
-  it('a greeting is answered whole by the quick tier, whose prompt says never to ask or offer help, like the lead\'s rule; a line is shown as written', () => {
+  it('a greeting is answered whole by the lead, whose one prompt carries the colleague rule, and its reply is shown as written', async () => {
     expect(BUILT).toContain('like a friendly colleague on a messenger')
-    const prompt = quickPrompt('주말 잘 보내셨어요?')
-    expect(prompt).toContain('When it starts no work (a greeting, thanks, small talk')
-    expect(prompt.split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
-    for (const said of ['안녕하세요! 뭘 도와드릴까요.', '안녕하세요! 오늘은 무엇을 도와드릴까요?', '좋은 아침이에요. 뭐 도와드릴까요?', '안녕하세요! 도와드릴 일 있으면 말씀하세요.', '반가워요. 필요하신 게 있으면 말씀해 주세요.', 'Hi there! How can I help you today?', '무엇을 도와드릴까요?']) expect(cleanLine(said), said).toBe(said)
-    for (const none of ['  ', '안녕하세요!\n좋은 아침이에요.']) expect(cleanLine(none), none).toBeUndefined()
+    const prompt = promptFor({ task: '주말 잘 보내셨어요?', flags: { desktop: false } })
+    expect(prompt.system).toContain(SPEAK_RULE)
+    expect(prompt.system).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
+    for (const said of ['안녕하세요! 뭘 도와드릴까요.', '안녕하세요! 오늘은 무엇을 도와드릴까요?', 'Hi there! How can I help you today?', '안녕하세요!\n좋은 아침이에요.']) expect((await turn(said, '안녕')).posted, said).toBe(said)
   })
   it('leaves a colleague\'s line as it is', async () => {
-    for (const said of ['안녕하세요! 좋은 아침이에요.', '별말씀을요. 더 필요한 거 있으면 말씀하세요.', '회의록부터 읽어볼게요.', '거의 다 찾았어요, 금방 올릴게요.']) expect(cleanLine(said), said).toBe(said)
+    for (const said of ['안녕하세요! 좋은 아침이에요.', '별말씀을요. 더 필요한 거 있으면 말씀하세요.', '회의록부터 읽어볼게요.', '거의 다 찾았어요, 금방 올릴게요.']) expect((await turn(said, '안녕')).posted, said).toBe(said)
     expect((await turn('안녕하세요!\n\n좋은 하루 보내세요.', '안녕')).posted).toBe('안녕하세요!\n\n좋은 하루 보내세요.')
   })
   it('describes the pattern in the prompts, not one string, and the main model\'s small talk is posted as it wrote it', async () => {
     expect(COLLEAGUE_RULE).toMatch(/Thanks, small talk or a complaint gets one short warm line/)
     expect(BUILT).toContain('like a friendly colleague on a messenger')
-    expect(source('first-line.ts')).not.toMatch(/smallTalkPrompt|SMALL_TALK/)
+    expect(source('answer.ts')).not.toMatch(/smallTalkPrompt|SMALL_TALK/)
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
-    expect(functionsOf(firstLine)).toEqual(FIRST_LINE_FUNCTIONS)
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
     for (const said of ['뭘 도와드릴까요?', '안녕하세요! 뭘 도와드릴까요?', '안녕하세요! 좋은 아침이에요.', 'How can I help you today?']) {
       const { posted, told, voiced } = await turn(said, '안녕')
       expect(posted, said).toBe(said)

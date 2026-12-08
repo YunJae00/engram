@@ -4,13 +4,12 @@ import { describe, expect, it } from 'vitest'
 
 const source = (file: string): string => readFileSync(resolve(file), 'utf8')
 const lines = (file: string, pattern: RegExp): string[] => source(file).split('\n').flatMap((text, at) => pattern.test(text) ? [`${file}:${at + 1}`] : [])
-const PRODUCT = ['packages/core/src/agent-session.ts', 'packages/core/src/agent-loop.ts', 'packages/core/src/engine/types.ts', 'apps/desktop/src/main/engine-claude-session.ts', 'apps/desktop/src/main/codex-native.ts', 'apps/desktop/src/main/dev-codex.ts', 'apps/desktop/src/main/answer.ts', 'apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/runner.ts', 'apps/desktop/src/main/team-runner.ts', 'apps/desktop/src/main/first-line.ts', 'apps/desktop/src/main/aside-ipc.ts', 'apps/desktop/src/main/midstream-followup.ts']
+const PRODUCT = ['packages/core/src/agent-session.ts', 'packages/core/src/agent-loop.ts', 'packages/core/src/engine/types.ts', 'apps/desktop/src/main/engine-claude-session.ts', 'apps/desktop/src/main/codex-native.ts', 'apps/desktop/src/main/dev-codex.ts', 'apps/desktop/src/main/answer.ts', 'apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/runner.ts', 'apps/desktop/src/main/team-runner.ts', 'apps/desktop/src/main/aside-ipc.ts', 'apps/desktop/src/main/midstream-followup.ts']
 
 describe('where a message that comes mid-answer can erase shown words', () => {
-  it('leaves the drop flag only on the first line that the lead\'s own words replace, never on a reset of the answer', () => {
-    expect(PRODUCT.flatMap(file => lines(file, /onReset\?*\.?\(true\)|drop: true|dropDraft/)).map(at => at.replace(/:\d+$/, ''))).toEqual(['apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/ipc.ts'])
-    expect(source('apps/desktop/src/main/ipc.ts')).toContain("hide: () => broadcast({ type: 'chat:token', channel, text: '', reset: true, drop: true })")
-    expect(source('apps/desktop/src/main/ipc.ts')).toContain("hide: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true, drop: true })")
+  it('never drops shown words: no first line is hidden and no reset of the answer erases text', () => {
+    expect(PRODUCT.flatMap(file => lines(file, /onReset\?*\.?\(true\)|drop: true|dropDraft/))).toEqual([])
+    expect(source('apps/desktop/src/shared/ipc-types-2.ts')).not.toContain('drop?: boolean')
     expect(source('packages/core/src/engine/types.ts')).toContain('onReset?(tool?: string): void')
     expect(source('packages/core/src/agent-loop.ts')).toContain('onReset?(tool?: string): void')
   })
@@ -25,11 +24,10 @@ describe('where a message that comes mid-answer can erase shown words', () => {
     expect(PRODUCT.flatMap(file => lines(file, /turn\/steer/))).toEqual([])
   })
 
-  it('takes a message said mid-work through the same first-line call as any message, without the call that hides a first line', () => {
+  it('takes a message said mid-work straight to the running lead as a steer, with no first-line call of its own', () => {
     const answer = source('apps/desktop/src/main/answer.ts')
-    expect(answer.match(/beginFirstLine\(/g)).toHaveLength(1)
-    expect(answer).toContain('if (words.length) void ack(words.at(-1)!, undefined)')
-    expect(answer).toContain('firstLine: () => firstLineState(channel)')
+    expect(answer).not.toMatch(/beginFirstLine|firstLineState|ack\(/)
+    expect(answer).toContain('const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })')
   })
 
   it('starts each runtime as the leader of its own process group', () => {

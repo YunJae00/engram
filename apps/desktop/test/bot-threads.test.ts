@@ -303,19 +303,18 @@ describe('a question\'s options', () => {
   })
 })
 
-describe('a draft held for its check', () => {
-  it('leaves the thread while the check runs, and the checked answer arrives once', () => {
+describe('no draft is held for a check', () => {
+  it('a reset keeps the words already shown on their own row, the message carries no checking mark, and the answer arrives once after them', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'Summarize last week')
     store.handleEvent({ type: 'bot:working', channel, working: true })
     store.handleEvent({ type: 'chat:token', channel, text: 'Draft total: 58 hr' })
     store.carryOn(BOT)
     store.handleEvent({ type: 'bot:step', channel, line: 'note: Checking the result against your request' })
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true, drop: true })
-    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'Draft total: 58 hr', streaming: true, checking: true })
-    expect(store.thread(BOT).workLines).toEqual(['note: Checking the result against your request'])
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    expect(store.thread(BOT).messages.some(m => 'checking' in m)).toBe(false)
     store.handleEvent({ type: 'chat:done', channel, text: 'Checked total: 58 hr' })
-    expect(store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)).toEqual(['Checked total: 58 hr'])
+    expect(store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)).toEqual(['Draft total: 58 hr', 'Checked total: 58 hr'])
   })
 
   it('does not repeat a question when the thread on disk also holds words sent while it was answered', () => {

@@ -45,7 +45,7 @@ async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const tools = team.tools('bot-b1', kit, () => undefined)
   const job = (towns: string[]) => assigned(paths, team, kit, created.id, parts(towns), ask)
   const steer = (args: Record<string, unknown>) => tools.find(t => t.name === 'steer')!.run(args, { task: '' })
@@ -143,11 +143,17 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect((await runToolSession({ engine: new Typed(whole), workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask)).answer).toBe(whole)
   })
 
-  it('"멈춰" during a desk build ends the build at once and ends the turn as stopped: no reply is posted for a file that was not made', async () => {
+  it('"멈춰" during a desk build the lead handed to the build step ends the build at once and ends the turn as stopped: no reply is posted for a file that was not made', async () => {
     const stop = new AbortController()
     let built: Promise<string> | undefined
     const build: AgentTool = { name: 'word_write', description: '', argsSchema: { type: 'object', properties: {}, required: [] }, run: (_args, context) => new Promise<string>((_resolve, reject) => context.signal!.addEventListener('abort', () => reject(new Error('stopped')))) }
-    const engine = new class extends MockEngine { async runTools(job: ToolSessionJob): Promise<ToolSessionResult> { built = job.tools.find(tool => tool.name === 'word_write')!.run({ title: '회고 메모' }) as Promise<string>; await built; return { answer: '원인이랑 대책으로 나눠 워드로 만들었어요.' } } }()
+    const engine = new class extends MockEngine { async runTools(job: ToolSessionJob): Promise<ToolSessionResult> {
+      const handOff = job.tools.find(tool => tool.name === 'build')
+      if (handOff) { await Promise.resolve(handOff.run({ what: '회고 메모 워드' }, { task: '' })).catch(() => undefined); return { answer: '' } }
+      built = job.tools.find(tool => tool.name === 'word_write')!.run({ title: '회고 메모' }) as Promise<string>
+      await built
+      return { answer: '원인이랑 대책으로 나눠 워드로 만들었어요.' }
+    } }()
     await mkdir(temporary, { recursive: true })
     setTimeout(() => stop.abort(), 50)
     const began = Date.now()
@@ -175,7 +181,7 @@ describe('stack-16: the person reads only a helper\'s own words', () => {
 
 describe('stack-16: a listing page taken apart keeps the person\'s language', () => {
   it('no items round is left; the reply rule itself asks for the person\'s language whatever the page\'s (an English conference page, a Korean thread)', () => {
-    const work = promptFor('work', { task: '', flags: { engineId: 'claude', desktop: false } }).system
+    const work = promptFor({ task: '', flags: { engineId: 'claude', desktop: false } }).system
     expect(work).toContain(SPEAK_RULE)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)

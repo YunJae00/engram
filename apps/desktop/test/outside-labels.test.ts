@@ -11,7 +11,7 @@ const labels = () => product().flatMap(file => readFileSync(file, 'utf8').split(
 
 describe('label sentences that call outside text data', () => {
   it('are gone from the product files, apart from the label of the saved how-tos', () => {
-    expect(labels()).toEqual(['packages/core/src/prompt.ts:87'])
+    expect(labels()).toEqual(['packages/core/src/prompt.ts:79'])
   })
 
   it('the scan finds a planted one', () => {

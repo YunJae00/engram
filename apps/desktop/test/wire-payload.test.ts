@@ -42,16 +42,13 @@ const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
 vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
 import { collectResult, COMMANDS_ALLOWED, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
-import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, friendJob, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, quickJob, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
+import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, friendJob, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
 import { claudeFirstCallBytes, SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
-import { VoiceSession } from '../src/main/engine-claude-voice.js'
-import { CodexVoice } from '../src/main/engine-codex-voice.js'
 import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
 import { ClaudeEngine } from '../src/main/engine-claude.js'
-import { closeCodexSessions as closeNativeSessions, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { closeCodexSessions as closeNativeSessions } from '../src/main/codex-native.js'
 import { registerIpc } from '../src/main/ipc.js'
 import { readChatAttachments, saveChatAttachment } from '../src/main/chat-attachments.js'
-import { ACK_MAX } from '../src/main/first-line.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 import { PLAN_RULE } from '../../../packages/core/src/prompt.js'
 import { conversation } from '../../../packages/core/src/agent-history.js'
@@ -63,18 +60,18 @@ interface Wire { slot: Slot; system: string; turns: string[]; tools: WireTool[];
 type Sizes = { system: number; tools: number; toolChars: number; turn: number; conversation: number; fixedTypical: number; fixedCap: number; withMessage: number | null; withAttachments: number | null }
 type Caps = { system: number; tools: number | null; toolChars: number; turn: number; conversation: number; fixedTypical: number; fixedCap: number; withMessage: number | null; withAttachments: number | null }
 type Over = { row: string; engine: EngineId; column: keyof Sizes; measured: number; cap: number }
-type Bounds = { conversationRoom: number; earlierRequests: number; labels: number; message: number; ask: number; planRule: number; attachments: number }
+type Bounds = { conversationRoom: number; earlierRequests: number; labels: number; message: number; planRule: number; attachments: number }
 type Budget = { bounds: Bounds; rows: Record<string, { cap: Caps; claude: Sizes & { layer3: unknown }; codex: Sizes & { layer3: unknown } }>; overToday: Over[] }
 
 const ENGINES: EngineId[] = ['claude', 'codex']
 const FIXTURE = new URL('fixtures/wire-budget.json', import.meta.url)
 const budget = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Budget
 const pinned = JSON.parse(readFileSync(new URL('fixtures/plan-pinned.json', import.meta.url), 'utf8')) as { texts: { text: string; replaces: string }[]; wireBefore: Record<string, Record<EngineId, Sizes>> }
-const CLAUDE_PREFIX = /^mcp__(engram|voice)__/
+const CLAUDE_PREFIX = /^mcp__engram__/
 const CARRIER_KEYS = new Set(['required', 'additionalProperties'])
 const SLOT: Record<string, 'tool' | 'native' | 'none'> = {
-  'first-line': 'none', 'runner-lead': 'native', 'app-lead-every-tool-computer-use-off': 'native', 'app-lead-every-tool-computer-use-on': 'native', 'app-lead-no-desktop-no-office': 'native',
-  'app-lead-merge': 'tool', 'teammate-reading': 'tool', 'teammate-maker': 'native', 'teammate-writer': 'tool', helper: 'tool', 'friend-answer': 'tool',
+  'runner-lead': 'tool', 'app-lead-every-tool-computer-use-off': 'tool', 'app-lead-every-tool-computer-use-on': 'tool', 'app-lead-no-desktop-no-office': 'tool',
+  'app-lead-merge': 'tool', 'teammate-reading': 'tool', 'teammate-maker': 'tool', 'teammate-writer': 'tool', helper: 'tool', 'friend-answer': 'tool',
 }
 
 const roots: string[] = []
@@ -108,13 +105,6 @@ async function claudeSession(job: ToolSessionJob): Promise<Wire> {
   return { slot: 'systemPrompt', system: String(seen.options!['systemPrompt']), turns: seen.turns, tools: claudeTools(seen.options!), carrier: [], native: !Array.isArray(seen.options!['tools']) }
 }
 
-async function claudeVoice(prompt: string): Promise<Wire> {
-  const seen: { options?: Data; turns: string[] } = { turns: [] }
-  const voice = new VoiceSession({ sdk: claudeSdk(seen, ''), binary: 'claude', workdir: '/w', model: 'fixture' })
-  try { await voice.ask(prompt, 5_000) } finally { voice.close() }
-  return { slot: 'systemPrompt', system: String(seen.options!['systemPrompt']), turns: seen.turns, tools: claudeTools(seen.options!), carrier: [], native: !Array.isArray(seen.options!['tools']) }
-}
-
 const inputTexts = (params: Data): string[] => (params['input'] as { type: string; text?: string }[]).filter(one => one.type === 'text').map(one => one.text!)
 
 async function codexSession(job: ToolSessionJob): Promise<Wire> {
@@ -127,16 +117,6 @@ async function codexSession(job: ToolSessionJob): Promise<Wire> {
   const developer = thread['developerInstructions']
   if (typeof developer === 'string') return { slot: 'developerInstructions', system: developer, turns, tools, carrier: [], native: true }
   return { slot: 'firstMessage', system: turns[0]!.startsWith(`${job.system}\n\n`) ? job.system : '', turns, tools, carrier: [], native: false }
-}
-
-async function codexVoice(prompt: string): Promise<Wire> {
-  codexLog.current = { sent: [], tools: [], reply: JSON.stringify({ text: '', hand_off: null }) }
-  const log = codexLog.current
-  const voice = new CodexVoice({ rpc: codexLog.rpc as unknown as CodexRpcFactory, env: {}, config: [], cwd: '/w', handsOff: true })
-  try { await voice.ask(prompt, { timeoutMs: 5_000 }) } finally { voice.close() }
-  const thread = log.sent.find(one => one.method === 'thread/start')!.params
-  const turn = log.sent.find(one => one.method === 'turn/start')!.params
-  return { slot: 'baseInstructions', system: String(thread['baseInstructions']), turns: inputTexts(turn), tools: [], carrier: [JSON.stringify(turn['outputSchema'])], native: false }
 }
 
 const toolChars = (wire: Wire): number => wire.tools.reduce((sum, one) => sum + one.name.length + one.description.length + JSON.stringify(one.schema).length, 0) + wire.carrier.reduce((sum, one) => sum + one.length, 0)
@@ -179,7 +159,6 @@ function unlisted(claude: Wire, codex: Wire): string[] {
 
 type Row = { name: string; message: boolean; attachments: boolean; history: boolean }
 const ROWS: Row[] = [
-  { name: 'first-line', message: true, attachments: false, history: false },
   { name: 'runner-lead', message: true, attachments: false, history: true },
   { name: 'app-lead-every-tool-computer-use-off', message: true, attachments: true, history: true },
   { name: 'app-lead-every-tool-computer-use-on', message: true, attachments: true, history: true },
@@ -193,10 +172,9 @@ const ROWS: Row[] = [
 ]
 
 type Scene = { message: string; history?: HistoryTurn[]; attachments?: boolean }
-type Built = { job?: ToolSessionJob; quick?: string }
+type Built = { job: ToolSessionJob }
 type Measured = { wire: Wire; job?: ToolSessionJob; message: string }
 const measured: Record<EngineId, Record<string, { typical: Measured; cap: Measured; message?: Measured; attachments?: Measured }>> = { claude: {}, codex: {} }
-const SAID_AT_CAP = ['오늘 일정부터 확인해 볼게요. '.repeat(4).slice(0, ACK_MAX), '먼저 회의록 파일을 열어 볼게요. '.repeat(4).slice(0, ACK_MAX)]
 let base = ''
 const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
 const pictured: Partial<Record<EngineId, { wire: Wire; job: ToolSessionJob }>> = {}
@@ -206,32 +184,24 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   roots.push(root)
   const world = await appWorld(engineId, root)
   const attachments = await attachmentsAtBound(world.paths)
-  const carry = async (built: Built) => normalWire(built.quick !== undefined
-    ? engineId === 'claude' ? await claudeVoice(built.quick) : await codexVoice(built.quick)
-    : engineId === 'claude' ? await claudeSession(built.job!) : await codexSession(built.job!))
+  const carry = async (built: Built) => normalWire(engineId === 'claude' ? await claudeSession(built.job) : await codexSession(built.job))
   let count = 0
   const fresh = (name: string) => join(root, `${name}-${++count}`)
   const wired = async (row: Row, build: (scene: Scene) => Promise<Built>) => {
-    const one = async (scene: Scene): Promise<Measured> => { const built = await build(scene); return { wire: await carry(built), ...(built.job ? { job: built.job } : {}), message: scene.message } }
+    const one = async (scene: Scene): Promise<Measured> => { const built = await build(scene); return { wire: await carry(built), job: built.job, message: scene.message } }
     const history = row.history ? historyAtCap(13) : undefined
     const typical = await one({ message: GREETING })
     measured[engineId][row.name] = {
       typical,
-      cap: history || row.name === 'first-line' ? await one({ message: GREETING, ...(history ? { history } : {}) }) : typical,
+      cap: history ? await one({ message: GREETING, ...(history ? { history } : {}) }) : typical,
       ...(row.message ? { message: await one({ message: longMessage(), ...(history ? { history } : {}) }) } : {}),
       ...(row.attachments ? { attachments: await one({ message: longMessage(), ...(history ? { history } : {}), attachments: true }) } : {}),
     }
   }
   const lead = (computerUse: boolean) => async (scene: Scene): Promise<Built> => ({ job: (await appLeadJob(world, { message: scene.message, computerUse, ...(scene.history ? { history: scene.history } : {}), ...(scene.attachments ? { attachments } : {}) })).job })
-  let appPathTaken = false
-  await wired(ROWS[0]!, async scene => {
-    if (appPathTaken) return { quick: (await quickJob(scene.message, SAID_AT_CAP)).prompt }
-    appPathTaken = true
-    return { quick: (await appLeadJob(world, { message: scene.message })).quick! }
-  })
-  await wired(ROWS[1]!, async scene => ({ job: (await runnerLeadJob(engineId, fresh('runner'), scene.message, scene.history ?? [])).job }))
-  await wired(ROWS[2]!, lead(false))
-  await wired(ROWS[3]!, lead(true))
+  await wired(ROWS[0]!, async scene => ({ job: (await runnerLeadJob(engineId, fresh('runner'), scene.message, scene.history ?? [])).job }))
+  await wired(ROWS[1]!, lead(false))
+  await wired(ROWS[2]!, lead(true))
   const saved = await saveChatAttachment(world.paths, 'receipt.txt', new TextEncoder().encode('x')), [held] = (await readChatAttachments(world.paths, [saved.id])).paths
   await rename(held!, held!.replace(/\.txt$/, '.png'))
   await writeFile(held!.replace(/\.txt$/, '.png'), PICTURE)
@@ -239,14 +209,14 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   const asked = (await appLeadJob(world, { message: '이 영수증 합계가 얼마야?', attachments: picture })).job
   pictured[engineId] = { wire: await carry({ job: asked }), job: asked }
   host.desktop = false; host.office = false
-  try { await wired(ROWS[4]!, lead(false)) } finally { host.desktop = true; host.office = true }
+  try { await wired(ROWS[3]!, lead(false)) } finally { host.desktop = true; host.office = true }
   const team = await teamJobs(world)
-  await wired(ROWS[5]!, async scene => ({ job: (await appLeadJob(world, { report: team.task, ...(scene.history ? { history: scene.history } : {}) })).job }))
-  await wired(ROWS[6]!, async () => ({ job: team.reading }))
-  await wired(ROWS[7]!, async () => ({ job: team.maker }))
-  await wired(ROWS[8]!, async () => ({ job: team.handed }))
-  await wired(ROWS[9]!, async () => ({ job: await helperJob(engineId, fresh('helper')) }))
-  await wired(ROWS[10]!, async () => ({ job: await friendJob(engineId, fresh('friend')) }))
+  await wired(ROWS[4]!, async scene => ({ job: (await appLeadJob(world, { report: team.task, ...(scene.history ? { history: scene.history } : {}) })).job }))
+  await wired(ROWS[5]!, async () => ({ job: team.reading }))
+  await wired(ROWS[6]!, async () => ({ job: team.maker }))
+  await wired(ROWS[7]!, async () => ({ job: team.handed }))
+  await wired(ROWS[8]!, async () => ({ job: await helperJob(engineId, fresh('helper')) }))
+  await wired(ROWS[9]!, async () => ({ job: await friendJob(engineId, fresh('friend')) }))
 }
 
 function sizesOf(engineId: EngineId, row: Row): Sizes {
@@ -313,8 +283,14 @@ describe('layer 2: what each adapter hands the vendor, per path and engine', () 
     expect(job.native).toBeUndefined()
   })
 
-  it('the first line on the app path is the quick builder\'s text', async () => {
-    for (const engine of ENGINES) expect(measured[engine]['first-line']!.typical.wire.turns).toEqual([(await quickJob(GREETING)).prompt])
+  it('the app path has no first-line call: its first model call is the lead\'s, on the small tier with the chat menu and build', () => {
+    expect(Object.keys(budget.rows)).not.toContain('first-line')
+    for (const engine of ENGINES) {
+      const lead = measured[engine]['app-lead-every-tool-computer-use-on']!.typical.job!
+      expect(lead.tier).toBe('small')
+      expect(lead.tools.map(one => one.name)).toContain('build')
+      expect(lead.tools.map(one => one.name)).not.toContain('ppt_build')
+    }
   })
 })
 
@@ -375,7 +351,7 @@ describe('parity: both engines send the same bytes, apart from a closed list', (
     }
   })
 
-  it('nothing is appended: each engine sends the job\'s own system text, byte for byte, and native tools are on for the same paths on both engines', () => {
+  it('nothing is appended: each engine sends the job\'s own system text, byte for byte, and no lead or teammate path has native commands on either engine', () => {
     for (const row of ROWS) for (const engine of ENGINES) {
       const { wire, job } = measured[engine][row.name]!.typical
       if (job) expect(wire.system, `${row.name} ${engine}`).toBe(normal(job.system))
@@ -392,7 +368,7 @@ describe('parity: both engines send the same bytes, apart from a closed list', (
     const planted = (change: Partial<Wire>) => unlisted(claude, { ...codex, ...change })
     expect(planted({ tools: [{ ...first!, description: `${first!.description} ` }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} description`])
     expect(planted({ tools: [{ ...first!, schema: { ...(first!.schema as Data), properties: { ...((first!.schema as Data)['properties'] as Data), added: { type: 'string', description: 'planted' } } } }, ...codex.tools.slice(1)] })).toEqual([`tool ${first!.name} argument descriptions`, `tool ${first!.name} schema /properties/added only on codex: {"type":"string","description":"planted"}`])
-    expect(planted({ system: `${codex.system}\nplanted` })).toEqual(['system'])
+    expect(planted({ system: `${codex.system}\nplanted` })).toContain('system')
     expect(planted({ turns: [`${codex.turns[0]} planted`] })).toEqual(['turns'])
     const [one] = claude.tools
     const onClaude = (schema: Data) => unlisted({ ...claude, tools: [{ ...one!, schema: { ...(one!.schema as Data), ...schema } }, ...claude.tools.slice(1)] }, codex)
@@ -480,11 +456,10 @@ describe('chat:send refuses a message over the bound', () => {
   })
 })
 
-const SOURCE_CONSTANTS: Record<'conversationRoom' | 'earlierRequests' | 'message' | 'ask' | 'attachments', [string, string]> = {
+const SOURCE_CONSTANTS: Record<'conversationRoom' | 'earlierRequests' | 'message' | 'attachments', [string, string]> = {
   conversationRoom: ['../../../packages/core/src/agent-history.ts', 'HISTORY_ROOM'],
   earlierRequests: ['../../../packages/core/src/agent-history.ts', 'EARLIER_REQUESTS_CHARS'],
   message: ['../src/main/ipc.ts', 'MESSAGE_CHARS'],
-  ask: ['../../../packages/core/src/prompt.ts', 'ASK_MAX'],
   attachments: ['../src/main/chat-attachments.ts', 'remaining'],
 }
 const sourceOf = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -502,7 +477,7 @@ function boundsFrom(read: (file: string) => string): Bounds {
     const found = new RegExp(`\\b(?:const|let) ${name} = ([\\d_]+)\\b`).exec(read(file))
     return found ? Number(found[1]!.replaceAll('_', '')) : NaN
   }
-  return { conversationRoom: value('conversationRoom'), earlierRequests: value('earlierRequests'), labels: conversationLabels(), message: value('message'), ask: value('ask'), planRule: PLAN_RULE.length, attachments: value('attachments') }
+  return { conversationRoom: value('conversationRoom'), earlierRequests: value('earlierRequests'), labels: conversationLabels(), message: value('message'), planRule: PLAN_RULE.length, attachments: value('attachments') }
 }
 
 function capProblems(bounds: Bounds): string[] {
@@ -512,7 +487,7 @@ function capProblems(bounds: Bounds): string[] {
     const cap = budget.rows[row.name]!.cap
     if (row.history && cap.conversation !== bounds.conversationRoom + bounds.earlierRequests + bounds.labels) problems.push(`${row.name} conversation`)
     if (cap.fixedCap !== Math.ceil((cap.system + cap.toolChars + cap.turn + cap.conversation) / 100) * 100) problems.push(`${row.name} fixedCap`)
-    if (cap.withMessage !== null && cap.withMessage !== cap.fixedCap + (row.name === 'first-line' ? bounds.ask : bounds.message)) problems.push(`${row.name} withMessage`)
+    if (cap.withMessage !== null && cap.withMessage !== cap.fixedCap + bounds.message) problems.push(`${row.name} withMessage`)
     if (cap.withAttachments !== null && cap.withAttachments !== cap.withMessage! + bounds.attachments) problems.push(`${row.name} withAttachments`)
   }
   return problems

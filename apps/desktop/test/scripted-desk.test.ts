@@ -1,4 +1,5 @@
 import './helpers/as-mac.js'
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
@@ -91,15 +92,14 @@ it('the runner answers each card with the case\'s choice, records its words, and
   }
 })
 
-it('a teammate part in the runner gets its own command policy in its member folder under the lead\'s, as in the app', async () => {
+it('in the runner, as in the app, the lead\'s commands get their policy with the person\'s home folders, and a teammate part gets no commands at all', async () => {
   const root = await realpath(await mkdtemp(resolve('tmp/scripted-member-')))
   const world = await openWorld(root, recorder('claude', []))
   await fitMachine(world, root, {}, [], () => undefined)
   const lead = await commandsFor(world, `bot-${world.botId}`, '가마일지 정리해줘')
-  const member = await commandsFor(world, `bot-${world.botId}:누리`, '가마일지 정리해줘', { lead: `bot-${world.botId}` })
-  expect(member!.cwd.startsWith(join(lead!.cwd, 'team'))).toBe(true)
-  expect(member!.cwd).not.toBe(lead!.cwd)
-  expect(member!.readRoots).toEqual(expect.arrayContaining(world.machine!.home))
+  expect(lead!.readRoots).toEqual(expect.arrayContaining(world.machine!.home))
+  expect(readFileSync(new URL('../src/main/team-runner.ts', import.meta.url), 'utf8')).not.toMatch(/nativeFor|native: /)
+  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toContain('nativeFor')
   expect(await commandsFor({ ...world, machine: undefined }, `bot-${world.botId}`, '가마일지 정리해줘')).toBeUndefined()
 })
 

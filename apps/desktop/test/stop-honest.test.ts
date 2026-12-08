@@ -66,7 +66,7 @@ describe('stop with three teammates working', () => {
     const reported: string[] = []
     const team = teamRunner({ paths: t.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: async (_deps, _prompt, options = {}) => new Promise((_resolve, reject) => { signals.push(options.signal!); options.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }) }) })
     team.reportTo((channel, id) => { reported.push(`${channel} ${id}`) })
-    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
+    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     const tool = (name: string): AgentTool => team.tools('bot-b1', kit, () => undefined).find(one => one.name === name)!
     const room = stopper(t.paths, { ends: () => [], goal: () => ask, abort: () => undefined, halt: async channel => { if (channel) await team.stop(channel) } })
     await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })

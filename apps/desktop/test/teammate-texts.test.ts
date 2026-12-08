@@ -50,7 +50,7 @@ describe('what a teammate, a handed-over teammate and a helper read: section 2.5
       for (const [job, name] of [[reading, 'Haneul'], [handed, 'Bora']] as const) expect(job.system.split('\n')).toEqual([expect.stringMatching(new RegExp(`^You are ${name}`)), 'You can search the web and read pages, look through earlier notes and chats.', expect.stringMatching(/^Hand back what you found/), OUTSIDE_RULE])
       expect(handed.prompt).toContain('Handed over by Haneul')
       expect(helper.system.split('\n')).toHaveLength(3)
-      expect(reading.prompt).toMatch(/\nTask: \S+ calendar, today first: /)
+      expect(reading.prompt).toMatch(/^Task: \S+ calendar, today first: /)
       expect(reading.prompt).toContain('The whole ask:')
     }
   })
@@ -58,7 +58,7 @@ describe('what a teammate, a handed-over teammate and a helper read: section 2.5
   it('sizes after section 2.5, the same on both engines\' turns', () => {
     const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(seen[engine]).map(([name, job]) => [name, [job.system.length, job.prompt.length]]))
     const rule = OUTSIDE_RULE.length - 143, wrapper = outside('', 'Haneul').length
-    expect(sizes('claude')).toEqual({ reading: [742 + rule, 423], handed: [736 + rule, 694 + wrapper], helper: [415 + rule, 100] })
+    expect(sizes('claude')).toEqual({ reading: [742 + rule, 337], handed: [736 + rule, 608 + wrapper], helper: [415 + rule, 100] })
     for (const name of ['reading', 'handed', 'helper'] as const) expect(seen.codex[name].system).toBe(seen.claude[name].system)
     const keyless = (text: string) => text.replace(/, key [0-9a-f]{8}\]/g, ', key ________]')
     for (const name of ['reading', 'handed', 'helper'] as const) expect(keyless(seen.codex[name].prompt)).toBe(keyless(seen.claude[name].prompt))

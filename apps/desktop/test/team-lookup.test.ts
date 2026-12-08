@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { AUTO_REVIEW, createTask, handBacks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
@@ -21,31 +21,29 @@ async function world(script: (seen: Seen) => Promise<Awaited<ReturnType<Run>>>, 
   const seen: Seen[] = []
   const run: Run = async (deps, _prompt, options = {}) => { const one = { tools: deps.tools.map(t => t.name), available: deps.tools, options }; seen.push(one); return script(one) }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...(answerMs ? { answerMs } : {}) })
-  const nativeFor = vi.fn(async () => ({ cwd: '/task' }) as never)
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor,
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '',
     toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...['search_web', 'read_pages', 'open_page', 'look', 'ask_person', 'page_steps', 'app_click', 'excel_write', 'file_read'].map(tool)] }
   const job = (parts: Record<string, unknown>[]) => assigned(paths, team, kit, created.id, parts)
-  return { job, seen, nativeFor }
+  return { job, seen }
 }
 
-it('runs a lookup member on the faster tier with reading tools only, no shell and a time box', async () => {
+it('runs a lookup member with reading tools only and a time box, and a making member with the chat menu only: no file-making tool and no commands', async () => {
   const w = await world(async seen => { if (seen.options.lookup) await handBack(seen.available, '서울 맑음 12도', 'https://weather.example'); return { answer: '엑셀로 정리했어요.', steps: [], fellBack: false } })
   const members = await w.job([{ brief: '서울 오늘 날씨' }, { brief: '엑셀로 정리', make: true }])
   const [lookup, work] = w.seen
   expect(lookup!.tools.sort()).toEqual(['ask_person', 'hand_back', 'look', 'open_page', 'read_pages', 'search_web'])
-  expect(lookup!.options).toMatchObject({ role: 'deep', maxCalls: LOOKUP_MAX_CALLS })
+  expect(lookup!.options).toMatchObject({ role: 'teammate', maxCalls: LOOKUP_MAX_CALLS })
   expect(lookup!.options.deadlineMs).toBeGreaterThan(10_000)
   expect(lookup!.options.deadlineMs).toBeLessThanOrEqual((35_000 - 2 * 6_000) / 2)
   expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 4])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
   expect(lookup!.options.persona?.rule).toBe(MEMBER_RULE)
-  expect(work!.tools).toEqual(expect.arrayContaining(['excel_write', 'file_read', 'page_steps', 'hand_back']))
-  expect(work!.tools.filter(name => ['assign', 'steer', 'stop', 'team'].includes(name))).toEqual([])
-  expect(work!.options.role).toBeUndefined()
+  expect(work!.tools).toEqual(expect.arrayContaining(['file_read', 'page_steps', 'hand_back']))
+  expect(work!.tools.filter(name => ['assign', 'steer', 'stop', 'team', 'excel_write', 'app_click'].includes(name))).toEqual([])
+  expect(work!.options.role).toBe('teammate')
   expect(work!.options.deadlineMs).toBeUndefined()
-  expect(work!.options.native).toBeTruthy()
-  expect(w.nativeFor).toHaveBeenCalledTimes(1)
+  expect(work!.options.native).toBeUndefined()
   expect(members.map(m => [m.state, m.review, m.unfinished])).toEqual([['done', ACCEPTED, undefined], ['done', undefined, true]])
 })
 
@@ -117,7 +115,7 @@ it('a lookup member told a page needs the person reads on instead of ending the 
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
     run: async deps => { for (const t of deps.tools.filter(tool => tool.name !== 'hand_back')) said.push(`${t.name}: ${await t.run({ url: 'https://search.example/?q=x' }, { task: '' })}`); await handBack(deps.tools, '서울 12도', 'https://weather.example'); return { answer: '', steps: [], fellBack: false } } })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined,
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '',
     toolsFor: async () => ['open_page', 'search_web', 'ask_person'].map(name => ({ ...tool(name), run: async () => wall })) }
   const [one] = await assigned(paths, team, kit, created.id, [{ brief: '서울 오늘 날씨' }])
   expect(one).toMatchObject({ state: 'done', review: ACCEPTED, result: '서울 12도', sources: ['https://weather.example'] })
@@ -144,7 +142,7 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
     return { answer: '', steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 40 })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => ({ cwd: '/task' }) as never, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const began = Date.now()
   const stored = await assigned(paths, team, kit, created.id, ['서울', '부산', '제주'].map(city => ({ brief: `${city} 오늘 날씨` })))
   expect(Math.max(...started) - Math.min(...started)).toBeLessThan(500)
@@ -180,7 +178,7 @@ it('c6: results early leave room for a second search; results late say to hand b
       return { answer: '', steps: [], fellBack: false }
     }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 1_650 })
-    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     return assigned(paths, team, kit, created.id, [{ brief: '픽셀 11의 가격' }])
   }
   await make(200)

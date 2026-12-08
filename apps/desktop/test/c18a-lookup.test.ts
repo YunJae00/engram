@@ -44,7 +44,7 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return '' } } as unknown as TurnKit['engine']
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search, open] }
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), search, open] }
     const members = await assigned(paths, team, kit, created.id, TOWNS.map(at => ({ brief: `${at} 케이블카 어른 왕복 요금` })))
     for (const at of TOWNS) expect(opened).toContain(FEE(at))
     for (const at of TOWNS.slice(0, 3)) {

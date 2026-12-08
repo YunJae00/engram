@@ -548,7 +548,7 @@ describe('the speak block', () => {
   const LEADS = ['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'] as const
   const USE_RULE = 'A fact you remember or that was said earlier goes into an answer only when'
   it('is one text at its pinned size, said once in every lead system on the runner and the app, on both engines', () => {
-    expect(SPEAK_RULE.length).toBe(1014)
+    expect(SPEAK_RULE.length).toBe(1172)
     const systems = [...ENGINES.flatMap(engine => LEADS.map(name => shapes[engine][name]!.system)), ...Object.values(identity).map(one => one.system)]
     expect(systems).toHaveLength(LEADS.length * ENGINES.length + Object.keys(identity).length)
     for (const system of systems) expect(system.split(SPEAK_RULE)).toHaveLength(2)

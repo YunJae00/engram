@@ -41,7 +41,7 @@ async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return '' } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const job = () => assigned(paths, team, kit, created.id, TOWNS.map(town => ({ brief: `${town} 케이블카 대인 왕복 요금` })))
   return { paths, job, since, searches, quick, models, assign: team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')! }
 }

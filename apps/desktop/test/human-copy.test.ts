@@ -3,10 +3,8 @@ import { join, resolve } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
-import { SAFETY_LINE } from '../src/main/first-line.js'
-import { quickPrompt } from './ack-prompt.js'
 import { errorLine } from '../src/renderer/src/components/ErrorAnswer.js'
 import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
 import { pendingStatus, stepLabel, workLabel } from '../src/renderer/src/lib/pendingStatus.js'
@@ -107,27 +105,27 @@ describe('how the bot is told to talk', () => {
     expect(SPEAK_RULE).not.toMatch(/who did what/)
   })
 
-  it('asks for a first line that names the first step in -요 form, not an echo of the request', () => {
-    const prompt = quickPrompt('엔비디아 오늘 주가 알려줘')
-    expect(prompt).toMatch(/naming the first concrete step/)
-    expect(prompt.replace(JSON.stringify('엔비디아 오늘 주가 알려줘'), '')).not.toMatch(/"[^"]*[가-힣][^"]*"/)
-    expect(prompt).toMatch(/in their language \(in Korean -요, never -습니다\)/)
-    expect(prompt).toMatch(/no greeting, restating, question, promise or claim of done/)
-    expect(prompt).not.toMatch(/restates the job/)
+  it('leaves the first line to the lead itself, in the one -요 register and answer first, with no second prompt that echoes the request', () => {
+    expect(SPEAK_RULE).toMatch(/in Korean only -요 endings, never -습니다 or 반말/)
+    expect(SPEAK_RULE).toMatch(/Answer first, with no preface or recap/)
+    const lead = promptFor({ task: '엔비디아 오늘 주가 알려줘', flags: { desktop: false, tools: ['search_web'] } })
+    expect(lead.system).toContain(SPEAK_RULE)
+    expect(lead.system.replace(SPEAK_RULE, '')).not.toMatch(/"[^"]*[가-힣][^"]*"/)
   })
 
-  it('asks the same one prompt to answer a greeting, a thanks or a one-step question in full itself and to hand off anything to look up or do, whatever the wording', () => {
-    for (const said of ['오후도 힘내요', '덕분에 살았어요', '광년은 몇 킬로미터야?']) {
-      const prompt = quickPrompt(said)
-      expect(prompt).toMatch(/When it starts no work \(a greeting, thanks, small talk, something they only tell you, or something common knowledge answers\), write nothing and hand nothing off\./)
-      expect(prompt).toMatch(/When their message starts work \(anything to look up, check, read, make, change, hand out or schedule/)
-      expect(prompt).toContain(JSON.stringify(said))
-    }
+  it('answers a greeting, a thanks or a one-step question through the same one lead prompt as any work, whatever the wording', () => {
+    const flags = { desktop: false, tools: ['search_web'] }
+    const systems = ['오후도 힘내요', '덕분에 살았어요', '광년은 몇 킬로미터야?', '엔비디아 오늘 주가 알려줘'].map(said => {
+      const lead = promptFor({ task: said, flags })
+      expect(lead.prompt).toContain(said)
+      return lead.system
+    })
+    expect(new Set(systems).size).toBe(1)
   })
 
-  it('has one plain safety line with no jargon', () => {
-    expect(jargon(SAFETY_LINE.ko)).toEqual([])
-    expect(SAFETY_LINE.ko).toMatch(/요\.$/)
-    expect([...SAFETY_LINE.ko].length).toBeLessThanOrEqual(60)
+  it('has no host-written safety line anywhere in the product', () => {
+    const main = resolve(__dirname, '../src/main')
+    expect(readdirSync(main)).not.toContain('first-line.ts')
+    for (const file of readdirSync(main).filter(name => name.endsWith('.ts'))) expect(readFileSync(join(main, file), 'utf8'), file).not.toMatch(/SAFETY_LINE|바로 확인해 볼게요/)
   })
 })

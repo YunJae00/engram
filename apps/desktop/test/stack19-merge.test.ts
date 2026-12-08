@@ -10,13 +10,10 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
-import * as firstLine from '../src/main/first-line.js'
 import { answerBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
-const fns = (mod: object): string[] => Object.entries(mod).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
-const FIRST_FNS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const temporary = join(root, 'tmp')
@@ -61,7 +58,7 @@ describe('stack-19: no judgement gate is left on the research path', () => {
     expect(out.answer).toBe(answer)
     expect(calls).toBe(0)
     expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
-    expect(fns(firstLine)).toEqual(FIRST_FNS)
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
   })
 })
 
@@ -92,7 +89,7 @@ async function split(tag: string, cities: string[], added?: string) {
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const since = Date.now()
   const tools = team.tools('bot-b1', kit, () => undefined)
   const parts = (names: string[]) => names.map(c => ({ brief: `${c} 시내버스 첫차 시간` }))
@@ -103,7 +100,7 @@ async function split(tag: string, cities: string[], added?: string) {
 }
 
 const WORKDIR = join(temporary, 'stack19') as EngineCwd
-const brain = (script: (job: ToolSessionJob) => Promise<ToolSessionResult>): Engine => ({ id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: script }) as unknown as Engine
+const brain = (script: (job: ToolSessionJob) => Promise<ToolSessionResult>): Engine => ({ id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => { const build = job.tools.find(one => one.name === 'build'); if (!build) return script(job); await Promise.resolve(build.run({ what: job.prompt }, { task: '' })).catch(() => undefined); return { answer: '' } } }) as unknown as Engine
 const SLIDES = [{ title: '동네 도서관 소개' }, { title: '이용 시간', bullets: ['평일 오전 9시부터 밤 10시'] }, { title: '프로그램', bullets: ['주말 그림책 읽기'] }]
 const world = async (tag: string, engine: Engine) => { await mkdir(temporary, { recursive: true }); return openWorld(await mkdtemp(join(temporary, `engram-s19-${tag}-`)), engine) }
 const receipt = { artifact: 'a9', path: '/out/동네 도서관 소개.pptx', markdownLink: '[동네 도서관 소개.pptx](engram-artifact:a9)', completeReadback: true }

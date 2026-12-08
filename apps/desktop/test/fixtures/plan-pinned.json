@@ -1,11 +1,7 @@
 {
-  "cut": "step3-pf-7a",
-  "texts": [],
+  "cut": "eo56-a",
+  "texts": [{"text": "When the ask needs work, your first sentence names the first concrete step in at most 60 characters, then you start; anything you can answer at once, answer.\n", "replaces": ""}],
   "wireBefore": {
-    "first-line": {
-      "claude": { "system": 837, "tools": 1, "toolChars": 228, "turn": 16, "conversation": 0, "fixedTypical": 1076, "fixedCap": 1257, "withMessage": 3257, "withAttachments": null },
-      "codex": { "system": 837, "tools": 0, "toolChars": 359, "turn": 16, "conversation": 0, "fixedTypical": 1207, "fixedCap": 1388, "withMessage": 3388, "withAttachments": null }
-    },
     "runner-lead": {
       "claude": { "system": 2152, "tools": 51, "toolChars": 30027, "turn": 408, "conversation": 34385, "fixedTypical": 32574, "fixedCap": 66648, "withMessage": 68648, "withAttachments": null },
       "codex": { "system": 2152, "tools": 51, "toolChars": 29364, "turn": 408, "conversation": 34385, "fixedTypical": 31911, "fixedCap": 65987, "withMessage": 67987, "withAttachments": null }

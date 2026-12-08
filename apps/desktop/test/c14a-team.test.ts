@@ -35,7 +35,7 @@ async function oneTeammate(tag: string, brief: string, answer: string, page: str
   const quick = async (prompt: string): Promise<string | undefined> => { judged.push(prompt); return '{"keep":[1],"same":[[1,2]],"lists":[1]}' }
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x:\n- ${brief} — ${page} — 일정 — 2026` }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 600 })
-  const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+  const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   let reported!: () => void
   const report = new Promise<void>(resolve => { reported = resolve })
   team.reportTo(() => reported())
@@ -87,7 +87,7 @@ function helperWorld(tag: string, run: Run) {
     asides.set('bot-b1', [{ role: 'user', text: '광주도 넣어' }, { role: 'assistant', text: '광주도 볼게요.' }])
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))}:\n- 검색 결과 없음 안내 — https://search.example/none — 일치하는 결과가 없어요 — 11월 18일` }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => goal, nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+    const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => goal, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     const job = (brief: string) => assigned(paths, team, kit, created.id, [{ brief }])
     const member = async () => (await listTasks(paths)).find(t => t.id === created.id)!.team!.members[0]!
     return { team, job, member }

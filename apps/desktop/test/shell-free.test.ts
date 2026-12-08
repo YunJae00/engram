@@ -106,13 +106,13 @@ describe('the files that hold the gates behind the desk, office and command port
 })
 
 describe('the model engine and the files it builds from', () => {
-  it.each(['src/main/engine-claude.ts', 'src/main/engine-claude-session.ts', 'src/main/engine-claude-voice.ts', 'src/main/run-text.ts', 'src/main/usage-limit.ts'])('%s never reaches the shell through its imports', file => {
+  it.each(['src/main/engine-claude.ts', 'src/main/engine-claude-session.ts', 'src/main/run-text.ts', 'src/main/usage-limit.ts'])('%s never reaches the shell through its imports', file => {
     expect(shellPath(file)).toBeNull()
   })
 })
 
 describe('the headless runner and its one answer entry', () => {
-  it.each(['src/main/answer.ts', 'src/main/first-line.ts', 'src/main/runner.ts'])('%s never reaches the shell through its imports', file => {
+  it.each(['src/main/answer.ts', 'src/main/tool-kit.ts', 'src/main/runner.ts'])('%s never reaches the shell through its imports', file => {
     expect(shellPath(file)).toBeNull()
   })
   it.each(['claude', 'codex'])('scripts/runner.mts loads its whole module graph in plain node on the %s engine', engine => {

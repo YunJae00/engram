@@ -33,7 +33,7 @@ it('hands words whose answer is on a newer page back to the caller', () => {
   expect(none).toEqual([])
 })
 
-it('keeps a first line where it was shown: ask, first line, the change, the answer', () => {
+it('keeps a first line where it was shown: ask, first line, the change, the answer; a reset never takes a shown line back', () => {
   const BOT = 'bot-order', channel = botChannel(BOT)
   const said = (store: ReturnType<typeof createBotThreads>): string[] => store.thread(BOT).messages.map(m => m.text)
   const start = () => { const store = createBotThreads(BOT); store.begin(BOT, '테슬라 오늘 주가 알려줘'); store.handleEvent({ type: 'chat:token', channel, text: '지금 시세 확인할게요.\n\n' }); return store }
@@ -45,9 +45,9 @@ it('keeps a first line where it was shown: ask, first line, the change, the answ
   expect(said(live)).toEqual(['테슬라 오늘 주가 알려줘', '지금 시세 확인할게요.\n\n', '아 그냥 도요타로 봐 줘', '도요타는 11월 16일 종가 기준 2,950엔이에요.'])
   const replaced = start()
   replaced.noteUser(BOT, '아 그냥 도요타로 봐 줘', [], true)
-  replaced.handleEvent({ type: 'chat:token', channel, text: '', reset: true, drop: true })
+  replaced.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
   replaced.handleEvent({ type: 'chat:done', channel, text: '도요타는 2,950엔이에요.' })
-  expect(said(replaced)).toEqual(['테슬라 오늘 주가 알려줘', '아 그냥 도요타로 봐 줘', '도요타는 2,950엔이에요.'])
+  expect(said(replaced)).toEqual(['테슬라 오늘 주가 알려줘', '지금 시세 확인할게요.\n\n', '아 그냥 도요타로 봐 줘', '도요타는 2,950엔이에요.'])
   const early = createBotThreads(BOT)
   early.begin(BOT, '광주 전주 여수 날씨')
   early.noteUser(BOT, '아 순천도 넣어 줘', [], true)

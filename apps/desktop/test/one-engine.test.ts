@@ -31,7 +31,7 @@ vi.mock('../src/renderer/src/lib/accountProfiles.js', () => ({ useAccountProfile
 vi.mock('../src/renderer/src/lib/accountUsage.js', () => ({ useAccountUsage: () => [], useAccountUsageChecking: () => false, refreshAccountUsage: async () => undefined }))
 vi.mock('../src/renderer/src/components/BotAvatar.js', () => ({ BotAvatar: () => null, useAvatarTheme: () => 'light' }))
 
-import { chosenModel } from '../src/main/engine-claude.js'
+import { chosenTier } from '../src/main/engine-claude.js'
 import { claudeEngine } from '../src/main/engine-cloud.js'
 import { loadSettings } from '../src/main/settings.js'
 import { ModelPicker } from '../src/renderer/src/components/ModelPicker.js'
@@ -49,21 +49,22 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs() })
 
 describe('one engine, no knobs', () => {
-  it('works on the Opus tier the bundled runtime accepts and runs chores on haiku', () => {
+  it('runs everything on haiku and only the build step on the Opus tier the bundled runtime accepts', () => {
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
-    expect(chosenModel()).toBe('opus')
-    expect(chosenModel(undefined, '0.3.280')).toBe('claude-opus-5-5')
-    expect(chosenModel('fast')).toBe('haiku')
+    expect(chosenTier().model).toBe('haiku')
+    expect(chosenTier('small').model).toBe('haiku')
+    expect(chosenTier('big').model).toBe('opus')
+    expect(chosenTier('big', '0.3.280').model).toBe('claude-opus-5-5')
   })
 
   it('lets only ENGRAM_CLAUDE_MODEL override the model', () => {
     vi.stubEnv('ANTHROPIC_BASE_URL', 'https://gateway.example')
     vi.stubEnv('ANTHROPIC_MODEL', 'gateway-model')
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
-    expect(chosenModel()).toBe('opus')
+    expect(chosenTier('big').model).toBe('opus')
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', 'fixture-model')
-    expect(chosenModel()).toBe('fixture-model')
-    expect(chosenModel('fast')).toBe('fixture-model')
+    expect(chosenTier('big').model).toBe('fixture-model')
+    expect(chosenTier('small').model).toBe('fixture-model')
   })
 
   it('ignores a stored or per-conversation model on a real run', async () => {
@@ -73,9 +74,9 @@ describe('one engine, no knobs', () => {
     await writeFile(resolve(fixture.root, 'settings.json'), JSON.stringify({ claudeModel: 'sonnet' }))
     const engine = claudeEngine()
     for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, model: 'sonnet' })) void event
-    expect(fixture.query.mock.lastCall![0].options.model).toBe('opus')
-    for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, modelHint: 'fast', model: 'opus' })) void event
     expect(fixture.query.mock.lastCall![0].options.model).toBe('haiku')
+    for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, tier: 'big', model: 'sonnet' })) void event
+    expect(fixture.query.mock.lastCall![0].options.model).toBe('opus')
   })
 
   it('loads an old Codex choice as Claude and drops stored effort', async () => {

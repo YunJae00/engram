@@ -22,23 +22,31 @@ afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 const ASK = '동아리 신입생 환영회 안내 슬라이드 두 장 만들어 줘'
 const SLIDES = [{ title: '신입생 환영회 안내' }, { title: '준비물', bullets: ['편한 옷차림', '이름표는 입구에서 나눠 드려요'] }]
 
-async function build(name: string): Promise<{ during: number; menu: string[]; built: string }> {
+async function build(name: string): Promise<{ during: number; menus: string[][]; built: string }> {
   const world = await appWorld('claude', join(base, name))
   await mkdir(join(host.home, 'userData'), { recursive: true })
-  let during = -1, built = '', menu: string[] = []
+  let during = -1, built = '', calls = 0
+  const menus: string[][] = []
   chosen.engine = {
     ...world.engine,
-    run: async function* () { yield { type: 'result', text: '{"queries":[]}' } },
+    run: async function* () { calls++; yield { type: 'result', text: '{"queries":[]}' } },
     runTools: async (job: ToolSessionJob) => {
+      calls++
       world.jobs.push(job)
       job.onResponseStart?.()
       job.onCallInput?.(20_000)
-      menu = job.tools.map(tool => tool.name.replace(/^mcp__\w+__/, ''))
+      menus.push(job.tools.map(tool => tool.name.replace(/^mcp__\w+__/, '')))
+      const handOff = job.tools.find(one => one.name.replace(/^mcp__\w+__/, '') === 'build')
+      if (handOff) {
+        job.onToken?.('슬라이드 만들게요.')
+        await handOff.run({ what: '환영회 슬라이드 두 장' })
+        throw new Error('handed to the build step')
+      }
       const tool = job.tools.find(one => one.name.endsWith('ppt_build'))
       if (tool) {
-        const before = world.quick.length
+        const before = calls
         built = String(await tool.run({ slides: SLIDES, theme: { field: '#1F2937', accent: '#7C3AED', fonts: { title: 'Pretendard', body: 'Pretendard' } } }).catch((error: Error) => error.message))
-        during = world.quick.length - before
+        during = calls - before
       }
       job.onToken?.('만들었어요.')
       return { answer: '만들었어요.' }
@@ -47,12 +55,15 @@ async function build(name: string): Promise<{ during: number; menu: string[]; bu
   registerIpc(world.ctx)
   await host.handlers.get('chat:send')!({}, { message: ASK, botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
   await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => !['queued', 'running'].includes(task.state))).toBe(true), { timeout: 20_000 })
-  return { during, menu, built }
+  return { during, menus, built }
 }
 
-it('a Korean deck build makes no model call while the tool runs, and the deck is built', async () => {
-  const { during, menu, built } = await build('deck')
-  expect(menu).toContain('ppt_build')
+it('a Korean deck ask goes from the chat menu through build to the build menu, makes no model call while the tool runs, and the deck is built', async () => {
+  const { during, menus, built } = await build('deck')
+  expect(menus[0]).toContain('build')
+  expect(menus[0]).not.toContain('ppt_build')
+  expect(menus[1]).toContain('ppt_build')
+  expect(menus[1]).not.toContain('build')
   expect(built).toContain('신입생 환영회 안내')
   expect(during).toBe(0)
 }, 30_000)

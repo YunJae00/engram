@@ -10,7 +10,7 @@ vi.mock('../src/main/engine-codex-voice.js', () => ({ VoiceLost: class extends E
   closed = false
   pending = 0
   get busy() { return this.pending > 0 }
-  constructor(spec: { cwd: string; config: string[]; env: Record<string, string>; handsOff?: boolean }) { fixture.voice(spec) }
+  constructor(spec: { cwd: string; config: string[]; env: Record<string, string> }) { fixture.voice(spec) }
   ask = async (words: string, options: Record<string, unknown>) => { this.pending++; try { return await fixture.ask(words, options) } finally { this.pending-- } }
   close = () => { this.closed = true }
 } }))
@@ -55,78 +55,68 @@ beforeEach(() => {
 })
 
 describe('text runtime desktop isolation boundary', () => {
-  it('selects the Codex model and effort for every prompt tier and honors explicit choices', () => {
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.quick, 'chosen-model')).toEqual({ effort: 'low' })
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.quick, '')).toEqual({ effort: 'low' })
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.work, 'chosen-model')).toEqual({ model: 'chosen-model', effort: 'medium' })
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.work, '')).toEqual({ effort: 'medium' })
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.deep, 'chosen-model')).toEqual({ model: 'gpt-6-astra', effort: 'high' })
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.deep, 'chosen-model', { model: 'my-model', effort: 'xhigh' })).toEqual({ model: 'my-model', effort: 'xhigh' })
-    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.quick, 'chosen-model', { model: '', effort: 'medium' })).toEqual({ effort: 'medium' })
+  it('selects the Codex model and effort for each of the two tiers and honors explicit choices', () => {
+    expect(Object.keys(CODEX_TIER).sort()).toEqual(['big', 'small'])
+    expect(pickEngineTier(CODEX_TIER)).toEqual({ model: 'gpt-6-luna', effort: 'low' })
+    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.lead)).toEqual({ model: 'gpt-6-luna', effort: 'low' })
+    expect(pickEngineTier(CODEX_TIER, MODEL_TIER.build)).toEqual({ model: 'gpt-6.2-astra', effort: 'high' })
+    expect(pickEngineTier(CODEX_TIER, 'big', { model: 'my-model', effort: 'xhigh' })).toEqual({ model: 'my-model', effort: 'xhigh' })
+    expect(pickEngineTier(CODEX_TIER, 'small', { model: '', effort: 'medium' })).toEqual({ model: 'gpt-6-luna', effort: 'medium' })
   })
-  it('uses the hint for unrelated questions through the real text call path', async () => {
+  it('uses the tier for unrelated questions through the real text call path', async () => {
     const engine = new CodexEngine()
-    await collect(engine.run({ prompt: '달 관측 기록 요약해줘', workdir: WORKDIR, modelHint: 'fast' }))
-    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'chosen-model', effort: 'low' }))
-    await collect(engine.run({ prompt: '바다 생물의 차이 설명해줘', workdir: WORKDIR, modelHint: 'smart' }))
-    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-astra', effort: 'high' }))
+    await collect(engine.run({ prompt: '달 관측 기록 요약해줘', workdir: WORKDIR }))
+    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-luna', effort: 'low' }))
+    await collect(engine.run({ prompt: '바다 생물의 차이 설명해줘', workdir: WORKDIR, tier: 'big' }))
+    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6.2-astra', effort: 'high' }))
   })
-  it('routes a delegated museum lookup to the smart tier', async () => {
+  it('routes a delegated museum lookup to the small tier', async () => {
     const engine = { id: 'codex', runTools: vi.fn(async () => ({ answer: '관찰 기록을 찾았어요.' })) } as unknown as CodexEngine
     await lookAsHelper({ channel: 'bot-museum', engine, workdir: WORKDIR, guided: false, toolsFor: async () => [], onStep: () => {} }, '고대 유리 전시 기록을 찾아줘', 0)
-    expect(engine.runTools).toHaveBeenCalledWith(expect.objectContaining({ modelHint: 'smart' }))
+    expect(engine.runTools).toHaveBeenCalledWith(expect.objectContaining({ tier: 'small' }))
   })
-  it('uses the tested connection model for quick voice and keeps its low effort', async () => {
+  it('uses the tested connection model on both tiers and keeps each tier\'s effort', async () => {
     fixture.connection.mockReturnValue({ model: 'gateway-tested' })
-    fixture.ask.mockResolvedValueOnce({ text: '첫 자료를 살펴볼게요.', handOff: '도자기 유약' })
     const engine = new CodexEngine()
-    const said: string[] = []
     try {
-      expect(await engine.quick('도자기 유약 자료 찾아줘', { workdir: WORKDIR, timeoutMs: 1000, onHandOff: line => said.push(line) })).toEqual({ text: '첫 자료를 살펴볼게요.', handOff: '도자기 유약' })
-      expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gateway-tested', effort: 'low', timeoutMs: 1000 }))
-      fixture.ask.mock.lastCall![1].onHandOff('첫 자료를 살펴볼게요.')
-      expect(said).toEqual(['첫 자료를 살펴볼게요.'])
-      await collect(engine.run({ prompt: '바둑 대회 기록 정리해줘', workdir: WORKDIR, modelHint: 'smart' }))
+      await collect(engine.run({ prompt: '도자기 유약 자료 찾아줘', workdir: WORKDIR }))
+      expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gateway-tested', effort: 'low' }))
+      await collect(engine.run({ prompt: '바둑 대회 기록 정리해줘', workdir: WORKDIR, tier: 'big' }))
       expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gateway-tested', effort: 'high' }))
     } finally { closeCodexSessions() }
   })
-  it('marks only the quick voice as one that hands off, and gives no voice a tool to call', async () => {
+  it('gives no text voice a tool to call and has no hand-off voice', async () => {
     const engine = new CodexEngine()
     try {
-      await engine.quick('여름 페리 시간표 찾아줘', { workdir: WORKDIR, timeoutMs: 1000 })
-      const quick = fixture.voice.mock.lastCall![0] as { config: string[]; env: Record<string, string>; handsOff?: boolean }
-      expect(quick.handsOff).toBe(true)
-      expect(quick.config.join(' ')).not.toContain('engram_tools')
-      expect(quick.env).not.toHaveProperty('ENGRAM_BOT_TOOL_TOKEN')
+      expect('quick' in engine).toBe(false)
       await collect(engine.run({ prompt: '등대 기록 요약', workdir: WORKDIR }))
-      const text = fixture.voice.mock.lastCall![0] as { config: string[]; handsOff?: boolean }
-      expect(text.handsOff).toBe(false)
-      expect(text.config).toEqual(quick.config)
-      await engine.quick('창고 열쇠 규칙 정리', { workdir: WORKDIR, timeoutMs: 1000 })
-      expect(fixture.voice).toHaveBeenCalledTimes(2)
+      const text = fixture.voice.mock.lastCall![0] as { config: string[]; env: Record<string, string> }
+      expect(text).not.toHaveProperty('handsOff')
+      expect(text.config.join(' ')).not.toContain('engram_tools')
+      expect(text.env).not.toHaveProperty('ENGRAM_BOT_TOOL_TOKEN')
     } finally { closeCodexSessions() }
   })
   it('passes the selected tier through tool and native calls', async () => {
     const engine = new CodexEngine()
-    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '산호 종류 정리', tools: [], maxCalls: 1, modelHint: 'fast' })
-    expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'low' }), expect.objectContaining({ model: 'chosen-model' }), undefined)
+    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '산호 종류 정리', tools: [], maxCalls: 1, tier: 'small' })
+    expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'low' }), expect.objectContaining({ model: 'gpt-6-luna' }), undefined)
     fixture.native.mockResolvedValue({ answer: 'ok' })
-    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '성단 관측 기록', tools: [], maxCalls: 1, modelHint: 'smart', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
-    expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'high' }), expect.objectContaining({ model: 'gpt-6-astra' }))
+    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '성단 관측 기록', tools: [], maxCalls: 1, tier: 'big', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
+    expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'high' }), expect.objectContaining({ model: 'gpt-6.2-astra' }))
     fixture.connection.mockReturnValue({ model: 'gateway-tested' })
-    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '도자기 연대 조사', tools: [], maxCalls: 1, modelHint: 'fast' })
+    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '도자기 연대 조사', tools: [], maxCalls: 1, tier: 'small' })
     expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'low' }), expect.objectContaining({ model: 'gateway-tested' }), undefined)
-    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '새 별자리 자료', tools: [], maxCalls: 1, modelHint: 'smart', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
+    await engine.runTools({ workdir: WORKDIR, system: '', prompt: '새 별자리 자료', tools: [], maxCalls: 1, tier: 'big', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
     expect(fixture.native).toHaveBeenLastCalledWith(expect.objectContaining({ effort: 'high' }), expect.objectContaining({ model: 'gateway-tested' }))
   })
   it('passes the selected model to a warmed native session', async () => {
     fixture.spareCount.mockReturnValue(0)
     fixture.warmNative.mockResolvedValue(false)
     const engine = new CodexEngine()
-    await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1, modelHint: 'smart', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
-    expect(fixture.warmNative.mock.lastCall![0]).toEqual(expect.objectContaining({ model: 'gpt-6-astra' }))
+    await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1, tier: 'big', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
+    expect(fixture.warmNative.mock.lastCall![0]).toEqual(expect.objectContaining({ model: 'gpt-6.2-astra' }))
     fixture.connection.mockReturnValue({ model: 'gateway-tested' })
-    await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1, modelHint: 'smart', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
+    await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1, tier: 'big', native: { cwd: process.cwd(), decide: async () => ({ behavior: 'allow' }) } })
     expect(fixture.warmNative.mock.lastCall![0]).toEqual(expect.objectContaining({ model: 'gateway-tested' }))
   })
   it('keeps the owning provider config for plain, native and restricted fallback turns', async () => {
@@ -173,19 +163,19 @@ describe('text runtime desktop isolation boundary', () => {
       expect(await pending).toEqual([expect.objectContaining({ value: 'fixture' })])
     } finally { forgetClaudeModels(claudeInputs); vi.useRealTimers() }
   })
-  it('forwards explicit effort to both runtimes instead of the fast hint', async () => {
-    await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'fixture', modelHint: 'fast', effort: 'high' }))
+  it('forwards explicit effort to both runtimes instead of the small tier\'s', async () => {
+    await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'fixture', tier: 'small', effort: 'high' }))
     expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ effort: 'high' }))
     await collect(claudeEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'fixture', effort: 'medium' }))
     expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ effort: 'medium' }) }))
   })
-  it('uses explicit per-job models, including Auto, instead of the global model', async () => {
+  it('uses an explicit per-job model, and the tier model for Auto, never a global setting', async () => {
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'conversation-model' }))
     expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'conversation-model' }))
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: '' }))
-    expect(fixture.ask.mock.lastCall![1]).not.toHaveProperty('model')
+    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-luna' }))
     await collect(claudeEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'filing-model' }))
-    expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'opus' }) }))
+    expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'haiku' }) }))
     expect(fixture.settings).not.toHaveBeenCalled()
   })
   it('sends a one-shot call the prompt alone, as Claude gets it, and streams the text as it comes', async () => {
@@ -213,10 +203,10 @@ describe('text runtime desktop isolation boundary', () => {
   it('keeps ordinary text jobs on a voice with the runtime tools and web search off', async () => {
     const events = await collect(new CodexEngine().run({ prompt: 'Read the provided text', workdir: WORKDIR, jsonSchema: { type: 'object', properties: { answer: { type: 'string' } } } }))
     expect(events).toEqual([{ type: 'result', text: 'fixture answer' }])
-    expect(fixture.voice).toHaveBeenCalledWith({ rpc: 'fixture-rpc', env: { PATH: 'fixture-runtime-path' }, config: ['mcp_servers={"fixture"={command="node",enabled=false}}', ...RUNTIME_TOOLS_OFF], cwd: WORKDIR, handsOff: false })
+    expect(fixture.voice).toHaveBeenCalledWith({ rpc: 'fixture-rpc', env: { PATH: 'fixture-runtime-path' }, config: ['mcp_servers={"fixture"={command="node",enabled=false}}', ...RUNTIME_TOOLS_OFF], cwd: WORKDIR })
     expect(RUNTIME_TOOLS_OFF).toEqual(expect.arrayContaining(['features.shell_tool=false', 'features.unified_exec=false', 'features.apps=false', 'features.plugins=false', 'features.computer_use=false', 'web_search="disabled"']))
     expect(RUNTIME_TOOLS_OFF).not.toContain('features.code_mode_host=false')
-    expect(fixture.ask).toHaveBeenCalledWith('Read the provided text', expect.objectContaining({ model: 'chosen-model', outputSchema: { type: 'object', properties: { answer: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, required: ['answer'], additionalProperties: false }, signal: expect.any(AbortSignal) }))
+    expect(fixture.ask).toHaveBeenCalledWith('Read the provided text', expect.objectContaining({ model: 'gpt-6-luna', outputSchema: { type: 'object', properties: { answer: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, required: ['answer'], additionalProperties: false }, signal: expect.any(AbortSignal) }))
   })
   it('runs a tool session with only the bot tools, reachable through an authenticated loopback server', async () => {
     const seen: Record<string, unknown>[] = []
@@ -300,12 +290,12 @@ describe('text runtime desktop isolation boundary', () => {
     expect(events).toEqual([{ type: 'result', text: '{"answer":"verified","explicit":null}' }])
   })
 
-  it('keeps one ready tool-turn spare, gives it to the first new conversation in its folder, and readies the next one', async () => {
+  it('readies one tool-turn spare after a turn, gives it to the next new conversation in its folder, and readies the next one', async () => {
     const engine = new CodexEngine()
     try {
-      await engine.warmQuick(WORKDIR)
-      await engine.warmQuick(WORKDIR)
-      expect(fixture.openSpare).toHaveBeenCalledOnce()
+      await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: '첫 질문', tools: [], maxCalls: 1, sessionKey: 'bot-first' })
+      expect(fixture.native.mock.lastCall![2]).toBeUndefined()
+      await vi.waitFor(() => expect(fixture.openSpare).toHaveBeenCalledOnce())
       expect(fixture.openSpare.mock.lastCall![1]).toBe(WORKDIR)
       const spare = fixture.openSpare.mock.results[0]!.value
       await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: '부두 번호', tools: [], maxCalls: 1, sessionKey: 'bot-pier' })
@@ -319,24 +309,21 @@ describe('text runtime desktop isolation boundary', () => {
       await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: '창고 열쇠', tools: [], maxCalls: 1, sessionKey: 'bot-native', native: { cwd: WORKDIR, decide: async () => ({ behavior: 'allow' }) } })
       expect(fixture.native.mock.lastCall!).toHaveLength(2)
       const [spareSpec] = fixture.openSpare.mock.calls[0]! as [{ env: Record<string, string>; config: string[] }]
-      const [, used] = fixture.native.mock.calls[0]! as [unknown, { env: Record<string, string>; config: string[] }]
+      const [, used] = fixture.native.mock.calls[1]! as [unknown, { env: Record<string, string>; config: string[] }]
       expect(used.env).toEqual(spareSpec.env)
       expect(used.config).toEqual(spareSpec.config)
       expect(spareSpec.config[0]).toMatch(/engram_tools=\{[^}]*omit_tools_from=\["deferred"\]\}/)
     } finally { closeCodexSessions() }
   })
 
-  it('opens two quick voices ahead so two chats asking at once do not wait on each other, and no more', async () => {
+  it('runs plain asks made at once on at most two text voices per folder', async () => {
     const engine = new CodexEngine()
     try {
-      await engine.warmQuick(WORKDIR)
-      expect(fixture.voice).toHaveBeenCalledTimes(2)
       const release: (() => void)[] = []
       fixture.ask.mockImplementation(() => new Promise(resolve => release.push(() => resolve({ text: '네.' }))))
-      const asks = [engine.quick('페리 몇 시야?', { workdir: WORKDIR, timeoutMs: 1000 }), engine.quick('창고 열쇠 어디야?', { workdir: WORKDIR, timeoutMs: 1000 }), engine.quick('등대 몇 시까지야?', { workdir: WORKDIR, timeoutMs: 1000 })]
-      await new Promise(resolve => setTimeout(resolve, 0))
-      expect(fixture.voice).toHaveBeenCalledTimes(2)
-      expect(fixture.ask).toHaveBeenCalledTimes(3)
+      const asks = ['페리 몇 시야?', '창고 열쇠 어디야?', '등대 몇 시까지야?'].map(prompt => collect(engine.run({ prompt, workdir: WORKDIR })))
+      await vi.waitFor(() => expect(fixture.ask).toHaveBeenCalledTimes(3))
+      expect(fixture.voice.mock.calls.length).toBeLessThanOrEqual(2)
       release.forEach(done => done())
       await Promise.all(asks)
     } finally { closeCodexSessions() }

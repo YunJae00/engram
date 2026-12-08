@@ -1,24 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appendBotTurn, initVault, readBotTranscript, type AgentTool, type Engine, type QuickReply, type ToolSessionJob } from 'core'
+import { describe, expect, it, vi } from 'vitest'
+import { appendBotTurn, initVault, readBotTranscript, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 
-const bus = vi.hoisted(() => ({ sent: [] as { type: string; reset?: boolean; drop?: boolean; text?: string }[] }))
+const bus = vi.hoisted(() => ({ sent: [] as { type: string; reset?: boolean; text?: string }[] }))
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home', isPackaged: false }, ipcMain: { handle: () => {} } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { bus.sent.push(event) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
-import * as firstLine from '../src/main/first-line.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
-import { SPEAK_RULE, contextText, promptParts } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE, promptParts } from '../../../packages/core/src/prompt.js'
 import { answerBubbles } from '../src/renderer/src/markdown.js'
-const FIRST_LINE_FUNCTIONS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
-const functionsOf = (module: object): string[] => Object.entries(module).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
-const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
-import { beginFirstLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineReady, firstLineSaw, firstLineSpoke, firstLineState, SAFETY_LINE, wantsFirstLine, type FirstLineAsk } from '../src/main/first-line.js'
-import { firstLineNote } from './ack-prompt.js'
+const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { answer, openWorld } from '../src/main/answer.js'
+import { chatMenu } from '../src/main/tool-kit.js'
 import { conversationProgress } from '../src/main/conversation-progress.js'
 import { turnGoals } from '../src/main/turn-state.js'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
@@ -28,74 +24,58 @@ const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, imp
 const COLLEAGUE_RULE = readFileSync(new URL('../../../packages/core/src/prompt.ts', import.meta.url), 'utf8')
 const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' })
 const MENU = ['keep_in_mind', 'search_memory', 'file_read', 'find_files', 'file_move', 'ppt_build', 'file_read_package', 'file_edit_package', 'search_web', 'open_page', 'ask_person'].map(tool)
-async function lead(message: string, history: { role: 'user' | 'assistant'; text: string }[] = [], quick: (prompt: string) => Promise<QuickReply> = async () => ({ text: '', handOff: message })) {
+const LEAD_MENU = [...chatMenu(MENU).map(one => one.name), 'build']
+async function lead(message: string, history: { role: 'user' | 'assistant'; text: string }[] = [], said: string[] = []) {
   const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), jobs: ToolSessionJob[] = []
   try {
-    const engine = { id: 'claude', desktopToolIsolation: true, quick, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '네, 그렇게 할게요.' } } } as unknown as Engine
-    const { result } = await answer({ ...await openWorld(root, engine), history: [...history] }, message, { tools: MENU })
-    return { job: jobs[0], calls: jobs.length, posted: result?.answer, told: jobs.map(job => `${job.system}\n${job.opening ?? ''}\n${job.prompt}`).join('\n') }
+    const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); for (const piece of said) job.onToken?.(piece); return { answer: said.length ? said.join('') : '네, 그렇게 할게요.' } } } as unknown as Engine
+    const world = { ...await openWorld(root, engine), history: [...history] }
+    const { result, trace } = await answer(world, message, { tools: MENU })
+    return { job: jobs[0], calls: jobs.length, posted: result?.answer, trace, rows: world.history, told: jobs.map(job => `${job.system}\n${job.opening ?? ''}\n${job.prompt}`).join('\n') }
   } finally { await rm(root, { recursive: true, force: true }) }
 }
-const WORKDIR = { kind: 'vault' as const, path: 'C:/vault' } as never
 
-describe('the first line is a waiting line, not part of the answer', () => {
-  const ask = (patch: Partial<FirstLineAsk> = {}): FirstLineAsk => ({ channel: 'bot-1', message: '"회의 늦어서 죄송합니다"를 정중한 영어 이메일 한 줄로 써줘', korean: true, interactive: true, limited: false, secret: false, ...patch })
-  const later = (reply: QuickReply, ms: number) => () => new Promise<QuickReply>(done => setTimeout(() => done(reply), ms))
-  const start = (line: string, patch: Partial<FirstLineAsk> = {}, ms = 500, whole = false) => {
-    const show = vi.fn(), hide = vi.fn(), quick = vi.fn(() => later(whole ? { text: line } : { text: line, handOff: 'the job' }, ms)())
-    const decided = beginFirstLine({ ...ask(patch), engine: async () => ({ id: 'claude' as const, quick }) as never, workdir: WORKDIR, signal: new AbortController().signal, show, hide })
-    firstLineReady('bot-1')
-    return { show, hide, quick, decided }
-  }
-  beforeEach(() => { vi.useFakeTimers(); endFirstLine('bot-1'); bus.sent.length = 0 })
-  afterEach(() => { endFirstLine('bot-1'); vi.useRealTimers() })
+describe('the first line is the lead\'s own words, not a host waiting line', () => {
+  const ask = '"회의 늦어서 죄송합니다"를 정중한 영어 이메일 한 줄로 써줘'
 
-  it('a voice too slow for the safety line and no tool call: the safety line is taken down when the answer is shown, once', async () => {
-    const { show, hide } = start('', {}, 3000)
-    await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-    expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
-    firstLineSpoke('bot-1')
-    expect(hide).toHaveBeenCalledOnce()
-    firstLineSpoke('bot-1')
-    expect(hide).toHaveBeenCalledOnce()
+  it('a turn with no tool call shows the lead\'s answer alone, with no line above it and no first-line module', () => {
+    const store = createBotThreads()
+    store.begin('1', ask)
+    const reply = '이렇게 쓰면 돼요. I sincerely apologize for being late to the meeting.'
+    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: reply })
+    store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: reply })
+    expect(store.thread('1').messages.map(message => message.text)).toEqual([ask, reply])
     expect(source('ipc.ts')).toContain('finishProgress(channel, rawText)')
-    expect(source('first-line.ts')).not.toContain('export function withFirstLine')
+    expect(() => source('first-line.ts')).toThrow()
   })
 
-  it('stack-3: a lookup gets the voice\'s line and keeps it after a reset, and no round of the hold is aloud', async () => {
-    const { show, hide, quick } = start('지금 시세 확인할게요.', { message: '엔비디아 오늘 주가 알려줘' })
-    await vi.advanceTimersByTimeAsync(500)
-    expect(show).toHaveBeenCalledExactlyOnceWith('지금 시세 확인할게요.')
-    expect(quick).toHaveBeenCalledOnce()
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(show).toHaveBeenCalledOnce()
-    firstLineSaw({ type: 'chat:token', channel: 'bot-1', reset: true })
-    firstLineSpoke('bot-1')
-    expect(hide).not.toHaveBeenCalled()
+  it('stack-3: a lookup\'s first line is the lead\'s own and stays after a reset, and nothing is held back from the stream', () => {
+    const store = createBotThreads()
+    store.begin('1', '엔비디아 오늘 주가 알려줘')
+    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 시세 확인할게요.\n\n' })
+    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '', reset: true })
+    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 1주에 181달러예요.' })
+    store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: '지금 1주에 181달러예요.' })
+    expect(store.thread('1').messages.map(message => message.text)).toEqual(['엔비디아 오늘 주가 알려줘', '지금 시세 확인할게요.\n\n', '지금 1주에 181달러예요.'])
     const ipc = source('ipc.ts')
-    expect(ipc).toContain('ack: { channel,')
-    expect(source('answer.ts')).toMatch(/if \(!hold\) \{\n\s*firstLineSpoke\(channel\)/)
-    expect(ipc).toContain("if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text })")
+    expect(ipc).not.toContain('ack: { channel,')
+    expect(ipc).toContain("if (!signal.aborted) broadcast({ type: 'chat:token', channel, text })")
     expect(ipc).not.toContain('replying')
-    const aside = source('aside-ipc.ts')
-    expect(aside).not.toMatch(/asideVoice|heldRounds|quick\(/)
+    expect(source('aside-ipc.ts')).not.toMatch(/asideVoice|heldRounds|quick\(/)
   })
 
-  it('the safety line and a tool call: it stays as the acknowledgement bubble, like a line the voice wrote', async () => {
+  it('a line the lead writes before a tool call stays as the acknowledgement bubble in the transcript', async () => {
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {
       const progress = conversationProgress(paths), channel = 'bot-1'
       turnGoals.set(channel, '우리 강아지 이름은 콩떡이야. 기억해')
       await appendBotTurn(paths, '1', { role: 'user', text: '우리 강아지 이름은 콩떡이야. 기억해', at: 'start' })
-      const { show } = start('', { message: '우리 강아지 이름은 콩떡이야. 기억해' }, 3000)
-      await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-      expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
-      progress.observe({ type: 'chat:token', channel, text: `${SAFETY_LINE.ko}\n\n` })
+      bus.sent.length = 0
+      progress.observe({ type: 'chat:token', channel, text: '콩떡이 기억해 둘게요.\n\n' })
       progress.observe({ type: 'bot:step', channel, line: 'keep_in_mind: 콩떡' } as never)
-      expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset && !event.drop)).toHaveLength(1)
+      expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset)).toHaveLength(1)
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
-      vi.useRealTimers()
-      await vi.waitFor(async () => expect((await readBotTranscript(paths, '1')).at(-1)).toMatchObject({ role: 'assistant', text: `${SAFETY_LINE.ko}\n\n`, progress: true }))
+      await vi.waitFor(async () => expect((await readBotTranscript(paths, '1')).at(-1)).toMatchObject({ role: 'assistant', text: '콩떡이 기억해 둘게요.\n\n', progress: true }))
       expect(source('ipc.ts')).toContain('onReset: tool => { broadcast(')
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
@@ -106,45 +86,30 @@ describe('the first line is a waiting line, not part of the answer', () => {
       const progress = conversationProgress(paths), channel = 'bot-1'
       turnGoals.set(channel, 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘')
       await appendBotTurn(paths, '1', { role: 'user', text: 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘', at: 'start' })
-      const { show, hide } = start('회의록부터 읽어볼게요.', { message: 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘' })
-      await vi.advanceTimersByTimeAsync(500)
-      expect(show).toHaveBeenCalledExactlyOnceWith('회의록부터 읽어볼게요.')
       progress.observe({ type: 'chat:token', channel, text: '회의록부터 읽어볼게요.\n\n' })
       progress.observe({ type: 'bot:step', channel, line: 'Read: meeting-notes.md' } as never)
-      expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset && !event.drop)).toHaveLength(1)
-      firstLineSaw({ type: 'chat:token', channel, reset: true })
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
-      firstLineSpoke('bot-1')
-      expect(hide).not.toHaveBeenCalled()
-      vi.useRealTimers()
       await vi.waitFor(async () => expect((await readBotTranscript(paths, '1')).at(-1)).toMatchObject({ role: 'assistant', text: '회의록부터 읽어볼게요.\n\n', progress: true }))
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
 
-  it('a step line gives way too when the answer comes with no tool call', async () => {
-    const { hide } = start('회의록부터 읽어볼게요.')
-    await vi.advanceTimersByTimeAsync(500)
-    firstLineSpoke('bot-1')
-    expect(hide).toHaveBeenCalledOnce()
+  it('a step line with no tool call after it is simply the start of the answer, one row', async () => {
+    const { trace, rows } = await lead('fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘', [], ['회의록부터 읽어볼게요.\n\n', '할 일은 세 가지예요.'])
+    expect(trace.first?.text).toBe('회의록부터 읽어볼게요.')
+    expect(rows.filter(row => row.role === 'assistant')).toEqual([{ role: 'assistant', text: '회의록부터 읽어볼게요.\n\n할 일은 세 가지예요.' }])
   })
 
-  it('a short ask answered with no tool call leaves no line above the answer, still shows a waiting line at 1.5 s, and a turn with a tool keeps its line', async () => {
-    const { show, hide } = start('', {}, 3000)
-    await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-    expect(show).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
+  it('a short ask answered with no tool call leaves no line above the answer, and the answer is posted as the model wrote it', () => {
     const store = createBotThreads()
-    store.begin('1', ask().message)
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: `${SAFETY_LINE.ko}\n\n` })
-    const answer = '이렇게 쓰면 돼요. I apologize for being late to the meeting.'
-    store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: answer })
-    expect(store.thread('1').messages.map(message => message.text)).toEqual([ask().message, answer])
-    expect(hide).not.toHaveBeenCalled()
-    expect(functionsOf(firstLine)).toEqual(FIRST_LINE_FUNCTIONS)
+    store.begin('1', ask)
+    const reply = '이렇게 쓰면 돼요. I apologize for being late to the meeting.'
+    store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: reply })
+    expect(store.thread('1').messages.map(message => message.text)).toEqual([ask, reply])
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
     expect(source('ipc.ts')).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
     const rules = sessionRules({ engineId: 'claude', desktop: false, tools: [] })
     expect(rules).toContain(SPEAK_RULE)
-    expect(answerBubbles(`${answer}\n\n- ${answer}`)).toHaveLength(1)
+    expect(answerBubbles(`${reply}\n\n- ${reply}`)).toHaveLength(1)
     expect(rules).not.toContain('kept as is after a few warm Korean words')
     expect(source('engine-claude-session.ts')).toContain('if (text && this.turn) this.turn.answer = text')
     expect(source('codex-native.ts')).toContain("if (type === 'agentMessage') turn.answer = text(item['text']) || turn.answer")
@@ -152,62 +117,44 @@ describe('the first line is a waiting line, not part of the answer', () => {
     expect(rules).not.toContain('is written again in it')
   })
 
-  it('the renderer replaces the waiting line with the answer and keeps no trace of it', () => {
+  it('the renderer streams the lead\'s words as they come and the answer replaces the streaming row', () => {
     const store = createBotThreads()
     store.begin('1', '나 누구랑 일하지?')
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '바로 확인해 볼게요.\n\n' })
-    expect(store.thread('1').messages.at(-1)?.text).toBe('바로 확인해 볼게요.\n\n')
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '', reset: true, drop: true })
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '민호 님이랑 ' })
     expect(store.thread('1').messages.at(-1)?.text).toBe('민호 님이랑 ')
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: '민호 님이랑 일하세요.' })
     expect(store.thread('1').messages.map(message => message.text)).toEqual(['나 누구랑 일하지?', '민호 님이랑 일하세요.'])
   })
 
-  it('tells the model that its next words are the answer, whichever line is up', async () => {
-    start('', {}, 3000)
-    expect(firstLineNote('bot-1')).toBe(contextText({ firstLine: { pending: true } }))
-    await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-    expect(firstLineState('bot-1')).toEqual({ shown: SAFETY_LINE.ko })
-    expect(firstLineNote('bot-1')).toContain(JSON.stringify(SAFETY_LINE.ko))
+  it('tells the lead nothing about a pending first line: its words are the answer from the start', async () => {
+    const { told } = await lead('엔비디아 오늘 주가 알려줘')
+    expect(told).not.toMatch(/first line to the person is being sent|already sent to the person this turn/)
   })
 
-  it('the host has one safety line for every ask, and leaves naming the step to the voice', async () => {
-    for (const message of ['내 이름은 권윤재고 지민호랑 같이 일해. 기억해', '아 그거 말고 11월 걸로', '방금 말한 거 더 짧게', '정리한 폴더에 PDF 몇 개야?', '이걸로 해', 'ㅁㄴㅇㄹ']) {
-      endFirstLine('bot-1')
-      const slow = start('', { message }, 3000)
-      await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-      expect(slow.show, message).toHaveBeenCalledExactlyOnceWith(SAFETY_LINE.ko)
-      endFirstLine('bot-1')
-      const named = start('메모장부터 열어 볼게요.', { message })
-      await vi.advanceTimersByTimeAsync(500)
-      expect(named.show, message).toHaveBeenCalledExactlyOnceWith('메모장부터 열어 볼게요.')
+  it('the host has no safety line for any ask, and naming the step is the lead\'s alone', async () => {
+    for (const message of ['엔비디아 오늘 주가 알려줘', '회의록 요약해줘', '이번 주 경쟁사 신기능 조사해줘']) {
+      const { calls, trace } = await lead(message, [], ['지금 확인해 볼게요.\n\n'])
+      expect(calls, message).toBe(1)
+      expect(trace.first?.text, message).toBe('지금 확인해 볼게요.')
+    }
+    expect(source('answer.ts')).not.toMatch(/SAFETY_LINE|FALLBACK/)
+  })
+
+  it('takes thanks, praise and goodbyes to the lead like any message, in one model call, and shows the reply it writes', async () => {
+    for (const message of ['고마워 수고했어', '덕분에 살았어요', '내일 봐요']) {
+      const { calls, posted } = await lead(message, [], ['별말씀을요.'])
+      expect(calls, message).toBe(1)
+      expect(posted, message).toBe('별말씀을요.')
     }
   })
 
-  it('takes thanks, praise and goodbyes to the one quick call like any message, and the whole reply it writes is withheld for the lead and never shown', async () => {
-    for (const message of ['오늘 정말 애쓰셨어요', '덕분에 발표 잘 끝났어요', '내일 봬요!', '역시 믿고 맡길 만하네요']) {
-      expect(wantsFirstLine({ channel: 'bot-1', message, korean: true, interactive: true, limited: false, secret: false }), message).toBeNull()
-      endFirstLine('bot-1')
-      const { show, quick, decided } = start('별말씀을요.', { message }, 500, true)
-      await vi.advanceTimersByTimeAsync(500)
-      expect(quick, message).toHaveBeenCalledOnce()
-      expect(await decided, message).toBeUndefined()
-      await vi.advanceTimersByTimeAsync(3000)
-      expect(show, message).not.toHaveBeenCalledWith('별말씀을요.')
-    }
-  })
-
-  it('takes something the person only told to the quick tier, which reads that one message and nothing said before it, and the lead, which sees the thread, writes the answer', async () => {
-    vi.useRealTimers()
+  it('takes something the person only told to the lead, which sees the thread and writes the answer in one call', async () => {
     const said = '이번 토요일에 동생 결혼식이라 아침 일찍 대전 내려가'
-    const asked: string[] = []
-    const { calls, posted } = await lead(said, [{ role: 'user', text: '주말에 뭐 할지 아직 몰라' }, { role: 'assistant', text: '천천히 정하셔도 돼요.' }], async prompt => { asked.push(prompt); return { text: '축하드려요, 조심히 다녀오세요.' } })
+    const { calls, posted, told } = await lead(said, [{ role: 'user', text: '주말에 뭐 할지 아직 몰라' }, { role: 'assistant', text: '천천히 정하셔도 돼요.' }])
     expect(calls).toBe(1)
     expect(posted).toBe('네, 그렇게 할게요.')
-    expect(asked).toHaveLength(1)
-    expect(asked[0]).not.toContain('주말에 뭐 할지 아직 몰라')
-    expect(asked[0]).toContain(said)
+    expect(told).toContain('주말에 뭐 할지 아직 몰라')
+    expect(told).toContain(said)
     expect(source('answer.ts')).not.toMatch(/told:|onlyTells|TOLD_NOTE/)
     expect(source('ipc.ts')).not.toMatch(/reply: !\(turn\?\.context/)
     expect(source('answer.ts')).not.toMatch(/talked|smallTalkAnswer/)
@@ -215,35 +162,32 @@ describe('the first line is a waiting line, not part of the answer', () => {
   })
 })
 
-describe('nothing is said before or between tool calls once the host has spoken', () => {
-  const streamed = async (pieces: string[], options: { ack?: string } = {}): Promise<{ text: string; held: boolean }[]> => {
+describe('the lead\'s words stream as written, before and between tool calls', () => {
+  const streamed = async (pieces: string[]): Promise<string[]> => {
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-'))
     try {
-      const engine = { id: options.ack === undefined ? 'mock' : 'claude', desktopToolIsolation: true, quick: async () => ({ text: options.ack ?? '', handOff: 'the job' }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: { onToken?(text: string): void }) => { await new Promise(done => setTimeout(done, 20)); for (const piece of pieces) job.onToken?.(piece); return { answer: pieces.at(-1)! } } } as unknown as Engine
-      const seen: { text: string; held: boolean }[] = []
-      await answer(await openWorld(root, engine), '분기 실적 슬라이드 정리해줘', { onToken: (text, held) => { seen.push({ text, held }) } })
+      const engine = { id: 'claude', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: { onToken?(text: string): void }) => { await new Promise(done => setTimeout(done, 20)); for (const piece of pieces) job.onToken?.(piece); return { answer: pieces.at(-1)! } } } as unknown as Engine
+      const seen: string[] = []
+      await answer(await openWorld(root, engine), '분기 실적 슬라이드 정리해줘', { onToken: text => { seen.push(text) } })
       return seen
     } finally { await rm(root, { recursive: true, force: true }) }
   }
 
-  it('holds the lead\'s words while its first line is still on its way, and streams them as written once a line is up', async () => {
+  it('holds nothing back: every piece the lead streams reaches the thread as written', async () => {
     for (const narration of ['I\'ll read the file first.', 'I\'ll read the sales data and build the monthly summary workbook with a chart.', '3번 슬라이드 제목이 "지역별 실적"으로 되어 있네요. 그 부분만 바꿔요.']) {
-      for (const ack of ['실적 표부터 볼게요.', '슬라이드 순서부터 훑어볼게요.']) {
-        const seen = await streamed([narration, '3번 슬라이드 제목을 "핵심 지표"로 바꿨어요.'], { ack })
-        expect(seen.map(one => one.held), narration).toEqual([false, false])
-      }
-      expect((await streamed([narration, '3번 슬라이드 제목을 "핵심 지표"로 바꿨어요.'], { ack: '' })).map(one => one.held), narration).toEqual([true, true])
+      const pieces = [narration, '3번 슬라이드 제목을 "핵심 지표"로 바꿨어요.']
+      expect(await streamed(pieces), narration).toEqual(pieces)
     }
-    expect(source('answer.ts')).toContain("const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now")
+    expect(source('answer.ts')).not.toMatch(/firstLineState|held/)
   })
 
-  it('holds a long round of words of any language while no line is up yet, and shows a plain answer with no line on its way as it comes', async () => {
+  it('streams a long round of words of any language as it comes, and a plain answer the same way', async () => {
     for (const narration of ['I will read the sales data first, then build the monthly summary workbook with a chart, and after that I will double-check every total against the source rows before writing the final answer. '.repeat(2), '먼저 파일을 읽고, 그다음 표를 만들고, 마지막으로 합계를 하나씩 맞춰 본 다음에 정리해서 올릴게요. '.repeat(6)]) {
       expect([...narration].length).toBeGreaterThan(200)
-      const seen = await streamed(narration.match(/.{1,40}/g)!, { ack: '' })
-      expect(seen.every(one => one.held), narration.slice(0, 30)).toBe(true)
+      const pieces = narration.match(/.{1,40}/g)!
+      expect(await streamed(pieces), narration.slice(0, 30)).toEqual(pieces)
     }
-    expect((await streamed(['지금 1달러에 1,385원이에요.'])).map(one => one.held)).toEqual([false])
+    expect(await streamed(['지금 1달러에 1,385원이에요.'])).toEqual(['지금 1달러에 1,385원이에요.'])
   })
 
   it('shows and stores every interim line as the model wrote it, with no language check by the host; the Korean rule is in the prompt', async () => {
@@ -279,14 +223,14 @@ describe('nothing is said before or between tool calls once the host has spoken'
 })
 
 describe('short asks, statements and corrections', () => {
-  it('gives a short ask to write, reword, pick or translate the same menu and call shape as a file or deck ask: no short rules, no model hint, no light effort', async () => {
+  it('gives a short ask to write, reword, pick or translate the same menu and call shape as a file or deck ask: no short rules, the small tier, no light effort', async () => {
     const asks = ['송년회 초대 문구 한 줄 지어줘', '이 메모 더 다정하게 바꿔줘', '야유회 장소 두 곳만 추천해줘', '사내 봉사활동 소개 슬라이드 4장 만들어줘', '창고 재고 파일 열어서 볼펜 몇 개 남았는지 알려줘']
     const jobs = await Promise.all(asks.map(async ask => (await lead(ask)).job!))
     for (const [at, job] of jobs.entries()) {
       expect(job.tools.map(one => one.name), asks[at]).toEqual(jobs[0]!.tools.map(one => one.name))
-      expect(job.tools.map(one => one.name), asks[at]).toEqual(expect.arrayContaining(MENU.map(one => one.name)))
+      expect(job.tools.map(one => one.name), asks[at]).toEqual(expect.arrayContaining(LEAD_MENU))
       expect(job.system, asks[at]).toBe(jobs[0]!.system)
-      expect(job.modelHint, asks[at]).toBeUndefined()
+      expect(job.tier, asks[at]).toBe('small')
       expect(job.effort, asks[at]).toBeUndefined()
     }
   })
@@ -312,12 +256,14 @@ describe('desk tool menus', () => {
     expect(ipc).not.toMatch(/asksForCheck|resultCheckTool|report_result_check/)
   })
 
-  it('gives a remember, tidy, note, short-ask and deck turn the whole menu the caller passed, with no kind table in between', async () => {
+  it('gives a remember, tidy, note, short-ask and deck turn the same chat menu of what the caller passed plus build, with no kind table in between', async () => {
     for (const message of ['우리 팀 회식은 매달 셋째 주 목요일이야', '공유 폴더 사진들 날짜별로 나눠줘', 'fixtures/weekly-sync.md 메모에서 결정된 것만 추려줘', '송년회 초대 문구 한 줄 지어줘', '사내 봉사활동 소개 슬라이드 4장 만들어줘']) {
-      expect((await lead(message)).job!.tools.map(one => one.name), message).toEqual(expect.arrayContaining(MENU.map(one => one.name)))
+      const names = (await lead(message)).job!.tools.map(one => one.name)
+      expect(names, message).toEqual(expect.arrayContaining(LEAD_MENU))
+      expect(names.filter(name => ['ppt_build', 'file_edit_package'].includes(name)), message).toEqual([])
     }
     const answerSource = source('answer.ts')
-    expect(answerSource).toContain('[...everyTool, escalate]')
+    expect(answerSource).toContain('[...chat, build]')
     expect(answerSource).not.toMatch(/DESK_TOOLS|deskMenu|closingBuilds/)
   })
 

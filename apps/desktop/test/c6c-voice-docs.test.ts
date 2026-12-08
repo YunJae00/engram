@@ -1,15 +1,16 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home', isPackaged: false }, ipcMain: { handle: () => {} } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { runToolSession, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
-const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
+const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
-import { ACK_MAX, beginFirstLine, cleanLine, endFirstLine, FIRST_LINE_FALLBACK_MS, firstLineReady, SAFETY_LINE } from '../src/main/first-line.js'
-import { quickPrompt } from './ack-prompt.js'
+import { answer, openWorld } from '../src/main/answer.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
@@ -24,90 +25,71 @@ async function deskTurn(draft: string, said: string) {
 describe('the first line does not repeat itself in a thread (D3, D4, D5)', () => {
   const DOCS = ['위 회의록으로 워드 보고서 만들어줘', '다음 주 팀 회의용 PPT 5장 만들어줘. 주제는 3분기 실적', 'fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘']
   const run = async (message: string, reply: string, said: string[]) => {
-    const show = vi.fn(), quick = vi.fn(async () => ({ text: reply, handOff: message }))
-    beginFirstLine({ channel: 'bot-1', message, korean: true, interactive: true, limited: false, secret: false, engine: async () => ({ id: 'claude' as const, quick }) as never, workdir: 'C:/work' as never, signal: new AbortController().signal, show, said: async () => said })
-    firstLineReady('bot-1')
-    await vi.advanceTimersByTimeAsync(10)
-    endFirstLine('bot-1')
-    return { line: show.mock.calls[0]?.[0] as string | undefined, prompt: (quick.mock.calls[0] as unknown[] | undefined)?.[0] as string | undefined, shown: show.mock.calls.length }
+    await mkdir(resolve('tmp'), { recursive: true })
+    const jobs: ToolSessionJob[] = []
+    const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
+      jobs.push(job)
+      if (reply) job.onToken?.(`${reply}\n\n`)
+      return { answer: `${reply}\n\n다 했어요.`.trim() }
+    } } as unknown as Engine
+    const world = await openWorld(await mkdtemp(resolve('tmp/c6c-first-')), engine)
+    world.history.push(...said.flatMap(line => [{ role: 'user' as const, text: '부탁해요' }, { role: 'assistant' as const, text: line }]))
+    const { trace } = await answer(world, message)
+    return { line: reply ? trace.first?.text : undefined, prompt: jobs.map(job => `${job.opening ?? ''}\n${job.prompt}`).join('\n'), calls: jobs.length, shown: trace.first && reply ? 1 : 0 }
   }
-  beforeEach(() => { vi.useFakeTimers(); endFirstLine('bot-1') })
-  afterEach(() => { endFirstLine('bot-1'); vi.useRealTimers() })
 
-  it('reads no ending in the host: the voice is told the earlier lines, and a line on the same ending is posted unchanged', async () => {
+  it('reads no ending in the host: the lead sees the earlier lines in the thread, and a line on the same ending is posted unchanged', async () => {
     const earlier = ['메모 내용부터 훑어볼게요.', '일정표부터 훑어볼게요.']
     const got = await run('다음 주 워크숍 진행표 만들어줘', '시간 순서부터 훑어볼게요.', earlier)
-    expect(got.prompt).toContain('"메모 내용부터 훑어볼게요.", "일정표부터 훑어볼게요."')
+    for (const line of earlier) expect(got.prompt).toContain(line)
     expect(got.line).toBe('시간 순서부터 훑어볼게요.')
     expect(got.shown).toBe(1)
-    expect(quickPrompt('다음 주 워크숍 진행표 만들어줘', earlier)).toBe(quickPrompt('다음 주 워크숍 진행표 만들어줘', ['메모 내용 볼게요.', '일정표 열게요.']).replace('"메모 내용 볼게요.", "일정표 열게요."', '"메모 내용부터 훑어볼게요.", "일정표부터 훑어볼게요."'))
   })
 
-  it('three document asks the voice hands off with no line show nothing of their own, and only the one safety line stands in at 1.5 s', async () => {
+  it('three document asks show only the lead\'s own first sentence, and no safety line ever stands in', async () => {
     const asks = ['출장 경비 내역 엑셀로 묶어줘', '신입 교육 자료 슬라이드 4장 만들어줘', '고객 문의 메모로 워드 정리본 만들어줘']
     for (const ask of asks) expect((await run(ask, '', [])).shown, ask).toBe(0)
-    const shown: string[] = []
-    for (const ask of asks) {
-      endFirstLine('bot-1')
-      beginFirstLine({ channel: 'bot-1', message: ask, korean: true, interactive: true, limited: false, secret: false, engine: async () => ({ id: 'claude' as const, quick: async () => ({ text: '', handOff: ask }) }) as never, workdir: 'C:/work' as never, signal: new AbortController().signal, show: line => shown.push(line), said: async () => shown })
-      firstLineReady('bot-1')
-      await vi.advanceTimersByTimeAsync(FIRST_LINE_FALLBACK_MS)
-    }
-    expect(shown).toEqual(Array(3).fill(SAFETY_LINE.ko))
+    for (const ask of asks) expect((await run(ask, '자료부터 모아 볼게요.', [])).line, ask).toBe('자료부터 모아 볼게요.')
+    expect(source('answer.ts')).not.toMatch(/SAFETY_LINE|setTimeout/)
   })
 
-  it('a split asked as a question is the voice\'s to name: its prompt carries the split rule and its line is posted as written', async () => {
+  it('a split asked as a question is the lead\'s to name, and its line is posted as written', async () => {
     const ask = '하은이랑 수진한테 나눠서 숙소 알아봐 줄래?'
-    expect(quickPrompt(ask).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     expect((await run(ask, '하은이랑 수진한테 나눠 맡길게요.', [])).line).toBe('하은이랑 수진한테 나눠 맡길게요.')
     expect((await run('둘이 뭐 하고 있어?', '지금 확인해 볼게요.', [])).line).toBe('지금 확인해 볼게요.')
   })
 
-  it('shows the voice the last two lines, and posts its line as written even when it repeats the ending', async () => {
+  it('shows the lead its earlier lines in the thread, and posts its line as written even when it repeats the ending', async () => {
     const first = await run(DOCS[0]!, '회의록 내용부터 정리할게요.', [])
     expect(first.line).toBe('회의록 내용부터 정리할게요.')
-    expect(first.prompt).not.toContain('Your earlier first lines')
     const second = await run(DOCS[1]!, '3분기 실적 내용부터 정리할게요.', [first.line!])
-    expect(second.prompt).toContain('Your earlier first lines: "회의록 내용부터 정리할게요."')
-    expect(second.prompt.split('"회의록 내용부터 정리할게요."')).toHaveLength(2)
+    expect(second.prompt.split('회의록 내용부터 정리할게요.')).toHaveLength(2)
     expect(second.shown).toBe(1)
     expect(second.line).toBe('3분기 실적 내용부터 정리할게요.')
     expect((await run(DOCS[2]!, '월별로 먼저 더해 볼게요.', [first.line!, second.line!])).line).toBe('월별로 먼저 더해 볼게요.')
-    expect(quickPrompt('x 정리해줘', ['하나 볼게요.', '둘 볼게요.', '셋 볼게요.'])).not.toContain('하나 볼게요.')
   })
 
-  it('never shows a voice line over 60 characters as the acknowledgement (rule 1)', async () => {
+  it('never cuts or hides the lead\'s first sentence: its length is the lead\'s to keep (rule 1), not a host filter', async () => {
     const long = '회의록부터 확인하고 핵심 내용과 결정할 사항을 꼼꼼히 살펴본 다음 담당자별 할 일과 기한을 하나씩 짧게 정리할게요.'
     expect([...long].length).toBe(64)
-    expect(ACK_MAX).toBe(60)
-    expect(cleanLine(long, ACK_MAX)).toBeUndefined()
-    expect((await run(DOCS[0]!, long, [])).shown).toBe(0)
+    expect((await run(DOCS[0]!, long, [])).line).toBe(long)
     const edge = '가'.repeat(55) + ' 볼게요.'
-    expect([...edge].length).toBe(60)
     expect((await run(DOCS[0]!, edge, [])).line).toBe(edge)
-    expect(cleanLine(long)).toBe(long)
-    expect(quickPrompt('x 정리해줘')).toContain('at most 40 characters')
   })
 
-  it('keeps the budget and asks the voice once on a turn that only needs a first line', async () => {
-    const file = source('first-line.ts')
-    expect(file).toContain('export const FIRST_LINE_BUDGET_MS = 3000')
-    const quick = vi.fn(async () => ({ text: '목차부터 세워 볼게요.', handOff: '여름 워크숍 안내문' }))
-    beginFirstLine({ channel: 'bot-1', message: '여름 워크숍 안내문 써줘', korean: true, interactive: true, limited: false, secret: false, engine: async () => ({ id: 'claude' as const, quick }) as never, workdir: 'C:/work' as never, signal: new AbortController().signal, show: vi.fn() })
-    await vi.advanceTimersByTimeAsync(10)
-    expect(quick).toHaveBeenCalledOnce()
-    expect(source('ipc.ts')).toContain("said: async () => (await readBotTranscript(paths, bot.id, 12)).filter(one => one.role === 'assistant' && one.progress && !one.error")
+  it('calls one model on a turn that only needs a first line: the lead, with no second voice before it', async () => {
+    const got = await run('여름 워크숍 안내문 써줘', '목차부터 세워 볼게요.', [])
+    expect(got.calls).toBe(1)
+    expect(source('ipc.ts')).not.toContain('said: async () => (await readBotTranscript(paths, bot.id, 12))')
   })
 
-  it('a split ask is told to the voice as a split, and the voice line is posted as written (T3)', async () => {
+  it('a split ask is the lead\'s to name, and its line is posted as written (T3)', async () => {
     const T3 = '아이폰 18, 갤럭시 S27, 픽셀 11 가격이랑 출시일 비교해줘. 각각 따로 조사시켜'
-    expect(quickPrompt(T3).split('\nRequest:')[0]).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
     for (const ask of [T3, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합해줘', '이번 주 경쟁사 3곳 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜']) {
       expect((await run(ask, '가격표부터 훑어볼게요.', [])).line, ask).toBe('가격표부터 훑어볼게요.')
       expect((await run(ask, '셋이 나눠서 알아볼게요.', [])).line).toBe('셋이 나눠서 알아볼게요.')
     }
-    expect(source('first-line.ts')).not.toMatch(/splitAsk|SPLIT|teamAsk/)
-    expect(source('answer.ts')).not.toMatch(/whole|quickQuestion/)
+    expect(source('answer.ts')).not.toMatch(/splitAsk|SPLIT|teamAsk|whole|quickQuestion/)
   })
 })
 
@@ -120,7 +102,7 @@ describe('a figure that rests on a convention says so (Q2)', () => {
     const { posted, told } = await deskTurn(draft, '한 달은 몇 분이야?')
     expect(told).toContain(SPEAK_RULE)
     expect(posted).toBe(draft)
-    expect(source('first-line.ts')).not.toContain('quickAnswerPrompt')
+    expect(source('answer.ts')).not.toContain('quickAnswerPrompt')
   })
 })
 
@@ -235,9 +217,10 @@ it('stack-6: "할 일만" is asked of the model as that part only; a reply with 
   expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
 })
 
-it('stack-6: the repeat check is the quick voice\'s only, and no block correction is left in the chat turn or the desk lane', () => {
-  const first = source('first-line.ts'), ipc = source('ipc.ts')
-  expect(first).not.toMatch(/saidBefore|fallbackLine/)
+it('stack-6: no host repeat check and no block correction is left in the chat turn or the desk lane', () => {
+  const ipc = source('ipc.ts')
+  expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
+  expect(source('answer.ts')).not.toMatch(/saidBefore|fallbackLine/)
   expect(source('aside-ipc.ts')).not.toMatch(/saidBefore|splitLine|fallbackLine/)
   expect(answerSetInTurn(ipc)).toBe(0)
   expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)

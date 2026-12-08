@@ -61,17 +61,24 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(result.answer).not.toContain('search.example')
   })
 
-  it('a build: the file is made by the model\'s own call on the full menu, its reply after the build is posted as written, and the file travels beside it as one card', async () => {
+  it('a build: the lead hands the file to the build step, which makes it by its own call on the build menu; its reply after the build is posted as written, and the file travels beside it as one card', async () => {
     const id = '5f0c1a2b-aaaa-bbbb-cccc-0123456789ab-등대 안내문.docx'
     const build = tool('word_write', async () => JSON.stringify({ artifact: id, markdownLink: `[등대 안내문.docx](engram-artifact:${encodeURIComponent(id)})`, completeReadback: true }))
     const jobs: ToolSessionJob[] = []
     const root = await mkdtemp(join(tmpdir(), 'one-writer-'))
-    const engine = brain(async job => { jobs.push(job); await job.tools.find(one => one.name === 'word_write')!.run({ title: '등대 안내문' }); return DRAFT })
+    const engine = brain(async job => {
+      jobs.push(job)
+      const handOff = job.tools.find(one => one.name === 'build')
+      if (handOff) { await Promise.resolve(handOff.run({ what: '등대 안내문 문서' })).catch(() => undefined); return '' }
+      await job.tools.find(one => one.name === 'word_write')!.run({ title: '등대 안내문' })
+      return DRAFT
+    })
     const { result: made } = await answer(await openWorld(root, engine), '등대 안내문을 문서 파일로 써줘', { tools: [build, tool('search_web', async () => 'unused')] }).finally(() => rm(root, { recursive: true, force: true }))
     if (!made) throw new Error('no result')
-    expect(jobs).toHaveLength(1)
-    expect(jobs[0]!.tools.map(one => one.name)).toEqual(expect.arrayContaining(['word_write', 'search_web']))
-    expect(jobs[0]!.modelHint).toBeUndefined()
+    expect(jobs).toHaveLength(2)
+    expect(jobs[0]!.tools.map(one => one.name)).toEqual(['search_web', 'build'])
+    expect(jobs[1]!.tools.map(one => one.name)).toEqual(expect.arrayContaining(['word_write', 'search_web']))
+    expect(jobs.map(one => one.tier)).toEqual(['small', 'big'])
     expect(made.answer).toBe(DRAFT)
     expect(stored(made.answer)).toBe(DRAFT)
     expect(made.answer).not.toContain('engram-artifact:')
@@ -120,7 +127,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   })
 
   it('the chat turn delivers the model step\'s answer as written, then does its bookkeeping where an error cannot reach the answer', () => {
-    const from = ipc.indexOf('await begun!.run({')
+    const from = ipc.indexOf('const ran = await answer({')
     const turn = ipc.slice(from, ipc.indexOf('    } catch (err) {', from))
     expect(turn.length).toBeGreaterThan(1000)
     expect(turn).not.toMatch(/result\.answer\s*=[^=]/)
@@ -141,7 +148,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   })
 
   it('a hidden task turn writes no failure text of its own: it hands every failure to the task, which alone knows whether an answer was already delivered', () => {
-    const from = ipc.indexOf('await begun!.run({')
+    const from = ipc.indexOf('const ran = await answer({')
     const caught = ipc.slice(ipc.indexOf('    } catch (err) {', from), ipc.indexOf('    } finally {', from))
     const quiet = caught.indexOf('if (turn?.quiet) {')
     expect(quiet).toBeGreaterThan(0)

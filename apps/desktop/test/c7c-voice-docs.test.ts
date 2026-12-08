@@ -6,14 +6,14 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { runToolSession, type AgentLoopOptions, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
-const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
-import { quickPrompt } from './ack-prompt.js'
-import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
+import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, import.meta.url), 'utf8')
 const core = (name: string) => readFileSync(new URL(`../../../packages/core/src/${name}`, import.meta.url), 'utf8')
 const COLLEAGUE_RULE = core('prompt.ts')
+const leadSees = (message: string, said: readonly string[] = []): string => { const built = promptFor({ task: message, flags: { desktop: false }, history: said.map(text => ({ role: 'assistant' as const, text })) }); return [built.system, built.opening ?? '', built.prompt].join('\n') }
 async function turn(draft: string, said: string, options: AgentLoopOptions = {}) {
   const jobs: ToolSessionJob[] = []
   const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: draft } } } as unknown as Engine
@@ -24,13 +24,13 @@ const noteAnswer = async (ask: string, answer: string) => (await turn(answer, as
 const shortAnswer = async (answer: string) => (await turn(answer, '매표소 창구는 어느 쪽이야?')).posted
 
 describe('the words of a slide are changed without XML (D5)', () => {
-  it('tells the model in the slide tools themselves to use the outline and the slide edits, on the one menu', () => {
+  it('tells the model in the slide tools themselves to use the outline and the slide edits, on the build menu the lead hands to', () => {
     const tools = core('document-tools.ts')
     expect(tools).toContain("slide: { type: 'integer', minimum: 1 }, text: string, with: string")
     expect(tools).toContain("outline: { type: 'boolean' }")
     expect(tools).not.toMatch(/description: [`'][^`']*\p{Script=Hangul}/u)
     expect(tools).not.toMatch(/description: [`'][^`']*\b(answer|reply|instead)\b/i)
-    expect(source('answer.ts')).toContain('[...everyTool, escalate]')
+    expect(source('answer.ts')).toContain("step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)")
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskMenu/)
   })
 })
@@ -77,41 +77,38 @@ describe('decisions and tasks are said once (D1)', () => {
     expect(await noteAnswer(D1_ASK, '지금 정리해볼게요.')).toBe('지금 정리해볼게요.')
   })
 
-  it('no correction is called on a desk note answer: the chat turn posts it, and the repeat check stays with the quick voice', () => {
+  it('no correction is called on a desk note answer: the chat turn posts it, and no host code checks for a repeated line', () => {
     const ipc = source('ipc.ts')
     expect(answerSetInTurn(ipc)).toBe(0)
     expect(ipc.indexOf('await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)')).toBeLessThan(ipc.indexOf('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)'))
-    expect(source('first-line.ts')).not.toMatch(/saidBefore|laneLine|FILE_WORK/)
+    expect(source('answer.ts')).not.toMatch(/saidBefore|laneLine|FILE_WORK/)
   })
 })
 
 describe('first lines in a thread do not share a frame (D4, D3, D5)', () => {
-  it('tells the voice which frame is used up and shows other builds', () => {
-    const fresh = quickPrompt('위 회의록으로 워드 보고서 만들어줘')
-    expect(fresh).not.toContain('Your first sentences earlier')
-    const later = quickPrompt('fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', ['보고서 구성부터 잡을게요.'])
-    expect(later).toContain('"보고서 구성부터 잡을게요."')
-    expect(later).not.toContain('"엑셀로 바로 묶어 볼게요."')
-    expect(later.replace(/"보고서 구성부터 잡을게요\."|Request: .*/g, '')).not.toMatch(/"[^"\n]*[가-힣][^"\n]*"/)
-    expect(later.split('"보고서 구성부터 잡을게요."')).toHaveLength(2)
-    expect(quickPrompt('회의록 요약해줘', ['지금 시세 확인할게요.'])).toBe(quickPrompt('회의록 요약해줘', ['보고서 구성부터 잡을게요.']).replace('"보고서 구성부터 잡을게요."', '"지금 시세 확인할게요."'))
+  it('shows the lead its own earlier lines in the thread and no line the host made up', () => {
+    const fresh = leadSees('위 회의록으로 워드 보고서 만들어줘')
+    expect(fresh).not.toContain('보고서 구성부터 잡을게요.')
+    const later = leadSees('fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', ['보고서 구성부터 잡을게요.'])
+    expect(later.split('보고서 구성부터 잡을게요.')).toHaveLength(2)
+    expect(later).not.toContain('엑셀로 바로 묶어 볼게요.')
+    expect(leadSees('회의록 요약해줘', ['지금 시세 확인할게요.'])).toBe(leadSees('회의록 요약해줘', ['보고서 구성부터 잡을게요.']).replace('보고서 구성부터 잡을게요.', '지금 시세 확인할게요.'))
   })
 
-  it('asks the voice to build a line another way after an earlier "…부터" line, and only then', () => {
+  it('leaves an earlier "…부터" line in the thread for the lead to read, with no ending rule from the host', () => {
     const ask = '분기별 지출 내역 표로 정리해줘'
-    const after = quickPrompt(ask, ['영수증부터 모아 볼게요.'])
-    expect(after).toContain('Your earlier first lines: "영수증부터 모아 볼게요."')
-    expect(after.split('"영수증부터 모아 볼게요."')).toHaveLength(2)
-    expect(quickPrompt(ask)).not.toContain('reuse their ending')
+    const after = leadSees(ask, ['영수증부터 모아 볼게요.'])
+    expect(after.split('영수증부터 모아 볼게요.')).toHaveLength(2)
+    expect(after).not.toContain('reuse their ending')
+    expect(leadSees(ask)).not.toContain('reuse their ending')
   })
-  it('has no host line to build after a voice line: the one safety line is all the host writes, whatever came before', () => {
-    const first = source('first-line.ts')
-    expect(first.match(/SAFETY_LINE/g)).toHaveLength(3)
-    expect(first).not.toMatch(/fallback\??:|lines\)\s*=>/)
+  it('has no host line at all: no safety line and no first-line module', () => {
+    expect(() => source('first-line.ts')).toThrow()
     expect(source('answer.ts')).not.toContain('SAFETY_LINE')
+    expect(source('ipc.ts')).not.toContain('SAFETY_LINE')
   })
-  it('leaves the repeat to the voice: no host code reads the earlier lines', () => {
-    expect(source('first-line.ts')).not.toMatch(/saidBefore|endedTwice|FROM_FRAME|lineTail/)
+  it('leaves the repeat to the lead: no host code reads the earlier lines', () => {
+    for (const file of ['answer.ts', 'ipc.ts']) expect(source(file)).not.toMatch(/saidBefore|endedTwice|FROM_FRAME|lineTail/)
   })
 })
 

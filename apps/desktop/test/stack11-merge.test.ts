@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { handBacks, handoffBrief, isSearchPage, runToolSession, settleMember, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import * as firstLine from '../src/main/first-line.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -18,9 +17,7 @@ type Report = { who: string; part?: string; state: string; result: string; sourc
 const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const ipc = (): string => readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-const ipcTurn = (): string => { const all = ipc(), from = all.indexOf('await begun!.run({'); return all.slice(from, all.indexOf('afterAnswer = async () => {', from)) }
-const fns = (mod: object): string[] => Object.entries(mod).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
-const FIRST_FNS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
+const ipcTurn = (): string => { const all = ipc(), from = all.indexOf('const ran = await answer({'); return all.slice(from, all.indexOf('afterAnswer = async () => {', from)) }
 
 describe('stack-11 merge: a team answer is never cut by wording on its way through ipc.ts', () => {
   const ASK = '밀밭제과랑 호두당 이번 달 새 빵 찾아줘. 다온이랑 시우한테 나눠서'
@@ -100,7 +97,7 @@ describe('stack-11: a reply in a Korean thread with no Korean word gets the word
     const code = '이렇게 조회하면 돼요.\n\n```sql\nSELECT pier FROM sailings WHERE leaves > \'06:00\';\n```'
     expect(await posted(code, '6시 이후 배 조회 쿼리')).toBe(code)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(fns(firstLine)).toEqual(FIRST_FNS)
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
   })
   it('ipc runs no pass over the answer before delivery: the files are attached to the answer the model wrote', () => {
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
@@ -118,7 +115,7 @@ describe('stack-11: working notes and date ranges', () => {
     const script = '스크립트예요.\n```sh\necho sorting all the returned books now\n```'
     expect(await posted(script, '반납 도서 정리 스크립트')).toBe(script)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(fns(firstLine)).toEqual(FIRST_FNS)
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
   })
   it('a day range is a date, read as its last day', async () => {

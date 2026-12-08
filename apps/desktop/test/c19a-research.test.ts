@@ -96,7 +96,7 @@ async function split(tag: string, towns: string[]) {
   }
   const engine = { id: 'claude', quick: async () => { quick++; return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, nativeFor: async () => undefined, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
+  const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const since = Date.now()
   const parts = (names: string[]) => names.map(c => ({ who: `${c}지기`, brief: `${c} 오늘 해 지는 시각` }))
   const job = (names: string[]) => assigned(paths, team, kit, created.id, parts(names), ask)

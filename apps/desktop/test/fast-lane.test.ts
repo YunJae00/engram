@@ -21,8 +21,8 @@ async function turn(page: string, ask: string, draft: string) {
 }
 
 it('gives a short question and a short job the same call, and the host asks neither to be brief', async () => {
-  const jobs: { told: string; tools: string[]; maxCalls: number; modelHint?: string; effort?: string }[] = []
-  const engine = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push({ told: [job.system, job.opening, job.prompt].join('\n'), tools: job.tools.map(one => one.name), maxCalls: job.maxCalls, ...(job.modelHint ? { modelHint: job.modelHint } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return { answer: '네.' } } } as unknown as Engine
+  const jobs: { told: string; tools: string[]; maxCalls: number; tier?: string; effort?: string }[] = []
+  const engine = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push({ told: [job.system, job.opening, job.prompt].join('\n'), tools: job.tools.map(one => one.name), maxCalls: job.maxCalls, ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return { answer: '네.' } } } as unknown as Engine
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => '' }
   const root = await mkdtemp(join(tmpdir(), 'fast-lane-'))
   try {
@@ -33,26 +33,26 @@ it('gives a short question and a short job the same call, and the host asks neit
   expect({ ...jobs[0]!, told: '' }).toEqual({ ...jobs[1]!, told: '' })
 })
 
-it('gives a lookup the shell and the full menu like any turn, and hands mid-turn words to the running turn', () => {
+it('gives a lookup the chat menu like any turn, the shell only to the build step, and hands mid-turn words to the running turn', () => {
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu }, message, {")
   expect(ipc).toContain('...(native && !reportTurn ? { native } : {}),')
-  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain('...(native ? { native } : {}),')
+  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)")
   expect(ipc).toContain('takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal)')
   expect(ipc).not.toMatch(/steerReplied|voice: \(\) => chatEngine/)
   expect(ipc).toContain('await record.end(result, [...stored.unread, ...steered])')
-  expect(readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')).toContain('playbook ? { context: playbookContext(playbook), learned: true } : undefined')
+  expect(readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')).toContain(': { context: hint }')
   expect(ipc).not.toContain('steered: followUpSaid,')
   expect(ipc).toContain('stop: stopChat,')
   expect(ipc).not.toMatch(/reply: !\(turn\?\.context/)
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/smallTalkAnswer|talked/)
 })
 
-it('a lone lookup gets the quick model\'s ack like any ask, and no lane file is left to pick it out', () => {
+it('a lone lookup gets the lead\'s own first line like any ask, and no lane file is left to pick it out', () => {
   expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
   expect(ipc).not.toMatch(/linkVerdicts|linkAnswers|team\.cited|401, 403, 429/)
-  expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
+  expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
   expect(ipc.indexOf('await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)')).toBeGreaterThan(0)
   expect(ipc.indexOf('await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)')).toBeLessThan(ipc.indexOf('turnOutcomes.set(channel, { tokensUsed'))
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/whole|quickQuestion/)
@@ -66,23 +66,22 @@ it('a general-knowledge question reaches the lead as typed and its own sentence 
   }
 })
 
-it('streams a lookup turn\'s words as they come, like any turn with no ack on screen', async () => {
+it('streams a lookup turn\'s words as they come, like any turn, with nothing held back', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fast-lane-'))
   try {
     const note = 'Now I have the search results for all three cities. Let me check each one against the weather service page before I write the table, since the first result looked a day old and the second one did not carry a date at all. Searching the web for results once more.'
     expect([...note].length).toBeGreaterThan(200)
     const pieces = ['Now I have solid sources for all 5 items. ', 'Let me verify the article URL by reading it directly.', ...note.match(/[^]{1,40}/g)!, '지금 1달러에 1,385원이에요.']
     const engine = { id: 'mock', desktopToolIsolation: true, run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { await new Promise(done => setTimeout(done, 20)); for (const piece of pieces) job.onToken?.(piece); return { answer: '지금 1달러에 1,385원이에요.' } } } as unknown as Engine
-    const seen: boolean[] = []
+    const seen: string[] = []
     const search = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async () => '' }
-    const { trace } = await answer(await openWorld(root, engine), '원달러 환율 지금 얼마야?', { tools: [search], onToken: (_, held) => { seen.push(held) } })
-    expect(seen).toHaveLength(pieces.length)
-    expect(seen.some(Boolean)).toBe(false)
+    const { trace } = await answer(await openWorld(root, engine), '원달러 환율 지금 얼마야?', { tools: [search], onToken: text => { seen.push(text) } })
+    expect(seen).toEqual(pieces)
     expect(trace.final.text).toBe('지금 1달러에 1,385원이에요.')
   } finally { await rm(root, { recursive: true, force: true }) }
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc).toContain("if (!held && !signal.aborted) broadcast({ type: 'chat:token', channel, text })")
-  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("const now = firstLineState(channel), hold = !heard.length && !!now && 'pending' in now")
+  expect(ipc).toContain("if (!signal.aborted) broadcast({ type: 'chat:token', channel, text })")
+  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/firstLineState|\bheld\b/)
   expect(ipc).toContain('onReset: tool => { broadcast(')
 })
 
@@ -93,7 +92,7 @@ it('posts a lookup\'s answer as written, a failure report included, and no host 
   const list = '세 건 찾았고 나머지 둘은 찾지 못했어요.\n1. 업스테이지가 1,500억 원 투자받았대요. [글로벌경제](https://example.com/a)\n2. 뤼튼이 300억 원 유치했어요. [전자신문](https://example.com/b)'
   for (const answer of [fine, '픽셀 11은 아직 공식 가격이 안 나와서 예상가를 적었어요.', linked, failed, list]) expect((await turn('', '토트넘 어젯밤 경기 점수 몇 대 몇이야?', answer)).answer, answer).toBe(answer)
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
+  expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
 })
 
 it('hands a news ask\'s search rows to the model as they came and posts the list it writes, with no host count line', async () => {

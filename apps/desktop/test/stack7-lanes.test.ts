@@ -3,11 +3,10 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { runBot, type Engine } from 'core'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
-import * as firstLine from '../src/main/first-line.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const ipc = readFileSync(fileURLToPath(new URL('../src/main/ipc.ts', import.meta.url)), 'utf8')
-const posted = async (ask: string, draft: string, options: NonNullable<Parameters<typeof runBot>[2]> = {}): Promise<string> => (await runBot({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, ask, { guided: false, modelHint: 'smart', ...options })).answer
+const posted = async (ask: string, draft: string, options: NonNullable<Parameters<typeof runBot>[2]> = {}): Promise<string> => (await runBot({ engine: { id: 'claude', runTools: async () => ({ answer: draft }) } as unknown as Engine, workdir: '.' as never, tools: [] }, ask, { guided: false, ...options })).answer
 
 it('stack-7: no desk correction runs on any answer: no desk kind is left, the keep gate runs only outside the team lane, and the turn posts the model\'s words (c11b: asState went)', () => {
   const source = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
@@ -15,9 +14,9 @@ it('stack-7: no desk correction runs on any answer: no desk kind is left, the ke
   expect(source).not.toMatch(/deskKind|deskLane|const short =/)
   expect(ipc).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
   expect(ipc).not.toContain('asState(')
-  expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
+  expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
   expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-  expect(Object.keys(firstLine).filter(key => typeof (firstLine as Record<string, unknown>)[key] === 'function').sort()).toEqual(['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine'])
+  expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
 })
 
 it('stack-7: a team result and a lookup answer reach the thread as written, whatever lane they came through (c11b)', async () => {

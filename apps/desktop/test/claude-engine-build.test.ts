@@ -51,10 +51,10 @@ afterEach(() => { closeClaudeSessions(); vi.unstubAllEnvs(); vi.restoreAllMocks(
 
 describe('the Claude engine on the accepted base', () => {
   it('hands the vendor loop the tool server, model, effort and fixed session options', async () => {
-    await claudeEngine('kiln').runTools(job({ modelHint: 'smart', effort: 'medium' }))
+    await claudeEngine('kiln').runTools(job({ tier: 'big', effort: 'medium' }))
     const options = (fixture.query.mock.calls[0]![0] as Seen).options
     expect(options).toMatchObject({
-      cwd: '/pottery', systemPrompt: 'You keep the kiln firing log.', model: 'sonnet', effort: 'medium', maxTurns: 400,
+      cwd: '/pottery', systemPrompt: 'You keep the kiln firing log.', model: 'opus', effort: 'medium', maxTurns: 400,
       tools: [], permissionMode: 'dontAsk', allowedTools: ['mcp__engram__shelf_log'],
       strictMcpConfig: true, includePartialMessages: true, persistSession: false, settingSources: [],
     })

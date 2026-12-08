@@ -36,7 +36,7 @@ it('waits for the person when an unfinished turn repeats its reason, and the nex
   expect(await listTasks(t.paths)).toHaveLength(1)
   expect(t.sent).toHaveLength(3)
   expect(t.learned).toEqual([])
-  expect(t.sent[2]?.extra?.context).toContain('Original task: Read the report')
+  expect(t.sent[2]?.extra?.context?.()).toContain('Original task: Read the report')
 })
 
 it('automatically continues unfinished reading once and completes', async () => {
@@ -76,7 +76,7 @@ it('ends a plain ask done on its delivered answer whatever the host still doubts
   expect(JSON.stringify(t.events)).not.toMatch(/AI 사용 한도|AI usage limit|processing limit|chat:error|한 일:/)
   await t.chat('방금 만든 PPT 3번 슬라이드 제목 "핵심 지표"로 바꿔줘')
   expect(await listTasks(t.paths)).toHaveLength(2)
-  expect(t.sent[1]?.extra?.context).toBeUndefined()
+  expect(t.sent[1]?.extra?.context?.()).toBeFalsy()
 })
 
 it.each(['3분기 실적 PPT 5장 만들고 숫자 맞는지 확인까지 해줘', 'Build the volunteer deck and verify every figure', '봉사활동 소개 슬라이드 4장 만들고 다 되면 숫자를 한 줄씩 대조해 줘'])('ends an ask that names a check on its delivered answer like any other ask: %s', async ask => {

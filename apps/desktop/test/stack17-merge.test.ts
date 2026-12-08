@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,6 @@ import { turnRunning, yielding } from '../src/main/bot-memory.js'
 import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
-import * as firstLine from '../src/main/first-line.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
 const src = (file: string): string => readFileSync(join(__dirname, '../src/main', file), 'utf8')
@@ -21,8 +20,6 @@ const tick = (ms = 0): Promise<void> => new Promise(resolve => setTimeout(resolv
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
 const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
-const fns = (mod: object): string[] => Object.entries(mod).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
-const FIRST_FNS = ['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine']
 afterEach(() => { vi.useRealTimers() })
 
 describe('stack-17: a correction after a lookup reaches the model as typed, with the earlier lookup in the history', () => {
@@ -212,12 +209,12 @@ describe('stack-17: a job said only in filler words is still in what the team la
 })
 
 describe('stack-17: the words before a reply in another form keep the 해요체 register', () => {
-  it('the one voice rule rules out -습니다 for the whole reply, the foreign line is handed over unchanged, and the reply is posted whole', async () => {
+  it('the one voice rule rules out -습니다 for the whole reply, the foreign line is handed over unchanged, and the reply is posted whole, with no host first line before it', async () => {
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
     expect(SPEAK_RULE.length).toBeLessThanOrEqual(1630)
     const reply = '이렇게 쓰면 돼요.\n\nThank you for waiting while we reprint the hiking club roster.'
     expect(await posted(reply, '명단 다시 뽑는 동안 기다려줘서 고맙다는 영어 문장')).toBe(reply)
-    expect(fns(firstLine)).toEqual(FIRST_FNS)
+    expect(existsSync(join(__dirname, '../src/main/first-line.ts'))).toBe(false)
   })
 })

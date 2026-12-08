@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EngineCwd, ToolSessionJob } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
-import { CodexVoice } from '../src/main/engine-codex-voice.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
-import { VoiceSession } from '../src/main/engine-claude-voice.js'
 
 type Data = Record<string, unknown>
 const FIRST_MS = 300, FINAL_MS = 900
@@ -85,20 +83,15 @@ describe('the first words come before the answer ends, and a second turn starts 
     expect(runtime.processes()).toBe(1)
   })
 
-  it('ChatGPT simple chat: the quick voice streams its line, then the lead writes the final on its kept runtime', async () => {
+  it('ChatGPT simple chat: the lead alone streams its first words before its final, on one kept runtime', async () => {
     const runtime = codexRuntime()
-    const voice = new CodexVoice({ rpc: runtime.rpc, env: {}, config: [], cwd: '/harbor' })
     const spec = { rpc: runtime.rpc, env: {}, config: [], instructions: 'harbor rules' }
-    try {
-      for (const words of ['Good morning', 'Thanks!']) {
-        const quick = await timed(mark => voice.ask(words, { onText: mark }))
-        expect(quick.first).toBeLessThan(FINAL_MS)
-        const lead = await timed(mark => runCodexNative(turn(words, mark), spec))
-        expect(lead.first).toBeLessThan(lead.final)
-        expect(lead.result).toEqual({ answer: 'The last ferry leaves at nine.' })
-      }
-      expect(runtime.processes()).toBe(2)
-    } finally { voice.close() }
+    for (const words of ['Good morning', 'Thanks!']) {
+      const lead = await timed(mark => runCodexNative(turn(words, mark), spec))
+      expect(lead.first).toBeLessThan(lead.final)
+      expect(lead.result).toEqual({ answer: 'The last ferry leaves at nine.' })
+    }
+    expect(runtime.processes()).toBe(1)
   })
 
   it('Claude tool turn on a kept session', async () => {
@@ -115,19 +108,16 @@ describe('the first words come before the answer ends, and a second turn starts 
     } finally { pool.closeAll() }
   })
 
-  it('Claude simple chat: the quick voice ends within its budget, then the lead writes the final on its kept session', async () => {
+  it('Claude simple chat: the lead alone streams its first words before its final, on one kept session', async () => {
     const runtime = claudeRuntime()
-    const voice = new VoiceSession({ sdk: runtime.sdk, binary: 'claude', workdir: '/harbor', model: 'fixture' })
     const pool = new SessionPool(), spec = { sdk: runtime.sdk, binary: 'claude', workdir: '/harbor', model: 'fixture' }
     try {
-      const quick = await timed(() => voice.ask('Good morning', 5_000))
-      expect(quick.final).toBeLessThanOrEqual(FINAL_MS + 100)
       const lead = await timed(mark => pool.run(turn('Good morning', mark), spec))
       expect(lead.first).toBeLessThan(lead.final)
       expect(lead.result.answer).toContain('drawer two')
       const again = await timed(mark => pool.run(turn('Thanks!', mark), spec))
       expect(again.first).toBeLessThan(again.final)
-      expect(runtime.processes()).toBe(2)
-    } finally { voice.close(); pool.closeAll() }
+      expect(runtime.processes()).toBe(1)
+    } finally { pool.closeAll() }
   })
 })

@@ -32,7 +32,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   const quick = (prompt: string): Promise<string | undefined> => { asked.push(prompt); return new Promise(resolve => setTimeout(() => resolve('{"keep":[1,2]}'), 4_500)) }
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x:\n- 동네 벼룩시장 — ${PAGE} — 12월 — 2026` }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
-  const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+  const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   let reported!: () => void
   const report = new Promise<void>(resolve => { reported = resolve })
   team.reportTo(() => reported())
@@ -71,7 +71,7 @@ it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the 
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const cards: HandBack[][] = []
   team.reportTo(async () => { cards.push(handed(await task())) })
-  const kit: TurnKit = { engine: { id: 'claude' } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
+  const kit: TurnKit = { engine: { id: 'claude' } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', parts: [{ who: '다온', brief: '도서관 겨울 휴관일 찾기' }, { who: '세린', brief: '도서관 야간 개방 시간 찾기' }], then: { after: '세린', who: '우진', brief: '안내 문구를 2개 쓰기' } }, { task: '' })) as { started: { who: string; thenTo?: string }[] }
   expect(out.started).toMatchObject([{ who: '다온' }, { who: '세린', thenTo: '우진' }])
   await vi.waitFor(() => expect(cards).toHaveLength(1), { timeout: 10_000 })

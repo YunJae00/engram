@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths } from 'core'
+import { ANSWER_NOW, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -49,7 +49,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     } finally { lease.end() }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, busy: channel => busy.has(channel), run, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
     try { return await withLease(lease, () => use(team.tools('bot-b1', kit, () => undefined), name, args)) } finally { expect(lease.held).toBe(true); lease.end() }
@@ -303,23 +303,20 @@ describe('team runner', () => {
   })
 
   for (const engineId of ['claude', 'codex']) {
-    it(`a teammate who makes a file hands it back by the name its file tool returned, and the result data holds that name and no address (${engineId})`, async () => {
-      const refusals: string[] = []
+    it(`a teammate asked to make a file has no file-making tool on its menu, and a file name it hands back as a source is refused (${engineId})`, async () => {
+      const refusals: string[] = [], menus: string[][] = []
       const w = await world(1, async turn => {
-        const made = JSON.parse(await use(turn.tools, 'file_create_copy', { name: '도예교실-재료목록.md' })) as { markdownLink: string }
+        menus.push(turn.tools.map(one => one.name))
         refusals.push(await use(turn.tools, 'hand_back', { items: [{ text: '재료 목록을 만들었어요', sources: ['도예교실-재료목록-최종.md'] }], status: 'done' }))
-        await use(turn.tools, 'hand_back', { items: [{ text: '재료 목록을 만들었어요', sources: [made.markdownLink.slice(1, made.markdownLink.indexOf(']'))] }], status: 'done' })
         return '만들었어요.'
       }, {}, false)
       const base = w.kit.toolsFor
       w.kit.engine = { id: engineId } as TurnKit['engine']
-      w.kit.toolsFor = async (lane, native) => [...await base(lane, native), { name: 'file_create_copy', description: '', argsSchema: {}, run: async args => JSON.stringify({ artifact: `00000000-0000-4000-8000-000000000000-${String(args['name'])}`, markdownLink: `[${String(args['name'])}](engram-artifact:00000000-0000-4000-8000-000000000000-${encodeURIComponent(String(args['name']))})` }) }]
+      w.kit.toolsFor = async lane => [...await base(lane), { name: 'file_create_copy', description: '', argsSchema: {}, run: async () => 'unused' }]
       await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }])
-      const [m] = await w.settled()
-      expect(JSON.parse(refusals[0]!)).toMatchObject({ accepted: false, reason: expect.stringMatching(/not a file you made/) as string })
-      expect(m).toMatchObject({ state: 'done', files: ['도예교실-재료목록.md'], sources: [] })
-      expect(handed(await w.task())[0]).toMatchObject({ state: 'done', result: '재료 목록을 만들었어요\nFiles made: 도예교실-재료목록.md' })
-      expect(JSON.stringify(handed(await w.task())[0])).not.toMatch(/https?:|engram-artifact|\//)
+      await w.settled()
+      expect(menus[0]).not.toContain('file_create_copy')
+      expect(JSON.parse(refusals[0]!)).toMatchObject({ accepted: false })
     })
 
     it(`a make part and a lookup part that end on prose are both unfinished, and no word of theirs is kept (${engineId})`, async () => {
@@ -497,19 +494,13 @@ describe('team runner', () => {
     expect((await w.members()).map(m => m.state)).toEqual(['released', 'released'])
   })
 
-  it('only one member uses the screen at a time', async () => {
-    const tries: string[] = []
-    let free!: () => void
-    const held = new Promise<void>(resolve => { free = resolve })
-    const w = await world(2, async turn => {
-      if (turn.role === 'seoul') { tries.push(await use(turn.tools, 'app_click')); await held; return 'ok' }
-      await vi.waitFor(() => expect(tries).toHaveLength(1))
-      try { tries.push(await use(turn.tools, 'app_click')) } catch (error) { tries.push((error as Error).message) } finally { free() }
-      return 'ok'
-    })
+  it('no member reaches the screen: a screen tool offered to the lane never lands on a member\'s menu', async () => {
+    const menus: string[][] = []
+    const w = await world(2, async turn => { menus.push(turn.tools.map(one => one.name)); return 'ok' })
     await w.job([three[0]!, three[1]!])
     await w.settled()
-    expect(tries).toEqual(['clicked', 'seoul is using the screen. Do the parts that need no screen, or report that the screen was busy.'])
+    expect(menus).toHaveLength(2)
+    for (const menu of menus) expect(menu.filter(name => SCREEN_TOOL.test(name))).toEqual([])
   })
 
   it('a part counts as waiting on the person only while its own thread has a question out, never just because it is running', async () => {
@@ -707,7 +698,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
       const w = await staffed(async turn => { await use(turn.tools, 'search_web', { query: 'pottery fair' }); return found('도자기 축제가 이번 주말에 열려요.', 'https://clay.example/fair') })
       const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => [`results for "${String(args['query'])}" at https://search.example/:`, 'The first 1 are from the last 7 days.', '- Pottery fair opens — https://clay.example/fair — this weekend', '- Kiln history — https://clay.example/history — a look back'].join('\n') }
       const quick = async () => { extra[id]!++; return { text: JSON.stringify({ keep: [1], same: [], search: 'ceramics studio news' }) } }
-      const kit: TurnKit = { ...w.kit, engine: { id, quick } as unknown as TurnKit['engine'], toolsFor: async lane => [...await w.kit.toolsFor(lane, undefined), search] }
+      const kit: TurnKit = { ...w.kit, engine: { id, quick } as unknown as TurnKit['engine'], toolsFor: async lane => [...await w.kit.toolsFor(lane), search] }
       await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '이번 주 도자기 소식 2개 찾아줘', parts: [{ who: '지민', brief: '이번 주 도자기 소식 2개 찾기', want: 2 }] })
       await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 20_000 })
     }

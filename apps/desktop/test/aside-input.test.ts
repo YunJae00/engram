@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +19,6 @@ import { createTask, listTasks, updateTask } from 'core'
 const working = async (paths: VaultPaths, botId: string) => { const task = await createTask(paths, 'Compare the riverside cafes', botId); await updateTask(paths, task.id, t => { t.state = 'running' }); return task }
 const unread = async (paths: VaultPaths, botId: string) => (await listTasks(paths)).filter(t => t.botId === botId).flatMap(t => t.record?.unread ?? [])
 const acknowledge = (paths: VaultPaths, botId: string, read: string[]) => turnRecord(paths, botId, '').end({ answer: '', steps: [], fellBack: false }, read)
-import { beginFirstLine, endFirstLine, firstLineReady, firstLineSaw, firstLineSpoke } from '../src/main/first-line.js'
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
 import { inside, unwrapped } from '../../../packages/core/test/outside-text.js'
@@ -482,24 +482,18 @@ it('hands a change and a remark to the running turn the same way, and leaves sto
   } finally { await done() }
 })
 
-it('stack-7: a lookup\'s first line still live when the person speaks mid-work stays as it is; the host neither resets it nor writes a line of its own', async () => {
+it('stack-7: a first line the lead already streamed stays as it is when the person speaks mid-work; no host first line exists, and the host neither resets the line nor writes one of its own', async () => {
   const { paths, done } = await tempPaths('aside-first-line-')
   const resets = (): unknown[] => vi.mocked(broadcast).mock.calls.map(([event]) => event).filter(event => (event as { reset?: boolean }).reset)
   registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
-  const show = vi.fn(), hide = vi.fn()
   try {
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
     vi.mocked(broadcast).mockClear()
-    vi.mocked(broadcast).mockImplementation(event => { firstLineSaw(event as { type: string; channel?: string; reset?: boolean }) })
-    beginFirstLine({ host: false, channel: 'bot-rate', message: '오늘 엔화 환율 알려줘', korean: true, interactive: true, engine: async () => ({ id: 'claude' as const, quick: async () => ({ text: '지금 환율 볼게요.', handOff: '엔화 환율' }) }) as never, workdir: '' as never, signal: new AbortController().signal, show, hide })
-    firstLineReady('bot-rate')
-    await vi.waitFor(() => expect(show).toHaveBeenCalledWith('지금 환율 볼게요.'))
     await handlers.get('chat:say')!({}, 'bot-rate', '위안화도 같이요')
     await handlers.get('chat:say')!({}, 'bot-rate', '빨리 좀 부탁해요')
-    await absentAfter(() => show.mock.calls.length === 1, () => expect(resets()).toEqual([]))
-    firstLineSpoke('bot-rate')
-    expect(hide).toHaveBeenCalledOnce()
+    await absentAfter(async () => (await readBotTranscript(paths, 'rate')).length === 2, () => expect(resets()).toEqual([]))
     expect((await readBotTranscript(paths, 'rate')).map(turn => [turn.role, turn.text])).toEqual([['user', '위안화도 같이요'], ['user', '빨리 좀 부탁해요']])
-  } finally { vi.mocked(broadcast).mockReset(); endFirstLine('bot-rate'); await done() }
+  } finally { vi.mocked(broadcast).mockReset(); await done() }
 })
 
 it('holds every message said mid-work for the running turn, a remark as much as a change', async () => {

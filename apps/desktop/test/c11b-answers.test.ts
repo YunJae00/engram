@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { runBot, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
-import * as firstLine from '../src/main/first-line.js'
+import * as answering from '../src/main/answer.js'
 import { inside, unwrapped } from '../../../packages/core/test/outside-text.js'
 
 const src = (file: string): string => readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')
@@ -28,14 +28,13 @@ describe('an answer asked for in another language reaches the thread whole (Q3 c
       const result = await runBot({ engine: { id: 'claude', runTools: async () => ({ answer }) } as unknown as Engine, workdir: '.' as never, tools: [] }, '도서관 휴관 안내를 영문 문장 하나로 적어줘', { guided: false })
       expect(result.answer, answer).toBe(answer)
     }
-    expect(Object.keys(firstLine).filter(key => typeof (firstLine as Record<string, unknown>)[key] === 'function').sort()).toEqual(['beginFirstLine', 'cleanLine', 'endFirstLine', 'firstLineReady', 'firstLineSaw', 'firstLineSpoke', 'firstLineState', 'wantsFirstLine', 'warmFirstLine'])
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
     expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
     const ipc = src('ipc.ts')
-    expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
+    expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
   })
   it('has no rewriter left that cuts or leads an answer by its wording', () => {
-    expect(Object.keys(firstLine)).not.toEqual(expect.arrayContaining(['withoutWorkNote']))
-    for (const gone of ['withoutWorkNote', 'koreanLead', 'asState']) expect(Object.keys(firstLine)).not.toContain(gone)
+    for (const gone of ['withoutWorkNote', 'koreanLead', 'asState']) expect(Object.keys(answering)).not.toContain(gone)
     for (const gone of ['withoutWorkNote(', 'koreanLead(', 'asState(', 'newsItems(', 'shortSaid(', 'listOnly(']) expect(src('ipc.ts')).not.toContain(gone)
     expect(voice).not.toContain('kept as is after a few warm Korean words')
     expect(voice).not.toMatch(/같이 일하고 계세요|살고 계세요/)
@@ -114,7 +113,7 @@ describe('a counted list\'s rows go to the writing model as the search gave them
     expect(judged.answer).toBe(draft)
     const ipc = src('ipc.ts')
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/keepRead|skipWalls/)
-    expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
+    expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
   })
   it('an ask with no count, one whose count changed mid-work and a list of places all get the rows as they came', async () => {
     const draft = item(1, '10월 수출이 13% 늘었어요.')

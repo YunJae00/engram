@@ -52,7 +52,7 @@ describe('case loading', () => {
 })
 
 describe('a lead step while its teammates are at work', () => {
-  it('only a step that waits for working teammates is narrowed to the tools that change the job; a hidden step carrying the lead\'s own approved, answered or unfinished action keeps the whole menu', async () => {
+  it('only a step that waits for working teammates is narrowed to the tools that change the job; a hidden step carrying the lead\'s own approved, answered or unfinished action keeps the whole chat menu with build', async () => {
     const seen: { tools: string[]; native: boolean }[] = []
     const engine = fakeEngine(async job => {
       seen.push({ tools: job.tools.map(tool => tool.name).sort(), native: !!job.native })
@@ -72,8 +72,8 @@ describe('a lead step while its teammates are at work', () => {
     await setTeam('done')
     await answer(world, continuationPrompt(await current(), 'report'), { internal: true, waits: true, tools, native })
     expect(seen).toHaveLength(6)
-    expect(seen[0]).toEqual({ tools: ['escalate', 'steer', 'stop'], native: false })
-    for (const whole of seen.slice(1)) expect(whole).toEqual({ tools: expect.arrayContaining(tools.map(tool => tool.name)), native: true })
+    expect(seen[0]).toEqual({ tools: ['steer', 'stop'], native: false })
+    for (const whole of seen.slice(1)) expect(whole).toEqual({ tools: ['assign', 'build', 'collect_results', 'open_page', 'search_chats', 'search_web', 'steer', 'stop'], native: false })
     expect(world.history.filter(one => one.result)).toEqual([])
   })
 })
@@ -210,7 +210,7 @@ describe('the trace of one case', () => {
 
   it('records a first line shown apart from its reply without putting it in what the next step reads', async () => {
     const heard: string[] = []
-    const engine = { ...fakeEngine(async job => { heard.push(job.opening ?? ''); return heard.length === 1 ? '감자는 3월에 심어요.' : '고구마는 5월이에요.' }), id: 'scripted', quick: async () => ({ text: '심는 때 찾아볼게요.', handOff: '심는 때' }) } as unknown as Engine
+    const engine = fakeEngine(async job => { heard.push(job.opening ?? ''); job.onToken?.('심는 때 찾아볼게요.'); job.onReset?.(); return heard.length === 1 ? '감자는 3월에 심어요.' : '고구마는 5월이에요.' })
     const world = await openWorld(await temp(), engine)
     await answer(world, '감자 언제 심어?')
     await answer(world, '고구마는?')
@@ -256,10 +256,11 @@ describe('jobs reached through the answer path', () => {
     expect(heard).toContain('배 수확일 찾아줘')
   })
 
-  it('sends a second message after the first answer word, after the answer ended, or after a command started, and records where each one went', async () => {
+  it('sends a second message after the first answer word, after the answer ended, or after a command started in the build step, and records where each one went', async () => {
     const engine = { ...fakeEngine(async job => {
       if (job.prompt.includes('앵두')) return '앵두는 유월에 익어요.'
-      job.onToken?.('감 따는 날을 ')
+      const build = job.tools.find(tool => tool.name === 'build')
+      if (build) { job.onToken?.('감 따는 날을 '); await build.run({ what: '감 따는 날 계산' }).catch(() => undefined); return '' }
       job.native?.onCall?.('Bash', { command: 'sh family.sh' })
       await new Promise(resolve => setTimeout(resolve, 300))
       return '감은 시월 둘째 주에 따요.'
@@ -271,27 +272,29 @@ describe('jobs reached through the answer path', () => {
     expect(rows.map(row => row.checks)).toEqual([{ inLeadTurn: true, ownTurn: false }, { inLeadTurn: false, ownTurn: true }, { inLeadTurn: true, ownTurn: false }])
   })
 
-  it('counts the acknowledgement shown for a message sent mid-answer as that turn\'s first visible text and as one of its bubbles', async () => {
+  it('counts the lead\'s own line back to a message sent mid-answer as that turn\'s first visible text and as one of its bubbles', async () => {
     const extra = '돌계단 수도 같이 세어줘'
-    const engine = { ...fakeEngine(async job => {
+    const engine = fakeEngine(async job => {
       let cut = (): void => {}
       const taken = new Promise<void>(go => { cut = go })
       job.onSteerable?.(async () => { cut(); return true })
       job.onResponseStart?.()
       job.onToken?.('우물 깊이는 ')
       await taken
-      await new Promise(resolve => setTimeout(resolve, 400))
       job.onResponseStart?.()
+      job.onToken?.('돌계단도 셀게요.')
+      job.onReset?.('open_page')
+      await new Promise(resolve => setTimeout(resolve, 400))
       job.onToken?.('우물은 12미터, 돌계단은 30개예요.')
       return '우물은 12미터, 돌계단은 30개예요.'
-    }), id: 'scripted', quick: async (prompt: string) => ({ text: prompt.includes(extra) ? '돌계단도 셀게요.' : '우물부터 재 볼게요.', handOff: 'count' }) } as unknown as Engine
+    })
     const [row] = await runCases([{ id: 'well-steps', ask: () => '마을 우물 깊이 알아봐줘', second: { afterMs: 20, text: extra, from: 'token' }, grade: run => ({ ack: run.turns[0]?.message === extra && run.turns[0].first?.text === '돌계단도 셀게요.' && run.turns[0].first.ms < 300, bubbles: run.bubbles === 2 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
     expect(row!.checks).toEqual({ ack: true, bubbles: true })
   })
 
   it('counts a mid-answer bubble only when a tool step follows text the person sees, as the thread does', async () => {
     const extra = '물탱크 용량도 같이 봐줘'
-    const engine = { ...fakeEngine(async job => {
+    const engine = fakeEngine(async job => {
       let cut = (): void => {}
       const taken = new Promise<void>(go => { cut = go })
       job.onSteerable?.(async () => { cut(); return true })
@@ -306,8 +309,8 @@ describe('jobs reached through the answer path', () => {
       job.onReset?.('read_pages')
       job.onToken?.('옥상은 15미터, 물탱크는 2톤이에요.')
       return '옥상은 15미터, 물탱크는 2톤이에요.'
-    }), id: 'scripted', quick: async (prompt: string) => ({ text: prompt.includes(extra) ? '물탱크도 볼게요.' : '옥상부터 볼게요.', handOff: 'count' }) } as unknown as Engine
-    const [row] = await runCases([{ id: 'roof-tank', ask: () => '옥상 높이 알아봐줘', second: { afterMs: 20, text: extra, from: 'token' }, grade: run => ({ bubbles: run.bubbles === 3 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
+    })
+    const [row] = await runCases([{ id: 'roof-tank', ask: () => '옥상 높이 알아봐줘', second: { afterMs: 20, text: extra, from: 'token' }, grade: run => ({ bubbles: run.bubbles === 2 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
     expect(row!.checks).toEqual({ bubbles: true })
   })
 
@@ -368,7 +371,7 @@ describe('jobs reached through the answer path', () => {
     })
     const [row] = await runCases([{ id: 'tide-restart', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], restart: { afterMs: 0, from: 'part' }, ask: () => '갯벌 물때를 지민, 서연한테 나눠 알아봐줘', grade: run => ({ restarted: !!run.restarted, tideAgain: run.members.find(member => member.name === '서연')?.runs.length === 2, floodKept: run.members.find(member => member.name === '지민')?.runs.length === 1, oneResult: run.reports.length === 1 && run.reports[0]!.text.includes('네 시'), oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === run.reports[0]?.text, backLineShown: run.thread.some(one => one.text === '이어서 할게요.' && !one.result) }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ restarted: true, tideAgain: true, floodKept: true, oneResult: true, oneResultRow: true, backLineShown: true })
-    expect(restartMenu.sort()).toEqual(['escalate', 'steer'])
+    expect(restartMenu.sort()).toEqual(['steer'])
     expect(row.end).toBe('done')
   })
 
@@ -840,7 +843,7 @@ describe('what a case is graded on', () => {
 })
 
 describe('cases run as a teammate or a helper', () => {
-  it('reach the engine on the deep tier with their persona, grade the text handed back, and add no turn to the lead', async () => {
+  it('reach the engine on the small tier with their persona, grade the text handed back, and add no turn to the lead', async () => {
     const jobs: ToolSessionJob[] = []
     const engine = fakeEngine(async job => { jobs.push(job); return job.prompt.includes('Task: look') ? '찻잎은 3월에 따요. http://tea.example/' : '찻잎은 4월에 따요. http://tea.example/' })
     const graded: Record<string, string> = {}
@@ -849,7 +852,7 @@ describe('cases run as a teammate or a helper', () => {
     const rows = await runCases([leaf('mate', 'teammate'), leaf('look', 'helper')], engine, { out, workers: 2, deadlineMs: 10_000 })
     expect(rows.map(row => [row.id, row.pass, row.end, row.firstMs === row.finalMs])).toEqual([['mate', true, 'done', true], ['look', true, 'done', true]])
     const mate = jobs.find(job => job.prompt.includes('Task: mate'))!, look = jobs.find(job => job.prompt.includes('Task: look'))!
-    expect(mate.modelHint).toBe('smart')
+    expect(mate.tier).toBe('small')
     expect(mate.system.split('\n')[0]).toBe(memberPersona({ role: 'Doyun', lookup: true } as TeamMember).who)
     expect(mate.system).toContain(memberPersona({ role: 'Doyun', lookup: true } as TeamMember).rule)
     expect(mate.tools.map(tool => tool.name).every(name => LOOKUP_TOOLS.has(name))).toBe(true)

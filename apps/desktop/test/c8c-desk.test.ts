@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -11,8 +11,8 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { answer, openWorld } from '../src/main/answer.js'
-import { quickPrompt } from './ack-prompt.js'
 import { buildDeck } from '../src/main/deck-render.js'
+import { TOOL_MENU } from '../src/main/tool-kit.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
@@ -45,13 +45,20 @@ describe('a slide title is changed by the model\'s own read and edit calls (D5)'
     const outline = { sha256: /"sha256":"([0-9a-f]{64})"/.exec(seen)![1]! }
     await call('file_edit_package').run({ sourcePath: made.path, expectedSha256: outline.sha256, name: made.name, edits: [{ slide, with: title }] }, {})
   }
-  it('edits the deck through the model\'s calls and stores the model\'s words', async () => {
+  it('the lead hands the edit to the build step, which edits the deck through the model\'s calls, and the model\'s words are stored', async () => {
     const made = await deck(), jobs: ToolSessionJob[] = []
-    const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); await retitle(3, '눈여겨볼 숫자', made)(job); return { answer: '세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.' } } } as unknown as Engine
+    const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
+      jobs.push(job)
+      const build = job.tools.find(tool => tool.name === 'build')
+      if (build) { await Promise.resolve(build.run({ what: '셋째 장 제목 고치기' }, {})).catch(() => undefined); return { answer: '' } }
+      await retitle(3, '눈여겨볼 숫자', made)(job)
+      return { answer: '세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.' }
+    } } as unknown as Engine
     const world = await worldIn('w', engine)
     const { result, failure } = await answer(world, '그 발표자료 셋째 장 머리말 "눈여겨볼 숫자"로 해줘', { tools: tools() })
     expect(failure).toBeUndefined()
-    expect(jobs).toHaveLength(1)
+    expect(jobs.map(job => job.tier)).toEqual(['small', 'big'])
+    expect(jobs[0]!.tools.map(tool => tool.name)).not.toContain('file_edit_package')
     expect(result?.answer).toBe('세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.')
     expect(result?.steps.map(step => step.tool)).toEqual(['file_read_package', 'file_edit_package'])
     const receipt = JSON.parse(result!.steps[1]!.observation.split('\n')[0]!) as { path: string; changedParts: string[] }
@@ -73,13 +80,13 @@ describe('a slide title is changed by the model\'s own read and edit calls (D5)'
 })
 
 describe('which desk turns think briefly (D5, F1)', () => {
-  it('a change to a document that exists and a new document get the same call: no light effort and no model hint', async () => {
-    const shapes: { tools: string[]; modelHint?: string; effort?: string }[] = []
-    const { engine } = lead(job => { shapes.push({ tools: job.tools.map(tool => tool.name), ...(job.modelHint ? { modelHint: job.modelHint } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return '고쳤어요.' })
+  it('a change to a document that exists and a new document get the same call: the chat menu with build on the small tier, no light effort', async () => {
+    const shapes: { tools: string[]; tier?: string; effort?: string }[] = []
+    const { engine } = lead(job => { shapes.push({ tools: job.tools.map(tool => tool.name), ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return '고쳤어요.' })
     const asks = ['방금 만든 모임 PPT 2번 슬라이드 문구 더 짧게 다듬어줘', 'fixtures/plants.xlsx에 10월 행 추가해줘', '가을 바자회 안내 PPT 3장 새로 만들어줘', '바자회 회의록으로 워드 보고서 만들어줘']
     for (const [at, ask] of asks.entries()) await answer(await worldIn(`w${at}`, engine), ask, { tools: tools() })
     expect(shapes).toHaveLength(asks.length)
-    for (const shape of shapes) expect(shape).toEqual({ tools: [...tools().map(tool => tool.name), 'escalate'] })
+    for (const shape of shapes) expect(shape).toEqual({ tools: [...tools().map(tool => tool.name).filter(name => TOOL_MENU[name] === 'chat'), 'build'], tier: 'small' })
   })
 })
 
@@ -131,19 +138,22 @@ describe('an offer is the next step, never the same content in another shape (H4
 })
 
 describe('first lines across a document thread (D5, F1)', () => {
-  it('the host\'s one line does not turn with the thread, and the voice is told only the last two lines', () => {
+  const told = async (name: string, ask: string, said: string[]): Promise<string> => {
+    const { engine, jobs } = lead(() => '했어요.')
+    const world = { ...await worldIn(name, engine), history: said.flatMap(line => [{ role: 'user' as const, text: '이어서 해줘' }, { role: 'assistant' as const, text: line }]) }
+    await answer(world, ask, { tools: [] })
+    return jobs.map(job => `${job.system}\n${job.prompt}\n${job.opening ?? ''}`).join('\n')
+  }
+  it('no host line or second voice writes a first line: the lead reads every earlier line in the thread itself', async () => {
+    expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
     const said = ['표 머리부터 잡을게요.', '열 이름부터 바꿀게요.', '합계 칸부터 채울게요.']
-    const prompt = quickPrompt('그 표에 평균 열도 넣어줘', said)
-    expect(prompt).toContain('"열 이름부터 바꿀게요.", "합계 칸부터 채울게요."')
-    expect(prompt).not.toContain('표 머리부터 잡을게요.')
-    expect(readFileSync(new URL('../src/main/first-line.ts', import.meta.url), 'utf8')).toContain("SAFETY_LINE = { ko: '바로 확인해 볼게요.', en: 'Checking now.' }")
+    const prompt = await told('lines-all', '그 표에 평균 열도 넣어줘', said)
+    for (const line of said) expect(prompt).toContain(line)
   })
-  it('the voice sees the last two lines with other ways to end, the same prompt whatever they end in', () => {
-    const said = ['회의록 내용 정리할게요.', '장표 흐름 구성할게요.']
-    const prompt = quickPrompt('3번 슬라이드 본문 고쳐줘', said)
-    expect(prompt).toContain('"회의록 내용 정리할게요.", "장표 흐름 구성할게요."')
-    expect(prompt.replace(/"회의록 내용 정리할게요\.", "장표 흐름 구성할게요\."|Request: .*/g, '')).not.toMatch(/"[^"\n]*[가-힣][^"\n]*"/)
-    expect(quickPrompt('3번 슬라이드 본문 고쳐줘', ['회의록 내용 정리할게요.', '장표 흐름 짜볼게요.'])).toBe(prompt.replace('장표 흐름 구성할게요.', '장표 흐름 짜볼게요.'))
+  it('the lead gets the same prompt whatever an earlier line ends in, apart from that line', async () => {
+    const one = await told('lines-a', '3번 슬라이드 본문 고쳐줘', ['회의록 내용 정리할게요.', '장표 흐름 구성할게요.'])
+    const other = await told('lines-b', '3번 슬라이드 본문 고쳐줘', ['회의록 내용 정리할게요.', '장표 흐름 짜볼게요.'])
+    expect(other).toBe(one.replace('장표 흐름 구성할게요.', '장표 흐름 짜볼게요.'))
   })
 })
 

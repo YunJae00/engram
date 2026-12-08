@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { vaultPaths, type FileCard, type TurnStep, type VaultPaths } from 'core'
@@ -36,16 +36,14 @@ it('gives each task its own folder under tasks/, kept out of the vault history',
   expect(await readFile(join(paths.workspace, 'tasks', '.gitignore'), 'utf8')).toBe('*\n')
 })
 
-it('puts a hired member in a subfolder of the lead task folder', async () => {
+it('gives the build step the task folder and no teammate a folder of its own, since teammates get no commands', async () => {
   const lead = await botNativeTools({ paths, channel: 'bot-x', ...quiet })
   await writeFile(join(lead.cwd, 'brief.md'), 'lead file')
-  const member = await botNativeTools({ paths, channel: 'bot-x:m1', member: 'bot-x:m1', cwd: lead.cwd, ...quiet })
-  expect(member.cwd).toBe(join(lead.cwd, 'team', 'bot-x-m1'))
-  expect(existsSync(member.cwd)).toBe(true)
-  expect((await member.decide('Write', { file_path: 'part.md', content: '' })).behavior).toBe('allow')
-  expect((await member.decide('Write', { file_path: join(lead.cwd, 'brief.md'), content: '' })).behavior).toBe('deny')
-  expect((await member.decide('Read', { file_path: join(lead.cwd, 'brief.md') })).behavior).toBe('allow')
-  expect((await lead.decide('Read', { file_path: join(member.cwd, 'part.md') })).behavior).toBe('allow')
+  expect(lead.readRoots[0]).toBe(lead.cwd)
+  expect(existsSync(join(lead.cwd, 'team'))).toBe(false)
+  expect((await lead.decide('Write', { file_path: 'part.md', content: '' })).behavior).toBe('allow')
+  expect((await lead.decide('Read', { file_path: join(lead.cwd, 'brief.md') })).behavior).toBe('allow')
+  expect(readFileSync(new URL('../src/main/native-tools.ts', import.meta.url), 'utf8')).not.toMatch(/options\.member/)
 })
 
 it.skipIf(process.platform === 'win32')('refuses folders and files that redirect outside through a link', async () => {
@@ -53,8 +51,6 @@ it.skipIf(process.platform === 'win32')('refuses folders and files that redirect
   await symlink(join(root, 'outside'), join(paths.workspace, 'tasks', 'bot-evil'))
   await expect(botNativeTools({ paths, channel: 'bot-evil', ...quiet })).rejects.toThrow('cannot redirect outside')
   const lead = await botNativeTools({ paths, channel: 'bot-y', ...quiet })
-  await symlink(join(root, 'outside'), join(lead.cwd, 'team'))
-  await expect(botNativeTools({ paths, channel: 'm', member: 'm', cwd: lead.cwd, ...quiet })).rejects.toThrow('member folder must stay inside')
   await writeFile(join(root, 'outside', 'key.txt'), 'secret')
   await symlink(join(root, 'outside', 'key.txt'), join(lead.cwd, 'key.txt'))
   await expect(taskFile(paths, lead.cwd, 'key.txt')).rejects.toThrow('inside the task folder')

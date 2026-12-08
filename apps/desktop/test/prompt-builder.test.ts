@@ -5,9 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runBot, sessionShape, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { beginFirstLine, endFirstLine, firstLineReady } from '../src/main/first-line.js'
-import { firstLineNote } from './ack-prompt.js'
-import { HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type SessionFlags } from '../../../packages/core/src/prompt.js'
+import { contextText, HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { REPO, repoSources } from './helpers/repo.js'
 
@@ -36,7 +34,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     out[name] = { system: jobs[0]!.system, prompt: jobs[0]!.prompt, persona: options?.persona }
     expect(jobs[0]!.system, name).toBe(built(sessionFlags(tools, { ...(options?.lookup ? { lookup: true } : {}), ...(options?.native ? { native: options.native } : {}) }), options?.persona))
   }
-  const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_chats', 'keep_in_mind', 'schedule', 'offer_study'].map(tool)
+  const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_chats', 'keep_in_mind', 'schedule', 'offer_study', 'open_skill'].map(tool)
   await lead('lead-web', 'claude', web, '엔비디아 오늘 주가 알려줘', { memory: 'The person is 민호.', history, onScreen: 'screen text', context: { attachments: 'note one', turn: 'note two' }, resume: 'step 1 done', skills: [{ name: 'stock', description: 'reads a quote' }] })
   await lead('lead-bare', 'claude', [], '안녕하세요', {})
   await lead('lead-lookup', 'claude', web.slice(0, 3), '도쿄 날씨', { lookup: true })
@@ -67,22 +65,10 @@ describe('one prompt builder: every role builds its system text from the four pa
   expect(out['lead-desk']!.system).toContain('The person approves command use once.')
   expect(out['lead-codex']!.system).toBe(sessionShape({ engine: { id: 'claude' } as Engine, tools: desk.slice(0, 5) }, { native: native({ mode: 'each' }) }).system)
 
-  const quiet = new AbortController()
-  let resolve: (line: string) => void = () => {}
-  const engine = { id: 'claude', quick: () => new Promise<{ text: string; handOff: string }>(done => { resolve = line => done({ text: line, handOff: '날씨' }) }) } as unknown as Engine
-  beginFirstLine({ channel: 'bot-a', message: '날씨 봐줘', korean: true, interactive: true, limited: false, secret: false, engine: async () => engine, workdir: { root: '/tmp/w' } as never, signal: quiet.signal, show: () => {} })
-  await new Promise(done => setTimeout(done, 20))
-  const pending = firstLineNote('bot-a')
-  firstLineReady('bot-a')
-  resolve('날씨 확인할게요.')
-  await new Promise(done => setTimeout(done, 20))
-  const shown = firstLineNote('bot-a')
-  endFirstLine('bot-a')
-  expect(pending).not.toBe('')
-  expect(pending).not.toMatch(/greet|restate|Do not|Write nothing/i)
-  expect(shown).toContain(JSON.stringify('날씨 확인할게요.'))
-  expect(shown).not.toMatch(/greet|restate|Do not|Write nothing/i)
-  expect(firstLineNote('bot-a')).toBe('')
+  const buildNote = contextText({ build: { what: '날씨 표', said: '날씨 확인할게요.', heard: [] } })
+  expect(buildNote).toContain(JSON.stringify('날씨 확인할게요.'))
+  expect(buildNote).not.toMatch(/greet|restate|Do not|Write nothing/i)
+  expect(contextText({})).toBe('')
 
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-26T09:00:00+09:00'))

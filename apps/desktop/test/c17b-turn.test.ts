@@ -50,18 +50,24 @@ describe('a correction reaches the model as typed, and the thread says what it c
     const draft = '냉장 품목 수량은 205개예요.\n\n표로도 넣어 뒀어요.'
     const seen: Record<string, unknown>[] = []
     const book: AgentTool = { name: 'file_create_workbook', description: 'makes a workbook', argsSchema: { type: 'object', properties: {}, required: [] }, run: async args => { seen.push(args); return JSON.stringify({ markdownLink: '[냉장-수량.xlsx](engram-artifact:cold-count.xlsx)' }) } }
-    const { world, jobs } = await leadWorld(async job => { await job.tools.find(tool => tool.name === 'file_create_workbook')!.run({ name: '냉장-수량.xlsx' }, { task: message }); return draft }, earlier)
+    const { world, jobs } = await leadWorld(async job => {
+      const build = job.tools.find(tool => tool.name === 'build')
+      if (build) { await build.run({ what: '냉장 수량 표' }, { task: message }).catch(() => undefined); return '' }
+      await job.tools.find(tool => tool.name === 'file_create_workbook')!.run({ name: '냉장-수량.xlsx' }, { task: message })
+      return draft
+    }, earlier)
     const { result } = await answerTurn(world, message, { tools: [book] })
     expect(result!.answer).toBe(draft)
     expect(seen).toEqual([{ name: '냉장-수량.xlsx' }])
-    expect(jobs).toHaveLength(1)
-    expect(jobs[0]!.tools.find(tool => tool.name === 'file_create_workbook')!.argsSchema).toEqual(book.argsSchema)
+    expect(jobs).toHaveLength(2)
+    expect(jobs[0]!.tools.map(tool => tool.name)).toEqual(['build'])
+    expect(jobs[1]!.tools.find(tool => tool.name === 'file_create_workbook')!.argsSchema).toEqual(book.argsSchema)
   })
   it('no check or rewrite stands between the draft and the person, so the later words reach the model itself', () => {
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-    expect(ipc.slice(ipc.indexOf('await begun!.run({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
+    expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
     expect(own).not.toMatch(/changedNote|askNow|routeAsk|What the person asks for now/)
-    expect(own).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), ...(up ? { firstLine: up } : {}) }")
+    expect(own).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine() }")
     expect(own).toContain('context: notes,')
     expect(sessionRules({ engineId: 'claude', desktop: false })).toContain(SPEAK_RULE)
   })
@@ -114,7 +120,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
   it('the model reads the meaning from the thread and the named file with its own call; no route or pre-read is left in answer or ipc', () => {
     for (const gone of ['namedText', 'namedBy', 'askNow', 'routeAsk', 'fileGiven', 'const meant', 'deskLane', 'deskKind', 'deskLight']) expect(own).not.toContain(gone)
     expect(ipc.split('\n').filter(line => /\brouted\b|\bdeskLane\(|\bdeskKind\(|\brouteAsk\(/.test(line))).toEqual([])
-    expect(own).toContain("await lead('work', notes, [...everyTool, escalate], handed.signal)")
+    expect(own).toContain("else result = await step('lead', notes, chat.length < everyTool.length || native ? [...chat, build] : chat, undefined, handed.signal)")
     expect(ipc).toMatch(/await deliverAnswer\(result\.answer, result\.asked \? result\.options : \[\], result\.files\)/)
   })
   it('a reshape keeps every fact and constraint, and a changed fact is the model\'s to carry', async () => {

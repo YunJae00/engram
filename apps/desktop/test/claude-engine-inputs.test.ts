@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EngineCwd, ToolSessionJob } from 'core'
-import { ClaudeEngine, closeVoices, fetchClaudeModels, forgetClaudeModels, type ClaudeInputs } from '../src/main/engine-claude.js'
+import { ClaudeEngine, fetchClaudeModels, forgetClaudeModels, type ClaudeInputs } from '../src/main/engine-claude.js'
 import { SessionPool } from '../src/main/engine-claude-session.js'
 import { workerPool } from '../src/main/worker-pool.js'
 
@@ -67,10 +67,10 @@ describe('the Claude engine built from plain inputs', () => {
   it('hands the vendor loop the same tool server, model and session options as the app', async () => {
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
     const w = world(); open = w.sessions
-    expect((await new ClaudeEngine(w.inputs, 'grove').runTools(job({ modelHint: 'smart', effort: 'medium' }))).answer).toBe('picked 1')
+    expect((await new ClaudeEngine(w.inputs, 'grove').runTools(job({ tier: 'big', effort: 'medium' }))).answer).toBe('picked 1')
     const options = w.seen[0]!.options
     expect(options).toMatchObject({
-      cwd: '/orchard', systemPrompt: 'You keep the orchard harvest ledger.', model: 'sonnet', effort: 'medium', maxTurns: 400,
+      cwd: '/orchard', systemPrompt: 'You keep the orchard harvest ledger.', model: 'opus', effort: 'medium', maxTurns: 400,
       tools: [], permissionMode: 'dontAsk', allowedTools: ['mcp__engram__crate_count'],
       strictMcpConfig: true, includePartialMessages: true, persistSession: false, settingSources: [],
     })
@@ -137,14 +137,16 @@ describe('the Claude engine built from plain inputs', () => {
     expect(w.inputs.loadConnections).not.toHaveBeenCalled()
   })
 
-  it('keeps quick answers apart for two input sets that share a runtime path, profile and folder', async () => {
+  it('keeps sessions apart for two input sets that share a runtime path, profile and folder, each on the small tier by default', async () => {
+    vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
     const north = world('orchard-runtime', 'north'), south = world('orchard-runtime', 'south')
     try {
-      expect(await new ClaudeEngine(north.inputs, 'grove').quick('Which row ripens first?', { workdir: '/orchard', timeoutMs: 5_000 })).toEqual({ text: 'north 1' })
-      expect(await new ClaudeEngine(south.inputs, 'grove').quick('Which row ripens first?', { workdir: '/orchard', timeoutMs: 5_000 })).toEqual({ text: 'south 1' })
-      expect(south.seen[0]!.options['env']).toEqual({ ORCHARD_PROFILE: 'grove' })
+      expect((await new ClaudeEngine(north.inputs, 'grove').runTools(job())).answer).toBe('north 1')
+      expect((await new ClaudeEngine(south.inputs, 'grove').runTools(job())).answer).toBe('south 1')
+      expect(south.seen[0]!.options).toMatchObject({ env: { ORCHARD_PROFILE: 'grove' }, model: 'haiku', effort: 'low' })
       expect(south.inputs.sdk).toHaveBeenCalled()
-    } finally { closeVoices(north.inputs); closeVoices(south.inputs) }
+      expect('quick' in new ClaudeEngine(south.inputs, 'grove')).toBe(false)
+    } finally { north.sessions.closeAll(); south.sessions.closeAll() }
   })
 
   it('lists models from each input set even when the profile is the same', async () => {

@@ -22,7 +22,7 @@ import { buildJ11 } from '../../../packages/core/src/jobs/session-harvest.js'
 import { buildJ12 } from '../../../packages/core/src/jobs/resolve.js'
 import { buildJ13 } from '../../../packages/core/src/jobs/closure.js'
 import { MEMORY_MCP_TOOLS } from '../../../packages/core/src/mcp.js'
-import { ESCALATE_TOOL, FRIEND_PERSONA, HAND_OFF_TOOL, HELPER_PERSONA, promptFor, promptParts, QUICK_BASE, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
+import { BUILD_TOOL, FRIEND_PERSONA, HELPER_PERSONA, promptFor, promptParts, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
@@ -109,7 +109,6 @@ function scripted(reply: (prompt: string) => string = () => 'OK'): { engine: Eng
     id: 'mock',
     detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* (job: EngineJobInput) { prompts.push(job.prompt); yield { type: 'result', text: reply(job.prompt) } },
-    quick: async (prompt: string) => { prompts.push(prompt); return reply(prompt) },
     runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '' } },
   } as unknown as Engine
   return { engine, prompts, jobs }
@@ -159,20 +158,17 @@ async function inventory(): Promise<Record<string, string>> {
   add('lead.gates.bare', promptParts(flags([])).gates)
   add('lead.gates.work', promptParts(flags(['open_page'], { native: native('open', 'once') })).gates)
   add('lead.gates.lookup-desktop', promptParts(flags(['open_app'], { lookup: true })).gates)
-  add('lead.turn.full', promptFor('work', {
+  add('lead.turn.full', promptFor({
     task: '{task}', flags: flags(['open_app']), persona: '{persona}', memory: '{memory}', onScreen: '{on screen}', resume: '{resume}',
     skills: [{ name: '{skill}', description: '{skill description}' }],
     history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }],
-    context: { self: { brief: '{charter}' }, roster: '{roster}', handedBack: '{handed back}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', firstLine: { shown: '{first line}' }, escalated: { why: '{why}', heard: ['{heard}'] } },
+    context: { self: { brief: '{charter}' }, roster: '{roster}', handedBack: '{handed back}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', build: { what: '{what}', said: '{first line}', heard: ['{heard}'] } },
   }).prompt)
-  add('lead.turn.opening', promptFor('work', { task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
-  add('lead.turn.bare', promptFor('work', { task: '{task}', flags: flags([]), context: { firstLine: { pending: true }, escalated: { why: '{why}', heard: [] } } }).prompt)
+  add('lead.turn.opening', promptFor({ task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
+  add('lead.turn.bare', promptFor({ task: '{task}', flags: flags([]), context: { build: { what: '{what}', said: '', heard: [] } } }).prompt)
   add('lead.steer', withSteer('{text}', ['{said}']))
 
-  add('quick.base', QUICK_BASE)
   add('utility.base', UTILITY_BASE)
-  add('quick', promptFor('quick', { message: '{message}', said: ['{said 1}', '{said 2}'] }))
-  add('quick.bare', promptFor('quick', { message: '{message}' }))
 
   const member = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
   add('teammate.who', memberPersona(member, { role: '{role on the team}' }).who)
@@ -247,7 +243,7 @@ async function inventory(): Promise<Record<string, string>> {
   }
   for (const [label, menu] of Object.entries(menus))
     for (const tool of menu) add(`tool.${tool.name}` in out && out[`tool.${tool.name}`] !== toolText(tool) ? `tool.${label}.${tool.name}` : `tool.${tool.name}`, toolText(tool))
-  for (const tool of [HAND_OFF_TOOL, ESCALATE_TOOL]) add(`tool.${tool.name}`, toolText(tool))
+  add(`tool.${BUILD_TOOL.name}`, toolText(BUILD_TOOL))
   for (const tool of MEMORY_MCP_TOOLS) add(`tool.mcp.${tool.name}`, toolText(tool))
   add('tool.permission_state.description', PERMISSION_STATE_DESCRIPTION)
   await librarian(add)
@@ -292,10 +288,8 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/dev-claude.ts': ['dev.plan', 'dev.project-instructions'],
   'apps/desktop/src/main/dev-codex.ts': ['dev.plan', 'dev.project-instructions'],
   'apps/desktop/src/main/engine-claude-session.ts': ['session.retry-step'],
-  'apps/desktop/src/main/engine-claude-voice.ts': ['quick.base', 'tool.hand_off'],
   'apps/desktop/src/main/engine-claude.ts': [],
-  'apps/desktop/src/main/engine-codex-voice.ts': ['quick.base', 'tool.hand_off'],
-  'apps/desktop/src/main/first-line.ts': ['quick'],
+  'apps/desktop/src/main/engine-codex-voice.ts': ['utility.base'],
   'apps/desktop/src/main/keeper.ts': ['skill.from-notes'],
   'apps/desktop/src/main/setup-connection.ts': ['connection.engine-check'],
   'apps/desktop/src/main/team.ts': ['team.brief'],

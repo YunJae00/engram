@@ -44,12 +44,12 @@ describe('desk lane', () => {
     expect(asks).toHaveLength(3)
   })
 
-  it('runs every turn on the caller\'s full tool list with no model hint and no light effort, and keeps the shell', () => {
+  it('runs every turn on the chat menu cut from the caller\'s tool list by one table, with no model hint and no light effort, and keeps the shell for the build step', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-    expect(answerSource()).toContain("await lead('work', notes, [...everyTool, escalate], handed.signal)")
+    expect(answerSource()).toContain('const chat = chatMenu(everyTool)')
     for (const gone of ['deskLane', 'deskKind', 'DESK_TOOLS', 'closingBuilds', 'modelHint', 'light: true']) expect(answerSource(), gone).not.toContain(gone)
     expect(ipc).toContain('...(native && !reportTurn ? { native } : {}),')
-    expect(answerSource()).toContain('...(native ? { native } : {}),')
+    expect(answerSource()).toContain("step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)")
   })
 })
 

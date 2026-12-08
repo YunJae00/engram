@@ -97,7 +97,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     }
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended = Date.now() }, step: () => undefined, changed: () => undefined, run, answerMs: 3_000 })
     const engine = { id: 'claude', quick: () => new Promise<string>(() => undefined) } as unknown as TurnKit['engine']
-    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '하늘', brief }] }, { task: '' })) as { started: { who: string }[] }
     expect(out.started.map(one => one.who)).toEqual(['하늘'])
     await asked

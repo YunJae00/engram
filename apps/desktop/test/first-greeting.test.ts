@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appendBotTurn, loadBots, teamTool, type Engine, type ToolSessionJob } from 'core'
-import { answer, greet, openWorld, worldTools, type World } from '../src/main/answer.js'
+import { answer, greet, openWorld, type World } from '../src/main/answer.js'
 
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
@@ -67,13 +67,15 @@ describe('a teammate the person adds opens its own chat once', () => {
     expect(kept).toEqual([])
   })
 
-  it('a greeting that offers short answers keeps them on its row', async () => {
-    const engine = fake(async job => { await job.tools.find(one => one.name === 'ask_person')!.run({ question: '안녕하세요, 새솔이에요. 어떤 디자인부터 볼까요?', options: ['로고', '포스터'] }); return '' })
+  it('a greeting is a plain hello: the model is offered no tool, so no question with short answers, and the row carries no options', async () => {
+    const menus: string[][] = [], prompts: string[] = []
+    const engine = fake(async job => { menus.push(job.tools.map(one => one.name)); prompts.push(job.prompt); return '안녕하세요, 새솔이에요. 잘 부탁드려요.' })
     const main = await world(engine)
     await teamTool(main.paths, () => {}).run({ add: [{ name: '새솔', role: '디자인' }] }, { task: '' })
     const kept: World['history'] = []
     await greet(main, await idOf(main, '새솔'), async row => { kept.push(row) })
-    expect(kept).toEqual([{ role: 'assistant', text: '안녕하세요, 새솔이에요. 어떤 디자인부터 볼까요?', options: ['로고', '포스터'] }])
-    expect(worldTools(main, '').some(tool => tool.name === 'ask_person')).toBe(true)
+    expect(menus).toEqual([[]])
+    expect(prompts[0]).toContain('no question and no choices')
+    expect(kept).toEqual([{ role: 'assistant', text: '안녕하세요, 새솔이에요. 잘 부탁드려요.' }])
   })
 })
