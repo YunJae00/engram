@@ -46,6 +46,8 @@ interface SessionSpec {
 
 const IDLE_MS = 60 * 60_000
 
+export const claudeEffort = (effort?: ToolSessionJob['effort']): { effort?: Exclude<ToolSessionJob['effort'], 'none'>; thinking?: { type: 'disabled' } } => effort === 'none' ? { thinking: { type: 'disabled' } } : effort ? { effort } : {}
+
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
@@ -189,7 +191,7 @@ class WarmSession {
         persistSession: false,
         settingSources: [],
         model: spec.model,
-        ...(job.effort ? { effort: job.effort } : {}),
+        ...claudeEffort(job.effort),
       },
     })
     this.query = stream

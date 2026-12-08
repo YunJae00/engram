@@ -1,16 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { currentModelCallContext, modelCall } from './model-call-metrics.js'
 import { ENGINE_BUDGETS, pickEngineTier, UTILITY_BASE, type EngineDetection, type EngineTierMap, type Tier, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
-import { claudeFirstCallBytes, textOf, type SessionPool, type SessionSdk } from './engine-claude-session.js'
+import { claudeEffort, claudeFirstCallBytes, textOf, type SessionPool, type SessionSdk } from './engine-claude-session.js'
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
 import { flog } from './flog.js'
 import { withLease, workerPool } from './worker-pool.js'
 import { claudeRetryAfterMs, cloudErrorKind } from './usage-limit.js'
-import { CLAUDE_RUNTIME_VERSION, workModelFor } from './claude-runtime-version.js'
+import { CLAUDE_RUNTIME_VERSION, HAIKU_55, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
 
-export const claudeTiers = (runtimeVersion = CLAUDE_RUNTIME_VERSION): EngineTierMap => ({ small: { model: 'haiku', effort: 'low' }, big: { model: workModelFor(runtimeVersion), effort: 'high' } })
+export const claudeTiers = (runtimeVersion = CLAUDE_RUNTIME_VERSION): EngineTierMap => ({ small: { model: HAIKU_55, effort: 'none' }, big: { model: workModelFor(runtimeVersion), effort: 'high' } })
 
 export function chosenTier(tier?: Tier, runtimeVersion = CLAUDE_RUNTIME_VERSION): { model: string; effort: import('core').ReasoningEffort } {
   return pickEngineTier(claudeTiers(runtimeVersion), tier, { model: process.env['ENGRAM_CLAUDE_MODEL'] })
@@ -209,8 +209,8 @@ export class ClaudeEngine implements CloudEngine {
           persistSession: false,
           settingSources: [],
           ...(job.jsonSchema ? { outputFormat: { type: 'json_schema', schema: job.jsonSchema } } : {}),
-          ...picked,
-          ...(job.effort ? { effort: job.effort } : {}),
+          model: picked.model,
+          ...claudeEffort(job.effort ?? picked.effort),
         },
       })
       for await (const message of stream) {

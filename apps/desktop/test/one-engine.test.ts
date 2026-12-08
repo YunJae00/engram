@@ -51,8 +51,8 @@ afterEach(() => { vi.unstubAllEnvs() })
 describe('one engine, no knobs', () => {
   it('runs everything on haiku and only the build step on the Opus tier the bundled runtime accepts', () => {
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
-    expect(chosenTier().model).toBe('haiku')
-    expect(chosenTier('small').model).toBe('haiku')
+    expect(chosenTier().model).toBe('claude-haiku-5-5')
+    expect(chosenTier('small').model).toBe('claude-haiku-5-5')
     expect(chosenTier('big').model).toBe('opus')
     expect(chosenTier('big', '0.3.280').model).toBe('claude-opus-5-5')
   })
@@ -74,7 +74,7 @@ describe('one engine, no knobs', () => {
     await writeFile(resolve(fixture.root, 'settings.json'), JSON.stringify({ claudeModel: 'sonnet' }))
     const engine = claudeEngine()
     for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, model: 'sonnet' })) void event
-    expect(fixture.query.mock.lastCall![0].options.model).toBe('haiku')
+    expect(fixture.query.mock.lastCall![0].options.model).toBe('claude-haiku-5-5')
     for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, tier: 'big', model: 'sonnet' })) void event
     expect(fixture.query.mock.lastCall![0].options.model).toBe('opus')
   })

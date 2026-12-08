@@ -53,7 +53,7 @@ describe('two tiers', () => {
   })
 
   it('each vendor maps exactly small and big to a model and an effort, and names no role', () => {
-    expect(claudeTiers('0.3.272')).toEqual({ small: { model: 'haiku', effort: 'low' }, big: { model: 'opus', effort: 'high' } })
+    expect(claudeTiers('0.3.272')).toEqual({ small: { model: 'claude-haiku-5-5', effort: 'none' }, big: { model: 'opus', effort: 'high' } })
     expect(claudeTiers('0.3.299').big.model).toBe('claude-opus-5-5')
     expect(CODEX_TIER).toEqual({ small: { model: 'gpt-6-luna', effort: 'low' }, big: { model: 'gpt-6.2-astra', effort: 'high' } })
     expect(Object.keys(claudeTiers()).sort()).toEqual(Object.keys(CODEX_TIER).sort())
@@ -72,16 +72,16 @@ describe('two tiers', () => {
     await drain(engine.run({ prompt: 'file this', workdir: WORKDIR, model: 'stored', tier: 'big' }))
     expect(fixture.query.mock.calls[0]![0].options).toMatchObject({ model: chosenTier('big').model, effort: 'high' })
     await drain(engine.run({ prompt: 'file this', workdir: WORKDIR }))
-    expect(fixture.query.mock.calls[1]![0].options).toMatchObject({ model: 'haiku', effort: 'low' })
+    expect(fixture.query.mock.calls[1]![0].options).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'disabled' } })
     await tierPurpose.run('memory', () => drain(engine.run({ prompt: 'remember', workdir: WORKDIR })))
     await withModelCallContext({ channel: 'background', purpose: 'bot-title' }, () => drain(engine.run({ prompt: 'title', workdir: WORKDIR, effort: 'low' })))
     await withModelCallContext({ channel: 'background', purpose: 'memory-maintenance' }, () => drain(engine.run({ prompt: 'absorb', workdir: WORKDIR })))
     expect(tiers()).toEqual([
       { purpose: 'librarian', tier: 'big', model: chosenTier('big').model },
-      { purpose: 'librarian', tier: 'small', model: 'haiku' },
-      { purpose: 'memory', tier: 'small', model: 'haiku' },
-      { purpose: 'title', tier: 'small', model: 'haiku' },
-      { purpose: 'librarian', tier: 'small', model: 'haiku' },
+      { purpose: 'librarian', tier: 'small', model: 'claude-haiku-5-5' },
+      { purpose: 'memory', tier: 'small', model: 'claude-haiku-5-5' },
+      { purpose: 'title', tier: 'small', model: 'claude-haiku-5-5' },
+      { purpose: 'librarian', tier: 'small', model: 'claude-haiku-5-5' },
     ])
     expect(source('ipc.ts')).toContain("tierPurpose.run('memory', () => rememberTurn(")
   })

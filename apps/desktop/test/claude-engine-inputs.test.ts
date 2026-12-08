@@ -143,7 +143,7 @@ describe('the Claude engine built from plain inputs', () => {
     try {
       expect((await new ClaudeEngine(north.inputs, 'grove').runTools(job())).answer).toBe('north 1')
       expect((await new ClaudeEngine(south.inputs, 'grove').runTools(job())).answer).toBe('south 1')
-      expect(south.seen[0]!.options).toMatchObject({ env: { ORCHARD_PROFILE: 'grove' }, model: 'haiku', effort: 'low' })
+      expect(south.seen[0]!.options).toMatchObject({ env: { ORCHARD_PROFILE: 'grove' }, model: 'claude-haiku-5-5', thinking: { type: 'disabled' } })
       expect(south.inputs.sdk).toHaveBeenCalled()
       expect('quick' in new ClaudeEngine(south.inputs, 'grove')).toBe(false)
     } finally { north.sessions.closeAll(); south.sessions.closeAll() }

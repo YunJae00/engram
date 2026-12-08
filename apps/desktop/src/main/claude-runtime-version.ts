@@ -1,6 +1,7 @@
 export const CLAUDE_RUNTIME_VERSION = '0.3.272'
 
 export const OPUS_55 = 'claude-opus-5-5'
+export const HAIKU_55 = 'claude-haiku-5-5'
 const OPUS_55_FIRST_PATCH = 280
 export function workModelFor(runtimeVersion: string): string {
   const [major, minor, patch] = runtimeVersion.split('.').map(part => Number.parseInt(part, 10))
