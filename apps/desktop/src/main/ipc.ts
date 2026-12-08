@@ -128,8 +128,8 @@ import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
 import { friendDesk, friendStanding, OWNER_MS, qrImage } from './friends.js'
 import { isRoom } from '../shared/rooms.js'
-import { isOwnRoom, lookAt, readList, roomSeen } from './rooms.js'
-import { closeRoom, onRoomFocus, openRoom, roomFocused } from './room-window.js'
+import { isOwnRoom, lookAt, readList, roomSeen, seeLanded } from './rooms.js'
+import { closeRoom, onRoomFocus, openRoom } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
@@ -688,7 +688,7 @@ export function registerIpc(ctx: VaultContext): void {
   const connectors = connectorClient({ secrets: connectorSecrets(paths), openBrowser: async url => { if (new URL(url).protocol !== 'https:') throw new Error('Only https sign-in pages are opened.'); await shell.openExternal(url) } })
   const seen = roomSeen()
   const look = (room: string): Promise<boolean> => lookAt(paths, seen, room)
-  tapBroadcast(event => { if (event.type !== 'chat:token' && 'channel' in event && typeof event.channel === 'string' && event.channel.startsWith('bot-') && roomFocused(event.channel.slice(4))) { const room = event.channel.slice(4); void look(room).then(moved => { if (moved) broadcast({ type: 'room:changed', room }) }) } })
+  seeLanded(paths, seen, room => broadcast({ type: 'room:changed', room }))
   let person = ''
   void loadSettings().then(settings => { person = settings.personName?.trim() ?? '' })
   onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
@@ -696,7 +696,7 @@ export function registerIpc(ctx: VaultContext): void {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
-    room: room => void (roomFocused(room) ? look(room) : Promise.resolve(false)).then(() => broadcast({ type: 'room:changed', room })),
+    room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: () => broadcast({ type: 'room:changed', room: '' }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   onRoomFocus(room => void look(room).then(() => broadcast({ type: 'room:changed', room })))

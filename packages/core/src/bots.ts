@@ -383,6 +383,10 @@ export async function updateBot(paths: VaultPaths, id: string, patch: BotPatch):
   })
 }
 
+const turnListeners = new Set<(botId: string) => void>()
+
+export const onBotTurn = (listener: (botId: string) => void): void => { turnListeners.add(listener) }
+
 export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): Promise<void> {
   const file = chatPath(paths, botId)
   return serialized(paths, async () => {
@@ -397,7 +401,7 @@ export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): 
     await renameWithRetry(scratch, file)
     if (compactAt.size >= 256) compactAt.delete(compactAt.keys().next().value!)
     compactAt.set(file, Buffer.byteLength(data) + TRANSCRIPT_COMPACT_BYTES)
-  }, file)
+  }, file).then(() => { for (const listener of turnListeners) listener(botId) })
 }
 
 export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date = new Date()): Promise<void> {

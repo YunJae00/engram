@@ -1,5 +1,6 @@
-import { listRows, loadBots, turnKey, readBotTranscript, type ListRows, type VaultPaths } from 'core'
+import { listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
+import { roomFocused } from './room-window.js'
 
 const TURNS = 40
 
@@ -13,6 +14,8 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
   seen.seen.set(room, turnKey(last))
   return true
 }
+
+export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { if (roomFocused(room)) void lookAt(paths, seen, room).then(moved => { if (moved) changed(room) }) })
 
 export async function readList(paths: VaultPaths, friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
