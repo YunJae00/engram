@@ -51,7 +51,7 @@ export function desktopOptIn(tools: AgentTool[], consent: Consent, desk: Pick<De
     ...(tool.runRich ? { runRich: async (args, context) => { await allow(context.signal); return tool.runRich!(args, scoped(context)) } } : {}),
   }))
   const volume = systemVolumeTool(desk.volume)
-  if (!readsMacPermissions() || !tools.some(tool => tool.name === 'list_apps')) return [...wrapped, volume]
+  if (process.platform !== 'darwin' || !tools.some(tool => tool.name === 'list_apps')) return [...wrapped, volume]
   return [...wrapped, volume, {
     name: 'permission_state',
     description: PERMISSION_STATE_DESCRIPTION,
@@ -59,8 +59,6 @@ export function desktopOptIn(tools: AgentTool[], consent: Consent, desk: Pick<De
     run: (args, context) => desk.permissionState(args, context),
   }]
 }
-
-export const readsMacPermissions = (): boolean => process.platform === 'darwin'
 
 export const PERMISSION_STATE_DESCRIPTION = 'Read which macOS privacy permissions the app has now and what each is for. Changes nothing and opens nothing.'
 
