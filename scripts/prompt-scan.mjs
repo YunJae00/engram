@@ -25,13 +25,13 @@ const CLASS_FILES = {
 }
 const LANE = new Set(['takesCompanyLane', 'isStatusAsk', 'isCompanyAsk', 'isAssignAsk', 'isHireAsk', 'namesDuties', 'isDutyAsk', 'isDutyCancel', 'isTeamWorkAsk', 'isOutsideAsk', 'isPartsAsk', 'COMPANY_ASK_CHARS', 'STATUS_ASKS', 'WORK', 'HIRE', 'PERSON', 'ARTIFACT', 'CHANGE', 'ABOUT', 'ROSTER', 'AFTER_NAME', 'TO_STAFF', 'DELEGATE', 'NEW_NAME', 'DUTY', 'PLEASE_ADD', 'ADD_THEN_DUTY', 'DUTY_THEN_ADD', 'NOT_A_NAME', 'ADD_SOME', 'HAS_DUTY', 'REPEATS', 'AT_TIME', 'DUTIES', 'CANCELS', 'FILE_WORK', 'THE_TEAM', 'TEAM_WORK', 'OUTSIDE', 'DOES'])
 const CALL_OWNERS = [
-  [/\/(answer|first-line|engine-\w+-voice|team-runner|helper-lanes|agent-loop)\.ts$|^apps\/desktop\/src\/main\/runner\.ts$/, 'step3-pgen-b'],
+  [/\/(answer|engine-\w+-voice|team-runner|helper-lanes|agent-loop)\.ts$|^apps\/desktop\/src\/main\/runner\.ts$/, 'step3-pgen-b'],
   [/\/jobs\/|\/(first-filing|conflict|ingest|work-map|work-map-job|team|setup-connection|dev-claude)\.ts$/, 'step3-pgen-g'],
   [/\/(ipc|bot-memory|bot-memory|bot-title|routine-task|routine-chat|routine-driver|skills|keeper|work-guide|work-guide-learn|mcp|chat-attachments|teammate-search|delegated-tasks|task-runner)\.ts$/, 'step3-pgen-d'],
   [/\/engine\/(types|trace)\.ts$|\/(agent-session|ai-selection|model-call-gate|engine-claude[\w-]*|engine-codex[\w-]*|engine-cloud)\.ts$/, 'carrier'],
 ]
 const PROSE_OWNERS = [
-  [/\/(agent-history|agent-session|agent-session-shape|agent-prompt|task-proposal|native-tools|team-hire-tools|first-line|engine-\w+-voice)\.ts$/, 'step3-pgen-b'],
+  [/\/(agent-history|agent-session|agent-session-shape|agent-prompt|task-proposal|native-tools|team-hire-tools|engine-\w+-voice)\.ts$/, 'step3-pgen-b'],
   [/\/(team-tools|file-move|bot-tools|tool-args|tool-budget)\.ts$/, 'step3-pgen-c'],
   [/\/company-tools\.ts$/, 'step3-10'],
   [/\/jobs\/|\/(conflict|ingest|work-map|team|setup-connection|agents-template|app-reset|dev-[\w-]+)\.ts$/, 'step3-pgen-g'],

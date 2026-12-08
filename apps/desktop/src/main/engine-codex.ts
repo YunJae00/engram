@@ -135,16 +135,16 @@ export class CodexEngine implements CloudEngine {
     return voice
   }
   private async warmTurns(workdir: string): Promise<void> {
-    const binary = codexBinary()
+    const binary = codexBinary(), opened = spareGeneration
     if (!binary) return
     await loadBrainConnections()
     const base = withHelpersOnPath(binary, this.env)
     const catalog = await mcpCatalog(binary, workdir, base, new AbortController().signal)
     const shape = JSON.stringify([workdir, base, catalog, codexProviderOverrides(this.accountProfile)])
-    if (turnSpare && !turnSpare.session.stale && turnSpare.shape === shape) return
+    if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale && turnSpare.shape === shape)) return
     closeTurnSpare()
     const server = await startToolServer([])
-    if (turnSpare && !turnSpare.session.stale) { void server.close(); return }
+    if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale)) { void server.close(); return }
     const env = { ...base, [TOKEN_ENV]: server.token }
     const config = [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
     turnSpare = { shape, server, session: openCodexSpare({ rpc: appServer(binary), env, config }, workdir) }
@@ -291,7 +291,6 @@ export class CodexEngine implements CloudEngine {
         turnSpare = undefined
         spare.server.setTools(job.tools)
         toolServers.set(pooled!, { server: spare.server, usedAt: Date.now() })
-        void this.warmTurns(job.workdir).catch(() => undefined)
       }
       server = spare?.server ?? (pooled ? await toolServerFor(pooled, job.tools, native?.cwd) : await startToolServer(job.tools, abort.signal))
       const env = { ...base, [TOKEN_ENV]: server.token }
@@ -317,6 +316,7 @@ export class CodexEngine implements CloudEngine {
       metric.end()
       job.signal?.removeEventListener('abort', onAbort)
       if (!pooled) await server?.close()
+      else if (!native) void this.warmTurns(job.workdir).catch(() => undefined)
     }
   }
 }
@@ -372,6 +372,7 @@ async function toolServerFor(key: string, tools: ToolSessionJob['tools'], cwd?: 
 const VOICE_LANES = 2
 const voices = new Map<string, CodexVoice[]>()
 let turnSpare: { shape: string; server: ToolServer; session: CodexSpare } | undefined
+let spareGeneration = 0
 function closeTurnSpare(): void {
   if (!turnSpare) return
   turnSpare.session.close()
@@ -379,6 +380,7 @@ function closeTurnSpare(): void {
   turnSpare = undefined
 }
 export function closeCodexSessions(): void {
+  spareGeneration++
   closeCodexNativeSessions()
   for (const voice of [...voices.values()].flat()) voice.close()
   voices.clear()

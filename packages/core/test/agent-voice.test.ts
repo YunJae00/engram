@@ -73,6 +73,8 @@ describe('a bot sounds like a coworker who commits to the job', () => {
   it('skips a saved way or skill that does not fit without a word', () => {
     expect(botTools({ paths: {} as never, retrieve: async () => [] }).find(tool => tool.name === 'find_procedure')!.description).not.toMatch(/silently/)
     expect(skillIndexLines([{ name: 'weather', description: 'd' }]).join('\n')).toContain('pass over one that does not fit without a word')
+    expect(skillIndexLines([{ name: 'weather', description: 'd' }], ['search_web', 'find_skills'])).toEqual(['No skill is preloaded; find_skills can look for a saved how-to for this kind of task.'])
+    expect(skillIndexLines([{ name: 'weather', description: 'd' }], ['search_web'])).toEqual([])
   })
 
   it('never researches Openus or other agent products on the web', () => {

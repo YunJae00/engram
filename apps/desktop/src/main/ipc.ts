@@ -1249,7 +1249,6 @@ export function registerIpc(ctx: VaultContext): void {
     if (!engine || isLimited('claude', channel)) return false
     const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error)
     const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }
-    const korean = threadKorean(request.message, saved)
     const settings = await loadSettings()
     const run = { controller: new AbortController(), channel, ended: Promise.resolve() }
     const called = await callIn(world, request.message, {

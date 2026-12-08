@@ -40,10 +40,7 @@ export interface NativePolicy {
   ask?: Ask
   declined?: boolean
   asking?: Promise<unknown>
-  member?: boolean
 }
-const WAITS = /(^|[;&|(]\s*)sleep\s+\d|\bvm_stat\b|\bmemory_pressure\b/
-const NO_WAITING = 'Do not wait in a shell: no sleep, no memory polling. Tools take their own turn in line. Call the tool again now, use another source, or report what you have.'
 
 export function nativeSummary(name: string, input: Record<string, unknown>): string {
   const value = SHELLS.has(name) ? input['command'] : name === 'Grep' || name === 'Glob' ? input['pattern'] : name === 'WebFetch' || name === 'WebSearch' ? input['url'] ?? input['query'] : input['file_path'] ?? input['path'] ?? input['notebook_path'] ?? input['description']
@@ -109,7 +106,6 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
     if (!command) return deny('Supply a command.')
     if (policy.mode === 'plan') return deny(PLAN_ONLY)
     if (policy.declined) return deny(DECLINED)
-    if (policy.member && WAITS.test(command)) return deny(NO_WAITING)
     const escaping = input['dangerouslyDisableSandbox'] === true
     const sandboxed = policy.sandboxed === true && !escaping
     const unbounded = (policy.mode === 'auto' && !sandboxed) || escaping
@@ -313,24 +309,17 @@ async function pruneSpares(paths: VaultPaths): Promise<void> {
   }
 }
 
-export async function botNativeTools(options: { paths: VaultPaths; channel: string; home: string[]; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
+export async function botNativeTools(options: { paths: VaultPaths; channel: string; home: string[]; cwd?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
   const sandboxed = !!options.commands && options.commands !== 'open'
   const lead = assignedFolder(options.paths, options.cwd ?? await workFolderFor(options.paths, options.channel))
   if (basename(lead).startsWith('spare-') && !spares.has(lead)) { await pruneSpares(options.paths); spares.add(lead) }
   await ensureTaskFolder(options.paths, lead)
-  let cwd = lead
-  if (options.member) {
-    for (const part of ['team', sanitized(options.member)]) {
-      cwd = join(cwd, part)
-      await mkdir(cwd, { recursive: true })
-      if ((await lstat(cwd)).isSymbolicLink() || !within(await realpath(lead), await realpath(cwd))) throw new Error('A member folder must stay inside its task folder.')
-    }
-  }
-  const roots = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...options.home]
+  const cwd = lead
+  const roots = [cwd, artifactDirectory(options.paths), ...options.home]
   const consentKey = `${await realpath(cwd)}:${sandboxed ? 'sandboxed' : 'full'}`
   let commands = consent.get(consentKey)
   if (!commands) consent.set(consentKey, commands = { allowed: false })
-  const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}), ...(options.member ? { member: true } : {}) }
+  const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}) }
   const ready = () => (policy.mode === 'auto' && policy.sandboxed === true) || ((policy.mode ?? 'once') === 'once' && policy.commands.allowed)
   return {
     cwd,

@@ -10,7 +10,6 @@ import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { chatMenu, fullMenu } from './tool-kit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
-import { threadKorean } from './usage-limit.js'
 import type { teamRunner } from './team-runner.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
@@ -177,7 +176,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
         }
         onToken?.(text)
       },
-      onReset: tool => { said = streamed.trim() || said; streamed = ''; onReset?.(tool) },
+      onReset: tool => { said = streamed.trim() || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool) },
     })
   }
   try {
@@ -200,6 +199,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       const passed = trace.built
       if (!passed || signal?.aborted) throw cause
       streamed = ''
+      firstDone = true
       result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
     }
     result = { ...result, answer: withMadeLinks(result.answer.trim() ? result.answer : streamed.trim(), result.steps.map(one => one.observation), message) }

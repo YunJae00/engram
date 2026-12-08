@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, SCREEN_TOOL, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -14,11 +14,6 @@ const REPORT_ROUND_MS = 6_000
 const EMPTY_RETRY_MS = 10_000
 const ASK_MS = 12_000
 const MIN_ASK_MS = 4_000
-const madeName = (out: string): string | undefined => { try { return /^\[([^\]\r\n]+)\]\(engram-artifact:[^)\s]+\)$/.exec((JSON.parse(out) as { markdownLink?: unknown }).markdownLink as string)?.[1] } catch { return undefined } }
-const madeBy = (tool: AgentTool, made: Set<string>): AgentTool => {
-  const note = (out: string): string => { const name = madeName(out); if (name) made.add(name); return out }
-  return { ...tool, run: async (args, context) => note(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); note(out.text); return out } } : {}) }
-}
 const noData = (m: TeamMember): boolean => !m.result?.trim()
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
@@ -60,7 +55,6 @@ export function teamRunner(deps: {
   const reading = new Map<string, Set<string>>()
   const live = new Map<string, { control: AbortController; channel: string }>()
   const inflight = new Map<string, number>()
-  const screen = new Map<string, string>()
   const notes = new Map<string, string>()
   const roles = new Map<string, string>()
   const halting = new Set<string>()
@@ -104,16 +98,6 @@ export function teamRunner(deps: {
     const keys = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).map(m => { memberLifecycle.release(m, now()); return m.sessionKey }))
     for (const key of keys ?? []) deps.closeSession(key)
     for (const id of ids) live.get(`${taskId}/${id}`)?.control.abort()
-  }
-
-  function screenGuard(tool: AgentTool, taskId: string, member: TeamMember): AgentTool {
-    if (!SCREEN_TOOL.test(tool.name)) return tool
-    const take = () => {
-      const holder = screen.get(taskId)
-      if (holder && holder !== member.id) throw new Error(`${roles.get(`${taskId}/${holder}`) ?? holder} is using the screen. Do the parts that need no screen, or report that the screen was busy.`)
-      screen.set(taskId, member.id)
-    }
-    return { ...tool, run: async (args, context) => { take(); return tool.run(args, context) }, ...(tool.runRich ? { runRich: async (args, context) => { take(); return tool.runRich!(args, context) } } : {}) }
   }
 
   async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; next?: string }> {
@@ -172,7 +156,7 @@ export function teamRunner(deps: {
       }) : tool
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       let tools: AgentTool[] = []
-      const made = new Set<string>(), cards: FileCard[] = []
+      const cards: FileCard[] = []
       const asker = { id: me.botId ?? '', depth: me.depth, ...(me.askedBy ? { askedBy: me.askedBy } : {}) }
       const ask = async (who: string, question: string, toolSignal?: AbortSignal): Promise<string> => {
         const mates = await linkRoster(paths), target = mates.find(mate => mate.name === who), to = target?.id ?? who
@@ -210,8 +194,8 @@ export function teamRunner(deps: {
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
-        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } }, () => made)
-        tools = [...menu.map(tool => screenGuard(me.lookup ? boxed(tool) : madeBy(tool, made), taskId, me)), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
+        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
+        tools = [...menu.map(tool => me.lookup ? boxed(tool) : tool), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
@@ -276,7 +260,6 @@ export function teamRunner(deps: {
       signal?.removeEventListener('abort', stop)
       live.delete(key)
       if (!charged) { const left = (inflight.get(taskId) ?? 0) - used; if (left > 0) inflight.set(taskId, left); else inflight.delete(taskId) }
-      if (screen.get(taskId) === id) screen.delete(taskId)
       deps.endLane(lane)
       if (!retry) deps.step(leadChannel, isKorean(goal) ? `${role} 끝` : `${role} finished`)
     }
@@ -356,7 +339,6 @@ export function teamRunner(deps: {
           return memberLifecycle.cancel(t.team, now())
         })
         for (const key of keys ?? []) deps.closeSession(key)
-        screen.delete(task.id)
       }
       notes.delete(channel)
       for (const [key, wait] of friendWaits) if (wait.channel === channel) { friendWaits.delete(key); wait.go() }
