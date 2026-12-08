@@ -30,7 +30,7 @@ it('puts my bots first with the lead on top and teammates in hiring order, then 
 
 it('a row carries the last said line, its time, who said it, unread replies since the room was seen, and live work', () => {
   const turns = [
-    { role: 'user' as const, text: '부산 날씨 알려줘', at: '2026-12-08T01:00:00.000Z' },
+    { role: 'user' as const, text: '강릉 바다 물때 봐줘', at: '2026-12-08T01:00:00.000Z' },
     { role: 'assistant' as const, text: '지금 확인할게요.', at: '2026-12-08T01:00:01.000Z' },
     { role: 'assistant' as const, text: '', at: '2026-12-08T01:00:02.000Z', progress: true },
     { role: 'assistant' as const, text: '**부산**은 지금 [맑아요](https://weather.example)\n\n| 도시 | 날씨 |', at: '2026-12-08T01:00:09.000Z' },

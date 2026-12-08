@@ -65,7 +65,7 @@ describe('a team the person sees', () => {
 
   it('says a finished or failed team turn in plain chat text with no state chips', () => {
     const html = thread([
-      { role: 'user', text: '보고서 만들어줘', at: at(1) },
+      { role: 'user', text: '회의록 한 장으로 묶어줘', at: at(1) },
       { role: 'assistant', text: '연결이 끊겼어요.', at: at(2), error: true, by: { id: 'jimin', name: '지민' } },
       { role: 'assistant', text: '지민은 멈췄고, 나머지는 끝냈어요.', at: at(3) },
     ])
