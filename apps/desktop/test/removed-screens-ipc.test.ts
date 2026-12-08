@@ -4,27 +4,76 @@ import { expect, it } from 'vitest'
 
 const src = resolve(__dirname, '../src')
 const read = (dir: string): string => readdirSync(join(src, dir), { withFileTypes: true }).filter(one => one.isFile() && /\.tsx?$/.test(one.name)).map(one => readFileSync(join(src, dir, one.name), 'utf8')).join('\n')
-const REMOVED = {
-  'external connections': ['mcp:info', 'mcp:clients', 'mcp:connectDesktop', 'mcp:connectCode', 'mcp:connectCodex', 'mcp:status', 'mcp:enable', 'mcp:stop'],
-  developers: ['devState', 'devCreate', 'devSend', 'devStop', 'devRespond', 'devGit', 'devCommit'],
-  notes: ['notes:read', 'notes:readBody', 'notes:saveBody', 'notes:updateMeta', 'notes:verify', 'notes:unlink', 'lineage:chain'],
-  review: ['cards:detail', 'cards:approve', 'cards:reject', 'inbox:retry'],
-  diagnostics: ['diagnostics:info', 'logs:export', 'sync:status', 'sync:now', 'sync:brief', 'import:pick', 'sessionwatch:get', 'sessionwatch:set', 'activity:set'],
-  'new bot dialog': ['bots:createFromTemplate', 'models:list'],
-}
+const main = read('main'), preload = read('preload')
+const REMOVED: [string, string][] = [
+  ['devOpenLink', 'devOpenLink'],
+  ['devState', 'devState'],
+  ['devPreferences', 'devPreferences'],
+  ['devAddRepo', 'devAddRepo'],
+  ['devRemoveRepo', 'devRemoveRepo'],
+  ['devCreate', 'devCreate'],
+  ['devSession', 'devSession'],
+  ['devSend', 'devSend'],
+  ['devFollowup', 'devFollowup'],
+  ['devQueued', 'devQueued'],
+  ['devStop', 'devStop'],
+  ['devRespond', 'devRespond'],
+  ['devExternal', 'devExternal'],
+  ['devExternalRead', 'devExternalRead'],
+  ['devFork', 'devFork'],
+  ['devGit', 'devGit'],
+  ['devStage', 'devStage'],
+  ['devCommit', 'devCommit'],
+  ['devFileReview', 'devFileReview'],
+  ['devUndoHunk', 'devUndoHunk'],
+  ['devRules', 'devRules'],
+  ['devRemoveRule', 'devRemoveRule'],
+  ['devCommands', 'devCommands'],
+  ['devProjectCommands', 'devProjectCommands'],
+  ['devConfigure', 'devConfigure'],
+  ['activitySet', 'activity:set'],
+  ['sessionWatchGet', 'sessionwatch:get'],
+  ['sessionWatchSet', 'sessionwatch:set'],
+  ['syncStatus', 'sync:status'],
+  ['syncNow', 'sync:now'],
+  ['syncBrief', 'sync:brief'],
+  ['importPick', 'import:pick'],
+  ['mcpInfo', 'mcp:info'],
+  ['mcpClients', 'mcp:clients'],
+  ['mcpConnectDesktop', 'mcp:connectDesktop'],
+  ['mcpConnectCode', 'mcp:connectCode'],
+  ['mcpConnectCodex', 'mcp:connectCodex'],
+  ['mcpStatus', 'mcp:status'],
+  ['mcpEnable', 'mcp:enable'],
+  ['mcpStop', 'mcp:stop'],
+  ['diagnostics', 'diagnostics:info'],
+  ['exportLogs', 'logs:export'],
+  ['readNote', 'notes:read'],
+  ['saveNoteBody', 'notes:saveBody'],
+  ['updateMeta', 'notes:updateMeta'],
+  ['verifyNote', 'notes:verify'],
+  ['unlinkNote', 'notes:unlink'],
+  ['lineageChain', 'lineage:chain'],
+  ['readNoteBody', 'notes:readBody'],
+  ['cardDetail', 'cards:detail'],
+  ['approveCard', 'cards:approve'],
+  ['rejectCard', 'cards:reject'],
+  ['inboxRetry', 'inbox:retry'],
+  ['botCreateFromTemplate', 'bots:createFromTemplate'],
+  ['modelsList', 'models:list'],
+]
 
-it.each(Object.entries(REMOVED))('the %s screen left no channel in main or preload', (_screen, channels) => {
-  const code = `${read('main')}\n${read('preload')}`
-  expect(channels.filter(channel => code.includes(`'${channel}'`))).toEqual([])
+it.each(REMOVED)('a removed screen left no %s call: preload does not expose it and main does not handle %s', (member, channel) => {
+  expect(preload).not.toMatch(new RegExp(`^\\s+${member}:`, 'm'))
+  expect(`${main}\n${preload}`).not.toContain(`'${channel}'`)
 })
 
 it('no external client can be connected or started: the bridge file and its server are gone', () => {
-  const code = read('main')
-  expect(code).not.toContain('external-connection.json')
-  expect(code).not.toContain('engram_begin')
+  expect(main).not.toContain('external-connection.json')
+  expect(main).not.toContain('engram_begin')
 })
 
 it('account usage stays reachable from the window', () => {
-  expect(read('preload')).toContain("ipcRenderer.invoke('devUsage'")
-  expect(read('main')).toContain("ipcMain.handle('devUsage'")
+  expect(preload).toContain("ipcRenderer.invoke('devUsage'")
+  expect(main).toContain("ipcMain.handle('devUsage'")
 })
