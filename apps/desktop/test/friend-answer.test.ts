@@ -7,8 +7,14 @@ import { ANSWER_MS, friendDesk, roomOf, type AnswerPorts, type Desk, type OwnerS
 import { ripe } from './helpers/fake-clock.js'
 import { stateTurn } from '../src/shared/rooms.js'
 
+const writes = vi.hoisted(() => ({ slowMs: 0 }))
+vi.mock('core', async real => {
+  const core = await real<typeof import('core')>()
+  return { ...core, appendExchange: async (...args: Parameters<typeof core.appendExchange>) => { await new Promise(done => setTimeout(done, writes.slowMs)); return core.appendExchange(...args) } }
+})
+
 const open: Desk[] = []
-afterEach(async () => { vi.useRealTimers(); await Promise.all(open.splice(0).map(desk => desk.close())) })
+afterEach(async () => { vi.useRealTimers(); writes.slowMs = 0; await Promise.all(open.splice(0).map(desk => desk.close())) })
 
 type Script = (job: ToolSessionJob) => Promise<string>
 function engineOf(script: Script, jobs: ToolSessionJob[]): Engine {
@@ -202,6 +208,7 @@ it('the eleventh question in a minute is refused before any model runs, writes o
 it('with sharing off the addressed bot still answers as itself from an empty data context, and a hidden bot is still refused before any model call', async () => {
   const { sodam, nuri, room } = await workshop(async () => '그런 건 제가 알려 드릴 수가 없어요.')
   await changeFriends(nuri.paths, friends => { for (const one of friends) one.scopes = [] })
+  writes.slowMs = 300
   expect(await ask(sodam, room, '다음 달 납품 일정 어떻게 돼?')).toBe('answered')
   const [job] = nuri.jobs
   expect(job!.tools.map(one => one.name)).toEqual(['ask_owner'])
