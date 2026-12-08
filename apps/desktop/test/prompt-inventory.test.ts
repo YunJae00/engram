@@ -279,6 +279,7 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
+  'apps/desktop/src/main/dev-claude.ts': [],
   'apps/desktop/src/main/engine-claude-session.ts': ['session.retry-step'],
   'apps/desktop/src/main/engine-claude.ts': [],
   'apps/desktop/src/main/engine-codex-voice.ts': ['utility.base'],
@@ -294,7 +295,7 @@ const CALL_SITES: Record<string, string[]> = {
   'packages/core/src/work-map.ts': ['work-map.labels'],
   'packages/core/src/jobs/runner.ts': ['librarian.J1', 'librarian.J2', 'librarian.J3', 'librarian.J4', 'librarian.J5', 'librarian.J6', 'librarian.J7', 'librarian.J8', 'librarian.J9', 'librarian.J10', 'librarian.J11', 'librarian.J12', 'librarian.J13', 'librarian.agents-md'],
 }
-const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts', 'packages/core/src/engine/pace.ts', 'packages/core/src/engine/trace.ts']
+const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/dev-claude.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts', 'packages/core/src/engine/pace.ts', 'packages/core/src/engine/trace.ts']
 
 function sources(): [string, string][] {
   return repoSources(['apps/desktop/src', 'packages/core/src']).filter(([file]) => !/\.test\.tsx?$/.test(file))
