@@ -25,6 +25,7 @@ export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose()
     <div className="profile">
       <Face name={row.name} size={64} row={row} />
       <h2>{row.name}</h2>
+      {row.kind === 'bot' && row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
       {row.kind === 'friend'
         ? <>
           <p className="profile-line">{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>

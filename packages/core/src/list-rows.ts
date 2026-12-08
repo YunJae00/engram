@@ -1,7 +1,7 @@
 import type { BotAvatar } from './bots.js'
 
 export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
-export interface ListBot { id: string; name: string; createdAt: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
+export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; name: string; owner: string; connected: boolean; turns: readonly ListTurn[] }
 export interface ListInput { bots: readonly ListBot[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
 
@@ -16,6 +16,7 @@ export interface ListRow {
   unread: number
   working: boolean
   primary?: true
+  role?: string
   avatar?: BotAvatar
   owner?: string
   connected?: boolean
@@ -54,7 +55,7 @@ export function listRows(input: ListInput): ListRows {
   const ids = new Set<string>()
   const bots = input.bots.filter(bot => { if (ids.has(bot.id)) return false; ids.add(bot.id); return true })
   const ordered = [...bots].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || a.createdAt.localeCompare(b.createdAt))
-  const mine = ordered.map(bot => ({ ...row(bot.id, 'bot', bot.name, bot.turns, input), ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {} }))
+  const mine = ordered.map(bot => ({ ...row(bot.id, 'bot', bot.name, bot.turns, input), ...bot.primary ? { primary: true as const } : {}, ...bot.role?.trim() ? { role: bot.role.trim() } : {}, ...bot.avatar ? { avatar: bot.avatar } : {} }))
   const owners = new Map<string, ListFriend[]>()
   for (const friend of input.friends) { const owner = friend.owner.trim() || friend.name; owners.set(owner, [...owners.get(owner) ?? [], friend]) }
   const friends = [...owners].sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([owner, list]) => ({

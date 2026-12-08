@@ -55,6 +55,7 @@ test.describe('list rows without an options menu', () => {
     const sheet = page.getByTestId('profile-sheet')
     await expect(sheet).toBeVisible()
     await expect(sheet).toContainText('Budget review')
+    await expect(sheet.getByTestId('profile-role')).toHaveText('Checks the monthly numbers.')
     await expect(sheet.locator('input, textarea')).toHaveCount(0)
     const [room] = await Promise.all([
       app.waitForEvent('window', { predicate: win => win.url().endsWith('#room/vis-budget') }),

@@ -18,7 +18,7 @@ export async function readList(paths: VaultPaths, friends: readonly RoomRow[], w
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
   const bots = await loadBots(paths)
   return listRows({
-    bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
+    bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
     friends: await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) }))),
     working,
     seen: Object.fromEntries(seen.seen),

@@ -8,7 +8,7 @@ const at = (minute: number) => new Date(Date.UTC(2026, 11, 8, 3, minute)).toISOS
 
 it('a reply that lands in a closed room raises that row\'s unread count, and opening the room clears it', async () => {
   const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
-  const lead = await createBot(paths, { name: '지우' }), mate = await createBot(paths, { name: '서연' })
+  const lead = await createBot(paths, { name: '지우', purpose: '  여행 준비 담당 ' }), mate = await createBot(paths, { name: '서연' })
   const seen = roomSeen(new Date(at(0)))
   await appendBotTurn(paths, lead.id, { role: 'user', text: '강릉 바다 물때 봐줘', at: at(1) })
   await lookAt(paths, seen, lead.id, () => true)
@@ -18,7 +18,8 @@ it('a reply that lands in a closed room raises that row\'s unread count, and ope
   await appendBotTurn(paths, lead.id, { role: 'assistant', text: '내일은 비 소식이 있어요.', at: at(4) })
   const landed = await readList(paths, [], [], seen)
   expect(landed.people[0]!.rows.find(row => row.room === lead.id)).toMatchObject({ working: false, unread: 2, mine: false, line: '내일은 비 소식이 있어요.', at: at(4) })
-  expect(landed.people[0]!.rows.find(row => row.room === mate.id)!.unread).toBe(0)
+  expect(landed.people[0]!.rows.find(row => row.room === mate.id)).toMatchObject({ unread: 0 })
+  expect(landed.people[0]!.rows.map(row => row.role)).toEqual(['여행 준비 담당', undefined])
   expect(landed.chats.map(row => row.room)).toEqual([lead.id])
   await lookAt(paths, seen, lead.id, () => true)
   expect((await readList(paths, [], [], seen)).people[0]!.rows.find(row => row.room === lead.id)!.unread).toBe(0)
