@@ -13,13 +13,14 @@ describe('MessageTurn comparator', () => {
     expect(sameTurn(base(), { ...base(), message: { role: 'assistant', text: 'hello' } })).toBe(false)
   })
 
-  it('sameTurn compares live, divider, lang, anchor and work element by element', () => {
+  it('sameTurn compares live, divider, lang, anchor, the time stamp and work element by element', () => {
     const changes: Partial<TurnKeys>[] = [
-      { live: true }, { divider: 'Today' }, { lang: 'ko' }, { anchor: '--copy-a-1' }, { skipFiles: 'a.pptx' }, { restated: true },
+      { live: true }, { divider: 'Today' }, { lang: 'ko' }, { anchor: '--copy-a-1' }, { skipFiles: 'a.pptx' }, { restated: true }, { time: '오전 9:00' },
       { work: ['one'] }, { work: ['one', 'two', 'three'] }, { work: ['one', 'TWO'] },
     ]
     for (const change of changes) expect(sameTurn(base(), { ...base(), ...change })).toBe(false)
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Yesterday' })).toBe(false)
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Today' })).toBe(true)
+    expect(sameTurn({ ...base(), time: '오전 9:00' }, { ...base(), time: null })).toBe(false)
   })
 })
