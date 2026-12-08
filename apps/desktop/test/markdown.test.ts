@@ -162,6 +162,7 @@ describe('an answer as a few short messages', () => {
   it('splits only between two paragraphs, keeps a block with the text before it, and keeps an answer without a blank line whole, dashes included', () => {
     expect(answerBubbles('Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.')).toEqual(['Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.'])
     expect(answerBubbles('```\na\n\n\nb\n```')).toEqual(['```\na\n\n\nb\n```'])
+    expect(answerBubbles('두 곳은 일요일에도 열어요.\n\n- 망원 11시\n- 연남 10시')).toEqual(['두 곳은 일요일에도 열어요.\n\n- 망원 11시\n- 연남 10시'])
     expect(answerBubbles('````md\n```\ninner\n\n```\n\nstill code\n````\n\nAfter.')).toEqual(['````md\n```\ninner\n\n```\n\nstill code\n````\n\nAfter.'])
     expect(answerBubbles('Just one line.')).toEqual(['Just one line.'])
     expect(answerBubbles('Tide table [1]\n---\nlow at noon')).toEqual(['Tide table [1]\n---\nlow at noon'])

@@ -95,7 +95,9 @@ describe('the merge turn: answer first, one table last, a source link in every r
 
   it('passes the shape and flags each break of it', () => {
     expect(mergeFaults(good, ['하늘', '보라'])).toEqual([])
-    expect(mergeFaults(`${good}\n\n월요일은 못 찾았어요.`)).toEqual(['text after the table', 'a blank line'])
+    expect(mergeFaults(`${good}\n\n월요일은 못 찾았어요.`)).toEqual(['text after the table'])
+    expect(mergeFaults(good.replace('\n', '\n\n'), ['하늘', '보라'])).toEqual([])
+    expect(mergeFaults(`세 매장 다 열어요.\n\n${good}`, ['하늘', '보라'])).toEqual(['2 bubbles'])
     expect(mergeFaults(good.split('\n').slice(1).join('\n'))).toEqual(['no answer before the table'])
     expect(mergeFaults('정리했어요.\n| a | b |\n|---|---|\n| 1 [x](https://bakery.example/x) | 2 |\n가운데 글이에요.\n| c | d |\n|---|---|\n| 3 | 4 |')).toEqual(['2 tables', 'a row with no source link: | 3 | 4 |'])
     expect(mergeFaults(good, ['하늘', '보라', '도경'])).toEqual(['no row for 도경'])
@@ -104,7 +106,7 @@ describe('the merge turn: answer first, one table last, a source link in every r
   it('finds exactly the shape faults in the real merge turns, so a new one fails here', () => {
     expect(faultsOf(text => mergeFaults(text), 'merge')).toEqual(['15', '16', '30', '43'].flatMap(at => {
       const from = replies.replies[Number(at)]!.from
-      return ['no answer before the table', 'text after the table', 'a blank line'].map(fault => `${at} ${from}: ${fault}`)
+      return ['no answer before the table', 'text after the table', ...(['15', '16'].includes(at) ? ['2 bubbles'] : [])].map(fault => `${at} ${from}: ${fault}`)
     }))
   })
 })
