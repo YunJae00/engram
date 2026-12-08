@@ -1,0 +1,117 @@
+import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createBot, identity, initVault, loadBots, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readFriends, recordFacts, TEAM_MEMORY, allowedAddress, DEFAULT_RANGES, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
+import { memorySecrets } from '../src/main/connectors.js'
+import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
+import { stateTurn } from '../src/shared/rooms.js'
+
+const open: Desk[] = []
+afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
+
+const engineOf = (jobs: ToolSessionJob[]): Engine => ({ id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: `${job.system.match(/You are ([^,]+),/)?.[1]}예요.` } } }) as unknown as Engine
+
+async function side(hub: PairedHub, address: string, bots: { name: string; purpose?: string }[], person: string, secrets: FriendSecrets = memorySecrets()) {
+  const root = await realpath(await mkdtemp(resolve('tmp/friend-bots-')))
+  const paths = await initVault(join(root, 'vault'), { git: false })
+  for (const bot of bots) await createBot(paths, bot)
+  const jobs: ToolSessionJob[] = [], left: string[] = [], changes: string[][] = []
+  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
+    engine: async () => ({ engine: engineOf(jobs), guided: false }),
+    owner: async () => 'cancel',
+    left: room => left.push(room),
+  }, changed: () => void readFriends(paths).then(book => changes.push(book.friends.map(one => one.status))) })
+  open.push(desk)
+  return { paths, desk, secrets, jobs, left, changes }
+}
+
+async function friends(hub = pairedHub()) {
+  const sodam = await side(hub, '127.0.0.1', [{ name: '톱밥' }], '소담')
+  const nuri = await side(hub, '127.0.0.2', [{ name: '대패' }, { name: '끌', purpose: '마감 담당' }], '누리')
+  await recordFacts(nuri.paths, TEAM_MEMORY, [{ text: '의자 다리 네 개 깎기 끝', kind: 'done' }])
+  await recordFacts(nuri.paths, PERSON_MEMORY, ['공방 열쇠는 화분 밑'])
+  const { link } = await sodam.desk.invite() as { link: string }
+  const { reply } = await nuri.desk.accept(link) as { reply: string }
+  await sodam.desk.accept(reply)
+  return { hub, sodam, nuri }
+}
+
+const rowsOf = async (desk: Desk) => (await desk.rooms()).map(({ name, owner }) => [name, owner])
+const lastState = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => vi.waitFor(async () => {
+  const last = (await readBotTranscript(paths, room)).at(-1)!
+  const state = stateTurn(last)
+  expect(last.role === 'assistant' && state !== 'waiting' && state !== 'queued').toBe(true)
+  return state ?? `${last.by?.name}: ${last.text}`
+}, { timeout: 10_000, interval: 10 })
+
+it('a friend sees every bot the owner shows, and each one answers as itself with only ask_owner and only the shared work status', async () => {
+  const { sodam, nuri } = await friends()
+  await vi.waitFor(async () => expect(await rowsOf(sodam.desk)).toEqual([['대패', '누리'], ['끌', '누리']]))
+  const rooms = await sodam.desk.rooms()
+  expect(new Set(rooms.map(one => one.room)).size).toBe(2)
+  expect(rooms[0]!.room).toBe(roomOf((await readFriends(sodam.paths)).friends[0]!))
+  for (const [n, row] of rooms.entries()) {
+    await sodam.desk.send(row.room, '이번 주에 뭐 끝냈어요?')
+    expect(await lastState(sodam.paths, row.room)).toBe(`${row.name}: ${row.name}예요.`)
+    const job = nuri.jobs[n]!
+    expect(job.tools.map(one => one.name)).toEqual(['ask_owner'])
+    expect(job.system).toContain(`You are ${row.name}${row.name === '끌' ? ', 마감 담당' : ''}, one of your owner's bots.`)
+    expect(job.prompt).toContain('의자 다리 네 개 깎기 끝')
+    expect(`${job.system}${job.opening ?? ''}${job.prompt}`).not.toContain('화분')
+  }
+  expect(sodam.jobs).toEqual([])
+})
+
+it('hiding a bot by its owner removes its row on the other side at the next sync, and a message addressed to it is refused before any model runs', async () => {
+  const { hub, sodam, nuri } = await friends()
+  await vi.waitFor(async () => expect(await rowsOf(sodam.desk)).toHaveLength(2))
+  const hidden = (await sodam.desk.rooms())[1]!
+  const kkeul = (await loadBots(nuri.paths)).find(bot => bot.name === '끌')!
+  const daepae = (await loadBots(nuri.paths)).find(bot => bot.primary)!
+  await nuri.desk.share((await readFriends(nuri.paths)).friends[0]!, { shows: [daepae.id] })
+  await vi.waitFor(async () => expect(await rowsOf(sodam.desk)).toEqual([['대패', '누리']]))
+  expect(sodam.left).toEqual([hidden.room])
+  await sodam.desk.send(hidden.room, '끌, 마감 언제야?')
+  expect(await lastState(sodam.paths, hidden.room)).toBe('hidden')
+
+  const me = await identity(sodam.secrets, false)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const channel = await pairedTransport(hub, '127.0.0.1', allowedAddress(DEFAULT_RANGES, { loopback: true })).again('127.0.0.2')
+  if (channel === 'unreachable') throw new Error('unreachable')
+  const opened = await openSession(channel, me, () => true, () => true, async () => ({ refused: 'not_shared' }))
+  const task = await opened!.session.send({ id: 'stale-1', text: '끌, 마감 언제야?', bot: kkeul.id })
+  expect(await opened!.session.wait(task.id)).toMatchObject({ refused: 'hidden' })
+  const other = await opened!.session.send({ id: 'stale-2', text: '없는 봇에게', bot: 'bot-none' })
+  expect(await opened!.session.wait(other.id)).toMatchObject({ refused: 'hidden' })
+  expect(nuri.jobs).toEqual([])
+})
+
+it('every change to a friend reaches the list through the one changed event, the invite recipient\'s pending friend turning active included', async () => {
+  const { sodam, nuri } = await friends()
+  await vi.waitFor(() => expect(nuri.changes.some(statuses => statuses.includes('active'))).toBe(true))
+  await vi.waitFor(() => expect(sodam.changes.some(statuses => statuses.includes('active'))).toBe(true))
+  const before = sodam.changes.length
+  await createBot(nuri.paths, { name: '사포' })
+  await nuri.desk.sync()
+  await vi.waitFor(async () => expect(await rowsOf(sodam.desk)).toHaveLength(3))
+  expect(sodam.changes.length).toBeGreaterThan(before)
+  const settled = sodam.changes.length
+  await nuri.desk.sync()
+  await new Promise(done => setTimeout(done, 50))
+  expect(sodam.changes.length).toBe(settled)
+  await sodam.desk.remove((await readFriends(sodam.paths)).friends[0]!)
+  await vi.waitFor(() => expect(sodam.changes.at(-1)).toEqual([]))
+  expect(sodam.left).toHaveLength(3)
+})
+
+it('an old friend record without a bot list reads as a friend with one bot in its old room, and reading it never rewrites the file', async () => {
+  const sodam = await side(pairedHub(), '127.0.0.1', [{ name: '톱밥' }], '소담')
+  const other = await identity(memorySecrets(), true)
+  if (!other || other === 'no_secure_storage') throw new Error('no key')
+  const file = join(sodam.paths.cache, 'friends.json')
+  const old = JSON.stringify({ friends: [{ id: other.id, key: other.key, name: '대패', bot: '대패', owner: '누리', status: 'active', scopes: ['work'], addedAt: '2026-11-01T00:00:00.000Z' }] })
+  await writeFile(file, old)
+  await sodam.desk.ready
+  expect(await sodam.desk.rooms()).toEqual([{ room: `friend-${other.id.slice(0, 16)}`, friend: other.id, name: '대패', owner: '누리', connected: false, tells: true }])
+  expect(await readFile(file, 'utf8')).toBe(old)
+})

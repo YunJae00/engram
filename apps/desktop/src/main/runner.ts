@@ -383,6 +383,8 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
         const { link } = await world.machine!.friends.invite() as { link: string }
         const { reply } = await far.machine!.friends.accept(link) as { reply: string }
         await world.machine!.friends.accept(reply)
+        const carded = async (paths: VaultPaths) => (await readFriends(paths)).friends.every(friend => friend.card)
+        for (let n = 0; n < 100 && !(await carded(world.paths) && await carded(far.paths)); n++) await new Promise(done => setTimeout(done, 20))
         await seedNear(world, one.friend)
         farCount.steps.splice(0)
         farFrames = hub.received(FAR).length

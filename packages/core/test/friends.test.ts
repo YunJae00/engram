@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, withMadeLinks, type FriendSecrets } from '../src/index.js'
+import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
 import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -145,4 +145,35 @@ it('a reply with no link from a tool this turn is left exactly as written, even 
   const pasted = `${FRIEND_LINK}abc_DEF-123.xyZ9`
   expect(withMadeLinks('오늘 비가 와요.', ['{"rain":true}'], '날씨 어때?')).toBe('오늘 비가 와요.')
   expect(withMadeLinks(`보내주신 ${pasted} 은 열리지 않았어요.`, ['{"accept":{"refused":"The link is damaged."}}'], `이거 받아 ${pasted}`)).toBe(`보내주신 ${pasted} 은 열리지 않았어요.`)
+})
+
+it('a bot list from the wire keeps only plain capped names, safe ids and drawn avatars, and a bad list is dropped whole', () => {
+  const long = '가'.repeat(BOT_NAME_CHARS + 10)
+  expect(readFriendCard({ bots: [
+    { id: 'bot-1', name: `  <img src=x onerror=alert(1)>\u0000‮이름  `, lead: true, avatar: { image: 'file:///etc/passwd' } },
+    { id: 'bot-2', name: long, lead: true, avatar: { character: 'orb-blue', extra: 1 } },
+    { id: 'bot-3', name: '셋', avatar: { body: 1, face: 2, accessory: 3, palette: 4 } },
+  ], scopes: ['work', 'files'] })).toEqual({ bots: [
+    { id: 'bot-1', name: '<img src=x onerror=alert(1)> 이름', lead: true },
+    { id: 'bot-2', name: '가'.repeat(BOT_NAME_CHARS), avatar: { character: 'orb-blue' } },
+    { id: 'bot-3', name: '셋', avatar: { body: 1, face: 2, accessory: 3, palette: 4 } },
+  ], scopes: ['work'] })
+  for (const bad of [
+    { bots: [{ id: '../../x', name: 'a' }], scopes: [] },
+    { bots: [{ id: 'a', name: '   ' }], scopes: [] },
+    { bots: [{ id: 'a', name: 'a' }, { id: 'a', name: 'b' }], scopes: [] },
+    { bots: Array.from({ length: CARD_BOTS + 1 }, (_, n) => ({ id: `b${n}`, name: 'b' })), scopes: [] },
+    { bots: [] },
+    'x',
+  ]) expect(readFriendCard(bad)).toBeUndefined()
+})
+
+it('the card sent to a friend holds only the bots shown to that friend, by name and avatar, and an old record reads as one bot', () => {
+  const bots = [{ id: 'bot-a', name: '해나', primary: true as const, avatar: { image: 'x.png' }, purpose: '비밀 역할' }, { id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' as const } }]
+  expect(cardFor({ scopes: ['work'] }, bots)).toEqual({ bots: [{ id: 'bot-a', name: '해나', lead: true }, { id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' } }], scopes: ['work'] })
+  expect(cardFor({ scopes: [], shows: ['bot-b'] }, bots)).toEqual({ bots: [{ id: 'bot-b', name: '도담', avatar: { character: 'orb-blue' } }], scopes: [] })
+  expect(friendBots({ bot: '대패' })).toEqual([{ id: '', name: '대패', lead: true }])
+  expect(addressedBot({ shows: ['bot-b'] }, bots)).toBeUndefined()
+  expect(addressedBot({}, bots)?.id).toBe('bot-a')
+  expect(addressedBot({ shows: ['bot-b'] }, bots, 'bot-b')?.id).toBe('bot-b')
 })

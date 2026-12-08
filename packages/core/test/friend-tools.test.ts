@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendExchange, askOwnerTool, askPeerTool, friendTool, identity, initVault, keepFriend, readExchanges, readFriends, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
+import { appendExchange, askOwnerTool, askPeerTool, changeFriends, createBot, friendTool, identity, initVault, keepFriend, loadBots, readExchanges, readFriends, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const keyOf = async () => {
@@ -21,6 +21,12 @@ async function workshop(words: string, card = false) {
     list: async () => ({ friends: [{ name: '대패', owner: '누리', connected: true }] }),
     remove: async (friend: Friend) => { done.push(`remove ${friend.name}`) },
     block: async (friend: Friend) => { done.push(`block ${friend.name}`) },
+    share: async (friend: Friend, change) => changeFriends(paths, friends => {
+      const found = friends.find(one => one.id === friend.id)!
+      if (change.on !== undefined) found.scopes = change.on ? ['work'] : []
+      if (change.shows === null) delete found.shows
+      else if (change.shows) found.shows = change.shows
+    }),
     resend: async (friend: Friend) => { done.push(`resend ${friend.name}`); return 1 },
     queue: async () => ({ reachable: true }),
     connected: () => true,
@@ -144,4 +150,17 @@ it('asking a friend\'s bot is set apart from handing work to a teammate: the des
   expect(await shop.ask({ who: '다온', question: '선반 치수 알려줘' })).toEqual({ refused: 'No friend by that name.' })
   expect(shop.cards).toEqual([])
   expect(shop.opened).toEqual([])
+})
+
+it('which of my bots a friend sees is set by chat with my bots\' names, and naming them all clears the limit', async () => {
+  const shop = await workshop('누리한테는 해나만 보여주고, 나중엔 다시 다 보여줘')
+  const hana = await createBot(shop.paths, { name: '해나' })
+  await createBot(shop.paths, { name: '도담' })
+  const share = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ share: { who: '누리', ...args } }, { task: '' }) as string).share
+  expect(await share({ bots: ['해나'] })).toEqual({ name: '대패', sharing: true, sees: ['해나'] })
+  expect((await readFriends(shop.paths)).friends.find(one => one.name === '대패')!.shows).toEqual([hana.id])
+  expect(await share({ bots: ['봄비'] })).toEqual({ refused: 'No bot of yours is named 봄비.', yourBots: (await loadBots(shop.paths)).map(bot => bot.name) })
+  expect(await share({ bots: ['해나', '도담'] })).toEqual({ name: '대패', sharing: true, sees: ['해나', '도담'] })
+  expect((await readFriends(shop.paths)).friends.find(one => one.name === '대패')!.shows).toBeUndefined()
+  expect(await share({})).toEqual({ refused: 'Give who, and on or bots.' })
 })

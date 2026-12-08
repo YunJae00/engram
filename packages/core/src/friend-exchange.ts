@@ -10,7 +10,7 @@ import { changeRecordFile, readRecordFile } from './record-file.js'
 import { localDay } from './schedule.js'
 import type { VaultPaths } from './vault.js'
 
-export type Guarded = 'removed' | 'blocked' | 'rate' | 'too_long' | 'not_shared'
+export type Guarded = 'removed' | 'blocked' | 'rate' | 'too_long' | 'not_shared' | 'hidden'
 export const RATE_MINUTE = 10, RATE_DAY = 200, SHARED_DAYS = 14, LOG_LIST = 200, LOG_CHARS = 2_000, FILE_COUNT = 3, FILE_BYTES = 524_288, FILES_BYTES = 1_048_576, DAY_BYTES = 20_971_520
 
 export function guard(friend: Friend | undefined, question: string, now: Date, lastMinute: readonly number[]): Guarded | undefined {
@@ -82,11 +82,12 @@ export const REFUSED_WORDS: Record<string, string> = {
   declined: 'Their owner chose not to share that.', not_shared: 'They do not share their work status with you.', blocked: 'They no longer take questions from you.',
   removed: 'You are no longer their friend.', rate: 'They got too many questions; ask again later.', too_long: 'The question was too long for them.',
   no_answer: 'They gave no answer this time.', not_text: 'They take only text and small files.', file_refused: 'They could not take the attached files.',
+  hidden: 'That bot does not talk with you.',
   not_delivered: 'Their bot could not be reached for a day, so the question was not delivered; it can be sent again on request.',
 }
 
 export type OutboxState = 'queued' | 'sent' | 'answered' | 'refused' | 'undelivered'
-export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; task?: string; answer?: string; reason?: string }
+export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; bot?: string; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; task?: string; answer?: string; reason?: string }
 export const OUTBOX_OPEN = 50, OUTBOX_MS = 86_400_000
 
 const outboxPath = (paths: VaultPaths) => join(paths.cache, 'friend-outbox.json')

@@ -17,15 +17,24 @@ it('puts my bots first with the lead on top and teammates in hiring order, then 
   const rows = listRows(input({
     bots: [bot('b', '2026-03-01'), bot('lead', '2026-05-01', { primary: true }), bot('a', '2026-02-01')],
     friends: [
-      { room: 'friend-2', name: '하늘봇', owner: '하람', connected: false, turns: [] },
-      { room: 'friend-1', name: '바다봇', owner: '가온', connected: true, turns: [] },
-      { room: 'friend-3', name: '숲봇', owner: '하람', connected: true, turns: [] },
+      { room: 'friend-2', friend: 'h', name: '하늘봇', owner: '하람', connected: false, tells: true, turns: [] },
+      { room: 'friend-1', friend: 'g', name: '바다봇', owner: '가온', connected: true, tells: true, turns: [] },
+      { room: 'friend-3', friend: 'h', name: '숲봇', owner: '하람', connected: true, tells: false, avatar: { character: 'orb-blue' } as never, turns: [] },
     ],
   }))
   expect(rows.people.map(section => section.owner)).toEqual([undefined, '가온', '하람'])
   expect(rows.people[0]!.rows.map(one => one.room)).toEqual(['lead', 'a', 'b'])
-  expect(rows.people[2]).toMatchObject({ owner: '하람', connected: true })
-  expect(rows.people[2]!.rows.map(one => [one.room, one.kind, one.owner])).toEqual([['friend-2', 'friend', '하람'], ['friend-3', 'friend', '하람']])
+  expect(rows.people[2]).toMatchObject({ friend: 'h', owner: '하람', connected: true })
+  expect(rows.people[2]!.rows.map(one => [one.room, one.kind, one.owner, one.tells])).toEqual([['friend-2', 'friend', '하람', true], ['friend-3', 'friend', '하람', false]])
+  expect(rows.people[2]!.rows[1]!.avatar).toEqual({ character: 'orb-blue' })
+})
+
+it('two friends with the same name are two sections, one per friend', () => {
+  const rows = listRows(input({ friends: [
+    { room: 'friend-1', friend: 'x', name: '봄', owner: '하람', connected: true, tells: true, turns: [] },
+    { room: 'friend-2', friend: 'y', name: '여름', owner: '하람', connected: false, tells: true, turns: [] },
+  ] }))
+  expect(rows.people.slice(1).map(section => [section.friend, section.rows.map(one => one.name)])).toEqual([['x', ['봄']], ['y', ['여름']]])
 })
 
 it('a row carries the last said line, its time, who said it, unread replies since the room was seen, and live work', () => {
@@ -47,7 +56,7 @@ it('lists every bot once even when the store repeats or hides one, and the chats
   const said = (at: string) => [{ role: 'assistant' as const, text: at, at }]
   const rows = listRows(input({
     bots: [bot('lead', '2026-01-01', { primary: true, turns: said('2026-12-01') }), bot('x', '2026-01-02', { turns: said('2026-12-05') }), bot('x', '2026-01-02'), bot('quiet', '2026-01-03')],
-    friends: [{ room: 'friend-1', name: '바다봇', owner: '가온', connected: true, turns: said('2026-12-03') }],
+    friends: [{ room: 'friend-1', friend: 'g', name: '바다봇', owner: '가온', connected: true, tells: true, turns: said('2026-12-03') }],
   }))
   expect(rows.people[0]!.rows.map(one => one.room)).toEqual(['lead', 'x', 'quiet'])
   expect(rows.chats.map(one => one.room)).toEqual(['x', 'friend-1', 'lead'])

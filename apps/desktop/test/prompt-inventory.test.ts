@@ -22,7 +22,7 @@ import { buildJ11 } from '../../../packages/core/src/jobs/session-harvest.js'
 import { buildJ12 } from '../../../packages/core/src/jobs/resolve.js'
 import { buildJ13 } from '../../../packages/core/src/jobs/closure.js'
 import { MEMORY_MCP_TOOLS } from '../../../packages/core/src/mcp.js'
-import { BUILD_TOOL, FRIEND_PERSONA, HELPER_PERSONA, promptFor, promptParts, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
+import { BUILD_TOOL, friendPersona, HELPER_PERSONA, promptFor, promptParts, UTILITY_BASE, sessionFlags, SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
@@ -178,7 +178,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('session.retry-step', RETRY_STEP)
   add('session.commands-allowed', COMMANDS_ALLOWED)
   add('helper.persona', HELPER_PERSONA.who)
-  add('friend.persona', FRIEND_PERSONA.who)
+  add('friend.persona', friendPersona({ name: '{bot}', role: '{role}' }).who)
   add('tool.ask_owner', toolText(askOwnerTool({ ask: async () => false })))
   add('tool.ask_peer', toolText(askPeerTool({} as never)))
   add('lead.friends', friendsLine([{ name: '{bot}', owner: '{owner}', connected: true }, { name: '{bot 2}', owner: '{owner 2}', connected: false }]))

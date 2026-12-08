@@ -77,7 +77,7 @@ export { addRoutine, fillSlots, listRoutines, markRoutineRun, removeRoutine, ren
 export { parsePendingCall, type AgentLoopResult, type AgentLoopStep, type AgentTool, type FileCard } from './agent-loop.js'
 export { runBot, runToolSession, ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd } from './agent-session.js'
 export { sessionShape } from './agent-session-shape.js'
-export { promptFor, GREETING, HANDED_BACK, HELPER_PERSONA, FRIEND_PERSONA, type Persona, MODEL_TIER, SESSION_BASE, UTILITY_BASE, BUILD_TOOL, PLAN_RULE, type PromptContext, type ModelRole, type Tier } from './prompt.js'
+export { promptFor, GREETING, HANDED_BACK, HELPER_PERSONA, friendPersona, type Persona, MODEL_TIER, SESSION_BASE, UTILITY_BASE, BUILD_TOOL, PLAN_RULE, type PromptContext, type ModelRole, type Tier } from './prompt.js'
 export { addUnread, dropUnread, noteAction, noteDone, notePlan, latestRecord, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type JobPlan, type JobRecord } from './job-record.js'
 export { listRows, lineOf, turnKey, type ListBot, type ListFriend, type ListInput, type ListRow, type ListRows, type ListSection, type ListTurn } from './list-rows.js'
 export { recordBotSites } from './bots.js'
