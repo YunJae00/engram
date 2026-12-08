@@ -15,7 +15,7 @@ const now = new Date().toISOString()
 const row = (over: Partial<ListRow>): ListRow => ({ room: 'r', kind: 'bot', name: 'r', line: '', lang: 'ko', mine: false, unread: 0, working: false, ...over })
 const rows: ListRows = {
   people: [
-    { rows: [row({ room: 'lead', name: 'Openus', primary: true, line: '셋 다 정리했어요.', at: now, unread: 3 }), row({ room: 'jimin', name: '지민', working: true }), row({ room: 'seoyeon', name: '서연', line: '부산 날씨 알려줘', mine: true, at: now })] },
+    { rows: [row({ room: 'lead', name: 'Openus', primary: true, line: '셋 다 정리했어요.', at: now, unread: 3 }), row({ room: 'jimin', name: '지민', working: true }), row({ room: 'seoyeon', name: '서연', line: '강릉 바다 물때 봐줘', mine: true, at: now })] },
     { owner: '하람', connected: true, rows: [row({ room: 'friend-aa', kind: 'friend', name: '하늘', owner: '하람', connected: true })] },
   ],
   chats: [],
@@ -32,7 +32,7 @@ it('shows my profile, my bots first with the lead on top, then one section per f
   expect(html).toContain('My bots')
   expect(html).toContain('하람&#x27;s bots')
   expect(html).toContain('셋 다 정리했어요.')
-  expect(html).toContain('You: 부산 날씨 알려줘')
+  expect(html).toContain('You: 강릉 바다 물때 봐줘')
   expect(html).toContain('Working on it')
   expect(html.match(/data-testid="list-unread"[^>]*>3</g)).toHaveLength(1)
   expect(html).not.toContain('data-testid="list-no-friends"')

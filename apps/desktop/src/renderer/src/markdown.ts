@@ -149,6 +149,10 @@ export function restatedAnswers(messages: readonly (Filed & { role: string; evid
   return out
 }
 
+const SAFE_HREF = /^(?:https?:\/\/|mailto:|engram-artifact:)/i
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, char => HTML_ESCAPES[char]!)
+
 export function answerHtml(text: string, sourceUrls: string[] = []): string {
   const visible = answerText(text)
   const renderer = new marked.Renderer()
@@ -156,8 +160,10 @@ export function answerHtml(text: string, sourceUrls: string[] = []): string {
   renderer.link = token => {
     if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent)$/.test(token.href))
       return link(token).replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
-    return link(token)
+    return SAFE_HREF.test(token.href) ? link(token) : renderer.parser.parseInline(token.tokens)
   }
+  renderer.html = token => escapeHtml(token.text)
+  renderer.image = token => escapeHtml(token.text)
   const paragraph = renderer.paragraph.bind(renderer)
   renderer.paragraph = token => {
     const links = token.tokens.filter(item => item.type !== 'br' && (item.type !== 'text' || item.raw.trim()))

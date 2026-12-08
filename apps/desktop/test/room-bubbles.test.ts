@@ -20,7 +20,7 @@ const render = (messages: Parameters<typeof BotMessages>[0]['messages'], typing 
 
 it('an incoming run shows the sender\'s avatar and name once, each bubble, and the time beside the last bubble of each minute', () => {
   const html = render([
-    { role: 'user', text: '부산 날씨 알려줘', at: at(9, 0) },
+    { role: 'user', text: '강릉 바다 물때 봐줘', at: at(9, 0) },
     { role: 'assistant', text: '지금 확인할게요.', at: at(9, 0, 5) },
     { role: 'assistant', text: '부산은 맑아요.', at: at(9, 0, 30) },
     { role: 'assistant', text: '내일은 비가 와요.', at: at(9, 2) },
