@@ -76,6 +76,8 @@ test('two people become friends through the add-friend sheet, and one sees the o
   await expect(give.getByTestId('friend-outcome')).toContainText('Haram')
   await expect(take.getByTestId('friend-outcome')).toHaveAttribute('data-ok', 'true')
   await expect(take.getByTestId('friend-outcome')).toContainText('Sodam')
+  await expect(take.locator('.friend-code')).toHaveCount(0)
+  await expect(give.locator('.friend-code')).toHaveCount(0)
   await far.list.keyboard.press('Escape')
   await near.list.keyboard.press('Escape')
 
