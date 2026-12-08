@@ -1,6 +1,6 @@
 import { registerHooks } from 'node:module'
 import type { Engine, EngineEvent, EngineJobInput } from 'core'
-import { ClaudeEngine, closeVoices } from '../src/main/engine-claude.js'
+import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { resolveRunnerEngine } from './runner-engine.mts'
 import { runnerUserData } from './runner-electron.mts'
 import { runtimeInputs } from '../src/main/runner.js'
@@ -33,6 +33,6 @@ export async function sampleEngine(): Promise<SampleEngine> {
     engine, name: selected,
     last: () => ({ raw, job }),
     reset: () => { raw = null; job = null },
-    close: () => { if (inputs) { inputs.sessions.closeAll(); closeVoices(inputs) } else codex!.closeCodexSessions() },
+    close: () => { if (inputs) inputs.sessions.closeAll(); else codex!.closeCodexSessions() },
   }
 }

@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initLog } from '../src/main/flog.js'
-import { ClaudeEngine, closeVoices } from '../src/main/engine-claude.js'
+import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { resolveRunnerEngine } from './runner-engine.mts'
 import { runnerUserData } from './runner-electron.mts'
 import { loadCases, runCases, runtimeInputs, summaryTable } from '../src/main/runner.js'
@@ -30,7 +30,7 @@ const engine = inputs ? new ClaudeEngine(inputs, process.env['ENGRAM_RUNNER_PROF
 const started = Date.now()
 const dropSessions = (keys: string[]) => { for (const key of keys) if (inputs) inputs.sessions.closeMatching(key); else codex!.closeCodexSession(key) }
 const rows = await runCases(cases, engine, { out, workers: Number(arg('workers') ?? 2), deadlineMs: Number(arg('deadline') ?? 480) * 1000, team: teamRunner, dropSessions })
-if (inputs) { inputs.sessions.closeAll(); closeVoices(inputs) }
+if (inputs) inputs.sessions.closeAll()
 else codex!.closeCodexSessions()
 console.log(summaryTable(rows))
 console.log(`${rows.filter(row => row.pass).length}/${rows.length} passed in ${Math.round((Date.now() - started) / 1000)}s, traces in ${out}`)
