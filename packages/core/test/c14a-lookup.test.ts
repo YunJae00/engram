@@ -93,13 +93,13 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(fetched).toHaveLength(1)
   })
 
-  it('a row whose title does not say enough is the reader\'s to open: the search says so in its own lines and the lookup rule opens a page only for what no row shows', async () => {
+  it('a row whose title does not say enough is the reader\'s to open: the search says so in its own lines and a fact no row shows is read from the likeliest page before it is called missing', async () => {
     const out = await finder(four).tool.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(out).toContain('When a title does not say enough, open the article (read_pages).')
-    expect(out).toContain('open one (read_pages for several) only for a number none of them shows')
+    expect(out).toContain('When none of them shows it, open the likeliest one (read_pages for several) and answer from that page')
     const single = await finder(four, false).tool.run({ query: ASK, kind: 'news' }, { task: ASK })
     expect(single).toContain('When a title does not say enough, open the article. When fewer')
-    expect(single).toContain('open one only for a number none of them shows')
+    expect(single).toContain('When none of them shows it, open the likeliest one and answer from that page; a fact is missing only when a page you read lacks it.')
     expect(single).not.toContain('read_pages')
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember)).tool).toBeUndefined()
   })
