@@ -3,18 +3,19 @@ import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, isOpen, listTasks, loadBots, openSession, readOutbox, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
-import { friendDesk, roomOf, type Desk, type OwnerSaid } from '../src/main/friends.js'
+import { ANSWER_MS, friendDesk, roomOf, type AnswerPorts, type Desk, type OwnerSaid } from '../src/main/friends.js'
+import { ripe } from './helpers/fake-clock.js'
 import { stateTurn } from '../src/shared/rooms.js'
 
 const open: Desk[] = []
-afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
+afterEach(async () => { vi.useRealTimers(); await Promise.all(open.splice(0).map(desk => desk.close())) })
 
 type Script = (job: ToolSessionJob) => Promise<string>
 function engineOf(script: Script, jobs: ToolSessionJob[]): Engine {
   return { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await script(job) } } } as unknown as Engine
 }
 
-async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: OwnerSaid | ((words: string, signal: AbortSignal) => Promise<OwnerSaid>) = 'cancel', secrets: FriendSecrets = memorySecrets()) {
+async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: OwnerSaid | ((words: string, signal: AbortSignal) => Promise<OwnerSaid>) = 'cancel', secrets: FriendSecrets = memorySecrets(), tasks?: AnswerPorts['tasks']) {
   const root = await realpath(await mkdtemp(resolve('tmp/friend-answer-')))
   const paths = await initVault(join(root, 'vault'), { git: false })
   await createBot(paths, { name: bot })
@@ -23,15 +24,16 @@ async function side(hub: PairedHub, address: string, bot: string, person: string
     engine: async () => ({ engine: engineOf(script, jobs), guided: false }),
     owner: async (_room, _friend, words, signal) => { cards.push(words); return typeof owner === 'string' ? owner : owner(words, signal) },
     room: room => pushed.push(room),
+    ...tasks ? { tasks } : {},
   } })
   open.push(desk)
   return { paths, desk, secrets, address, jobs, cards, pushed }
 }
 
 const silent: Script = async () => '네.'
-async function workshop(farScript: Script, owner?: Parameters<typeof side>[5]) {
+async function workshop(farScript: Script, owner?: Parameters<typeof side>[5], tasks?: AnswerPorts['tasks']) {
   const hub = pairedHub()
-  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', silent), nuri = await side(hub, '127.0.0.2', '대패', '누리', farScript, owner)
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', silent), nuri = await side(hub, '127.0.0.2', '대패', '누리', farScript, owner, undefined, tasks)
   await recordFacts(nuri.paths, TEAM_MEMORY, [{ text: '의자 다리 네 개 깎기 끝', kind: 'done' }])
   await recordFacts(nuri.paths, PERSON_MEMORY, ['공방 열쇠는 화분 밑'])
   const { link } = await sodam.desk.invite() as { link: string }
@@ -161,6 +163,21 @@ it('what a friend may reach is read from the current record when a queued answer
     expect((await readExchanges(nuri.paths)).map(one => one.state), state).toEqual(['answered', state])
     expect((await said(sodam.paths, room)).slice(-2), state).toEqual(['대패: 책상은 가로 120이에요.', state])
   }
+})
+
+it('the answer clock covers only the model step: however long the answering side takes to read its own records first, the answer lands as written', async () => {
+  let slow = false
+  const { sodam, nuri, room } = await workshop(async () => '의자는 다 됐어요.', undefined, async () => {
+    if (slow) await new Promise(done => setTimeout(done, ANSWER_MS * 2))
+    return listTasks(nuri.paths)
+  })
+  slow = true
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  void sodam.desk.send(room, '의자 다 됐어?')
+  await ripe(async () => (await said(sodam.paths, room)).length > 1, 1_000, 20_000)
+  vi.useRealTimers()
+  expect(await said(sodam.paths, room)).toEqual(['me: 의자 다 됐어?', '대패: 의자는 다 됐어요.'])
+  expect(nuri.jobs).toHaveLength(1)
 })
 
 it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {

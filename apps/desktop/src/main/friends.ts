@@ -146,12 +146,12 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const run = (async (): Promise<Outcome> => {
       const ready = await deps.answer.engine()
       if (!ready) return { refused: 'no_answer' }
-      tick()
-      const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
       const fresh = await access(id, addressed)
       if ('refused' in fresh) return fresh
       bot = fresh.bot
       const shared = await sharedWith(deps.paths, fresh.friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
+      tick()
+      const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
       const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
