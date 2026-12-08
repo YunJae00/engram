@@ -55,7 +55,7 @@ it('a friend sees every bot the owner shows, and each one answers as itself with
     expect(await lastState(sodam.paths, row.room)).toBe(`${row.name}: ${row.name}예요.`)
     const job = nuri.jobs[n]!
     expect(job.tools.map(one => one.name)).toEqual(['ask_owner'])
-    expect(job.system).toContain(`You are ${row.name}${row.name === '끌' ? ', 마감 담당' : ''}, one of your owner's bots.`)
+    expect(job.system).toContain(`You are ${row.name}${row.name === '끌' ? ', 마감 담당' : ''}, your owner's bot,`)
     expect(job.prompt).toContain('의자 다리 네 개 깎기 끝')
     expect(`${job.system}${job.opening ?? ''}${job.prompt}`).not.toContain('화분')
   }
