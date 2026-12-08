@@ -20,7 +20,7 @@ async function main() {
   })
   try {
     const page = await app.firstWindow({ timeout: 120000 })
-    await page.getByTestId('shell').waitFor({ timeout: 120000 })
+    await page.getByTestId('list-window').waitFor({ timeout: 120000 })
     const index = join(root, 'vault/workspace/.engram/vectors.json')
     const until = Date.now() + 180000
     let metadata

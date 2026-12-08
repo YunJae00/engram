@@ -1,5 +1,4 @@
 export async function run(page, { expect }) {
-  await expect(page.getByTestId('topbar')).toBeVisible()
-  await expect(page.getByTestId('bots-view')).toBeVisible()
-  return { ok: true, evidence: `shell, topbar and bots-view visible; title "${await page.title()}"` }
+  for (const id of ['list-profile', 'list-search-open', 'list-plus', 'list-tab-people', 'list-tab-chats', 'list-settings']) await expect(page.getByTestId(id)).toBeVisible()
+  return { ok: true, evidence: `list window with profile, search, plus, tabs and settings visible; title "${await page.title()}"` }
 }

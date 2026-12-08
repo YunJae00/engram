@@ -38,6 +38,7 @@ async function launch(name, log) {
   const { _electron, expect } = (await import(pathToFileURL(req.resolve('@playwright/test')).href)).default
   const core = await import(pathToFileURL(join(REPO, 'packages/core/src/index.ts')).href)
   const nav = await import(pathToFileURL(join(DESKTOP, 'e2e/navigation.ts')).href)
+  const windows = await import(pathToFileURL(join(DESKTOP, 'e2e/room-window.mjs')).href)
   const scenario = await import(pathToFileURL(join(SCENARIO_DIR, `${name}.mjs`)).href)
 
   const root = await mkdtemp(join(OUT_DIR, `${name}-vault-`))
@@ -65,11 +66,11 @@ async function launch(name, log) {
   app.process().stdout?.pipe(log, { end: false })
   app.process().stderr?.pipe(log, { end: false })
   try {
-    const page = await app.firstWindow()
+    const page = await windows.listWindow(app, 60_000)
     page.on('pageerror', (err) => log.write(`[renderer pageerror] ${err.stack ?? err}\n`))
     page.on('console', (msg) => log.write(`[renderer ${msg.type()}] ${msg.text()}\n`))
-    await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-    return await scenario.run(page, { app, paths, expect, openActivity: nav.openActivity, log })
+    await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60_000 })
+    return await scenario.run(page, { app, paths, expect, roomWindow: (room) => windows.roomWindow(app, room), log })
   } finally {
     await nav.closeTestApp(app)
     await rm(root, { recursive: true, force: true })

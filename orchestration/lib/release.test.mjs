@@ -1,9 +1,9 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { smokeState, unmergedReleaseWork } from './release.mjs'
+import { releasePaths, smokeState, unmergedReleaseWork } from './release.mjs'
 
 const job = (name, status, conclusion = null) => ({ name, status, conclusion })
 
@@ -74,5 +74,51 @@ describe('unmerged release work', () => {
     git(next, 'merge', '--no-edit', 'origin/factory/eo52-smoke')
     const left = await unmergedReleaseWork(next, { remote: 'origin', since: 'v0.8.147' })
     expect(left).toEqual([])
+  })
+})
+
+const REPO = join(import.meta.dirname, '../..')
+
+function bracedValue(text, start) {
+  let depth = 0
+  for (let at = start; at < text.length; at++) {
+    if (text[at] === '{') depth++
+    else if (text[at] === '}' && --depth === 0) return text.slice(start + 1, at)
+  }
+  return ''
+}
+
+function rendererTestIds() {
+  const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? walk(join(dir, one.name)) : [join(dir, one.name)])
+  const exact = new Set()
+  const shaped = []
+  for (const file of walk(join(REPO, 'apps/desktop/src/renderer')).filter(name => name.endsWith('.tsx'))) {
+    const text = readFileSync(file, 'utf8')
+    for (const match of text.matchAll(/(?:data-testid|testId)=(?:"([^"]+)"|\{)/g)) {
+      if (match[1]) { exact.add(match[1]); continue }
+      const value = bracedValue(text, match.index + match[0].length - 1)
+      for (const literal of value.matchAll(/'([^']+)'|"([^"]+)"/g)) exact.add(literal[1] ?? literal[2])
+      for (const template of value.matchAll(/`([^`]+)`/g)) shaped.push(new RegExp(`^${template[1].split(/\$\{[^}]*\}/).map(part => part.replace(/[.*+?^()|[\]\\]/g, '\\$&')).join('.+')}$`))
+    }
+  }
+  return id => exact.has(id) || shaped.some(shape => shape.test(id))
+}
+
+describe('release-path scripts and the renderer', () => {
+  it('every test id a release-path script waits for is one the renderer still draws', () => {
+    const exists = rendererTestIds()
+    const missing = releasePaths(REPO).filter(file => file.endsWith('.mjs')).flatMap(file => {
+      const text = readFileSync(join(REPO, file), 'utf8')
+      return [...text.matchAll(/getByTestId\(\s*['"]([^'"]+)['"]/g)].map(match => match[1]).filter(id => !exists(id)).map(id => `${file}: ${id}`)
+    })
+    expect(missing).toEqual([])
+  })
+
+  it('a removed screen id is caught and a composed id is found', () => {
+    const exists = rendererTestIds()
+    expect(exists('shell')).toBe(false)
+    expect(exists('list-window')).toBe(true)
+    expect(exists('bots-input-send')).toBe(true)
+    expect(exists('list-row-bot-1')).toBe(true)
   })
 })
