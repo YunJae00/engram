@@ -8,10 +8,10 @@ const e2e = join(root, 'apps/desktop/e2e')
 const SMOKE = ['shell.spec.ts']
 const AREAS = [
   [/notices|Notices|schedule/, ['tasks.spec.ts', 'routines.spec.ts', 'layout.spec.ts']],
-  [/session-menu|office-tools/, ['chat.spec.ts', 'work-evidence.spec.ts', 'page-hands.spec.ts']],
-  [/native\/desktop\/|desktop-quiet|desktop-agent|desktop-control|desktop-host|desktop-access|desktop-sequence|desktop-overlay|application-work|desktop-tools|desktop-quiet-tools/, ['computer-control.spec.ts', 'work-evidence.spec.ts', 'developers-unreachable.spec.ts']],
+  [/session-menu|office-tools/, ['chat.spec.ts', 'page-hands.spec.ts']],
+  [/native\/desktop\/|desktop-quiet|desktop-agent|desktop-control|desktop-host|desktop-access|desktop-sequence|desktop-overlay|application-work|desktop-tools|desktop-quiet-tools/, ['computer-control.spec.ts', 'developers-unreachable.spec.ts']],
   [/engine-|brain-connections|KeyConnection|account-profiles|codex-|claude-runtime|engine-signin|EngineSettings|ModelPicker|ai-selection/, ['engine-settings.spec.ts', 'key-connections.spec.ts', 'ai-card-layout.spec.ts', 'ai-recovery.spec.ts', 'connection-state.spec.ts', 'developers-unreachable.spec.ts']],
-  [/agent-session|agent-loop|agent-prompt|task-runner|task-result|result-check|chat|Composer|Conversation|conversation|queued|interim|evidence/, ['chat.spec.ts', 'chat-attachments.spec.ts', 'chat-save.spec.ts', 'queued-messages.spec.ts', 'quick-bot.spec.ts', 'conversation-polish.spec.ts', 'list-rows.spec.ts', 'work-evidence.spec.ts']],
+  [/agent-session|agent-loop|agent-prompt|task-runner|task-result|result-check|chat|Composer|Conversation|conversation|queued|interim|evidence/, ['chat.spec.ts', 'chat-attachments.spec.ts', 'chat-save.spec.ts', 'queued-messages.spec.ts', 'quick-bot.spec.ts', 'conversation-polish.spec.ts', 'list-rows.spec.ts']],
   [/renderer\/src\/App\.tsx|\.css$|Shell|layout|Sidebar|activity|Tour|onboarding|Onboarding|appearance|update/, ['layout.spec.ts', 'shell.spec.ts', 'appearance.spec.ts', 'activity-ui.spec.ts', 'onboarding.spec.ts']],
   [/routine|learning/, ['routines.spec.ts']],
   [/browser|page-|web-|live-view|mirror|preview|agent-courier|bot-tools|search-|stalled-/, ['page-hands.spec.ts', 'page-front.spec.ts', 'browser-preview.spec.ts', 'native-browser.spec.ts', 'live-view.spec.ts', 'chat.spec.ts']],

@@ -40,7 +40,6 @@
   { "path": "apps/desktop/src/main/", "token": "engram-*", "reason": "temporary folder, log file and object-group names" },
   { "path": "apps/desktop/src/main/", "token": "engram-/", "reason": "skill folder prefix of skills already written to vaults" },
   { "path": "packages/core/src/", "token": "engram-*", "reason": "skill folder prefix of skills already written to vaults" },
-  { "path": "apps/desktop/src/main/dev-workspace.ts", "token": "engram/", "reason": "git branch prefix of existing developer worktrees" },
   { "path": "apps/desktop/src/main/", "token": "data-engram-*", "reason": "DOM attribute names the page tools set" },
   { "path": "apps/desktop/src/main/page-listeners.ts", "token": "w.__engramClickListeners", "reason": "page global set by the page tools" },
   { "path": "apps/desktop/src/main/", "token": "EngramDesktop*", "reason": "file names of the bundled native desktop helper" },

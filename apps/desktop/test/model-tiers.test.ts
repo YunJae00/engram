@@ -29,7 +29,6 @@ import { claudeEngine, claudeInputs, closeClaudeSessions } from '../src/main/eng
 import { SessionPool, signatureOf } from '../src/main/engine-claude-session.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { botNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
-import { DEV_DEFAULTS } from '../src/main/dev-store.js'
 import { workerPool } from '../src/main/worker-pool.js'
 import { refreshEngines, resolveEngines } from '../src/main/vault.js'
 import { checkAISelection } from '../src/main/check-ai.js'
@@ -120,7 +119,6 @@ describe('no Codex on in-app paths', () => {
     expect(new Set(fixture.created)).toEqual(new Set(['claude']))
   })
 
-  it('defaults developer mode to Claude', () => { expect(DEV_DEFAULTS.provider).toBe('claude') })
 })
 
 describe('Claude command sandbox', () => {

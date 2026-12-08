@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const source = (file: string): string => readFileSync(resolve(file), 'utf8')
 const lines = (file: string, pattern: RegExp): string[] => source(file).split('\n').flatMap((text, at) => pattern.test(text) ? [`${file}:${at + 1}`] : [])
-const PRODUCT = ['packages/core/src/agent-session.ts', 'packages/core/src/agent-loop.ts', 'packages/core/src/engine/types.ts', 'apps/desktop/src/main/engine-claude-session.ts', 'apps/desktop/src/main/codex-native.ts', 'apps/desktop/src/main/dev-codex.ts', 'apps/desktop/src/main/answer.ts', 'apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/runner.ts', 'apps/desktop/src/main/team-runner.ts', 'apps/desktop/src/main/aside-ipc.ts', 'apps/desktop/src/main/midstream-followup.ts']
+const PRODUCT = ['packages/core/src/agent-session.ts', 'packages/core/src/agent-loop.ts', 'packages/core/src/engine/types.ts', 'apps/desktop/src/main/engine-claude-session.ts', 'apps/desktop/src/main/codex-native.ts', 'apps/desktop/src/main/answer.ts', 'apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/runner.ts', 'apps/desktop/src/main/team-runner.ts', 'apps/desktop/src/main/aside-ipc.ts', 'apps/desktop/src/main/midstream-followup.ts']
 
 describe('where a message that comes mid-answer can erase shown words', () => {
   it('never drops shown words: no first line is hidden and no reset of the answer erases text', () => {

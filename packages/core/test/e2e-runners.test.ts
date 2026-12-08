@@ -21,7 +21,7 @@ describe('e2e schedules', () => {
   it('selects the affected area and explicit specs', () => {
     const result = run('e2e-affected', 'apps/desktop/src/main/desktop-quiet.ts')
     expect(result).toContain('computer-control.spec.ts')
-    expect(result).toContain('work-evidence.spec.ts')
+    expect(result).toContain('developers-unreachable.spec.ts')
     expect(result).not.toContain('app-reset.spec.ts')
     expect(run('e2e-affected', 'apps/desktop/e2e/queued-messages.spec.ts')).toContain('queued-messages.spec.ts')
   })

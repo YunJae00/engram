@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { brainConnection, brainConnectionDto, clearBrainConnection, codexProviderOverrides, connectionEnvironment, connectionModels, hasBrainConnection, loadBrainConnections, probeConnection, setBrainConnection, validateConnectionInput } from '../src/main/brain-connections.js'
+import { brainConnection, brainConnectionDto, clearBrainConnection, codexProviderOverrides, connectionEnvironment, hasBrainConnection, loadBrainConnections, probeConnection, setBrainConnection, validateConnectionInput } from '../src/main/brain-connections.js'
 
 beforeEach(async () => {
   fake.dir = await mkdtemp(join(process.cwd(), 'tmp', 'engram-connections-')); fake.encryption = true; fake.profile = 'system'; fake.decryptFailure = false
@@ -54,7 +54,7 @@ describe('a brain reached by key', () => {
     ])
   })
 
-  it('checks the key against the address and lists the models it offers', async () => {
+  it('checks the key against the address', async () => {
     await setBrainConnection('claude', { baseUrl: 'https://gateway.example/claude', key: 'tok', model: 'claude-sonnet-5' })
     const calls: { url: string; headers: Record<string, string> }[] = []
     const fetchImpl = (async (url: string, init: { headers: Record<string, string> }) => {
@@ -63,10 +63,6 @@ describe('a brain reached by key', () => {
     }) as unknown as typeof fetch
     expect(await probeConnection('claude', fetchImpl)).toEqual({ ok: true, status: 200 })
     expect(calls[0]).toEqual({ url: 'https://gateway.example/claude/v1/messages', headers: { 'x-api-key': 'tok', authorization: 'Bearer tok', 'anthropic-version': '2023-06-01', 'content-type': 'application/json' } })
-    expect(await connectionModels('claude', fetchImpl)).toEqual([
-      { value: 'claude-sonnet-5', label: 'Claude Sonnet 5', detail: 'https://gateway.example/claude' },
-      { value: 'gpt-5.6-terra', label: 'gpt-5.6-terra', detail: 'https://gateway.example/claude' },
-    ])
     const denied = (async () => new Response('', { status: 401 })) as unknown as typeof fetch
     expect(await probeConnection('claude', denied)).toMatchObject({ ok: false, status: 401, message: expect.stringContaining('did not accept') })
     const down = (async () => { throw new Error('ECONNRESET') }) as unknown as typeof fetch
