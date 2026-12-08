@@ -1451,9 +1451,9 @@ input.bot-keep-name { border: 0; background: var(--panel-bg); box-shadow: inset 
 .bots-write .chat-write { min-height: 44px; box-sizing: border-box; padding: 6px; border-radius: var(--radius-pill); }
 .bots-write[data-multiline] .chat-write, .bots-write .chat-write:has(> .chat-file-list) { border-radius: 22px; }
 .bots-write .chat-write textarea { min-height: 30px; max-height: min(186px, 28vh); padding: 4px var(--space-1); }
-.bots-write .chat-write > .chat-file-list { max-height: min(112px, 22vh); overflow-y: auto; padding: 2px; }
+.bots-write .chat-write > .chat-file-list { max-height: min(120px, 26vh); overflow-y: auto; padding: 2px; }
 .bots-write .chat-file-card.media { width: 128px; }
-.bots-write .chat-file-card :is(img, video) { max-height: 64px; }
+.bots-write .chat-file-card :is(img, video) { max-height: 48px; }
 .bots-write .chat-write-footer { min-height: 30px; }
 .bots-write .model-picker-btn { height: 30px; }
 .bots-write .chat-add-button { width: 28px; height: 28px; }
