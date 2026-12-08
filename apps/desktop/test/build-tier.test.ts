@@ -13,7 +13,7 @@ const names = (tools: { name: string }[]): string[] => tools.map(tool => tool.na
 const noAttachments = { context: '', paths: [], evidencePaths: [], tools: [] }
 const READS = [
   'ask_peer', 'ask_person', 'assign', 'choose', 'connect', 'desk_activity', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook',
-  'find_files', 'find_procedure', 'find_skills', 'friend', 'hover', 'keep_in_mind', 'look', 'notifications', 'open_page', 'open_skill', 'page_each',
+  'find_files', 'find_procedure', 'friend', 'hover', 'keep_in_mind', 'look', 'notifications', 'open_page', 'page_each',
   'page_steps', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit', 'propose_note', 'read_attachment', 'read_note', 'read_open_page',
   'read_pages', 'reveal', 'run_procedure', 'schedule', 'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer',
   'stop', 'team', 'teammate_settings', 'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'work_calculate',
@@ -21,7 +21,7 @@ const READS = [
 const ACTS = [
   'app_press', 'app_read', 'app_set', 'app_text', 'capture_evidence', 'compose_live_document', 'desktop_action', 'desktop_sequence',
   'edit_live_document', 'excel_read', 'excel_workbooks', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package',
-  'keep_how_to', 'list_apps', 'list_windows', 'look_desktop', 'open_app', 'outlook_calendar', 'outlook_draft', 'outlook_mail', 'outlook_read',
+  'find_skills', 'keep_how_to', 'list_apps', 'open_skill', 'list_windows', 'look_desktop', 'open_app', 'outlook_calendar', 'outlook_draft', 'outlook_mail', 'outlook_read',
   'permission_state', 'ppt_build', 'ppt_edit', 'ppt_read', 'read_desktop', 'read_live_document', 'render_file', 'system_volume', 'word_edit',
   'word_read', 'word_write',
 ]

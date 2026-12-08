@@ -51,7 +51,7 @@ const recorder = (id: EngineId, jobs: ToolSessionJob[]): Engine => ({
   run: async function* () { yield { type: 'result', text: '' } },
   runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '됐어요.' } },
 }) as unknown as Engine
-const tool = (name: string): AgentTool => ({ name, description: `does ${name}`, argsSchema: { type: 'object', properties: { q: { type: 'string' } } }, run: async () => '' })
+const tool = (name: string): AgentTool => ({ name, acts: false, description: `does ${name}`, argsSchema: { type: 'object', properties: { q: { type: 'string' } } }, run: async () => '' })
 const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_chats', 'keep_in_mind', 'schedule', 'offer_study'].map(tool)
 const native: NativeTools = { cwd: '/vault/workspace/tasks/bot-1', readRoots: [], workspace: '/vault/workspace', mode: 'once', decide: async () => ({ behavior: 'allow' }) }
 const toolText = (tools: readonly { name: string; description: string; argsSchema: object }[]) => tools.map(one => `${one.name}${one.description}${JSON.stringify(one.argsSchema)}`).join('')

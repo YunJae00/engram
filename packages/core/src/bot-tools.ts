@@ -189,7 +189,7 @@ ${note.body.slice(0, 2_000)}`
       },
     },
     {
-      name: 'open_skill', acts: false,
+      name: 'open_skill', acts: true,
       description:
         'Read a saved how-to in full by its exact name; path reads a reference file inside that how-to. Files over 100 KB are refused.',
       argsSchema: { type: 'object', properties: { name: { type: 'string' }, path: { type: 'string' } }, required: ['name'] },
@@ -258,7 +258,7 @@ ${note.body.slice(0, 2_000)}`
   ]
 
   tools.push({
-    name: 'find_skills', acts: false,
+    name: 'find_skills', acts: true,
     description: 'Find up to five saved how-tos by topic. Returns names and descriptions, not permission to act.',
     argsSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['query'], additionalProperties: false },
     async run(args) {
