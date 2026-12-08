@@ -18,7 +18,7 @@ const page = (query: string, rows: string[]): string => [`results for "${query}"
 const row = (url: string, title: string, snippet: string, day = '11월 18일'): string => `- ${title} — ${url} — ${snippet} — ${day}`
 function search(outs: string[], tick?: () => void): AgentTool & { queries: string[] } {
   const queries: string[] = []
-  return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); tick?.(); return outs.shift() ?? page(String(args['query']), []) } }
+  return { queries, name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => { queries.push(String(args['query'])); tick?.(); return outs.shift() ?? page(String(args['query']), []) } }
 }
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
 const tick = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
@@ -41,11 +41,11 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
     const opened: string[] = [], quick: string[] = []
     const city = (text: string): string => CITIES.find(one => text.includes(one)) ?? '서울'
-    const searchTool: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
+    const searchTool: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => {
       const q = String(args['query']), at = city(q); await tick(20)
       return page(q, [row(WEATHER(at), `${at} 날씨`, CITY[at]!.page), row(`https://news.example/${encodeURIComponent(at)}`, `${at} 오늘 날씨 요약`, `${at} 지역 소식`)])
     } }
-    const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "날씨"' } }
+    const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, acts: false, run: async args => { opened.push(String(args['url'])); return 'page "날씨"' } }
     const run: Run = async (deps, prompt, options = {}) => {
       options.onStart?.()
       const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', at = city(part)

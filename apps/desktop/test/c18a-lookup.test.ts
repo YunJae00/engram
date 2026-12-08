@@ -24,11 +24,11 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
     const opened: string[] = [], quick: string[] = []
     const town = (text: string): string => TOWNS.find(one => text.includes(one)) ?? '울산'
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => {
       const q = String(args['query']), at = town(q); await tick(20)
       return results(q, [`- ${at} 케이블카 요금 안내 — ${FEE(at)} — ${at} 케이블카 이용 안내 — 11월 20일`, `- ${at} 여행 소식 — https://news.example/${encodeURIComponent(at)} — ${at} 관광 이야기 — 11월 19일`])
     } }
-    const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, run: async args => {
+    const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, acts: false, run: async args => {
       const url = String(args['url']), at = town(decodeURIComponent(url)); opened.push(url); await tick(20)
       return at === '안동' ? 'that did not work: the page did not load' : `page "${at} 케이블카 요금 안내":\n${at} 케이블카 요금 안내\n어른(대인) 왕복 1만 8천 원, 어린이 1만 3천 원. 매일 9시부터 운행해요.`
     } }

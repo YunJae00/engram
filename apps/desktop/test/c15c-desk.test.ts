@@ -20,7 +20,7 @@ const FIXED = '장점\n\n- 가벼워서 오래 껴도 편해요\n- 노이즈 캔
 async function deskTurn(draft: string, said = ASK, source = SOURCE) {
   const jobs: ToolSessionJob[] = [], seen: string[] = []
   const quick = vi.fn(async () => '{"problems":[]}')
-  const read: AgentTool = { name: 'file_read', description: 'reads a saved file', argsSchema: { type: 'object' }, run: async () => source }
+  const read: AgentTool = { name: 'file_read', description: 'reads a saved file', argsSchema: { type: 'object' }, acts: false, run: async () => source }
   const engine = { id: 'mock', desktopToolIsolation: true, quick, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
     jobs.push(job)
     const out = await job.tools.find(tool => tool.name === 'file_read')!.run({ path: 'memo.md' })

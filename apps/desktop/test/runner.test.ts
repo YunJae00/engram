@@ -59,7 +59,7 @@ describe('a lead step while its teammates are at work', () => {
       return job.tools.some(tool => tool.name === 'open_page') ? '| 빵집 | 여는 시간 |\n|---|---|\n| 밀밭 | 6:30 |' : '계속 알아보는 중이에요.'
     })
     const world = await openWorld(await temp(), engine)
-    const tools = ['open_page', 'search_web', 'search_chats', 'assign', 'steer', 'stop', 'send_message'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
+    const tools = ['open_page', 'search_web', 'search_chats', 'assign', 'steer', 'stop', 'send_message'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: name === 'send_message', run: async () => '' }))
     const native = { cwd: world.paths.workspace } as NativeTools
     const task = await createTask(world.paths, '새벽에 여는 빵집 두 곳 알아보고 그동안 단골집 사장님께 문자 보내줘', world.botId)
     const mate = (role: string, state: TeamMember['state']): TeamMember => ({ id: role, parentId: null, depth: 1, role, brief: '새벽 빵집 조사', background: true, state, sessionKey: `team-${role}`, hiredAt: new Date().toISOString() })

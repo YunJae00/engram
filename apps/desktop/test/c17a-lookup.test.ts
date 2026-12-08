@@ -24,7 +24,7 @@ async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const since = Date.now(), searches: { town: string; at: number; query: string }[] = [], quick: string[] = [], models: string[] = []
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => {
     const q = String(args['query']), town = TOWNS.find(one => q.includes(one)) ?? '목포', n = searches.length
     searches.push({ town, at: Date.now() - since, query: q }); await tick(opts.searchMs)
     return results(q, [`- ${town} 케이블카 소식 ${n} — https://news.example/${n} — ${town} 관광 이야기 — 11월 2일`, `- ${town} 케이블카 요금 안내 ${n} — ${PAGE(town)}/${n} — 대인 왕복 2만 3천 원 — 11월 20일`])

@@ -43,7 +43,10 @@ it('gives the build step the task folder and no teammate a folder of its own, si
   expect(existsSync(join(lead.cwd, 'team'))).toBe(false)
   expect((await lead.decide('Write', { file_path: 'part.md', content: '' })).behavior).toBe('allow')
   expect((await lead.decide('Read', { file_path: join(lead.cwd, 'brief.md') })).behavior).toBe('allow')
-  expect(readFileSync(new URL('../src/main/native-tools.ts', import.meta.url), 'utf8')).not.toMatch(/options\.member/)
+  const source = (file: string) => readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')
+  for (const file of ['ipc.ts', 'team-runner.ts']) expect(source(file)).not.toMatch(/\bmember:|nativeFor/)
+  expect(source('team-runner.ts')).toContain('const menu = chatMenu(await kit.toolsFor(lane))')
+  expect(source('team-runner.ts')).not.toMatch(/\bnative\b/)
 })
 
 it.skipIf(process.platform === 'win32')('refuses folders and files that redirect outside through a link', async () => {

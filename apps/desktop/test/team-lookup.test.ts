@@ -8,7 +8,7 @@ import { assigned } from './assigned.js'
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Seen = { tools: string[]; available: AgentTool[]; options: NonNullable<Parameters<Run>[2]> }
-const tool = (name: string): AgentTool => ({ name, description: '', argsSchema: {}, run: async () => name })
+const tool = (name: string): AgentTool => ({ name, description: '', argsSchema: {}, acts: ['app_click', 'excel_write'].includes(name), run: async () => name })
 const ACCEPTED = { ok: true, note: AUTO_REVIEW }
 const handBack = (tools: AgentTool[], text: string, url: string) => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [url] }], status: 'done' }, { task: '' })
 
@@ -129,7 +129,7 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
   const created = await createTask(paths, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 알려줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const address = (query: string) => `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at ${address(String(args['query']))}:\n14도` }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => `results for "${String(args['query'])}" at ${address(String(args['query']))}:\n14도` }
   const started: number[] = []
   const run: Run = async (deps, prompt, options = {}) => {
     started.push(Date.now())
@@ -166,7 +166,7 @@ it('c6: results early leave room for a second search; results late say to hand b
     const paths = { cache: join(await mkdtemp(join(temporary, 'engram-team-gate-')), '.engram') } as unknown as VaultPaths
     const created = await createTask(paths, '픽셀 11 가격 조사해줘', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { ran++; return `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 픽셀 11 999유로 — https://ko.vidabytes.com/pixel-11/` } }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => { ran++; return `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 픽셀 11 999유로 — https://ko.vidabytes.com/pixel-11/` } }
     const run: Run = async (deps, _prompt, options = {}) => {
       options.onStart?.()
       const tool = deps.tools.find(t => t.name === 'search_web')!

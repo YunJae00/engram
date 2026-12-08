@@ -16,7 +16,7 @@ const fake = (lead: (job: ToolSessionJob) => Promise<string>): Engine => ({
   run: async function* () { yield { type: 'result', text: '' } },
   runTools: async (job: ToolSessionJob) => ({ answer: await lead(job) }),
 }) as unknown as Engine
-const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' })
+const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, ...(name === 'ask_teammate' ? {} : { acts: name === 'desktop_click' }), run: async () => '' })
 const MENU = ['search_web', 'open_page', 'file_read', 'ask_person', 'assign', 'steer', 'stop', 'team', 'schedule', 'ask_teammate', 'keep_in_mind', 'file_move', 'press', 'desktop_click'].map(tool)
 
 async function florist(engine: Engine) {

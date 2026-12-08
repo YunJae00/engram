@@ -28,7 +28,7 @@ async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const models: string[] = [], quick: string[] = [], searches: string[] = []
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async (args, context) => {
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async (args, context) => {
     const q = String(args['query']); searches.push(q); await tick(opts.searchMs ?? 0, context.signal)
     const town = Object.keys(PAGE).find(name => q.includes(name)) ?? '강릉'
     return results(q, [`- ${town} 이번 주말 파도 1m 안팎 — ${PAGE[town]} — 예보 — 11월 20일`])
@@ -146,7 +146,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
   it('"멈춰" during a desk build the lead handed to the build step ends the build at once and ends the turn as stopped: no reply is posted for a file that was not made', async () => {
     const stop = new AbortController()
     let built: Promise<string> | undefined
-    const build: AgentTool = { name: 'word_write', description: '', argsSchema: { type: 'object', properties: {}, required: [] }, run: (_args, context) => new Promise<string>((_resolve, reject) => context.signal!.addEventListener('abort', () => reject(new Error('stopped')))) }
+    const build: AgentTool = { name: 'word_write', description: '', argsSchema: { type: 'object', properties: {}, required: [] }, acts: true, run: (_args, context) => new Promise<string>((_resolve, reject) => context.signal!.addEventListener('abort', () => reject(new Error('stopped')))) }
     const engine = new class extends MockEngine { async runTools(job: ToolSessionJob): Promise<ToolSessionResult> {
       const handOff = job.tools.find(tool => tool.name === 'build')
       if (handOff) { await Promise.resolve(handOff.run({ what: '회고 메모 워드' }, { task: '' })).catch(() => undefined); return { answer: '' } }

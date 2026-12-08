@@ -44,7 +44,7 @@ describe('7. relative days come from one calendar on every lead step; nothing re
 
   it('a place changed while the lead\'s search runs reaches that same turn, and the one answer is about the new place, well inside the lookup cap', async () => {
     const queries: string[] = [], waiting: string[] = []
-    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async args => { const q = String(args['query']); queries.push(q); if (queries.length === 1) waiting.push('아 목포 말고 순천으로 봐줘'); await tick(MS.search); return `results for "${q}"\n- ${q} — ${PAGE(q)}` } }
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async args => { const q = String(args['query']); queries.push(q); if (queries.length === 1) waiting.push('아 목포 말고 순천으로 봐줘'); await tick(MS.search); return `results for "${q}"\n- ${q} — ${PAGE(q)}` } }
     const engine = leadOnly(async job => {
       const first = await job.tools.find(tool => tool.name === 'search_web')!.run({ query: '목포 오늘 일몰' })
       const text = typeof first === 'string' ? first : first.text
@@ -80,7 +80,7 @@ async function split(tag: string, towns: string[]) {
   const firstPrompts: string[] = []
   let quick = 0
   const town = (text: string): string => [...towns, '군산'].find(one => text.includes(one)) ?? towns[0]!
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => {
     const q = String(args['query']), c = town(q); await tick(MS.search)
     return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, 'Results, each as title — its own address — what it says — its date.', `- ${c} 일몰 — ${PAGE(c)} — 오늘 해 지는 시각 오후 5시 19분 — 11월 18일`, `- ${c} 노을 명소 — https://trip.example/${encodeURIComponent(c)} — 사진 찍기 좋은 곳 — 11월 2일`].join('\n')
   } }

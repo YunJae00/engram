@@ -26,7 +26,7 @@ test('a replacement said mid-work reaches the running turn as the person said it
   await inDir(async dir => {
     const drafts = ['리스본은 지금 맑고 17도예요.', '포르투는 지금 구름 많고 15도예요. [포르투갈 기상청](https://www.ipma.pt/pt/)']
     const { engine, jobs } = engineOf(async (_job, call) => drafts[call - 1]!)
-    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async () => 'results for "x"\n1. x' }
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => 'results for "x"\n1. x' }
     const waiting = ['아 리스본 말고 포르투로 봐 줄래']
     const { result } = await answer(await openWorld(dir, engine), '리스본 지금 날씨 좀 볼래', { tools: [search], takeSteer: () => waiting.splice(0) })
     expect(jobs).toHaveLength(2)
@@ -44,7 +44,7 @@ test.each([
   await inDir(async dir => {
     const waiting: string[] = []
     let searchSignal: AbortSignal | undefined
-    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async (args, context) => {
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async (args, context) => {
       searchSignal = context.signal
       waiting.push(said)
       await new Promise(resolve => setTimeout(resolve, 40))
@@ -65,7 +65,7 @@ test.each([
 test('a change said before the lead calls anything reaches the lead at its first call, and the search it runs is its own, on the new subject', async () => {
   await inDir(async dir => {
     const queries: string[] = []
-    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: async args => { queries.push(String(args['query'])); return `results for "${String(args['query'])}"` } }
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async args => { queries.push(String(args['query'])); return `results for "${String(args['query'])}"` } }
     const waiting = ['참, 강릉 말고 속초 쪽으로 해줘']
     const { engine, jobs } = engineOf(async job => {
       const first = await searchText(job, '강릉 바다 수온')
@@ -84,7 +84,7 @@ test('stopping the whole turn while a search hangs ends the turn, cancels that s
   await inDir(async dir => {
     const turn = new AbortController()
     let searchSignal: AbortSignal | undefined
-    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, run: (_args, context) => new Promise<string>((_, reject) => {
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: (_args, context) => new Promise<string>((_, reject) => {
       searchSignal = context.signal
       context.signal?.addEventListener('abort', () => reject(new Error('canceled')), { once: true })
       setTimeout(() => turn.abort(), 20)

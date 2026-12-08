@@ -100,7 +100,7 @@ async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSea
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
   const calls: { kind: string; at: number }[] = []
   const wait = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => { const timer = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true }) })
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async (args, context) => {
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async (args, context) => {
     const q = String(args['query']), place = town(q); calls.push({ kind: 'search', at: Date.now() }); hooks.onSearch?.(); await wait(timing.searchMs, context.signal)
     return results(q, [`- ${place} 시립미술관 관람 안내 — ${FEE(place)} — 어른 관람료 3천 원 — 11월 20일`])
   } }

@@ -32,7 +32,7 @@ const brain = (script: (job: ToolSessionJob) => Promise<string>): Engine => ({
 }) as unknown as Engine
 
 const stored = (answer: string): string => finishProgress('bot-lighthouse', answer)
-const tool = (name: string, run: AgentTool['run']): AgentTool => ({ name, description: name, argsSchema: { type: 'object', properties: {} }, run })
+const tool = (name: string, run: AgentTool['run']): AgentTool => ({ name, description: name, argsSchema: { type: 'object', properties: {} }, acts: name === 'word_write', run })
 const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 
 describe('what the model wrote is what the thread stores, in every lane', () => {
