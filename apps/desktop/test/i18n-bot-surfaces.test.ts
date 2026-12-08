@@ -5,12 +5,7 @@ import { answerHtml } from '../src/renderer/src/markdown'
 import { connectionLabel, usageLabel } from '../src/renderer/src/lib/connectionStatus'
 
 const ENGLISH: Record<string, string> = {
-  'onboard.stepOf': 'Step {step} of 4',
-  'onboard.workspaceTitle': 'Choose a workspace folder',
-  'onboard.workspaceLabel': 'Workspace folder',
-  'onboard.folderPath': 'Folder path',
-  'onboard.browseLabel': 'Browse for workspace folder',
-  'onboard.browse': 'Browse…',
+  'onboard.stepOf': 'Step {step} of 2',
   'onboard.aiTitle': 'Connect your AI',
   'onboard.finishInBrowser': 'Finish in your browser',
   'onboard.openingSignIn': 'Opening sign-in…',
@@ -23,7 +18,6 @@ const ENGLISH: Record<string, string> = {
   'onboard.retryCheck': 'Retry check',
   'onboard.connect': 'Connect',
   'onboard.openBrowser': 'Open browser',
-  'onboard.prefsTitle': 'Make it yours',
   'onboard.checkAgain': 'Check connections again',
   'onboard.back': 'Back',
   'onboard.checkingAi': 'Checking AI…',
@@ -35,7 +29,6 @@ const ENGLISH: Record<string, string> = {
   'onboard.notVerified': 'Your AI connection is not verified. Connect it and try again.',
   'onboard.finishFailed': 'Could not finish setup. Please try again.',
   'onboard.loginWindowFailed': 'Could not update the sign-in window. Please try again.',
-  'onboard.pickerFailed': 'Could not open the folder picker. Type a path instead.',
   'answer.code': 'Code',
   'answer.copyCode': 'Copy code',
   'answer.copy': 'Copy answer',

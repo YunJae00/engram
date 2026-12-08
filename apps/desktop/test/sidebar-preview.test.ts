@@ -1,19 +1,25 @@
 import { expect, test } from 'vitest'
-import { sidebarPreview } from '../src/renderer/src/lib/sidebarPreview.js'
+import { lineOf } from '../../../packages/core/src/list-rows.js'
 
-test('sidebar excerpts remove formatting and bound work on large malformed attachments', () => {
-  expect(sidebarPreview('**Hello** [site](https://example.com)\nagain')).toBe('Hello site again')
-  expect(sidebarPreview(String.raw`Today is empty.\n\n1) Draft\n2) Add hours`)).toBe('Today is empty. 1) Draft 2) Add hours')
-  expect(sidebarPreview(String.raw`Open C:\My notes\n\nfile.txt`)).toBe(String.raw`Open C:\My notes\n\nfile.txt`)
-  expect(sidebarPreview('['.repeat(1_000_000))).toBe('['.repeat(160))
-  expect(sidebarPreview('word '.repeat(1_000_000))).toHaveLength(160)
+test('a list row line removes formatting, keeps the first said line and bounds long text', () => {
+  expect(lineOf('**Hello** [site](https://example.com)\nagain')).toBe('Hello site')
+  expect(lineOf('\n\n# Title\n- item')).toBe('Title')
+  expect(lineOf('> quoted `code` ~~gone~~ | cell')).toBe('quoted code gone cell')
+  expect(lineOf('1. first step')).toBe('first step')
+  expect(lineOf('![chart](a.png) done')).toBe('chart done')
+  expect(lineOf(String.raw`Open C:\My notes\n\nfile.txt`)).toBe(String.raw`Open C:\My notes\n\nfile.txt`)
+  expect(lineOf('word '.repeat(1_000_000))).toHaveLength(120)
+  expect(lineOf('   \n  ')).toBe('')
 })
 
-test('sidebar excerpts drop suggested replies, closed or cut off', () => {
-  expect(sidebarPreview('3\n\n```replies\n4번도 해줘\n고마워\n```')).toBe('3')
-  expect(sidebarPreview('Counting.\n\n```replies\nMore')).toBe('Counting.')
+test('a long malformed message is bounded work, not a stalled list', () => {
+  for (const text of ['['.repeat(60_000), '[a]('.repeat(15_000)]) {
+    const started = performance.now()
+    expect(lineOf(text)).toHaveLength(120)
+    expect(performance.now() - started).toBeLessThan(200)
+  }
 })
 
-test('a link whose URL has parentheses becomes its text only', () => {
-  expect(sidebarPreview('See [the page](https://en.wikipedia.org/wiki/Foo_(bar)) now')).toBe('See the page now')
+test('a link becomes its text only', () => {
+  expect(lineOf('See [the page](https://example.com/page) now')).toBe('See the page now')
 })

@@ -7,7 +7,7 @@ import { setup } from './task-runner-fixture.js'
 import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
-import { sidebarPreview } from '../src/renderer/src/lib/sidebarPreview.js'
+import { lineOf } from '../../../packages/core/src/list-rows.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -91,16 +91,16 @@ describe('stop with three teammates working', () => {
   })
 })
 
-describe('sidebar preview', () => {
-  it('turns a markdown table answer into one plain line', () => {
+describe('list row line', () => {
+  it('turns a markdown answer into one plain line with no table, heading, bold or link markup', () => {
     const text = '정리했어요.\n\n---\n## 안건\n| 번호 | 안건 |\n|---|---|\n| 1 | 예산 |\n- 메모 **굵게** [링크](https://x.y)'
-    for (const input of [text, text.replace(/\s+/g, ' ')]) {
-      const preview = sidebarPreview(input)
-      expect(preview).not.toMatch(/[|#*]|---/)
-      expect(preview).toContain('번호 안건')
-      expect(preview).toContain('링크')
-    }
-    expect(sidebarPreview(text)).not.toMatch(/ - /)
+    expect(lineOf(text)).toBe('정리했어요.')
+    expect(lineOf(text.split('\n').slice(3).join('\n'))).toBe('안건')
+    expect(lineOf('| 번호 | 안건 |\n|---|---|')).toBe('번호 안건')
+    expect(lineOf('- 메모 **굵게** [링크](https://x.y)')).toBe('메모 굵게 링크')
+    const flat = lineOf(text.replace(/\s+/g, ' '))
+    expect(flat).not.toMatch(/[|*]|\]\(/)
+    expect(flat).toContain('번호 안건')
   })
 })
 

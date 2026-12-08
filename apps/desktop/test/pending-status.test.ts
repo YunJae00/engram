@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import { t } from '../src/renderer/src/i18n.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
-import { pendingStatus, stepLabel, workBlocks, workLabel } from '../src/renderer/src/lib/pendingStatus.js'
+import { pendingStatus, stepLabel, workBlocks } from '../src/renderer/src/lib/pendingStatus.js'
+import { BotWork } from '../src/renderer/src/components/BotWork.js'
+
+vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
+
+const work = (lines: string[]) => renderToStaticMarkup(createElement(BotWork, { busy: true, lines }))
 
 describe('pendingStatus', () => {
   it('keeps narration between grouped tools without dropping their detailed record', () => {
@@ -10,10 +17,11 @@ describe('pendingStatus', () => {
       { type: 'tools', lines: lines.slice(0, 2) }, { type: 'said', text: 'I found two useful sources.' },
       { type: 'tools', lines: [lines[3]] }, { type: 'said', text: 'I will compare the results.' },
     ])
-    expect(workLabel('desktop_sequence: internal arguments')).toBe('Using the computer')
-    expect(workLabel('← find_procedure: nothing has been saved')).toBe('Using your memory')
-    expect(workLabel('  <- app_read: internal snapshot')).toBe('Working with an app')
-    expect(workLabel('some_new_tool: details')).toBe('Some new tool')
+    const html = work(lines)
+    expect(html).toContain('I found two useful sources.')
+    expect(html).toContain('I will compare the results.')
+    expect(html).not.toMatch(/search_web|open_page|read_open_page|example\.com|details/)
+    for (const line of ['desktop_sequence: internal arguments', '← find_procedure: nothing has been saved', '  <- app_read: internal snapshot', 'some_new_tool: details']) expect(work([line])).toBe('')
   })
   it('is one fixed word for the whole wait and takes no step, so the waiting line cannot stream steps', () => {
     expect(pendingStatus(t)).toBe('Thinking')
@@ -42,12 +50,8 @@ describe('plain words for the runtime and file tools', () => {
     expect(stepLabel(t, 'note: Checking the result against your request')).toBe('Checking the result against your request')
     expect(stepLabel(t, 'report_result_check: ')).toBe('Reporting the check')
   })
-  it('groups them under what the person sees as one kind of work', () => {
-    expect(workLabel('Glob: *agent*')).toBe('Working with files')
-    expect(workLabel('Read: C:/x.md')).toBe('Working with files')
-    expect(workLabel('Bash: python a.py')).toBe('Running commands')
-    expect(workLabel('report_result_check: ')).toBe('Checking the result')
-    expect(workLabel('note: Checking the result against your request')).toBe('Checking the result')
+  it('shows none of them in the chat; progress there is only what the bot said', () => {
+    expect(work(['Glob: *agent*', 'Read: C:/x.md', 'Bash: python a.py', 'report_result_check: ', 'note: Checking the result against your request'])).toBe('')
   })
   it('keeps the step out of the waiting line', () => {
     expect((pendingStatus as (...args: unknown[]) => string)(t, 'Glob: *agent*')).toBe('Thinking')

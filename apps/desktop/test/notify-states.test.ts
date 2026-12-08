@@ -1,36 +1,28 @@
 import { expect, it } from 'vitest'
-import { markUnread, rowStatus, unreadAfter } from '../src/renderer/src/lib/botRowStatus.js'
+import { listRows, type ListBot, type ListInput } from '../../../packages/core/src/list-rows.js'
 
-const a = { role: 'assistant' as const, text: 'one', at: 't1' }
-const b = { ...a, text: 'two', at: 't2' }
+const bot = (id: string, turns: ListBot['turns']): ListBot => ({ id, name: id, createdAt: '2026-01-01T00:00:00.000Z', turns })
+const a = { role: 'assistant' as const, text: 'one', at: '2026-01-02T00:00:01.000Z' }
+const b = { ...a, text: 'two', at: '2026-01-02T00:00:02.000Z' }
+const input = (over: Partial<ListInput>): ListInput => ({ bots: [], friends: [], working: [], seen: {}, since: '2026-01-02T00:00:00.000Z', ...over })
+const rowOf = (over: Partial<ListInput>, id = 'x') => listRows(input(over)).people[0]!.rows.find(row => row.room === id)!
 
-it('row status: attention over working over unread', () => {
-  expect(rowStatus('waiting', true)).toBe('attention')
-  expect(rowStatus('error', true)).toBe('attention')
-  expect(rowStatus('running', true)).toBe('working')
-  expect(rowStatus('running', false)).toBe('working')
-  expect(rowStatus('ready', true)).toBe('unread')
-  expect(rowStatus('ready', false)).toBeNull()
+it('a row counts the bot answers after the room was last seen, and working is its own flag', () => {
+  expect(rowOf({ bots: [bot('x', [a, b])] })).toMatchObject({ unread: 2, working: false, line: 'two', mine: false })
+  expect(rowOf({ bots: [bot('x', [a, b])], seen: { x: a.at } }).unread).toBe(1)
+  expect(rowOf({ bots: [bot('x', [a, b])], seen: { x: b.at } }).unread).toBe(0)
+  expect(rowOf({ bots: [bot('x', [a, b])], since: b.at }).unread).toBe(0)
+  expect(rowOf({ bots: [bot('x', [a])], working: ['x'] })).toMatchObject({ unread: 1, working: true })
 })
 
-it('unread: new assistant answer after first sight, cleared when active', () => {
-  const first = unreadAfter(undefined, a, false)
-  expect(first.unread).toBe(false)
-  const keyB = unreadAfter(undefined, b, false).seen
-  const later = unreadAfter(first.seen, b, false)
-  expect(later).toEqual({ seen: first.seen, unread: true })
-  expect(unreadAfter(later.seen, b, false).unread).toBe(true)
-  expect(unreadAfter(first.seen, { role: 'user', text: 'mine', at: 't3' }, false).unread).toBe(false)
-  expect(unreadAfter(first.seen, b, true)).toEqual({ seen: keyB, unread: false })
-  expect(unreadAfter(keyB, b, false).unread).toBe(false)
-  expect(unreadAfter('', undefined, false).unread).toBe(false)
+it('my own turns, progress lines and blank answers are never unread and never the row line', () => {
+  const mine = { role: 'user' as const, text: 'mine', at: '2026-01-02T00:00:03.000Z' }
+  const progress = { ...b, text: 'Reading the page', at: '2026-01-02T00:00:04.000Z', progress: true }
+  const blank = { ...b, text: '  ', at: '2026-01-02T00:00:05.000Z' }
+  expect(rowOf({ bots: [bot('x', [a, mine, progress, blank])] })).toMatchObject({ unread: 1, line: 'mine', mine: true, at: mine.at })
 })
 
-it('markUnread keeps state per bot id', () => {
-  expect(markUnread('ns-x', a, false)).toBe(false)
-  expect(markUnread('ns-y', a, false)).toBe(false)
-  expect(markUnread('ns-x', b, false)).toBe(true)
-  expect(markUnread('ns-y', a, false)).toBe(false)
-  expect(markUnread('ns-x', b, true)).toBe(false)
-  expect(markUnread('ns-x', b, false)).toBe(false)
+it('unread is kept per room', () => {
+  const rows = listRows(input({ bots: [bot('x', [a, b]), bot('y', [a])], seen: { x: b.at } })).people[0]!.rows
+  expect(rows.map(row => [row.room, row.unread])).toEqual([['x', 0], ['y', 1]])
 })

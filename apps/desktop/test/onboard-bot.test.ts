@@ -1,35 +1,29 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ONBOARD_BOT_KEY, readOnboardBot, saveOnboardBot, takeOnboardBot } from '../src/renderer/src/lib/onboardBot'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { en } from '../src/renderer/src/i18n.js'
+import { ko4 } from '../src/renderer/src/i18n-ko-4.js'
 
-const store = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => store.get(key) ?? null,
-  setItem: (key: string, value: string) => { store.set(key, value) },
-  removeItem: (key: string) => { store.delete(key) },
-})
-afterEach(() => store.clear())
+const SRC = join(__dirname, '../src/renderer/src')
+const source = readFileSync(join(SRC, 'views/Onboarding.tsx'), 'utf8')
 
-describe('onboardBot', () => {
-  it('readOnboardBot keeps strings, trims, clips name to 60 UTF-16 units and label to 40 code points', () => {
-    expect(readOnboardBot(JSON.stringify({ name: '  Sol ', label: ' Helper ', extra: 1 }))).toEqual({ name: 'Sol', label: 'Helper' })
-    expect(readOnboardBot(JSON.stringify({ name: '   ', label: '' }))).toEqual({ name: null, label: null })
-    expect(readOnboardBot(JSON.stringify({ name: null, label: null }))).toEqual({ name: null, label: null })
-    expect(readOnboardBot(JSON.stringify({ name: 'a'.repeat(80), label: null }))!.name).toBe('a'.repeat(60))
-    expect(readOnboardBot(JSON.stringify({ name: '😀'.repeat(40), label: null }))!.name).toHaveLength(60)
-    expect(readOnboardBot(JSON.stringify({ name: null, label: '😀'.repeat(50) }))!.label).toBe('😀'.repeat(40))
-    saveOnboardBot({ name: 'Sol', label: null })
-    expect(takeOnboardBot()).toEqual({ name: 'Sol', label: null })
-    expect(store.has(ONBOARD_BOT_KEY)).toBe(false)
-    expect(takeOnboardBot()).toBeNull()
+describe('onboarding', () => {
+  it('opens on the AI sign-in, step 1 of 2, and makes no bot', () => {
+    expect(source).toMatch(/\{step === 1 \? <section className="onboard-ai" data-testid="onboard-step-1">/)
+    expect(source).toContain("aria-label={t('onboard.stepOf', { step })}")
+    expect(source).toContain('<span>{step} / 2</span>')
+    expect(en['onboard.stepOf']).toBe('Step {step} of 2')
+    expect(ko4['onboard.stepOf']).toBe('2단계 중 {step}단계')
+    expect(existsSync(join(SRC, 'lib/onboardBot.ts'))).toBe(false)
+    expect(source).not.toMatch(/botCreate|localStorage|onboardBot/)
   })
 
-  it('readOnboardBot returns null for bad JSON, arrays, non-objects and wrong field types', () => {
-    for (const raw of [null, '', '{', '[]', '[{"name":"a","label":null}]', '42', '"text"', 'null', 'true',
-      '{"name":1,"label":null}', '{"name":"a","label":false}', '{"name":"a"}', '{"label":"b","name":{}}']) {
-      expect(readOnboardBot(raw)).toBeNull()
-    }
-    store.set(ONBOARD_BOT_KEY, '{broken')
-    expect(takeOnboardBot()).toBeNull()
-    expect(store.has(ONBOARD_BOT_KEY)).toBe(false)
+  it('has exactly two steps, sign-in then the person\'s name, and saves the trimmed name as personName', () => {
+    expect(source).toContain('useState<1 | 2>(1)')
+    expect([...source.matchAll(/data-testid="onboard-step-(\d)"/g)].map(match => match[1])).toEqual(['1', '2'])
+    expect(source).toMatch(/data-testid="onboard-name"[^>]*maxLength=\{40\}/)
+    expect(source).toContain("personName: name.trim() })")
+    expect(source).not.toContain('settingsSet({ defaultEngine: \'claude\', personName')
+    expect(source).toMatch(/!claudeReady \|\| !name\.trim\(\)\) return/)
   })
 })

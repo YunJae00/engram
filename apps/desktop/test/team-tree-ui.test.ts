@@ -1,188 +1,75 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { MemberState } from 'core'
+import type { ListRows } from 'core'
+import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
-const fake = vi.hoisted(() => ({
-  calls: [] as { resolve(tasks: unknown): void; reject(error: Error): void }[],
-  handler: (() => undefined) as (event: { type: string }) => void,
+vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined } }))
+const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
+const { ListBody } = await import('../src/renderer/src/list/ListWindow.js')
+
+const SRC = join(__dirname, '../src/renderer/src')
+const code = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? code(join(dir, one.name)) : /\.tsx?$/.test(one.name) ? [join(dir, one.name)] : [])
+const TEAM_CONTROL = /team-card|sidebar-team|team-summary|team-tree|data-member-id|TeamTree|TeamSummary|SidebarTeam/
+const at = (second: number) => `2026-01-02T00:00:${String(second).padStart(2, '0')}.000Z`
+const thread = (messages: BotMessage[], extra: { busy?: boolean; workLines?: string[] } = {}) => renderToStaticMarkup(createElement(BotMessages, {
+  messages, self: { id: 'lead', name: '리드' }, bots: [{ id: 'jimin', name: '지민' }] as never, busy: extra.busy ?? false, typing: false, workLines: extra.workLines ?? [], keptWork: [],
 }))
-vi.mock('../src/renderer/src/api.js', () => ({
-  api: {
-    tasksList: () => new Promise((resolve, reject) => { fake.calls.push({ resolve, reject }) }),
-    onEvent: (handler: (event: { type: string }) => void) => { fake.handler = handler; return () => undefined },
-  },
-}))
-import { SidebarTeam, TeamSummary } from '../src/renderer/src/components/TeamSummary.js'
-import { TeamTree } from '../src/renderer/src/components/TeamTree.js'
-import { teamT } from '../src/renderer/src/i18n-team.js'
-import { activeTeams, lineLang, memberChip, memberResult, teamForest, teamSummaryText, type TeamMemberView, type TeamNode } from '../src/renderer/src/lib/teamView.js'
+const said = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 
-const member = (id: string, parentId: string | null, state: MemberState, extra: Partial<TeamMemberView> = {}): TeamMemberView => ({ id, parentId, role: `역할 ${id.slice(1)}`, state, result: undefined, ...extra })
-const task = (botId: string, state: string, members?: unknown, id = `t-${botId}`, goal = '팀장 뽑아서 보고서 만들어줘') => ({ id, botId, state, goal, ...(members ? { team: { members } } : {}) })
-const tree = (members: TeamMemberView[], lang: 'ko' | 'en' = 'ko') => renderToStaticMarkup(createElement(TeamTree, { members, lang }))
-const summary = (members: TeamMemberView[] | undefined, lang: 'ko' | 'en' = 'ko') => renderToStaticMarkup(createElement(TeamSummary, { team: members && { taskId: 't', members }, lang }))
-const sidebar = (members: TeamMemberView[] | undefined) => renderToStaticMarkup(createElement(SidebarTeam, { team: members && { taskId: 't', members }, lang: 'ko' }))
-const ids = (nodes: TeamNode[]): unknown[] => nodes.map(node => [node.member.id, ids(node.children)])
-const liOf = (html: string, id: string) => html.slice(html.indexOf(`data-member-id="${id}"`)).split('>')[0]!
-
-describe('team summary text', () => {
-  it('counts members by state in ko and en', () => {
-    const four = [member('m1', null, 'working'), member('m2', null, 'hired'), member('m3', null, 'done'), member('m4', null, 'released')]
-    expect(teamSummaryText(four, 'ko')).toBe('팀 4명 · 2명 작업 중')
-    expect(teamSummaryText(four, 'en')).toBe('Team of 4 · 2 working')
-    expect(teamSummaryText([member('m1', null, 'reviewing'), member('m2', null, 'waiting')], 'en')).toBe('Team of 2 · 2 working')
-    const ended = [member('m1', null, 'done'), member('m2', null, 'released')]
-    expect(teamSummaryText(ended, 'ko')).toBe('팀 2명 · 모두 끝')
-    expect(teamSummaryText(ended, 'en')).toBe('Team of 2 · all finished')
-    const failed = [member('m1', null, 'working'), member('m2', null, 'failed')]
-    expect(teamSummaryText(failed, 'ko')).toBe('팀 2명 · 1명 작업 중 · 1명 실패')
-    expect(teamSummaryText(failed, 'en')).toBe('Team of 2 · 1 working · 1 failed')
+describe('a team the person sees', () => {
+  it('has no team tree, summary card or sidebar team line left in the product', () => {
+    for (const gone of ['components/TeamSummary.tsx', 'components/TeamTree.tsx', 'i18n-team.ts', 'i18n-ko-team.ts', 'lib/teamView.ts', 'lib/teamLive.ts']) expect(existsSync(join(SRC, gone)), gone).toBe(false)
+    expect(code(SRC).filter(file => TEAM_CONTROL.test(readFileSync(file, 'utf8')))).toEqual([])
   })
 
-  it('shows no English in a Korean thread', () => {
-    const members = [member('m1', null, 'done', { result: '부산 숙소 세 곳 비교표' }), member('m2', 'm1', 'released', { result: 'Failed: its lead\'s turn ended.' }), member('m3', null, 'failed'), member('m4', null, 'reviewing'), member('m5', null, 'working')]
-    const text = summary(members).replace(/<[^>]*>/g, '')
-    expect(text).toContain('팀 5명')
-    expect(text).not.toMatch(/[A-Za-z]/)
-    expect(summary(members)).toContain(`aria-label="${teamT('ko', 'treeLabel')}"`)
+  it('shows no team control in the list window, only rows for each bot', () => {
+    const rows: ListRows = { people: [{ rows: [
+      { room: 'lead', kind: 'bot', name: '리드', line: '지민에게 맡겼어요.', lang: 'ko', mine: false, unread: 0, working: true, primary: true },
+      { room: 'jimin', kind: 'bot', name: '지민', line: '', lang: 'ko', mine: false, unread: 0, working: true },
+    ] }], chats: [] }
+    const html = renderToStaticMarkup(createElement(ListBody, { rows, personName: '윤재', onSettings: () => undefined }))
+    expect(html).not.toMatch(TEAM_CONTROL)
+    expect(html).not.toMatch(/aria-expanded="(?:true|false)"[^>]*aria-controls/)
+    expect([...html.matchAll(/data-testid="list-row-([^"]+)"/g)].map(match => match[1])).toEqual(['lead', 'jimin'])
   })
 
-  it('follows the thread language, then the last message, then the app', () => {
-    expect(lineLang([{ role: 'user', text: '숙소 찾아줘' }])).toBe('ko')
-    expect(lineLang([{ role: 'user', text: 'find a hotel' }])).toBe('en')
-    expect(lineLang([], { role: 'user', text: '숙소 찾아줘' })).toBe('ko')
-  })
-})
-
-describe('team tree', () => {
-  it('nests by parentId to depth 3 and keeps hire order', () => {
-    const members = [member('m1', null, 'working'), member('m2', 'm1', 'working'), member('m3', 'm2', 'working'), member('m4', 'm1', 'done'), member('m5', null, 'hired')]
-    expect(ids(teamForest(members))).toEqual([['m1', [['m2', [['m3', []]]], ['m4', []]]], ['m5', []]])
-    const html = tree(members)
-    const at = (id: string) => html.indexOf(`data-member-id="${id}"`)
-    const depthAt = (id: string) => html.slice(0, at(id)).split('<ul').length - html.slice(0, at(id)).split('</ul>').length
-    expect([depthAt('m1'), depthAt('m2'), depthAt('m3'), depthAt('m4'), depthAt('m5')]).toEqual([1, 2, 3, 2, 1])
-    expect(at('m2')).toBeLessThan(at('m4'))
+  it('shows no team control in a room; the room is only the thread, its asks and the composer', () => {
+    const room = readFileSync(join(SRC, 'views/RoomView.tsx'), 'utf8')
+    expect(room).not.toMatch(TEAM_CONTROL)
+    expect(room).not.toMatch(/tasksList|activeTeams|members/)
   })
 
-  it('holds on orphans, cycles and over-deep chains', () => {
-    expect(ids(teamForest([member('m1', 'gone', 'working')]))).toEqual([['m1', []]])
-    const cycle = [member('m1', 'm2', 'working'), member('m2', 'm1', 'working')]
-    expect(ids(teamForest(cycle))).toEqual([['m1', [['m2', []]]]])
-    expect(tree(cycle).match(/<li/g)).toHaveLength(2)
-    const deep = [member('m1', null, 'working'), member('m2', 'm1', 'working'), member('m3', 'm2', 'working'), member('m4', 'm3', 'working')]
-    expect(tree(deep).match(/<li/g)).toHaveLength(4)
+  it('tells the person what the lead is doing with its team as lines it said in the chat, never as tool steps', () => {
+    const lines = ['assign: 지민 · 숙소 비교', 'said: 지민에게 숙소 비교를 맡겼어요.', 'ask_peer: 지민', 'said: 지민이 세 곳을 찾았어요.']
+    const html = thread([{ role: 'user', text: '부산 숙소 찾아줘', at: at(1) }, { role: 'assistant', text: '', streaming: true }], { busy: true, workLines: lines })
+    expect(said(html)).toContain('지민에게 숙소 비교를 맡겼어요.')
+    expect(said(html)).toContain('지민이 세 곳을 찾았어요.')
+    expect(html).not.toMatch(/assign|ask_peer|숙소 비교<|team-member/)
   })
 
-  it('labels each state with one of five chips', () => {
-    const chips: [MemberState, string, string][] = [['hired', '작업 중', 'Working'], ['working', '작업 중', 'Working'], ['waiting', '작업 중', 'Working'], ['reviewing', '검토 중', 'Reviewing'], ['done', '끝', 'Done'], ['failed', '실패', 'Failed'], ['released', '해산', 'Released']]
-    for (const [state, ko, en] of chips) {
-      expect(teamT('ko', memberChip(state))).toBe(ko)
-      expect(teamT('en', memberChip(state))).toBe(en)
-      const html = tree([member('m1', null, state)], 'ko')
-      expect(html).toContain(`data-state="${state}"`)
-      expect(html).toContain(`>${ko}</span>`)
-    }
+  it('shows a teammate\'s own answer as its own bubble under its name, apart from the lead', () => {
+    const html = thread([
+      { role: 'user', text: '부산 숙소 찾아줘', at: at(1) },
+      { role: 'assistant', text: '지민에게 맡겼어요.', at: at(2) },
+      { role: 'assistant', text: '세 곳 비교표예요.', at: at(3), by: { id: 'jimin', name: 'jimin-old' } },
+      { role: 'assistant', text: '지민 표를 정리했어요.', at: at(4) },
+    ])
+    const speakers = [...html.matchAll(/data-testid="bubble-speaker">.*?<span>([^<]+)<\/span>/g)].map(match => match[1])
+    expect(speakers).toEqual(['리드', '지민', '리드'])
+    expect(html.indexOf('세 곳 비교표예요.')).toBeGreaterThan(html.indexOf('지민에게 맡겼어요.'))
+    expect(html.indexOf('세 곳 비교표예요.')).toBeLessThan(html.indexOf('지민 표를 정리했어요.'))
   })
 
-  it('dims released members only', () => {
-    const html = tree([member('m1', null, 'released'), member('m2', 'm1', 'working'), member('m3', null, 'done')])
-    expect(liOf(html, 'm1')).toContain('data-dim="true"')
-    expect(liOf(html, 'm2')).not.toContain('data-dim')
-    expect(liOf(html, 'm3')).not.toContain('data-dim')
+  it('says a finished or failed team turn in plain chat text with no state chips', () => {
+    const html = thread([
+      { role: 'user', text: '보고서 만들어줘', at: at(1) },
+      { role: 'assistant', text: '연결이 끊겼어요.', at: at(2), error: true, by: { id: 'jimin', name: '지민' } },
+      { role: 'assistant', text: '지민은 멈췄고, 나머지는 끝냈어요.', at: at(3) },
+    ])
+    expect(said(html)).toContain('지민은 멈췄고, 나머지는 끝냈어요.')
+    expect(html).not.toMatch(/team-member|data-dim=|모두 끝|해산/)
   })
-
-  it('shows a one-line result only for finished members', () => {
-    expect(memberResult(member('m1', null, 'done', { result: '**비교표** 완성' }))).toBe('비교표 완성')
-    expect(memberResult(member('m1', null, 'released', { result: '세 곳 정리\n\nNot reviewed by its lead: m4' }))).toBe('세 곳 정리')
-    expect(memberResult(member('m1', null, 'released', { result: 'Failed: its lead\'s turn ended.' }))).toBe('')
-    for (const state of ['working', 'waiting', 'failed', 'hired', 'reviewing'] as const) expect(memberResult(member('m1', null, state, { result: '어느 도시인가요' }))).toBe('')
-    expect(memberResult(member('m1', null, 'done'))).toBe('')
-    expect(memberResult(member('m1', null, 'done', { result: '가'.repeat(2000) })).length).toBeLessThanOrEqual(160)
-    const html = tree([member('m1', null, 'done', { result: '세 곳 정리' }), member('m2', null, 'waiting', { result: '어느 도시인가요' })])
-    expect(html).toContain('<div class="team-member-result" title="세 곳 정리">세 곳 정리</div>')
-    expect(html).not.toContain('어느 도시인가요')
-  })
-})
-
-describe('team card and sidebar line', () => {
-  it('is collapsed by default with the tree mounted but hidden', () => {
-    const html = summary([member('m1', null, 'working')])
-    const button = /<button[^>]*>/.exec(html)![0]
-    expect(button).toContain('type="button"')
-    expect(button).toContain('aria-expanded="false"')
-    const controls = /aria-controls="([^"]+)"/.exec(button)![1]!
-    const disclosure = html.slice(html.indexOf(`<div id="${controls}"`)).split('>')[0]!
-    expect(disclosure).toContain('data-open="false"')
-    expect(disclosure).toContain('aria-hidden="true"')
-    expect(html).toContain('data-member-id="m1"')
-    expect(html).not.toContain('chat-approval')
-  })
-
-  it('renders nothing without a team', () => {
-    expect(summary(undefined)).toBe('')
-    const over = [member('m1', null, 'done'), member('m2', null, 'released'), member('m3', null, 'failed')]
-    expect(summary(over)).toBe('')
-    expect(sidebar(over)).toBe('')
-    for (const state of ['hired', 'working', 'waiting', 'reviewing'] as const) {
-      expect(summary([...over, member('m4', null, state)]), state).toContain('data-testid="team-card"')
-      expect(sidebar([...over, member('m4', null, state)]), state).toContain('data-testid="sidebar-team-toggle"')
-    }
-    expect(summary([])).toBe('')
-    expect(tree([])).toBe('')
-  })
-
-  it('keeps the team of the bot\'s latest team task, while it is live and after it ended', () => {
-    const members = [member('m1', null, 'working')]
-    for (const state of ['queued', 'running', 'waiting']) expect(activeTeams([task('b', state, members)]).get('b')?.members).toEqual(members)
-    const ended = [member('m1', null, 'working'), member('m2', null, 'released', { result: '끝' }), member('m3', null, 'failed')]
-    for (const state of ['done', 'failed', 'stopped']) expect(activeTeams([task('b', state, ended)]).get('b')?.members.map(one => one.state)).toEqual(['released', 'released', 'failed'])
-    expect(teamSummaryText(activeTeams([task('b', 'failed', [member('m1', null, 'released'), member('m2', null, 'released')])]).get('b')!.members, 'ko')).toBe(teamSummaryText([member('m1', null, 'released'), member('m2', null, 'released')], 'ko'))
-    for (const goal of ['계속', '계속해줘.', '이어서 해 주세요', 'continue', 'Please continue!', 'Go on']) for (const state of ['running', 'done', 'failed']) {
-      expect(activeTeams([task('b', 'failed', members, 'old'), task('b', state, undefined, 'new', goal)]).get('b')).toMatchObject({ taskId: 'old', members: [{ id: 'm1', state: 'released' }] })
-    }
-    expect(activeTeams([task('b', 'failed', members, 'old'), task('b', 'failed', undefined, 'c1', '계속'), task('b', 'running', undefined, 'c2', 'continue')]).get('b')?.taskId).toBe('old')
-    for (const goal of ['내일 날씨 알려줘', 'continue with the sales report for Q3 instead', '계속 미뤄둔 메일 정리해줘']) for (const state of ['running', 'waiting', 'done', 'failed']) {
-      expect(activeTeams([task('b', 'failed', members, 'old'), task('b', state, undefined, 'new', goal)]).has('b')).toBe(false)
-      expect(activeTeams([task('b', 'done', members, 'old'), task('b', state, undefined, 'new', goal), task('b', 'running', undefined, 'c', '계속')]).has('b')).toBe(false)
-    }
-    expect(activeTeams([task('b', 'failed', members, 'old'), task('c', 'running', undefined, 'other', '내일 날씨 알려줘')]).get('b')?.taskId).toBe('old')
-    expect(activeTeams([task('b', 'done', members, 'old'), task('b', 'running', [member('m7', null, 'working')], 'new')]).get('b')).toMatchObject({ taskId: 'new', members: [{ id: 'm7', state: 'working' }] })
-    const two = activeTeams([task('a', 'running', members), task('b', 'running', [member('m9', null, 'done')])])
-    expect([two.get('a')?.members[0]?.id, two.get('b')?.members[0]?.id]).toEqual(['m1', 'm9'])
-    expect(two.get('a')?.taskId).toBe('t-a')
-  })
-
-  it('drops malformed teams and members', () => {
-    expect(activeTeams(undefined).size).toBe(0)
-    expect(activeTeams([task('b', 'running', 'x')]).size).toBe(0)
-    expect(activeTeams([null, 3, task('b', 'running', [null, { id: 'm1', role: 3, state: 'working' }, { id: 'm2', role: 'r', state: 'napping' }])]).size).toBe(0)
-    expect(activeTeams([task('b', 'running', [{ id: 'm1', role: 'r', state: 'done', parentId: 4, result: 9, brief: 'secret' }])]).get('b')?.members).toEqual([{ id: 'm1', parentId: null, role: 'r', state: 'done', result: undefined }])
-  })
-
-  it('uses the motion token and respects reduced motion', () => {
-    const css = readFileSync(join(import.meta.dirname, '../src/renderer/src/team-tree.css'), 'utf8')
-    expect(css).toMatch(/\.team-member-in \{[^}]*animation: team-member-in 180ms var\(--ease-out\)/)
-    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(reduced).toMatch(/\.team-member-in, \.sidebar-team-line \{ animation: none; \}/)
-    expect(reduced).toMatch(/\.team-summary > svg \{ transition: none; \}/)
-  })
-})
-
-describe('sidebar team disclosure', () => {
-  const render = (members: TeamMemberView[] | undefined) => renderToStaticMarkup(createElement(SidebarTeam, { team: members && { taskId: 't', members }, lang: 'ko' }))
-  it('is a collapsed button over the lead rows, each with a name and status, helpers left out', () => {
-    const html = render([member('m1', null, 'working'), member('m2', 'm1', 'working'), member('m3', null, 'done')])
-    expect(html).toMatch(/<button type="button"[^>]*aria-expanded="false"[^>]*aria-controls="/)
-    expect(html).toContain('팀 3명 · 2명 작업 중')
-    expect(html).toMatch(/class="sidebar-disclosure" data-open="false"[^>]*aria-hidden="true"/)
-    const leads = html.split('data-testid="sidebar-team-lead"').slice(1).map(row => row.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '))
-    expect(leads).toHaveLength(2)
-    expect(leads[0]).toContain(`역할 1 ${teamT('ko', 'working')}`)
-    expect(leads[1]).toContain(`역할 3 ${teamT('ko', 'done')}`)
-  })
-  it('renders nothing without a team', () => { expect(render(undefined)).toBe(''); expect(render([])).toBe('') })
 })

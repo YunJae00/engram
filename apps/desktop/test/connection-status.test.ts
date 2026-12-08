@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { connectionConfirmed, connectionLabel, filingRetryShown, visibleLoginMessage } from '../src/renderer/src/lib/connectionStatus.js'
+import { connectionConfirmed, connectionLabel, visibleLoginMessage } from '../src/renderer/src/lib/connectionStatus.js'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { connectionProbe } from '../src/main/connection-probe.js'
 
 it('distinguishes signed out, unknown, expired and quota-limited accounts', () => {
@@ -34,8 +36,12 @@ it('keeps provider evidence and handles probe failures without inventing a logou
   expect(await connectionProbe(async () => { throw new Error('runtime busy') })).toEqual({ installed: true, loggedIn: false, conclusive: false })
 })
 
-it('shows the filing retry button only when a filing stopped short or that retry is running', () => {
-  expect(filingRetryShown({ paused: false, retrying: false })).toBe(false)
-  expect(filingRetryShown({ paused: true, retrying: false })).toBe(true)
-  expect(filingRetryShown({ paused: false, retrying: true })).toBe(true)
+vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
+const { FirstSetup } = await import('../src/renderer/src/components/FirstSetup.js')
+
+it('shows the filing retry line only while a first filing is waiting to try again', () => {
+  const render = (phase: 'filing' | 'retrying' | 'done') => renderToStaticMarkup(createElement(FirstSetup, { status: { waiting: true, phase, done: 1, total: 4, startedAt: 0 } }))
+  expect(render('filing')).not.toContain('data-testid="first-setup-retrying"')
+  expect(render('done')).not.toContain('data-testid="first-setup-retrying"')
+  expect(render('retrying')).toContain('data-testid="first-setup-retrying"')
 })

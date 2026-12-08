@@ -6,8 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 import { errorLine } from '../src/renderer/src/components/ErrorAnswer.js'
-import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
-import { pendingStatus, stepLabel, workLabel } from '../src/renderer/src/lib/pendingStatus.js'
+import { pendingStatus, stepLabel } from '../src/renderer/src/lib/pendingStatus.js'
 import { displayTaskAnswer, threadT } from '../src/renderer/src/lib/threadLang.js'
 import { GROUP_KO, KO, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadLangKo.js'
 import { englishFaults, jargonFaults, registerFaults } from '../scripts/reply-checks.mts'
@@ -37,7 +36,7 @@ function toolNames(): string[] {
 
 describe('fixed copy a person reads in a conversation', () => {
   it('has no jargon, English run or ending outside the -요 form in any Korean conversation string', () => {
-    const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO, teamKo }
+    const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO }
     for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect([...jargon(text), ...register(text)], `${table}: ${text}`).toEqual([])
   })
 
@@ -47,12 +46,11 @@ describe('fixed copy a person reads in a conversation', () => {
     for (const tool of [...tools, 'Bash', 'Read', 'Grep', 'Glob', 'made_up_tool']) {
       const arg = /^(Read|Write|Edit|MultiEdit|Glob|Grep|Bash|file_|artifact_read)/.test(tool) ? '/Users/kim/vault/workspace/tasks/bot-ab12cd34/보고서.docx' : '보고서'
       for (const line of [`${tool}: ${arg}`, `${tool}: `]) {
-        const status = stepLabel(t, line), group = workLabel(line, 'ko')
+        const status = stepLabel(t, line)
         expect(jargon(status), `${tool} → ${status}`).toEqual([])
         expect(status, tool).toMatch(/[가-힣]/)
         expect(status, tool).not.toContain(tool)
-        expect(group, `${tool} group`).toMatch(/[가-힣]/)
-        expect(group, `${tool} group`).not.toMatch(/[A-Za-z]{4,}/)
+        expect(renderToStaticMarkup(createElement(BotWork, { busy: true, lines: [line], lang: 'ko' })), `${tool} in chat`).toBe('')
       }
     }
     expect(stepLabel(t, 'made_up_tool: x')).toBe('일하는 중')

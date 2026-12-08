@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -38,11 +38,20 @@ it('says every other stopped-turn line in the language of the conversation', asy
 })
 
 it('previews a saved last message in its own language before the thread is opened', async () => {
-  const { lastPreview } = await import('../src/renderer/src/lib/teamView.js')
   const text = 'Not verified as complete.\n\n내장 브라우저로 로컬 form.html을 열어 이름 QA145를 입력했어요.'
-  const shown = lastPreview(text, [], { role: 'assistant', text })
-  expect(shown).toMatch(/^확인하지 못한 항목이 있어요\./)
-  expect(shown).not.toContain('Some results could not be confirmed')
+  vi.doMock('core', async () => ({ ...await vi.importActual<typeof import('core')>('core'), loadBots: async () => [{ id: 'b1', name: '지민', createdAt: '2026-01-01T00:00:00.000Z' }], readBotTranscript: async () => [{ role: 'user', text: '폼 채워줘', at: '2026-01-02T00:00:00.000Z' }, { role: 'assistant', text, at: '2026-01-02T00:00:01.000Z' }] }))
+  const { readList, roomSeen } = await import('../src/main/rooms.js')
+  const { RowLine } = await import('../src/renderer/src/list/RowLine.js')
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  try {
+    const rows = await readList({} as never, [], [], roomSeen(new Date('2026-01-01T00:00:00.000Z')))
+    const shown = renderToStaticMarkup(createElement(RowLine, { row: rows.people[0]!.rows[0]! }))
+    expect(shown).toMatch(/^확인하지 못한 항목이 있어요\./)
+    expect(shown).not.toMatch(/Not verified|Some results could not be confirmed/)
+  } finally {
+    vi.doUnmock('core')
+  }
 })
 
 it('shows the error card in the language of the conversation', async () => {

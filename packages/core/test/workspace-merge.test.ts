@@ -5,7 +5,6 @@ import { join, sep } from 'node:path'
 import { addAliasGroup, loadAliasGroups } from '../src/aliases.js'
 import { loadBots, loadArchivedBots } from '../src/bots.js'
 import { GitLayer } from '../src/git.js'
-import { readSidebarLayout } from '../src/sidebar-layout.js'
 import { initVault, vaultPaths, type VaultPaths } from '../src/vault.js'
 import { mergeWorkspace } from '../src/workspace-merge.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -81,7 +80,7 @@ describe('mergeWorkspace', () => {
     expect(await snapshot(work.root)).toEqual(before)
     const after = await snapshot(main.root)
     for (const [file, bytes] of Object.entries(mine)) {
-      if (/bots\.json|sidebar-layout\.json|_person\.json|aliases\.md/.test(file)) continue
+      if (/bots\.json|_person\.json|aliases\.md/.test(file)) continue
       expect(after[file], file).toBe(bytes)
     }
 
@@ -125,14 +124,11 @@ describe('mergeWorkspace', () => {
     expect((await readdir(main.notes)).filter(name => name.startsWith('n-1'))).toEqual(['n-1.md'])
     expect(await text(main, 'workspace/aliases.md')).toBe('# Aliases\n\n- 민호 = Minho\n- 엔비디아 = NVDA\n')
 
-    const layout = await readSidebarLayout(main, { chat: bots.map(one => one.id) })
-    expect(layout.chat.folders.map(folder => folder.name)).toEqual(['마케팅팀', '마케팅팀 (회사)', '영업팀'])
-    expect(layout.chat.items).toEqual([
-      { id: 'bot-a-2', folder: 'fold-1' }, { id: chief.id, folder: null, pinned: true }, { id: 'bot-b-9', folder: 'fold-9' }, { id: 'bot-a-2f', folder: 'fold-8' }, { id: 'bot-a-1', folder: null },
-    ])
+    expect(after[`/${C}/sidebar-layout.json`]).toBe(mine[`/${C}/sidebar-layout.json`])
 
     expect(report).toMatchObject({ name: '회사', bots: 4 })
-    expect(report!.renamed).toEqual(expect.arrayContaining(['비서실장 → 비서실장 (회사)', '김대리 → 김대리 (회사)', '마케팅팀 → 마케팅팀 (회사)']))
+    expect(report!.renamed).toEqual(expect.arrayContaining(['비서실장 → 비서실장 (회사)', '김대리 → 김대리 (회사)']))
+    expect(report!.renamed.filter(line => /팀/.test(line))).toEqual([])
   })
 
   it('changes nothing the second time', async () => {
@@ -158,26 +154,31 @@ describe('mergeWorkspace', () => {
     expect(after).toEqual(whole)
   })
 
-  it('keeps both folders when a copied workspace has the same folder id', async () => {
+  it('leaves the sidebar layout here as it was, or absent, and keeps both team memories that share a name', async () => {
     const main = await mainVault()
+    await writeFile(join(main.cache, 'bot-memory', '_team-fold-1.json'), JSON.stringify({ facts: [{ id: 't0', text: 'main team fact', at: 't', touchedAt: 't' }], turns: 0 }))
     const copy = await vault('copy', {
       [`${C}/bots.json`]: { version: 2, bots: [bot('bot-c-1', '최주임', {}), bot('bot-c-2', '한사원', {})], dismissed: [] },
+      [`${C}/bot-chats/bot-c-1.jsonl`]: '{"role":"user","text":"copy choi"}\n',
       [`${C}/bot-memory/_team-fold-1.json`]: { facts: [{ id: 't1', text: 'copy team fact', at: 't', touchedAt: 't' }], turns: 0 },
       [`${C}/sidebar-layout.json`]: { chat: { folders: [{ id: 'fold-1', name: '기획팀' }, { id: 'fold-2', name: '마케팅팀' }], items: [{ id: 'bot-c-1', folder: 'fold-1' }, { id: 'bot-c-2', folder: 'fold-2' }] }, routine: { folders: [{ id: 'fold-1', name: '아침' }], items: [{ id: 'r-1', folder: 'fold-1' }] } },
     })
     const before = await snapshot(copy.root)
+    const layoutHere = await readFile(join(main.cache, 'sidebar-layout.json'))
     const merge = () => mergeWorkspace(main, { root: copy.root, name: '사본' })
     await merge()
     const check = async () => {
-      const layout = JSON.parse(await text(main, `${C}/sidebar-layout.json`)) as Record<'chat' | 'routine', { folders: { id: string; name: string }[]; items: { id: string; folder: string | null }[] }>
-      const arrived = layout.chat.folders[1]!.id
-      expect(arrived).toMatch(/^fold-1-[0-9a-f]{6}$/)
-      expect(layout.chat.folders).toEqual([{ id: 'fold-1', name: '마케팅팀' }, { id: arrived, name: '기획팀' }, { id: 'fold-2', name: '마케팅팀 (사본)' }])
-      expect(layout.chat.items).toEqual([{ id: 'bot-a-2', folder: 'fold-1' }, { id: 'bot-c-1', folder: arrived }, { id: 'bot-c-2', folder: 'fold-2' }])
-      expect(layout.routine).toEqual({ folders: [{ id: arrived, name: '아침' }], items: [{ id: 'r-1', folder: arrived }] })
-      expect(await text(main, `${C}/bot-memory/_team-${arrived}.json`)).toContain('copy team fact')
-      expect((await readdir(join(main.cache, 'bot-memory'))).filter(name => name.startsWith('_team-'))).toEqual([`_team-${arrived}.json`])
-      return layout
+      expect((await readFile(join(main.cache, 'sidebar-layout.json'))).equals(layoutHere)).toBe(true)
+      expect(names(await loadBots(main))).toEqual(['비서실장', '김대리', '최주임', '한사원'])
+      expect(await text(main, `${C}/bot-chats/bot-c-1.jsonl`)).toContain('copy choi')
+      const teams = (await readdir(join(main.cache, 'bot-memory'))).filter(name => name.startsWith('_team-'))
+      const aside = teams.filter(name => name !== '_team-fold-1.json')
+      expect(teams).toContain('_team-fold-1.json')
+      expect(aside).toHaveLength(1)
+      expect(aside[0]).toMatch(/^_team-fold-1-[0-9a-f]{6}\.json$/)
+      expect(await text(main, `${C}/bot-memory/_team-fold-1.json`)).toContain('main team fact')
+      expect(await text(main, `${C}/bot-memory/${aside[0]}`)).toContain('copy team fact')
+      return teams
     }
     const first = await check()
     expect(await snapshot(copy.root)).toEqual(before)
@@ -188,6 +189,11 @@ describe('mergeWorkspace', () => {
     await merge()
     expect(await check()).toEqual(first)
     expect(await merge()).toBeNull()
+
+    const bare = await vault('bare', { [`${C}/bots.json`]: { version: 2, bots: [bot('bot-a-1', '비서실장', { primary: true })], dismissed: [] } })
+    await mergeWorkspace(bare, { root: copy.root, name: '사본' })
+    expect(names(await loadBots(bare))).toEqual(['비서실장', '최주임', '한사원'])
+    expect(await readFile(join(bare.cache, 'sidebar-layout.json')).catch(() => null)).toBeNull()
   })
 
   it('takes three workspaces in turn, each name still its own', async () => {

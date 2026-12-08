@@ -1,5 +1,6 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,10 +8,6 @@ import type { EngineCwd } from 'core'
 
 const fixture = vi.hoisted(() => ({ root: '', query: vi.fn(), binary: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.root } }))
-vi.mock('react', async original => {
-  const actual = await original<typeof import('react')>()
-  return { ...actual, useState: (value: unknown) => actual.useState(value === 1 ? 2 : value) }
-})
 vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: fixture.binary, loadClaudeSdk: async () => ({ query: fixture.query }) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({
@@ -25,7 +22,6 @@ vi.mock('../src/renderer/src/api.js', () => {
 })
 vi.mock('../src/renderer/src/state-slices.js', () => ({
   useShellState: () => ({ engines: [], enginesDetected: true, pendingWork: { inbox: 0, notes: 0 } }),
-  useTopBarState: () => ({ activity: 'list', showToast: vi.fn(), vaultReady: true }),
 }))
 vi.mock('../src/renderer/src/lib/accountProfiles.js', () => ({ useAccountProfiles: () => null }))
 vi.mock('../src/renderer/src/lib/accountUsage.js', () => ({ useAccountUsage: () => [], useAccountUsageChecking: () => false, refreshAccountUsage: async () => undefined }))
@@ -34,11 +30,13 @@ vi.mock('../src/renderer/src/components/BotAvatar.js', () => ({ BotAvatar: () =>
 import { chosenTier } from '../src/main/engine-claude.js'
 import { claudeEngine } from '../src/main/engine-cloud.js'
 import { loadSettings } from '../src/main/settings.js'
-import { ModelPicker } from '../src/renderer/src/components/ModelPicker.js'
-import { TopBar } from '../src/renderer/src/components/TopBar.js'
+import { AppNotices } from '../src/renderer/src/components/AppNotices.js'
+import { ListBody } from '../src/renderer/src/list/ListWindow.js'
 import { Onboarding } from '../src/renderer/src/views/Onboarding.js'
 
 const PICKERS = /model-picker|provider-pick|effort|onboard-choice|onboard-choose-|onboard-model|ChatGPT/
+const RENDERER = resolve(__dirname, '../src/renderer/src')
+const code = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? code(join(dir, one.name)) : /\.tsx?$/.test(one.name) && !/^i18n/.test(one.name) ? [join(dir, one.name)] : [])
 const WORKDIR = 'C:/tmp' as EngineCwd
 
 beforeEach(() => {
@@ -95,22 +93,23 @@ describe('one engine, no knobs', () => {
     expect(loaded.claudeModel).toBe('sonnet')
   })
 
-  it('renders no engine, model or effort picker in chat, the top bar or onboarding', () => {
-    expect(renderToStaticMarkup(createElement(ModelPicker, { scope: 'sky' }))).toBe('')
-    expect(renderToStaticMarkup(createElement(ModelPicker, {}))).toBe('')
-    const bar = renderToStaticMarkup(createElement(TopBar, { sidebarOpen: true, developer: false, onToggleSidebar: vi.fn(), devLayout: 1, onDevLayout: vi.fn(), onMode: vi.fn() }))
-    expect(bar).toContain('connect-banner')
-    expect(bar).toContain('Claude')
-    expect(bar).not.toMatch(PICKERS)
+  it('renders no engine, model or effort picker in the list window, its notices or onboarding', () => {
+    const list = renderToStaticMarkup(createElement(ListBody, { rows: { people: [{ rows: [{ room: 'b1', kind: 'bot', name: 'Helper', line: 'Hi', lang: 'en', mine: false, unread: 0, working: false }] }], chats: [] }, personName: 'Me', onSettings: vi.fn() }))
+    expect(list).toContain('Helper')
+    expect(list).not.toMatch(PICKERS)
+    const notices = renderToStaticMarkup(createElement(AppNotices, { engines: [{ id: 'claude', healthy: false, healthReason: 'auth' }] as never, enginesDetected: true, pendingWork: { inbox: 0, notes: 0 }, update: null, vaultReady: true, onOpenSettings: vi.fn() }))
+    expect(notices).toContain('Claude')
+    expect(notices).not.toMatch(PICKERS)
     const onboarding = renderToStaticMarkup(createElement(Onboarding))
-    expect(onboarding).toContain('onboard-step-2')
+    expect(onboarding).toContain('onboard-step-1')
     expect(onboarding).toContain('Claude')
     expect(onboarding).not.toMatch(PICKERS)
   })
 
-  it('keeps the developer task session picker', () => {
-    const html = renderToStaticMarkup(createElement(ModelPicker, { controlled: { value: { engine: 'claude', model: '' }, onChange: vi.fn() } }))
-    expect(html).toContain('data-testid="model-picker"')
+  it('has no engine, model or effort picker anywhere in the renderer, the developer task one included', () => {
+    for (const gone of ['components/ModelPicker.tsx', 'components/DeveloperSettings.tsx', 'components/DeveloperPanePicker.tsx']) expect(existsSync(join(RENDERER, gone)), gone).toBe(false)
+    const found = code(RENDERER).filter(file => /ModelPicker|"model-picker"|provider-pick|[Ee]ffort|onboard-choice|onboard-choose-|onboard-model/.test(readFileSync(file, 'utf8')))
+    expect(found).toEqual([])
   })
 })
 

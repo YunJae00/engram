@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { CaseRun } from '../src/main/runner.js'
 import replies from './fixtures/replies.json' with { type: 'json' }
 import { ko } from '../src/renderer/src/i18n-ko.js'
-import { teamKo } from '../src/renderer/src/i18n-ko-team.js'
 import { ackFaults, englishFaults, exchangeFaults, exchanges, jargonFaults, mergeFaults, noBanner, registerFaults, voiceFaults, withReplyChecks, type Row } from '../scripts/reply-checks.mts'
 
-const catalog = [...Object.entries(ko), ...Object.entries(teamKo)]
+const catalog = Object.entries(ko)
 const faultsOf = (check: (text: string) => string[], kind?: string) => replies.replies.flatMap((one, at) => (kind && one.kind !== kind ? [] : check(one.text)).map(fault => `${at} ${one.from}: ${fault}`))
 const catalogFaults = (check: (text: string) => string[]) => catalog.flatMap(([key, text]) => check(text).map(fault => `${key}: ${fault}`))
 const me = (text: string) => ({ role: 'user' as const, text })

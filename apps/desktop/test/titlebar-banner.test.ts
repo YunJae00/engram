@@ -9,8 +9,8 @@ const placeholders = (value: string) => (value.match(/\{[a-zA-Z]+\}/g) ?? []).so
 describe('titlebar connect banner copy', () => {
   it('filing-not-ready key keeps the English text', () => {
     expect(en['banner.filingNotReady']).toBe(EN)
-    for (const file of ['AppNotices.tsx', 'TopBar.tsx']) {
-      const source = readFileSync(new URL(`../src/renderer/src/components/${file}`, import.meta.url), 'utf8')
+    for (const file of ['components/AppNotices.tsx', 'list/ListWindow.tsx', 'views/RoomView.tsx', 'App.tsx']) {
+      const source = readFileSync(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8')
       expect(source).not.toContain('is selected for filing')
     }
   })

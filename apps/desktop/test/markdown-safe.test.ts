@@ -2,7 +2,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { renderMarkdown } from '../src/renderer/src/lib/markdown.js'
-import { DeveloperCode } from '../src/renderer/src/components/DeveloperCode.js'
 
 it('renders tables, nested numbered lists, quotes and safe links without loading model HTML', () => {
   const html = (text: string) => renderToStaticMarkup(createElement('div', null, renderMarkdown(text)))
@@ -38,11 +37,13 @@ it('keeps artifact HTML, styles and non-web destinations inert', () => {
   expect(html).toContain('Tracking image')
 })
 
-it('highlights supported code without interpreting markup and leaves large blocks plain', () => {
-  const render = (text: string, language: string) => renderToStaticMarkup(createElement(DeveloperCode, { text, language }))
-  expect(render('const x = "<script>"', 'ts')).toContain('tok-keyword')
+it('shows code in the chat as plain escaped text tagged with its language, at any size', () => {
+  const render = (text: string, language: string) => renderToStaticMarkup(createElement('div', null, renderMarkdown(`\`\`\`${language}\n${text}\n\`\`\``)))
+  expect(render('const x = "<script>"', 'ts')).toBe('<div><pre><code data-language="ts">const x = &quot;&lt;script&gt;&quot;</code></pre></div>')
   expect(render('<script>alert(1)</script>', 'html')).not.toContain('<script>')
-  expect(render('const x = 1;'.repeat(2000), 'ts')).not.toContain('tok-keyword')
+  const large = render('const x = 1;'.repeat(2000), 'ts')
+  expect(large).toContain(`<code data-language="ts">${'const x = 1;'.repeat(2000)}</code>`)
+  expect(large).not.toMatch(/<span/)
 })
 
 it('keeps single tildes in ranges literal and still strikes through double tildes', () => {

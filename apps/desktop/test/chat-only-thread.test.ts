@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { Thinking } from '../src/renderer/src/components/Thinking.js'
+import { ThinkingDots } from '../src/renderer/src/components/Thinking.js'
 import { threadWords } from '../src/renderer/src/lib/threadLang.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
@@ -15,16 +15,18 @@ describe('a question the teammate asked', () => {
   it('draws its options only as chips in the chat column of the room, and no choice card anywhere', () => {
     expect(existsSync(join(SRC, 'components/ThreadOffers.tsx'))).toBe(false)
     expect(files(SRC).filter(file => /bots-choice|ThreadOffers|sendBotReply/.test(readFileSync(file, 'utf8')))).toEqual([])
-    expect(files(SRC).filter(file => /<Choices\b/.test(readFileSync(file, 'utf8')))).toEqual([join(SRC, 'views/BotsView.tsx')])
+    expect(files(SRC).filter(file => /<Choices\b/.test(readFileSync(file, 'utf8')))).toEqual([join(SRC, 'views/RoomView.tsx')])
   })
 })
 
 describe('the waiting line in a Korean thread', () => {
-  it('has no tooltip and no English words', () => {
-    const html = renderToStaticMarkup(createElement(Thinking, { label: '생각하는 중', since: Date.now() - 3_000, total: threadWords('ko').total }))
+  it('is a typing bubble with no tooltip, no words of its own and a Korean name', () => {
+    const html = renderToStaticMarkup(createElement(ThinkingDots))
     expect(html).not.toMatch(/title=/)
-    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/[A-Za-z]{2,}/)
-    expect(html).toContain('aria-label="생각하는 중"')
+    expect(html.replace(/<[^>]+>/g, '').trim()).toBe('')
+    expect(html).toContain('aria-hidden="true"')
+    expect(threadWords('ko').typing).not.toMatch(/[A-Za-z]{2,}/)
+    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toMatch(/data-testid="bots-typing" role="status" aria-label=\{threadWords\(lang\)\.typing\}[^\n]*<ThinkingDots \/>/)
   })
 })
 
