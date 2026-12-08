@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EngineCwd, ToolSessionJob } from 'core'
-import { ClaudeEngine, fetchClaudeModels, forgetClaudeModels, type ClaudeInputs } from '../src/main/engine-claude.js'
+import { ClaudeEngine, type ClaudeInputs } from '../src/main/engine-claude.js'
 import { SessionPool } from '../src/main/engine-claude-session.js'
 import { workerPool } from '../src/main/worker-pool.js'
 
@@ -147,17 +147,5 @@ describe('the Claude engine built from plain inputs', () => {
       expect(south.inputs.sdk).toHaveBeenCalled()
       expect('quick' in new ClaudeEngine(south.inputs, 'grove')).toBe(false)
     } finally { north.sessions.closeAll(); south.sessions.closeAll() }
-  })
-
-  it('lists models from each input set even when the profile is the same', async () => {
-    const north = world('orchard-runtime', 'north'), south = world('orchard-runtime', 'south')
-    try {
-      expect((await fetchClaudeModels(north.inputs, 'grove')).map(row => row.value)).toEqual(['north'])
-      expect((await fetchClaudeModels(south.inputs, 'grove')).map(row => row.value)).toEqual(['south'])
-      expect(south.inputs.sdk).toHaveBeenCalledOnce()
-      forgetClaudeModels(north.inputs)
-      expect((await fetchClaudeModels(south.inputs, 'grove')).map(row => row.value)).toEqual(['south'])
-      expect(south.inputs.sdk).toHaveBeenCalledOnce()
-    } finally { forgetClaudeModels(north.inputs); forgetClaudeModels(south.inputs) }
   })
 })

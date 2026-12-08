@@ -187,10 +187,6 @@ export async function startActivityWatch(vault: VaultContext): Promise<void> {
 
 export function registerActivityIpc(): void {
   ipcMain.handle('activity:get', () => isActivityWatchEnabled())
-  ipcMain.handle('activity:set', async (_e, enabled: boolean) => {
-    await setActivityWatchEnabled(enabled)
-    return isActivityWatchEnabled()
-  })
 }
 
 export function stopActivityWatch(): void {

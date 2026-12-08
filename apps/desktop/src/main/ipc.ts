@@ -15,10 +15,7 @@ import {
   noteActivation,
   appendBotTurn,
   calledIn,
-  approveCard,
   badgeOf,
-  buildLineage,
-  chainOf,
   classifyEngineError,
   engineBackoff,
   EngineCallError,
@@ -28,8 +25,15 @@ import {
   listCards,
   readRuns,
   type ScheduleDeps,
-  employeesAnswer, teamFiles, lateShown, lateOwed, updateTask, jobEnded,
-  loadBots, isFriendLink, LINK_CHARS,
+  employeesAnswer,
+  teamFiles,
+  lateShown,
+  lateOwed,
+  updateTask,
+  jobEnded,
+  loadBots,
+  isFriendLink,
+  LINK_CHARS,
   recordBotSites,
   addNotice,
   noticeText,
@@ -40,12 +44,8 @@ import {
   writeCapture,
   noteTitle,
   processCapture,
-  readCard,
   readBotTranscript,
   FRIEND_OWNER_CARD,
-  readNote,
-  recordRecall,
-  rejectCard,
   priorOutputLines,
   fillSlots,
   hostOf,
@@ -67,10 +67,6 @@ import {
   routineBlock,
   runRoutine,
   sweep,
-  unlinkNotes,
-  updateCardProposed,
-  verifyNote,
-  writeNote,
   type Engine,
   type GatedAction,
   type JobFailure,
@@ -78,26 +74,35 @@ import {
   type RoutineRunResult,
   type RunReport,
   type ViewLines,
- appendAudit, type AuditKind, routineTaskPrompt, markRoutineRun, type Routine, type TurnStep, sessionShape, type PermissionMode, type NativeTools, type AgentTool, type FileCard } from 'core'
+  appendAudit,
+  type AuditKind,
+  routineTaskPrompt,
+  markRoutineRun,
+  type Routine,
+  type TurnStep,
+  sessionShape,
+  type PermissionMode,
+  type NativeTools,
+  type AgentTool,
+  type FileCard,
+} from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
 import { fromApp } from './notification-watch.js'
 import { flog } from './flog.js'
 import { siteIcon } from './site-icons.js'
 import { botPreviews, botUpdate } from './bot-previews.js'
-import { createFromTemplate } from './bot-templates-ipc.js'
 import { readBotTranscriptPage } from 'core/src/bot-transcript'
 import { rememberTurn, sortOldFacts, taskRecall, turnRunning } from './bot-memory.js'
 import { approvalsStore } from './approvals.js'
 import { preferencesChat } from './preferences-chat.js'
-import { fetchClaudeModels, forgetClaudeModels, tierPurpose } from './engine-claude.js'
-import { fetchCodexModels, forgetCodexModels } from './codex-account.js'
-import { brainConnection, connectionModels, loadBrainConnections } from './brain-connections.js'
+import { tierPurpose } from './engine-claude.js'
+import { loadBrainConnections } from './brain-connections.js'
 import { registerConnectionIpc } from './brain-connection-ipc.js'
 import { connectEngine, disconnectEngine, engineLogins, cancelEngineLogin, reopenEngineLogin } from './engine-signin.js'
 import { engineStates } from './vault.js'
 import { registerAccountIpc } from './account-ipc.js'
-import { claudeInputs, closeClaudeSession, cloudEngine } from './engine-cloud.js'
+import { closeClaudeSession, cloudEngine } from './engine-cloud.js'
 import { startStanding } from './standing.js'
 import { peekWatch } from './task-watch.js'
 import { keepTask, WATCHABLE } from './watch-files.js'
@@ -150,23 +155,19 @@ import { installClaudeRuntime, CLAUDE_INSTALL_HELP } from './claude-runtime.js'
 import { loadSettings, updateSettings } from './settings.js'
 import { routineDriver } from './routine-driver.js'
 import { routineRecovery, startRoutineChat, type RoutineRunReply, type RoutineStartOptions } from './routine-chat.js'
-import { echoRecall } from './memory-fabric.js'
 import { app, ipcMain, shell } from 'electron'
 import { open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   AgentInputDto,
   EngramEvent,
-  ApproveOptionsDto,
   ChatRequestDto,
-  MetaPatch,
   NoteDto,
   SweepReportDto,
 } from '../shared/types.js'
 import { broadcast, tapBroadcast, engineDto, markEngineOk, noteEngineFailure, noteRunOutcome, revalidateEngines } from './engine-health.js'
 import { semanticQuery, semanticQueryIfLive } from './semantic.js'
 import { syncSessionContext } from './session-context.js'
-import { externalOwns, stopExternalCalls, stopExternalLane } from './external-connection.js'
 import { tIn } from '../renderer/src/i18n.js'
 import type { VaultContext } from './vault.js'
 
@@ -576,8 +577,6 @@ export function abortAllChat(channel?: string): void {
   for (const [lane, answer] of pressAskWaiters) {
     if (channel === undefined || channel === lane) answer('cancel')
   }
-  if (channel) stopExternalLane(channel)
-  else stopExternalCalls()
   if (channel) stopDesktopForLane(channel)
   else stopDesktopControl('All chat work was stopped.')
   for (const [lane, claim] of routineLanes) {
@@ -682,13 +681,6 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('bots:transcript', (_e, id: string) => readBotTranscript(paths, id))
   ipcMain.handle('bots:transcriptPage', (_e, id: unknown, before: unknown, limit: unknown) => readBotTranscriptPage(paths, id, before, limit))
   ipcMain.handle('bots:update', (_e, id: unknown, patch: unknown) => botUpdate(paths, id, patch, () => broadcast({ type: 'bots:changed' })))
-  const templateCreated = async (bot: { id: string }) => {
-    await rememberSelections([`bot-${bot.id}`])
-    broadcast({ type: 'bots:changed' })
-    greetNew([bot.id])
-  }
-  ipcMain.handle('bots:createFromTemplate', (_e, templateId: unknown, options: unknown) => createFromTemplate(paths, templateId, options, templateCreated))
-
   const ROUTINE_MIN_FREE = 1.5e9
 
   const approvals = approvalsStore(app.getPath('userData'))
@@ -1060,85 +1052,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   ipcMain.handle('notes:list', () => ctx.store.getAll().map(toDto))
 
-  ipcMain.handle('notes:read', async (_e, id: string) => {
-    const note = await readNote(paths, id)
-    void recordRecall(paths, id).catch(() => {})
-    echoRecall(id)
-    return { note: toDto(note), body: note.body }
-  })
-
-  ipcMain.handle('notes:readBody', async (_e, id: string) => (await readNote(paths, id)).body)
-
-  ipcMain.handle('notes:saveBody', async (_e, id: string, body: string) => {
-    const note = await readNote(paths, id)
-    note.body = body
-    note.front.updated = new Date().toISOString()
-    await writeNote(paths, note)
-    void autoCommit(ctx, `note: edit ${id}`)
-  })
-
-  ipcMain.handle('notes:updateMeta', async (_e, id: string, patch: MetaPatch) => {
-    const note = await readNote(paths, id)
-    if (patch.type !== undefined) note.front.type = patch.type
-    if (patch.decay !== undefined) note.front.decay = patch.decay
-    if (patch.owner !== undefined) note.front.owner = patch.owner || undefined
-    if (patch.open_loop !== undefined) note.front.open_loop = patch.open_loop ? true : undefined
-    if (patch.happened_at !== undefined) {
-      note.front.happened_at = patch.happened_at || undefined
-      note.front.timeline = patch.happened_at ? 'pinned' : note.front.timeline
-    }
-    note.front.updated = new Date().toISOString()
-    await writeNote(paths, note)
-    void autoCommit(ctx, `note: meta ${id}`)
-    return toDto(note)
-  })
-
-  ipcMain.handle('notes:verify', async (_e, id: string) => {
-    const note = await verifyNote(paths, id)
-    void autoCommit(ctx, `note: verify ${id}`)
-    return toDto(note)
-  })
-
-  ipcMain.handle('notes:unlink', async (_e, fromId: string, toId: string) => {
-    const note = await unlinkNotes(paths, fromId, toId)
-    void autoCommit(ctx, `note: unlink ${fromId} -x- ${toId}`)
-    broadcast({ type: 'vault:changed' })
-    return toDto(note)
-  })
-
-  ipcMain.handle('lineage:chain', (_e, id: string) => {
-    const notes = ctx.store.getAll()
-    return chainOf(buildLineage(notes), id).map(toDto)
-  })
-
   ipcMain.handle('cards:list', async () => listCards(paths))
-
-  ipcMain.handle('cards:detail', async (_e, id: string) => {
-    const card = await readCard(paths, id)
-    const targets: { id: string; title: string; body: string }[] = []
-    for (const targetId of card.targets) {
-      try {
-        const note = await readNote(paths, targetId)
-        targets.push({ id: targetId, title: noteTitle(note), body: note.body })
-      } catch {
-        targets.push({ id: targetId, title: `(missing) ${targetId}`, body: '' })
-      }
-    }
-    return { card, targets }
-  })
-
-  ipcMain.handle('cards:approve', async (_e, id: string, options: ApproveOptionsDto) => {
-    if (options.proposed !== undefined) await updateCardProposed(paths, id, options.proposed)
-    await approveCard(paths, id, { choice: options.choice, action: options.action })
-    void autoCommit(ctx, `card: approve ${id}`)
-    broadcast({ type: 'vault:changed' })
-  })
-
-  ipcMain.handle('cards:reject', async (_e, id: string, reason: string) => {
-    await rejectCard(paths, id, reason)
-    void autoCommit(ctx, `card: reject ${id}`)
-    broadcast({ type: 'vault:changed' })
-  })
 
   ipcMain.handle('inbox:list', async () => {
     let files: string[] = []
@@ -1155,15 +1069,6 @@ export function registerIpc(ctx: VaultContext): void {
   })
 
   ipcMain.handle('librarian:pending', () => pendingWork(ctx))
-
-  ipcMain.handle('inbox:retry', async () => {
-    if (ctx.engines.length === 0) return toReport({ executed: 0, skipped: 0, failed: [], deferred: 0 })
-    const report = await runExclusiveFiling(ctx, () => processCapture(paths, ctx.engines, LIBRARIAN_RUN_OPTS))
-    lastFailures = report.failed
-    void autoCommit(ctx, 'librarian: retry inbox')
-    broadcast({ type: 'vault:changed' })
-    return toReport(report)
-  })
 
   ipcMain.handle('sweep:run', async () => {
     if (isLibrarianBusy()) throw new Error('Filing is already running. Please wait for the current pass to finish.')
@@ -1281,7 +1186,6 @@ export function registerIpc(ctx: VaultContext): void {
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {
     if ([...chatAborts].some(entry => entry.channel === (request.channel ?? 'panel'))) throw new Error('The previous turn is still stopping. Please try again shortly.')
-    if (externalOwns(request.channel ?? (request.botId ? `bot-${request.botId}` : 'panel'))) throw new Error('An external client is working in this conversation. Stop its session in Settings → External connections before sending here.')
     const controller = new AbortController()
     let ended = (): void => undefined
     const entry = { controller, channel: request.channel ?? 'panel', ended: new Promise<void>(resolve => { ended = resolve }) }
@@ -1645,16 +1549,8 @@ export function registerEngineIpc(): void {
     broadcast({ type: 'engines:changed', engines: await engineStates() })
   })
   ipcMain.handle('engines:claudeInstallHelp', () => shell.openExternal(CLAUDE_INSTALL_HELP))
-  ipcMain.handle('models:list', async (_e, id: unknown = 'claude', profile?: string) => {
-    const provider = cloudId(id)
-    if (['none', 'mock'].includes(process.env['ENGRAM_ENGINE'] ?? '')) return []
-    if (!(await cloudEngine(provider, profile).detect()).loggedIn) return []
-    if (brainConnection(provider, profile)) return connectionModels(provider, undefined, profile)
-    return provider === 'claude' ? fetchClaudeModels(claudeInputs, profile ?? activeAccountProfile('claude')) : fetchCodexModels(profile)
-  })
   registerConnectionIpc(async (provider) => {
     cloudEngine(provider).forgetStatus?.()
-    if (provider === 'claude') forgetClaudeModels(claudeInputs); else forgetCodexModels()
     await onEnginesChanged?.()
     broadcast({ type: 'engines:changed', engines: await engineStates() })
   })
@@ -1666,8 +1562,6 @@ export function registerEngineIpc(): void {
     const result = await connectEngine(cloudId(id), chosenProfile)
     if (result.ok) {
       markEngineOk(cloudId(id), chosenProfile)
-      if (id === 'claude') forgetClaudeModels(claudeInputs)
-      else forgetCodexModels()
       broadcast({ type: 'models:changed' })
     }
     void onEnginesChanged?.().catch((error) => flog('engines', error))
@@ -1675,8 +1569,6 @@ export function registerEngineIpc(): void {
   })
   ipcMain.handle('engines:disconnect', async (_e, id: unknown) => {
     await disconnectEngine(cloudId(id))
-    if (id === 'claude') forgetClaudeModels(claudeInputs)
-    else forgetCodexModels()
     broadcast({ type: 'models:changed' })
     await onEnginesChanged?.()
   })

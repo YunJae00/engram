@@ -169,16 +169,3 @@ async function checkConnection(provider: BrainConnectionProvider, connection: { 
   } catch { return { ok: false, status: 0, message: 'Could not test the model. Check the address and try again.' } }
 }
 
-export async function connectionModels(provider: 'claude' | 'codex', fetchImpl: typeof fetch = connectionFetch, profile?: string): Promise<{ value: string; label: string; detail: string }[]> {
-  const connection = brainConnection(provider, profile)
-  if (!connection) return []
-  const url = provider === 'claude' ? `${connection.baseUrl}/v1/models` : `${connection.baseUrl}/models`
-  const headers: Record<string, string> = provider === 'claude' ? { 'x-api-key': connection.key, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${connection.key}` }
-  try {
-    const response = await fetchImpl(url, { headers, redirect: 'error', signal: AbortSignal.timeout(20_000) })
-    if (!response.ok) return [{ value: connection.model, label: connection.model, detail: 'Connected model' }]
-    const body = await response.json() as { data?: { id?: unknown; display_name?: unknown; owned_by?: unknown }[] }
-    const rows = (body.data ?? []).filter((row) => typeof row.id === 'string' && (row.id as string).length <= 200)
-    return rows.map((row) => ({ value: row.id as string, label: typeof row.display_name === 'string' ? row.display_name : row.id as string, detail: typeof row.owned_by === 'string' ? row.owned_by : connection.baseUrl }))
-  } catch { return [{ value: connection.model, label: connection.model, detail: 'Connected model' }] }
-}

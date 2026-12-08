@@ -25,8 +25,8 @@ vi.mock('../src/main/run-text.js', async (original) => ({ ...await original<type
 vi.mock('../src/main/settings.js', () => ({ loadSettings: fixture.settings }))
 import { CODEX_TIER, CodexEngine, RUNTIME_TOOLS_OFF, closeCodexSessions, disableMcpOverrides, forgetCodexCatalog } from '../src/main/engine-codex.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
-import { ClaudeEngine, fetchClaudeModels, forgetClaudeModels } from '../src/main/engine-claude.js'
-import { claudeEngine, claudeInputs } from '../src/main/engine-cloud.js'
+import { ClaudeEngine } from '../src/main/engine-claude.js'
+import { claudeEngine } from '../src/main/engine-cloud.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 async function collect(events: AsyncIterable<EngineEvent>): Promise<EngineEvent[]> {
@@ -148,20 +148,6 @@ describe('text runtime desktop isolation boundary', () => {
     const engine = new CodexEngine()
     await Promise.all(['bot-a', 'bot-b', 'spare-1'].map(folder => collect(engine.run({ prompt: 'Read', workdir: `C:/v/.engram/work/${folder}` as EngineCwd }))))
     expect(fixture.catalog).toHaveBeenCalledOnce()
-  })
-  it('does not spend model discovery timeout waiting for the first session', async () => {
-    vi.useFakeTimers()
-    forgetClaudeModels(claudeInputs)
-    try {
-      fixture.ready.mockImplementationOnce(() => new Promise(resolve => setTimeout(resolve, 45_000)))
-      fixture.query.mockImplementationOnce(() => ({ supportedModels: async () => {
-        await new Promise(resolve => setTimeout(resolve, 30_000))
-        return [{ value: 'fixture', displayName: 'Fixture', description: 'Test model' }]
-      } }))
-      const pending = fetchClaudeModels(claudeInputs, 'system')
-      await vi.advanceTimersByTimeAsync(75_000)
-      expect(await pending).toEqual([expect.objectContaining({ value: 'fixture' })])
-    } finally { forgetClaudeModels(claudeInputs); vi.useRealTimers() }
   })
   it('forwards explicit effort to both runtimes instead of the small tier\'s', async () => {
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'fixture', tier: 'small', effort: 'high' }))

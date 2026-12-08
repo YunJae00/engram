@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline'
 import { codexBinary, withHelpersOnPath } from './engine-cloud.js'
 import type { ModelChoiceDto } from '../shared/types.js'
 import { REASONING_EFFORTS, type ReasoningEffort } from 'core'
-import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
+import { accountEnvironment } from './account-profiles.js'
 
 export class CodexAccount {
   private child: ProcessClient
@@ -115,23 +115,3 @@ export class CodexAccount {
   }
 }
 
-const catalogs = new Map<string, { rows?: ModelChoiceDto[]; pending?: Promise<ModelChoiceDto[]> }>()
-let generation = 0
-export function forgetCodexModels(): void { generation++; catalogs.clear() }
-export function fetchCodexModels(profile = activeAccountProfile('codex')): Promise<ModelChoiceDto[]> {
-  const catalog = catalogs.get(profile) ?? {}
-  catalogs.set(profile, catalog)
-  if (catalog.rows?.length) return Promise.resolve(catalog.rows)
-  if (catalog.pending) return catalog.pending
-  const at = generation
-  const pending = (async () => {
-    const account = new CodexAccount(new AbortController().signal, 30_000, accountEnvironment('codex', profile))
-    try {
-      const rows = await account.models()
-      if (generation === at) catalog.rows = rows
-      return generation === at ? rows : []
-    } finally { account.close() }
-  })().finally(() => { if (catalog.pending === pending) catalog.pending = undefined })
-  catalog.pending = pending
-  return pending
-}

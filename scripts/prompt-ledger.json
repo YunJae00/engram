@@ -611,7 +611,6 @@
       "hits": 1,
       "class": "debt",
       "against": [
-        "apps/desktop/src/main/external-connection.ts#changeEnabled(goal)",
         "goal.trim()",
         "packages/core/src/routine-store.ts#readRoutines(task.goal)",
         "packages/core/src/task-playbooks.ts#recordPlaybook(goal)"
@@ -622,7 +621,6 @@
       "hits": 1,
       "class": "debt",
       "against": [
-        "apps/desktop/src/main/external-connection.ts#changeEnabled(routine)",
         "apps/desktop/src/main/ipc.ts#registerIpc(instruction)",
         "apps/desktop/src/main/routine-chat.ts#startRoutineChat(saved)",
         "routine.task.goal.trim()"
@@ -977,18 +975,6 @@
       "prose": 168,
       "owner": "step3-pgen-g"
     },
-    "apps/desktop/src/main/dev-baseline.ts": {
-      "prose": 183,
-      "owner": "step3-pgen-g"
-    },
-    "apps/desktop/src/main/dev-service.ts": {
-      "prose": 300,
-      "owner": "step3-pgen-g"
-    },
-    "apps/desktop/src/main/external-connection.ts": {
-      "prose": 377,
-      "owner": "step3-pgen-g"
-    },
     "apps/desktop/src/main/file-move.ts": {
       "prose": 180,
       "owner": "step3-pgen-c"
@@ -1250,10 +1236,6 @@
     "apps/desktop/src/main/team-runner.ts#teamRunner": {
       "calls": 3,
       "owner": "step3-pgen-b"
-    },
-    "apps/desktop/src/main/team.ts#registerTeamIpc": {
-      "calls": 1,
-      "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/work-guide-learn.ts#ask": {
       "calls": 1,

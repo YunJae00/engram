@@ -240,17 +240,16 @@ test('Ctrl+L opens nothing in the list or the room', async () => {
   expect(app.windows()).toHaveLength(count)
 })
 
-test('no star map or note sheet is reachable; the note is still readable through the app', async () => {
+test('no star map or note sheet is reachable; the note stays on disk', async () => {
   for (const shown of windows()) {
     await expect(shown.locator('[data-node-id]')).toHaveCount(0)
     for (const id of ['brain-graph', 'note-sheet', 'note-editor', 'meta-bar', 'cm-host']) await expect(shown.getByTestId(id)).toHaveCount(0)
   }
-  expect(await page.evaluate(() => window.engram.readNoteBody('n-hello-0001'))).toContain('The very first note')
+  expect(await readFile(join(paths.notes, 'n-hello-0001.md'), 'utf8')).toContain('The very first note')
 })
 
 test('derived notes keep their links with no sky to show them', async () => {
-  const notes = await page.evaluate(() => window.engram.readNote('n-argo-0002'))
-  expect(notes.note.derived_from).toEqual(['n-argo-0001'])
+  expect((await frontOf('n-argo-0002'))?.['derived_from']).toEqual(['n-argo-0001'])
   for (const shown of windows()) await expect(shown.getByTestId('sky-view')).toHaveCount(0)
 })
 
@@ -296,29 +295,17 @@ test('the notes list screen is gone; notes stay listed through the app with thei
   }
   const notes = await page.evaluate(() => window.engram.listNotes())
   expect(notes.map(one => one.id)).toEqual(expect.arrayContaining(['n-hello-0001', 'n-kick-0001', 'n-ship-0001']))
-  expect(await page.evaluate(() => window.engram.readNoteBody('n-kick-0001'))).toContain('Project kickoff meeting.')
+  expect(await readFile(join(paths.notes, 'n-kick-0001.md'), 'utf8')).toContain('Project kickoff meeting.')
 })
 
-test('approving the seeded supersede card flips frontmatter, with no palette or review sheet to go through', async () => {
+test('the seeded supersede card stays proposed on disk, with no palette, review sheet or call to approve it', async () => {
   for (const shown of windows()) {
     await shown.keyboard.press('ControlOrMeta+Shift+p')
     await expect(palette(shown)).toHaveCount(0)
     await expect(shown.getByTestId('review-sheet')).toHaveCount(0)
   }
+  expect(await page.evaluate(() => ['approveCard', 'rejectCard', 'cardDetail'].some(name => name in window.engram))).toBe(false)
   const card = (await page.evaluate(() => window.engram.listCards())).find(one => one.cardType === 'supersede' && one.targets.includes('n-rule-0001'))!
   expect(card.status).toBe('proposed')
-  await page.evaluate(id => window.engram.approveCard(id, {}), card.id)
-  await expect
-    .poll(async () => (await frontOf('n-rule-0001'))?.['status'] ?? 'pending', { timeout: 20_000 })
-    .toBe('superseded')
-  const noteFiles = await readdir(paths.notes)
-  let replacementFound = false
-  for (const file of noteFiles) {
-    const note = parseNote(await readFile(join(paths.notes, file), 'utf8'))
-    if (note.front.supersedes.includes('n-rule-0001')) {
-      replacementFound = true
-      expect(note.body).toContain('Fridays')
-    }
-  }
-  expect(replacementFound).toBe(true)
+  expect((await frontOf('n-rule-0001'))?.['status']).not.toBe('superseded')
 })

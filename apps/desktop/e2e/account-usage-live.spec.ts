@@ -25,9 +25,6 @@ test('connected account limits load before any development session exists', asyn
       expect(usage.unavailable, `${provider} usage`).toBeUndefined()
       expect(usage.windows?.length).toBeGreaterThan(0)
     }
-    const state = await page.evaluate(() => (window as unknown as { engram: DevelopersApi }).engram.devState())
-    expect(state.sessions).toHaveLength(0)
-    expect(state.preferences.enabled).toBe(false)
     for (const provider of ['claude', 'codex'] as const) {
       const result = await page.evaluate(async provider => {
         const api = (window as unknown as { engram: EngramApi }).engram

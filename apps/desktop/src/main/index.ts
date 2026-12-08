@@ -1,16 +1,14 @@
 import { createPidLedger, engineCwd, isFriendLink, joinTeam, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
-import { app, BrowserWindow, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, crashReporter, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NoteDto, OnboardPayload } from '../shared/types.js'
-import { registerConfigIpc, registerSettingsIpc, setBrainChoiceHook } from './config-ipc.js'
+import { registerSettingsIpc, setBrainChoiceHook } from './config-ipc.js'
 import { allowNavigation, isAllowedExternalUrl, RENDERER_CSP } from './security.js'
 import { detectApiKeyEnv } from './installer.js'
 import { abortAllChat, broadcast, drainAbsorbQueue, friendLinkOpened, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto } from './ipc.js'
 import { fixMacPath } from './macos-path.js'
-import { registerMcpIpc } from './mcp-connect.js'
-import { setExternalContext } from './external-connection.js'
 import { watchNotes, type NotesWatchHandle } from './notes-watch.js'
 import { loadSettings, updateSettings } from './settings.js'
 import { semanticNotesChanged, startSemantic, stopSemantic, warmSemantic } from './semantic.js'
@@ -33,7 +31,7 @@ import { keepAppsOff } from './app-use.js'
 import { stopStanding } from './standing.js'
 import { closeClaudeSessions, installCloudEngines } from './engine-cloud.js'
 import { runtimeProcessesRunning, stopRuntimeProcesses } from './process-client.js'
-import { registerSessionWatchIpc, startSessionWatch, stopSessionWatch } from './session-watch.js'
+import { startSessionWatch, stopSessionWatch } from './session-watch.js'
 import { registerTeamIpc, startAutoSync } from './team.js'
 import { createTray, type TrayHandle } from './tray.js'
 import { checkForUpdatesNow, installUpdateNow, startUpdater, updateStateNow } from './updater.js'
@@ -44,9 +42,8 @@ import { allowDesktopCapture, registerDesktopIpc } from './desktop-ipc.js'
 import { overlayPointer, showControlOverlay } from './desktop-overlay.js'
 import { closeOfficeHost, primeOffice } from './office-host.js'
 import { stopDesktopControl } from './desktop-control.js'
-import { developersRunning, registerDevIpc, stopDevelopers } from './dev-ipc.js'
+import { registerDevIpc } from './dev-ipc.js'
 import { setTaskSurface } from './task-notify.js'
-import { setDialogSurface } from './dialog-owner.js'
 import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
 import { openRoom, setRoomShell } from './room-window.js'
@@ -85,11 +82,6 @@ function surfaceMain(): void {
   mainWin.focus()
 }
 setTaskSurface(room => void openRoom(room).catch(error => flog('room', error)))
-setDialogSurface(() => {
-  if (!mainWin || mainWin.isDestroyed() || process.env['ENGRAM_HIDDEN'] === '1') return undefined
-  surfaceMain()
-  return mainWin.isVisible() ? mainWin : undefined
-})
 
 fixMacPath()
 
@@ -422,16 +414,10 @@ function registerBaseIpc(): void {
 
   registerSettingsIpc()
   registerDevIpc()
-  registerMcpIpc()
 
   ipcMain.handle('onboard:defaults', async () => ({
     defaultRoot: process.env['ENGRAM_ONBOARD_ROOT'] ?? join(app.getPath('home'), 'Openus'),
   }))
-
-  ipcMain.handle('import:pick', async () => {
-    const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
-    return result.canceled ? null : (result.filePaths[0] ?? null)
-  })
 
   ipcMain.handle('onboard:complete', async (_e, payload: OnboardPayload) => {
     const selection = aiSelection(await loadSettings(), 'filing')
@@ -483,12 +469,10 @@ async function runImportTypeMigration(ctx: VaultContext): Promise<void> {
 
 async function bootVault(root: string): Promise<VaultContext> {
   const ctx = await openVaultContext(root)
-  setExternalContext(ctx)
   if (!booted) {
     booted = true
     registerIpc(ctx)
     registerTeamIpc(ctx)
-    registerConfigIpc(ctx)
     keepAppsOff()
     await startResidency(ctx).catch((err) => console.error('residency setup failed (non-fatal):', err))
     void revalidateEngines(ctx).then(() => {
@@ -562,7 +546,6 @@ app.whenReady().then(async () => {
   powerMonitor.on('suspend', () => stopDesktopControl('The computer is sleeping.'))
   registerEngineIpc()
   registerActivityIpc()
-  registerSessionWatchIpc()
   registerMemoryFabricIpc()
   installCloudEngines()
   startUpdater((state) => {
@@ -608,17 +591,17 @@ const markQuit = (step: string): void => {
 const guardQuit = quitGuard(() => { markQuit('retrying shutdown'); app.quit() }, () => { markQuit('forcing shutdown'); app.exit(0) })
 app.on('before-quit', (event) => {
   guardQuit()
-  markQuit(`before-quit native=${nativeBrowserRunning()} dev=${developersRunning()} runtime=${runtimeProcessesRunning()}`)
-  flog('quit', `before-quit native=${nativeBrowserRunning()} dev=${developersRunning()} runtime=${runtimeProcessesRunning()}`)
+  markQuit(`before-quit native=${nativeBrowserRunning()} runtime=${runtimeProcessesRunning()}`)
+  flog('quit', `before-quit native=${nativeBrowserRunning()} runtime=${runtimeProcessesRunning()}`)
   stopSemantic()
   stopDesktopControl('Openus is closing.')
   const restoringApps = desktopRestoring()
   const restoredApps = closeDesktopAccess()
   quitting = true
-  if (restoringApps || agentBrowserRunning() || nativeBrowserRunning() || developersRunning() || runtimeProcessesRunning()) {
+  if (restoringApps || agentBrowserRunning() || nativeBrowserRunning() || runtimeProcessesRunning()) {
     event.preventDefault()
     abortAllChat()
-    void Promise.allSettled([restoredApps, closeAgentBrowser({ force: true }), stopDevelopers()]).finally(stopRuntimeProcesses).finally(() => app.quit())
+    void Promise.allSettled([restoredApps, closeAgentBrowser({ force: true })]).finally(stopRuntimeProcesses).finally(() => app.quit())
   }
 })
 

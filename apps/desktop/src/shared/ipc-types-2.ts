@@ -1,6 +1,5 @@
 import type { NoteDto, MissionFrameDto, EngineHealthReason, UpdateCheckDto, EngineStatusDto, SweepReportDto, AppSettingsDto, FirstSetupDto, EngineLoginDto, TurnSpeaker } from './types.js'
 import type { DesktopControlStatusDto } from './desktop.js'
-import type { DevUpdate } from './developers.js'
 
 export interface AbsorbStatusDto {
   pending: number
@@ -22,7 +21,6 @@ export interface BrowserTabDto { id: string; url: string; title?: string; active
 
 export type EngramEvent =
   | { type: 'room:changed'; room: string }
-  | { type: 'dev:changed'; update: DevUpdate | null }
   | { type: 'agent:tabs'; lane: string; tabs: BrowserTabDto[] }
   | { type: 'desktop:preview'; frames: import('./desktop.js').WorkPreviewDto[] }
   | { type: 'desktop:changed' }

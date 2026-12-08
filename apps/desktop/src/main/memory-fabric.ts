@@ -16,7 +16,6 @@ import { flog } from './flog.js'
 import type { VaultContext } from './vault.js'
 
 const ECHO_FRESH = 0.5
-const ECHO_RECALL = 0.3
 const ECHO_FLOOR = 0.6
 const ECHO_TARGETS = 3
 
@@ -56,16 +55,6 @@ export async function fabricAfterIndex(index: VectorIndex, freshIds: string[], l
   }
 }
 
-export function echoRecall(id: string): void {
-  const ctx = ctxRef
-  if (!ctx || !rows) return
-  void (async () => {
-    for (const hit of (rows?.rows[id] ?? []).slice(0, ECHO_TARGETS)) {
-      if (hit.cos < ECHO_FLOOR) continue
-      await recordWarmth(ctx.paths, hit.id, ECHO_RECALL * hit.cos).catch(() => {})
-    }
-  })()
-}
 
 export function associationEdges(): SemanticEdge[] {
   if (!rows) return []

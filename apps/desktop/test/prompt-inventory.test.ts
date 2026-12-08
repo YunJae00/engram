@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -65,7 +65,6 @@ import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { friendsLine, openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
-import { devInstructions } from '../src/main/dev-instructions.js'
 import { PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
 import { emptyRetryNote } from '../src/main/team-runner.js'
@@ -74,7 +73,6 @@ type Entry = string | { unreachable: string } | { length: number; sha256: string
 const FIXTURE = new URL('fixtures/prompt-inventory.json', import.meta.url)
 
 const UNREACHABLE: Record<string, string> = {
-  'team.brief': 'apps/desktop/src/main/team.ts:sync:brief',
   'work-guide.retry': 'apps/desktop/src/main/work-guide-learn.ts:ask',
   'session.unsaid': 'packages/core/src/agent-session.ts:UNSAID_NOTE',
   'session.still-running': 'packages/core/src/agent-session.ts:STILL_RUNNING',
@@ -90,7 +88,6 @@ const UNREACHABLE: Record<string, string> = {
   'attachments.header': 'apps/desktop/src/main/chat-attachments.ts:readChatAttachments',
   'connection.key-probe': 'apps/desktop/src/main/brain-connections.ts:checkConnection',
   'mcp.instructions': 'packages/core/src/mcp.ts:startMcpServer',
-  'tool.external': 'apps/desktop/src/main/external-connection.ts:BEGIN,FINISH,ROUTINE,KEEP',
   'tool.desk_activity': 'apps/desktop/src/main/host-tools.ts:deskActivityTool',
   'tool.read_attachment': 'apps/desktop/src/main/chat-attachments.ts:readChatAttachments',
 }
@@ -215,9 +212,6 @@ async function inventory(): Promise<Record<string, string>> {
   let worldMenu: AgentTool[] = []
   const dir = await mkdtemp(join(tmpdir(), 'prompt-inventory-'))
   try {
-    await writeFile(join(dir, 'CLAUDE.md'), '{file text}')
-    add('dev.project-instructions', await devInstructions({ mode: 'review', cwd: dir }))
-    add('dev.plan', await devInstructions({ mode: 'plan', cwd: dir }))
     worldMenu = worldTools(await openWorld(dir, scripted().engine), '{message}')
   } finally { await rm(dir, { recursive: true, force: true }) }
 
@@ -285,14 +279,11 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
-  'apps/desktop/src/main/dev-claude.ts': ['dev.plan', 'dev.project-instructions'],
-  'apps/desktop/src/main/dev-codex.ts': ['dev.plan', 'dev.project-instructions'],
   'apps/desktop/src/main/engine-claude-session.ts': ['session.retry-step'],
   'apps/desktop/src/main/engine-claude.ts': [],
   'apps/desktop/src/main/engine-codex-voice.ts': ['utility.base'],
   'apps/desktop/src/main/keeper.ts': ['skill.from-notes'],
   'apps/desktop/src/main/setup-connection.ts': ['connection.engine-check'],
-  'apps/desktop/src/main/team.ts': ['team.brief'],
   'apps/desktop/src/main/work-guide-learn.ts': ['work-guide', 'work-guide.retry'],
   'packages/core/src/agent-loop.ts': ['guided.step', 'guided.answer', 'guided.screen'],
   'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.cut', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],

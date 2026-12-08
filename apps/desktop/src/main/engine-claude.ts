@@ -56,81 +56,9 @@ export function readAuthStatus(out: string): EngineDetection {
   return { installed: true, loggedIn: false, conclusive: false }
 }
 
-interface ClaudeModelChoice {
-  value: string
-  label: string
-  detail: string
-  efforts?: import('core').ReasoningEffort[]
-}
-const MODELS_TIMEOUT_MS = 60_000
-
-interface ClaudeState {
-  catalogs: Map<string, { rows?: ClaudeModelChoice[]; pending?: Promise<ClaudeModelChoice[]> }>
-  generation: number
-}
-const states = new WeakMap<ClaudeInputs, ClaudeState>()
-function stateOf(inputs: ClaudeInputs): ClaudeState {
-  const state = states.get(inputs) ?? { catalogs: new Map(), generation: 0 }
-  states.set(inputs, state)
-  return state
-}
-
-export function fetchClaudeModels(inputs: ClaudeInputs, profile: string): Promise<ClaudeModelChoice[]> {
-  const state = stateOf(inputs)
-  const catalog = state.catalogs.get(profile) ?? {}
-  state.catalogs.set(profile, catalog)
-  if (catalog.rows?.length) return Promise.resolve(catalog.rows)
-  if (catalog.pending) return catalog.pending
-  const env = inputs.env(profile)
-  const binary = inputs.binary()
-  if (!binary) return Promise.resolve([])
-  const generation = state.generation
-  const pending = (async () => {
-    const abort = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      await inputs.afterFirstSession()
-      timer = setTimeout(() => abort.abort(), MODELS_TIMEOUT_MS)
-      const sdk = (await inputs.sdk()) as SessionSdk
-      abort.signal.throwIfAborted()
-      const silent = (async function* () {
-        await new Promise<never>(() => {})
-        yield undefined as never
-      })()
-      const handle = sdk.query({
-        prompt: silent,
-        options: { env, pathToClaudeCodeExecutable: binary, spawnClaudeCodeProcess: spawnRuntime, abortController: abort, tools: [], persistSession: false, settingSources: [], maxTurns: 1 },
-      })
-      const rows = await Promise.race([
-        handle.supportedModels(),
-        new Promise<never>((_, reject) => abort.signal.addEventListener('abort', () => reject(new Error('timed out')), { once: true })),
-      ])
-      if (generation !== state.generation) return []
-      catalog.rows = rows.map((row) => ({ value: row.value, label: row.displayName, detail: row.description, efforts: row.supportsEffort === false ? [] : row.supportedEffortLevels ?? [] }))
-      return catalog.rows
-    } catch (err) {
-      flog('engine-claude', `could not list models: ${err instanceof Error ? err.message : String(err)}`)
-      return []
-    } finally {
-      clearTimeout(timer)
-      abort.abort()
-      if (state.generation === generation) catalog.pending = undefined
-    }
-  })()
-  catalog.pending = pending
-  return pending
-}
-
-export function forgetClaudeModels(inputs: ClaudeInputs): void {
-  const state = stateOf(inputs)
-  state.catalogs.clear()
-  state.generation++
-}
-
 export class ClaudeEngine implements CloudEngine {
   private get env(): NodeJS.ProcessEnv { return this.inputs.env(this.accountProfile) }
-  private readonly state: ClaudeState
-  constructor(private readonly inputs: ClaudeInputs, readonly accountProfile: string) { this.state = stateOf(inputs) }
+  constructor(private readonly inputs: ClaudeInputs, readonly accountProfile: string) {}
   readonly id = 'claude' as const
   readonly firstCallBytes = claudeFirstCallBytes
   readonly label = 'Claude'

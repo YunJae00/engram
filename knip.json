@@ -18,7 +18,7 @@
     "apps/desktop": {
       "entry": [
         "src/main/index.ts!",
-        "src/main/{embedding,process,codex,claude-history,vault-git}-worker.ts!",
+        "src/main/{embedding,process,codex,vault-git}-worker.ts!",
         "src/renderer/src/main.tsx!",
         "src/renderer/src/friend-link.ts!",
         "native/macos/Office.js!",

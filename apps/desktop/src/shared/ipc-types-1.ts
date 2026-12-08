@@ -1,22 +1,5 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
 
-export interface McpInfoDto {
-  configJson: string
-  desktopConfigPath: string
-  scriptExists: boolean
-}
-
-export interface McpConnectResultDto {
-  ok: boolean
-  code?: 'not-installed' | 'no-cli' | 'failed'
-  detail?: string
-}
-
-export interface McpClientDto {
-  id: 'claude' | 'codex' | 'desktop'
-  state: 'configured' | 'not-configured' | 'unavailable' | 'error'
-}
-
 export interface NoteDto {
   id: string
   title: string
@@ -48,11 +31,6 @@ export interface CardDto {
   proposed: string
   status: 'proposed' | 'approved' | 'rejected' | 'dismissed'
   created: string
-}
-
-export interface CardDetailDto {
-  card: CardDto
-  targets: { id: string; title: string; body: string }[]
 }
 
 export interface InboxDto {
@@ -214,20 +192,6 @@ export interface SearchHitDto {
   title: string
   status: string
   badge: string
-}
-
-export interface MetaPatch {
-  type?: string
-  decay?: NoteDto['decay']
-  happened_at?: string
-  owner?: string
-  open_loop?: boolean
-}
-
-export interface ApproveOptionsDto {
-  choice?: 'A' | 'B' | 'both'
-  action?: 'keep' | 'retire'
-  proposed?: string
 }
 
 export interface SyncStatusDto {

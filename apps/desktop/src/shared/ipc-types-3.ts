@@ -1,5 +1,5 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
-import type { ChatTurnDto, McpInfoDto, McpConnectResultDto, McpClientDto, NoteDto, CardDto, CardDetailDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, MetaPatch, ApproveOptionsDto, SyncStatusDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, DiagnosticsDto } from './types.js'
+import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto } from './types.js'
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
 
@@ -19,23 +19,11 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   agentNavigate(lane: string, direction: 'back' | 'forward' | 'reload'): Promise<void>
   agentResize(lane: string, width: number, height: number): Promise<void>
   agentLane(lane: string): Promise<{ on: boolean; url?: string }>
-  modelsList(id?: 'claude' | 'codex', profile?: string): Promise<ModelChoiceDto[]>
   aiCheck(): Promise<void>
   agentState(): Promise<{ on: boolean; url?: string; lane?: string }>
   listNotes(): Promise<NoteDto[]>
-  readNote(id: string): Promise<{ note: NoteDto; body: string }>
-  saveNoteBody(id: string, body: string): Promise<void>
-  updateMeta(id: string, patch: MetaPatch): Promise<NoteDto>
-  verifyNote(id: string): Promise<NoteDto>
-  unlinkNote(fromId: string, toId: string): Promise<NoteDto>
-  lineageChain(id: string): Promise<NoteDto[]>
-  readNoteBody(id: string): Promise<string>
   listCards(): Promise<CardDto[]>
-  cardDetail(id: string): Promise<CardDetailDto>
-  approveCard(id: string, options: ApproveOptionsDto): Promise<void>
-  rejectCard(id: string, reason: string): Promise<void>
   inboxList(): Promise<InboxDto>
-  inboxRetry(): Promise<SweepReportDto>
   sweep(): Promise<SweepReportDto>
   brainFabric(): Promise<BrainFabricDto>
   chatAbort(channel?: string, said?: string): Promise<void>
@@ -48,7 +36,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   botTranscript(id: string): Promise<BotTurnDto[]>
   botTranscriptPage(id: string, before: number, limit?: number): Promise<BotTurnDto[]>
   botUpdate(id: string, patch: Partial<Pick<BotDto, 'name' | 'purpose' | 'avatar' | 'label' | 'hidden' | 'notify' | 'skills' | 'templateId'>> & { primary?: boolean }): Promise<BotDto>
-  botCreateFromTemplate(templateId: string, options?: { name?: string }): Promise<BotDto>
   tasksList(): Promise<DelegatedTaskDto[]>
   firstSetupStatus(): Promise<FirstSetupDto>
   firstSetupSkip(): Promise<void>
@@ -100,14 +87,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   chatAttachmentCopy(id: string): Promise<void>
   copyText(text: string): Promise<void>
   activityGet(): Promise<boolean>
-  activitySet(enabled: boolean): Promise<boolean>
-  sessionWatchGet(): Promise<boolean>
-  sessionWatchSet(enabled: boolean): Promise<boolean>
   reportLongTask(ms: number): void
-  syncStatus(): Promise<SyncStatusDto>
-  syncNow(): Promise<SyncStatusDto>
-  syncBrief(): Promise<string>
-  importPick(): Promise<string | null>
   absorbStatus(): Promise<AbsorbStatusDto>
   librarianPending(): Promise<PendingWorkDto>
   onboardDefaults(): Promise<{ defaultRoot: string }>
@@ -123,16 +103,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   settingsGet(): Promise<AppSettingsDto>
   settingsSet(settings: Partial<AppSettingsDto>): Promise<void>
   aiSelectionSet(scope: string, selection: { engine: 'claude' | 'codex'; model: string; effort?: import('core').ReasoningEffort }): Promise<void>
-  mcpInfo(): Promise<McpInfoDto>
-  mcpClients(): Promise<McpClientDto[]>
-  mcpConnectDesktop(): Promise<McpConnectResultDto>
-  mcpConnectCode(): Promise<McpConnectResultDto>
-  mcpConnectCodex(): Promise<McpConnectResultDto>
-  mcpStatus(): Promise<{ enabled: boolean; active: boolean; connected: number }>
-  mcpEnable(enabled: boolean): Promise<{ enabled: boolean; active: boolean; connected: number }>
-  mcpStop(): Promise<void>
-  diagnostics(): Promise<DiagnosticsDto>
-  exportLogs(): Promise<string | null>
   platform: string
 }
 

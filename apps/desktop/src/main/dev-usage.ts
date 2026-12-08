@@ -31,20 +31,3 @@ export function claudeUsage(value: unknown): DevUsage {
   return { windows, updatedAt: Date.now(), ...(windows.length ? {} : { unavailable: 'Account limits are not available for this connection.' }) }
 }
 
-export function claudeTurnUsage(value: unknown): DevUsage {
-  const data = record(value), models = record(data['modelUsage'])
-  let input = 0, output = 0, cached = 0, found = false
-  for (const raw of Object.values(models)) {
-    const model = record(raw)
-    if (count(model['inputTokens']) !== undefined || count(model['outputTokens']) !== undefined) found = true
-    input += count(model['inputTokens']) ?? 0
-    output += count(model['outputTokens']) ?? 0
-    cached += count(model['cacheReadInputTokens']) ?? 0
-  }
-  return { ...(found ? { input, output, cached } : {}), cost: count(data['total_cost_usd']) }
-}
-
-export function codexTurnUsage(value: unknown): DevUsage {
-  const total = record(record(record(value)['tokenUsage'])['total'])
-  return { input: count(total['inputTokens']), output: count(total['outputTokens']), cached: count(total['cachedInputTokens']) }
-}

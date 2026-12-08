@@ -1,6 +1,4 @@
 import {
-  collectResult,
-  engineCwd,
   loadAbsorbState,
   resolveConflicts,
   TeamSync,
@@ -70,10 +68,6 @@ export async function performSync(ctx: VaultContext): Promise<SyncStatusDto> {
   return { ...(await statusDto(ctx)), conflictCards }
 }
 
-export function getSyncStatus(ctx: VaultContext): Promise<SyncStatusDto> {
-  return statusDto(ctx)
-}
-
 export async function connectGithub(ctx: VaultContext, url: string): Promise<GithubConnectResultDto> {
   const sync = syncOf(ctx)
 
@@ -107,28 +101,6 @@ export async function disconnectGithub(ctx: VaultContext): Promise<void> {
 export const hasBackup = (ctx: VaultContext): Promise<boolean> => ctx.git ? syncOf(ctx).hasRemote() : Promise.resolve(false)
 
 export function registerTeamIpc(ctx: VaultContext): void {
-  ipcMain.handle('sync:status', () => statusDto(ctx))
-
-  ipcMain.handle('sync:now', () => performSync(ctx))
-
-  ipcMain.handle('sync:brief', async () => {
-    if (!ctx.git) return 'No team connected yet.'
-    const sync = syncOf(ctx)
-    if (!(await sync.hasRemote())) return 'No team connected yet.'
-    const diff = await sync.incomingDiff()
-    if (!diff.trim()) return 'Nothing new from the team.'
-    const engine = ctx.engines[0]
-    if (!engine) return `Incoming changes:\n\n${diff}`
-    try {
-      return await collectResult(engine, {
-        prompt: `Summarize these incoming team changes for a teammate in 3 short bullet points, plain language, no git jargon:\n\n${diff}`,
-        workdir: engineCwd(ctx.paths),
-      })
-    } catch {
-      return `Incoming changes:\n\n${diff}`
-    }
-  })
-
   ipcMain.handle('absorb:status', async () => {
     const state = await loadAbsorbState(ctx.paths)
     return { pending: state.pending.length, total: state.total }

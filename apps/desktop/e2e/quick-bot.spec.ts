@@ -61,7 +61,7 @@ test('Developers entry points are hidden without removing stored preferences', a
   await page.keyboard.press('Escape')
   await page.evaluate(() => window.dispatchEvent(new Event('engram:open-developers')))
   await expect(page.getByTestId('developers-view')).toHaveCount(0)
-  expect(await page.evaluate(() => window.engram.devState().then(state => state.repos))).toEqual([])
+  expect(await page.evaluate(() => Object.keys(window.engram).filter(name => name.startsWith('dev') && name !== 'devUsage'))).toEqual([])
 })
 
 test('popup is compact, focused, preserves dismissed drafts and supports new lines', async () => {

@@ -1,14 +1,12 @@
-import { createEngine, ENGINE_ORDER, REASONING_EFFORTS, type ReasoningEffort } from 'core'
-import { app, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { REASONING_EFFORTS, type ReasoningEffort } from 'core'
+import { app, ipcMain, nativeTheme } from 'electron'
 import { cp, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import os from 'node:os'
-import type { AppSettingsDto, DiagnosticsDto } from '../shared/types.js'
+import type { AppSettingsDto } from '../shared/types.js'
 import { broadcast } from './ipc.js'
-import { detectApiKeyEnv } from './installer.js'
 import { appsOffOf, loadSettings, updateSettings } from './settings.js'
-import { getSyncStatus } from './team.js'
-import { binaryProvider, type VaultContext } from './vault.js'
+import { type VaultContext } from './vault.js'
 import { stopDesktopControl } from './desktop-control.js'
 import { aiSelection } from './ai-selection.js'
 import { deskSettingChanged, workMapSettingChanged } from './work-map-job.js'
@@ -63,43 +61,6 @@ export function registerSettingsIpc(): void {
     if ((settings.workFiles === true && !held.workFiles) || (settings.workApps === true && !held.workApps)) deskSettingChanged()
   })
 
-}
-
-export function registerConfigIpc(ctx: VaultContext): void {
-  ipcMain.handle('diagnostics:info', async (): Promise<DiagnosticsDto> => {
-    const engines: DiagnosticsDto['engines'] = []
-    for (const id of ENGINE_ORDER) {
-      try {
-        const detection = await createEngine(id).detect()
-        engines.push({
-          id,
-          ...detection,
-          diagnosis: detection.installed
-            ? detection.loggedIn
-              ? 'signed in'
-              : 'not signed in — Settings → Brain'
-            : 'not part of this build',
-        })
-      } catch {
-        engines.push({ id, installed: false, loggedIn: false, diagnosis: 'could not be asked' })
-      }
-    }
-    return {
-      engines,
-      sync: await getSyncStatus(ctx),
-      apiKeyEnvWarnings: detectApiKeyEnv(),
-      bundledGit: binaryProvider().hasBundledGit(),
-      logsDir: join(ctx.paths.views, 'logs'),
-    }
-  })
-
-  ipcMain.handle('logs:export', async () => {
-    const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
-    if (result.canceled || !result.filePaths[0]) return null
-    const target = await writeLogs(ctx, result.filePaths[0])
-    void shell.openPath(target)
-    return target
-  })
 }
 
 export async function writeLogs(ctx: VaultContext, into: string): Promise<string> {

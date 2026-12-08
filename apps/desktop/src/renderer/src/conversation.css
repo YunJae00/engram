@@ -29,8 +29,6 @@
 .conversation-thread > * { flex-shrink: 0; }
 .conversation-thread { overflow-anchor: none; scroll-behavior: auto; }
 .conversation-dock { background: var(--panel-bg); }
-.external-connections > h2 { margin: 0 0 12px; font-size: 20px; }
-.external-connections > p { line-height: 1.65; }
 .external-client-list { margin: 20px 0; border: 1px solid var(--border-soft); border-radius: 12px; overflow: hidden; }
 .external-client { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 16px; }
 .external-client + .external-client { border-top: 1px solid var(--border-soft); }

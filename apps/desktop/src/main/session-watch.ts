@@ -1,6 +1,6 @@
 import { buildJ11, harvestSpan, JobRunner, parseCodexSpan, parseSessionSpan, projectOfTranscript, readAgentsMd, type SessionTurn } from 'core'
-import { app, ipcMain } from 'electron'
-import { open, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { app } from 'electron'
+import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isLibrarianBusy, LIBRARIAN_RUN_OPTS, noteRunOutcome, runExclusiveFiling, runPipelineAsync } from './ipc.js'
@@ -10,7 +10,6 @@ import { accountEnvironment, accountProfiles } from './account-profiles.js'
 
 const SESSION_STATE_FILE = () => join(app.getPath('userData'), 'session-watch.json')
 let sessionEnabled = false
-let watchCtx: VaultContext | null = null
 
 async function readSessionState(): Promise<boolean> {
   try {
@@ -18,25 +17,6 @@ async function readSessionState(): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-function isSessionWatchEnabled(): boolean {
-  return sessionEnabled
-}
-
-async function setSessionWatchEnabled(enabled: boolean): Promise<void> {
-  sessionEnabled = enabled
-  await writeFile(SESSION_STATE_FILE(), JSON.stringify({ enabled })).catch(() => undefined)
-  if (enabled && watchCtx) void startTimer(watchCtx)
-  if (!enabled) stopSessionWatch()
-}
-
-export function registerSessionWatchIpc(): void {
-  ipcMain.handle('sessionwatch:get', () => isSessionWatchEnabled())
-  ipcMain.handle('sessionwatch:set', async (_e, enabled: boolean) => {
-    await setSessionWatchEnabled(enabled)
-    return isSessionWatchEnabled()
-  })
 }
 
 const headCwdCache = new Map<string, string | null>()
@@ -277,7 +257,6 @@ export async function scanSessions(ctx: VaultContext): Promise<void> {
 
 export async function startSessionWatch(ctx: VaultContext): Promise<void> {
   if (!app.isPackaged && process.env['ENGRAM_SESSION_WATCH'] !== '1') return
-  watchCtx = ctx
   sessionEnabled = process.env['ENGRAM_SESSION_WATCH'] === '1' || (await readSessionState())
   if (!sessionEnabled) return
   await startTimer(ctx)

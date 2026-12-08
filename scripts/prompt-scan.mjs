@@ -35,7 +35,7 @@ const PROSE_OWNERS = [
   [/\/(team-tools|file-move|bot-tools|tool-args|tool-budget)\.ts$/, 'step3-pgen-c'],
   [/\/company-tools\.ts$/, 'step3-10'],
   [/\/jobs\/|\/(conflict|ingest|work-map|team|setup-connection|agents-template|app-reset|dev-[\w-]+)\.ts$/, 'step3-pgen-g'],
-  [/\/(desktop|office|page|live-document|bot-page|bot-navigation)[\w-]*\.ts$|\/(agent-browser|agent-courier|agent-screen|agent-plan|activity-script|render-file|collection-progress|approval-tools|document-tools|file-work|file-workbook|learning-tools|preferences-tools|schedule-tools|teammate-tools|work-evidence|result-check|notification-watch|external-connection|engine-codex|engine-cloud)\.ts$/, 'step3-pgen-g'],
+  [/\/(desktop|office|page|live-document|bot-page|bot-navigation)[\w-]*\.ts$|\/(agent-browser|agent-courier|agent-screen|agent-plan|activity-script|render-file|collection-progress|approval-tools|document-tools|file-work|file-workbook|learning-tools|preferences-tools|schedule-tools|teammate-tools|work-evidence|result-check|notification-watch|engine-codex|engine-cloud)\.ts$/, 'step3-pgen-g'],
 ]
 
 const inFiles = (file, names) => names.some(name => file === name || file.endsWith(`/${name}`))
