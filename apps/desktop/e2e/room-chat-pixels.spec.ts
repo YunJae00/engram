@@ -34,7 +34,7 @@ test.beforeAll(async () => {
   const paths = await initVault(vault, { git: false })
   await writeFile(join(data, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'en' }))
   app = await electron.launch({
-    args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
+    args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox', '--force-color-profile=srgb'],
     env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: data, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
   list = await listWindow(app, 60_000)
