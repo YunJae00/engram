@@ -246,7 +246,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
   return {
     name: 'assign', acts: false,
     facts: true,
-    description: 'Start a background job and leave its parts to it: teammates or helpers do them at once, faster than you one by one; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.',
+    description: 'Hand an ask\'s parts to teammates or helpers: they run side by side, faster than you doing them one by one; a new name joins the team. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
       properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period and every constraint, in the person\'s words.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; the first when left out.' } } } },
