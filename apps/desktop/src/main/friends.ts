@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type Serve, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type FriendCard, type Serve, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -33,7 +33,7 @@ export interface FriendDeskDeps {
   landed?(entry: OutboxEntry): void
   files?: FilePort
   image?: ImagePort
-  changed?(): void
+  changed?(added?: string): void
 }
 
 export interface Pixels { width: number; height: number; data: Uint8Array }
@@ -214,15 +214,34 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return done.session
   }
 
-  const noteUp = async (id: string, channel: Channel) => {
-    const up = await write(friends => {
-      const friend = friends.find(one => one.id === id)
-      if (!friend || friend.status === 'blocked') return false
+  const cards = new Map<string, FriendCard>()
+  const takeCard = (friend: Friend): string[] => {
+    const card = cards.get(friend.id)
+    if (!card || JSON.stringify(friend.card) === JSON.stringify(card)) return []
+    const before = friendBots(friend).map(bot => roomOf(friend, bot))
+    friend.card = card
+    const after = new Set(friendBots(friend).map(bot => roomOf(friend, bot)))
+    return before.filter(room => !after.has(room))
+  }
+  const settle = (id: string, change: (friend: Friend) => boolean, added?: (friend: Friend) => string) => changeFriends(deps.paths, friends => {
+    const friend = friends.find(one => one.id === id)
+    if (!friend || !change(friend)) return undefined
+    return { gone: takeCard(friend), added: added?.(friend) }
+  }).then(done => {
+    if (!done) return false
+    for (const room of done.gone) deps.answer.left?.(room)
+    deps.changed?.(done.added)
+    return true
+  })
+
+  const noteUp = async (id: string, channel: Channel, joined = false) => {
+    const up = await settle(id, friend => {
+      if (friend.status === 'blocked') return false
       friend.status = 'active'
       friend.link = transport.next(channel)
       friend.seen = now().toISOString()
       return true
-    })
+    }, joined ? friend => friend.owner || friend.name : undefined)
     if (up) { void deliver(id).catch(() => undefined); void sendCard(id).catch(() => undefined) }
     return up
   }
@@ -240,19 +259,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   function heard(id: string, value: unknown): void {
     const card = readFriendCard(value)
     if (!card) return
-    void (async () => {
-      const gone = await changeFriends(deps.paths, friends => {
-        const friend = friends.find(one => one.id === id && one.status === 'active')
-        if (!friend || JSON.stringify(friend.card) === JSON.stringify(card)) return undefined
-        const before = friendBots(friend).map(bot => roomOf(friend, bot))
-        friend.card = card
-        const after = new Set(friendBots(friend).map(bot => roomOf(friend, bot)))
-        return before.filter(room => !after.has(room))
-      })
-      if (!gone) return
-      for (const room of gone) deps.answer.left?.(room)
-      notify()
-    })().catch(() => undefined)
+    cards.set(id, card)
+    void settle(id, friend => friend.status === 'active' && JSON.stringify(friend.card) !== JSON.stringify(card)).catch(() => undefined)
   }
 
   const following = new Set<string>()
@@ -372,7 +380,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       if (!await connect(channel, id => id === link.id)) return { refused: 'The bot that answered could not prove it is the one that made this reply, so nobody was added.' }
       const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { sessions.get(link.id)?.close(); throw error })
       if ('refused' in friend) { sessions.get(link.id)?.close(); return friend }
-      await noteUp(friend.id, channel)
+      await noteUp(friend.id, channel, true)
       return { friend: { name: friend.name, owner: friend.owner }, done: 'Friends now, on both sides.' }
     }
     if (opened.has(link.token)) return { refused: 'This friend link was already opened.' }
@@ -392,7 +400,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const wait = later(Math.max(0, Date.parse(link.expires) - now().getTime()), () => void dropPending(link.id))
     void accepted.channel.then(async channel => {
       clearTimeout(wait); timers.delete(wait)
-      if (channel !== 'unreachable' && await connect(channel, id => id === link.id)) await noteUp(link.id, channel)
+      if (channel !== 'unreachable' && await connect(channel, id => id === link.id)) await noteUp(link.id, channel, true)
       else await dropPending(link.id)
     })
     return { reply, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. This reply link goes back to ${friend.owner || friend.name}.` }

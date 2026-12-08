@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, identity, initVault, loadBots, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readFriends, recordFacts, TEAM_MEMORY, allowedAddress, DEFAULT_RANGES, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
+import { createBot, identity, initVault, loadBots, makeLink, newToken, openLink, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readFriends, recordFacts, TEAM_MEMORY, allowedAddress, DEFAULT_RANGES, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -15,14 +15,14 @@ async function side(hub: PairedHub, address: string, bots: { name: string; purpo
   const root = await realpath(await mkdtemp(resolve('tmp/friend-bots-')))
   const paths = await initVault(join(root, 'vault'), { git: false })
   for (const bot of bots) await createBot(paths, bot)
-  const jobs: ToolSessionJob[] = [], left: string[] = [], changes: string[][] = []
+  const jobs: ToolSessionJob[] = [], left: string[] = [], changes: string[][] = [], added: string[] = []
   const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
     engine: async () => ({ engine: engineOf(jobs), guided: false }),
     owner: async () => 'cancel',
     left: room => left.push(room),
-  }, changed: () => void readFriends(paths).then(book => changes.push(book.friends.map(one => one.status))) })
+  }, changed: name => { if (name) added.push(name); void readFriends(paths).then(book => changes.push(book.friends.map(one => one.status))) } })
   open.push(desk)
-  return { paths, desk, secrets, jobs, left, changes }
+  return { paths, desk, secrets, jobs, left, changes, added }
 }
 
 async function friends(hub = pairedHub()) {
@@ -90,6 +90,7 @@ it('every change to a friend reaches the list through the one changed event, the
   const { sodam, nuri } = await friends()
   await vi.waitFor(() => expect(nuri.changes.some(statuses => statuses.includes('active'))).toBe(true))
   await vi.waitFor(() => expect(sodam.changes.some(statuses => statuses.includes('active'))).toBe(true))
+  expect([nuri.added, sodam.added]).toEqual([['소담'], ['누리']])
   const before = sodam.changes.length
   await createBot(nuri.paths, { name: '사포' })
   await nuri.desk.sync()
@@ -102,6 +103,25 @@ it('every change to a friend reaches the list through the one changed event, the
   await sodam.desk.remove((await readFriends(sodam.paths)).friends[0]!)
   await vi.waitFor(() => expect(sodam.changes.at(-1)).toEqual([]))
   expect(sodam.left).toHaveLength(3)
+})
+
+it('a card that arrives while the invite recipient is still waiting to become a friend is kept and shown once the friendship is made', async () => {
+  const hub = pairedHub()
+  const haram = await side(hub, '127.0.0.2', [{ name: '물레' }], '하람')
+  const me = await identity(memorySecrets(), true)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const invitation = await pairedTransport(hub, '127.0.0.1', allowedAddress(DEFAULT_RANGES, { loopback: true })).invite()
+  const link = makeLink(me, { kind: 'invite', person: '바람', bot: '가마', token: newToken(), expires: new Date(Date.now() + 600_000).toISOString(), wire: invitation.offer })
+  const { reply } = await haram.desk.accept(link) as { reply: string }
+  const opened = openLink(reply, new Date())
+  if ('refused' in opened) throw new Error(opened.refused)
+  const channel = await invitation.open(opened.wire)
+  if (channel === 'unreachable') throw new Error('unreachable')
+  const session = await openSession(channel, me, id => id === opened.id, () => true, async () => ({ refused: 'not_shared' }))
+  session!.session.card({ bots: [{ id: 'kiln', name: '가마', lead: true }, { id: 'glaze', name: '유약' }], scopes: ['work'] })
+  await vi.waitFor(async () => expect(await rowsOf(haram.desk)).toEqual([['가마', '바람'], ['유약', '바람']]))
+  expect((await readFriends(haram.paths)).friends.map(one => one.status)).toEqual(['active'])
+  expect(haram.added).toEqual(['바람'])
 })
 
 it('an old friend record without a bot list reads as a friend with one bot in its old room, and reading it never rewrites the file', async () => {
