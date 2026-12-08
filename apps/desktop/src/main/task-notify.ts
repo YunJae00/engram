@@ -1,8 +1,9 @@
-import { BrowserWindow, Notification } from 'electron'
+import { Notification } from 'electron'
 import { jobPart, listTasks, loadBots, readBotTranscript, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 import { awayReady, vaultIo } from './away-summary.js'
 import { flog } from './flog.js'
+import { roomFocused } from './room-window.js'
 import { closingLang } from './task-closing.js'
 
 let surface: (room: string) => void = () => undefined
@@ -69,7 +70,7 @@ function tell(task: DelegatedTask, broadcast: (event: EngramEvent) => void, leve
   }
   const paused = task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer)
   const [title, body] = noticeText(task, transcript, name)
-  if (BrowserWindow.getFocusedWindow()) return
+  if (roomFocused(task.botId)) return
   if (level === 'off' || (level === 'attention' && task.state !== 'failed' && (task.state !== 'waiting' || paused))) return
   if (!Notification.isSupported()) return
   const note = new Notification({ title, body })
@@ -92,11 +93,11 @@ export async function teamReported(tasks: readonly DelegatedTask[], voice: (botI
     reported.set(task.id, new Set([...(known ?? []), ...done.map(m => m.id)]))
     if (!known) continue
     const fresh = done.filter(m => !known.has(m.id))
-    if (!fresh.length || task.state !== 'running' || process.env['ENGRAM_HIDDEN'] === '1' || BrowserWindow.getFocusedWindow()) continue
+    if (!fresh.length || task.state !== 'running' || process.env['ENGRAM_HIDDEN'] === '1' || roomFocused(task.botId)) continue
     if (now - (milestoneAt.get(task.id) ?? -Infinity) < MILESTONE_MS || !Notification.isSupported()) continue
     milestoneAt.set(task.id, now)
     const v = await voice(task.botId).catch((error: unknown) => { milestoneAt.delete(task.id); throw error })
-    if (v.level === 'off' || v.level === 'attention' || BrowserWindow.getFocusedWindow()) continue
+    if (v.level === 'off' || v.level === 'attention' || roomFocused(task.botId)) continue
     const ko = closingLang(v.transcript, task.goal) === 'ko'
     const note = new Notification({ title: `${label(v.name)}: ${WORDS[ko ? 'ko' : 'en'].paused[0]}`, body: `${ko ? '팀원 끝' : 'Team member finished'} (${done.length}/${lead.length})` })
     note.on('click', () => surface(task.botId))

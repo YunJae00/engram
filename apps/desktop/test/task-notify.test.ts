@@ -3,7 +3,6 @@ import type { DelegatedTask } from 'core'
 
 const mocks = vi.hoisted(() => ({ supported: true, focused: false, show: vi.fn(), click: undefined as (() => void) | undefined, last: { title: '', body: '' } }))
 vi.mock('electron', () => ({
-  BrowserWindow: { getFocusedWindow: () => mocks.focused ? {} : null },
   Notification: class {
     constructor(options: { title: string; body: string }) { mocks.last = options }
     static isSupported() { return mocks.supported }
@@ -11,6 +10,7 @@ vi.mock('electron', () => ({
     show() { mocks.show() }
   },
 }))
+vi.mock('../src/main/room-window.js', () => ({ roomFocused: () => mocks.focused }))
 import { notifyTask, setTaskSurface } from '../src/main/task-notify.js'
 
 beforeEach(() => {
