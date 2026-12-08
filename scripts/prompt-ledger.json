@@ -1096,7 +1096,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/friend-tools.ts": {
-      "prose": 361,
+      "prose": 343,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {
