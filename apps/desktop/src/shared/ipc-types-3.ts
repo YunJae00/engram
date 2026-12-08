@@ -2,9 +2,6 @@ import type { CharacterId } from '../../../../packages/core/src/bot-character.js
 import type { ChatTurnDto, McpInfoDto, McpConnectResultDto, McpClientDto, NoteDto, CardDto, CardDetailDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, MetaPatch, ApproveOptionsDto, SyncStatusDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, DiagnosticsDto } from './types.js'
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
-import type { SidebarLayout } from 'core'
-import type { SidebarChange } from 'core'
-import type { SidebarKind } from 'core'
 
 export interface EngramApi extends DesktopApi, DevelopersApi {
   artifactReveal(id: string): Promise<void>
@@ -47,8 +44,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   chatQueued(botId: string, pending: boolean): Promise<void>
   botsList(): Promise<BotDto[]>
   siteIcon(origin: string, shortcut?: boolean): Promise<string | null>
-  sidebarLayout(kind?: SidebarKind): Promise<SidebarLayout>
-  sidebarChange(request: SidebarChange): Promise<SidebarLayout>
   botCreate(input: { name: string; purpose?: string; character?: CharacterId }): Promise<BotDto>
   botTranscript(id: string): Promise<BotTurnDto[]>
   botTranscriptPage(id: string, before: number, limit?: number): Promise<BotTurnDto[]>
@@ -58,7 +53,9 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   firstSetupStatus(): Promise<FirstSetupDto>
   firstSetupSkip(): Promise<void>
   taskDecide(id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void>
-  roomsList(): Promise<{ room: string; name: string; owner: string; connected: boolean; unread: number }[]>
+  roomsList(): Promise<import('core').ListRows>
+  friendInvite(): Promise<FriendSheetDto>
+  friendAccept(text: string): Promise<FriendSheetDto>
   roomOpen(room: string): Promise<void>
   roomTurns(room: string): Promise<ChatTurnDto[]>
   roomSend(room: string, text: string, attachments: string[]): Promise<void>
@@ -152,6 +149,7 @@ export interface AppSettingsDto {
   claudeEffort?: import('core').ReasoningEffort
   codexEffort?: import('core').ReasoningEffort
   theme?: 'system' | 'light' | 'dark'
+  personName?: string
   uiLanguage?: 'system' | 'ko' | 'en'
   defaultEngine: 'claude' | 'codex'
   autoStart: boolean
@@ -168,6 +166,8 @@ export interface AppSettingsDto {
   nativeTools?: boolean
   appsOff?: { app: string; label: string }[]
 }
+
+export type FriendSheetDto = { link: string; qr: string } | { added: string } | { refused: true }
 
 export interface FirstSetupDto {
   waiting: boolean

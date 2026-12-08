@@ -8,7 +8,7 @@ import { stopper } from './turn-stop.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, storedUnread, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
-import type { EngineStatusDto } from '../shared/types.js'
+import type { EngineStatusDto, FriendSheetDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
 import {
   withoutSecrets,
@@ -61,8 +61,6 @@ import {
   annotateStaleCards,
   recordSkillUse,
   readSkillsLedger,
-  readSidebarLayout,
-  changeSidebarLayout,
   successfulTurnSteps,
   listTasks,
   syncPersonNote,
@@ -123,7 +121,9 @@ import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } 
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
-import { friendDesk, friendStanding, isRoom, OWNER_MS } from './friends.js'
+import { friendDesk, friendStanding, OWNER_MS, qrImage } from './friends.js'
+import { isRoom } from '../shared/rooms.js'
+import { isOwnRoom, lookAt, readList, roomSeen } from './rooms.js'
 import { closeRoom, onRoomFocus, openRoom, roomFocused } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
@@ -163,7 +163,7 @@ import type {
   NoteDto,
   SweepReportDto,
 } from '../shared/types.js'
-import { broadcast, engineDto, markEngineOk, noteEngineFailure, noteRunOutcome, revalidateEngines } from './engine-health.js'
+import { broadcast, tapBroadcast, engineDto, markEngineOk, noteEngineFailure, noteRunOutcome, revalidateEngines } from './engine-health.js'
 import { semanticQuery, semanticQueryIfLive } from './semantic.js'
 import { syncSessionContext } from './session-context.js'
 import { externalOwns, stopExternalCalls, stopExternalLane } from './external-connection.js'
@@ -606,19 +606,6 @@ export function registerIpc(ctx: VaultContext): void {
   scheduleAutoTidy(ctx, 120_000)
   registerPermissionCardIpc()
   const { paths } = ctx
-  const sidebarIds = async (kind?: unknown) => {
-    if (kind !== undefined && kind !== 'chat' && kind !== 'routine') throw new Error('Invalid sidebar section')
-    return {
-      ...(kind !== 'routine' ? { chat: (await loadBots(paths)).map(one => one.id) } : {}),
-      ...(kind !== 'chat' ? { routine: (await listRoutines(paths)).map(one => one.id) } : {}),
-    }
-  }
-  ipcMain.handle('sidebar:layout', async (_event, kind) => readSidebarLayout(paths, await sidebarIds(kind)))
-  ipcMain.handle('sidebar:change', async (_event, request) => {
-    const value = await changeSidebarLayout(paths, request, await sidebarIds(request?.kind))
-    broadcast({ type: 'bots:changed' })
-    return value
-  })
   const requestReceived = new WeakMap<ChatRequestDto, string>()
   const recordedRequests = new WeakSet<ChatRequestDto>()
   const outageRetried = new WeakSet<ChatRequestDto>()
@@ -688,7 +675,7 @@ export function registerIpc(ctx: VaultContext): void {
     refuseLongMessage(message, threadKorean(request.message, history))
     await rememberSelections([channel])
     broadcast({ type: 'bot:quick', botId: bot.id, message, attachments })
-    surfaceBot()
+    surfaceBot(bot.id)
     void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-bot', error))
     return bot.id
   })
@@ -707,25 +694,39 @@ export function registerIpc(ctx: VaultContext): void {
   const approvals = approvalsStore(app.getPath('userData'))
   const settingsChat = preferencesChat(ctx, approvals)
   const connectors = connectorClient({ secrets: connectorSecrets(paths), openBrowser: async url => { if (new URL(url).protocol !== 'https:') throw new Error('Only https sign-in pages are opened.'); await shell.openExternal(url) } })
-  const unread = new Map<string, number>()
+  const seen = roomSeen()
+  const look = (room: string): void => lookAt(seen, room)
+  tapBroadcast(event => { if ('channel' in event && typeof event.channel === 'string' && event.channel.startsWith('bot-') && roomFocused(event.channel.slice(4))) look(event.channel.slice(4)) })
   const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: (room, turn) => {
-      if (turn.role !== 'user' && !roomFocused(room)) unread.set(room, (unread.get(room) ?? 0) + 1)
+      if (turn.role === 'user' || roomFocused(room)) look(room)
       broadcast({ type: 'room:changed', room })
     },
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
-  onRoomFocus(room => { if (unread.delete(room)) broadcast({ type: 'room:changed', room }) })
+  onRoomFocus(room => { look(room); broadcast({ type: 'room:changed', room }) })
   hearLink = async link => {
     const primary = (await loadBots(paths)).find(bot => bot.primary)
     if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).map(turn => ({ role: turn.role, text: turn.text })) })
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
-  ipcMain.handle('rooms:list', async () => (await friends.rooms()).map(row => ({ ...row, unread: unread.get(row.room) ?? 0 })))
-  ipcMain.handle('rooms:open', async (_e, room: unknown) => { if (typeof room === 'string' && (await friends.rooms()).some(row => row.room === room)) await openRoom(room) })
-  ipcMain.handle('rooms:turns', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? readBotTranscript(paths, room) : [])
+  const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
+  ipcMain.handle('rooms:list', async () => readList(paths, await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen))
+  ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
+  ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); return open ? readBotTranscript(paths, open) : [] })
+  const sheetLink = (link: unknown): FriendSheetDto => typeof link === 'string' ? { link, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: true }
+  ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => sheetLink((await friends.invite())['link']))
+  ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto> => {
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000) return { refused: true }
+    const done = await friends.accept(text.trim()).catch((error: unknown) => { flog('friends', error); return {} as Record<string, unknown> })
+    if (typeof done['reply'] === 'string') return sheetLink(done['reply'])
+    const friend = done['friend'] as { name: string; owner: string } | undefined
+    if (!friend) return { refused: true }
+    broadcast({ type: 'room:changed', room: '' })
+    return { added: friend.owner || friend.name }
+  })
   ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
     const files = Array.isArray(attachments) && attachments.every(one => typeof one === 'string') ? attachments as string[] : []
     if (typeof room !== 'string' || typeof text !== 'string' || (!text.trim() && !files.length) || text.length > MESSAGE_CHARS) return

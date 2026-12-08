@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { avatarCharacter, SMALL_MAX_PX } from '../lib/botAvatar.js'
 import { BotOrb } from './BotOrb.js'
-import type { BotActivity } from '../lib/botActivity.js'
 
 export type BotAvatarProps = {
   id: string
@@ -32,12 +31,6 @@ export function BotAvatar({ id, override, primary, size, state }: BotAvatarProps
       {primary === true && size >= 36 && <span className="bot-avatar-primary" />}
     </span>
   )
-}
-
-export function avatarState(activity: BotActivity): BotAvatarProps['state'] {
-  if (activity === 'running') return 'working'
-  if (activity === 'waiting' || activity === 'error') return 'attention'
-  return 'idle'
 }
 
 const themeOf = (): 'light' | 'dark' => (document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light')

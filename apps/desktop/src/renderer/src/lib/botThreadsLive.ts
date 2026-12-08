@@ -3,20 +3,8 @@ import { botChannel, botOfChannel, createBotThreads } from './botThreads.js'
 import { webPane } from './webPane.js'
 import { flushQueuedBotMessages } from './attachments.js'
 
-const SELECTED_KEY = 'engram.bots.selected'
-
-const LAUNCHED_KEY = 'engram.bots.launched'
-const stored = typeof sessionStorage !== 'undefined' && typeof localStorage !== 'undefined'
-const fresh = stored && sessionStorage.getItem(LAUNCHED_KEY) === null
-if (stored) sessionStorage.setItem(LAUNCHED_KEY, '1')
-export const botThreads = createBotThreads(fresh ? localStorage.getItem(SELECTED_KEY) : null)
+export const botThreads = createBotThreads()
 const pendingReloads = new Set<string>()
-
-export function selectBot(id: string | null): void {
-  botThreads.select(id)
-  if (id) localStorage.setItem(SELECTED_KEY, id)
-  else localStorage.removeItem(SELECTED_KEY)
-}
 
 const reloadFromDisk = (id: string) => {
   const seenBefore = botThreads.thread(id).doneSeen

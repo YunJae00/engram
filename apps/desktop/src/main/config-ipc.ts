@@ -44,6 +44,7 @@ export function registerSettingsIpc(): void {
     for (const key of ['autoStart', 'computerUse', 'workMap', 'workFiles', 'workApps'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'boolean') throw new Error('Invalid setting: ' + key)
     for (const key of ['searchTemplate', 'agentBrowser', 'claudeModel', 'codexModel', 'semanticModel'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'string') throw new Error('Invalid setting: ' + key)
     if (settings.appsOff !== undefined) settings = { ...settings, appsOff: appsOffOf(settings.appsOff) }
+    if (settings.personName !== undefined && (typeof settings.personName !== 'string' || settings.personName.trim().length > 40)) throw new Error('Invalid name')
     if (settings.teamSync !== undefined && !['auto', 'manual'].includes(settings.teamSync)) throw new Error('Invalid sync setting')
     for (const effort of [settings.claudeEffort, settings.codexEffort]) if (effort !== undefined && !REASONING_EFFORTS.includes(effort)) throw new Error('Invalid reasoning effort')
     const change = Object.fromEntries(Object.entries(settings).filter(([key, value]) => key !== 'recordTasks' && (value !== undefined || key === 'claudeEffort' || key === 'codexEffort'))) as Partial<AppSettingsDto>

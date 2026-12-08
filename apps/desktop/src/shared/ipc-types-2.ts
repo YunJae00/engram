@@ -81,7 +81,6 @@ export type EngramEvent =
   | { type: 'routine:passed'; routineId: string; host: string }
   | { type: 'press:ask'; channel: string; words: string; host: string | null }
   | { type: 'note:open'; id: string }
-  | { type: 'bot:open'; botId: string }
   | { type: 'bot:quick'; botId: string; message: string; attachments?: string[] }
   | { type: 'bot:scheduled'; botId: string; message: string }
   | { type: 'brain:setup' }

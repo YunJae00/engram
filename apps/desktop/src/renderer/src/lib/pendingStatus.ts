@@ -1,5 +1,5 @@
 import type { StringKey, Translate } from '../i18n.js'
-import { GROUP_KO, GROUP_KO_OTHER, WORK_KO, WORK_KO_OTHER } from './threadLangKo.js'
+import { WORK_KO, WORK_KO_OTHER } from './threadLangKo.js'
 
 const STEP_LABEL: Record<string, StringKey> = {
   find_procedure: 'bots.stepFindProcedure',
@@ -85,27 +85,6 @@ export function workBlocks(lines: string[]): ({ type: 'said' | 'you'; text: stri
     }
   }
   return blocks
-}
-
-export function workLabel(line: string, lang: 'en' | 'ko' = 'en'): string {
-  const label = englishWorkLabel(line)
-  return lang === 'ko' ? GROUP_KO[label] ?? (/[\uac00-\ud7a3]/.test(label) ? label : GROUP_KO_OTHER) : label
-}
-
-function englishWorkLabel(line: string): string {
-  const tool = (line.split(':', 1)[0] ?? '').replace(/^\s*(?:←|<-)\s*/, '')
-  if (/^(search_web|open_page|read_open_page|read_pages|page_steps|look|press|type_text|choose|scroll|hover|press_key|press_point|reveal)$/.test(tool)) return 'Browsing the web'
-  if (/^app_(read|set|press|text|do)$/.test(tool)) return 'Working with an app'
-  if (/^(desktop_|read_desktop|look_desktop|list_windows|open_app|list_apps)/.test(tool)) return 'Using the computer'
-  if (/^outlook_(mail|read|draft)$/.test(tool)) return 'Checking your mail'
-  if (tool === 'outlook_calendar') return 'Checking your calendar'
-  if (/^(excel_|word_|ppt_|.*live_document)/.test(tool)) return 'Working with documents'
-  if (/^(search_memory|read_note|find_procedure|open_skill)/.test(tool)) return 'Using your memory'
-  if (tool === 'task_plan') return 'Planning the work'
-  if (/^(Bash|PowerShell|Shell)$/.test(tool)) return 'Running commands'
-  if (/^(collect_results|report_result_check|verification|note)$/.test(tool)) return 'Checking the result'
-  if (/^(Read|Glob|Grep|LS|Write|Edit|MultiEdit|NotebookRead|NotebookEdit)$/.test(tool) || /file|artifact/.test(tool)) return 'Working with files'
-  return tool.includes(' ') || !/^[a-z_]+$/.test(tool) ? line : tool.replace(/_/g, ' ').replace(/^./, letter => letter.toUpperCase())
 }
 
 export function pendingStatus(t: Translate): string {

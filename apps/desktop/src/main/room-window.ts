@@ -1,6 +1,6 @@
 import type { BrowserWindow, WebContents } from 'electron'
 
-export interface RoomShell { make(): BrowserWindow; load(win: BrowserWindow, hash: string): Promise<void> }
+export interface RoomShell { make(): BrowserWindow; load(win: BrowserWindow, hash: string): Promise<void>; hidden?: boolean }
 
 const rooms = new Map<string, BrowserWindow>()
 const focusListeners = new Set<(room: string) => void>()
@@ -14,6 +14,7 @@ export const roomFocused = (room: string): boolean => { const win = rooms.get(ro
 export async function openRoom(room: string): Promise<void> {
   const open = rooms.get(room)
   if (open && !open.isDestroyed()) {
+    if (shell?.hidden) return
     if (open.isMinimized()) open.restore()
     open.show()
     open.focus()
@@ -26,7 +27,7 @@ export async function openRoom(room: string): Promise<void> {
   win.on('closed', () => { if (rooms.get(room) === win) rooms.delete(room) })
   try {
     await shell.load(win, `room/${encodeURIComponent(room)}`)
-    if (!win.isDestroyed()) { win.show(); win.focus() }
+    if (!win.isDestroyed() && !shell.hidden) { win.show(); win.focus() }
   } catch (error) {
     if (!win.isDestroyed()) win.destroy()
     throw error

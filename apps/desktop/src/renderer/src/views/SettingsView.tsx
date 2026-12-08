@@ -11,7 +11,6 @@ import { SettingsLoading } from '../components/SettingsLoading.js'
 import { AppearanceSettings } from '../components/AppearanceSettings.js'
 import { Keys, SettingsGroup, SettingsItem } from '../components/SettingsLayout.js'
 import { MOD_LABEL } from '../i18n.js'
-import { DeveloperSettings } from '../components/DeveloperSettings.js'
 import { ResetSettings } from '../components/ResetSettings.js'
 
 const READY_WAIT_MS = 8_000
@@ -81,7 +80,6 @@ export function SettingsView({ onClose }: { onClose(): void }) {
           <SettingsGroup title="Openus" testId="settings-about">
             <SettingsStatus checkingUpdate={checkingUpdate} update={update} version={version} onCheckingUpdate={setCheckingUpdate} onUpdate={setUpdate} />
           </SettingsGroup>
-          {api.developerUiEnabled && <section className="settings-section" aria-label={t('settingsUi.advanced')} data-testid="settings-developers"><h3 className="settings-section-title">{t('settingsUi.advanced')}</h3><DeveloperSettings /></section>}
         </section></div></div>
       </div>
     </div>

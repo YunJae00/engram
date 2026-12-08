@@ -18,6 +18,7 @@
 @import './developers.css';
 @import './bot-info.css';
 @import './create-bot.css';
+@import './messenger.css';
 
 :root {
   --fs-badge: 10px;
@@ -28,7 +29,7 @@
   --fs-title: 18px;
   --fs-head: 20px;
   --fs-display: 26px;
-  --font: 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
   --mono: 'SFMono-Regular', Consolas, 'Pretendard Variable', 'Malgun Gothic', monospace;
   --fs-chat: 15px;
   --fs-meta: 13px;
@@ -217,16 +218,7 @@ input, textarea, select {
 input:focus, textarea:focus, select:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
 input::placeholder, textarea::placeholder { color: var(--fg-faint); }
 
-.shell {
-  --sidebar-width: 240px;
-  position: relative; display: flex; flex-direction: row; height: 100%;
-  background: var(--canvas-bg); overflow: hidden;
-}
-.shell.sidebar-closed { --sidebar-width: 0px; }
-.shell:has(.canvas-slot:not([hidden]) > .bots-view) { --sidebar-tint: none; }
-.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
-.canvas { position: relative; display: flex; flex: 1; min-height: 0; background: var(--canvas-bg); }
-.canvas > .list-view, .canvas > .sky-view, .canvas-slot > .list-view, .canvas-slot > .bots-view { flex: 1; min-width: 0; }
+.shell { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--window-bg); overflow: hidden; }
 
 .settings-fact-sub { display: inline; font-size: var(--fs-small); color: var(--fg-faint); }
 .setting-note { font-size: var(--fs-small); color: var(--fg-dim); line-height: 1.5; padding: 2px 0 6px; }

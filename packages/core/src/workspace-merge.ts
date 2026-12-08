@@ -25,8 +25,6 @@ interface LedgerEntry { name: string; at: string; ids: Record<string, string>; d
 
 const LEDGER = 'merged-workspaces.json'
 const NAME_MAX = 60
-const FOLDER_NAME_MAX = 80
-const FOLDERS_MAX = 100
 
 const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value)
 
@@ -95,14 +93,6 @@ export async function mergeWorkspace(target: VaultPaths, source: MergeSource, op
       for (let n = 1; takenIds.has(next); n++) next = `${id}-${tag}${n > 1 ? `-${n}` : ''}`
       takenIds.add(next)
       ids[id] = next
-    }
-    const foldersOf = (layout: unknown): string[] => isObject(layout) ? ['chat', 'routine'].flatMap(kind => { const group = layout[kind]; return isObject(group) && Array.isArray(group['folders']) ? (group['folders'] as unknown[]).filter(isObject).map(folder => folder['id']).filter((id): id is string => typeof id === 'string') : [] }) : []
-    const takenFolders = new Set(foldersOf(await readJson(join(target.cache, 'sidebar-layout.json')).catch(() => undefined)))
-    if (current) for (const id of new Set(foldersOf(await readJson(join(from.cache, 'sidebar-layout.json')).catch(() => undefined)))) {
-      let next = id
-      for (let n = 1; takenFolders.has(next) || Object.hasOwn(ids, next); n++) next = `${id}-${tag}${n > 1 ? `-${n}` : ''}`
-      takenFolders.add(next)
-      if (!Object.hasOwn(ids, id)) ids[id] = next
     }
     ledger[key] = { name: source.name, at: new Date().toISOString(), ids, done: false }
     await writeJson(ledgerPath, ledger)
@@ -203,7 +193,6 @@ export async function mergeWorkspace(target: VaultPaths, source: MergeSource, op
       await writeJson(listPath, { ...held, bots: [...held['bots'] as unknown[], ...active], ...(gone.length || held['archived'] ? { archived: [...(Array.isArray(held['archived']) ? held['archived'] as unknown[] : []), ...gone] } : {}), dismissed })
     }
     report.bots = active.length + gone.length
-    await mergeSidebar(join(from.cache, 'sidebar-layout.json'), join(target.cache, 'sidebar-layout.json'), source.name, ids, mapped, report)
   }
 
   ledger[key] = { name: source.name, at: new Date().toISOString(), ids, done: true, report }
@@ -233,45 +222,6 @@ async function localOnly(workspace: string): Promise<(path: string) => Promise<v
     const rel = relative(workspace, path).split(sep).join('/')
     for (const name of new Set([rel, rel.normalize('NFC')])) await add(`/${name.replace(/[\\*?[]/g, '\\$&').replace(/ +$/, spaces => '\\ '.repeat(spaces.length))}`)
   }
-}
-
-async function mergeSidebar(fromPath: string, toPath: string, origin: string, ids: Record<string, string>, mapped: (id: string) => string, report: MergeReport): Promise<void> {
-  const theirs = await readJson(fromPath).catch(() => undefined)
-  if (!isObject(theirs)) return
-  const mine = await readJson(toPath).catch(() => null)
-  if (mine === null || (mine !== undefined && !isObject(mine))) { report.skipped.push('sidebar folders: the saved layout here could not be read'); return }
-  const layout: Json = mine ?? {}
-  let touched = false
-  for (const kind of ['chat', 'routine']) {
-    const group = isObject(theirs[kind]) ? theirs[kind] : undefined
-    if (!group) continue
-    const held = isObject(layout[kind]) ? layout[kind] : {}
-    const folders = (Array.isArray(held['folders']) ? held['folders'] as unknown[] : []).filter(isObject)
-    const items = (Array.isArray(held['items']) ? held['items'] as unknown[] : []).filter(isObject)
-    const folderIds = new Set(folders.map(folder => folder['id'])), folderNames = new Set(folders.map(folder => String(folder['name']).trim()))
-    const itemIds = new Set(items.map(item => item['id']))
-    const arrived = new Map<unknown, string>()
-    for (const folder of (Array.isArray(group['folders']) ? group['folders'] as unknown[] : []).filter(isObject)) {
-      if (typeof folder['id'] !== 'string' || typeof folder['name'] !== 'string') continue
-      const id = ids[folder['id']] ?? folder['id']
-      if (!folderIds.has(id)) {
-        if (folders.length >= FOLDERS_MAX) continue
-        const name = freeName(folder['name'].slice(0, FOLDER_NAME_MAX), origin, folderNames, FOLDER_NAME_MAX)
-        if (name !== folder['name'].trim()) report.renamed.push(`${folder['name'].trim()} → ${name}`)
-        folders.push({ ...folder, id, name }); folderIds.add(id); folderNames.add(name); touched = true
-      }
-      arrived.set(folder['id'], id)
-    }
-    for (const item of (Array.isArray(group['items']) ? group['items'] as unknown[] : []).filter(isObject)) {
-      if (typeof item['id'] !== 'string') continue
-      const id = kind === 'chat' ? mapped(item['id']) : item['id']
-      if (itemIds.has(id)) continue
-      items.push({ ...item, id, folder: arrived.get(item['folder']) ?? null }); itemIds.add(id); touched = true
-    }
-    layout[kind] = { ...held, folders, items }
-  }
-  for (const kind of ['chat', 'routine']) if (!isObject(layout[kind])) layout[kind] = { folders: [], items: [] }
-  if (touched) await writeJson(toPath, layout)
 }
 
 async function mergeAliases(fromPath: string, toPath: string): Promise<void> {

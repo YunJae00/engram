@@ -9,6 +9,7 @@ export interface AppSettings {
   claudeEffort?: import('core').ReasoningEffort
   codexEffort?: import('core').ReasoningEffort
   theme: 'system' | 'light' | 'dark'
+  personName?: string
   uiLanguage: 'system' | 'ko' | 'en'
   defaultEngine: 'claude' | 'codex'
   autoStart: boolean

@@ -8,10 +8,10 @@ interface WindowState {
 }
 
 const SAVE_AFTER_MS = 500
-const FIRST_WIDTH = 1000
+export const LIST_SIZE = { width: 380, height: 640 }
 
 function file(): string {
-  return join(app.getPath('userData'), 'window-state.json')
+  return join(app.getPath('userData'), 'list-window.json')
 }
 
 export async function loadWindowState(): Promise<WindowState> {
@@ -35,11 +35,8 @@ export function placeWindow(win: BrowserWindow, state: WindowState): void {
   if (remembered) win.setBounds(remembered)
   else {
     const area = screen.getPrimaryDisplay().workArea
-    const unit = Math.max(1, Math.floor(Math.min(FIRST_WIDTH / 4, area.width * 0.86 / 4, area.height * 0.9 / 3)))
-    const width = unit * 4, height = unit * 3
-    const [minWidth = 0, minHeight = 0] = win.getMinimumSize()
-    if (width < minWidth || height < minHeight) win.setMinimumSize(Math.min(minWidth, width), Math.min(minHeight, height))
-    win.setBounds({ x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height })
+    const height = Math.min(LIST_SIZE.height, area.height)
+    win.setBounds({ x: area.x + Math.round((area.width - LIST_SIZE.width) / 2), y: area.y + Math.round((area.height - height) / 2), width: LIST_SIZE.width, height })
   }
   if (state.maximized) win.maximize()
 }

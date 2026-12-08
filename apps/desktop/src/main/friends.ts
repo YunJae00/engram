@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
 import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, FRIEND_PERSONA, guard, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
-import type { RoomState } from '../shared/rooms.js'
+import { FRIEND_ROOM, isRoom, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
 
@@ -11,9 +11,7 @@ export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 6
 const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.' }
 const FAR = { refused: 'The other bot could not be reached from this computer.' }
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
-const ROOM = 'friend-'
-export const roomOf = (friend: Pick<Friend, 'id'>): string => `${ROOM}${friend.id.slice(0, 16)}`
-export const isRoom = (id: string): boolean => id.startsWith(ROOM)
+export const roomOf = (friend: Pick<Friend, 'id'>): string => `${FRIEND_ROOM}${friend.id.slice(0, 16)}`
 
 export interface AnswerPorts {
   engine(): Promise<{ engine: Engine; guided: boolean } | undefined>

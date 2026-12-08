@@ -38,22 +38,3 @@ export function refreshAccountUsage(force = false): Promise<void> {
   return pending
 }
 
-export function watchAccountUsage(): () => void {
-  const refresh = () => { if (!document.hidden) void refreshAccountUsage() }
-  refresh()
-  const timer = window.setInterval(refresh, 60_000)
-  document.addEventListener('visibilitychange', refresh)
-  const off = api.onEvent(event => {
-    const settled = event.type !== 'engines:login' || !['opening', 'browser'].includes(event.login.phase)
-    if (settled && ['engines:detected', 'engines:changed', 'engines:login', 'accounts:changed'].includes(event.type)) { checked = 0; if (!document.hidden) void refreshAccountUsage(true) }
-    if (event.type === 'dev:changed' && event.update?.usage.windows?.length) {
-      const { provider, usage, accountProfile = 'system' } = event.update
-      if (accounts.some(account => account.provider === provider && account.profile === accountProfile && (usage.updatedAt ?? 0) > (account.usage?.updatedAt ?? 0))) {
-        accounts = accounts.map(account => account.provider === provider && account.profile === accountProfile ? { ...account, usage } : account)
-        emit()
-      }
-    }
-    if (event.type === 'dev:changed' && event.update?.state === 'idle') refresh()
-  })
-  return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); off() }
-}

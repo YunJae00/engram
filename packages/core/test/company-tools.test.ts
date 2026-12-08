@@ -1,9 +1,11 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { loadBotMemory, recordFacts } from '../src/bot-memory.js'
 import { appendBotTurn, createBot, loadArchivedBots, loadBots, readBotTranscript } from '../src/bots.js'
 import { employeesAnswer, jobTitle, teamRecord, TEAM_LINES_CHARS, TEAM_MEMORY } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
-import { changeSidebarLayout, readSidebarLayout } from '../src/sidebar-layout.js'
+import { listRows } from '../src/list-rows.js'
 import { MEMBER_BLOCKED, TAKEN_OFF } from '../src/team-hire-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
@@ -37,17 +39,17 @@ test('adding makes a plain teammate with a role and a way of working, the call r
   expect(tool.description).not.toMatch(/CEO|chief|staff|employee|company|title|promot|department|hire|fire/i)
 })
 
-test('the team is flat: a second teammate is added beside the first, into no group, and a group that was made before stays as it is', async () => {
+test('the team is flat: a second teammate is added beside the first, into no group, and a group file saved before stays as it is', async () => {
   const { paths, run, named } = await company()
   await run({ add: [{ name: '지민', role: '리서치 담당' }] })
-  const ids = async () => ({ chat: (await loadBots(paths)).map(bot => bot.id) })
-  const folder = (await changeSidebarLayout(paths, { kind: 'chat', change: { action: 'create-folder', name: '마케팅팀' } }, await ids())).chat.folders.at(-1)!
-  await changeSidebarLayout(paths, { kind: 'chat', change: { action: 'move-item', id: (await named('지민'))!.id, folder: folder.id } }, await ids())
+  const saved = JSON.stringify({ chat: { folders: [{ id: 'f1', name: '마케팅팀' }], items: [{ id: (await named('지민'))!.id, folder: 'f1' }] }, routine: { folders: [], items: [] } })
+  await writeFile(join(paths.cache, 'sidebar-layout.json'), saved)
   expect(await run({ add: [{ name: '서연', role: '카피 담당' }] })).toEqual({ changed: true, added: [{ name: '서연', role: '카피 담당' }] })
   expect((await named('서연'))!.label).toBe('카피 담당')
-  const layout = await readSidebarLayout(paths, await ids())
-  expect(layout.chat.folders.map(one => one.name)).toEqual(['마케팅팀'])
-  expect(layout.chat.items.filter(item => item.folder === folder.id).map(item => item.id)).toEqual([(await named('지민'))!.id])
+  const rows = listRows({ bots: (await loadBots(paths)).map(bot => ({ ...bot, turns: [] })), friends: [], working: [], seen: {}, since: new Date().toISOString() })
+  expect(rows.people).toHaveLength(1)
+  expect(rows.people[0]!.rows.map(row => row.name)).toEqual(expect.arrayContaining(['지민', '서연']))
+  expect(await readFile(join(paths.cache, 'sidebar-layout.json'), 'utf8')).toBe(saved)
   expect(await context(paths)).toBe('Your team, to split work with:\n- 지민 (리서치 담당). Now: no work in hand.\n- 서연 (카피 담당). Now: no work in hand.')
 })
 
@@ -97,7 +99,7 @@ test('a taken name, an unknown name and removing the primary bot are refused as 
   expect(await run({ restore: ['없는사람'] })).toEqual({ changed: false, onTeam: ['지민'], refused: [{ who: '없는사람', reason: 'Nobody by that name was removed.' }] })
   expect(JSON.stringify(await loadBots(paths))).toBe(before)
   expect(await run({ team: [{ name: '마케팅팀', members: ['지민'] }] })).toEqual({ team: [{ name: '지민', role: '리서치 담당', how: '리서치 담당' }] })
-  expect((await readSidebarLayout(paths, { chat: (await loadBots(paths)).map(bot => bot.id) })).chat.folders).toEqual([])
+  await expect(readFile(join(paths.cache, 'sidebar-layout.json'))).rejects.toThrow()
   expect(changed).toHaveBeenCalledTimes(1)
   expect(JSON.stringify(await loadBots(paths))).toBe(before)
   await expect(run({ add: [{ name: '하린' }] })).rejects.toThrow('a role')
@@ -661,12 +663,10 @@ test('a finished job is written to the agent\'s own conversation, their memory a
   expect(note).toContain('노션 신기능 조사 →')
   expect(note.match(/You are /g)).toHaveLength(1)
   expect(note).not.toMatch(/employee|company|chief of staff|boss/i)
-  const ids = { chat: (await loadBots(o.paths)).map(bot => bot.id) }
-  const folder = (await changeSidebarLayout(o.paths, { kind: 'chat', change: { action: 'create-folder', name: '마케팅팀' } }, ids)).chat.folders.at(-1)!
-  await changeSidebarLayout(o.paths, { kind: 'chat', change: { action: 'move-item', id: kim.id, folder: folder.id } }, ids)
+  await writeFile(join(o.paths.cache, 'sidebar-layout.json'), JSON.stringify({ chat: { folders: [{ id: 'f1', name: '마케팅팀' }], items: [{ id: kim.id, folder: 'f1' }] }, routine: { folders: [], items: [] } }))
   await employeeWriteBack(o.paths, { botId: kim.id, brief: '리니어 조사', result: '결과' }, new Date('2026-11-16T06:00:00.000Z'))
   expect((await loadBotMemory(o.paths, TEAM_MEMORY)).facts).toHaveLength(3)
-  expect((await loadBotMemory(o.paths, `_team-${folder.id}`)).facts).toEqual([])
+  expect((await loadBotMemory(o.paths, '_team-f1')).facts).toEqual([])
 })
 
 const part = (id: string, role: string, brief: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: '', ...rest })

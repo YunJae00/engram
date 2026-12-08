@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Folder, LoaderCircle, X } from 'lucide-react'
+import { Check, ExternalLink, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { EngineLoginDto, EngineStatusDto } from '../../../shared/types.js'
 import { api, apiErrorText } from '../api.js'
@@ -6,17 +6,13 @@ import { ProviderIcon } from '../components/ProviderIcon.js'
 import { InstallClaude } from '../components/InstallClaude.js'
 import { useAccountProfiles } from '../lib/accountProfiles.js'
 import { refreshAccountUsage, useAccountUsage } from '../lib/accountUsage.js'
-import { LearningSources, type LearningChoice } from '../components/LearningSources.js'
 import { connectionConfirmed, connectionLabel } from '../lib/connectionStatus.js'
-import { BotAvatar, useAvatarTheme } from '../components/BotAvatar.js'
-import { clipLabel } from '../lib/createBot.js'
-import { ONBOARD_BOT_KEY, saveOnboardBot, type OnboardBot } from '../lib/onboardBot.js'
 import { t } from '../i18n.js'
 
 export function Onboarding() {
   const profiles = useAccountProfiles()
   const CHECK_ERROR = t('onboard.checkError')
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState<1 | 2>(1)
   const [root, setRoot] = useState('')
   const [finishing, setFinishing] = useState(false)
   const [brains, setBrains] = useState<EngineStatusDto[]>([])
@@ -26,17 +22,13 @@ export function Onboarding() {
   const [connecting, setConnecting] = useState<'claude' | 'codex' | null>(null)
   const [installing, setInstalling] = useState(false)
   const [logins, setLogins] = useState<EngineLoginDto[]>([])
-  const [sources, setSources] = useState<LearningChoice>({ workMap: false, workFiles: false, workApps: false, activity: true })
   const usage = useAccountUsage()
   const revision = useRef(0)
   const checked = useRef(false)
   const signing = useRef(false)
   const completing = useRef(false)
   const primary = useRef<HTMLButtonElement>(null)
-  const [botName, setBotName] = useState('')
-  const [botLabel, setBotLabel] = useState('')
-  const activityAtMount = useRef(true)
-  const avatarTheme = useAvatarTheme()
+  const [name, setName] = useState('')
   const ready = brains.filter(connectionConfirmed)
   const limited = (id: 'claude' | 'codex') => usage.some(account => account.provider === id && account.profile === (profiles?.selected[id] ?? 'system') && (account.usage?.windows ?? []).some(window => (window.used ?? 0) >= 100 && (window.resetsAt === undefined || window.resetsAt > Date.now())))
   const claudeReady = ready.some(brain => brain.id === 'claude')
@@ -52,7 +44,6 @@ export function Onboarding() {
     void api.onboardDefaults().then(value => setRoot(held => held || value.defaultRoot)).catch(() => setError(t('onboard.suggestFailed')))
     void loadBrains()
     void refreshAccountUsage(true).catch(() => undefined)
-    void api.activityGet().then(activity => setSources(held => ({ ...held, activity }))).catch(() => undefined)
     void api.engineLogins().then(setLogins).catch(() => undefined)
     const refocus = () => { if (!signing.current && !completing.current) void loadBrains(true) }
     window.addEventListener('focus', refocus)
@@ -62,7 +53,6 @@ export function Onboarding() {
     })
     return () => { window.removeEventListener('focus', refocus); off() }
   }, [])
-  useEffect(() => { void api.activityGet().then(activity => { activityAtMount.current = activity }).catch(() => undefined) }, [])
 
   const connect = async (id: 'claude' | 'codex') => {
     if (signing.current) return
@@ -76,39 +66,25 @@ export function Onboarding() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : t('onboard.signInUnfinished')) }
     finally { signing.current = false; setConnecting(null); await loadBrains() }
   }
-  const finish = async (bot: OnboardBot) => {
-    if (completing.current || signing.current || installing || loading || !root.trim() || !claudeReady) return
+  const finish = async () => {
+    if (completing.current || signing.current || installing || loading || !root.trim() || !claudeReady || !name.trim()) return
     completing.current = true; setFinishing(true); setError(''); setCheckFailed(null)
     try {
       const states = await api.engineStates(['claude'])
       const available = states.find(brain => brain.id === 'claude' && connectionConfirmed(brain))
       setBrains(held => [...held.filter(brain => brain.id !== 'claude'), ...states])
       if (!available) throw new Error(t('onboard.notVerified'))
-      await api.settingsSet({ defaultEngine: 'claude' })
+      await api.settingsSet({ defaultEngine: 'claude', personName: name.trim() })
       await api.aiSelectionSet('filing', { engine: 'claude', model: '' })
-      const latest = await api.settingsGet()
-      const chosen = { workMap: sources.workMap, workFiles: sources.workFiles, workApps: sources.workApps }
-      if ((Object.keys(chosen) as (keyof typeof chosen)[]).some(key => latest[key] !== chosen[key])) await api.settingsSet(chosen)
-      if (await api.activityGet() !== sources.activity) await api.activitySet(sources.activity)
-      saveOnboardBot(bot)
       await api.onboardComplete({ root: root.trim(), importFolder: null, teamUrl: null, firstCapture: null })
     }
-    catch (cause) { localStorage.removeItem(ONBOARD_BOT_KEY); const message = apiErrorText(cause instanceof Error ? cause.message : t('onboard.finishFailed')); completing.current = false; setFinishing(false); const aiFailed = /AI|Claude|ChatGPT|connection/i.test(message); setCheckFailed(aiFailed ? 'claude' : null); if (aiFailed) setStep(2); setError(message) }
+    catch (cause) { const message = apiErrorText(cause instanceof Error ? cause.message : t('onboard.finishFailed')); completing.current = false; setFinishing(false); const aiFailed = /AI|Claude|ChatGPT|connection/i.test(message); setCheckFailed(aiFailed ? 'claude' : null); if (aiFailed) setStep(1); setError(message) }
   }
   const loginAction = (action: Promise<unknown>) => void action.catch(() => setError(t('onboard.loginWindowFailed')))
 
   return <div className="onboarding" data-testid="onboarding"><div className="onboard-card">
-    <div className="onboard-progress" aria-label={t('onboard.stepOf', { step })}><strong>Openus</strong><span>{step} / 4</span></div>
-    {step === 1 ? <section data-testid="onboard-step-1">
-      <h1>{t('onboard.workspaceTitle')}</h1>
-      <div className="onboard-folder">
-        <div className="onboard-folder-path">
-        <Folder size={18} aria-hidden />
-        <input id="onboard-root" aria-label={t('onboard.workspaceLabel')} data-testid="vault-root-input" value={root} placeholder={t('onboard.folderPath')} onChange={event => setRoot(event.target.value)} />
-        </div>
-        <button className="secondary" aria-label={t('onboard.browseLabel')} onClick={() => void api.importPick().then(value => { if (value) setRoot(value) }).catch(() => setError(t('onboard.pickerFailed')))}>{t('onboard.browse')}</button>
-      </div>
-    </section> : step === 2 ? <section className="onboard-ai" data-testid="onboard-step-2">
+    <div className="onboard-progress" aria-label={t('onboard.stepOf', { step })}><strong>Openus</strong><span>{step} / 2</span></div>
+    {step === 1 ? <section className="onboard-ai" data-testid="onboard-step-1">
       <h1>{t('onboard.aiTitle')}</h1>
       <div className="onboard-ai-content">
       <div className="onboard-providers" aria-busy={loading}>
@@ -126,26 +102,17 @@ export function Onboarding() {
         })}
       </div>
       </div>
-    </section> : step === 3 ? <section className="onboard-ai" data-testid="onboard-step-3">
-      <h1>{t('onboard.prefsTitle')}</h1>
-      <div className="onboard-ai-content onboard-preferences" aria-busy={finishing}>
-        <LearningSources compact value={sources} disabled={finishing} testPrefix="onboard" onChange={(key, on) => setSources(held => ({ ...held, [key]: on }))} />
-      </div>
-    </section> : <section className="onboard-ai" data-testid="onboard-step-4">
-      <h1>{t('onboard.botTitle')}</h1>
+    </section> : <section className="onboard-ai" data-testid="onboard-step-2">
+      <h1>{t('onboard.nameTitle')}</h1>
       <div className="onboard-ai-content onboard-bot">
-        <BotAvatar id="onboard-primary" primary size={64} state="idle" theme={avatarTheme} />
-        <label className="onboard-bot-field"><span>{t('createBot.name')}</span><input data-testid="onboard-bot-name" value={botName} placeholder="Openus" maxLength={60} disabled={finishing} onChange={event => setBotName(event.target.value)} /></label>
-        <label className="onboard-bot-field"><span>{t('onboard.botLabel')}</span><input data-testid="onboard-bot-label" value={botLabel} disabled={finishing} onChange={event => setBotLabel(clipLabel(event.target.value))} /></label>
+        <label className="onboard-bot-field"><span>{t('onboard.nameLabel')}</span><input autoFocus data-testid="onboard-name" value={name} maxLength={40} disabled={finishing} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish() }} /></label>
       </div>
     </section>}
-    {error && <div className="onboard-fail" role="alert">{error}{step === 2 && <button className="secondary" data-testid="onboard-brains-retry" disabled={loading || !!connecting} onClick={() => { setError(''); void loadBrains() }}>{t('onboard.checkAgain')}</button>}</div>}
+    {error && <div className="onboard-fail" role="alert">{error}{step === 1 && <button className="secondary" data-testid="onboard-brains-retry" disabled={loading || !!connecting} onClick={() => { setError(''); void loadBrains() }}>{t('onboard.checkAgain')}</button>}</div>}
     <div className="onboard-actions">
-      {step > 1 && <button className="secondary" disabled={step === 2 ? !!connecting || installing : finishing} onClick={event => { if (event.detail > 1) return; if (step === 2 && event.detail === 0) primary.current?.focus(); setError(''); setStep(step - 1) }}>{t('onboard.back')}</button>}
-      {step === 3 && <button className="onboard-skip" data-testid="onboard-prefs-skip" disabled={finishing} onClick={() => { setSources({ workMap: false, workFiles: false, workApps: false, activity: activityAtMount.current }); setError(''); setStep(4) }}>{t('onboard.skip')}</button>}
-      {step === 4 && <button className="onboard-skip" data-testid="onboard-bot-skip" disabled={finishing || !claudeReady} onClick={() => void finish({ name: null, label: null })}>{t('onboard.skip')}</button>}
-      <button ref={primary} className="primary" data-testid={step === 1 ? 'onboard-next' : step === 2 ? 'onboard-ai-next' : step === 3 ? 'onboard-prefs-next' : 'onboard-finish'} disabled={step === 1 ? !root.trim() : step === 2 ? loading || !!connecting || installing || !claudeReady : finishing || !claudeReady} onClick={event => { if (event.detail > 1) return; if (step === 4) { void finish({ name: botName, label: botLabel }); return } setError(''); setStep(step + 1) }}>
-        {step === 4 && finishing ? <><LoaderCircle size={14} className="computer-spinner" aria-hidden />{t('onboard.checkingAi')}</> : step === 4 ? t('onboard.finish') : t('onboard.continue')}
+      {step === 2 && <button className="secondary" disabled={finishing} onClick={() => { setError(''); setStep(1) }}>{t('onboard.back')}</button>}
+      <button ref={primary} className="primary" data-testid={step === 1 ? 'onboard-ai-next' : 'onboard-finish'} disabled={step === 1 ? loading || !!connecting || installing || !claudeReady || !root.trim() : finishing || !claudeReady || !name.trim()} onClick={event => { if (event.detail > 1) return; if (step === 2) { void finish(); return } setError(''); setStep(2) }}>
+        {step === 2 && finishing ? <><LoaderCircle size={14} className="computer-spinner" aria-hidden />{t('onboard.checkingAi')}</> : step === 2 ? t('onboard.finish') : t('onboard.continue')}
       </button>
     </div>
   </div></div>

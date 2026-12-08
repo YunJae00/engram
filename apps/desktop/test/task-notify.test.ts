@@ -21,15 +21,14 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs())
 
-it('opens the correct conversation when a background notification is clicked', () => {
+it('opens the room of that conversation when a background notification is clicked', () => {
   const surface = vi.fn(), broadcast = vi.fn()
   setTaskSurface(surface)
   notifyTask({ state: 'done', goal: 'Prepare the report', botId: 'bot-42' } as DelegatedTask, broadcast)
   expect(mocks.show).toHaveBeenCalledOnce()
   expect(surface).not.toHaveBeenCalled()
   mocks.click!()
-  expect(surface).toHaveBeenCalledOnce()
-  expect(broadcast).toHaveBeenCalledWith({ type: 'bot:open', botId: 'bot-42' })
+  expect(surface).toHaveBeenCalledExactlyOnceWith('bot-42')
 })
 
 it.each(['focused', 'hidden', 'unsupported'])('does not interrupt the user for %s runs', condition => {
@@ -232,8 +231,7 @@ it('lets the next report through after the bot could not be read, and opens the 
   expect(mocks.show).toHaveBeenCalledOnce()
   expect(mocks.last.body).toBe('팀원 끝 (2/4)')
   mocks.click!()
-  expect(surface).toHaveBeenCalledOnce()
-  expect(broadcast).toHaveBeenCalledWith({ type: 'bot:open', botId: 'bot-ms-h' })
+  expect(surface).toHaveBeenCalledExactlyOnceWith('bot-ms-h')
 })
 
 it('forgets a finished task so its id starts quietly again', async () => {

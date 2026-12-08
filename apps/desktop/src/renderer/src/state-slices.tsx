@@ -28,21 +28,8 @@ type BotState = Pick<
   | 'answerRoutineSubmit'
 >
 
-type TopBarState = Pick<
-  AppState,
-  | 'activity'
-  | 'engines'
-  | 'sweepStatus'
-  | 'filing'
-  | 'absorb'
-  | 'sweepJob'
-  | 'showToast'
-  | 'vaultReady'
->
-
 const ShellCtx = createContext<ShellState | null>(null)
 const BotCtx = createContext<BotState | null>(null)
-const TopBarCtx = createContext<TopBarState | null>(null)
 
 function required<T>(value: T | null): T {
   if (!value) throw new Error('AppProvider missing')
@@ -55,10 +42,6 @@ export function useShellState(): ShellState {
 
 export function useBotState(): BotState {
   return required(useContext(BotCtx))
-}
-
-export function useTopBarState(): TopBarState {
-  return required(useContext(TopBarCtx))
 }
 
 export function StateSlices({ state, children }: { state: AppState; children: ReactNode }) {
@@ -110,33 +93,9 @@ export function StateSlices({ state, children }: { state: AppState; children: Re
       state.answerRoutineSubmit,
     ],
   )
-  const topBar = useMemo<TopBarState>(
-    () => ({
-      activity: state.activity,
-      engines: state.engines,
-      sweepStatus: state.sweepStatus,
-      filing: state.filing,
-      absorb: state.absorb,
-      sweepJob: state.sweepJob,
-      showToast: state.showToast,
-      vaultReady: state.vaultReady,
-    }),
-    [
-      state.activity,
-      state.engines,
-      state.sweepStatus,
-      state.filing,
-      state.absorb,
-      state.sweepJob,
-      state.vaultReady,
-    ],
-  )
-
   return (
     <ShellCtx.Provider value={shell}>
-      <TopBarCtx.Provider value={topBar}>
-        <BotCtx.Provider value={bot}>{children}</BotCtx.Provider>
-      </TopBarCtx.Provider>
+      <BotCtx.Provider value={bot}>{children}</BotCtx.Provider>
     </ShellCtx.Provider>
   )
 }

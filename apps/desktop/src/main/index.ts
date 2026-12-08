@@ -25,7 +25,7 @@ import { flog, initLog } from './flog.js'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { quitGuard } from './quit-guard.js'
 import { logResponsiveness, watchResponsiveness } from './performance-health.js'
-import { keepWindowState, loadWindowState, placeWindow } from './window-state.js'
+import { keepWindowState, LIST_SIZE, loadWindowState, placeWindow } from './window-state.js'
 import { registerActivityIpc, startActivityWatch, stopActivityWatch } from './activity-watch.js'
 import { registerMemoryFabricIpc, startMemoryFabric } from './memory-fabric.js'
 import { startKeeper, stopKeeper } from './keeper.js'
@@ -49,7 +49,7 @@ import { setTaskSurface } from './task-notify.js'
 import { setDialogSurface } from './dialog-owner.js'
 import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
-import { setRoomShell } from './room-window.js'
+import { openRoom, setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
 import { quickFileDialogOpen } from './quick-files.js'
 import { verifySetupConnection } from './setup-connection.js'
@@ -84,7 +84,7 @@ function surfaceMain(): void {
   mainWin.show()
   mainWin.focus()
 }
-setTaskSurface(surfaceMain)
+setTaskSurface(room => void openRoom(room).catch(error => flog('room', error)))
 setDialogSurface(() => {
   if (!mainWin || mainWin.isDestroyed() || process.env['ENGRAM_HIDDEN'] === '1') return undefined
   surfaceMain()
@@ -165,7 +165,7 @@ function hardenWebContents(contents: WebContents): void {
   })
 }
 
-const GROUND = { dark: '#1c1c1c', light: '#ffffff' } as const
+const GROUND = { dark: '#1e1e1e', light: '#ffffff' } as const
 
 function appGround(): string {
   return nativeTheme.shouldUseDarkColors ? GROUND.dark : GROUND.light
@@ -173,6 +173,18 @@ function appGround(): string {
 
 function titleBarColors(): { color: string; symbolColor: string } {
   return nativeTheme.shouldUseDarkColors ? { color: GROUND.dark, symbolColor: '#9a9ba6' } : { color: GROUND.light, symbolColor: '#585a66' }
+}
+
+const vibrant = (): boolean => process.platform === 'darwin' && !nativeTheme.prefersReducedTransparency
+
+function listMaterial(): Partial<Electron.BrowserWindowConstructorOptions> {
+  return vibrant() ? { vibrancy: 'sidebar', visualEffectState: 'followWindow', backgroundColor: '#00000000' } : { backgroundColor: appGround() }
+}
+
+function windowFrame(): Partial<Electron.BrowserWindowConstructorOptions> {
+  return process.platform === 'darwin'
+    ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } }
+    : { titleBarStyle: 'hidden', titleBarOverlay: { ...titleBarColors(), height: 40 } }
 }
 
 const FRAME_ATTEMPT = () => join(app.getPath('userData'), 'window-frame-attempt')
@@ -201,20 +213,13 @@ async function createMainWindow(hash?: string): Promise<void> {
     }
   }
   mainWin = new BrowserWindow({
-    width: 1280,
-    height: 840,
-    minWidth: 800,
-    minHeight: 560,
+    ...LIST_SIZE,
+    minWidth: 320,
+    minHeight: 480,
     show: false,
-    backgroundColor: appGround(),
     title: 'Openus',
-    ...(framelessOk
-      ? {
-          titleBarStyle: 'hidden' as const,
-          titleBarOverlay: { ...titleBarColors(), height: 44 },
-          ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 14 } } : {}),
-        }
-      : {}),
+    ...listMaterial(),
+    ...(framelessOk ? windowFrame() : {}),
     webPreferences,
   })
   attachNativeLayout(mainWin)
@@ -232,11 +237,11 @@ async function createMainWindow(hash?: string): Promise<void> {
   }
   hardenWebContents(mainWin.webContents)
   nativeTheme.on('updated', () => {
-    if (mainWin && !mainWin.isDestroyed()) mainWin.setBackgroundColor(appGround())
-    if (framelessOk && mainWin && !mainWin.isDestroyed()) {
-      try {
-        mainWin.setTitleBarOverlay({ ...titleBarColors(), height: 44 })
-      } catch {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed() || win === quickWin) continue
+      if (win !== mainWin || !vibrant()) win.setBackgroundColor(appGround())
+      if (framelessOk && process.platform !== 'darwin') {
+        try { win.setTitleBarOverlay({ ...titleBarColors(), height: 40 }) } catch { }
       }
     }
   })
@@ -373,11 +378,13 @@ async function startResidency(ctx: VaultContext): Promise<void> {
 function registerBaseIpc(): void {
   setRoomShell({
     make: () => {
-      const win = new BrowserWindow({ width: 440, height: 680, minWidth: 340, minHeight: 420, show: false, title: 'Openus', webPreferences })
+      const win = new BrowserWindow({ width: 440, height: 680, minWidth: 340, minHeight: 420, show: false, title: 'Openus', backgroundColor: appGround(), ...(ownTitleBarIsSafe() ? windowFrame() : {}), webPreferences })
       hardenWebContents(win.webContents)
+      attachNativeLayout(win)
       return win
     },
     load: loadRenderer,
+    hidden: isHidden,
   })
   registerAppReset(() => mainWin, () => { quitting = true; app.relaunch(); app.quit() })
   ipcMain.handle('quick:show', () => toggleQuickCapture())

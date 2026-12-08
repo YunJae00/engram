@@ -17,9 +17,9 @@ import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
 import { serveConnector, type ScriptedTool } from './connector-script.js'
 import { connectorAddressRule, connectorClient, memorySecrets, type SecretStore } from './connectors.js'
-import { friendDesk, friendStanding, isRoom, roomOf, type FilePort, type FriendDeskDeps } from './friends.js'
+import { friendDesk, friendStanding, roomOf, type FilePort, type FriendDeskDeps } from './friends.js'
 import { approvalsStore } from './approvals.js'
-import { stateTurn } from '../shared/rooms.js'
+import { isRoom, stateTurn } from '../shared/rooms.js'
 
 const SETTLE_MS = 3_000
 const settle = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))

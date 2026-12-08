@@ -26,3 +26,8 @@ export function dividerLabel(at: string, lang: ThreadLang, now: Date): string {
     return `${threadWords(lang).today} ${new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(d)}`
   return new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}) }).format(d)
 }
+
+export function bubbleTime(at: string, lang: ThreadLang): string {
+  const d = new Date(Date.parse(at))
+  return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', { hour: 'numeric', minute: '2-digit' }).format(d) : ''
+}

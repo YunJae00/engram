@@ -23,6 +23,3 @@ export function visibleLoginMessage(connected: boolean, message?: string): strin
   return connected || !message ? undefined : message
 }
 
-export function filingRetryShown(state: { paused: boolean; retrying: boolean }): boolean {
-  return state.paused || state.retrying
-}
