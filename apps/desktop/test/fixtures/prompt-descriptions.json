@@ -95,8 +95,8 @@
     "search_chats": [
       87
     ],
-    "escalate": [
-      82
+    "build": [
+      188
     ],
     "collect_results": [
       168
@@ -252,9 +252,6 @@
     "permission_state": [
       109
     ],
-    "task_plan": [
-      190
-    ],
     "hand_back": [
       207
     ],
@@ -287,6 +284,39 @@
       171,
       49,
       43
+    ],
+    "press": [
+      196
+    ],
+    "type_text": [
+      171
+    ],
+    "choose": [
+      157
+    ],
+    "scroll": [
+      145
+    ],
+    "hover": [
+      130
+    ],
+    "press_key": [
+      133
+    ],
+    "wait_for": [
+      202,
+      35,
+      76,
+      105
+    ],
+    "excel_workbooks": [
+      90
+    ],
+    "list_apps": [
+      117
+    ],
+    "list_windows": [
+      108
     ]
   },
   "kept": {

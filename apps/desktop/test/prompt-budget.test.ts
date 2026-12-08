@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, LOOKUP_TOOLS, QUICK_BASE, UTILITY_BASE, createBot, createTask, HAND_OFF_TOOL, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, UTILITY_BASE, createBot, createTask, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
@@ -35,14 +35,13 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; pinned: Record<string, unknown> }
 const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)].join('|'), 'i')
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
-const parent = fixture('prompts-parent.json') as Record<string, string>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'quick-ko': 1026, 'quick-en': 1038, 'quick-ko-said': 1089, 'lead-runner': 2221, 'lead-runner-tools': 30219, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2239, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2580, 'app-lead-full': 2580, 'app-merge': 5201, 'app-teammate': 1199, 'app-writer': 1525, 'voice-system': 837, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1748, 'lead-runner-tools': 14460, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2061, 'lead-bare': 1345, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2050, 'app-lead-full': 2050, 'app-merge': 5012, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
-const ORDER = [['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'], ['helper', 'teammate'], ['teammate', 'teammate-live-lookup'], ['quick-ko', 'lead-bare'], ['quick-en', 'lead-bare'], ['quick-ko-said', 'lead-bare']]
+const ORDER = [['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'], ['helper', 'teammate'], ['teammate', 'teammate-live-lookup']]
 const ENGINES = ['claude', 'codex'] as const
 type EngineId = typeof ENGINES[number]
 
@@ -57,7 +56,6 @@ const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_c
 const native: NativeTools = { cwd: '/vault/workspace/tasks/bot-1', readRoots: [], workspace: '/vault/workspace', mode: 'once', decide: async () => ({ behavior: 'allow' }) }
 const toolText = (tools: readonly { name: string; description: string; argsSchema: object }[]) => tools.map(one => `${one.name}${one.description}${JSON.stringify(one.argsSchema)}`).join('')
 const ruleText = (job: ToolSessionJob, task: string) => `${job.system}${job.prompt.replace(calendarLine(), '').replace(`Task: ${task}`, '')}`
-const askOf = (key: string) => JSON.parse(parent[key]!.split('\n').pop()!.slice('Request: '.length)) as string
 const flagsOf = (names: readonly string[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => sessionFlags(names.map(name => ({ name })), options)
 
 async function lead(engine: EngineId, task: string, tools: AgentTool[], options: Parameters<typeof runBot>[2]): Promise<ToolSessionJob> {
@@ -73,7 +71,6 @@ const shapes: Record<EngineId, Record<string, { system: string; flags: SessionFl
 const held: Record<string, string> = {}
 type MenuTool = { name: string; description: string; argsSchema: object }
 const runner: { names: string[]; dir: string; lead?: ToolSessionJob; menus: Record<string, MenuTool[]> } = { names: [], dir: '', menus: {} }
-const dataOf: string[] = []
 const extraNames: (string | undefined)[] = []
 const NOT_TEXT = ['lead-runner-tools', 'teammate-reads-tools', 'helper-tools', 'fallback-extra-tools']
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
@@ -100,7 +97,7 @@ async function measureLive(engine: EngineId): Promise<void> {
     return { answer: '', steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', nativeFor: async () => undefined, toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...web.slice(0, 3)] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...web.slice(0, 3)] }
   await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
   await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 20_000 })
   for (const [at, name] of LIVE.entries()) {
@@ -113,7 +110,7 @@ async function measureLive(engine: EngineId): Promise<void> {
 }
 
 const APP = ['app-lead', 'app-lead-full', 'app-merge', 'app-teammate', 'app-writer'] as const
-const ONE_SHOT = ['voice-system', 'utility-base', 'session-notes', 'remember', 'sort', 'title'] as const
+const ONE_SHOT = ['utility-base', 'session-notes', 'remember', 'sort', 'title'] as const
 const appMenus: Record<string, MenuTool[]> = {}
 const identity: Record<string, ToolSessionJob> = {}
 
@@ -139,11 +136,10 @@ async function measureApp(engine: EngineId): Promise<void> {
     await updateBot(world.paths, mate.id, { name: '한결', purpose: '' })
     identity['app-mate-renamed'] = (await appLeadJob(room)).job
   }
-  if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools })
+  if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools, build: await world.toolSet({ channel: world.channel, native: undefined, computerUse: true, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true }) })
   const title: string[] = []
-  await titleFor({ id: engine, quick: async (prompt: string) => { title.push(prompt); return { text: 'x' } }, run: async function* (job: { prompt: string }) { title.push(job.prompt); yield { type: 'result', text: 'x' } } } as unknown as Engine, { root: '/w' } as never, '', '')
+  await titleFor({ id: engine, run: async function* (job: { prompt: string }) { title.push(job.prompt); yield { type: 'result', text: 'x' } } } as unknown as Engine, { root: '/w' } as never, '', '')
   Object.assign(texts[engine], {
-    'voice-system': QUICK_BASE,
     'utility-base': UTILITY_BASE,
     'session-notes': [ANSWER_NOW, withSteer('', [''])].join('\n'),
     remember: rememberPrompt({ user: '', answer: '', previous: '', places: [] }, []),
@@ -154,10 +150,6 @@ async function measureApp(engine: EngineId): Promise<void> {
 
 async function measure(engine: EngineId): Promise<void> {
   const out = texts[engine], shape = shapes[engine]
-  for (const [name, key, said] of [['quick-ko', 'ack-ko', []], ['quick-en', 'ack-en', []], ['quick-ko-said', 'ack-ko-said', ['지금 시세 확인할게요.']]] as [string, string, string[]][]) {
-    out[name] = QUICK_BASE + promptFor('quick', { message: askOf(key), said }) + toolText([HAND_OFF_TOOL])
-    dataOf.push(JSON.stringify(askOf(key)), ...said.map(line => JSON.stringify(line)))
-  }
   const dir = await mkdtemp(join(tmpdir(), 'prompt-budget-'))
   scratch.push(dir)
   const jobs: ToolSessionJob[] = []
@@ -171,7 +163,7 @@ async function measure(engine: EngineId): Promise<void> {
   shape['lead-runner'] = { system: jobs[0]!.system, flags: flagsOf(names, { native: jobs[0]!.native! }), menu: jobs[0]!.tools.map(one => one.name), self: { name: 'Openus' } }
   const tools = worldTools(world, task)
   const reads: ToolSessionJob[] = [], helps: ToolSessionJob[] = []
-  await runBot({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'deep', lookup: true, persona })
+  await runBot({ engine: recorder(engine, reads), workdir: { root: '/tmp/w' } as never, tools: tools.filter(one => LOOKUP_TOOLS.has(one.name)) }, task, { guided: false, role: 'teammate', lookup: true, persona })
   await lookAsHelper({ channel: 'bot-1', engine: recorder(engine, helps), workdir: { root: '/tmp/w' } as never, guided: false, toolsFor: async () => tools, onStep: () => {} }, task, 0)
   out['teammate-reads-tools'] = toolText(reads[0]!.tools)
   out['helper-tools'] = toolText(helps[0]!.tools)
@@ -185,7 +177,7 @@ async function measure(engine: EngineId): Promise<void> {
   const lookup = await lead(engine, '도쿄 날씨', web.slice(0, 3), { lookup: true })
   out['lead-lookup'] = ruleText(lookup, '도쿄 날씨')
   shape['lead-lookup'] = { system: lookup.system, flags: flagsOf(web.slice(0, 3).map(one => one.name), { lookup: true }), menu: lookup.tools.map(one => one.name) }
-  const teammate = await lead(engine, '서울 날씨 찾아줘', web.slice(0, 3), { role: 'deep', lookup: true, persona })
+  const teammate = await lead(engine, '서울 날씨 찾아줘', web.slice(0, 3), { role: 'teammate', lookup: true, persona })
   out['teammate'] = ruleText(teammate, '서울 날씨 찾아줘')
   shape['teammate'] = { system: teammate.system, flags: flagsOf(web.slice(0, 3).map(one => one.name), { lookup: true }), menu: teammate.tools.map(one => one.name), persona }
   const helper: ToolSessionJob[] = []
@@ -200,7 +192,7 @@ async function measure(engine: EngineId): Promise<void> {
   out['fallback-extra-tools'] = stepPrompt('x', menu, []).split('\n').filter(line => !five.includes(line)).join('\n')
   extraNames.push(...always.map(one => one?.name))
   if (engine === 'claude') {
-    held['lead-turn'] = promptFor('work', { task: '', flags: { desktop: false }, context: { plan: true, firstLine: { pending: true } }, resume: 'step 1 done' }).prompt
+    held['lead-turn'] = promptFor({ task: '', flags: { desktop: false }, context: { plan: true }, resume: 'step 1 done' }).prompt
     held['lead-lookup-desktop'] = (await lead(engine, '도쿄 날씨', [tool('search_web'), tool('open_app')], { lookup: true })).system
   }
 }
@@ -217,20 +209,20 @@ const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(texts[engi
 const over = (measured: Record<string, number>) => Object.keys(budget).filter(name => !(measured[name]! <= budget[name]!.ceiling))
 const sentences = (text: string) => text.split(/\n|(?<=[.!?:;])\s+/).map(one => one.trim()).filter(one => one.length >= 25)
 const QUOTED_HANGUL = /["“‘'][^"”’'\n]*\p{Script=Hangul}[^"”’'\n]*["”’']/u
-const quotedHangul = (text: string) => dataOf.reduce((left, data) => left.split(data).join(''), text).match(QUOTED_HANGUL)?.[0]
+const quotedHangul = (text: string) => text.match(QUOTED_HANGUL)?.[0]
 const caseFiles = ['step2-cases.mts', 'step3-cases.mts', 'eval-quick-cases.mts'].map(file => readFileSync(new URL(`../scripts/${file}`, import.meta.url), 'utf8'))
 const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '([^']+)'/g)].map(match => match[1]!)))]
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
   G2: ['app-merge'],
-  G3: ['app-merge', 'menu:lead', 'menu:app:app', 'menu:app:merge', 'menu:app:maker'],
+  G3: ['app-merge', 'menu:lead', 'menu:app:app', 'menu:app:merge', 'menu:app:build'],
   G4: ['page_steps'],
 }
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'propose_edit', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'keep_how_to', 'search_chats', 'work_calculate', 'file_read', 'file_create_copy', 'file_read_workbook', 'file_read_package', 'file_edit_package', 'find_files', 'file_create_workbook', 'file_move', 'app_read', 'app_set', 'app_press', 'app_text', 'open_app', 'read_desktop', 'look_desktop', 'desktop_action', 'desktop_sequence', 'read_live_document', 'edit_live_document', 'compose_live_document', 'system_volume', 'permission_state', 'escalate', 'collect_results', 'task_plan'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'build', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }
@@ -564,7 +556,7 @@ describe('the speak block', () => {
 
   it('the turn carries what they told and the earlier conversation as data, and adds no rule about using them: that is the speak block\'s', () => {
     const history = [{ role: 'user' as const, text: '우리 집 강아지 이름은 콩이야', at: '2026-12-01T09:00:00.000Z' }, { role: 'assistant' as const, text: '콩이, 귀여운 이름이에요.', at: '2026-12-01T09:00:02.000Z' }]
-    const job = promptFor('work', { task: '콩이 산책 시간 정해줘', flags: flagsOf(['search_web']), memory: '- 아침 7시에 출근해요', history })
+    const job = promptFor({ task: '콩이 산책 시간 정해줘', flags: flagsOf(['search_web']), memory: '- 아침 7시에 출근해요', history })
     const turn = `${job.prompt}\n${job.opening ?? ''}`
     expect(turn).toContain('- 아침 7시에 출근해요')
     expect(turn).toContain('우리 집 강아지 이름은 콩이야')
@@ -591,10 +583,10 @@ describe('the gate sentences and turn notes survive word for word', () => {
 
 describe('G6: language is said once, in the speak block', () => {
   const said = (text: string) => text.split(/\blanguage\b|\bin Korean,/).length - 1
-  it('each lead and quick scenario says language once; a teammate and a helper, who never write to the person, say it nowhere', () => {
+  it('each lead scenario says language once; a teammate and a helper, who never write to the person, say it nowhere', () => {
     for (const engine of ENGINES) for (const [name, text] of Object.entries(texts[engine])) {
       if (NOT_TEXT.includes(name) || (APP as readonly string[]).includes(name) || (ONE_SHOT as readonly string[]).includes(name)) continue
-      expect(said(text), `${engine} ${name}`).toBe(/^(lead|quick)-/.test(name) ? 1 : 0)
+      expect(said(text), `${engine} ${name}`).toBe(/^lead-/.test(name) ? 1 : 0)
     }
   })
 

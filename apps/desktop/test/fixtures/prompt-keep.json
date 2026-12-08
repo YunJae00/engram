@@ -13,13 +13,9 @@
   },
   "lead-turn": {
     "Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.": 1,
-    "Use it only if this request continues that job. Every action in committedActions was already sent and is never repeated; look at the current state before acting.": 1,
-    "Your first line to the person is being sent this turn.": 1
+    "Use it only if this request continues that job. Every action in committedActions was already sent and is never repeated; look at the current state before acting.": 1
   },
   "helper": {
     "You look into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.": 1
-  },
-  "quick-ko": {
-    "You write only the first line.": 1
   }
 }
