@@ -1,4 +1,5 @@
 import type { BotAvatar } from './bots.js'
+import { scriptLanguage } from './task-proposal.js'
 
 export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
@@ -43,7 +44,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
   return {
     room, kind, name,
     line: last ? lineOf(last.text) : '',
-    lang: /[\uac00-\ud7a3]/.test(asked) ? 'ko' : 'en',
+    lang: scriptLanguage(asked) === 'Korean' ? 'ko' : 'en',
     mine: last?.role === 'user',
     ...last ? { at: last.at } : {},
     unread: fresh.filter(turn => turn.role === 'assistant' && said.includes(turn)).length,

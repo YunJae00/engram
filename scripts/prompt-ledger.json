@@ -868,6 +868,7 @@
       "hits": 1,
       "class": "debt",
       "against": [
+        "packages/core/src/list-rows.ts#row(asked)",
         "text"
       ],
       "owner": "step3-pgen-e"
