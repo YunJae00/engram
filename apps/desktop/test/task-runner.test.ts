@@ -34,11 +34,11 @@ it('starts a similar request from where it began last time and the steps that wo
   ] }))
   await t.chat('File the taxi receipt as an expense')
   await t.settle('done')
-  expect(t.sent[0]!.extra?.context?.()).toBeFalsy()
+  expect(t.sent[0]!.extra?.context).toBeUndefined()
   await vi.waitFor(async () => expect(await findPlaybook(t.paths, 'File the hotel receipt as an expense')).toBeDefined())
   await t.chat('File the hotel receipt as an expense')
   await vi.waitFor(async () => expect((await listTasks(t.paths)).map(x => x.state)).toEqual(['done', 'done']))
-  const context = t.sent[1]!.extra?.context?.() ?? ''
+  const context = t.sent[1]!.extra?.context ?? ''
   expect(context).toContain('A similar task was finished')
   expect(context).toContain('Started from: https://expenses.example/new')
   expect(context).toContain('- press: Submit')
@@ -46,7 +46,7 @@ it('starts a similar request from where it began last time and the steps that wo
   await vi.waitFor(async () => expect((await findPlaybook(t.paths, 'File the train receipt as an expense'))?.count).toBe(2))
   await t.chat('File the train receipt as an expense')
   await vi.waitFor(async () => expect((await listTasks(t.paths)).map(x => x.state)).toEqual(['done', 'done', 'done']))
-  const detailed = t.sent[2]!.extra?.context?.() ?? ''
+  const detailed = t.sent[2]!.extra?.context ?? ''
   expect(detailed).toContain('finished 2 times')
   expect(detailed).toContain('- press: Submit')
 })
@@ -83,7 +83,7 @@ it('keeps a quick answer out of the notes, and takes the next message as the ans
   const task = await t.settle('done')
   expect(task.goal).toBe('Prepare the quarterly numbers')
   expect(t.sent[2]!.request.message).toBe('Calendar Q3')
-  expect(t.sent[2]!.extra?.context?.()).toContain('The task, verbatim:\nPrepare the quarterly numbers')
+  expect(t.sent[2]!.extra?.context).toContain('The task, verbatim:\nPrepare the quarterly numbers')
   expect(t.learned).toEqual([['Which quarter?', 'Calendar Q3']])
   expect((await listTasks(t.paths)).map((x) => x.state)).toEqual(['done', 'done'])
 })

@@ -28,7 +28,7 @@ it('a hand-off ends the turn on the ack, leaves the thread free, and the report 
   expect(awaitingEmployees(await first(s))).toBe(true)
   await s.chat('오늘 날씨 어때?')
   expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['waiting', 'done'])
-  expect(s.sent[1]!.extra?.context?.()).toBeFalsy()
+  expect(s.sent[1]!.extra?.context).toBeUndefined()
   await finishMember(s)
   await s.runner.report((await first(s)).id, 'bot-bot-1')
   expect(s.sent).toHaveLength(3)

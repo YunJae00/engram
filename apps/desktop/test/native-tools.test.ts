@@ -133,7 +133,7 @@ describe('native tool policy', () => {
     expect(await edit(asked('fixtures/my folder/report.md 고쳐줘'), join(workspace, 'fixtures', 'my folder', 'report.md'))).toBe('allow')
     expect(await edit(asked('fixtures/my folder/report.md 고쳐줘'), join(workspace, 'fixtures', 'our folder', 'report.md'))).toBe('deny')
     expect(await edit(asked('fixtures/my folder/report.md 고쳐줘'), join(workspace, 'fixtures', 'a', 'report.md'))).toBe('deny')
-    const member = (named?: string): NativePolicy => ({ ...asked(named), cwd: join(mine, 'team', 'm1'), roots: [join(mine, 'team', 'm1'), mine] })
+    const member = (named?: string): NativePolicy => ({ ...asked(named), cwd: join(mine, 'team', 'm1'), roots: [join(mine, 'team', 'm1'), mine], member: true })
     await mkdir(join(mine, 'team', 'm1'), { recursive: true })
     expect(await edit(member('fixtures/meeting-notes.md 지민한테 고치라고 해'), join(workspace, 'fixtures', 'meeting-notes.md'))).toBe('allow')
     expect(await edit(member('fixtures/meeting-notes.md 지민한테 고치라고 해'), join(workspace, 'fixtures', 'budget.md'))).toBe('deny')
@@ -142,7 +142,6 @@ describe('native tool policy', () => {
     expect((await nativeDecision(member('fixtures/meeting-notes.md 지워줘'), 'Bash', { command: `rm ${join(workspace, 'fixtures', 'meeting-notes.md')}` })).behavior).toBe('deny')
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     expect(ipc).toContain('attachedPaths: attachments.paths, named, ask: team.askFor(channel,')
-    expect(ipc).not.toContain('member: lane')
     expect(await edit(asked('meeting-notes.md 고쳐줘'), join(outside, 'meeting-notes.md'))).toBe('deny')
     expect(await edit(asked('meeting-notes.md 고쳐줘'), join(workspace, 'fixtures', '..', '..', 'elsewhere', 'meeting-notes.md'))).toBe('deny')
     expect((await nativeDecision(asked('fixtures/meeting-notes.md 지워줘'), 'Bash', { command: `rm ${join(workspace, 'fixtures', 'meeting-notes.md')}` })).behavior).toBe('deny')
@@ -176,10 +175,11 @@ describe('native tool policy', () => {
     expect((await nativeDecision(policy(), 'Bash', { command: ' ' })).behavior).toBe('deny')
   })
 
-  it('has no member shell rule, since a teammate gets no commands: the one shell is the build step\'s, and it may wait', async () => {
-    for (const command of ['sleep 45', 'cd x && sleep 10; ls', 'sleep 2 && python serve.py']) expect((await nativeDecision({ ...policy(), commands: { allowed: true } }, 'Bash', { command })).behavior).toBe('allow')
-    const source = readFileSync(new URL('../src/main/native-tools.ts', import.meta.url), 'utf8')
-    expect(source).not.toMatch(/member\?|policy\.member|Do not wait in a shell/)
+  it('refuses a team member that waits in a shell, and no one else', async () => {
+    const member = { ...policy(), commands: { allowed: true }, member: true }
+    for (const command of ['sleep 45', 'for i in 1 2 3; do vm_stat | head -3; sleep 5; done', 'cd x && sleep 10; ls']) expect((await nativeDecision(member, 'Bash', { command })).message).toContain('Do not wait in a shell')
+    expect((await nativeDecision(member, 'Bash', { command: 'python parse.py --sleep 3' })).behavior).toBe('allow')
+    expect((await nativeDecision({ ...policy(), commands: { allowed: true } }, 'Bash', { command: 'sleep 2 && python serve.py' })).behavior).toBe('allow')
   })
 
   it('leaves questions to ask_person and refuses unknown tools', async () => {
