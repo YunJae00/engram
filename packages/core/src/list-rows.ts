@@ -24,6 +24,8 @@ export interface ListSection { owner?: string; connected?: boolean; rows: ListRo
 export interface ListRows { people: ListSection[]; chats: ListRow[] }
 
 const LINE_CHARS = 120
+
+export const turnKey = (turn: ListTurn): string => JSON.stringify([turn.at, turn.role, turn.text])
 const LINE_SCAN = 40
 
 export function lineOf(text: string): string {
@@ -34,7 +36,8 @@ export function lineOf(text: string): string {
 function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
   const said = turns.filter(turn => !turn.progress && !turn.error && turn.text.trim())
   const last = said.at(-1)
-  const seen = input.seen[room] ?? input.since
+  const mark = input.seen[room]
+  const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.slice(turns.map(turnKey).lastIndexOf(mark) + 1)
   const asked = [...said].reverse().find(turn => turn.role === 'user')?.text ?? said[0]?.text ?? ''
   return {
     room, kind, name,
@@ -42,7 +45,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     lang: /[\uac00-\ud7a3]/.test(asked) ? 'ko' : 'en',
     mine: last?.role === 'user',
     ...last ? { at: last.at } : {},
-    unread: said.filter(turn => turn.role === 'assistant' && turn.at > seen).length,
+    unread: fresh.filter(turn => turn.role === 'assistant' && said.includes(turn)).length,
     working: input.working.includes(room),
   }
 }

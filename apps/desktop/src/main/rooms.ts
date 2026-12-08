@@ -1,4 +1,4 @@
-import { listRows, loadBots, readBotTranscript, type ListRows, type VaultPaths } from 'core'
+import { listRows, loadBots, turnKey, readBotTranscript, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 
 const TURNS = 40
@@ -7,7 +7,12 @@ export interface RoomSeen { since: string; seen: Map<string, string> }
 
 export const roomSeen = (now = new Date()): RoomSeen => ({ since: now.toISOString(), seen: new Map() })
 
-export const lookAt = (seen: RoomSeen, room: string, now = new Date()): void => { seen.seen.set(room, now.toISOString()) }
+export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string, focused: () => boolean): Promise<boolean> {
+  const last = (await readBotTranscript(paths, room, 1).catch(() => []))[0]
+  if (!last || !focused() || seen.seen.get(room) === turnKey(last)) return false
+  seen.seen.set(room, turnKey(last))
+  return true
+}
 
 export async function readList(paths: VaultPaths, friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])

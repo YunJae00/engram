@@ -695,18 +695,15 @@ export function registerIpc(ctx: VaultContext): void {
   const settingsChat = preferencesChat(ctx, approvals)
   const connectors = connectorClient({ secrets: connectorSecrets(paths), openBrowser: async url => { if (new URL(url).protocol !== 'https:') throw new Error('Only https sign-in pages are opened.'); await shell.openExternal(url) } })
   const seen = roomSeen()
-  const look = (room: string): void => lookAt(seen, room)
-  tapBroadcast(event => { if ('channel' in event && typeof event.channel === 'string' && event.channel.startsWith('bot-') && roomFocused(event.channel.slice(4))) look(event.channel.slice(4)) })
+  const look = (room: string): Promise<boolean> => lookAt(paths, seen, room, () => roomFocused(room))
+  tapBroadcast(event => { if (event.type !== 'chat:token' && 'channel' in event && typeof event.channel === 'string' && event.channel.startsWith('bot-') && roomFocused(event.channel.slice(4))) { const room = event.channel.slice(4); void look(room).then(moved => { if (moved) broadcast({ type: 'room:changed', room }) }) } })
   const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
-    room: (room, turn) => {
-      if (turn.role === 'user' || roomFocused(room)) look(room)
-      broadcast({ type: 'room:changed', room })
-    },
+    room: room => void look(room).then(() => broadcast({ type: 'room:changed', room })),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
-  onRoomFocus(room => { look(room); broadcast({ type: 'room:changed', room }) })
+  onRoomFocus(room => void look(room).then(() => broadcast({ type: 'room:changed', room })))
   hearLink = async link => {
     const primary = (await loadBots(paths)).find(bot => bot.primary)
     if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).map(turn => ({ role: turn.role, text: turn.text })) })

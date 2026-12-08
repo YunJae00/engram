@@ -11,7 +11,7 @@ it('a reply that lands in a closed room raises that row\'s unread count, and ope
   const lead = await createBot(paths, { name: '지우' }), mate = await createBot(paths, { name: '서연' })
   const seen = roomSeen(new Date(at(0)))
   await appendBotTurn(paths, lead.id, { role: 'user', text: '강릉 바다 물때 봐줘', at: at(1) })
-  lookAt(seen, lead.id, new Date(at(1)))
+  await lookAt(paths, seen, lead.id, () => true)
   const working = await readList(paths, [], [lead.id], seen)
   expect(working.people[0]!.rows.find(row => row.room === lead.id)).toMatchObject({ working: true, unread: 0, mine: true, line: '강릉 바다 물때 봐줘' })
   await appendBotTurn(paths, lead.id, { role: 'assistant', text: '부산은 지금 맑아요.', at: at(3) })
@@ -20,8 +20,42 @@ it('a reply that lands in a closed room raises that row\'s unread count, and ope
   expect(landed.people[0]!.rows.find(row => row.room === lead.id)).toMatchObject({ working: false, unread: 2, mine: false, line: '내일은 비 소식이 있어요.', at: at(4) })
   expect(landed.people[0]!.rows.find(row => row.room === mate.id)!.unread).toBe(0)
   expect(landed.chats.map(row => row.room)).toEqual([lead.id])
-  lookAt(seen, lead.id, new Date(at(5)))
+  await lookAt(paths, seen, lead.id, () => true)
   expect((await readList(paths, [], [], seen)).people[0]!.rows.find(row => row.room === lead.id)!.unread).toBe(0)
+})
+
+it('a reply that started streaming while its room was open but finished after it closed stays unread, in every room kind', async () => {
+  const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
+  const own = await createBot(paths, { name: '도윤' }), friend = 'friend-fedcba9876543210'
+  const seen = roomSeen(new Date(at(0)))
+  let open = true
+  for (const room of [own.id, friend]) {
+    await appendBotTurn(paths, room, { role: 'user', text: '제주 렌터카 가격 비교해줘', at: at(1) })
+    await lookAt(paths, seen, room, () => open)
+  }
+  open = false
+  for (const room of [own.id, friend]) {
+    expect(await lookAt(paths, seen, room, () => open)).toBe(false)
+    await appendBotTurn(paths, room, { role: 'assistant', text: '세 곳 비교해 봤어요.', at: at(2) })
+    expect(await lookAt(paths, seen, room, () => open)).toBe(false)
+  }
+  const rows = (await readList(paths, [{ room: friend, name: '바다', owner: '하람', connected: true }], [], seen)).people.flatMap(section => section.rows)
+  expect(rows.map(row => [row.room, row.unread])).toEqual([[own.id, 1], [friend, 1]])
+  open = true
+  for (const room of [own.id, friend]) expect(await lookAt(paths, seen, room, () => open)).toBe(true)
+  expect((await readList(paths, [{ room: friend, name: '바다', owner: '하람', connected: true }], [], seen)).people.flatMap(section => section.rows).map(row => row.unread)).toEqual([0, 0])
+})
+
+it('a reply finished while its room is focused is seen even when its first token is older than the last look', async () => {
+  const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
+  const bot = await createBot(paths, { name: '서연' })
+  const seen = roomSeen(new Date(at(0)))
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '내일 회의 몇 시야?', at: at(5) })
+  await lookAt(paths, seen, bot.id, () => true)
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: '오후 3시예요.', at: at(4) })
+  expect((await readList(paths, [], [], seen)).people[0]!.rows[0]!.unread).toBe(1)
+  await lookAt(paths, seen, bot.id, () => true)
+  expect((await readList(paths, [], [], seen)).people[0]!.rows[0]!.unread).toBe(0)
 })
 
 it('puts a friend\'s bots in that friend\'s own section with their room turns and reachability', async () => {
