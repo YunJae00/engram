@@ -152,7 +152,7 @@ import { browserHistory, browserNavigate, browserResize } from './browser-naviga
 import { clearApplicationWork } from './application-work.js'
 import { titleFor } from './bot-title.js'
 import { installClaudeRuntime, CLAUDE_INSTALL_HELP } from './claude-runtime.js'
-import { loadSettings, updateSettings } from './settings.js'
+import { loadSettings, onSettingsSaved, updateSettings } from './settings.js'
 import { routineDriver } from './routine-driver.js'
 import { routineRecovery, startRoutineChat, type RoutineRunReply, type RoutineStartOptions } from './routine-chat.js'
 import { app, ipcMain, shell } from 'electron'
@@ -689,7 +689,10 @@ export function registerIpc(ctx: VaultContext): void {
   const seen = roomSeen()
   const look = (room: string): Promise<boolean> => lookAt(paths, seen, room)
   tapBroadcast(event => { if (event.type !== 'chat:token' && 'channel' in event && typeof event.channel === 'string' && event.channel.startsWith('bot-') && roomFocused(event.channel.slice(4))) { const room = event.channel.slice(4); void look(room).then(moved => { if (moved) broadcast({ type: 'room:changed', room }) }) } })
-  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), answer: {
+  let person = ''
+  void loadSettings().then(settings => { person = settings.personName?.trim() ?? '' })
+  onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
+  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), get person() { return person }, answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
