@@ -6,6 +6,7 @@ import { api } from '../api.js'
 import { t } from '../i18n.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Face } from './Face.js'
+import { exchangeView, heard, type FriendExchange } from './friendExchange.js'
 import { RowLine } from './RowLine.js'
 
 function Sheet({ label, testId, onClose, children }: { label: string; testId: string; onClose(): void; children: ReactNode }) {
@@ -45,13 +46,13 @@ function Code({ shown, label }: { shown: { link: string; qr: string }; label: st
   </div>
 }
 
-function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto): void }) {
+function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto | null): void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const go = () => {
     if (!text.trim() || busy) return
     setBusy(true)
-    void api.friendAccept(text).then(result => { if (result) onDone(result) }, () => onDone({ refused: true })).finally(() => setBusy(false))
+    void api.friendAccept(text).then(onDone, () => onDone({ refused: true })).finally(() => setBusy(false))
   }
   return <div className="friend-paste">
     <label className="friend-field"><span>{label}</span><textarea data-testid="friend-paste" rows={3} value={text} onChange={event => setText(event.target.value)} /></label>
@@ -59,25 +60,27 @@ function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto
   </div>
 }
 
-function Outcome({ result }: { result: FriendSheetDto | null }) {
-  if (!result || !('refused' in result)) return null
+function Outcome({ refused }: { refused: boolean | undefined }) {
+  if (!refused) return null
   return <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.refused')}</p>
 }
 
 export function AddFriendSheet({ onClose }: { onClose(): void }) {
   const [side, setSide] = useState<'give' | 'take'>('give')
   const [invite, setInvite] = useState<FriendSheetDto | null>(null)
-  const [result, setResult] = useState<FriendSheetDto | null>(null)
+  const [exchange, setExchange] = useState<FriendExchange>({})
+  const hear = (message: FriendSheetDto | null) => setExchange(data => heard(data, message))
   useEffect(() => {
     if (side !== 'give' || invite) return
     void api.friendInvite().then(setInvite, () => setInvite({ refused: true }))
   }, [side, invite])
-  useEffect(() => api.onEvent(event => { if (event.type === 'room:changed' && event.added) setResult({ added: event.added }) }), [])
-  const pick = (next: typeof side) => { setSide(next); setResult(null) }
-  if (result && 'added' in result) return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
+  useEffect(() => api.onEvent(event => { if (event.type === 'room:changed' && event.added) hear({ added: event.added }) }), [])
+  const pick = (next: typeof side) => { setSide(next); setExchange({}) }
+  const view = exchangeView(exchange)
+  if (view === 'added') return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
     <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
-      <Face name={result.added} size={64} />
-      <p>{t('friendSheet.added', { name: result.added })}</p>
+      <Face name={exchange.added ?? ''} size={64} />
+      <p>{t('friendSheet.added', { name: exchange.added ?? '' })}</p>
       <button className="list-pill tint" data-testid="friend-done" onClick={onClose}>{t('friendSheet.done')}</button>
     </div>
   </Sheet>
@@ -89,14 +92,14 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
     {side === 'give'
       ? <div className="friend-side">
         {invite === null ? <p className="friend-hint" role="status">{t('friendSheet.making')}</p>
-          : 'link' in invite ? <><p className="friend-hint">{t('friendSheet.giveHint')}</p><Code shown={invite} label={t('friendSheet.qr')} /><Paste label={t('friendSheet.paste')} onDone={setResult} /></>
-            : <Outcome result={invite} />}
+          : 'link' in invite ? <><p className="friend-hint">{t('friendSheet.giveHint')}</p><Code shown={invite} label={t('friendSheet.qr')} /><Paste label={t('friendSheet.paste')} onDone={hear} /></>
+            : <Outcome refused={'refused' in invite} />}
       </div>
       : <div className="friend-side">
-        {result && 'link' in result ? <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={result} label={t('friendSheet.replyQr')} /></>
-          : <Paste label={t('friendSheet.pasteInvite')} onDone={setResult} />}
+        {view === 'reply' && exchange.reply ? <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} /></>
+          : <Paste label={t('friendSheet.pasteInvite')} onDone={hear} />}
       </div>}
-    <Outcome result={result} />
+    <Outcome refused={exchange.refused} />
     <p className="friend-limits">{t('friendSheet.expiry')}<br />{t('friendSheet.network')}</p>
   </Sheet>
 }
