@@ -28,7 +28,7 @@ import { useListRows } from '../list/ListWindow.js'
 const typingNow = (busy: boolean, last: { role: string; text: string } | undefined): boolean => busy && (last?.role !== 'assistant' || !last.text)
 
 function RoomHead({ row, typing, busy }: { row: ListRow | undefined; typing: boolean; busy: boolean }) {
-  const status = typing ? t('roomHead.typing') : busy || row?.working ? t('roomHead.working') : row?.kind === 'friend' ? t(row.connected ? 'list.online' : 'list.offline') : ''
+  const status = typing ? t('roomHead.typing') : busy || row?.working ? t('roomHead.working') : row?.kind === 'friend' ? `${t('list.friendBots', { owner: row.owner ?? '' })} · ${t(row.connected ? 'list.online' : 'list.offline')}` : ''
   useEffect(() => { if (row) document.title = row.name }, [row])
   return <header className="room-head" data-testid="room-head">
     {row && <Face name={row.name} size={32} row={row} />}
@@ -120,7 +120,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
     <section className="room-body bots-main">
       <div className="bots-chat">
         <div className="bots-thread conversation-thread" data-testid="room-thread" data-room={room} ref={listRef}>
-          <BotMessages messages={messages} self={row && { id: row.room, name: row.name }} busy={false} typing={false} workLines={[]} keptWork={[]}>
+          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} typing={false} workLines={[]} keptWork={[]}>
             {state && <p className="chat-status-line room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>

@@ -41,7 +41,7 @@ function Code({ shown, label }: { shown: { link: string; qr: string }; label: st
   const [copied, setCopied] = useState(false)
   return <div className="friend-code">
     <img src={shown.qr} alt={label} width={168} height={168} />
-    <button className="list-pill" data-testid="friend-copy" onClick={() => void navigator.clipboard.writeText(shown.link).then(() => setCopied(true))}>{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
+    <button className="list-pill" data-testid="friend-copy" onClick={() => void api.copyText(shown.link).then(() => setCopied(true), () => undefined)}>{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
   </div>
 }
 

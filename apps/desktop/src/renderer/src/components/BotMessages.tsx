@@ -13,13 +13,15 @@ import { ThinkingDots } from './Thinking.js'
 import { threadLang, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
+import { isRoom } from '../../../shared/rooms.js'
+import { Face } from '../list/Face.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnProps = { message: BotMessage; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; work: readonly string[]; skipFiles: string; restated: boolean; speaker?: Speaker; time: string | null }
 
-const SpeakerFace = ({ speaker }: { speaker: Speaker }) => <BotAvatar id={speaker.id} override={speaker.avatar} size={32} state="idle" theme={useAvatarTheme()} />
+const SpeakerFace = ({ speaker }: { speaker: Speaker }) => isRoom(speaker.id) && !speaker.avatar ? <Face name={speaker.name} size={32} /> : <BotAvatar id={speaker.id} override={speaker.avatar} size={32} state="idle" theme={useAvatarTheme()} />
 
 const MessageTurn = memo(function MessageTurn({ message: m, live, divider: label, lang, anchor, work, skipFiles, restated, speaker, time }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
@@ -63,7 +65,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, typ
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {messages.map((m, i) => {
       const live = i === lastAssistant && busy && !m.by
-      const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
+      const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const prev = messages[i - 1], next = messages[i + 1]
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(prev) !== sender(m))
       const runEnd = !next || sender(next) !== sender(m) || minute(next.at) !== minute(m.at)
