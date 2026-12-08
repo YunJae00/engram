@@ -14,6 +14,6 @@ export async function measureInfoPane(page: Page, { probe, shellOverflow, main, 
     near('title pill count', pill, await page.locator(pill).count(), 0, 0),
     near('chat view tabs', `${main} [role="tab"]`, await page.locator(`${main} [role="tab"]`).count(), 0, 0),
     near('chat column width', column, col.width, view ? Math.min(960, view.width - 48) : 0, 2),
-    near('overflow without a pane', '[data-testid="shell"], [data-testid="shell"] *', await shellOverflow(), 0, 0),
+    near('overflow without a pane', '[data-testid="room-shell"] *', await shellOverflow(), 0, 0),
   ]
 }

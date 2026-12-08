@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'core'
 import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp } from 'node:fs/promises'
@@ -47,9 +48,7 @@ test.beforeEach(async () => {
       ENGRAM_AGENT_CDP: String(probeAddress.port), ENGRAM_BROWSER_EXTERNAL: '1',
     },
   })
-  page = await app.firstWindow({ timeout: 60_000 })
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
+  page = await listWindow(app, 60_000)
   await app.evaluate(({ ipcMain }) => {
     const fixture = globalThis as Fixture
     fixture.sent = []; fixture.pending = []
@@ -83,13 +82,17 @@ async function expectSingleView(): Promise<void> {
   await expect(page.getByTestId('reply-chip-0')).toHaveCount(0)
 }
 
-async function openChat(index: number): Promise<void> {
-  const row = page.getByTestId(`bot-${bots[index]!.id}`)
-  await row.click()
-  await expect(row).toHaveClass(/active/)
+async function showChat(index: number, width = 1400, height = 900): Promise<void> {
+  page = await roomWindow(app, bots[index]!.id, 60_000)
+  await windowSize(app, page, width, height)
+  await expect(thread()).toHaveAttribute('data-room', bots[index]!.id)
+}
+
+async function openChat(index: number, width?: number, height?: number): Promise<void> {
+  await showChat(index, width, height)
   await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[index]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
   const lane = `bot-${bots[index]!.id}`
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'read_open_page: Bot' }), lane)
+  await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Bot' })
   await page.evaluate(({ url, lane }) => window.engram.agentGo(url, lane), { url: siteUrl, lane })
   await expect(page.getByTestId('preview-card')).toBeVisible({ timeout: 20_000 })
 }
@@ -111,7 +114,7 @@ test('a suggested reply typed in a chat with a live preview sends there; no repl
   await openChat(0)
   await typeReply(0)
   for (const other of [1, 2]) {
-    await page.getByTestId(`bot-${bots[other]!.id}`).click()
+    await showChat(other)
     await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[other]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
     await expect(thread().locator('.bubble-msg.user').filter({ hasText: CHIPS[0]![0]! })).toHaveCount(0)
   }
@@ -127,8 +130,7 @@ test('a typed reply in another bot\'s chat sends only for that bot', async () =>
 })
 
 test('a typed reply beside the open page pane still sends for that bot', async () => {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(2600, 1600))
-  await openChat(0)
+  await openChat(0, 2600, 1600)
   await page.getByTestId('preview-card').locator('.preview-card-actions button').first().click()
   await expect(page.getByTestId('web-pane')).toBeVisible()
   await expect(page.getByTestId('live-address')).toHaveValue(siteUrl)
@@ -136,20 +138,18 @@ test('a typed reply beside the open page pane still sends for that bot', async (
   await expect(page.getByTestId('web-pane')).toBeVisible()
 })
 
-test('typed sends and a message typed while the bot works keep their order, and a sidebar row opens the chosen chat', async () => {
+test('typed sends and a message typed while the bot works keep their order, and the chosen room window shows only its own chat', async () => {
   await openChat(1)
   await typeReply(1)
   const input = page.getByTestId('bots-input')
   await input.fill('직접 입력'); await input.press('Enter')
   await expect(thread().locator('.bubble-msg.user').filter({ hasText: '직접 입력' })).toHaveCount(1)
   expect((await sent()).map((one) => one.message)).toEqual([CHIPS[1]![0]])
-  await app.evaluate(({ BrowserWindow }, channel) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'chat:done', channel, text: 'Done.' }) }, `bot-${bots[1]!.id}`)
+  await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${bots[1]!.id}`, text: 'Done.' })
   await app.evaluate(() => (globalThis as Fixture).pending.shift()!())
   await expect.poll(async () => (await sent()).map((one) => `${one.botId}:${one.message}`)).toEqual([`${bots[1]!.id}:${CHIPS[1]![0]}`, `${bots[1]!.id}:직접 입력`])
   await expectSingleView()
-  const first = page.getByTestId(`bot-${bots[0]!.id}`)
-  await first.click()
-  await expect(first).toHaveClass(/active/)
+  await showChat(0)
   await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[0]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
   await expect(thread().locator('.bubble-msg.user').filter({ hasText: '직접 입력' })).toHaveCount(0)
 })

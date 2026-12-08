@@ -1,6 +1,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
 import { writeFile } from 'node:fs/promises'
+import { windowPng } from './navigation.js'
 
 export function routinePortal(state: { gateUnlocked(): boolean; searchResult(): string; record(entry: string): void }): Server {
   return createServer((req, res) => {
@@ -40,14 +41,9 @@ export function routinePortal(state: { gateUnlocked(): boolean; searchResult(): 
   })
 }
 
-export async function captureRoutine(app: ElectronApplication, name: string): Promise<void> {
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-    await window.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(test.info().outputPath(name), Buffer.from(png, 'base64'))
+export async function captureRoutine(app: ElectronApplication, page: Page, name: string): Promise<void> {
+  await page.waitForTimeout(400)
+  await writeFile(test.info().outputPath(name), await windowPng(app, page))
 }
 
 export async function expectNoRoutineLibrary(page: Page): Promise<void> {
@@ -79,8 +75,5 @@ export async function resizeForRoutine(page: Page, width: number): Promise<void>
   const actual = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
   console.info(`[routine layout] requested ${width}x720; actual ${actual.width}x${actual.height}`)
   expect(actual.width).toBeLessThanOrEqual(1180)
-  if (actual.width <= 900 && await page.getByTestId('app-sidebar').getAttribute('aria-hidden') !== 'true' && await page.getByTestId('app-sidebar').isVisible()) {
-    await page.getByTestId('app-sidebar-close').click()
-    await expect(page.getByTestId('app-sidebar')).toHaveAttribute('aria-hidden', 'true')
-  }
+  await expect(page.getByTestId('app-sidebar')).toHaveCount(0)
 }

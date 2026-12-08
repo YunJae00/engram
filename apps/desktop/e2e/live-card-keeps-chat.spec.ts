@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const TURNS = 30
@@ -20,8 +21,7 @@ test('a live card leaves earlier messages readable', async () => {
         args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
         env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
       })
-      const page = await app.firstWindow()
-      await expect(page.getByTestId('shell')).toBeVisible()
+      const list = await listWindow(app)
       if (!bot) {
         bot = await createBot(paths, { name: 'Live card' })
         for (let index = 1; index <= TURNS; index++) {
@@ -30,18 +30,18 @@ test('a live card leaves earlier messages readable', async () => {
         }
       }
       const { id } = bot
-      await page.reload()
-      await expect(page.getByTestId('shell')).toBeVisible()
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 800))
+      await list.reload()
+      await expect(list.getByTestId(`list-row-${id}`)).toBeVisible()
+      const page = await roomWindow(app, id)
+      await windowSize(app, page, 1280, 800)
       await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1280, 800])
       const size = { width: 1280, height: 720 }
       const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toPNG().toString('base64'), size)
-      await openActivity(page, 'bots')
       const chatGeometry = () => page.evaluate(() => {
         const box = (selector: string) => { const rect = document.querySelector(selector)!.getBoundingClientRect(); return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: rect.height } }
         return { chat: box('.bots-chat'), thread: box('.bots-thread') }
       })
-      await page.getByTestId(`bot-${id}`).click()
+      await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', id)
       await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
       const card = page.locator('.bots-chat').getByTestId('preview-card')
       await expect(page.locator('.bots-thread')).toContainText(`turn ${TURNS} `)
@@ -50,10 +50,7 @@ test('a live card leaves earlier messages readable', async () => {
       expect(bare.thread.top - bare.chat.top, `${theme}: no empty band above the thread`).toBeLessThanOrEqual(60)
 
       const lane = `bot-${id}`
-      await app.evaluate(({ BrowserWindow }, events) => {
-        const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-        for (const event of events) window.webContents.send('engram:event', event)
-      }, [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Live card' }, { type: 'agent:live', on: true, url: 'https://example.test/live', lane }, { type: 'agent:frame', lane, url: 'https://example.test/live', data, ...size }])
+      for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Live card' }, { type: 'agent:live', on: true, url: 'https://example.test/live', lane }, { type: 'agent:frame', lane, url: 'https://example.test/live', data, ...size }]) await sendEngramEvent(app, event)
       await expect(card).toBeVisible()
       await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })
 

@@ -1,6 +1,7 @@
 import { expect, test, chromium, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { checkMissionLiveView } from './live-view-mission-fixture.js'
-import { closeTestApp, expandPreview, openActivity } from './navigation.js'
+import { closeTestApp, expandPreview, sendEngramEvent, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { createBot, initVault, resetBotsToV2 } from 'core'
 import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
@@ -14,6 +15,8 @@ const MAIN_ENTRY = fileURLToPath(new URL('../out/main/index.js', import.meta.url
 
 let app: ElectronApplication
 let page: Page
+let list: Page
+const sized = new Set<Page>()
 let server: Server
 let siteUrl: string
 let browserPort: number
@@ -72,10 +75,21 @@ test.beforeAll(async () => {
       ENGRAM_BROWSER_EXTERNAL: '1',
     },
   })
-  page = await app.firstWindow({ timeout: 60_000 })
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
-  page.on('pageerror', (err) => console.error('[renderer pageerror]', err))
+  list = await listWindow(app, 60_000)
+  list.on('pageerror', (err) => console.error('[renderer pageerror]', err))
 })
+
+async function openRoom(name: string): Promise<Page> {
+  const id = await list.evaluate(async (one) => (await window.engram.botsList()).find((bot) => bot.name === one)!.id, name)
+  const room = await roomWindow(app, id, 60_000)
+  if (!sized.has(room)) {
+    sized.add(room)
+    await windowSize(app, room, 1400, 900)
+    room.on('pageerror', (err) => console.error('[renderer pageerror]', err))
+  }
+  page = room
+  return room
+}
 
 test.afterAll(async () => {
   try { await closeTestApp(app) } catch (error) {
@@ -88,11 +102,9 @@ test.afterAll(async () => {
 })
 
 test('a floating mirror watches automatic work without changing the website viewport', async () => {
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
+  await openRoom('Watching')
   const lane = await page.evaluate(async () => `bot-${(await window.engram.botsList()).find(bot => bot.name === 'Watching')!.id}`)
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'read_open_page: Form' }), lane)
+  await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Form' })
   await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url: siteUrl })
   const preview = page.locator('.preview-card, [data-testid=preview-card-collapsed]')
   await expect(preview).toBeVisible()
@@ -118,9 +130,7 @@ test('a floating mirror watches automatic work without changing the website view
 })
 
 test('browser controls navigate history and reload the website; the page pane has no tabs or bookmarks', async () => {
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
+  await openRoom('Watching')
   const lane = await page.evaluate(async () => `bot-${(await window.engram.botsList()).find((bot) => bot.name === 'Watching')!.id}`)
   await page.evaluate(async ({ lane, url }) => {
     await window.engram.agentGo(url, lane)
@@ -144,9 +154,7 @@ test('browser controls navigate history and reload the website; the page pane ha
 })
 
 test('the mirror is watchable and acted in: the address, the keys and the clicks all reach the window', async () => {
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
+  await openRoom('Watching')
   await page.evaluate(() => window.engram.agentWatch(true))
   await page.evaluate((url) => window.engram.agentGo(url), siteUrl)
   await expect(page.getByTestId('web-pane')).toBeVisible({ timeout: 60_000 })
@@ -168,18 +176,16 @@ test('the mirror is watchable and acted in: the address, the keys and the clicks
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}clicked`, { timeout: 15_000 })
 })
 
-test('each bot keeps its own page in the one chat view and its sidebar row opens the chosen chat', async () => {
-  await checkMissionLiveView(app, page, siteUrl, browserPort, REPO_TMP)
+test('each bot keeps its own page in its own room window and its list row opens that room', async () => {
+  await checkMissionLiveView(app, list, siteUrl, browserPort, REPO_TMP)
 })
 
 test('a saved wide page panel becomes a preview on a compact window', async () => {
+  await openRoom('Watching')
   await page.evaluate(() => localStorage.setItem('engram.webpane.width', '1200'))
   await page.reload()
   await page.setViewportSize({ width: 948, height: 760 })
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-  if (await page.getByTestId('app-sidebar-open').count()) await page.getByTestId('app-sidebar-open').click()
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
+  await expect(page.getByTestId('room-view')).toBeVisible({ timeout: 60_000 })
   await expandPreview(page)
   await expect(page.getByTestId('preview-card')).toBeVisible({ timeout: 30_000 })
 
@@ -233,7 +239,7 @@ test('window and chat handoffs preserve independent input, composition and monit
       })
       await canvas.click({ position: point })
     }
-    await page.locator('.bots-row', { hasText: 'Watching' }).click()
+    await openRoom('Watching')
     await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=first`)
     await clickInput()
     const keys = page.getByTestId('web-pane').locator('.live-keys')
@@ -245,10 +251,10 @@ test('window and chat handoffs preserve independent input, composition and monit
     await page.keyboard.insertText(' 입력 123')
     await expect(firstPage.locator('input')).toHaveValue('한글 입력 123')
     for (let turn = 0; turn < 3; turn++) {
-      await page.locator('.bots-row', { hasText: 'Parallel watch' }).click()
-      await page.locator('.bots-row', { hasText: 'Watching' }).click()
+      await openRoom('Parallel watch')
+      await openRoom('Watching')
     }
-    await page.locator('.bots-row', { hasText: 'Parallel watch' }).click()
+    await openRoom('Parallel watch')
     await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=second`)
     await clickInput()
     await page.evaluate((id) => window.engram.agentInput({ kind: 'text', text: 'stale' }, `bot-${id}`), first.id)
@@ -258,9 +264,9 @@ test('window and chat handoffs preserve independent input, composition and monit
     await firstPage.evaluate(() => window.scrollTo(0, 360))
     await secondPage.evaluate(() => window.scrollTo(0, 720))
     for (let turn = 0; turn < 3; turn++) {
-      await page.locator('.bots-row', { hasText: 'Watching' }).click()
+      await openRoom('Watching')
       await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=first`)
-      await page.locator('.bots-row', { hasText: 'Parallel watch' }).click()
+      await openRoom('Parallel watch')
       await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=second`)
       await expect(page.getByTestId('web-pane').locator('canvas[data-painted]')).toBeVisible()
     }
@@ -288,58 +294,57 @@ test('web phases auto-open only their own conversation and folds never leak acro
     ipcMain.removeHandler('chat:active')
     ipcMain.handle('chat:active', () => lanes)
   }, [first, second])
-  await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
-  const step = (channel: string, tool: string) => app.evaluate(({ BrowserWindow }, { channel, tool }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bot:step', channel, line: `${tool}: page` })
-  }, { channel, tool })
-  const pane = page.getByTestId('web-pane')
-  await expect(pane).toBeVisible()
+  for (const name of ['Parallel watch', 'Watching']) {
+    await openRoom(name)
+    await page.reload()
+    await expect(page.getByTestId('room-view')).toBeVisible()
+  }
+  const step = (channel: string, tool: string) => sendEngramEvent(app, { type: 'bot:step', channel, line: `${tool}: page` })
+  const pane = () => page.getByTestId('web-pane')
+  await expect(pane()).toBeVisible()
   await page.getByTestId('web-pane-fold').click()
-  await expect(pane).toHaveCount(0)
+  await expect(pane()).toHaveCount(0)
   await step(first, 'open_page')
   await expandPreview(page)
   await expect(page.getByTestId('preview-card')).toBeVisible()
   await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
-  await expect(pane.getByTestId('web-work-status')).toHaveAttribute('aria-hidden', 'false')
-  await expect(pane).toHaveAttribute('data-work', 'working')
+  await expect(pane().getByTestId('web-work-status')).toHaveAttribute('aria-hidden', 'false')
+  await expect(pane()).toHaveAttribute('data-work', 'working')
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=first`)
   await step(first, 'aside')
-  await expect(pane.getByTestId('web-work-status')).toContainText('The page is yours')
+  await expect(pane().getByTestId('web-work-status')).toContainText('The page is yours')
   await step(first, 'resume')
   await page.getByTestId('web-pane-fold').click()
-  await expect(pane).toHaveCount(0)
+  await expect(pane()).toHaveCount(0)
   await step(second, 'read_open_page')
-  await expect(pane).toHaveCount(0)
-  await page.locator('.bots-row', { hasText: 'Parallel watch' }).click()
+  await expect(pane()).toHaveCount(0)
+  await openRoom('Parallel watch')
   await expandPreview(page)
   await expect(page.getByTestId('preview-card')).toBeVisible()
   await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=second`)
-  await expect(pane.getByTestId('web-work-status')).toContainText('Working on this page')
+  await expect(pane().getByTestId('web-work-status')).toContainText('Working on this page')
   await page.screenshot({ path: join(REPO_TMP, 'web-work-visibility.png') })
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
-  await expect(pane).toHaveCount(0)
+  await openRoom('Watching')
+  await expect(pane()).toHaveCount(0)
   await step(first, 'scroll')
-  await expect(pane).toHaveCount(0)
+  await expect(pane()).toHaveCount(0)
   await step(first, 'excel_write')
   await step(first, 'open_page')
   await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
-  await expect(pane).toBeVisible()
+  await expect(pane()).toBeVisible()
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=first`)
   await step(first, 'excel_write')
-  await expect(pane.getByTestId('web-work-status')).toHaveAttribute('aria-hidden', 'true')
-  await expect(pane).toBeVisible()
+  await expect(pane().getByTestId('web-work-status')).toHaveAttribute('aria-hidden', 'true')
+  await expect(pane()).toBeVisible()
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${browserPort}`)
   try {
     const web = browser.contexts()[0]!.pages().find(one => one.url() === `${siteUrl}?lane=first`)!
     await web.goto('about:blank')
     await expect(page.getByTestId('mission-browser-dialog')).toHaveCount(0)
-    await expect(pane.locator('.browser-start')).toBeVisible()
-    await expect(pane.locator('canvas')).toHaveCount(0)
+    await expect(pane().locator('.browser-start')).toBeVisible()
+    await expect(pane().locator('canvas')).toHaveCount(0)
     await web.goto(`${siteUrl}?lane=first`)
-    await expect(pane.locator('canvas[data-painted]')).toBeVisible()
+    await expect(pane().locator('canvas[data-painted]')).toBeVisible()
   } finally { await browser.close() }
 })

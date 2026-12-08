@@ -1,10 +1,10 @@
 import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initVault } from 'core'
-import { openActivity } from './navigation.js'
+import { openSettings } from './navigation.js'
 
 test('API connection tests the selected model before saving, keeps keys encrypted and can be removed', async () => {
   test.setTimeout(60_000)
@@ -13,6 +13,7 @@ test('API connection tests the selected model before saving, keeps keys encrypte
   const vault = await mkdtemp(join(root, 'e2e-key-vault-'))
   const userData = await mkdtemp(join(root, 'e2e-key-data-'))
   await initVault(vault, { git: false })
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   let completed = false, requests = 0
   const gateway = createServer((request, response) => {
     request.resume()
@@ -27,9 +28,7 @@ test('API connection tests the selected model before saving, keeps keys encrypte
   let app: ElectronApplication | undefined
   try {
     app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_ENGINE: 'none', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1' } })
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await openActivity(page, 'settings')
+    const page = await openSettings(app)
     await expect(page.getByRole('region', { name: 'Decision model connection' })).toHaveCount(0)
     await expect(page.getByTestId('key-connection-decision')).toHaveCount(0)
     await page.getByTestId('key-connection-codex-open').click()

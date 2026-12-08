@@ -3,6 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('two workspaces open as one: the other one\'s bots, conversations and notes are here and its folder is untouched', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -30,21 +31,18 @@ test('two workspaces open as one: the other one\'s bots, conversations and notes
   const launch = () => electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_HIDDEN: '1' } })
   let app: ElectronApplication | undefined = await launch()
   try {
-    let page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await page.getByTestId('engram-menu-button').click()
-    const menu = page.getByTestId('engram-menu')
-    await expect(menu.getByRole('button')).toHaveCount(3)
-    await expect(menu).not.toContainText(/workspace/i)
-    await expect(page.locator('.workspace-management')).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    const sidebar = page.getByTestId('app-sidebar')
-    for (const name of ['Chief', 'Kim', 'Chief (Work)', 'Park']) await expect(sidebar.getByText(name, { exact: true }).first()).toBeVisible()
+    let page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
+    await expect(page.getByTestId('list-window')).not.toContainText(/workspace/i)
+    await expect(page.locator('.workspace-management, [data-testid="engram-menu-button"]')).toHaveCount(0)
+    const mine = page.getByTestId('list-section-mine')
+    for (const name of ['Chief', 'Kim', 'Chief (Work)', 'Park']) await expect(mine.locator('.list-row-name').getByText(name, { exact: true })).toHaveCount(1)
     const bots = await page.evaluate(() => window.engram.botsList())
     expect(bots.map(one => one.name).sort()).toEqual(['Chief', 'Chief (Work)', 'Kim', 'Park'])
     expect(bots.filter(one => one.primary).map(one => one.id)).toEqual(['bot-a-1'])
-    await sidebar.getByText('Park', { exact: true }).first().click()
-    await expect(page.getByTestId('bots-view')).toContainText('Park reporting from the other workspace.')
+    const park = bots.find(one => one.name === 'Park')!
+    await mine.getByTestId(`list-row-${park.id}`).locator('button').click()
+    await expect((await roomWindow(app, park.id)).getByTestId('bots-thread')).toContainText('Park reporting from the other workspace.')
     const merged = await initVault(root, { git: false })
     expect((await readdir(merged.notes)).sort()).toEqual(['n-here-1.md', 'n-there-1.md'])
     expect(JSON.stringify([await readdir(work.notes), await readFile(join(work.cache, 'bots.json'), 'utf8'), await readdir(join(work.cache, 'bot-chats'))])).toBe(before)
@@ -53,8 +51,8 @@ test('two workspaces open as one: the other one\'s bots, conversations and notes
     app = undefined
 
     app = await launch()
-    page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
     expect((await page.evaluate(() => window.engram.botsList())).map(one => one.name).sort()).toEqual(['Chief', 'Chief (Work)', 'Kim', 'Park'])
   } finally { await app?.close() }
 })

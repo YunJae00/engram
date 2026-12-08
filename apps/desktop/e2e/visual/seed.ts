@@ -1,4 +1,4 @@
-import { formatAsk, initVault, type Bot, type BotTurn, type SidebarLayout } from 'core'
+import { formatAsk, initVault, type Bot, type BotTurn } from 'core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -10,7 +10,7 @@ const BOTS: Bot[] = [
   { id: PRIMARY_ID, name: 'Sun', purpose: 'Keeps the whole team on track.', createdAt: CREATED, primary: true, avatar: { body: 0, face: 0, accessory: 0, palette: 0 } },
   { id: CHAT_ID, name: 'Garden planner', purpose: 'Plans the spring garden.', createdAt: CREATED, avatar: { body: 1, face: 1, accessory: 0, palette: 1 } },
   { id: 'vis-budget', name: 'Budget review', purpose: 'Checks the monthly numbers.', createdAt: CREATED, avatar: { body: 2, face: 0, accessory: 1, palette: 2 } },
-  { id: 'vis-hidden', name: 'Old archive', purpose: 'Kept out of the sidebar.', createdAt: CREATED, hidden: true },
+  { id: 'vis-hidden', name: 'Old archive', purpose: 'Hidden in the old sidebar.', createdAt: CREATED, hidden: true },
   { id: 'vis-new', name: 'New helper', purpose: 'Has not been asked anything yet.', createdAt: CREATED },
   { id: 'vis-routine', name: 'Weekly report', purpose: 'Writes the Friday report.', createdAt: CREATED, tasks: [{ id: 'vis-task', name: 'Friday report', goal: 'Summarize the week.', lastRunAt: '2026-01-09T17:00:00.000Z' }] },
   { id: 'vis-paused', name: 'Reading list', purpose: 'Collects articles to read.', createdAt: CREATED, notify: 'off', tasks: [{ id: 'vis-paused-task', name: 'Morning digest', goal: 'Collect new articles.', paused: true }] },
@@ -40,7 +40,7 @@ const TURNS: Record<string, BotTurn[]> = {
   ],
 }
 
-const LAYOUT: SidebarLayout = {
+const LAYOUT = {
   chat: {
     folders: [{ id: 'vis-folder-home', name: 'Home' }, { id: 'vis-folder-money', name: 'Money' }],
     items: BOTS.map(bot => ({ id: bot.id, folder: bot.id === CHAT_ID ? 'vis-folder-home' : bot.id === 'vis-budget' ? 'vis-folder-money' : null })),

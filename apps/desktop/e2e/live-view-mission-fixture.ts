@@ -1,43 +1,39 @@
 import { expect, test, chromium, type ElectronApplication, type Page } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { windowPng } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
-export async function checkMissionLiveView(app: ElectronApplication, page: Page, siteUrl: string, browserPort: number, output: string): Promise<void> {
-  const bots = await page.evaluate(async () => {
+export async function checkMissionLiveView(app: ElectronApplication, list: Page, siteUrl: string, browserPort: number, output: string): Promise<void> {
+  const bots = await list.evaluate(async () => {
     const first = (await window.engram.botsList()).find((bot) => bot.name === 'Watching')!
     const second = await window.engram.botCreate({ name: 'Parallel watch', purpose: '' })
     const third = await window.engram.botCreate({ name: 'Third watch', purpose: '' })
     const fourth = await window.engram.botCreate({ name: 'Fourth watch', purpose: '' })
     return [first, second, third, fourth]
   })
-  await page.evaluate(async ({ url, ids }) => {
+  await list.evaluate(async ({ url, ids }) => {
     await Promise.all(ids.map((id, index) => window.engram.agentGo(`${url}typed?q=${index + 2}`, `bot-${id}`)))
   }, { url: siteUrl, ids: bots.slice(1).map((bot) => bot.id) })
-  await expect(page.locator('[data-testid^="mission-"]')).toHaveCount(0)
-  await expect(page.locator('.mini-chat')).toHaveCount(0)
+  await expect(list.locator('[data-testid^="mission-"], .mini-chat, [data-testid=web-pane]')).toHaveCount(0)
   const open = async (index: number, url: string) => {
-    const row = page.getByTestId(`bot-${bots[index]!.id}`)
-    await row.click()
-    await expect(row).toHaveClass(/active/)
-    await expect(page.getByTestId('bot-empty')).toContainText(bots[index]!.name)
-    await expect(page.getByTestId('bots-input')).toBeEditable()
-    await expect(page.getByTestId('live-address')).toHaveValue(url)
-    await expect(page.getByTestId('web-pane').locator('canvas[data-painted]')).toBeVisible({ timeout: 20000 })
+    await list.getByTestId(`list-row-${bots[index]!.id}`).locator('button').click()
+    const room = await roomWindow(app, bots[index]!.id)
+    await expect(room.getByTestId('bots-thread')).toHaveAttribute('data-room', bots[index]!.id)
+    await expect(room.getByTestId('bot-empty')).toContainText(bots[index]!.name)
+    await expect(room.getByTestId('bots-input')).toBeEditable()
+    await expect(room.getByTestId('live-address')).toHaveValue(url)
+    await expect(room.getByTestId('web-pane').locator('canvas[data-painted]')).toBeVisible({ timeout: 20000 })
+    await expect(room.locator('[data-testid^="mission-"], .mini-chat')).toHaveCount(0)
+    return room
   }
   for (const index of [1, 2, 3]) await open(index, `${siteUrl}typed?q=${index + 1}`)
-  await open(0, `${siteUrl}clicked`)
-  const shot = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed() && one.webContents.getURL().includes('index.html'))
-    if (!win) throw new Error('no app window to photograph')
-    await win.webContents.capturePage()
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    return (await win.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(output, 'single-live.png'), Buffer.from(shot, 'base64'))
+  await writeFile(join(output, 'single-live.png'), await windowPng(app, await open(0, `${siteUrl}clicked`)))
+  const second = await open(1, `${siteUrl}typed?q=2`)
+  await second.reload()
+  await expect(second.getByTestId('room-view')).toBeVisible({ timeout: 60000 })
   await open(1, `${siteUrl}typed?q=2`)
-  await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60000 })
-  await open(3, `${siteUrl}typed?q=4`)
+  const page = await open(3, `${siteUrl}typed?q=4`)
   await page.setViewportSize({ width: 1680, height: 950 })
   await page.evaluate(({ url, id }) => window.engram.agentGo(`${url}scroll`, `bot-${id}`), { url: siteUrl, id: bots[3]!.id })
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}scroll`)
@@ -81,5 +77,4 @@ export async function checkMissionLiveView(app: ElectronApplication, page: Page,
     } finally { await browser.close() }
     throw error
   }
-  await page.locator('.bots-row', { hasText: 'Watching' }).click()
 }

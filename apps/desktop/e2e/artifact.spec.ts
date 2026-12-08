@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, fileWorkTools, initVault, type VaultPaths } f
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openActivity } from './navigation.js'
+import { windowPng, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
@@ -22,20 +23,14 @@ test.beforeAll(async () => {
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1',
     },
   })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect((await listWindow(app)).getByTestId('list-window')).toBeVisible()
 })
 test.afterAll(async () => { await app?.close() })
 
 async function screenshot(name: string) {
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find(value => value.webContents.getURL().includes('index.html'))!
-    await window.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(TMP, name), Buffer.from(png, 'base64'))
+  await windowPng(app, page)
+  await page.waitForTimeout(400)
+  await writeFile(join(TMP, name), await windowPng(app, page))
 }
 
 test('created file links open generated artifacts in the thread and reject escaping links', async () => {
@@ -52,10 +47,8 @@ test('created file links open generated artifacts in the thread and reject escap
     shell.showItemInFolder = (path: string) => { (globalThis as unknown as { revealedArtifact: string }).revealedArtifact = path }
     shell.openPath = async (path: string) => { (globalThis as unknown as { openedArtifact: string }).openedArtifact = path; return '' }
   })
-  await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'File output verification' }).click()
+  page = await roomWindow(app, bot.id)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const sheet = page.getByTestId('artifact-sheet')
   await page.getByTestId('answer-file').filter({ hasText: 'draft.xlsx' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { openedArtifact: string }).openedArtifact)).toBe(workbook.path)
@@ -82,7 +75,7 @@ test('created file links open generated artifacts in the thread and reject escap
   await sheet.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByTestId('answer-file').filter({ hasText: 'Weekly summary.md' }).click()
   await expect(sheet.getByRole('heading', { name: 'Weekly summary', exact: true })).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(value => value.webContents.getURL().includes('index.html'))!.setContentSize(600, 800))
+  await windowSize(app, page, 600, 800)
   await page.setViewportSize({ width: 600, height: 800 })
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
@@ -94,7 +87,6 @@ test('created file links open generated artifacts in the thread and reject escap
   await sheet.locator('.artifact-sheet-body').evaluate(node => { node.scrollTop = node.scrollHeight })
   await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeInViewport()
   await page.keyboard.press('Escape')
-  if (await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-close').click()
   await page.getByTestId('answer-file').filter({ hasText: 'outside.txt' }).click()
   await expect(page.getByRole('alert')).toContainText('This output file is unavailable')
   expect(await app.evaluate(() => (globalThis as unknown as { revealedArtifact: string }).revealedArtifact)).toBe(artifact.path)

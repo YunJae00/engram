@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,34 +21,23 @@ const back = () => page.getByRole('button', { name: 'Back', exact: true })
 const box = (locator: Locator): Promise<Box> => locator.evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right } })
 
 async function size(width: number, height: number) {
-  await app.evaluate(({ BrowserWindow }, [w, h]) => {
-    const win = BrowserWindow.getAllWindows().find(window => !window.isDestroyed() && window.webContents.getURL().includes('index.html'))!
-    win.setMinimumSize(0, 0); win.setContentSize(w!, h!)
-  }, [width, height])
+  await windowSize(app, page, width, height)
   await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
 }
 async function screenshot(name: string) {
-  const data = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find(window => !window.isDestroyed() && window.webContents.getURL().includes('index.html'))!
-    await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG().toString('base64')
-  })
-  await writeFile(join(SHOTS, `${PHASE}-${name}.png`), Buffer.from(data, 'base64'))
+  await windowPng(app, page)
+  await page.waitForTimeout(400)
+  await writeFile(join(SHOTS, `${PHASE}-${name}.png`), await windowPng(app, page))
 }
 const pngSize = async (file: string) => { const png = await readFile(file); return [png.readUInt32BE(16), png.readUInt32BE(20)] }
-async function toStep2() {
-  await page.getByTestId('onboard-next').click()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-}
 async function claudeReady() {
   await expect(page.getByTestId('onboard-choice')).toHaveCount(0)
   await expect(page.getByTestId('onboard-ai-next')).toBeEnabled()
 }
-async function toStep3() {
-  await toStep2(); await claudeReady()
+async function toName() {
+  await claudeReady()
   await page.getByTestId('onboard-ai-next').click()
-  await expect(page.getByTestId('onboard-step-3')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
 }
 const checks = () => app.evaluate(() => (globalThis as { checks?: number }).checks ?? 0)
 
@@ -70,7 +60,7 @@ test.beforeEach(async () => {
       ENGRAM_BROWSER_EXTERNAL: '0',
     },
   })
-  page = await app.firstWindow({ timeout: 90000 })
+  page = await listWindow(app, 90000)
   await app.evaluate(({ ipcMain, BrowserWindow }) => {
     const held = globalThis as { holdCheck?: boolean, releaseCheck?: (rows: unknown[]) => void, checks?: number }
     const rows = [{ id: 'claude', installed: true, loggedIn: true }]
@@ -85,7 +75,7 @@ test.beforeEach(async () => {
   page.on('pageerror', err => console.error('[renderer pageerror]', err))
   await size(1100, 800)
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
-  await expect(page.getByTestId('onboard-next')).toBeEnabled()
+  await claudeReady()
 })
 
 test.afterEach(async () => {
@@ -96,16 +86,12 @@ test('captures each step at one size', async () => {
   const metrics: Record<string, number[]> = {}
   for (const theme of ['light', 'dark']) {
     await page.evaluate(value => { document.documentElement.dataset['theme'] = value }, theme)
-    if (theme === 'dark') { await back().click(); await back().click() }
+    if (theme === 'dark') await back().click()
     const tops: number[] = []
     await expect(h1()).toBeVisible(); tops.push((await box(h1())).top); await screenshot(`${theme}-step-1`)
-    await toStep2()
-    if (theme === 'light') await claudeReady()
+    await toName()
     await page.waitForTimeout(300)
     await expect(h1()).toBeVisible(); tops.push((await box(h1())).top); await screenshot(`${theme}-step-2`)
-    await page.getByTestId('onboard-ai-next').click()
-    await expect(page.getByTestId('onboard-step-3')).toBeVisible()
-    await expect(h1()).toBeVisible(); tops.push((await box(h1())).top); await screenshot(`${theme}-step-3`)
     metrics[theme] = tops
   }
   await writeFile(join(SHOTS, `${PHASE}-metrics.json`), JSON.stringify(metrics, null, 2))
@@ -116,7 +102,7 @@ test('captures each step at one size', async () => {
   for (const theme of ['light', 'dark']) {
     expect(spread(before[theme]!)).toBeGreaterThan(100)
     expect(spread(metrics[theme]!)).toBeLessThanOrEqual(1)
-    for (const step of [1, 2, 3]) {
+    for (const step of [1, 2]) {
       const name = `${theme}-step-${step}.png`
       expect(await pngSize(join(SHOTS, `before-${name}`)), name).toEqual(await pngSize(join(SHOTS, `after-${name}`)))
     }
@@ -125,89 +111,87 @@ test('captures each step at one size', async () => {
 
 test('title and controls hold still across steps', async () => {
   const titles: Box[] = [await box(h1())], primaries: Box[] = [await box(primary())], backs: Box[] = []
-  const record = async () => { titles.push(await box(h1())); primaries.push(await box(primary())); backs.push(await box(back())) }
-  await toStep2(); await record()
-  await claudeReady(); await page.waitForTimeout(300); await record()
+  const record = async (withBack: boolean) => { titles.push(await box(h1())); primaries.push(await box(primary())); if (withBack) backs.push(await box(back())) }
+  await page.waitForTimeout(300); await record(false)
   const content = await page.locator('.onboard-ai-content').evaluate(el => [el.scrollHeight, el.clientHeight])
-  expect(content[0]!, 'step 2 fits without an inner scroll').toBeLessThanOrEqual(content[1]! + 1)
-  await page.getByTestId('onboard-ai-next').click()
-  await expect(page.getByTestId('onboard-step-3')).toBeVisible(); await record()
+  expect(content[0]!, 'the sign-in step fits without an inner scroll').toBeLessThanOrEqual(content[1]! + 1)
+  await toName(); await record(true)
+  await page.getByTestId('onboard-name').fill('Sol')
   await app.evaluate(() => { (globalThis as { holdCheck?: boolean }).holdCheck = true })
-  await page.getByTestId('onboard-prefs-next').click()
-  await expect(page.getByTestId('onboard-step-4')).toBeVisible(); await record()
   await page.getByTestId('onboard-finish').click()
-  await expect(page.getByTestId('onboard-finish')).toContainText('Checking AI…'); await record()
+  await expect(page.getByTestId('onboard-finish')).toContainText('Checking AI…'); await record(true)
   await app.evaluate(() => { (globalThis as { releaseCheck?: (rows: unknown[]) => void }).releaseCheck!([]) })
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await expect(page.getByRole('alert')).toContainText('not verified'); await record()
+  await expect(page.getByTestId('onboard-step-1')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('not verified'); await record(false)
   for (const title of titles) { expect(Math.abs(title.top - titles[0]!.top)).toBeLessThanOrEqual(1); expect(Math.abs(title.left - titles[0]!.left)).toBeLessThanOrEqual(1) }
   for (const button of primaries) { expect(Math.abs(button.top - primaries[0]!.top)).toBeLessThanOrEqual(1); expect(Math.abs(button.right - primaries[0]!.right)).toBeLessThanOrEqual(1) }
   for (const button of backs) { expect(Math.abs(button.top - backs[0]!.top)).toBeLessThanOrEqual(1); expect(Math.abs(button.left - backs[0]!.left)).toBeLessThanOrEqual(1) }
 })
 
-test('Back keeps its node and colour through a step change', async () => {
+test('the primary button keeps its node and colour through Back', async () => {
   await primary().evaluate(el => el.setAttribute('data-probe', '1'))
-  await toStep3()
+  await toName()
   await expect(primary()).toHaveAttribute('data-probe', '1')
-  await back().evaluate(el => el.setAttribute('data-probe', '1'))
+  await page.getByTestId('onboard-name').fill('Sol')
+  await expect(primary()).toBeEnabled()
   await back().hover()
   await page.waitForTimeout(200)
   await page.evaluate(() => {
     const samples: string[] = []
     ;(window as { samples?: string[] }).samples = samples
     const timer = setInterval(() => {
-      for (const el of document.querySelectorAll('.onboard-actions button.secondary')) { const s = getComputedStyle(el); samples.push(`${s.backgroundColor}|${s.borderColor}|${s.color}`) }
+      for (const el of document.querySelectorAll('.onboard-actions > .primary')) { const s = getComputedStyle(el); samples.push(`${s.backgroundColor}|${s.borderColor}|${s.color}`) }
     }, 8)
     setTimeout(() => clearInterval(timer), 400)
   })
   await back().click()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-1')).toBeVisible()
   await page.waitForTimeout(450)
   const samples = await page.evaluate(() => (window as { samples?: string[] }).samples!)
   expect(samples.length).toBeGreaterThan(10)
   expect(new Set(samples).size).toBe(1)
-  await expect(back()).toHaveAttribute('data-probe', '1')
+  await expect(primary()).toHaveAttribute('data-probe', '1')
 })
 
 test('double-click and keyboard do not skip steps or drop focus', async () => {
-  await page.getByTestId('onboard-next').dblclick()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await claudeReady()
   await page.getByTestId('onboard-ai-next').dblclick()
-  await expect(page.getByTestId('onboard-step-3')).toBeVisible()
-  await expect(page.getByTestId('onboard-prefs-next')).toHaveText('Continue')
+  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+  await expect(page.getByTestId('onboard-finish')).toHaveText('Start Openus')
   await page.waitForTimeout(300)
   expect(await checks()).toBe(0)
+  await expect(page.getByTestId('list-window')).toHaveCount(0)
   await back().dblclick()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-1')).toBeVisible()
   await page.waitForTimeout(300)
+  await expect(page.getByTestId('onboard-step-1')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-2')).toHaveCount(0)
+  await primary().focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await expect(page.getByTestId('onboard-step-1')).toHaveCount(0)
+  await expect(page.getByTestId('onboard-name')).toBeFocused()
   await back().focus()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
-  await expect(page.getByTestId('onboard-next')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await expect(primary()).toBeFocused()
+  expect(await checks()).toBe(0)
 })
 
 test('narrow and short windows keep every control reachable', async () => {
   for (const [width, height] of [[480, 520], [600, 600]] as const) {
     await size(width, height)
-    if (await page.getByTestId('onboard-step-1').count() === 0) { await back().click(); await back().click() }
+    if (await page.getByTestId('onboard-step-1').count() === 0) await back().click()
     const tops: number[] = []
-    for (const step of [1, 2, 3]) {
-      if (step === 2) await toStep2()
-      if (step === 2) await claudeReady()
-      if (step === 3) { await page.getByTestId('onboard-ai-next').click(); await expect(page.getByTestId('onboard-step-3')).toBeVisible() }
+    for (const step of [1, 2]) {
+      if (step === 2) await toName()
       await expect(h1()).toBeInViewport()
       await expect(primary()).toBeInViewport()
-      if (step > 1) await expect(back()).toBeInViewport()
+      if (step === 2) {
+        await expect(back()).toBeInViewport()
+        await expect(page.getByTestId('onboard-name')).toBeInViewport()
+      }
       const card = await page.locator('.onboard-card').evaluate(el => [el.scrollWidth, el.clientWidth])
       expect(card[0]!).toBeLessThanOrEqual(card[1]!)
       tops.push((await box(h1())).top)
-      if (step === 2 && width === 480) {
+      if (step === 1 && width === 480) {
         await page.getByTestId('onboard-brain-claude').scrollIntoViewIfNeeded()
         await expect(page.getByTestId('onboard-brain-claude')).toBeInViewport()
       }

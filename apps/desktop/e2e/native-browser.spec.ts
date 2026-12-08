@@ -1,5 +1,6 @@
 import { test, expect, chromium, _electron as electron, type ElectronApplication, type Browser, type Page } from '@playwright/test'
-import { openActivity } from './navigation.js'
+import { windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { createBot, initVault } from 'core'
 import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp } from 'node:fs/promises'
@@ -11,7 +12,8 @@ test.skip(process.platform !== 'win32', 'Native browser requires Windows')
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
 let browser: Browser
-let shell: Page
+let list: Page
+let room: Page
 let server: Server
 let url: string
 let port: number
@@ -44,10 +46,8 @@ test.beforeAll(async () => {
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userdata, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0', ENGRAM_AGENT_CDP: String(port) },
   })
-  shell = await app.firstWindow()
-  await expect(shell.getByTestId('shell')).toBeVisible()
-  await expect.poll(() => shell.evaluate(() => window.engram.botsList().then(() => true).catch(() => false)), { timeout: 60000 }).toBe(true)
-  await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]!; win.setSize(2600, 1600); win.show() })
+  list = await listWindow(app)
+  await expect.poll(() => list.evaluate(() => window.engram.botsList().then(() => true).catch(() => false)), { timeout: 60000 }).toBe(true)
 })
 
 test.afterAll(async () => {
@@ -59,24 +59,28 @@ test.afterAll(async () => {
   else process.env['PW_CHROMIUM_ATTACH_TO_OTHER'] = previousAttach
 })
 
-const pane = () => shell.getByTestId('web-pane')
+const pane = () => room.getByTestId('web-pane')
+const showBot = async (index: number, width = 2600, height = 1600) => {
+  room = await roomWindow(app, ids[index]!)
+  await windowSize(app, room, width, height)
+  await app.evaluate(({ BrowserWindow }, want) => BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === want)!.show(), room.url())
+}
 const openBot = async (index: number) => {
-  await shell.getByTestId(`bot-${ids[index]}`).click()
-  await expect(shell.getByTestId('live-address')).toHaveValue(`${url}/?pane=${index}`)
+  await showBot(index)
+  await expect(room.getByTestId('live-address')).toHaveValue(`${url}/?pane=${index}`)
 }
 
 test('four native pages share the agent connection and keep independent input', async () => {
-  expect(await shell.evaluate(() => window.engram.nativeEnabled())).toBe(true)
-  await shell.evaluate(async ({ ids, url }) => {
+  expect(await list.evaluate(() => window.engram.nativeEnabled())).toBe(true)
+  await list.evaluate(async ({ ids, url }) => {
     await Promise.all(ids.map((id, index) => window.engram.agentGo(`${url}/?pane=${index}`, `bot-${id}`)))
   }, { ids, url })
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
   const context = browser.contexts()[0]!
   await expect.poll(() => context.pages().filter((page) => page.url().startsWith(url)).length).toBe(4)
-  await openActivity(shell, 'bots')
-  for (const count of [1, 2, 4]) await expect(shell.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
   for (let i = 0; i < 4; i++) {
     await openBot(i)
+    for (const count of [1, 2, 4]) await expect(room.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
     await expect(pane().getByTestId('native-browser-surface')).toHaveCount(1)
     const page = context.pages().find((page) => page.url() === `${url}/?pane=${i}`)!
     await page.getByRole('textbox', { name: 'Entry' }).fill(`Pane ${i} 한글`)
@@ -84,7 +88,7 @@ test('four native pages share the agent connection and keep independent input', 
     await expect(page.locator('#count')).toHaveText('1')
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeGreaterThan(100)
   }
-  const idleReads = await shell.evaluate(async () => {
+  const idleReads = await room.evaluate(async () => {
     let reads = 0
     const surfaces = [...document.querySelectorAll<HTMLElement>('[data-testid="native-browser-surface"]')]
     const originals = surfaces.map(element => element.getBoundingClientRect)
@@ -101,7 +105,7 @@ test('resizing and switching bots retain the live pages and scroll', async () =>
   await openBot(0)
   await first.mouse.wheel(0, 400)
   await expect.poll(() => first.evaluate(() => scrollY)).toBeGreaterThan(100)
-  await expect(shell.getByTestId('mission-control')).toHaveCount(0)
+  await expect(room.getByTestId('mission-control')).toHaveCount(0)
   await expect(pane().getByTestId('native-browser-surface')).toHaveCount(1)
   await expect.poll(() => first.evaluate(() => innerWidth)).toBeGreaterThan(500)
   await openBot(1)
@@ -112,10 +116,10 @@ test('resizing and switching bots retain the live pages and scroll', async () =>
     await expect(page.getByRole('textbox', { name: 'Entry' })).toHaveValue(`Pane ${i} 한글`)
   }
   await expect.poll(() => first.evaluate(() => scrollY)).toBeGreaterThan(100)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 820))
-  await expect(shell.locator('.preview-card, [data-testid=preview-card-collapsed]')).toBeVisible()
+  await windowSize(app, room, 960, 820)
+  await expect(room.locator('.preview-card, [data-testid=preview-card-collapsed]')).toBeVisible()
   await expect(pane()).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(2600, 1600))
+  await windowSize(app, room, 2600, 1600)
   await expect(pane().getByTestId('native-browser-surface')).toBeVisible()
 })
 
@@ -125,13 +129,13 @@ test('typing and editing a conversation after using the web does not reach the w
   await input.click()
   await input.fill('Browser keeps this')
   await first.evaluate(() => { (window as unknown as { keysSeen: string[] }).keysSeen = []; document.addEventListener('keydown', event => { (window as unknown as { keysSeen: string[] }).keysSeen.push(event.key) }) })
-  const draft = shell.getByTestId('bots-input')
+  const draft = room.getByTestId('bots-input')
   await draft.click()
-  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.isFocused())).toBe(true)
-  await shell.keyboard.type('chat draft')
-  await shell.keyboard.press('ControlOrMeta+a')
-  await shell.keyboard.type('replacement')
-  await shell.keyboard.insertText(' 한글')
+  await expect.poll(() => app.evaluate(({ BrowserWindow }, want) => BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === want)!.webContents.isFocused(), room.url())).toBe(true)
+  await room.keyboard.type('chat draft')
+  await room.keyboard.press('ControlOrMeta+a')
+  await room.keyboard.type('replacement')
+  await room.keyboard.insertText(' 한글')
   await expect(draft).toHaveValue('replacement 한글')
   expect(await first.evaluate(() => (window as unknown as { keysSeen: string[] }).keysSeen)).toEqual([])
   await expect(input).toHaveValue('Browser keeps this')
@@ -199,19 +203,19 @@ test('occlusion keeps native layout while a dialog hides it immediately and rest
   const first = browser.contexts()[0]!.pages().find(page => page.url() === `${url}/?pane=0`)!
   await first.getByRole('textbox', { name: 'Entry' }).fill('Survives occlusion')
   try {
-    await shell.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) })
+    await room.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) })
     await expect.poll(lastCount).toBeGreaterThan(0)
-    await shell.evaluate(() => { const modal = document.createElement('dialog'); modal.id = 'fixture-modal'; modal.textContent = 'Delete conversation?'; document.body.append(modal); modal.showModal() })
+    await room.evaluate(() => { const modal = document.createElement('dialog'); modal.id = 'fixture-modal'; modal.textContent = 'Delete conversation?'; document.body.append(modal); modal.showModal() })
     await expect.poll(lastCount, { intervals: [10], timeout: 1000 }).toBe(0)
-    await expect(shell.locator('.native-browser-snapshot').first()).toBeVisible()
-    await expect.poll(() => shell.locator('.native-browser-snapshot').first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
-    await shell.screenshot({ path: join(tmp, 'native-modal-background.png') })
-    await shell.evaluate(() => document.querySelector('#fixture-modal')?.remove())
+    await expect(room.locator('.native-browser-snapshot').first()).toBeVisible()
+    await expect.poll(() => room.locator('.native-browser-snapshot').first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+    await room.screenshot({ path: join(tmp, 'native-modal-background.png') })
+    await room.evaluate(() => document.querySelector('#fixture-modal')?.remove())
     await expect.poll(lastCount, { intervals: [10], timeout: 1000 }).toBeGreaterThan(0)
-    await expect(shell.locator('.native-browser-snapshot')).toHaveCount(0)
+    await expect(room.locator('.native-browser-snapshot')).toHaveCount(0)
     await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Survives occlusion')
   } finally {
-    await shell.evaluate(() => { Reflect.deleteProperty(document, 'visibilityState'); document.querySelector('#fixture-modal')?.remove() })
+    await room.evaluate(() => { Reflect.deleteProperty(document, 'visibilityState'); document.querySelector('#fixture-modal')?.remove() })
     await app.evaluate(() => (globalThis as unknown as { fixtureRestore: () => void }).fixtureRestore())
   }
 })
@@ -219,15 +223,15 @@ test('occlusion keeps native layout while a dialog hides it immediately and rest
 test('making the page bigger and bringing the chat back keep the draft and the native page interactive', async () => {
   const first = browser.contexts()[0]!.pages().find((page) => page.url() === `${url}/?pane=0`)!
   const before = await first.evaluate(() => innerWidth)
-  const draft = shell.getByTestId('bots-input')
+  const draft = room.getByTestId('bots-input')
   await draft.fill('Keep the conversation draft')
-  await shell.getByTestId('web-pane-expand').click()
+  await room.getByTestId('web-pane-expand').click()
   await expect(draft).toBeHidden()
   await expect.poll(() => first.evaluate(() => innerWidth)).toBeGreaterThan(before + 30)
-  await shell.getByTestId('web-pane-expand').click()
+  await room.getByTestId('web-pane-expand').click()
   await expect(draft).toHaveValue('Keep the conversation draft')
   await expect.poll(() => first.evaluate(() => innerWidth)).toBeLessThanOrEqual(before + 2)
-  await expect(shell.getByTestId('mission-add-menu')).toHaveCount(0)
+  await expect(room.getByTestId('mission-add-menu')).toHaveCount(0)
   await first.getByRole('textbox', { name: 'Entry' }).fill('Still interactive 한글')
   await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Still interactive 한글')
   await expect.poll(() => pane().getByTestId('native-browser-surface').evaluate((node) => {
@@ -245,12 +249,12 @@ test('making the page bigger and bringing the chat back keep the draft and the n
 
 test('the page pane has no browser tabs and each bot keeps its own address', async () => {
   await openBot(0)
-  await expect(shell.getByRole('tablist')).toHaveCount(0)
-  await expect(shell.getByRole('tab')).toHaveCount(0)
-  await expect(shell.getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
+  await expect(room.getByRole('tablist')).toHaveCount(0)
+  await expect(room.getByRole('tab')).toHaveCount(0)
+  await expect(room.getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
   await expect(pane().getByTestId('native-browser-surface')).toHaveCount(1)
   await openBot(1)
-  await expect(shell.getByRole('tab')).toHaveCount(0)
+  await expect(room.getByRole('tab')).toHaveCount(0)
   await openBot(0)
 })
 
@@ -262,7 +266,7 @@ test('a background shell focus request does not raise the application', async ()
   })
   try {
     await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.isFocused(), coverId)).toBe(true)
-    await shell.evaluate(async () => {
+    await room.evaluate(async () => {
       window.engram.nativeFocusShell()
       ;(document.querySelector('textarea') as HTMLElement | null)?.focus()
       await new Promise(resolve => setTimeout(resolve, 300))
@@ -273,48 +277,48 @@ test('a background shell focus request does not raise the application', async ()
   }
 })
 
-test('right-clicking a bot or a folder above the live browser opens no menu and deletes nothing', async () => {
-  await shell.getByTestId(`bot-${ids[0]}`).click({ button: 'right' })
-  await expect(shell.locator('.sidebar-menu')).toHaveCount(0)
-  await expect(shell.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
-  await expect(shell.getByRole('dialog')).toHaveCount(0)
-  await expect(shell.getByTestId(`bot-${ids[0]}`)).toBeVisible()
-  await shell.evaluate(() => window.engram.sidebarChange({ kind: 'chat', change: { action: 'create-folder', name: 'Native fixture folder' } }))
-  await shell.locator('.sidebar-folder-head', { hasText: 'Native fixture folder' }).click({ button: 'right' })
-  await expect(shell.locator('.sidebar-menu')).toHaveCount(0)
-  await expect(shell.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
-  await expect(shell.getByRole('dialog')).toHaveCount(0)
-  await expect(shell.locator('.sidebar-folder-head', { hasText: 'Native fixture folder' })).toBeVisible()
+test('right-clicking a list row while the live browser is open shows only the profile and deletes nothing', async () => {
+  const row = list.getByTestId(`list-row-${ids[0]}`)
+  await row.locator('button').click({ button: 'right' })
+  const sheet = list.getByTestId('profile-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByTestId('profile-chat')).toBeVisible()
+  await expect(list.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
+  await expect(list.locator('.sidebar-menu, .sidebar-folder-head')).toHaveCount(0)
+  await sheet.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(row).toBeVisible()
+  expect((await list.evaluate(() => window.engram.botsList())).map(bot => bot.id)).toEqual(expect.arrayContaining(ids))
+  await expect(room.getByRole('dialog')).toHaveCount(0)
   await expect(pane().getByTestId('native-browser-surface')).toBeVisible()
-  await shell.screenshot({ path: join(tmp, 'release-0710-split.png') })
+  await room.screenshot({ path: join(tmp, 'release-0710-split.png') })
 })
 
 test('a small window shows the page as a preview card, opens it full without a dialog and retains the page', async () => {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 820))
-  await shell.getByTestId(`bot-${ids[0]}`).click()
-  const preview = shell.locator('.preview-card, [data-testid=preview-card-collapsed]')
+  await showBot(0, 960, 820)
+  const preview = room.locator('.preview-card, [data-testid=preview-card-collapsed]')
   await expect(preview).toBeVisible()
-  await expect(shell.getByTestId('preview-card-collapsed')).toHaveCount(0)
+  await expect(room.getByTestId('preview-card-collapsed')).toHaveCount(0)
   await preview.getByRole('button', { name: 'Collapse preview', exact: true }).click()
   await expect(preview.locator('canvas')).toHaveCount(0)
   expect((await preview.boundingBox())!.height).toBeLessThan(45)
-  await shell.getByTestId('preview-card-collapsed').click()
+  await room.getByTestId('preview-card-collapsed').click()
   await preview.getByRole('button', { name: 'Open full browser', exact: true }).click()
-  await expect(shell.getByTestId('mission-browser-dialog')).toHaveCount(0)
+  await expect(room.getByTestId('mission-browser-dialog')).toHaveCount(0)
   await expect(pane()).toHaveClass(/expanded/)
   await expect(pane().getByTestId('native-browser-surface')).toBeVisible()
   const first = browser.contexts()[0]!.pages().find(page => page.url().startsWith(`${url}/?pane=0`))!
   await first.getByRole('textbox', { name: 'Entry' }).fill('Full page keeps this 한글')
-  await shell.screenshot({ path: join(tmp, 'split-browser-modal.png') })
-  await shell.getByTestId('web-pane-expand').click()
+  await room.screenshot({ path: join(tmp, 'split-browser-modal.png') })
+  await room.getByTestId('web-pane-expand').click()
   await expect(pane()).toHaveCount(0)
   await expect(preview).toBeVisible()
-  await expect(shell.getByTestId('preview-card-collapsed')).toHaveCount(0)
+  await expect(room.getByTestId('preview-card-collapsed')).toHaveCount(0)
   await expect(preview.locator('canvas[data-painted]')).toBeVisible()
   await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Full page keeps this 한글')
   await expect.poll(() => preview.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height)).toBeCloseTo(await first.evaluate(() => innerWidth / innerHeight), 1)
   await preview.getByRole('button', { name: 'Collapse preview', exact: true }).click()
   await expect(preview.locator('canvas')).toHaveCount(0)
-  await shell.screenshot({ path: join(tmp, 'browser-minimized.png') })
-  await shell.getByTestId('preview-card-collapsed').click()
+  await room.screenshot({ path: join(tmp, 'browser-minimized.png') })
+  await room.getByTestId('preview-card-collapsed').click()
 })

@@ -2,7 +2,8 @@ import { expect, test, _electron as electron, type ElectronApplication } from '@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -27,19 +28,17 @@ test('no details pane: the chat fills the window to its right edge and its conte
       ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,
       ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
-    const page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1360, 860) })
+    const page = await roomWindow(app, 'vis-routine')
+    await windowSize(app, page, 1360, 860)
     if (!await page.evaluate(() => innerWidth === 1360 && innerHeight === 860)) await page.setViewportSize({ width: 1360, height: 860 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await page.getByTestId('bot-vis-routine').click()
     await expect(page.getByTestId('bots-thread')).toBeVisible()
     await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
     const pane = page.getByTestId('bot-info-pane')
     await expect(pane).toHaveCount(0)
     await page.evaluate(() => Promise.all(document.getAnimations().map(one => one.finished.catch(() => undefined))))
 
-    const m = await page.locator('[data-testid="bots-view"] .bots-main').evaluate(node => {
+    const m = await page.locator('[data-testid="room-view"] .bots-main').evaluate(node => {
       const items = [...node.querySelectorAll('.bubble-msg, .chat-write')]
         .filter(el => el.checkVisibility())
         .map(el => { const r = el.getBoundingClientRect(); return { name: `${el.tagName}.${el.className}`, left: r.left, right: r.right } })
@@ -54,8 +53,8 @@ test('no details pane: the chat fills the window to its right edge and its conte
     }
 
     const bg = (m.bg.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
-    const strip = await app.evaluate(async ({ BrowserWindow }, { right, top, bottom, width, strip, bg }) => {
-      const image = await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(undefined, { stayHidden: true })
+    const strip = await app.evaluate(async ({ BrowserWindow }, { url, right, top, bottom, width, strip, bg }) => {
+      const image = await BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.webContents.capturePage(undefined, { stayHidden: true })
       const size = image.getSize(), bitmap = image.toBitmap(), scale = size.width / width
       let worst = 0, at = ''
       for (let y = Math.ceil(top * scale); y < Math.floor(bottom * scale); y++) {
@@ -66,7 +65,7 @@ test('no details pane: the chat fills the window to its right edge and its conte
         }
       }
       return { worst, at, png: image.toPNG().toString('base64') }
-    }, { right: m.pane.right, top: m.top, bottom: m.bottom, width: m.width, strip: STRIP, bg })
+    }, { url: page.url(), right: m.pane.right, top: m.top, bottom: m.bottom, width: m.width, strip: STRIP, bg })
     await test.info().attach(`details-pane-${theme}.png`, { body: Buffer.from(strip.png, 'base64'), contentType: 'image/png' })
     expect(strip.worst, `PANE-PADDING ${theme}: right ${STRIP}px strip not panel colour rgb(${bg.join(',')}) at ${strip.at}`).toBeLessThanOrEqual(6)
     await closeTestApp(app)

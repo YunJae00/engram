@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { openActivity } from './navigation.js'
+import { openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { createNote, initVault } from 'core'
 import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -9,6 +10,9 @@ import { fileURLToPath } from 'node:url'
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
 let page: Page
+let list: Page
+let scout: string
+let release: string
 let server: Server
 
 test.beforeAll(async () => {
@@ -22,18 +26,19 @@ test.beforeAll(async () => {
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
     },
   })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
-  await page.evaluate(async () => {
+  list = await listWindow(app)
+  await expect(list.getByTestId('list-window')).toBeVisible()
+  ;[scout, release] = await list.evaluate(async () => {
+    const ids: string[] = []
     for (const name of ['Research scout', 'Release planning', 'Product review', '팀 리서치와 제품 디자인 상세 검토']) {
-      await window.engram.botCreate({ name, purpose: 'A detailed project description that must stay on one line' })
+      ids.push((await window.engram.botCreate({ name, purpose: 'A detailed project description that must stay on one line' })).id)
     }
-  })
-  await page.locator('.bots-row', { hasText: 'Research scout' }).click()
+    return ids
+  }) as [string, string]
+  page = await roomWindow(app, scout)
   server = createServer((_request, response) => { response.setHeader('content-type', 'text/html'); response.end('<html><title>Layout fixture</title><h1>Layout fixture</h1></html>') })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const lane = (await page.locator('.bots-row.active').getAttribute('data-testid'))!
+  const lane = `bot-${scout}`
   await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/` })
 })
 
@@ -43,33 +48,27 @@ test.afterAll(async () => {
   await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve())
 })
 
-async function screenshot(name: string) {
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL().includes('index.html'))!
-    await window.webContents.capturePage()
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(TMP, name), Buffer.from(png, 'base64'))
+async function screenshot(name: string, shown: Page = page) {
+  await shown.waitForTimeout(400)
+  await writeFile(join(TMP, name), await windowPng(app, shown))
 }
 
-async function navigate(view: string) {
-  if (!await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-open').click()
-  await openActivity(page, view)
-  if (view !== 'settings' && (page.viewportSize()?.width ?? 1280) <= 900) {
-    await expect(page.getByTestId('app-sidebar')).not.toBeVisible()
-  }
+async function inRoom() {
+  page = await roomWindow(app, scout)
+  for (const id of ['app-sidebar', 'topbar', 'shell']) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => scrollX)).toBe(0)
-  await expect.poll(() => page.locator('.topbar').evaluate((node) => {
-    return node.getBoundingClientRect().right <= node.closest('.app-main')!.getBoundingClientRect().right + 1
-  })).toBe(true)
+  await expect.poll(() => page.getByTestId('room-head').evaluate((node) => node.getBoundingClientRect().right <= innerWidth + 1)).toBe(true)
+}
+
+async function noMemoryScreens() {
+  for (const shown of [list, page]) {
+    for (const id of ['sky-view', 'activity-sky', 'activity-list', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
+    await expect(shown.locator('.view-filter-bar')).toHaveCount(0)
+  }
 }
 
 async function pageWork() {
-  const lane = (await page.locator('.bots-row.active').getAttribute('data-testid'))!
-  await app.evaluate(({ BrowserWindow }, channel) => {
-    for (const line of ['excel_write: sheet', 'open_page: page']) for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bot:step', channel, line })
-  }, lane)
+  for (const line of ['excel_write: sheet', 'open_page: page']) await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${scout}`, line })
   const reopen = page.getByTestId('preview-card-reopen')
   await expect(page.getByTestId('preview-card').or(reopen)).toBeVisible()
   if (await reopen.isVisible()) await reopen.click()
@@ -91,14 +90,14 @@ async function openAndPutAwayPage(width: number) {
 
 test('shared headers and composers keep their rhythm at wide and compact sizes', async () => {
   for (const width of [1440, 948, 620]) {
+    await inRoom()
     await page.setViewportSize({ width, height: 840 })
-    await navigate('bots')
     const input = page.getByTestId('bots-input')
     await expect(input).toBeVisible()
     await input.fill('First line\nSecond line\nThird line')
     await expect(page.locator('.bots-head')).toHaveCount(0)
-    await expect(page.locator('.topbar')).toHaveCSS('height', '44px')
-    await expect(page.locator('.topbar .bots-head-name')).toHaveCount(0)
+    await expect(page.getByTestId('room-head')).toHaveCSS('height', '52px')
+    await expect(page.getByTestId('room-head')).toContainText('Research scout')
     await expect(page.locator('.bots-write .chat-write')).toHaveCSS('border-radius', '22px')
     await expect.poll(() => page.locator('.bots-write').evaluate((node) => {
       const box = node.getBoundingClientRect()
@@ -112,10 +111,7 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
       return node.querySelector('.bots-write')!.getBoundingClientRect().width - content
     })).toBeGreaterThanOrEqual(30)
     await expect(page.getByTestId('composer-web')).toHaveCount(0)
-    const lane = (await page.locator('.bots-row.active').getAttribute('data-testid'))!
-    await app.evaluate(({ BrowserWindow }, channel) => {
-      for (const line of ['excel_write: sheet', 'open_page: page']) for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'bot:step', channel, line })
-    }, lane)
+    for (const line of ['excel_write: sheet', 'open_page: page']) await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${scout}`, line })
     const reopen = page.getByTestId('preview-card-reopen')
     await expect(page.getByTestId('preview-card').or(reopen)).toBeVisible()
     if (await reopen.isVisible()) await reopen.click()
@@ -146,17 +142,14 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
     if (width > 1180) await page.getByTestId('web-pane-fold').click(); else await pane.getByRole('button', { name: 'Hide preview', exact: true }).click()
     await expect(pane).toHaveCount(0)
     await input.fill('')
-    await navigate('sky')
-    await expect(page.getByTestId('sky-view')).toBeVisible()
-    await navigate('list')
-    await expect(page.locator('.view-filter-bar')).toHaveCSS('min-height', '56px')
+    await noMemoryScreens()
   }
 })
 
 test('one conversation fills the window at every width and its page opens beside it or full, never in a split pane', async () => {
   for (const width of [2600, 1600, 620]) {
+    await inRoom()
     await page.setViewportSize({ width, height: 920 })
-    await navigate('bots')
     for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
     await expect(page.locator('.mission-tile, .mini-chat')).toHaveCount(0)
     await expect(page.locator('.bots-chat')).toHaveCount(1)
@@ -175,8 +168,8 @@ test('one conversation fills the window at every width and its page opens beside
 })
 
 test('the conversation shows animated pending status and elapsed time without an empty answer', async () => {
+  await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })
-  await navigate('bots')
   await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('chat:send'); ipcMain.handle('chat:send', () => undefined) })
   const thread = page.getByTestId('bots-thread')
   await page.getByTestId('bots-input').fill('Review the project')
@@ -197,13 +190,14 @@ test('the conversation shows animated pending status and elapsed time without an
 
 test('settings rows share an inset without nested modal padding or a footer', async () => {
   for (const width of [1280, 620]) {
-    await page.setViewportSize({ width, height: 720 })
-    await navigate('settings')
-    await expect(page.getByTestId('ai-check-filing')).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Filing model', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('region', { name: 'New conversation model', exact: true })).toHaveCount(0)
-    await expect(page.locator('.settings-box .dialog-actions')).toHaveCount(0)
-    const box = page.locator('.brief-box.settings-box')
+    await list.setViewportSize({ width, height: 720 })
+    await openSettings(app)
+    await expect(page.getByTestId('settings-view')).toHaveCount(0)
+    await expect(list.getByTestId('ai-check-filing')).toBeVisible()
+    await expect(list.getByRole('region', { name: 'Filing model', exact: true })).toHaveCount(0)
+    await expect(list.getByRole('region', { name: 'New conversation model', exact: true })).toHaveCount(0)
+    await expect(list.locator('.settings-box .dialog-actions')).toHaveCount(0)
+    const box = list.locator('.brief-box.settings-box')
     await expect(box).toHaveCSS('padding', '0px')
     await expect(box).toHaveCSS('gap', '0px')
     await expect.poll(() => box.evaluate((node) => {
@@ -219,14 +213,15 @@ test('settings rows share an inset without nested modal padding or a footer', as
         fitsHeight: node.getBoundingClientRect().bottom <= innerHeight,
       }
     })).toEqual({ contentAligned: true, fieldsAligned: true, columnsAligned: true, fitsWidth: true, fitsHeight: true })
-    await page.keyboard.press('Escape')
+    await list.keyboard.press('Escape')
+    await expect(list.getByTestId('settings-view')).toHaveCount(0)
   }
 })
 
 test('the chat keeps a usable preview card and input instead of clipping at narrow widths', async () => {
   for (const [width, height] of [[1600, 840], [948, 760], [620, 720]]) {
+    await inRoom()
     await page.setViewportSize({ width: width!, height: height! })
-    await navigate('bots')
     await expect(page.locator('.mission-tile, .mini-chat')).toHaveCount(0)
     await pageWork()
     await expect.poll(() => page.locator('.bots-chat').evaluate((chat) => {
@@ -241,10 +236,10 @@ test('the chat keeps a usable preview card and input instead of clipping at narr
   }
 })
 
-test('the draft survives opening and putting away the page and switching chats', async () => {
+test('the draft survives opening and putting away the page and opening another chat window', async () => {
   for (const width of [2600, 1600, 948, 620]) {
+    await inRoom()
     await page.setViewportSize({ width, height: 840 })
-    await navigate('bots')
     for (const index of [0, 1]) await expect(page.getByTestId(`mission-chat-toggle-${index}`)).toHaveCount(0)
     const input = page.getByTestId('bots-input')
     await input.fill('Keep this draft 한글')
@@ -253,12 +248,9 @@ test('the draft survives opening and putting away the page and switching chats',
     await expect(input).toBeVisible()
     await expect(input).toHaveValue('Keep this draft 한글')
     await expect(page.getByTestId('mission-add-menu')).toHaveCount(0)
-    if (await page.getByTestId('app-sidebar').isVisible()) {
-      await page.locator('.bots-row', { hasText: 'Release planning' }).click()
-      await expect(page.getByTestId('bots-input')).toHaveValue('')
-      await page.locator('.bots-row', { hasText: 'Research scout' }).click()
-      await expect(page.getByTestId('bots-input')).toHaveValue('Keep this draft 한글')
-    }
+    await expect((await roomWindow(app, release)).getByTestId('bots-input')).toHaveValue('')
+    await inRoom()
+    await expect(page.getByTestId('bots-input')).toHaveValue('Keep this draft 한글')
     await page.getByTestId('bots-input').fill('')
   }
   await pageWork()
@@ -274,19 +266,16 @@ test('the last answer stays above the composer and its soft scroll edge as the d
     ipcMain.removeHandler('chat:send')
     ipcMain.handle('chat:send', () => ({ ok: true }))
   })
+  await inRoom()
   await page.setViewportSize({ width: 620, height: 720 })
-  await navigate('bots')
-  const id = (await page.locator('.bots-row.active').getAttribute('data-testid'))!.replace(/^bot-/, '')
   const input = page.getByTestId('bots-input')
   await input.fill('Show a detailed review')
   await input.press('Enter')
   await expect(page.locator('.bots-write .bubble-stop')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, botId) => {
-    BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', {
-      type: 'chat:done', channel: `bot-${botId}`,
-      text: Array.from({ length: 28 }, (_, i) => `Review item ${i + 1}: spacing, typography and page alignment.`).join('\n\n') + '\n\nFinal visible line.',
-    })
-  }, id)
+  await sendEngramEvent(app, {
+    type: 'chat:done', channel: `bot-${scout}`,
+    text: Array.from({ length: 28 }, (_, i) => `Review item ${i + 1}: spacing, typography and page alignment.`).join('\n\n') + '\n\nFinal visible line.',
+  })
   await expect(page.locator('.bots-thread')).toContainText('Final visible line.')
   for (const draft of ['', 'One\nTwo\nThree\nFour\nFive\nSix']) {
     await input.fill(draft)
@@ -310,18 +299,16 @@ test('the last answer stays above the composer and its soft scroll edge as the d
   await input.fill('Reading an earlier answer')
   await expect.poll(() => page.locator('.bots-thread').evaluate((node) => node.scrollTop)).toBe(0)
   await input.fill('')
-  await navigate('sky')
-  await screenshot('sky-compact.png')
+  await noMemoryScreens()
+  await screenshot('list-compact.png', list)
 })
 
 test('tool activity follows smoothly, readers keep their place, and sending returns to the newest turn', async () => {
-  await navigate('bots')
+  await inRoom()
   const thread = page.locator('.bots-thread'), input = page.getByTestId('bots-input')
   await input.fill('Continue with a new task')
   await input.press('Enter')
-  const open = page.locator('.bots-row.active, .sidebar-primary-button.active')
-  await expect(open).toHaveCount(1)
-  const id = (await open.getAttribute('data-testid'))!.replace(/^bot-/, '')
+  await expect(thread).toHaveAttribute('data-room', scout)
   await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeLessThanOrEqual(2)
   await thread.evaluate(node => {
     const work = document.createElement('ol')
@@ -335,35 +322,35 @@ test('tool activity follows smoothly, readers keep their place, and sending retu
   await expect.poll(() => thread.evaluate(node => node.scrollTop)).toBe(100)
   await thread.evaluate(node => { (node.querySelector('[data-scroll-fixture]') as HTMLElement).style.height = '1800px' })
   await expect.poll(() => thread.evaluate(node => node.scrollTop)).toBe(100)
-  await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'chat:done', channel: `bot-${id}`, text: 'The task ended.' }), id)
+  await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${scout}`, text: 'The task ended.' })
   await expect(page.locator('.bots-write .bubble-stop')).toHaveCount(0)
   await thread.evaluate(node => { node.scrollTop = 100 })
   await input.fill('One more task')
   await input.press('Enter')
   await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeLessThanOrEqual(2)
-  await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'chat:done', channel: `bot-${id}`, text: 'Finished.' }), id)
+  await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${scout}`, text: 'Finished.' })
   await thread.evaluate(node => node.querySelector('[data-scroll-fixture]')?.remove())
 })
 
-test('a long bot list scrolls inside the sidebar and leaves the last bot reachable', async () => {
-  await page.evaluate(async () => {
+test('a long bot list scrolls inside the list window and leaves the last bot reachable', async () => {
+  await list.evaluate(async () => {
     for (let i = 1; i <= 12; i++) await window.engram.botCreate({ name: `Extra project ${i}`, purpose: '' })
   })
-  await page.setViewportSize({ width: 948, height: 720 })
-  await navigate('bots')
-  await expect(page.getByTestId('mission-add-menu')).toHaveCount(0)
-  const sidebar = page.getByTestId('app-sidebar')
-  await expect(sidebar.locator('.bots-row[title^="Extra project "]')).toHaveCount(12)
-  await expect.poll(() => sidebar.locator('.sidebar-scroll').evaluate((node) => {
+  await list.setViewportSize({ width: 380, height: 640 })
+  const mine = list.getByTestId('list-section-mine')
+  await expect(mine.locator('.list-row-name', { hasText: /^Extra project / })).toHaveCount(12)
+  await expect.poll(() => list.locator('.list-body').evaluate((node) => {
     const box = node.getBoundingClientRect()
     return node.scrollHeight > node.clientHeight && box.bottom <= innerHeight && box.left >= 0
   })).toBe(true)
-  const [id, name] = await sidebar.locator('.bots-row').last().evaluate((node) => [node.getAttribute('data-testid')!, node.getAttribute('title')!])
-  const last = page.getByTestId(id!)
-  await last.click()
-  await expect(last).toHaveClass(/active/)
-  const empty = page.getByTestId('bot-empty')
-  await expect(empty.or(page.locator('.bots-thread .bubble-msg').first())).toBeVisible()
+  const last = mine.locator('.list-row').last()
+  const [id, name] = await last.evaluate((node) => [node.getAttribute('data-testid')!.replace(/^list-row-/, ''), node.querySelector('.list-row-name')!.textContent!])
+  await last.locator('button').click()
+  await expect(last).toBeInViewport()
+  const room = await roomWindow(app, id!)
+  const empty = room.getByTestId('bot-empty')
+  await expect(empty.or(room.locator('.bots-thread .bubble-msg').first())).toBeVisible()
   if (await empty.isVisible()) await expect(empty).toContainText(name!)
-  await expect(page.getByTestId('bots-input')).toBeEditable()
+  await expect(room.getByTestId('room-head')).toContainText(name!)
+  await expect(room.getByTestId('bots-input')).toBeEditable()
 })

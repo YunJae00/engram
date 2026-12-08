@@ -3,6 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { roomWindow } from './room-window.mjs'
 
 const ORD = ['첫 번째', '두 번째', '세 번째', '네 번째', '다섯 번째', '여섯 번째', '일곱 번째', '여덟 번째', '아홉 번째', '열 번째',
   '열한 번째', '열두 번째', '열세 번째', '열네 번째', '열다섯 번째', '열여섯 번째', '열일곱 번째', '열여덟 번째', '열아홉 번째', '스무 번째',
@@ -26,10 +27,8 @@ async function open(turns: { role: 'user' | 'assistant'; text: string }[]) {
   const at = new Date().toISOString()
   for (const turn of turns) await appendBotTurn(paths, botId, { ...turn, at })
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-list-newlines-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
-  const page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId(`bot-${botId}`)).toBeVisible()
-  await page.getByTestId(`bot-${botId}`).click()
+  const page = await roomWindow(app, botId)
+  await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', botId)
   return page
 }
 

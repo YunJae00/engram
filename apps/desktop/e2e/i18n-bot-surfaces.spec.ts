@@ -2,15 +2,16 @@ import { expect, test, _electron as electron, type Page } from '@playwright/test
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openCreateBotDialog } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
 const THEMES = ['light', 'dark'] as const
 interface Overflow { key: string; ellipsized: boolean }
-interface Measured { pane: number; dialog: number; overflow: Overflow[] }
+interface Measured { pane: number; menuInside: boolean; overflow: Overflow[] }
 
-const overflowUnder = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="bots-view"] *, [data-testid="create-bot-dialog"] *')]
+const overflowUnder = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="room-view"] *, [data-testid="list-window"] *')]
   .filter(el => el.checkVisibility({ checkVisibilityCSS: true }) && el.scrollWidth > el.clientWidth)
   .map(el => {
     const cs = getComputedStyle(el)
@@ -28,17 +29,14 @@ async function measure(theme: typeof THEMES[number], lang: 'en' | 'ko'): Promise
       ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,
       ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
-    const page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
-    if (!await page.evaluate(() => innerWidth === 1280 && innerHeight === 800)) await page.setViewportSize({ width: 1280, height: 800 })
+    const list = await listWindow(app)
+    await list.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await expect(list.getByTestId('list-settings')).toHaveAttribute('aria-label', lang === 'en' ? 'Settings' : '설정')
+    const page = await roomWindow(app, chatId)
+    await windowSize(app, page, 1280, 800)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await expect(page.getByTestId('activity-settings')).toHaveAttribute('aria-label', lang === 'en' ? 'Settings' : '설정')
-    const row = page.getByTestId(`bot-${chatId}`)
-    const earlier = page.getByTestId('sidebar-earlier')
-    if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-    await row.click()
-    const view = page.getByTestId('bots-view')
+    const view = page.getByTestId('room-view')
     await expect(view.locator('.bubble-msg.user').first()).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     const overflow: Overflow[] = []
@@ -57,27 +55,26 @@ async function measure(theme: typeof THEMES[number], lang: 'en' | 'ko'): Promise
     await page.keyboard.press('Escape')
     await expect(view.getByTestId('bots-input')).toBeVisible()
 
-    await openCreateBotDialog(page)
-    const dialog = page.getByTestId('create-bot-dialog')
-    await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-bot-avatar-change').click()
-    await expect(dialog.getByTestId('create-bot-avatar-change')).toHaveAttribute('aria-expanded', 'true')
-    overflow.push(...await overflowUnder(page))
-    const dialogWidth = (await dialog.boundingBox())?.width ?? 0
-    return { pane: paneCount, dialog: dialogWidth, overflow }
+    await list.getByTestId('list-plus').click()
+    const menu = list.getByTestId('list-plus-menu')
+    await expect(menu).toBeVisible()
+    await expect(list.getByTestId('create-bot-dialog')).toHaveCount(0)
+    overflow.push(...await overflowUnder(list))
+    const menuInside = await menu.evaluate(node => { const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && [...node.querySelectorAll('button')].every(button => button.scrollWidth <= button.clientWidth) })
+    return { pane: paneCount, menuInside, overflow }
   } finally {
     await closeTestApp(app)
     for (const dir of [vault, profile]) await rm(dir, { recursive: true, force: true })
   }
 }
 
-test('Korean bot surfaces keep the layout: no info pane, dialog 440, no new overflow', async () => {
+test('Korean bot surfaces keep the layout: no info pane, the + menu fits, no new overflow', async () => {
   test.setTimeout(300_000)
   for (const theme of THEMES) {
     const en = await measure(theme, 'en')
     const ko = await measure(theme, 'ko')
     expect(ko.pane, `${theme} info pane count ${ko.pane}`).toBe(0)
-    expect(Math.abs(ko.dialog - 440), `${theme} dialog width ${ko.dialog}`).toBeLessThanOrEqual(4)
+    expect(ko.menuInside, `${theme} + menu fits the list window`).toBe(true)
     const enKeys = new Set(en.overflow.map(one => one.key))
     const fresh = ko.overflow.filter(one => !one.ellipsized && !enKeys.has(one.key))
     expect(fresh, `${theme} new Korean overflow`).toEqual([])

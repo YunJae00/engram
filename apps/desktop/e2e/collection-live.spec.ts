@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBot, initVault } from 'core'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('live research preserves a blocked item without looping or claiming verification', async () => {
   test.skip(process.env.ENGRAM_LIVE_COLLECTION !== '1', 'Requires an explicitly selected connected provider')
@@ -32,11 +33,10 @@ test('live research preserves a blocked item without looping or claiming verific
     ENGRAM_ENGINE: 'auto', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '1', ENGRAM_STEP_DETAIL: '1',
   } })
   try {
-    const page = await app.firstWindow({ timeout: 60000 })
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
+    const list = await listWindow(app, 60000)
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await expect.poll(() => list.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
+    const page = await roomWindow(app, bot.id, 60000)
     const result = await page.evaluate(async ({ botId, url }) => {
       const events: unknown[] = []
       const off = window.engram.onEvent(event => { if ('channel' in event && event.channel === `bot-${botId}`) events.push(event) })

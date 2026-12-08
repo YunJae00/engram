@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const FIRST = '이번 주 AI 에이전트 관련 주요 뉴스 정리해줘'
@@ -29,27 +30,22 @@ test('a live card covers no chat bubble', async () => {
       args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
       env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
     })
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const list = await listWindow(app)
     const bot = await createBot(paths, { name: '리서치' })
     const start = Date.now() - 3_600_000
     for (const [index, [role, text]] of TURNS.entries()) await appendBotTurn(paths, bot.id, { role, text, at: new Date(start + index * 60_000).toISOString() })
-    await page.reload()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1360, 860))
+    await list.reload()
+    await expect(list.getByTestId(`list-row-${bot.id}`)).toBeVisible()
+    const page = await roomWindow(app, bot.id)
+    await windowSize(app, page, 1360, 860)
     await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1360, 860])
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
     const thread = page.locator('.bots-thread')
     await expect(thread).toContainText(TURNS.at(-1)![1])
 
     const size = { width: 1280, height: 720 }
     const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toPNG().toString('base64'), size)
     const lane = `bot-${bot.id}`
-    await app.evaluate(({ BrowserWindow }, events) => {
-      const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-      for (const event of events) window.webContents.send('engram:event', event)
-    }, [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: news.example.com' }, { type: 'agent:live', on: true, url: 'https://news.example.com/', lane }, { type: 'agent:frame', lane, url: 'https://news.example.com/', data, ...size }])
+    for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: news.example.com' }, { type: 'agent:live', on: true, url: 'https://news.example.com/', lane }, { type: 'agent:frame', lane, url: 'https://news.example.com/', data, ...size }]) await sendEngramEvent(app, event)
     const card = page.locator('.bots-chat').getByTestId('preview-card')
     await expect(card).toBeVisible()
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })
@@ -77,8 +73,7 @@ test('a live card covers no chat bubble', async () => {
       return { cards, bubbles }
     })
     const shot = async (name: string) => {
-      const png = await app!.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString('base64'))
-      await test.info().attach(name, { body: Buffer.from(png, 'base64'), contentType: 'image/png' })
+      await test.info().attach(name, { body: await windowPng(app!, page), contentType: 'image/png' })
     }
 
     for (const theme of ['light', 'dark']) {

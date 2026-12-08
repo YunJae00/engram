@@ -1,69 +1,57 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { listWindow } from './room-window.mjs'
+import { access, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO_TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const MAIN_ENTRY = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
 const SHOTS = join(REPO_TMP, 'onboarding-copy-polish')
-const OLD_COPY = { heading: 'Choose your workspace', button: 'Choose…', label: 'Choose workspace folder', placeholder: 'Workspace folder' }
-const NEW_COPY = { heading: 'Choose a workspace folder', button: 'Browse…', label: 'Browse for workspace folder', placeholder: 'Folder path' }
 
 let app: ElectronApplication
 let page: Page
 let vaultRoot: string
+let mockDir: string
 
 async function screenshot(name: string) {
-  const data = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find(window => !window.isDestroyed() && window.webContents.getURL().includes('index.html'))!
-    await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
-    await new Promise(resolve => setTimeout(resolve, 300))
-    return (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG().toString('base64')
-  })
-  await writeFile(join(SHOTS, name), Buffer.from(data, 'base64'))
+  await windowPng(app, page)
+  await page.waitForTimeout(300)
+  await writeFile(join(SHOTS, name), await windowPng(app, page))
 }
 
-async function applyCopy(copy: typeof OLD_COPY) {
-  await page.evaluate(next => {
-    document.querySelector('.onboard-card h1')!.textContent = next.heading
-    const button = document.querySelector<HTMLButtonElement>('.onboard-folder > button')!
-    button.textContent = next.button
-    button.setAttribute('aria-label', next.label)
-    document.querySelector<HTMLInputElement>('[data-testid=vault-root-input]')!.placeholder = next.placeholder
-  }, copy)
+async function signIn() {
+  await app.evaluate(({ ipcMain, BrowserWindow }, dir) => {
+    process.env['ENGRAM_ENGINE'] = 'mock'; process.env['ENGRAM_MOCK_DIR'] = dir
+    ipcMain.removeHandler('engines:states'); ipcMain.handle('engines:states', () => [{ id: 'claude', installed: true, loggedIn: true }])
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'engines:detected' })
+  }, mockDir)
+  await expect(page.getByTestId('onboard-brain-claude')).toBeVisible()
 }
 
-async function expectFits() {
-  const report = await page.evaluate(() => {
+async function expectFits(selectors: string[]) {
+  const report = await page.evaluate(parts => {
     const card = document.querySelector('.onboard-card')!.getBoundingClientRect()
-    const parts = ['.onboard-card h1', '.onboard-folder > button', '[data-testid=onboard-next]', '.onboard-progress'].map(selector => {
+    const boxes = parts.map(selector => {
       const element = document.querySelector<HTMLElement>(selector)!
       const box = element.getBoundingClientRect()
       return { selector, clipped: element.scrollWidth > element.clientWidth, inside: box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5 }
     })
     const cardElement = document.querySelector<HTMLElement>('.onboard-card')!
     const heading = document.querySelector<HTMLElement>('.onboard-card h1')!
-    const lineHeight = parseFloat(getComputedStyle(heading).lineHeight)
-    return {
-      parts,
-      cardOverflow: cardElement.scrollWidth > cardElement.clientWidth,
-      headingLines: heading.getBoundingClientRect().height / lineHeight,
-      inputWidth: document.querySelector('[data-testid=vault-root-input]')!.getBoundingClientRect().width,
-    }
-  })
-  for (const part of report.parts) expect(part, part.selector).toEqual({ selector: part.selector, clipped: false, inside: true })
+    return { boxes, cardOverflow: cardElement.scrollWidth > cardElement.clientWidth, headingLines: heading.getBoundingClientRect().height / parseFloat(getComputedStyle(heading).lineHeight) }
+  }, selectors)
+  for (const part of report.boxes) expect(part, part.selector).toEqual({ selector: part.selector, clipped: false, inside: true })
   expect(report.cardOverflow).toBe(false)
   expect(report.headingLines).toBeLessThanOrEqual(2.05)
-  expect(report.inputWidth).toBeGreaterThan(120)
-  await expect(page.locator('.onboard-folder > button')).toBeInViewport()
-  await expect(page.getByTestId('onboard-next')).toBeInViewport()
 }
 
 async function launch(uiLanguage: 'en' | 'ko' = 'en') {
   await mkdir(SHOTS, { recursive: true })
   const userData = await mkdtemp(join(REPO_TMP, 'e2e-home-'))
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage }))
+  mockDir = join(userData, 'mock')
+  await mkdir(mockDir); await writeFile(join(mockDir, 'default.txt'), 'OK')
   vaultRoot = join(await mkdtemp(join(REPO_TMP, 'e2e-copy-')), '작업 공간', 'Openus')
   app = await electron.launch({
     timeout: 90000,
@@ -80,7 +68,7 @@ async function launch(uiLanguage: 'en' | 'ko' = 'en') {
       ENGRAM_BROWSER_EXTERNAL: '0',
     },
   })
-  page = await app.firstWindow({ timeout: 90000 })
+  page = await listWindow(app, 90000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
 }
@@ -91,112 +79,87 @@ test.afterEach(async () => {
   await closeTestApp(app)
 })
 
-test('first screen copy is concise and consistent', async () => {
-  const input = page.getByTestId('vault-root-input')
-  const browse = page.getByRole('button', { name: NEW_COPY.label, exact: true })
-  await expect(page.getByRole('heading', { name: NEW_COPY.heading, exact: true })).toBeVisible()
-  await expect(browse).toHaveText(NEW_COPY.button)
-  await expect(input).toHaveAttribute('placeholder', NEW_COPY.placeholder)
-  await expect(page.getByRole('textbox', { name: 'Workspace folder', exact: true })).toBeVisible()
-  await expect(page.getByTestId('onboard-next')).toHaveText('Continue')
-  await expect(page.locator('.onboard-progress')).toHaveText('Openus1 / 4')
-  await expect(page.locator('.onboard-progress')).toHaveAttribute('aria-label', 'Step 1 of 4')
+test('both steps use concise, consistent copy out of two', async () => {
+  await expect(page.getByRole('heading', { name: 'Connect your AI', exact: true })).toBeVisible()
+  await expect(page.getByTestId('onboard-ai-next')).toHaveText('Continue')
+  await expect(page.locator('.onboard-progress')).toHaveText('Openus1 / 2')
+  await expect(page.locator('.onboard-progress')).toHaveAttribute('aria-label', 'Step 1 of 2')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page.getByText(OLD_COPY.heading, { exact: true })).toHaveCount(0)
-  await expect(page.getByText(OLD_COPY.button, { exact: true })).toHaveCount(0)
-  await expect(input).toHaveValue(vaultRoot)
-  await app.evaluate(({ ipcMain }, root) => {
-    ipcMain.removeHandler('import:pick')
-    ipcMain.handle('import:pick', () => root)
-  }, vaultRoot)
-  await browse.click()
-  await expect(input).toHaveValue(vaultRoot)
-  await page.getByTestId('onboard-next').click()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+  await signIn()
+  await page.getByTestId('onboard-ai-next').click()
+  await expect(page.getByRole('heading', { name: 'What should we call you?', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Your name', exact: true })).toBeVisible()
+  await expect(page.getByTestId('onboard-finish')).toHaveText('Start Openus')
+  await expect(page.locator('.onboard-progress')).toHaveText('Openus2 / 2')
+  await expect(page.locator('.onboard-progress')).toHaveAttribute('aria-label', 'Step 2 of 2')
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await expect(input).toHaveValue(vaultRoot)
+  await expect(page.getByTestId('onboard-step-1')).toBeVisible()
 })
 
-test('folder picker failure keeps the typed path and offers a way forward', async () => {
-  const input = page.getByTestId('vault-root-input')
-  const typed = join(vaultRoot, '..', '내 폴더')
-  await input.fill(typed)
-  await app.evaluate(({ ipcMain }) => {
-    ipcMain.removeHandler('import:pick')
-    ipcMain.handle('import:pick', () => { throw new Error('picker unavailable') })
-  })
-  await page.getByRole('button', { name: NEW_COPY.label, exact: true }).click()
-  await expect(page.getByRole('alert')).toHaveText('Could not open the folder picker. Type a path instead.')
-  await expect(page.getByTestId('onboard-brains-retry')).toHaveCount(0)
-  await expect(input).toHaveValue(typed)
-  await expect(page.getByTestId('onboard-next')).toBeEnabled()
-  await page.getByTestId('onboard-next').click()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+test('setup never asks for a folder and keeps the suggested one, even with a non-ASCII path', async () => {
+  for (const id of ['vault-root-input', 'onboard-next']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Browse for workspace folder', exact: true })).toHaveCount(0)
+  await signIn()
+  await page.getByTestId('onboard-ai-next').click()
+  for (const id of ['vault-root-input', 'onboard-next']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Browse for workspace folder', exact: true })).toHaveCount(0)
+  await page.getByTestId('onboard-name').fill('Yunjae')
+  await page.getByTestId('onboard-finish').click()
+  await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60000 })
+  await access(join(vaultRoot, 'workspace', 'AGENTS.md'))
 })
 
-test('missing default folder asks the user to choose one', async () => {
+test('a missing default folder stops setup with a clear message', async () => {
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('onboard:defaults')
     ipcMain.handle('onboard:defaults', () => { throw new Error('no defaults') })
   })
   await page.reload()
-  const input = page.getByTestId('vault-root-input')
-  await expect(page.getByRole('alert')).toHaveText('Could not suggest a folder. Choose one to continue.')
-  await expect(page.getByTestId('onboard-brains-retry')).toHaveCount(0)
-  await expect(input).toHaveValue('')
-  await expect(page.getByTestId('onboard-next')).toBeDisabled()
-  await input.fill('   ')
-  await expect(page.getByTestId('onboard-next')).toBeDisabled()
-  await input.fill(vaultRoot)
-  await expect(page.getByTestId('onboard-next')).toBeEnabled()
+  await expect(page.getByRole('alert')).toContainText('Could not suggest a folder. Choose one to continue.')
+  await signIn()
+  await expect(page.getByTestId('onboard-brain-claude')).toHaveText('Signed in')
+  await expect(page.getByTestId('onboard-ai-next')).toBeDisabled()
 })
 
-test('first screen fits without clipping at normal and narrow sizes', async () => {
+test('both steps fit without clipping at normal and narrow sizes', async () => {
+  await signIn()
   for (const [width, height] of [[900, 700], [400, 640]] as const) {
-    await app.evaluate(({ BrowserWindow }, size) => {
-      const win = BrowserWindow.getAllWindows().find(window => !window.isDestroyed() && window.webContents.getURL().includes('index.html'))!
-      win.setMinimumSize(0, 0)
-      win.setContentSize(size.width, size.height)
-    }, { width, height })
+    await windowSize(app, page, width, height)
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
     for (const theme of ['light', 'dark']) {
       await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
-      for (const [label, copy] of [['before', OLD_COPY], ['after', NEW_COPY]] as const) {
-        await applyCopy(copy)
-        await expectFits()
-        await screenshot(`${label}-${width}x${height}-${theme}.png`)
-      }
+      await expect(page.getByTestId('onboard-step-1')).toBeVisible()
+      await expectFits(['.onboard-card h1', '[data-testid=onboard-ai-next]', '.onboard-progress'])
+      await expect(page.getByTestId('onboard-ai-next')).toBeInViewport()
+      await screenshot(`connect-${width}x${height}-${theme}.png`)
+      await page.getByTestId('onboard-ai-next').click()
+      await expectFits(['.onboard-card h1', '[data-testid=onboard-finish]', '.onboard-progress'])
+      expect((await page.getByTestId('onboard-name').boundingBox())!.width).toBeGreaterThan(120)
+      await expect(page.getByTestId('onboard-finish')).toBeInViewport()
+      await screenshot(`name-${width}x${height}-${theme}.png`)
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
     }
   }
-  await expect(page.getByRole('heading', { name: NEW_COPY.heading, exact: true })).toBeVisible()
 })
 
-test('a Korean UI shows Korean onboarding chrome on every step', async () => {
+test('a Korean UI shows Korean onboarding chrome on both steps', async () => {
   await closeTestApp(app)
   await launch('ko')
   const leftovers = () => page.getByTestId('onboarding').evaluate(root => [...root.querySelectorAll('*')].flatMap(el => {
     const own = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent ?? '').join(' ')
     return [own, el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '', el.getAttribute('placeholder') ?? '']
   }).filter(text => /[A-Za-z]{3,}/.test(text.replace(/Openus|Claude|ChatGPT/g, ''))))
-  await expect(page.getByRole('heading', { name: '작업 폴더를 골라 주세요', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '작업 폴더 찾아보기', exact: true })).toHaveText('찾아보기…')
-  await expect(page.getByTestId('onboard-next')).toHaveText('계속')
-  await expect(page.locator('.onboard-progress')).toHaveAttribute('aria-label', '4단계 중 1단계')
-  expect(await leftovers()).toEqual([])
-  await page.getByTestId('onboard-next').click()
-  await app.evaluate(({ ipcMain, BrowserWindow }) => {
-    ipcMain.removeHandler('engines:states'); ipcMain.handle('engines:states', () => [{ id: 'claude', installed: true, loggedIn: true }])
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'engines:detected' })
-  })
   await expect(page.getByRole('heading', { name: 'AI 연결하기', exact: true })).toBeVisible()
+  await expect(page.getByTestId('onboard-ai-next')).toHaveText('계속')
+  await expect(page.locator('.onboard-progress')).toHaveAttribute('aria-label', '2단계 중 1단계')
+  await signIn()
   await expect(page.getByTestId('onboard-brain-claude')).toHaveText('로그인됨')
-  await expect(page.getByRole('button', { name: '뒤로', exact: true })).toBeVisible()
   expect(await leftovers()).toEqual([])
   await page.getByTestId('onboard-ai-next').click()
-  await expect(page.getByRole('heading', { name: '나에게 맞추기', exact: true })).toBeVisible()
-  expect(await leftovers()).toEqual([])
-  await page.getByTestId('onboard-prefs-next').click()
+  await expect(page.getByRole('heading', { name: '어떻게 불러 드릴까요?', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '이름', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '뒤로', exact: true })).toBeVisible()
   await expect(page.getByTestId('onboard-finish')).toHaveText('Openus 시작하기')
+  await expect(page.locator('.onboard-progress')).toHaveAttribute('aria-label', '2단계 중 2단계')
   expect(await leftovers()).toEqual([])
 })

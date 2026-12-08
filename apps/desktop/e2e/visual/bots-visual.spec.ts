@@ -2,7 +2,8 @@ import { expect, test, _electron as electron, type ElectronApplication, type Pag
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openCreateBotDialog } from '../navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from '../navigation.js'
+import { listWindow, roomWindow } from '../room-window.mjs'
 import { visualDir, writeReviewSheet } from './review-sheet.js'
 import { CHAT_ID, seedVisualVault } from './seed.js'
 import { galleryHtml } from './avatar-gallery.js'
@@ -27,12 +28,17 @@ async function launch(theme: Theme): Promise<{ app: ElectronApplication; chatId:
 }
 
 async function prepare(app: ElectronApplication): Promise<Page> {
-  const page = await app.firstWindow()
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
+  const list = await listWindow(app)
+  await list.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(list.getByTestId('list-window')).toBeVisible()
+  return list
+}
+
+async function room(app: ElectronApplication, id: string): Promise<Page> {
+  const page = await roomWindow(app, id)
+  await windowSize(app, page, 1280, 800)
   if (!await page.evaluate(() => innerWidth === 1280 && innerHeight === 800)) await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId('sidebar-create')).toBeEnabled()
   return page
 }
 
@@ -46,16 +52,11 @@ test.describe('visual', () => {
     for (const theme of THEMES) {
       const { app, chatId, dirs } = await launch(theme)
       try {
-        const page = await prepare(app)
-        const row = page.getByTestId(`bot-${chatId}`)
-        const earlier = page.getByTestId('sidebar-earlier')
-        if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-        await row.click()
-        await expect(page.locator('[data-testid="bots-view"] .bubble-msg.user').first()).toBeVisible()
-        await app.evaluate(({ BrowserWindow }, id) => {
-          for (const w of BrowserWindow.getAllWindows()) w.webContents.send('engram:event', { type: 'chat:offer', channel: `bot-${id}`, offer: { kind: 'asked', question: 'Which vegetables should go in the patch?', options: ['Lettuce and radish', 'Beans and peas'] } })
-        }, chatId)
-        await expect(page.locator('[data-testid="bots-view"] [data-testid="bots-choices"]')).toHaveCount(0)
+        await prepare(app)
+        const page = await room(app, chatId)
+        await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').first()).toBeVisible()
+        await sendEngramEvent(app, { type: 'chat:offer', channel: `bot-${chatId}`, offer: { kind: 'asked', question: 'Which vegetables should go in the patch?', options: ['Lettuce and radish', 'Beans and peas'] } })
+        await expect(page.locator('[data-testid="room-view"] [data-testid="bots-choices"]')).toHaveCount(0)
         await page.evaluate(() => document.fonts.ready.then(() => undefined))
         const rows = await measureChat(page)
         await page.screenshot({ path: join(OUT, `chat-${theme}.png`), caret: 'hide', animations: 'disabled', scale: 'css' })
@@ -67,14 +68,13 @@ test.describe('visual', () => {
     }
   })
 
-  const capture = async (state: StateName, show: (page: Page, theme: Theme, app: ElectronApplication) => Promise<void>) => {
+  const capture = async (state: StateName, show: (list: Page, theme: Theme, app: ElectronApplication) => Promise<Page>) => {
     await mkdir(OUT, { recursive: true })
     for (const theme of THEMES) for (const ext of ['png', 'metrics.json']) await rm(join(OUT, `${state}-${theme}.${ext}`), { force: true })
     for (const theme of THEMES) {
       const { app, dirs } = await launch(theme)
       try {
-        const page = await prepare(app)
-        await show(page, theme, app)
+        const page = await show(await prepare(app), theme, app)
         await page.evaluate(() => document.fonts.ready.then(() => undefined))
         const rows = await measureState(page, state)
         await page.screenshot({ path: join(OUT, `${state}-${theme}.png`), caret: 'hide', animations: 'disabled', scale: 'css' })
@@ -86,92 +86,90 @@ test.describe('visual', () => {
     }
   }
 
-  test('sidebar-states', async () => {
-    await capture('sidebar-states', async page => {
-      const earlier = page.getByTestId('sidebar-earlier')
-      if (!await page.getByTestId('bot-vis-chat').isVisible() && await earlier.isVisible()) await earlier.click()
-      await expect(page.locator('.sidebar-conversations .bots-row .bot-avatar').first()).toBeVisible()
+  test('list-states', async () => {
+    await capture('list-states', async list => {
+      await expect(list.locator('[data-testid="list-section-mine"] .list-row .bot-avatar').first()).toBeVisible()
+      await expect(list.getByTestId('list-row-vis-chat')).toBeVisible()
+      return list
     })
   })
 
   test('avatar-gallery', async () => {
-    await capture('avatar-gallery', async (page, theme) => { await page.setContent(await galleryHtml(theme)) })
+    await capture('avatar-gallery', async (list, theme) => { await list.setContent(await galleryHtml(theme)); return list })
   })
 
   test('toast', async () => {
-    await capture('toast', async (page, _theme, app) => {
-      await app.evaluate(({ BrowserWindow }) => {
-        for (const w of BrowserWindow.getAllWindows()) w.webContents.send('engram:event', { type: 'task:notice', message: 'Visual toast' })
-      })
-      const toast = page.locator('.toast')
+    await capture('toast', async (list, _theme, app) => {
+      await sendEngramEvent(app, { type: 'task:notice', message: 'Visual toast' })
+      const toast = list.locator('.toast')
       await expect(toast).toBeVisible()
       const box = await toast.boundingBox()
-      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      if (box) await list.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      return list
     })
   })
 
   test('info-overview: the chat alone, with no info pane or title pill', async () => {
-    await capture('info-overview', async page => {
-      const row = page.getByTestId(`bot-${CHAT_ID}`)
-      const earlier = page.getByTestId('sidebar-earlier')
-      if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-      await row.click()
-      await expect(page.locator('[data-testid="bots-view"] .bubble-msg.user').first()).toBeVisible()
+    await capture('info-overview', async (_list, _theme, app) => {
+      const page = await room(app, CHAT_ID)
+      await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').first()).toBeVisible()
       await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
       await expect(page.getByTestId('bot-info-pane')).toHaveCount(0)
-      await expect(page.getByTestId('bots-view').locator('[role=tablist], [role=tab]')).toHaveCount(0)
+      await expect(page.getByTestId('room-view').locator('[role=tablist], [role=tab]')).toHaveCount(0)
+      return page
     })
   })
 
-  test('create-dialog', async () => {
-    await capture('create-dialog', async page => {
-      await openCreateBotDialog(page)
-      await expect(page.getByTestId('create-bot-dialog')).toBeVisible()
+  test('plus-menu', async () => {
+    await capture('plus-menu', async list => {
+      await list.getByTestId('list-plus').click()
+      await expect(list.getByTestId('list-plus-menu').getByRole('menuitem')).toHaveCount(2)
+      await expect(list.getByTestId('create-bot-dialog')).toHaveCount(0)
+      return list
     })
   })
 
-  test('avatar-picker', async () => {
-    await capture('avatar-picker', async page => {
-      await openCreateBotDialog(page)
-      await page.getByTestId('create-bot-avatar-change').click()
-      await expect(page.locator('[data-testid="avatar-picker"]')).toBeVisible()
+  test('profile-sheet', async () => {
+    await capture('profile-sheet', async list => {
+      await list.getByTestId(`list-row-${CHAT_ID}`).locator('button').click({ button: 'right' })
+      await expect(list.getByTestId('profile-sheet')).toBeVisible()
+      await expect(list.getByTestId('profile-chat')).toBeVisible()
+      await expect(list.getByTestId('avatar-picker')).toHaveCount(0)
+      return list
     })
   })
 
-  test('info-routines: a bot with a paused routine has no routines tab, only its chat and muted row', async () => {
-    await capture('info-routines', async page => {
-      const row = page.getByTestId('bot-vis-paused')
-      const earlier = page.getByTestId('sidebar-earlier')
-      if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-      await row.click()
-      await expect(page.locator('[data-testid="bots-view"] .bubble-msg.user').first()).toBeVisible()
+  test('info-routines: a bot with a paused routine has no routines tab, only its chat, and keeps its muted setting', async () => {
+    await capture('info-routines', async (list, _theme, app) => {
+      await expect(list.getByTestId('list-row-vis-paused')).toBeVisible()
+      const page = await room(app, 'vis-paused')
+      await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').first()).toBeVisible()
       for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-routines', 'bot-routine-vis-paused-task']) await expect(page.getByTestId(id)).toHaveCount(0)
-      await expect(row.locator('.sidebar-bell-off')).toBeVisible()
       expect(await page.evaluate(async () => (await window.engram.botsList()).find(bot => bot.id === 'vis-paused')?.tasks?.map(task => task.id))).toEqual(['vis-paused-task'])
+      expect(await page.evaluate(async () => (await window.engram.botsList()).find(bot => bot.id === 'vis-paused')?.notify)).toBe('off')
+      return page
     })
   })
 
   test('empty-bot', async () => {
-    await capture('empty-bot', async page => {
-      await page.evaluate(() => window.engram.botUpdate('vis-new', { label: 'Helper' }))
-      const row = page.getByTestId('bot-vis-new')
-      const earlier = page.getByTestId('sidebar-earlier')
-      if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-      await row.click()
+    await capture('empty-bot', async (list, _theme, app) => {
+      await list.evaluate(() => window.engram.botUpdate('vis-new', { label: 'Helper' }))
+      const page = await room(app, 'vis-new')
       const empty = page.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')
       await expect(empty).toBeVisible()
       await expect(empty.getByTestId('bot-empty-chip')).toHaveCount(0)
       await expect(empty.locator('button')).toHaveCount(0)
-      await expect(page.locator('[data-testid="bots-view"] [data-testid="bots-input"]')).toBeFocused()
+      await expect(page.locator('[data-testid="room-view"] [data-testid="bots-input"]')).toBeFocused()
       const avatar = (await empty.locator('.bot-avatar').first().boundingBox())!, thread = (await page.getByTestId('bots-thread').boundingBox())!
-      expect(Math.abs(avatar.width - 64)).toBeLessThanOrEqual(1)
-      expect(Math.abs(avatar.height - 64)).toBeLessThanOrEqual(1)
+      expect(Math.abs(avatar.width - 80)).toBeLessThanOrEqual(1)
+      expect(Math.abs(avatar.height - 80)).toBeLessThanOrEqual(1)
       expect(Math.abs(avatar.x + avatar.width / 2 - (thread.x + thread.width / 2))).toBeLessThanOrEqual(4)
       const font = (sel: string) => empty.locator(sel).evaluate(el => (s => [s.fontSize, s.fontWeight])(getComputedStyle(el)))
       await expect(empty.locator('.bot-empty-name')).toHaveText('New helper')
       expect(await font('.bot-empty-name')).toEqual(['18px', '600'])
       await expect(empty.locator('.bot-empty-label')).toHaveText('Helper')
       expect((await font('.bot-empty-label'))[0]).toBe('13px')
+      return page
     })
     for (const theme of THEMES) {
       const rows = JSON.parse(await readFile(join(OUT, `empty-bot-${theme}.metrics.json`), 'utf8')) as { row: number; status: string }[]
@@ -183,7 +181,7 @@ test.describe('visual', () => {
     const contrast: { theme: Theme; text: number | null; headings: (number | null)[]; ring: number | null }[] = []
     await capture('settings-review', async (page, theme, app) => {
       const openAi = async () => {
-        await page.getByTestId('activity-settings').click()
+        await page.getByTestId('list-settings').click()
         await expect(page.getByTestId('settings-about')).toBeVisible()
         await expect(page.getByTestId('review-rules')).toHaveCount(0)
         await expect(page.getByTestId('review-rule-row')).toHaveCount(0)
@@ -196,7 +194,7 @@ test.describe('visual', () => {
       ]
       await writeFile(join(await app.evaluate(({ app }) => app.getPath('userData')), 'approvals.json'), JSON.stringify({ rules: [], reviewRules: rules }))
       await page.reload()
-      await expect(page.getByTestId('shell')).toBeVisible()
+      await expect(page.getByTestId('list-window')).toBeVisible()
       await openAi()
       const input = page.getByTestId('settings-reset')
       await input.scrollIntoViewIfNeeded()
@@ -227,6 +225,7 @@ test.describe('visual', () => {
       }, list)
       const ratio = async ([fg, ...layers]: string[]) => { const [f, ...l] = await rgba([fg!, ...layers]); return contrastRatio(f as Rgba, l as Rgba[]) }
       contrast.push({ theme, text: await ratio(colors.text), headings: await Promise.all(colors.heads.map(ratio)), ring: colors.ring[0] ? await ratio(colors.ring) : null })
+      return page
     })
     for (const theme of THEMES) {
       const rows = JSON.parse(await readFile(join(OUT, `settings-review-${theme}.metrics.json`), 'utf8')) as { row: number; status: string }[]
@@ -241,7 +240,7 @@ test.describe('visual', () => {
     }
   })
 
-  test('onboarding-bot', async () => {
+  test('onboarding-name', async () => {
     await mkdir(OUT, { recursive: true })
     for (const theme of THEMES) {
       const profile = await mkdtemp(join(TMP, 'visual-onboard-profile-')), root = await mkdtemp(join(TMP, 'visual-onboard-root-'))
@@ -252,10 +251,10 @@ test.describe('visual', () => {
         ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_BROWSER_EXTERNAL: '0',
       } })
       try {
-        const page = await app.firstWindow()
+        const page = await listWindow(app)
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' }); await page.reload()
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-        await page.getByTestId('onboard-next').click()
+        await expect(page.getByTestId('onboard-step-1')).toBeVisible()
         await app.evaluate(({ ipcMain, BrowserWindow }, dir) => {
           process.env['ENGRAM_ENGINE'] = 'mock'; process.env['ENGRAM_MOCK_DIR'] = dir
           ipcMain.removeHandler('engines:states'); ipcMain.handle('engines:states', () => [{ id: 'claude', installed: true, loggedIn: true }])
@@ -264,26 +263,22 @@ test.describe('visual', () => {
         await expect(page.getByTestId('onboard-brain-claude')).toBeVisible()
         await expect(page.getByTestId('onboard-choice')).toHaveCount(0)
         await page.getByTestId('onboard-ai-next').click()
-        await page.getByTestId('onboard-prefs-next').click()
-        await expect(page.getByTestId('onboard-step-4')).toBeVisible()
+        await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+        await page.getByTestId('onboard-name').fill('Yun')
         await page.evaluate(() => document.fonts.ready.then(() => undefined))
-        await page.getByTestId('onboarding').evaluate(el => el.setAttribute('data-testid', 'shell'))
-        const rows = await measureState(page, 'onboarding-bot')
-        await page.getByTestId('shell').evaluate(el => el.setAttribute('data-testid', 'onboarding'))
+        const rows = await measureState(page, 'onboarding-name')
         expect(rows.find(r => r.row === 17)?.status, `${theme} row 17`).toBe('pass')
-        const avatar = (await page.locator('[data-testid="onboard-step-4"] .bot-avatar').boundingBox())!
-        expect(Math.abs(avatar.width - 64)).toBeLessThanOrEqual(1)
-        expect(Math.abs(avatar.height - 64)).toBeLessThanOrEqual(1)
+        await expect(page.locator('[data-testid="onboard-step-2"] .bot-avatar')).toHaveCount(0)
         const pairs = await page.evaluate(() => {
           const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
           ctx.canvas.width = 1; ctx.canvas.height = 1; ctx.globalCompositeOperation = 'copy'
           const rgba = (value: string) => { ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0]!, d[1]!, d[2]!, d[3]! / 255] as [number, number, number, number] }
           const stack = (el: Element) => { const out = [rgba(getComputedStyle(el).color)]; for (let at: Element | null = el; at; at = at.parentElement) out.push(rgba(getComputedStyle(at).backgroundColor)); return out }
-          return [stack(document.querySelector('[data-testid="onboard-step-4"] h1')!), stack(document.querySelector('[data-testid="onboard-bot-name"]')!)]
+          return [stack(document.querySelector('[data-testid="onboard-step-2"] h1')!), stack(document.querySelector('[data-testid="onboard-name"]')!)]
         })
         for (const [fg, ...layers] of pairs) expect(contrastRatio(fg as Rgba, layers as Rgba[]), `${theme} text contrast`).toBeGreaterThanOrEqual(4.5)
-        await page.screenshot({ path: join(OUT, `onboarding-bot-${theme}.png`), caret: 'hide', animations: 'disabled', scale: 'css' })
-        await writeFile(join(OUT, `onboarding-bot-${theme}.metrics.json`), serializeMetrics(rows))
+        await page.screenshot({ path: join(OUT, `onboarding-name-${theme}.png`), caret: 'hide', animations: 'disabled', scale: 'css' })
+        await writeFile(join(OUT, `onboarding-name-${theme}.metrics.json`), serializeMetrics(rows))
       } finally {
         await closeTestApp(app)
         for (const dir of [profile, root]) await rm(dir, { recursive: true, force: true })

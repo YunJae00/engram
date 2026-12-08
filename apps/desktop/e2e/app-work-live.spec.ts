@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBot, initVault } from 'core'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 test('a connected conversation preserves observed progress and steering while reporting unavailable scope', async () => {
   test.skip(process.env.ENGRAM_LIVE_APP_WORK !== '1', 'Requires the configured connected provider')
@@ -35,13 +36,10 @@ test('a connected conversation preserves observed progress and steering while re
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: data, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'auto', ENGRAM_HIDDEN: '0', ENGRAM_BROWSER_EXTERNAL: '1', ENGRAM_STEP_DETAIL: '1',
   } })
   try {
-    const page = await app.firstWindow({ timeout: 60000 })
-    await expect(page.getByTestId('shell')).toBeVisible()
+    let page = await roomWindow(app, bot.id, 60000)
     await page.setViewportSize({ width: 1360, height: 900 })
     await page.exposeFunction('recordWorkEvent', (event: Record<string, unknown>) => { events.push(event) })
     await page.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordWorkEvent(event: unknown): Promise<void> }).recordWorkEvent(event) }))
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
     const composer = page.getByTestId('bots-input')
     await composer.fill(`Use the browser to read all four records at http://127.0.0.1:${address.port}/ and summarize each title. Keep me informed when you have actually checked something. Report anything you cannot access honestly; do not retry a denied source or use other sites.`)
     await composer.press('Enter')
@@ -60,20 +58,18 @@ test('a connected conversation preserves observed progress and steering while re
       await expect(bubble.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible()
     const before = await page.locator('.bubble-msg').allTextContents()
     await page.screenshot({ path: join(data, 'completed.png') })
-    await page.getByTestId(`bot-${other.id}`).click()
-    await expect(page.getByTestId('preview-card')).toHaveCount(0)
-    await page.getByTestId(`bot-${bot.id}`).click()
+    await expect((await roomWindow(app, other.id)).getByTestId('preview-card')).toHaveCount(0)
+    page = await roomWindow(app, bot.id)
     await expect.poll(() => page.locator('.bubble-msg').allTextContents()).toEqual(before)
     const transcript = await page.evaluate(id => window.engram.botTranscript(id), bot.id)
     expect(transcript.some(turn => turn.progress)).toBe(true)
-    await page.reload(); await expect(page.getByTestId('shell')).toBeVisible()
-    await openActivity(page, 'bots'); await page.getByTestId(`bot-${bot.id}`).click()
+    await page.reload(); await expect(page.getByTestId('room-view')).toBeVisible()
     for (const turn of transcript.filter(turn => turn.progress)) await expect(page.locator('.bubble-msg.assistant').filter({ hasText: turn.text })).toHaveCount(1)
     await page.screenshot({ path: join(data, 'reloaded.png') })
     const full = await page.locator('.bubble-msg').allTextContents()
     for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
-    await page.getByTestId(`bot-${other.id}`).click()
-    await page.getByTestId(`bot-${bot.id}`).click()
+    await roomWindow(app, other.id)
+    page = await roomWindow(app, bot.id)
     await expect.poll(() => page.locator('.bubble-msg').allTextContents()).toEqual(full)
     await expect(page.getByTestId('bots-input')).toBeVisible()
     await page.screenshot({ path: join(data, 'split-result.png') })

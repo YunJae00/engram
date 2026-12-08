@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { openActivity } from './navigation.js'
+import { openSettings, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -11,20 +12,23 @@ type MockGlobal = typeof globalThis & { desktopMock: DesktopMock }
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
 let page: Page
+let chat: Page
 
 test.beforeAll(async () => {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-computer-vault-'))
   await initVault(vault, { git: false })
+  const userData = await mkdtemp(join(TMP, 'e2e-computer-userdata-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   app = await electron.launch({
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: {
-      ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'e2e-computer-userdata-')),
+      ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData,
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
     },
   })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  page = await listWindow(app)
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await app.evaluate(({ ipcMain, BrowserWindow }) => {
     const state: DesktopMock = { available: true, control: { state: 'idle' }, stops: 0, resumes: 0 }
     ipcMain.removeHandler('engines:list')
@@ -59,7 +63,7 @@ test.beforeAll(async () => {
   })
   expect(ids).toHaveLength(2)
   await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 
@@ -103,7 +107,7 @@ test.beforeEach(async () => {
     Object.assign(mock, { available: true, control: { state: 'idle' }, stops: 0, resumes: 0 })
   })
   await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
 })
 
 test('application glow follows its window and pointer movement has no ghost copies', async () => {
@@ -142,70 +146,64 @@ async function control(next: DesktopControlStatusDto) {
   }, next)
 }
 async function openSettingsWithoutComputerControls() {
-  if (!await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-open').click()
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByTestId('settings-start-fresh')).toBeVisible()
   for (const id of ['computer-settings', 'computer-use-state', 'computer-controls-open', 'computer-dialog', 'computer-control-start']) await expect(page.getByTestId(id)).toHaveCount(0)
 }
 async function openChat() {
-  if (!await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-open').click()
-  await openActivity(page, 'bots')
   const bots = await page.evaluate(() => window.engram.botsList())
-  await page.getByTestId(`bot-${bots.find(bot => bot.name === 'Computer review')!.id}`).click()
-  await expect(page.getByTestId('bots-input')).toBeVisible()
+  chat = await roomWindow(app, bots.find(bot => bot.name === 'Computer review')!.id)
+  await chat.reload()
+  await chat.setViewportSize({ width: 1440, height: 900 })
+  await expect(chat.getByTestId('bots-input')).toBeVisible()
 }
 
 test('the chat has no split panes, page dialog or computer picker: its + only attaches files', async () => {
   await openChat()
-  for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
-  await expect(page.getByTestId('mission-control')).toHaveCount(0)
-  await expect(page.getByTestId('mission-browser-dialog')).toHaveCount(0)
-  await expect(page.getByTestId('orbit-surface')).toHaveCount(0)
-  const chat = page.getByTestId('bots-view')
-  await expect(chat.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
-  for (const name of ['Add to conversation', 'Show website', 'Computer', 'Choose an app window']) await expect(chat.getByRole('button', { name, exact: true })).toHaveCount(0)
-  await expect(page.getByTestId('chat-add-menu')).toHaveCount(0)
-  await expect(page.getByTestId('composer-computer')).toHaveCount(0)
-  await expect(page.getByTestId('desktop-chat-pane')).toHaveCount(0)
-  await expect(page.getByTestId('computer-control-status')).toHaveCount(0)
+  for (const count of [1, 2, 4]) await expect(chat.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
+  await expect(chat.getByTestId('mission-control')).toHaveCount(0)
+  await expect(chat.getByTestId('mission-browser-dialog')).toHaveCount(0)
+  await expect(chat.getByTestId('orbit-surface')).toHaveCount(0)
+  const room = chat.getByTestId('room-view')
+  await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
+  for (const name of ['Add to conversation', 'Show website', 'Computer', 'Choose an app window']) await expect(room.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(chat.getByTestId('chat-add-menu')).toHaveCount(0)
+  await expect(chat.getByTestId('composer-computer')).toHaveCount(0)
+  await expect(chat.getByTestId('desktop-chat-pane')).toHaveCount(0)
+  await expect(chat.getByTestId('computer-control-status')).toHaveCount(0)
 })
 
 test('control stays out of the app even after Esc takes it back', async () => {
   await openChat()
   await control({ state: 'running', lane: 'bot-one', name: 'Excel', engine: 'claude', engineLabel: 'Claude' })
-  const banner = page.getByTestId('computer-control-status')
+  const banner = chat.getByTestId('computer-control-status')
   await expect(banner).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await chat.keyboard.press('Escape')
   await expect.poll(async () => (await state()).stops).toBe(1)
   await expect(banner).toHaveCount(0)
   expect((await state()).control).toMatchObject({ state: 'paused', resumable: false })
-  await page.keyboard.press('Escape')
+  await chat.keyboard.press('Escape')
   expect((await state()).stops).toBe(1)
 })
 
 test('terminal errors never add an in-app banner or bottom space at any width', async () => {
   await openChat()
   await control({ state: 'paused', lane: 'bot-one', engine: 'claude', engineLabel: 'Claude', resumable: true })
-  const banner = page.getByTestId('computer-control-status')
+  const banner = chat.getByTestId('computer-control-status')
   await expect(banner).toHaveCount(0)
   await control({ state: 'paused', lane: 'bot-one', name: 'Excel', engine: 'claude', engineLabel: 'Claude', resumable: false, reason: 'The app could not be read.' })
   await mkdir(join(TMP, 'desktop-control-ui'), { recursive: true })
   for (const width of [1440, 760]) {
-    await page.setViewportSize({ width, height: 900 })
-    if (width <= 900 && await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-close').click()
+    await chat.setViewportSize({ width, height: 900 })
     await expect(banner).toHaveCount(0)
-    await expect(page.getByTestId('computer-control-stop')).toHaveCount(0)
-    await expect(page.getByTestId('shell')).toHaveCSS('padding-bottom', '0px')
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    const png = await app.evaluate(async ({ BrowserWindow }) => {
-      const main = BrowserWindow.getAllWindows()[0]!
-      const image = await main.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
-      if (image.isEmpty()) throw new Error('The hidden fixture did not render a frame')
-      return image.toPNG().toString('base64')
-    })
-    await writeFile(join(TMP, 'desktop-control-ui', `electron-orbit-${width}.png`), Buffer.from(png, 'base64'))
+    await expect(chat.getByTestId('computer-control-stop')).toHaveCount(0)
+    await expect(chat.getByTestId('room-shell')).toHaveCSS('padding-bottom', '0px')
+    expect(await chat.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const png = await windowPng(app, chat)
+    expect(png.length).toBeGreaterThan(0)
+    await writeFile(join(TMP, 'desktop-control-ui', `electron-orbit-${width}.png`), png)
   }
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await chat.setViewportSize({ width: 1440, height: 900 })
 })
 
 test('settings show no computer use state or permission switch and computer use stays on', async () => {
@@ -218,6 +216,7 @@ test('settings show no computer use state or permission switch and computer use 
   await expect(page.getByTestId('setting-computer-use')).toHaveCount(0)
   await expect(settings).not.toContainText('Claude is controlling your computer')
   await expect(page.getByTestId('computer-control-status')).toHaveCount(0)
+  await expect(chat.getByTestId('computer-control-status')).toHaveCount(0)
   await page.evaluate(() => window.engram.settingsSet({ computerUse: false }))
   await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then((value) => value.computerUse))).toBe(true)
   await control({ state: 'idle' })
@@ -231,16 +230,16 @@ test('session app previews stay inside the conversation and preserve drafts', as
   const one = bots.find(bot => bot.name === 'Computer review')!
   const two = bots.find(bot => bot.name === 'Planning review')!
   const windows = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
-  await page.getByTestId('bots-input').fill('Keep my draft')
-  await page.getByTestId('bots-input').focus()
+  await chat.getByTestId('bots-input').fill('Keep my draft')
+  await chat.getByTestId('bots-input').focus()
   const frames = [one, two].map((bot, i) => ({ id: `frame-${i}`, lane: `bot-${bot.id}`, title: `Owned app ${i}`, at: Date.now() }))
   await app.evaluate(({ BrowserWindow }, frames) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'desktop:preview', frames })
   }, frames)
-  const preview = page.getByTestId('preview-card')
+  const preview = chat.getByTestId('preview-card')
   await expect(preview).toHaveAttribute('data-lane', `bot-${one.id}`)
-  await expect(page.getByTestId('bots-input')).toBeFocused()
-  await expect(page.getByTestId('preview-card')).toBeVisible()
+  await expect(chat.getByTestId('bots-input')).toBeFocused()
+  await expect(chat.getByTestId('preview-card')).toBeVisible()
   await expect(preview).toContainText('Owned app 0')
   await expect(preview).not.toContainText('Owned app 1')
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(windows)
@@ -248,26 +247,26 @@ test('session app previews stay inside the conversation and preserve drafts', as
     const box = element.getBoundingClientRect(), parent = element.closest('.bots-chat')!.getBoundingClientRect()
     return box.left >= parent.left && box.right <= parent.right && box.top >= parent.top && box.bottom <= parent.bottom
   })).toBe(true)
-  await page.setViewportSize({ width: 1000, height: 600 })
+  await chat.setViewportSize({ width: 1000, height: 600 })
   expect(await preview.locator('.preview-card-stage').evaluate(element => {
     const box = element.getBoundingClientRect(), parent = element.closest('.preview-card')!.getBoundingClientRect()
     return box.bottom <= parent.bottom
   })).toBe(true)
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await chat.setViewportSize({ width: 1440, height: 900 })
   await preview.getByRole('button', { name: 'Hide preview' }).click()
   await expect(preview).toHaveCount(0)
-  await page.getByTestId('preview-card-reopen').click()
+  await chat.getByTestId('preview-card-reopen').click()
   await expect(preview).toBeVisible()
-  await expect(page.getByTestId('bots-input')).toHaveValue('Keep my draft')
-  await expect(page.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
-  await expect(page.getByTestId('computer-controls-open')).toHaveCount(0)
+  await expect(chat.getByTestId('bots-input')).toHaveValue('Keep my draft')
+  await expect(chat.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
+  await expect(chat.getByTestId('computer-controls-open')).toHaveCount(0)
   await openSettingsWithoutComputerControls()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
   await openSettingsWithoutComputerControls()
   await page.getByTestId('settings-view').getByRole('button', { name: 'Close settings', exact: true }).click()
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
-  await expect(page.getByTestId('bots-input')).toHaveValue('Keep my draft')
+  await expect(chat.getByTestId('bots-input')).toHaveValue('Keep my draft')
 })
 
 test('foreground access requires the explicit session control button', async () => {
@@ -287,16 +286,16 @@ test('foreground access requires the explicit session control button', async () 
       const state = (globalThis as MockGlobal).desktopMock
       state.resumes++
       state.control = { state: 'ready', lane }
-      BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'desktop:control', control: state.control })
+      for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'desktop:control', control: state.control })
       return state.control
     })
   }, `bot-${bot.id}`)
-  await page.reload()
-  await page.getByTestId(`bot-${bot.id}`).click()
+  chat = await roomWindow(app, bot.id)
+  await chat.reload()
   expect((await state()).resumes).toBe(0)
-  await expect(page.getByTestId('bots-input')).toBeVisible()
-  await expect(page.getByTestId('computer-controls-open')).toHaveCount(0)
-  const card = page.getByTestId('bots-thread').getByTestId('permission-card')
+  await expect(chat.getByTestId('bots-input')).toBeVisible()
+  await expect(chat.getByTestId('computer-controls-open')).toHaveCount(0)
+  const card = chat.getByTestId('bots-thread').getByTestId('permission-card')
   await expect(card).toContainText('Allow Openus to use this app')
   expect((await state()).resumes).toBe(0)
   await card.getByTestId('permission-card-open').click()
@@ -309,14 +308,14 @@ test('foreground access requires the explicit session control button', async () 
 test('a delayed first-run tour does not cover a conversation already in use', async () => {
   await page.evaluate(() => localStorage.removeItem('engram.tour.done'))
   await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await expect(page.getByTestId('tour-overlay')).toHaveCount(0)
   expect(await page.evaluate(() => 'tourEligible' in window.engram)).toBe(false)
-  const bot = await page.evaluate(async () => (await window.engram.botsList()).find(bot => bot.name === 'Computer review')!)
-  await page.getByTestId(`bot-${bot.id}`).click()
-  await page.getByTestId('bots-input').fill('Keep typing without an introductory overlay')
-  await page.getByTestId('bots-input').press('End')
-  await page.waitForTimeout(1100)
+  await openChat()
+  await chat.getByTestId('bots-input').fill('Keep typing without an introductory overlay')
+  await chat.getByTestId('bots-input').press('End')
+  await chat.waitForTimeout(1100)
+  await expect(chat.getByTestId('tour-overlay')).toHaveCount(0)
   await expect(page.getByTestId('tour-overlay')).toHaveCount(0)
-  await expect(page.getByTestId('bots-input')).toHaveValue('Keep typing without an introductory overlay')
+  await expect(chat.getByTestId('bots-input')).toHaveValue('Keep typing without an introductory overlay')
 })

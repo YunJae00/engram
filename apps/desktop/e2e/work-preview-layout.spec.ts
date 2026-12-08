@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, createTask, initVault, resetBotsToV2, updateT
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 test('app previews stack, promote back cards and stay inside the chat of each bot, minimized and expanded', async () => {
@@ -24,8 +25,7 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'preview-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    let page = await roomWindow(app, bots[0]!.id)
     const size = { width: 1280, height: 720 }
     const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toDataURL(), size)
     const frames = bots.map((bot, index) => ({ id: `bot-${bot.id}:window:${index}`, lane: `bot-${bot.id}`, title: `Owned app ${index + 1}`, at: Date.now(), captureState: 'ready', current: false, data }))
@@ -36,11 +36,10 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       ipcMain.handle('native:enabled', () => false)
     }, frames)
     await page.reload()
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bots[0]!.id}`).click()
-    const full = page.locator('.bots-chat')
-    const preview = full.getByTestId('preview-card')
+    await expect(page.getByTestId('room-view')).toBeVisible()
+    await windowSize(app, page, 1440, 900)
+    let full = page.locator('.bots-chat')
+    let preview = full.getByTestId('preview-card')
     await expect(preview).toBeVisible()
     await expect(full.getByTestId('task-approvals')).toBeVisible()
     const check = async (chat: Locator, name: string) => {
@@ -78,18 +77,10 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
             return bottom <= preview.top || top >= preview.bottom || box.right <= preview.left || box.left >= preview.right
           })
       })).toBe(true)
-      const image = await app.evaluate(async ({ BrowserWindow }) => {
-        const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-        await window.webContents.capturePage()
-        await new Promise(resolve => setTimeout(resolve, 400))
-        return (await window.webContents.capturePage()).toPNG().toString('base64')
-      })
-      await writeFile(join(TMP, 'preview-captures-109', `${name}.png`), Buffer.from(image, 'base64'))
+      await page.waitForTimeout(400)
+      await writeFile(join(TMP, 'preview-captures-109', `${name}.png`), await windowPng(app, page))
     }
-    const emit = async (events: unknown[]) => app.evaluate(({ BrowserWindow }, events) => {
-      const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-      for (const event of events) window.webContents.send('engram:event', event)
-    }, events)
+    const emit = async (events: Record<string, unknown>[]) => { for (const event of events) await sendEngramEvent(app, event) }
     const lane = `bot-${bots[0]!.id}`
     const web = { type: 'agent:frame', lane, url: 'https://example.test/preview', data: data.split(',')[1], ...size }
     const expand = async () => {
@@ -163,10 +154,10 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       await emit([{ type: 'desktop:preview', frames }])
       await expect(full.getByTestId('preview-deck').locator('[data-position]')).toHaveCount(2)
       for (const width of [620, 948, 1400]) {
-        await app.evaluate(({ BrowserWindow }, width) => { const win = BrowserWindow.getAllWindows()[0]!; win.setMinimumSize(600, 500); win.setSize(width, 600) }, width)
+        await windowSize(app, page, width, 600)
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
         await expect.poll(() => page.evaluate(() => innerHeight)).toBe(600)
-        if (width <= 900 && await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
+        await expect(page.getByTestId('app-sidebar')).toHaveCount(0)
         await check(full, `${theme}-width-${width}`)
       }
       await preview.getByRole('button', { name: 'Collapse preview' }).click()
@@ -182,8 +173,7 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       await emit([{ type: 'bot:working', channel: lane, working: true }])
       await expect(preview).toHaveCount(0)
       await expect(page.getByTestId('preview-card-reopen')).toBeVisible()
-      const shot = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!.webContents.capturePage()).toPNG().toString('base64'))
-      await writeFile(join(TMP, 'preview-captures-109', `${theme}-hidden.png`), Buffer.from(shot, 'base64'))
+      await writeFile(join(TMP, 'preview-captures-109', `${theme}-hidden.png`), await windowPng(app, page))
       await page.getByTestId('preview-card-reopen').click()
       await expect(preview).toBeVisible()
       await emit([{ type: 'bot:working', channel: lane, working: true }])
@@ -192,16 +182,22 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       await emit([{ type: 'bot:working', channel: lane, working: false }])
       await expect(preview).toBeVisible()
       await expect(preview).toContainText('Last snapshot')
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
+      await windowSize(app, page, 1400, 900)
       for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
-      await openActivity(page, 'bots')
-      await page.getByTestId(`bot-${bots[1]!.id}`).click()
+      const first = page
+      page = await roomWindow(app, bots[1]!.id)
+      full = page.locator('.bots-chat')
+      preview = full.getByTestId('preview-card')
+      await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
+      await windowSize(app, page, 1400, 900)
       await expect(full.locator('[data-testid=preview-card], [data-testid=preview-card-collapsed]')).toBeVisible()
       await expect(full.getByTestId('task-approvals')).toBeVisible()
       await expect(full).toContainText('Owned app 2')
       await expect(full).not.toContainText('Owned app 1')
       await check(full, `${theme}-split`)
-      await page.getByTestId(`bot-${bots[0]!.id}`).click()
+      page = first
+      full = page.locator('.bots-chat')
+      preview = full.getByTestId('preview-card')
       await emit([{ type: 'bot:working', channel: lane, working: true }])
       await expand()
       await expect(full).toContainText('Owned app 1')
@@ -209,14 +205,12 @@ test('app previews stack, promote back cards and stay inside the chat of each bo
       await emit([{ type: 'press:ask', channel: lane, words: 'Confirm local action', host: 'example.test' }])
       await expect(full.getByTestId('preview-card')).toBeVisible()
       for (const width of [620, 948, 1400]) {
-        await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setSize(width, 600), width)
+        await windowSize(app, page, width, 600)
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
         await expect.poll(() => page.evaluate(() => innerHeight)).toBe(600)
-        if (width <= 900 && await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
         await check(full, `${theme}-split-width-${width}`)
       }
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
-      await openActivity(page, 'bots')
+      await windowSize(app, page, 1400, 900)
       await emit([{ type: 'chat:done', channel: lane, text: 'Preview complete.' }])
       const webCard = page.locator('[data-testid="preview-card"][data-source="web"]')
       if (theme === 'light') {
@@ -240,13 +234,11 @@ test('a finished web card in the chat view keeps its label and snapshot age apar
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'preview-caption-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const page = await roomWindow(app, bot.id)
     await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('native:enabled'); ipcMain.handle('native:enabled', () => false) })
     await page.reload()
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900))
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
+    await expect(page.getByTestId('room-view')).toBeVisible()
+    await windowSize(app, page, 1440, 900)
     for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
     const mini = page.locator('.bots-chat')
     await expect(mini).toBeVisible()
@@ -254,20 +246,14 @@ test('a finished web card in the chat view keeps its label and snapshot age apar
     const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0xf0), size).toDataURL(), size)
     const lane = `bot-${bot.id}`
     const url = 'https://a-very-long-subdomain-name.en.wikipedia.org/wiki/Page'
-    await app.evaluate(({ BrowserWindow }, events) => {
-      const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-      for (const event of events) window.webContents.send('engram:event', event)
-    }, [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Page' },
-      { type: 'agent:frame', lane, url, data: data.split(',')[1], ...size }])
+    for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: Page' },
+      { type: 'agent:frame', lane, url, data: data.split(',')[1], ...size }]) await sendEngramEvent(app, event)
     const card = mini.getByTestId('preview-card')
     const collapsed = mini.getByTestId('preview-card-collapsed')
     await expect(card.or(collapsed)).toBeVisible()
     if (await collapsed.isVisible()) await collapsed.click()
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '')
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-      window.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false })
-    }, lane)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
     await expect(card.locator('.preview-card-stale')).toBeVisible()
     await expect.poll(() => card.evaluate(element => Math.round(element.getBoundingClientRect().width))).toBe(320)
     const boxes = await card.evaluate(element => {

@@ -3,17 +3,18 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const MARK = 'PERMISSION-CARD'
 const PANE = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
 const TURNS: Array<[role: 'user' | 'assistant', text: string]> = []
-for (let index = 0; index < 12; index++) TURNS.push(['user', `Read the KakaoTalk window and tell me what message ${index + 1} says.`], ['assistant', `Message ${index + 1} is a short note about lunch plans and a meeting time later this week.`])
+for (let index = 0; index < 12; index++) TURNS.push(['user', `Read the Chat app window and tell me what message ${index + 1} says.`], ['assistant', `Message ${index + 1} is a short note about lunch plans and a meeting time later this week.`])
 type Box = { left: number; top: number; right: number; bottom: number }
 type Window = Record<string, unknown>
 
-async function launch(name: string): Promise<{ app: ElectronApplication; page: Page; lane: string; cleanup: () => Promise<void> }> {
+async function launch(name: string): Promise<{ app: ElectronApplication; page: Page; bot: string; lane: string; cleanup: () => Promise<void> }> {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, `permission-card-${name}-`))
   const userData = await mkdtemp(join(TMP, `permission-card-${name}-user-`))
@@ -22,16 +23,12 @@ async function launch(name: string): Promise<{ app: ElectronApplication; page: P
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_TEST_PERMISSIONS: '1' },
   })
-  const page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect((await listWindow(app)).getByTestId('list-window')).toBeVisible()
   const bot = await createBot(paths, { name: 'Desk' })
   const start = Date.now() - 3_600_000
   for (const [index, [role, text]] of TURNS.entries()) await appendBotTurn(paths, bot.id, { role, text, at: new Date(start + index * 60_000).toISOString() })
-  await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1360, 860))
-  await openActivity(page, 'bots')
-  await page.getByTestId(`bot-${bot.id}`).click()
+  const page = await roomWindow(app, bot.id)
+  await windowSize(app, page, 1360, 860)
   await expect(page.locator('.bots-thread')).toContainText(TURNS.at(-1)![1])
   await app.evaluate(({ shell }) => {
     const opened: string[] = []
@@ -40,25 +37,25 @@ async function launch(name: string): Promise<{ app: ElectronApplication; page: P
   })
   expect(await app.evaluate(({ shell }) => String(shell.openExternal).includes('opened'))).toBe(true)
   const cleanup = async () => { await closeTestApp(app); await rm(vault, { recursive: true, force: true }); await rm(userData, { recursive: true, force: true }) }
-  return { app, page, lane: `bot-${bot.id}`, cleanup }
+  return { app, page, bot: bot.id, lane: `bot-${bot.id}`, cleanup }
 }
 
 async function startStep(app: ElectronApplication, lane: string): Promise<void> {
   await app.evaluate(({ BrowserWindow }, lane) => {
-    const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-    for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'look_desktop: KakaoTalk' }]) window.webContents.send('engram:event', event)
+    const send = (event: Record<string, unknown>) => { for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', event) }
+    for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'look_desktop: Chat app' }]) send(event)
     const self = globalThis as Window
     self.__waited = undefined
-    void (self.__engramPermissionWait as (lane: string, name: string, task: string) => Promise<string>)(lane, 'screenRecording', 'Read the KakaoTalk window')
+    void (self.__engramPermissionWait as (lane: string, name: string, task: string) => Promise<string>)(lane, 'screenRecording', 'Read the Chat app window')
       .then(result => {
         self.__waited = result
-        if (result === 'on') window.webContents.send('engram:event', { type: 'bot:step', channel: lane, line: 'read_desktop: KakaoTalk' })
+        if (result === 'on') send({ type: 'bot:step', channel: lane, line: 'read_desktop: Chat app' })
       })
   }, lane)
 }
 
 test('a missing permission shows one card with a settings button', async () => {
-  const { app, page, lane, cleanup } = await launch('show')
+  const { app, page, bot, lane, cleanup } = await launch('show')
   try {
     const thread = page.locator('.bots-thread')
     await thread.evaluate(node => { node.scrollTop = 0 })
@@ -86,11 +83,10 @@ test('a missing permission shows one card with a settings button', async () => {
     await page.getByTestId('permission-card-open').click()
     await expect.poll(() => app.evaluate(() => (globalThis as Window).__opened)).toEqual([PANE])
 
-    await openActivity(page, 'list')
-    await openActivity(page, 'bots')
-    await expect(page.getByTestId('permission-card')).toHaveCount(1)
-    const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString('base64'))
-    await test.info().attach(MARK, { body: Buffer.from(png, 'base64'), contentType: 'image/png' })
+    await Promise.all([page.waitForEvent('close'), page.evaluate(() => window.close())])
+    const reopened = await roomWindow(app, bot)
+    await expect(reopened.getByTestId('permission-card')).toHaveCount(1)
+    await test.info().attach(MARK, { body: await windowPng(app, reopened), contentType: 'image/png' })
   } finally { await cleanup() }
 })
 
@@ -106,7 +102,7 @@ test('the card leaves when the permission turns on', async () => {
     await app.evaluate(() => { (globalThis as Window).__engramPermissionState = { accessibility: true, screenRecording: true, inputMonitoring: true } })
     await expect(page.getByTestId('permission-card')).toHaveCount(0, { timeout: 15_000 })
     await expect.poll(() => app.evaluate(() => (globalThis as Window).__waited)).toBe('on')
-    await expect(page.getByTestId('bots-thinking')).toHaveAttribute('aria-label', 'Thinking')
+    await expect(page.getByTestId('room-status')).toBeVisible()
     await expect(page.locator('.bots-thread')).toContainText(TURNS.at(-1)![1])
     expect(await app.evaluate(() => (globalThis as Window).__opened)).toEqual([])
   } finally { await cleanup() }

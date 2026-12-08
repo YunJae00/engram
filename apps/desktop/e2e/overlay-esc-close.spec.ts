@@ -3,199 +3,165 @@ import { createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
-let app: ElectronApplication, page: Page, project: string, botId: string
+let app: ElectronApplication, page: Page, room: Page, botId: string
 const seats: string[] = []
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const NARROW = { width: 780, height: 720 }, WIDE = { width: 1280, height: 900 }
 
 test.beforeAll(async () => {
   await mkdir(tmp, { recursive: true })
-  const vault = await mkdtemp(join(tmp, 'e2e-overlay-esc-vault-'))
-  project = await mkdtemp(join(tmp, 'e2e-overlay-esc-project-'))
-  await writeFile(join(project, 'example.ts'), 'export const answer = 42\n')
+  const vault = await mkdtemp(join(tmp, 'e2e-overlay-esc-vault-')), userData = await mkdtemp(join(tmp, 'e2e-overlay-esc-data-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   const paths = await initVault(vault, { git: false })
   await resetBotsToV2(paths)
   for (const name of ['Overlay chat', 'Second chat', 'Third chat', 'Fourth chat']) seats.push((await createBot(paths, { name })).id)
   botId = seats[0]!
-  app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-overlay-esc-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_DEVELOPER_FIXTURE: '1' } })
-  page = await app.firstWindow()
-  await page.evaluate(ids => { localStorage.setItem('engram.tour.done', '1'); localStorage.setItem('engram.mission.slots', JSON.stringify(ids)) }, seats)
-  await expect(page.getByTestId('shell')).toBeVisible()
+  app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_DEVELOPER_FIXTURE: '1' } })
+  page = await listWindow(app)
+  await page.evaluate(() => { localStorage.setItem('engram.tour.done', '1') })
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await page.setViewportSize(NARROW)
+  room = await roomWindow(app, botId)
+  await room.setViewportSize(NARROW)
 })
 test.afterAll(async () => { await closeTestApp(app) })
 
-async function screenshot(file: string) {
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-    await window.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(tmp, file), Buffer.from(png, 'base64'))
+async function screenshot(shown: Page, file: string) {
+  await shown.waitForTimeout(400)
+  await writeFile(join(tmp, file), await windowPng(app, shown))
 }
-const sidebar = () => page.getByTestId('app-sidebar')
-const scrim = () => page.locator('.sidebar-scrim')
-const composer = () => page.locator('[data-testid="bots-input"], [data-testid="welcome-input"]').first()
-async function expectOpen() { await expect(sidebar()).toHaveAttribute('aria-hidden', 'false') }
-async function expectClosed() { await expect(sidebar()).toHaveAttribute('aria-hidden', 'true'); await expect(scrim()).toHaveCount(0) }
-async function openByPointer() {
-  if (await sidebar().getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
-  await expectOpen()
+const row = () => page.getByTestId(`list-row-${botId}`).locator('button')
+const sheet = () => page.getByTestId('profile-sheet')
+const menu = () => page.getByTestId('list-plus-menu')
+const composer = () => room.getByTestId('bots-input')
+async function expectNoSidebar(shown: Page) {
+  for (const id of ['app-sidebar', 'app-sidebar-open', 'app-sidebar-close']) await expect(shown.getByTestId(id)).toHaveCount(0)
+  await expect(shown.locator('.sidebar-scrim')).toHaveCount(0)
 }
 async function typesInto(field: Locator, text: string) {
   await expect(field).toBeFocused()
-  await page.keyboard.type(text)
+  await field.page().keyboard.type(text)
   await expect(field).toHaveValue(new RegExp(`${text}$`))
 }
 
-test('keyboard open, Esc closes and typing lands in the composer', async () => {
-  if (await sidebar().getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
-  await expectClosed()
-  await page.keyboard.press('ControlOrMeta+B')
-  await expectOpen()
-  await screenshot('overlay-esc-before.png')
-  await expect(page.getByTestId('sidebar-search-toggle')).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Search conversations' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expectClosed()
+test('the old sidebar shortcut opens nothing in the room, Esc leaves the composer and typing lands there', async () => {
+  await composer().click()
+  await room.keyboard.press('ControlOrMeta+B')
+  await expectNoSidebar(room)
+  await screenshot(room, 'overlay-esc-before.png')
+  await expect(room.getByRole('textbox', { name: 'Search conversations' })).toHaveCount(0)
+  await room.keyboard.press('Escape')
+  await expectNoSidebar(room)
   await typesInto(composer(), 'hello')
-  await screenshot('overlay-esc-after.png')
+  await screenshot(room, 'overlay-esc-after.png')
 })
 
-test('pointer open and scrim click return focus to the composer', async () => {
-  await openByPointer()
-  await scrim().click({ position: { x: 700, y: 300 } })
-  await expectClosed()
-  await typesInto(composer(), 'pointer')
+test('a profile sheet opened by pointer closes on a scrim click', async () => {
+  await row().click({ button: 'right' })
+  await expect(sheet()).toBeVisible()
+  await page.locator('.sheet-scrim').click({ position: { x: 4, y: 4 } })
+  await expect(sheet()).toHaveCount(0)
 })
 
-test('pointer open then Esc closes', async () => {
-  await openByPointer()
+test('the plus menu opened by pointer closes on Esc', async () => {
+  await page.getByTestId('list-plus').click()
+  await expect(menu()).toBeVisible()
   await page.keyboard.press('Escape')
-  await expectClosed()
-  await typesInto(composer(), 'esc')
+  await expect(menu()).toHaveCount(0)
 })
 
-test('the old palette shortcut opens nothing, and the new-bot dialog above the sidebar takes the first Esc', async () => {
-  await openByPointer()
+test('the old palette shortcut opens nothing, and New bot opens a room with no dialog to dismiss', async () => {
   await page.keyboard.press('ControlOrMeta+Shift+P')
   await expect(page.getByTestId('palette-input')).toHaveCount(0)
-  await expectOpen()
-  await page.getByTestId('sidebar-create').click()
-  const dialog = page.getByTestId('create-bot-dialog')
-  await expect(dialog).toBeVisible()
+  const before = await page.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
+  await page.getByTestId('list-plus').click()
+  const [opened] = await Promise.all([app.waitForEvent('window', { predicate: win => win.url().includes('#room/') }), page.getByTestId('list-new-bot').click()])
+  await expect(opened.getByTestId('room-view')).toBeAttached()
+  for (const shown of [page, opened]) await expect(shown.getByTestId('create-bot-dialog')).toHaveCount(0)
+  await expect(menu()).toHaveCount(0)
+  const after = await page.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
+  expect(after.filter(id => !before.includes(id))).toHaveLength(1)
   await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expectOpen()
-  await page.keyboard.press('Escape')
-  await expectClosed()
+  await expect(page.getByTestId('list-window')).toBeVisible()
 })
 
-test('right-clicking a sidebar row opens no menu, and Esc closes the sidebar', async () => {
-  await openByPointer()
-  const trigger = page.getByTestId(`bot-${botId}`)
-  await trigger.click({ button: 'right' })
-  await expect(page.locator('.sidebar-menu')).toHaveCount(0)
-  await expectOpen()
-  await expect(trigger).toBeVisible()
+test('right-clicking a row opens its profile, not a menu, and Esc closes it', async () => {
+  await row().click({ button: 'right' })
+  await expect(page.locator('.sidebar-menu, [role="menu"]')).toHaveCount(0)
+  await expect(sheet()).toBeVisible()
   await page.keyboard.press('Escape')
-  await expectClosed()
-  await typesInto(composer(), 'row')
+  await expect(sheet()).toHaveCount(0)
+  await expect(row()).toBeVisible()
 })
 
-test('right-clicking empty sidebar space opens no create menu, and Esc closes the sidebar', async () => {
-  await openByPointer()
-  const scroll = page.locator('.sidebar-scroll')
-  const box = (await scroll.boundingBox())!
-  await scroll.click({ button: 'right', position: { x: 20, y: box.height - 4 } })
+test('right-clicking empty list space opens no create menu or sheet', async () => {
+  const body = page.locator('.list-body')
+  const box = (await body.boundingBox())!
+  await body.click({ button: 'right', position: { x: 20, y: box.height - 4 } })
   await expect(page.getByTestId('sidebar-space-new-folder')).toHaveCount(0)
-  await expect(page.locator('.sidebar-menu')).toHaveCount(0)
-  await expectOpen()
-  await page.keyboard.press('Escape')
-  await expectClosed()
+  await expect(page.locator('.sidebar-menu, [role="menu"]')).toHaveCount(0)
+  await expect(sheet()).toHaveCount(0)
 })
 
-test('IME composition Esc is ignored', async () => {
-  await openByPointer()
-  await page.getByTestId('sidebar-create').evaluate(input => {
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+test('IME composition Esc is ignored by an open sheet', async () => {
+  await row().click({ button: 'right' })
+  await expect(sheet()).toBeVisible()
+  await sheet().evaluate(node => {
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
     const legacy = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     Object.defineProperty(legacy, 'keyCode', { value: 229 })
-    input.dispatchEvent(legacy)
+    node.dispatchEvent(legacy)
   })
-  await expectOpen()
+  await expect(sheet()).toBeVisible()
   await page.keyboard.press('Escape')
-  await expectClosed()
+  await expect(sheet()).toHaveCount(0)
 })
 
-test('a focused field outside the sidebar keeps its own Esc', async () => {
-  await page.evaluate(() => {
-    const field = document.createElement('input')
-    field.dataset.testid = 'esc-owner'
-    field.addEventListener('keydown', event => { if (event.key === 'Escape') field.value = 'cancelled' })
-    document.querySelector('.canvas-slot:not([hidden])')!.prepend(field)
-    field.focus()
-  })
-  await page.keyboard.press('ControlOrMeta+B')
-  await expectOpen()
+test('the search field keeps its own Esc: it clears and closes the search only', async () => {
+  await page.getByTestId('list-search-open').click()
+  const search = page.getByTestId('list-search')
+  await typesInto(search, 'Overlay')
+  await expect(page.getByTestId(`list-row-${seats[1]!}`)).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('esc-owner')).toHaveValue('cancelled')
-  await expectOpen()
-  await page.getByTestId('esc-owner').evaluate(field => field.remove())
-  await page.keyboard.press('Escape')
-  await expectClosed()
+  await expect(search).toHaveCount(0)
+  await expect(page.getByTestId('list-search-open')).toBeVisible()
+  await expect(page.getByTestId(`list-row-${seats[1]!}`)).toBeVisible()
 })
 
-test('wide window and a resize while open keep the sidebar', async () => {
-  await page.setViewportSize(WIDE)
-  await openByPointer()
-  await page.keyboard.press('Escape')
-  await expectOpen()
-  await expect(page.getByTestId('shell')).toHaveClass(/sidebar-open/)
-  await screenshot('overlay-esc-wide.png')
-  await page.setViewportSize(NARROW)
-  await expectOpen()
-  await page.setViewportSize(WIDE)
-  await page.keyboard.press('Escape')
-  await expectOpen()
+test('a wide room and a resize keep one chat with no sidebar', async () => {
+  await room.setViewportSize(WIDE)
+  await expectNoSidebar(room)
+  await expect(composer()).toBeVisible()
+  await room.keyboard.press('Escape')
+  await expect(room.getByTestId('room-shell')).not.toHaveClass(/sidebar-open/)
+  await screenshot(room, 'overlay-esc-wide.png')
+  await room.setViewportSize(NARROW)
+  await expectNoSidebar(room)
+  await expect(composer()).toBeVisible()
 })
 
-test('the single chat composer receives focus after dismissal', async () => {
-  await openActivity(page, 'bots')
-  await expect(page.locator('.mission-tile')).toHaveCount(0)
-  await page.setViewportSize(NARROW)
-  await openByPointer()
-  await page.getByTestId(`bot-${botId}`).click()
-  const input = page.getByTestId('bots-input')
-  await expect(input).toBeVisible()
-  if (await sidebar().getAttribute('aria-hidden') === 'true') await openByPointer()
-  await page.keyboard.press('Escape')
-  await expectClosed()
-  await typesInto(input, 'single')
-  await openByPointer()
-  await scrim().click({ position: { x: 700, y: 300 } })
-  await expectClosed()
-  await expect(input).toBeFocused()
-  await screenshot('overlay-esc-single.png')
+test('Chat on a profile opens that room, closes the sheet and the room composer takes typing', async () => {
+  await expect(room.locator('.mission-tile')).toHaveCount(0)
+  await row().click({ button: 'right' })
+  await page.getByTestId('profile-chat').click()
+  await expect(sheet()).toHaveCount(0)
+  expect(app.windows().filter(win => win.url().endsWith(`#room/${encodeURIComponent(botId)}`))).toHaveLength(1)
+  await composer().click()
+  await typesInto(composer(), 'single')
+  await room.keyboard.press('Escape')
+  await expect(composer()).toBeFocused()
+  await screenshot(room, 'overlay-esc-single.png')
 })
 
-test('the Development message composer receives focus after dismissal', async () => {
-  await page.setViewportSize(WIDE)
-  await openByPointer()
-  await page.getByRole('button', { name: 'Developers mode', exact: true }).click()
-  await page.getByRole('button', { name: 'Enable Developers', exact: true }).click()
-  await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
-  await page.getByRole('button', { name: 'Add folder', exact: true }).click()
-  const message = page.getByRole('textbox', { name: 'Development message' })
-  await expect(message).toBeEnabled()
-  await page.setViewportSize(NARROW)
-  await openByPointer()
-  await page.keyboard.press('Escape')
-  await expectClosed()
-  await typesInto(message, 'devtext')
-  await screenshot('overlay-esc-developers.png')
+test('no Development composer or Developers mode is reachable from the list or the room', async () => {
+  for (const shown of [page, room]) {
+    await expect(shown.getByRole('button', { name: 'Developers mode', exact: true })).toHaveCount(0)
+    await expect(shown.getByRole('button', { name: 'Enable Developers', exact: true })).toHaveCount(0)
+    await expect(shown.getByRole('textbox', { name: 'Development message' })).toHaveCount(0)
+  }
+  await screenshot(page, 'overlay-esc-developers.png')
 })

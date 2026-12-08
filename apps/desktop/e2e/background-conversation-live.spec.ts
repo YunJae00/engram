@@ -6,7 +6,8 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBot, initVault } from 'core'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('a connected conversation edits an owned app while another conversation receives typing', async () => {
   test.skip(process.platform !== 'darwin' || process.env.ENGRAM_LIVE_BACKGROUND !== '1', 'Requires macOS and an explicitly selected connected provider')
@@ -31,50 +32,48 @@ test('a connected conversation edits an owned app while another conversation rec
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: data, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'auto', ENGRAM_HIDDEN: '0', ENGRAM_STEP_DETAIL: '1',
   } })
   try {
-    const page = await app.firstWindow({ timeout: 60000 })
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const list = await listWindow(app, 60000)
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await list.exposeFunction('recordBackgroundEvent', (event: typeof events[number]) => { events.push(event) })
+    await list.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordBackgroundEvent(event: unknown): Promise<void> }).recordBackgroundEvent(event) }))
+    const workerRoom = await roomWindow(app, worker.id, 60000)
+    await workerRoom.setViewportSize({ width: 1360, height: 900 })
+    await workerRoom.getByTestId('bots-input').fill('In the app window "Openus owned macOS fixture", change only the Fixture message field from "owned fixture initial" to "Background draft verified" and confirm the saved field value. Keep my keyboard focus in Openus. Also read the current Calculator display without changing it. Do not send anything or touch the password field.')
+    await workerRoom.getByTestId('bots-input').press('Enter')
+    await expect.poll(() => events.some(e => e.type === 'bot:step'), { timeout: 60000 }).toBe(true)
+    const page = await roomWindow(app, human.id, 60000)
     await page.setViewportSize({ width: 1360, height: 900 })
-    await page.exposeFunction('recordBackgroundEvent', (event: typeof events[number]) => { events.push(event) })
-    await page.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordBackgroundEvent(event: unknown): Promise<void> }).recordBackgroundEvent(event) }))
-    await app.evaluate(({ app, BrowserWindow }) => { app.focus({ steal: true }); BrowserWindow.getAllWindows()[0]!.focus() })
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${worker.id}`).click()
-    const focused = await app.evaluate(({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows()[0]!
+    const focused = await app.evaluate(({ app, BrowserWindow }, url) => {
+      const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
+      app.focus({ steal: true })
+      window.focus()
       ;(globalThis as unknown as { focusLosses: number }).focusLosses = 0
       window.on('blur', () => { (globalThis as unknown as { focusLosses: number }).focusLosses++ })
       return window.isFocused()
-    })
+    }, page.url())
     expect(focused).toBe(true)
-    await page.getByTestId('bots-input').fill('In the app window "Openus owned macOS fixture", change only the Fixture message field from "owned fixture initial" to "Background draft verified" and confirm the saved field value. Keep my keyboard focus in Openus. Also read the current Calculator display without changing it. Do not send anything or touch the password field.')
-    await page.getByTestId('bots-input').press('Enter')
-    await expect.poll(() => events.some(e => e.type === 'bot:step'), { timeout: 60000 }).toBe(true)
-    await page.getByTestId(`bot-${human.id}`).click()
     const input = page.getByTestId('bots-input')
     await input.focus()
     const draft = 'This stays in my own conversation. '
     const typing = input.pressSequentially(draft.repeat(20), { delay: 90, timeout: 120000 })
     await expect.poll(() => events.some(e => ['chat:done', 'chat:error'].includes(e.type) && e.channel === `bot-${worker.id}`), { timeout: 150000 }).toBe(true)
     await typing
-    if (await page.getByTestId('tour-skip').isVisible()) await page.getByTestId('tour-skip').click()
     await expect(input).toHaveValue(draft.repeat(20))
     await expect(page.getByTestId('preview-card')).toHaveCount(0)
     await page.screenshot({ path: join(data, 'human-session.png') })
     const focusLosses = await app.evaluate(() => (globalThis as unknown as { focusLosses: number }).focusLosses)
     expect(focusLosses).toBe(0)
-    await page.getByTestId(`bot-${worker.id}`).click()
-    const preview = page.getByTestId('preview-card')
+    const preview = workerRoom.getByTestId('preview-card')
     await expect(preview).toHaveAttribute('data-lane', `bot-${worker.id}`)
-    await page.screenshot({ path: join(data, 'worker-expanded.png') })
-    await expect(page.getByTestId('preview-card')).toBeVisible()
-    await expect(page.getByTestId('preview-deck').locator('[data-position]')).toHaveCount(2)
+    await workerRoom.screenshot({ path: join(data, 'worker-expanded.png') })
+    await expect(preview).toBeVisible()
+    await expect(workerRoom.getByTestId('preview-deck').locator('[data-position]')).toHaveCount(2)
     await expect(preview.locator('img')).toHaveCount(1)
     await expect(preview.locator('img').first()).toBeVisible()
-    await page.screenshot({ path: join(data, 'worker-result.png') })
+    await workerRoom.screenshot({ path: join(data, 'worker-result.png') })
     await preview.getByRole('button', { name: 'Hide preview' }).click()
     await expect(preview).toHaveCount(0)
-    await page.screenshot({ path: join(data, 'worker-dismissed.png') })
-    await page.getByTestId(`bot-${human.id}`).click()
+    await workerRoom.screenshot({ path: join(data, 'worker-dismissed.png') })
     await expect(page.getByTestId('bots-input')).toHaveValue(draft.repeat(20))
     const audit = (await Promise.all((await readdir(join(paths.cache, 'audit'))).filter(name => name.endsWith('.jsonl')).map(name => readFile(join(paths.cache, 'audit', name), 'utf8')))).join('\n')
     await writeFile(join(data, 'audit.jsonl'), audit)
@@ -90,7 +89,7 @@ test('a connected conversation edits an owned app while another conversation rec
     }
     expect(events.find(e => e.type === 'chat:done' && e.channel === `bot-${worker.id}`)?.text).toContain('Background draft verified')
     const windows = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => w.webContents.getURL()))
-    expect(windows).toHaveLength(1)
+    expect(windows).toHaveLength(3)
     const metadata = await app.evaluate(({ app }) => ({ version: app.getVersion(), packaged: app.isPackaged }))
     await writeFile(join(data, 'result.json'), JSON.stringify({ passed: true, metadata, focusLosses, windows, input: 'Synthetic Playwright typing; not physical human input', permission: 'CLI inherited; not standalone packaged authorization', setupIntervention: 'Focused the owned test Openus window before measuring; no activation after task start', events }, null, 2))
     console.log('BACKGROUND_CONVERSATION_EVIDENCE', data)

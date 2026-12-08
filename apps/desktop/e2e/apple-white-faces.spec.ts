@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity, openCreateBotDialog } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const M = 'APPLE-WHITE'
@@ -32,71 +33,54 @@ test('apple white chrome and larger faces', async () => {
   try {
     const paths = await initVault(vault, { git: false })
     await writeFile(join(userData, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'en' }))
-    app = await electron.launch({
-      args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
-      env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
-    })
-    const page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1360, 860))
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.getByTestId('shell')).toBeVisible()
     const start = Date.now() - 3_600_000
     const chat = await createBot(paths, { name: 'Chat' }, new Date(start))
     await appendBotTurn(paths, chat.id, { role: 'user', text: 'Summarize the news', at: new Date(start + 60_000).toISOString() })
     await appendBotTurn(paths, chat.id, { role: 'assistant', text: 'Here are three items.', at: new Date(start + 120_000).toISOString() })
     const empty = await createBot(paths, { name: 'Empty' }, new Date(start + 1000))
     await createBot(paths, { name: 'Third' }, new Date(start + 2000))
-    await page.reload()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-    await openActivity(page, 'bots')
-    const open = async (id: string) => {
-      const row = page.getByTestId(`bot-${id}`), earlier = page.getByTestId('sidebar-earlier')
-      if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-      await row.click()
-    }
+    app = await electron.launch({
+      args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
+      env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
+    })
+    const list = await listWindow(app)
+    await list.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await expect(list.locator('html')).toHaveAttribute('data-theme', 'light')
+    expect(await list.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--list-bg').trim()), `${M} list rail token`).toBe('#f5f5f7')
+    await face('list row', list.locator(`[data-testid="list-row-${chat.id}"] .face-bot > .bot-avatar`), 40)
+    await face('my profile', list.locator('[data-testid="list-profile"] .face'), 64)
 
-    await open(chat.id)
+    const page = await roomWindow(app, chat.id)
+    await windowSize(app, page, 1360, 860)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(page.locator('.bots-thread .bubble-msg.user')).toHaveCount(1)
+    expect(await bg(page, '.room-window'), `${M} room window`).toBe('rgb(255, 255, 255)')
     expect(await canvasBehind(page, '.bots-thread'), `${M} content canvas behind the thread`).toBe('rgb(255, 255, 255)')
     expect(await bg(page, '.bots-write .chat-write'), `${M} composer surface`).toBe('rgb(255, 255, 255)')
-    const rail = await bg(page, '.app-sidebar')
-    expect(rail, `${M} sidebar rail`).toBe('rgb(245, 245, 247)')
-    const selected = await bg(page, '.app-sidebar .sidebar-item.active')
-    expect(selected, `${M} selected sidebar row`).toBe('rgb(232, 232, 237)')
-    expect(selected, `${M} selected row differs from the rail`).not.toBe(rail)
-    expect(await bg(page, '.bots-thread .bubble-msg.user'), `${M} user bubble`).toBe('rgb(242, 242, 247)')
+    expect(await bg(page, '.bots-thread .bubble-msg.user'), `${M} user bubble`).toBe('rgb(10, 108, 220)')
+    expect(await page.locator('.bots-thread .bubble-msg.user').first().evaluate(node => getComputedStyle(node).color), `${M} user bubble text`).toBe('rgb(255, 255, 255)')
+    expect(await bg(page, '.bots-thread .bubble-msg.assistant'), `${M} answer bubble`).toBe('rgb(233, 233, 235)')
     expect(await page.locator('.bots-thread .bubble-msg.assistant').first().evaluate(node => getComputedStyle(node).color), `${M} body text`).toBe('rgb(28, 28, 30)')
-    expect(await page.evaluate(() => getComputedStyle(document.body).color), `${M} body color`).toBe('rgb(28, 28, 30)')
-
-    await face('sidebar row', page.locator(`[data-testid="bot-${chat.id}"] .sidebar-conversation-avatar > .bot-avatar`), 32)
+    await face('room head', page.locator('[data-testid="room-head"] .bot-avatar'), 32)
     await expect(page.getByTestId('bots-title-pill'), `${M} no title pill`).toHaveCount(0)
     await expect(page.getByTestId('bot-info-pane'), `${M} no info pane`).toHaveCount(0)
 
-    await open(empty.id)
-    await face('empty state', page.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .bot-avatar'), 80)
+    const blank = await roomWindow(app, empty.id)
+    await windowSize(app, blank, 1360, 860)
+    await face('empty state', blank.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .bot-avatar'), 80)
 
-    await openCreateBotDialog(page)
-    const dialog = page.locator('[role="dialog"][data-testid="create-bot-dialog"]')
-    await expect(dialog, `${M} create-bot-dialog opens`).toBeVisible()
-    await page.getByTestId('create-bot-name').fill('New')
-    expect(await dialog.getByTestId('create-bot-submit').evaluate(node => getComputedStyle(node).backgroundColor), `${M} primary CTA`).toBe('rgb(28, 28, 30)')
-    await face('create-bot-preview', dialog.locator('[data-testid="create-bot-preview"] .bot-avatar'), 80)
-    await dialog.getByTestId('create-bot-avatar-change').click()
-    await expect(dialog.locator('.avatar-picker-grid'), `${M} picker grid opens`).toBeVisible()
-    const grid = await dialog.evaluate(node => {
-      const rect = (el: Element) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height } }
-      const cells = [...node.querySelectorAll('.avatar-picker-cell')]
-      return { dialog: rect(node), cells: cells.map(rect), faces: cells.map(cell => rect(cell.querySelector('.bot-avatar')!).width), overflow: node.scrollWidth - node.clientWidth }
-    })
-    expect(grid.cells.length, `${M} avatar-picker-cell count`).toBe(8)
-    expect(new Set(grid.cells.map(cell => Math.round(cell.left))).size, `${M} picker has 4 columns`).toBe(4)
-    for (const cell of grid.cells) {
-      expect(Math.abs(cell.width - 56) <= 1 && Math.abs(cell.height - 56) <= 1, `${M} avatar-picker-cell ${cell.width}x${cell.height} should be 56`).toBe(true)
-      expect(cell.left >= grid.dialog.left && cell.right <= grid.dialog.right, `${M} avatar-picker-cell inside create-bot-dialog`).toBe(true)
-    }
-    for (const width of grid.faces) expect(width, `${M} picker face ${width} fills the cell`).toBeGreaterThanOrEqual(48)
-    expect(grid.overflow, `${M} create-bot-dialog has no horizontal overflow`).toBeLessThanOrEqual(0)
+    await list.getByTestId('list-plus').click()
+    const [made] = await Promise.all([
+      app.waitForEvent('window', { predicate: win => win.url().includes('#room/') && ![chat.id, empty.id].some(id => win.url().endsWith(`#room/${encodeURIComponent(id)}`)) }),
+      list.getByTestId('list-new-bot').click(),
+    ])
+    await expect(made.getByTestId('room-view')).toBeAttached()
+    await expect(list.getByTestId('create-bot-dialog'), `${M} no create-bot-dialog`).toHaveCount(0)
+    await expect(made.getByTestId('create-bot-dialog'), `${M} no create-bot-dialog in the room`).toHaveCount(0)
+    await windowSize(app, made, 1360, 860)
+    await face('new bot', made.locator('[data-testid="bot-empty"] .bot-avatar'), 80)
+    expect(await made.getByTestId('room-view').evaluate(node => node.scrollWidth - node.clientWidth), `${M} new room has no horizontal overflow`).toBeLessThanOrEqual(0)
   } finally {
     await closeTestApp(app)
     await rm(vault, { recursive: true, force: true })

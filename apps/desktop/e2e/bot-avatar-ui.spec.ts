@@ -2,14 +2,16 @@ import { expect, test, _electron as electron, type ElectronApplication, type Loc
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openWelcome } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
 let app: ElectronApplication | undefined
-let page: Page
+let list: Page
 const dirs: string[] = []
-const row = (id: string) => page.getByTestId(`bot-${id}`)
+const row = (id: string) => list.getByTestId(`list-row-${id}`)
+const rowFace = (id: string) => row(id).locator('.face-bot > .bot-avatar')
 
 async function square(locator: Locator, side: number): Promise<void> {
   const box = await locator.boundingBox()
@@ -18,17 +20,14 @@ async function square(locator: Locator, side: number): Promise<void> {
   expect(Math.abs(box!.height - side)).toBeLessThanOrEqual(1)
 }
 
-async function emit(id: string, working: boolean): Promise<void> {
-  await app!.evaluate(({ BrowserWindow }, event) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', event)
-  }, { type: 'bot:working', channel: `bot-${id}`, working })
+async function room(id: string): Promise<Page> {
+  const page = await roomWindow(app!, id)
+  await windowSize(app!, page, 1280, 800)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  return page
 }
 
-async function showEarlier(): Promise<void> {
-  const earlier = page.getByTestId('sidebar-earlier')
-  if (!await row('vis-chat').isVisible() && await earlier.isVisible()) await earlier.click()
-  await expect(row('vis-chat')).toBeVisible()
-}
+const emit = (id: string, working: boolean) => sendEngramEvent(app!, { type: 'bot:working', channel: `bot-${id}`, working })
 
 test.describe.serial('bot avatar ui', () => {
   test.beforeAll(async () => {
@@ -36,17 +35,14 @@ test.describe.serial('bot avatar ui', () => {
     const vault = await mkdtemp(join(TMP, 'e2e-bot-avatar-ui-')), profile = await mkdtemp(join(TMP, 'e2e-bot-avatar-ui-profile-'))
     dirs.push(vault, profile)
     await seedVisualVault(vault)
-    await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light' }))
+    await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'en' }))
     app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: {
       ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,
       ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
-    page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
-    if (!await page.evaluate(() => innerWidth === 1280 && innerHeight === 800)) await page.setViewportSize({ width: 1280, height: 800 })
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await expect(page.getByTestId('sidebar-create')).toBeEnabled()
+    list = await listWindow(app)
+    await list.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(list.getByTestId('list-window')).toBeVisible()
   })
 
   test.afterAll(async () => {
@@ -54,81 +50,65 @@ test.describe.serial('bot avatar ui', () => {
     for (const dir of dirs) await rm(dir, { recursive: true, force: true })
   })
 
-  test('welcome shows the primary bot at 80px', async () => {
-    await openWelcome(page)
-    const avatar = page.locator('[data-testid="bot-welcome"] .bot-welcome-mark .bot-avatar[data-size="64"][data-state="idle"]')
+  test('an empty room shows its bot at 80px as a rippling orb', async () => {
+    const page = await room('vis-new')
+    const avatar = page.locator('[data-testid="bot-empty"] > .bot-avatar[data-size="64"][data-state="idle"]')
     await expect(avatar).toBeVisible()
     await square(avatar, 80)
-    await expect(avatar.locator('.bot-avatar-primary')).toHaveCount(1)
     await expect(avatar.locator('.bot-orb')).toHaveCount(1)
     await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-master', 'full')
     await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-ripple', 'true')
     await expect(avatar.locator('canvas')).toHaveCount(0)
     await expect(avatar.locator('img')).toHaveCount(0)
-    await expect(page.locator('.bot-welcome-mark [data-icon="bot-face"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="bot-empty"] [data-icon="bot-face"]')).toHaveCount(0)
   })
 
-  test('sidebar rows show 32px curated avatars with the activity dot', async () => {
-    await showEarlier()
-    const avatar = row('vis-chat').locator('.sidebar-conversation-avatar > .bot-avatar[data-size="36"][data-state="idle"]')
+  test('list rows show 40px still orb faces with no activity icon', async () => {
+    const avatar = rowFace('vis-chat')
     await expect(avatar).toBeVisible()
-    await square(avatar, 32)
-    await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-motion', 'static')
-    await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-master', 'small')
-    await expect(avatar.locator('.bot-orb')).not.toHaveAttribute('data-ripple')
+    await square(avatar, 40)
+    await expect(avatar).toHaveAttribute('data-state', 'idle')
     await expect(avatar.locator('.bot-orb')).toHaveCount(1)
-    await expect(row('vis-chat').locator('.bot-avatar-primary')).toHaveCount(0)
-    await emit('vis-chat', true)
-    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-activity-icon[data-state="running"]')).toBeVisible()
-    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-avatar[data-state="working"]')).toBeVisible()
-    await expect(row('vis-chat').locator('.bot-orb')).toHaveAttribute('data-motion', 'working')
-    await expect(row('vis-chat').locator('.bot-orb-work')).toHaveCSS('opacity', '1')
-    await emit('vis-chat', false)
-    await expect(row('vis-chat').locator('.bot-orb')).toHaveAttribute('data-motion', 'static')
-    await expect(row('vis-chat').locator('.bot-orb-work')).toHaveCSS('opacity', '0')
-    await expect(row('vis-chat').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
-    await expect(row('vis-chat').locator('.sidebar-conversation-avatar > .bot-activity-icon')).toHaveCount(0)
-    await expect(row('vis-primary').locator('.bot-avatar .bot-avatar-primary')).toBeVisible()
-    await expect(page.locator('[data-testid="app-sidebar"] .bot-avatar:not(:has(.bot-orb))')).toHaveCount(0)
-    await expect(page.locator('[data-testid="app-sidebar"] .sidebar-conversation-avatar [data-icon="bot-face"]')).toHaveCount(0)
+    await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-master', 'full')
+    await expect(avatar.locator('.bot-orb')).not.toHaveAttribute('data-ripple')
+    await expect(avatar.locator('.bot-orb-work')).toHaveCSS('opacity', '0')
+    await expect(row('vis-chat').locator('.bot-avatar-primary, .bot-activity-icon')).toHaveCount(0)
+    await expect(list.locator('[data-testid="list-section-mine"] .face-bot > .bot-avatar:not(:has(.bot-orb))')).toHaveCount(0)
+    await expect(list.locator('[data-testid="list-section-mine"] [data-icon="bot-face"]')).toHaveCount(0)
   })
 
-  test('a working bot shows the working avatar', async () => {
+  test('a working bot says so in its room while the faces stay still', async () => {
+    const page = await room('vis-budget')
+    const head = page.getByTestId('room-head').locator('.bot-avatar')
+    await expect(head).toBeVisible()
+    await square(head, 32)
     await emit('vis-budget', true)
-    await expect(row('vis-budget').locator('.bot-avatar[data-state="working"]')).toBeVisible()
-    await expect(row('vis-budget').locator('.sidebar-conversation-avatar > .bot-activity-icon[data-state="running"]')).toBeVisible()
-    await expect(row('vis-chat').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
+    await expect(page.getByTestId('room-status')).toHaveText('Working')
+    await expect(head).toHaveAttribute('data-state', 'idle')
+    await expect(head.locator('.bot-orb')).toHaveAttribute('data-motion', 'static')
+    await expect(rowFace('vis-budget')).toHaveAttribute('data-state', 'idle')
+    await emit('vis-budget', false)
+    await expect(page.getByTestId('room-status')).toHaveCount(0)
   })
 
-  test('the primary star badge stays clear of the activity indicator', async () => {
-    const badge = row('vis-primary').locator('.bot-avatar .bot-avatar-primary')
-    const indicator = row('vis-primary').locator('.sidebar-conversation-avatar > .bot-activity-icon')
-    const clear = async (state: string) => {
-      await expect(indicator).toHaveAttribute('data-state', state)
-      await expect(badge).toBeVisible()
-      const [a, b] = [await badge.boundingBox(), await indicator.boundingBox()]
-      expect(a && b).toBeTruthy()
-      const overlap = a!.x < b!.x + b!.width && b!.x < a!.x + a!.width && a!.y < b!.y + b!.height && b!.y < a!.y + a!.height
-      expect(overlap, `${state}: badge ${JSON.stringify(a)} indicator ${JSON.stringify(b)}`).toBe(false)
-      const hit = await badge.evaluate((el) => {
-        const r = el.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-        return !!top && (el === top || el.contains(top))
-      })
-      expect(hit, `${state}: badge centre is covered`).toBe(true)
-    }
+  test('the lead comes first in My bots and a failed run leaves its room quiet', async () => {
+    await expect(list.locator('[data-testid="list-section-mine"] .list-row').first()).toHaveAttribute('data-testid', 'list-row-vis-primary')
+    await expect(rowFace('vis-primary').locator('.bot-orb')).toHaveCount(1)
+    const page = await room('vis-primary')
     await emit('vis-primary', true)
-    await clear('running')
-    await app!.evaluate(({ BrowserWindow }, event) => {
-      for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', event)
-    }, { type: 'chat:error', channel: 'bot-vis-primary', message: 'Could not finish' })
+    await expect(page.getByTestId('room-status')).toBeVisible()
+    await sendEngramEvent(app!, { type: 'chat:error', channel: 'bot-vis-primary', message: 'Could not finish' })
     await emit('vis-primary', false)
-    await clear('error')
+    await expect(page.getByTestId('room-status')).toHaveCount(0)
+    await expect(page.getByTestId('room-head').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
   })
 
   test('avatars come back after a reload', async () => {
+    await list.reload()
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await expect(rowFace('vis-chat').locator('.bot-orb')).toBeVisible()
+    const page = await room('vis-new')
     await page.reload()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await showEarlier()
-    await expect(row('vis-chat').locator('.bot-avatar .bot-orb')).toBeVisible()
+    await expect(page.locator('[data-testid="bot-empty"] .bot-orb')).toBeVisible()
   })
 })

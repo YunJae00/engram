@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 test('records ten idle minutes without a renderer task exceeding two seconds', async () => {
@@ -16,8 +17,8 @@ test('records ten idle minutes without a renderer task exceeding two seconds', a
     ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_STALL_PROFILE: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
     const measurement = await page.evaluate(async () => {
       const started = performance.now(), tasks: number[] = [], gaps: number[] = []
       const observer = new PerformanceObserver(list => { for (const task of list.getEntries()) tasks.push(task.duration) })

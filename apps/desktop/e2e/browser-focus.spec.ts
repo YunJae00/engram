@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 test('background browser windows preserve native conversation focus and the draft', async () => {
   test.skip(process.platform !== 'darwin', 'Exercises the macOS background browser')
@@ -32,33 +33,28 @@ test('background browser windows preserve native conversation focus and the draf
       ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: join(run, 'profile'),
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '1',
     } })
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await app.evaluate(({ app, BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]!
+    const page = await roomWindow(app, bot.id)
+    const room = page.url()
+    await app.evaluate(({ app, BrowserWindow }, room) => {
+      const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === room)!
       win.setBounds({ x: 30, y: 60, width: 1250, height: 900 })
       win.show(); app.focus({ steal: true }); win.focus()
-    })
-    await openActivity(page, 'bots')
-    await page.locator('.bots-row', { hasText: 'Background work' }).click()
+    }, room)
     const draft = 'My conversation stays in front while the browser works.'
     await page.getByTestId('bots-input').fill(draft)
-    await app.evaluate(({ BrowserWindow }) => {
+    await app.evaluate(({ BrowserWindow }, room) => {
       const state = globalThis as unknown as { focusLosses: number }
       state.focusLosses = 0
-      BrowserWindow.getAllWindows()[0]!.on('blur', () => state.focusLosses++)
-    })
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-      send({ type: 'bot:working', channel: lane, working: true })
-      send({ type: 'bot:step', channel: lane, line: 'open_page: Background browser check' })
-    }, `bot-${bot.id}`)
+      BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === room)!.on('blur', () => state.focusLosses++)
+    }, room)
+    await sendEngramEvent(app, { type: 'bot:working', channel: `bot-${bot.id}`, working: true })
+    await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${bot.id}`, line: 'open_page: Background browser check' })
     await page.evaluate(() => {
       const events: string[] = []
       ;(window as unknown as { focusTargets: string[] }).focusTargets = events
       document.addEventListener('focusin', event => events.push((event.target as HTMLElement).getAttribute('data-testid') ?? (event.target as HTMLElement).tagName))
     })
-    const focused = () => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().includes('work-preview'))?.isFocused())
+    const focused = () => app!.evaluate(({ BrowserWindow }, room) => BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === room)?.isFocused(), room)
     expect(await focused()).toBe(true)
     const concurrentDraft = ' Continuing to type during background navigation.'
     const typing = page.getByTestId('bots-input').pressSequentially(concurrentDraft, { delay: 65 })

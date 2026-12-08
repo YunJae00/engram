@@ -3,6 +3,8 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('completed replies show no suggestion chips, hide their markup, and the follow-up is sent only when the person types it', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -20,19 +22,17 @@ test('completed replies show no suggestion chips, hide their markup, and the fol
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await expect(page.getByTestId(`bot-${supplied.id}`)).toBeVisible()
+    await expect((await listWindow(app)).getByTestId(`list-row-${supplied.id}`)).toBeVisible()
     await app.evaluate(({ ipcMain }) => {
       const captured = globalThis as typeof globalThis & { replyMessages?: string[] }
       captured.replyMessages = []
       ipcMain.removeHandler('chat:send')
       ipcMain.handle('chat:send', (_event, request: { message: string }) => { captured.replyMessages!.push(request.message) })
     })
-    await page.getByTestId(`bot-${supplied.id}`).click()
-    const chips = page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')
+    let page = await roomWindow(app, supplied.id)
+    const chips = () => page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')
     await expect(page.locator('.bubble-msg.assistant').first()).toContainText('Here are the results.')
-    await expect(chips).toHaveCount(0)
+    await expect(chips()).toHaveCount(0)
     await expect(page.getByTestId('bots-thread')).not.toContainText('Show more options')
     await expect(page.locator('.answer-card')).toHaveCount(1)
     await expect(page.locator('.bubble-msg.assistant')).toHaveCount(1)
@@ -45,22 +45,17 @@ test('completed replies show no suggestion chips, hide their markup, and the fol
     await page.getByTestId('bots-input').press('Enter')
     await expect(page.locator('.bubble-msg.user').last()).toHaveText('Show more options')
     await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { replyMessages: string[] }).replyMessages)).toEqual(['Show more options'])
-    await page.getByTestId(`bot-${fallback.id}`).click()
+    page = await roomWindow(app, fallback.id)
     await expect(page.locator('.bubble-msg.assistant')).toHaveText(['결과를 찾았어요.'])
-    await expect(chips).toHaveCount(0)
+    await expect(chips()).toHaveCount(0)
     await expect(page.getByTestId('bots-thread')).not.toContainText('좀 더 자세히 알려줘')
     await page.setViewportSize({ width: 780, height: 700 })
-    await page.getByTestId('app-sidebar-close').click()
-    await expect(page.getByTestId('app-sidebar')).not.toBeVisible()
-    await expect(chips).toHaveCount(0)
+    await expect(page.getByTestId('app-sidebar')).toHaveCount(0)
+    await expect(chips()).toHaveCount(0)
     await expect(page.getByTestId('bots-input')).toBeVisible()
-    const shot = await app.evaluate(async ({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-      await window.webContents.capturePage()
-      await new Promise(resolve => setTimeout(resolve, 400))
-      return (await window.webContents.capturePage()).toPNG().toString('base64')
-    })
-    await writeFile(join(tmp, 'release-061-replies.png'), Buffer.from(shot, 'base64'))
+    await windowPng(app, page)
+    await page.waitForTimeout(400)
+    await writeFile(join(tmp, 'release-061-replies.png'), await windowPng(app, page))
   } finally { await app.close() }
 })
 
@@ -85,13 +80,11 @@ test('an unanswered later turn or a partial progress tail shows no reply chips f
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await page.getByTestId(`bot-${interrupted.id}`).click()
+    let page = await roomWindow(app, interrupted.id)
     await expect(page.locator('.bubble-msg.user').last()).toHaveText('그때까지 뭘 준비하면 좋을까?')
     await expect(page.locator('.bubble-msg.assistant')).toHaveCount(1)
     await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')).toHaveCount(0)
-    await page.getByTestId(`bot-${partial.id}`).click()
+    page = await roomWindow(app, partial.id)
     await expect(page.locator('.bubble-msg.user').last()).toHaveText('하나 더 찾아줘')
     await expect(page.getByTestId('bots-thread')).toContainText('찾는 중이에요.')
     await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')).toHaveCount(0)

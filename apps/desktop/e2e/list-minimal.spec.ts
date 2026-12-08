@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -23,10 +24,10 @@ function descent(name: Locator) {
   })
 }
 
-test.describe.serial('minimal sidebar', () => {
+test.describe.serial('minimal list', () => {
   test.beforeAll(async () => {
     await mkdir(TMP, { recursive: true })
-    const vault = await mkdtemp(join(TMP, 'e2e-sidebar-minimal-')), profile = await mkdtemp(join(TMP, 'e2e-sidebar-minimal-profile-'))
+    const vault = await mkdtemp(join(TMP, 'e2e-list-minimal-')), profile = await mkdtemp(join(TMP, 'e2e-list-minimal-profile-'))
     dirs.push(vault, profile)
     await seedVisualVault(vault)
     await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'en' }))
@@ -34,11 +35,9 @@ test.describe.serial('minimal sidebar', () => {
       ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,
       ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
-    page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
-    if (!await page.evaluate(() => innerWidth === 1280 && innerHeight === 800)) await page.setViewportSize({ width: 1280, height: 800 })
+    page = await listWindow(app)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.getByTestId('shell')).toBeVisible()
+    await expect(page.getByTestId('list-window')).toBeVisible()
   })
 
   test.afterAll(async () => {
@@ -46,28 +45,23 @@ test.describe.serial('minimal sidebar', () => {
     for (const dir of dirs) await rm(dir, { recursive: true, force: true })
   })
 
-  test('section headers show chevron, name and count without a folder icon', async () => {
-    const heads = page.locator('.sidebar-folder-head .sidebar-item-main[aria-controls^="folder-"]')
-    await expect(heads).toHaveCount(2)
-    for (const head of await heads.all()) {
-      await expect(head.locator('svg')).toHaveCount(1)
-      await expect(head.locator('span').first()).toBeVisible()
-      await expect(head.locator('small')).toHaveText(/^\d+$/)
-    }
-    await expect(heads.locator('span')).toHaveText(['Home', 'Money'])
-    await expect(page.getByTestId('sidebar-new-folder')).toHaveCount(0)
-    const scroll = page.locator('.sidebar-scroll')
-    await scroll.click({ button: 'right', position: { x: 20, y: (await scroll.boundingBox())!.height - 6 } })
-    await expect(page.getByTestId('sidebar-space-new-folder')).toHaveCount(0)
-    await expect(page.locator('.sidebar-folder-create')).toHaveCount(0)
-    await expect(page.locator('.sidebar-menu')).toHaveCount(0)
-    await expect(page.locator('.app-sidebar [role="tree"] input')).toHaveCount(0)
-    await expect(heads).toHaveCount(2)
+  test('the one section header is a plain title with no chevron, count or folder controls, even with old folders on disk', async () => {
+    const heads = page.locator('.list-section-head')
+    await expect(heads).toHaveCount(1)
+    await expect(heads).toHaveText('My bots')
+    await expect(heads.locator('svg, small, button')).toHaveCount(0)
+    for (const old of ['Home', 'Money']) await expect(page.getByText(old, { exact: true })).toHaveCount(0)
+    const body = page.locator('.list-body')
+    await body.click({ button: 'right', position: { x: 20, y: (await body.boundingBox())!.height - 6 } })
+    for (const gone of ['sidebar-new-folder', 'sidebar-space-new-folder', 'list-plus-menu']) await expect(page.getByTestId(gone)).toHaveCount(0)
+    await expect(page.locator('[role="menu"], .sidebar-folder-create')).toHaveCount(0)
+    await expect(body.locator('input')).toHaveCount(0)
+    await expect(heads).toHaveCount(1)
   })
 
-  test('the Openus wordmark keeps its descenders and still ellipsizes long names', async () => {
-    const name = page.locator('.app-sidebar-head .workspace-name')
-    await expect(name).toHaveText('Openus')
+  test('a row name keeps its descenders and still ellipsizes when long', async () => {
+    const name = page.getByTestId('list-row-vis-paused').locator('.list-row-name')
+    await name.evaluate(node => { node.textContent = 'Pygmy jog' })
     const short = await descent(name)
     expect(short.bottom).toBeLessThanOrEqual(short.clientHeight + 0.5)
     await name.evaluate(node => { node.textContent = 'Pygmy jogging group '.repeat(3) })
@@ -76,7 +70,5 @@ test.describe.serial('minimal sidebar', () => {
     expect(long.textOverflow).toBe('ellipsis')
     expect(long.overflowX).toBe('hidden')
     expect(long.scrollWidth).toBeGreaterThan(long.clientWidth)
-    const trigger = await page.locator('.app-sidebar-head .workspace-trigger').evaluate(node => node.getBoundingClientRect().height)
-    expect(Math.abs(trigger - 32)).toBeLessThanOrEqual(1)
   })
 })

@@ -1,13 +1,11 @@
 import { expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { listWindow, roomWindow } from './room-window.mjs'
 
-export async function openActivity(page: Page, activity: string): Promise<void> {
-  if (activity === 'mission' || activity === 'routines') throw new Error(`openActivity('${activity}') no longer exists: one chat view`)
-  const sidebar = page.getByTestId('app-sidebar')
-  if (await sidebar.getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
-  await expect(sidebar).toBeVisible()
-  const target = page.getByTestId(`activity-${activity}`)
-  if (!await target.isVisible()) await page.getByTestId('engram-menu-button').click()
-  await target.click()
+export async function openSettings(app: ElectronApplication): Promise<Page> {
+  const list = await listWindow(app)
+  await list.getByTestId('list-settings').click()
+  await expect(list.getByTestId('settings-view')).toBeVisible()
+  return list
 }
 
 export async function closeTestApp(app: ElectronApplication | undefined): Promise<void> {
@@ -33,21 +31,30 @@ export async function expandPreview(page: Page | Locator): Promise<void> {
   await expect(page.getByTestId('preview-card')).toBeVisible()
 }
 
-export async function openCreateBotDialog(page: Page): Promise<void> {
-  await page.evaluate(() => { window.dispatchEvent(new Event('engram:open-create-bot')) })
+export async function createBotFromPlus(app: ElectronApplication, name: string): Promise<Page> {
+  const list = await listWindow(app)
+  const id = await list.evaluate(async one => (await window.engram.botCreate({ name: one })).id, name)
+  return roomWindow(app, id)
 }
 
-export async function openWelcome(page: Page): Promise<void> {
-  await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId('sidebar-create')).toBeEnabled()
-  if (!await page.getByTestId('bots-view').isVisible()) await openActivity(page, 'bots')
-  await expect(page.getByTestId('bot-welcome')).toBeVisible()
+export async function windowSize(app: ElectronApplication, page: Page, width: number, height: number): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, [url, w, h]) => {
+    const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
+    win.setMinimumSize(Math.min(600, w), Math.min(600, h))
+    win.setContentSize(w, h)
+  }, [page.url(), width, height] as const)
 }
 
-export async function createBotFromPlus(page: Page, name: string): Promise<void> {
-  await page.getByTestId('sidebar-create').click()
-  await page.getByTestId('create-bot-name').fill(name)
-  await page.getByTestId('create-bot-submit').click()
-  await expect(page.getByTestId('create-bot-dialog')).toHaveCount(0)
+export async function windowPng(app: ElectronApplication, page: Page): Promise<Buffer> {
+  const png = await app.evaluate(async ({ BrowserWindow }, url) => {
+    const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
+    return (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG().toString('base64')
+  }, page.url())
+  return Buffer.from(png, 'base64')
+}
+
+export async function sendEngramEvent(app: ElectronApplication, event: Record<string, unknown>): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, payload) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload)
+  }, event)
 }

@@ -3,6 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listWindow } from './room-window.mjs'
 
 type Placer = (next?: (views: unknown[]) => Promise<void>) => void
 type State = { shown: boolean, min: boolean }
@@ -17,17 +18,17 @@ test.beforeAll(async () => {
   const vault = await mkdtemp(join(tmp, 'minimize-restore-vault-'))
   await initVault(vault, { git: false })
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'minimize-restore-data-')), ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_DEVELOPER_FIXTURE: '0' } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  page = await listWindow(app)
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
 })
 test.afterAll(async () => { await app?.close() })
 
 function mainState(): Promise<State & { windows: number }> {
-  return app.evaluate(({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find(one => !one.webContents.getURL().endsWith('#quick'))!
+  return app.evaluate(({ BrowserWindow }, url) => {
+    const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
     return { shown: win.isVisible(), min: win.isMinimized(), windows: BrowserWindow.getAllWindows().length }
-  })
+  }, page.url())
 }
 
 function readVisibility(): Promise<boolean[]> {
@@ -35,8 +36,8 @@ function readVisibility(): Promise<boolean[]> {
 }
 
 function react(eventName: 'minimize' | 'restore', stubs: { visible: boolean, minimized: boolean }): Promise<Reaction> {
-  return app.evaluate(({ BrowserWindow }, { eventName, stubs }) => {
-    const win = BrowserWindow.getAllWindows().find(one => !one.webContents.getURL().endsWith('#quick'))!
+  return app.evaluate(({ BrowserWindow }, { eventName, stubs, url }) => {
+    const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
     const hook = (globalThis as typeof globalThis & { __engramNativePlacer?: Placer }).__engramNativePlacer
     if (!hook) throw new Error('native placer hook missing')
     const calls: number[] = []
@@ -56,7 +57,7 @@ function react(eventName: 'minimize' | 'restore', stubs: { visible: boolean, min
       hook()
     }
     return { calls, before, during, after: { shown: win.isVisible(), min: win.isMinimized() } }
-  }, { eventName, stubs })
+  }, { eventName, stubs, url: page.url() })
 }
 
 test('minimize and restore reactions run without showing the hidden window', async () => {

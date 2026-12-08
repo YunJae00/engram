@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 test('an offer left in the notebook by an older version puts no card in the room, and the person writes on as usual', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -18,9 +19,7 @@ test('an offer left in the notebook by an older version puts no card in the room
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   const app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await page.getByTestId(`bot-${botId}`).click()
+    const page = await roomWindow(app, botId)
     await expect(page.getByTestId('bots-thread')).toBeVisible()
     await expect(page.getByTestId('study-offer')).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(0)

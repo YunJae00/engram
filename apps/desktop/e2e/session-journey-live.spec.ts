@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBot, initVault } from 'core'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('connected conversations deliver visible results with isolated work surfaces', async () => {
   test.skip(process.env.ENGRAM_LIVE_JOURNEY !== '1', 'Requires an explicitly selected connected provider')
@@ -39,13 +40,12 @@ test('connected conversations deliver visible results with isolated work surface
   await writeFile(join(data, 'candidate.json'), JSON.stringify({ id: process.env.ENGRAM_CANDIDATE_ID ?? 'development', model: process.env.ENGRAM_LIVE_MODEL ?? 'gpt-5.6-terra', window: 'visible', profile: 'isolated tmp', input: 'synthetic' }))
   const events: unknown[] = []
   try {
-    const page = await app.firstWindow({ timeout: 60000 })
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await page.setViewportSize({ width: 1360, height: 900 })
-    await page.exposeFunction('recordJourneyEvent', (event: unknown) => { events.push(event) })
-    await page.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordJourneyEvent(event: unknown): Promise<void> }).recordJourneyEvent(event) }))
-    await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
-    await openActivity(page, 'bots')
+    const list = await listWindow(app, 60000)
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await list.exposeFunction('recordJourneyEvent', (event: unknown) => { events.push(event) })
+    await list.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordJourneyEvent(event: unknown): Promise<void> }).recordJourneyEvent(event) }))
+    await expect.poll(() => list.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
+    const rooms = new Set<string>()
     const prompts = [
       { bot: browser, text: `Read ${url} and its two movie details. Tell me each movie's showtime and whether seats are available. Clearly distinguish what you read from what cannot be checked. Do not invent availability. Use only this site; do not reserve, sign in or send anything.` },
       { bot: desktop, text: 'Open KakaoTalk by its name 카카오톡 without activation. Report whether the launch request was accepted. Do not read its window contents, log in, type or send anything.' },
@@ -55,8 +55,9 @@ test('connected conversations deliver visible results with isolated work surface
     for (const [index, scenario] of prompts.entries()) {
       const only = process.env.ENGRAM_JOURNEY_ONLY
       if (only && index !== ({ desktop: 1, calculator: 2, clean: 3 } as Record<string, number>)[only]) continue
-      if (await page.getByTestId('tour-skip').isVisible()) await page.getByTestId('tour-skip').click()
-      await page.getByTestId(`bot-${scenario.bot.id}`).click()
+      const page = await roomWindow(app, scenario.bot.id, 60000)
+      rooms.add(scenario.bot.id)
+      await page.setViewportSize({ width: 1360, height: 900 })
       await page.getByTestId('bots-input').fill(scenario.text)
       await page.getByTestId('bots-input').press('Enter')
       await expect.poll(() => events.some(e => (e as { type: string; channel?: string }).type === 'bot:step' && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 60000 }).toBe(true)
@@ -64,7 +65,6 @@ test('connected conversations deliver visible results with isolated work surface
       await page.screenshot({ path: join(data, `session-${index}-active.png`) })
       await expect.poll(() => events.some(e => ['chat:done', 'chat:error'].includes((e as { type: string }).type) && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 150000 }).toBe(true)
       await expect.poll(() => page.locator('.bubble-msg.assistant .answer-actions').count()).toBe(await page.locator('.bubble-msg.assistant').count())
-      if (await page.getByTestId('tour-skip').isVisible()) await page.getByTestId('tour-skip').click()
       await page.screenshot({ path: join(data, `session-${index}-result.png`) })
       const preview = page.getByTestId('preview-card')
       if (index === 2) {
@@ -74,16 +74,16 @@ test('connected conversations deliver visible results with isolated work surface
       if (await preview.isVisible()) {
         await expect(preview.locator('img').first()).toBeVisible()
         await page.screenshot({ path: join(data, `session-${index}-preview.png`) })
-        await page.getByTestId(`bot-${browser.id}`).click()
-        await expect(page.getByTestId('preview-card')).toHaveCount(0)
-        await page.screenshot({ path: join(data, `session-${index}-switched.png`) })
-        await page.getByTestId(`bot-${scenario.bot.id}`).click()
+        const other = await roomWindow(app, scenario.bot.id === browser.id ? clean.id : browser.id, 60000)
+        rooms.add(scenario.bot.id === browser.id ? clean.id : browser.id)
+        await expect(other.locator(`[data-testid="preview-card"][data-lane="bot-${scenario.bot.id}"]`)).toHaveCount(0)
+        await other.screenshot({ path: join(data, `session-${index}-switched.png`) })
         await expect(preview).toHaveAttribute('data-lane', `bot-${scenario.bot.id}`)
       }
     }
     const metadata = await app.evaluate(({ app, BrowserWindow }) => ({ version: app.getVersion(), packaged: app.isPackaged, windows: BrowserWindow.getAllWindows().map(w => ({ url: w.webContents.getURL(), focusable: w.isFocusable() })) }))
     expect(metadata.windows.filter(w => w.url.includes('work-preview'))).toHaveLength(0)
-    expect(metadata.windows).toHaveLength(1)
+    expect(metadata.windows).toHaveLength(1 + rooms.size)
     const audit = (await Promise.all((await readdir(join(paths.cache, 'audit'))).filter(name => name.endsWith('.jsonl')).map(name => readFile(join(paths.cache, 'audit', name), 'utf8')))).join('\n')
     await writeFile(join(data, 'audit.jsonl'), audit)
     await writeFile(join(data, 'result.json'), JSON.stringify({ metadata, model, requests, prompts, events, input: 'Playwright synthetic UI input', permissionAttribution: 'CLI launched; does not establish standalone Openus authorization' }, null, 2))

@@ -3,6 +3,8 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sendEngramEvent } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const DEFER = '고객사 답변 오면 다시 알려줄게'
 type Fixture = typeof globalThis & { pending: { request: { message: string; channel: string }; resolve(): void }[]; requests: string[] }
@@ -19,9 +21,7 @@ test.beforeEach(async () => {
   await appendBotTurn(paths, botId, { role: 'user', text: '다음 회의 리마인더 하나 만들어줘.', at })
   await appendBotTurn(paths, botId, { role: 'assistant', text: `언제로 잡을지 시간이 필요해요. 몇 시로 할까요?\n\n\`\`\`replies\n${DEFER}\n좀 더 자세히 알려줘\n\`\`\``, at })
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-chip-click-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId(`bot-${botId}`)).toBeVisible()
+  await expect((await listWindow(app)).getByTestId(`list-row-${botId}`)).toBeVisible()
   await app.evaluate(({ ipcMain }) => {
     const fixture = globalThis as Fixture
     fixture.pending = []; fixture.requests = []
@@ -30,7 +30,7 @@ test.beforeEach(async () => {
     ipcMain.handle('chat:send', (_event, request) => new Promise<void>(resolve => { fixture.requests.push(request.message); fixture.pending.push({ request, resolve }) }))
     ipcMain.handle('chat:say', () => ({ ok: false }))
   })
-  await page.getByTestId(`bot-${botId}`).click()
+  page = await roomWindow(app, botId)
   await expect(page.locator('.bubble-msg.assistant').last()).toContainText('몇 시로 할까요?')
   await expect(chips()).toHaveCount(0)
   await turnsRendered()
@@ -38,11 +38,8 @@ test.beforeEach(async () => {
 test.afterEach(async () => { await app?.close() })
 
 async function requests() { return app.evaluate(() => (globalThis as Fixture).requests) }
-async function broadcast(event: Record<string, unknown>) {
-  await app.evaluate(({ BrowserWindow }, payload) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload) }, event)
-}
 async function resolveFirst() { await app.evaluate(() => (globalThis as Fixture).pending.shift()!.resolve()) }
-async function done(text: string) { await broadcast({ type: 'chat:done', channel: `bot-${botId}`, text }) }
+async function done(text: string) { await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${botId}`, text }) }
 const userBubbles = () => page.locator('.bubble-msg.user')
 const chips = () => page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')
 async function say(text: string) { const input = page.getByTestId('bots-input'); await input.fill(text); await input.press('Enter') }
@@ -99,10 +96,10 @@ test('two typed messages queued behind an unresolved send each show once, in ord
 test('a draft typed before a background busy blip is kept, no chips come back after it, and it is sent once', async () => {
   const input = page.getByTestId('bots-input')
   await input.fill(DEFER)
-  await broadcast({ type: 'bot:working', channel: `bot-${botId}`, working: true })
+  await sendEngramEvent(app, { type: 'bot:working', channel: `bot-${botId}`, working: true })
   await expect(page.getByTestId('bots-typing')).toBeVisible()
   await expect(chips()).toHaveCount(0)
-  await broadcast({ type: 'bot:working', channel: `bot-${botId}`, working: false })
+  await sendEngramEvent(app, { type: 'bot:working', channel: `bot-${botId}`, working: false })
   await expect(page.getByTestId('bots-typing')).toBeHidden()
   await expect(chips()).toHaveCount(0)
   await expect(input).toHaveValue(DEFER)

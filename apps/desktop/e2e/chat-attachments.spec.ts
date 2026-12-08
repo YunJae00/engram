@@ -3,6 +3,8 @@ import { initVault, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 const REPO_TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -10,6 +12,7 @@ let app: ElectronApplication
 let page: Page
 let paths: VaultPaths
 let input: string
+let firstId: string
 
 test.beforeAll(async () => {
   await mkdir(REPO_TMP, { recursive: true })
@@ -22,8 +25,9 @@ test.beforeAll(async () => {
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_HIDDEN: '1',
     ENGRAM_MOCK_DIR: fileURLToPath(new URL('../../../fixtures/mock-responses', import.meta.url)),
   } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('bot-welcome')).toBeVisible()
+  firstId = (await (await listWindow(app)).evaluate(() => window.engram.botCreate({ name: 'Attachment chat' }))).id
+  page = await roomWindow(app, firstId)
+  await expect(page.getByTestId('bot-empty')).toBeVisible()
 })
 test.afterAll(async () => { await app?.close() })
 
@@ -33,48 +37,39 @@ test('one-line composer keeps one keyboard-accessible attach button and no menu 
     await page.setViewportSize({ width, height: 840 })
     await page.evaluate(async theme => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme }), theme)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    if (await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-close').click()
-    const add = page.getByTestId('welcome-input-add'), menu = page.getByLabel('Conversation actions', { exact: true })
+    const add = page.getByTestId('bots-input-add'), menu = page.getByLabel('Conversation actions', { exact: true })
     await expect(menu).toHaveCount(0)
     await expect(add).toHaveAttribute('aria-label', 'Attach files')
     const chooser = page.waitForEvent('filechooser')
     await add.focus(); await page.keyboard.press('Enter')
     await (await chooser).setFiles([])
     await expect(menu).toHaveCount(0)
-    const png = await app.evaluate(async ({ BrowserWindow }) => {
-      const contents = BrowserWindow.getAllWindows()[0]!.webContents
-      await contents.capturePage()
-      await new Promise(resolve => setTimeout(resolve, 400))
-      return (await contents.capturePage()).toPNG().toString('base64')
-    })
-    await writeFile(join(REPO_TMP, `composer-add-${theme}.png`), Buffer.from(png, 'base64'))
-    await page.getByTestId('welcome-input').click()
+    await writeFile(join(REPO_TMP, `composer-add-${theme}.png`), await windowPng(app, page))
+    await page.getByTestId('bots-input').click()
     await expect(menu).toBeHidden()
-    await page.getByTestId('welcome-input').fill('One\nTwo\nThree')
-    expect(await page.getByTestId('welcome-input').evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(60)
-    await page.getByTestId('welcome-input').fill('')
+    await page.getByTestId('bots-input').fill('One\nTwo\nThree')
+    expect(await page.getByTestId('bots-input').evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(60)
+    await page.getByTestId('bots-input').fill('')
     expect(await page.locator('.chat-write').evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(54)
   }
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.evaluate(async () => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme: 'light' }))
-  await page.getByTestId('app-sidebar-open').click()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
 })
 
-test('native picker attaches a file to a new chat without importing it into Sky', async () => {
+test('native picker attaches a file to a new bot room without importing it into the notes', async () => {
   const chooser = page.waitForEvent('filechooser')
-  await page.getByTestId('welcome-input-add').click()
+  await page.getByTestId('bots-input-add').click()
   await (await chooser).setFiles(input)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
-  await expect(page.getByTestId('welcome-input-send')).toBeEnabled()
-  await page.getByTestId('welcome-input-send').click()
-  await expect(page.getByTestId('bot-welcome')).toHaveCount(0)
-  await expect(page.locator('.bots-view .bubble-msg.user').last().getByTestId('chat-file-card')).toContainText('request.txt')
-  await expect(page.locator('.bots-view .bubble-msg.user').last().locator('.chat-user-text')).toHaveCount(0)
-  await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
-  await expect(page.locator('.bots-view .bubble-stop')).toHaveCount(0)
-  const first = (await page.evaluate(() => window.engram.botsList())).find(bot => !bot.primary)!
-  const turns = await page.evaluate(id => window.engram.botTranscript(id), first.id)
+  await expect(page.getByTestId('bots-input-send')).toBeEnabled()
+  await page.getByTestId('bots-input-send').click()
+  await expect(page.getByTestId('bot-empty')).toHaveCount(0)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().getByTestId('chat-file-card')).toContainText('request.txt')
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().locator('.chat-user-text')).toHaveCount(0)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
+  await expect(page.locator('[data-testid="room-view"] .bubble-stop')).toHaveCount(0)
+  const turns = await page.evaluate(id => window.engram.botTranscript(id), firstId)
   expect(turns.filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['Attached: request.txt'])
   expect(await readdir(paths.inbox)).toEqual([])
   expect(await readdir(paths.sources)).toEqual([])
@@ -82,14 +77,13 @@ test('native picker attaches a file to a new chat without importing it into Sky'
   expect(await readdir(join(paths.cache, 'chat-attachments'))).toHaveLength(1)
 })
 
-test('keeps pending attachments in their chat, removes them, and accepts drop and paste', async () => {
-  const first = (await page.evaluate(() => window.engram.botsList())).find(bot => !bot.primary)!
+test('keeps pending attachments in their own room window, removes them, and accepts drop and paste', async () => {
   const second = await page.evaluate(() => window.engram.botCreate({ name: 'Separate attachment chat', purpose: '' }))
   await page.getByTestId('bots-input-files').setInputFiles(input)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
-  await page.getByTestId(`bot-${second.id}`).click()
-  await expect(page.getByLabel('Attached files')).toHaveCount(0)
-  await page.getByTestId(`bot-${first.id}`).click()
+  const other = await roomWindow(app, second.id)
+  await expect(other.getByLabel('Attached files')).toHaveCount(0)
+  expect(await roomWindow(app, firstId)).toBe(page)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
   await page.getByRole('button', { name: 'Remove request.txt', exact: true }).click()
   await expect(page.getByLabel('Attached files')).toHaveCount(0)
@@ -108,10 +102,10 @@ test('keeps pending attachments in their chat, removes them, and accepts drop an
   await page.getByTestId('bots-input').fill('Compare the attached files.')
   await page.getByTestId('bots-input').press('Enter')
   await expect(page.getByTestId('bots-input')).toHaveValue('')
-  await expect(page.locator('.bots-view .bubble-msg.user').last().locator('.chat-user-text')).toHaveText('Compare the attached files.')
-  await expect(page.locator('.bots-view .bubble-msg.user').last().getByTestId('chat-file-card')).toHaveCount(2)
-  await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
-  await expect(page.locator('.bots-view .bubble-stop')).toHaveCount(0)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().locator('.chat-user-text')).toHaveText('Compare the attached files.')
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().getByTestId('chat-file-card')).toHaveCount(2)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
+  await expect(page.locator('[data-testid="room-view"] .bubble-stop')).toHaveCount(0)
   expect(await readdir(paths.inbox)).toEqual([])
   expect((await readdir(paths.notes)).filter((name) => name !== 'n-person-profile.md')).toEqual([])
 })
@@ -128,30 +122,28 @@ test('rejects unsupported inputs visibly and accepts an image', async () => {
   await expect(page.getByTestId('bots-input-send')).toBeEnabled()
 })
 
-test('leaving a conversation and coming back preserves and sends its multiline draft and attachments', async () => {
-  const id = await page.evaluate(() => localStorage.getItem('engram.bots.selected'))
-  expect(id).toBeTruthy()
+test('going to another room window and coming back preserves and sends the multiline draft and attachments', async () => {
+  const id = firstId
   const draft = 'Review the attached image.\nKeep this second line separate.'
   await page.getByTestId('bots-input').fill(draft)
   await expect(page.getByTestId('mission-layout-2')).toHaveCount(0)
-  const other = await page.evaluate(async id => { const bots = await window.engram.botsList(); return (bots.find(bot => bot.id !== id) ?? await window.engram.botCreate({ name: 'Other chat' })).id }, id)
-  await page.getByTestId(`bot-${other}`).click()
-  await expect(page.getByTestId(`bot-${other}`)).toHaveClass(/active/)
-  await page.getByTestId(`bot-${id}`).click()
+  const other = await page.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id !== id)!.id, id)
+  await expect((await roomWindow(app, other)).getByTestId('bots-input')).toHaveValue('')
+  expect(await roomWindow(app, id)).toBe(page)
   await expect(page.getByTestId('bots-input')).toHaveValue(draft)
   await expect(page.getByLabel('Attached files')).toContainText('pixel.png')
   await page.getByTestId('bots-input-send').click()
   await expect(page.getByTestId('bots-input')).toHaveValue('')
   await expect(page.getByLabel('Attached files')).toHaveCount(0)
-  await expect(page.locator('.bots-view .bubble-msg.user').last()).toContainText('Keep this second line separate.')
-  await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
-  await expect.poll(async () => (await page.evaluate(id => window.engram.botTranscript(id!), id)).filter(turn => turn.role === 'user').at(-1)?.text, { timeout: 30_000 }).toBe(`${draft}\n\nAttached: pixel.png`)
-  const turns = await page.evaluate(id => window.engram.botTranscript(id!), id)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last()).toContainText('Keep this second line separate.')
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
+  await expect.poll(async () => (await page.evaluate(id => window.engram.botTranscript(id), id)).filter(turn => turn.role === 'user').at(-1)?.text, { timeout: 30_000 }).toBe(`${draft}\n\nAttached: pixel.png`)
+  const turns = await page.evaluate(id => window.engram.botTranscript(id), id)
   const sent = turns.filter(turn => turn.role === 'user').at(-1)!
   expect(sent.attachments).toHaveLength(1)
   await expect(page.getByTestId('bots-input')).toHaveValue('')
-  await expect(page.locator('.bots-view .bubble-msg.user').last().locator('.chat-user-text')).toHaveText(draft)
-  await expect(page.locator('.bots-view .bubble-msg.user').last().getByRole('img', { name: 'pixel.png' })).toBeVisible()
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().locator('.chat-user-text')).toHaveText(draft)
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().getByRole('img', { name: 'pixel.png' })).toBeVisible()
 })
 
 test('long pasted text previews stay bounded while copy preserves the entire saved text', async () => {

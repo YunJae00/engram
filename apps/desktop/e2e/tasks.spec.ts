@@ -1,9 +1,10 @@
-import { createBotFromPlus } from './navigation.js'
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { appendBotTurn, createBot, createTask, updateTask, initVault, listTasks, localDay, loadBots, addBotTask, readNotices, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createBotFromPlus, sendEngramEvent, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const REPO_TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const MAIN_ENTRY = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
@@ -11,6 +12,7 @@ const MOCK_DIR = fileURLToPath(new URL('../../../fixtures/mock-responses', impor
 
 let app: ElectronApplication
 let page: Page
+let list: Page
 let paths: VaultPaths
 
 test.beforeAll(async () => {
@@ -30,10 +32,10 @@ test.beforeAll(async () => {
       ENGRAM_HIDDEN: '1',
     },
   })
-  page = await app.firstWindow()
-  page.on('pageerror', (err) => console.error('[renderer pageerror]', err))
-  await page.getByTestId('shell').waitFor({ timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => window.engram?.vaultReady() ?? false), { timeout: 60_000 }).toBe(true)
+  list = await listWindow(app)
+  list.on('pageerror', (err) => console.error('[renderer pageerror]', err))
+  await list.getByTestId('list-window').waitFor({ timeout: 60_000 })
+  await expect.poll(() => list.evaluate(() => window.engram?.vaultReady() ?? false), { timeout: 60_000 }).toBe(true)
 })
 
 test.afterAll(async () => {
@@ -41,51 +43,43 @@ test.afterAll(async () => {
 })
 
 test.beforeEach(async () => {
-  await expect.poll(() => page.evaluate(() => window.engram.chatActive()), { timeout: 30_000 }).toEqual([])
+  await expect.poll(() => list.evaluate(() => window.engram.chatActive()), { timeout: 30_000 }).toEqual([])
 })
 
 test('a quiet conversation stays in the list', async () => {
-  const quiet = await page.evaluate(() => window.engram.botCreate({ name: 'Last week expenses' }))
+  const quiet = await list.evaluate(() => window.engram.botCreate({ name: 'Last week expenses' }))
   const at = new Date(Date.now() - 3 * 86_400_000).toISOString()
   await appendBotTurn(paths, quiet.id, { role: 'user', text: 'Total last week', at })
   await appendBotTurn(paths, quiet.id, { role: 'assistant', text: '420.00 EUR', at })
-  await expect(page.getByTestId(`bot-${quiet.id}`)).toBeVisible()
-  await expect(page.getByTestId('sidebar-earlier')).toHaveCount(0)
+  await sendEngramEvent(app, { type: 'bots:changed' })
+  await expect(list.getByTestId('list-section-mine').getByTestId(`list-row-${quiet.id}`)).toBeVisible()
+  await expect(list.getByTestId(`list-row-${quiet.id}`).locator('.list-row-line')).toHaveText('420.00 EUR')
+  await expect(list.getByTestId('sidebar-earlier')).toHaveCount(0)
 })
 
 test('a new conversation runs as a task to the end', async () => {
-  await createBotFromPlus(page, 'Deploy summary')
-  await page.getByTestId('bots-view').getByTestId('bots-input').fill('Summarize the deploy procedure for the team')
-  await page.getByTestId('bots-view').getByTestId('bots-input-send').click()
+  page = await createBotFromPlus(app, 'Deploy summary')
+  await page.getByTestId('room-view').getByTestId('bots-input').fill('Summarize the deploy procedure for the team')
+  await page.getByTestId('room-view').getByTestId('bots-input-send').click()
   await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept', { timeout: 30_000 })
   await expect.poll(async () => (await listTasks(paths)).map((task) => [task.goal, task.state]), { timeout: 30_000 }).toEqual([['Summarize the deploy procedure for the team', 'done']])
 })
 
 test('an answer does not unlock the composer while its task is still finishing', async () => {
   const task = (await listTasks(paths))[0]!
-  await app.evaluate(({ BrowserWindow }, botId) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'bot:working', channel: `bot-${botId}`, working: true })
-      window.webContents.send('engram:event', { type: 'chat:done', channel: `bot-${botId}`, text: 'Initial answer' })
-    }
-  }, task.botId)
+  const channel = `bot-${task.botId}`
+  await sendEngramEvent(app, { type: 'bot:working', channel, working: true })
+  await sendEngramEvent(app, { type: 'chat:done', channel, text: 'Initial answer' })
   await expect(page.locator('.bots-view .bubble-stop')).toBeVisible()
-  await expect(page.getByTestId('bots-thinking')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, botId) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'bot:step', channel: `bot-${botId}`, line: 'read_open_page: ' })
-      window.webContents.send('engram:event', { type: 'bot:observed', channel: `bot-${botId}` })
-    }
-  }, task.botId)
-  await expect(page.getByTestId('bots-thinking')).toContainText('Thinking')
-  await expect(page.getByTestId('bots-thinking')).not.toContainText('Reading the page')
-  await expect(page.getByTestId('bots-thinking')).toContainText('Total')
-  await app.evaluate(({ BrowserWindow }, botId) => {
-    for (const window of BrowserWindow.getAllWindows())
-      window.webContents.send('engram:event', { type: 'bot:working', channel: `bot-${botId}`, working: false })
-  }, task.botId)
+  await expect(page.getByTestId('room-status')).toHaveText('Working')
+  await expect(page.getByTestId('bots-typing')).toHaveCount(0)
+  await sendEngramEvent(app, { type: 'bot:step', channel, line: 'read_open_page: ' })
+  await sendEngramEvent(app, { type: 'bot:observed', channel })
+  await expect(page.locator('.bots-view .bubble-stop')).toBeVisible()
+  await expect(page.getByTestId('room-view')).not.toContainText('Reading the page')
+  await sendEngramEvent(app, { type: 'bot:working', channel, working: false })
   await expect(page.locator('.bots-view .bubble-stop')).toHaveCount(0)
-  await expect(page.getByTestId('bots-thinking')).toHaveCount(0)
+  await expect(page.getByTestId('room-status')).toHaveCount(0)
 })
 
 test('deferred decisions stay in the conversation and remain readable in narrow and dark layouts', async () => {
@@ -95,50 +89,34 @@ test('deferred decisions stay in the conversation and remain readable in narrow 
     t.state = 'waiting'
     t.approvals.push({ id: 'fixture-approval', words: 'Submit invoice review', url: 'https://example.test/invoices/42', host: 'example.test', at: new Date().toISOString() })
   })
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'bots:changed' })
-      window.webContents.send('engram:event', { type: 'tasks:changed' })
-    }
-  })
-  await page.getByTestId(`bot-${bot.id}`).click()
+  await sendEngramEvent(app, { type: 'bots:changed' })
+  await sendEngramEvent(app, { type: 'tasks:changed' })
+  page = await roomWindow(app, bot.id)
   const card = page.getByTestId('task-approvals')
   await expect(card).toContainText('Submit invoice review')
   await expect(card.getByTestId('task-approval-fixture-approval')).toHaveAttribute('title', /confirm on the current page/)
   for (const [width, scheme] of [[1280, 'light'], [600, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
-    if (width <= 900 && await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
     await expect(card.getByRole('button', { name: 'Go ahead' })).toBeVisible()
-    const png = await app.evaluate(async ({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows()[0]!
-      await window.webContents.capturePage()
-      await new Promise(resolve => setTimeout(resolve, 400))
-      return (await window.webContents.capturePage()).toPNG().toString('base64')
-    })
-    await writeFile(join(REPO_TMP, `task-approvals-${width}-${scheme}.png`), Buffer.from(png, 'base64'))
+    await writeFile(join(REPO_TMP, `task-approvals-${width}-${scheme}.png`), await windowPng(app, page))
   }
   await card.getByRole('button', { name: 'Decline', exact: true }).click()
   await expect.poll(async () => (await listTasks(paths)).find(t => t.id === task.id)?.approvals[0]?.answer).toBe('decline')
 })
 
 test('a question draws no choice buttons, is answered by typing, and completion notices do not expose task contents', async () => {
-  await page.setViewportSize({ width: 1280, height: 900 })
-  if (await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
-  const bot = await page.evaluate(() => window.engram.botCreate({ name: 'Question fixture' }))
+  const bot = await list.evaluate(() => window.engram.botCreate({ name: 'Question fixture' }))
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: 'Which approach?', at: new Date().toISOString() })
   const task = await createTask(paths, 'Choose an approach', bot.id)
   await updateTask(paths, task.id, value => { value.state = 'waiting'; value.question = 'Which approach?' })
-  await page.getByTestId(`bot-${bot.id}`).click()
+  page = await roomWindow(app, bot.id)
+  await page.setViewportSize({ width: 1280, height: 900 })
   await expect(page.getByTestId('bots-input')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, id) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'chat:offer', channel: `bot-${id}`, offer: { kind: 'asked', question: 'Which approach?', options: ['Keep the existing workflow and prepare a read-only preview first', 'Allow editing after reviewing the preview'] } })
-      window.webContents.send('engram:event', { type: 'task:notice', message: 'Task done' })
-    }
-  }, bot.id)
-  await expect(page.locator('.toast')).toHaveText('Task done')
-  await expect(page.locator('.toast')).toHaveCSS('pointer-events', 'none')
+  await sendEngramEvent(app, { type: 'chat:offer', channel: `bot-${bot.id}`, offer: { kind: 'asked', question: 'Which approach?', options: ['Keep the existing workflow and prepare a read-only preview first', 'Allow editing after reviewing the preview'] } })
+  await sendEngramEvent(app, { type: 'task:notice', message: 'Task done' })
+  await expect(list.locator('.toast')).toHaveText('Task done')
+  await expect(list.locator('.toast')).toHaveCSS('pointer-events', 'none')
   const card = page.getByTestId('bots-choices')
   await expect(card).toHaveCount(0)
   await expect(page.getByTestId('bots-thread').getByRole('button', { name: /Keep the existing workflow|Allow editing/ })).toHaveCount(0)
@@ -148,18 +126,11 @@ test('a question draws no choice buttons, is answered by typing, and completion 
   for (const [width, scheme] of [[1280, 'light'], [600, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
-    if (width <= 900 && await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
     await expect(question).toBeVisible()
     await expect(page.locator('.bots-chat')).toHaveCSS('animation-name', 'none')
     expect(await question.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
     await page.evaluate(() => { for (const animation of document.getAnimations()) if (animation.effect?.getTiming().iterations !== Infinity) animation.finish() })
-    const png = await app.evaluate(async ({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows()[0]!
-      await window.webContents.capturePage()
-      await new Promise(resolve => setTimeout(resolve, 300))
-      return (await window.webContents.capturePage()).toPNG().toString('base64')
-    })
-    await writeFile(join(REPO_TMP, `bot-question-${width}-${scheme}.png`), Buffer.from(png, 'base64'))
+    await writeFile(join(REPO_TMP, `bot-question-${width}-${scheme}.png`), await windowPng(app, page))
   }
   await page.getByTestId('bots-input').fill('Keep the existing workflow')
   await page.getByTestId('bots-input').press('Enter')
@@ -168,16 +139,14 @@ test('a question draws no choice buttons, is answered by typing, and completion 
 })
 
 test('saved multiline questions render real paragraphs once and retain literal code escapes', async () => {
-  await page.setViewportSize({ width: 1280, height: 900 })
   const bot = await createBot(paths, { name: 'Time report draft' })
   const question = String.raw`Today has no recorded hours.\n\n1) Draft the items\n2) Enter actual hours\n\nWhich option?` + '\n\n```js\n' + String.raw`const marker = '\n\n'` + '\n```'
   await appendBotTurn(paths, bot.id, { role: 'user', text: 'Draft today’s time report', at: new Date().toISOString() })
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: question, at: new Date().toISOString() })
   const task = await createTask(paths, 'Draft a time report', bot.id)
   await updateTask(paths, task.id, value => { value.state = 'waiting'; value.question = question; value.result = question })
-  await page.reload()
-  if (await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
-  await page.getByTestId(`bot-${bot.id}`).click()
+  page = await roomWindow(app, bot.id)
+  await page.setViewportSize({ width: 1280, height: 900 })
   const answer = page.getByTestId('bots-thread').locator('.bubble-msg.assistant')
   await expect(answer.locator('ol li')).toHaveText(['Draft the items', 'Enter actual hours'])
   await expect(answer.locator('pre code')).toHaveText(String.raw`const marker = '\n\n'`)
@@ -187,7 +156,7 @@ test('saved multiline questions render real paragraphs once and retain literal c
   await page.screenshot({ path: join(REPO_TMP, 'question-newlines.png') })
   expect(await page.evaluate(id => window.engram.botTranscript(id), bot.id)).toContainEqual(expect.objectContaining({ role: 'assistant', text: question }))
   await updateTask(paths, task.id, value => { value.question = String.raw`Choose the next step.\n\n1) Keep the draft\n2) Add hours\n\n<img src=x onerror=alert(1)>` })
-  await app.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'tasks:changed' }) })
+  await sendEngramEvent(app, { type: 'tasks:changed' })
   const card = page.locator('.chat-approval')
   await expect(card.locator('ol li')).toHaveText(['Keep the draft', 'Add hours'])
   await expect(card).not.toContainText(String.raw`\n`)
@@ -197,17 +166,17 @@ test('saved multiline questions render real paragraphs once and retain literal c
 })
 
 test('a scheduled turn runs in the room that keeps it, notifies, and waits while that room has a question open', async () => {
-  const waiting = await page.evaluate(() => window.engram.botCreate({ name: 'Waiting schedule' }))
+  const waiting = await list.evaluate(() => window.engram.botCreate({ name: 'Waiting schedule' }))
   const pending = await createTask(paths, 'Needs approval', waiting.id)
   await updateTask(paths, pending.id, task => { task.state = 'waiting'; task.question = 'May I send this?' })
-  const ready = await page.evaluate(() => window.engram.botCreate({ name: 'Scheduled fixture' }))
+  const ready = await list.evaluate(() => window.engram.botCreate({ name: 'Scheduled fixture' }))
   const now = new Date()
   const kept = new Date(now.getTime() - 120_000)
   const schedule = { days: [], hour: now.getHours(), minute: now.getMinutes(), on: localDay(now) }
   await addBotTask(paths, waiting.id, { name: 'Keep waiting', goal: 'Scheduled reminder', schedule }, kept)
   await addBotTask(paths, ready.id, { name: 'Due now', goal: 'Summarize the deploy procedure for the team', schedule }, kept)
   const bots = (await loadBots(paths)).length
-  await page.getByTestId(`bot-${waiting.id}`).click()
+  page = await roomWindow(app, waiting.id)
   await page.getByTestId('bots-input').fill('Keep my draft')
   await expect.poll(async () => (await readNotices(paths)).filter(item => item.kind === 'scheduled' && !item.running && item.botId === ready.id).length, { timeout: 15_000 }).toBe(1)
   await expect(page.getByTestId('bots-input')).toHaveValue('Keep my draft')
@@ -225,8 +194,7 @@ test('a budget stop stays stopped with preserved progress and no completion clai
   await updateTask(paths, task.id, saved => { saved.state = 'failed'; saved.log.push({ at: new Date().toISOString(), line: 'Stopped at the task token budget.' }) })
   await appendBotTurn(paths, bot.id, { role: 'user', text: 'Read the sources', at: new Date().toISOString() })
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: 'The task token budget (300,000 tokens available for this turn) was reached. Work so far is preserved; inspect the current state before continuing.\n\nMovie A: 14:00; Movie B: Not verified — HTTP 403', at: new Date().toISOString() })
-  await page.reload()
-  await page.getByTestId(`bot-${bot.id}`).click()
+  page = await roomWindow(app, bot.id)
   await expect(page.locator('.bots-view')).toContainText('This task reached its processing limit and stopped.')
   await expect(page.locator('.bots-view').getByText('This task reached its processing limit and stopped.')).toHaveCount(1)
   await expect(page.locator('.bots-view .decision-card')).toHaveCount(0)

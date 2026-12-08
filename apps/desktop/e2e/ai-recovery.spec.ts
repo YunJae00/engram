@@ -3,6 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listWindow } from './room-window.mjs'
 
 test('remaining weekly usage does not hide a limited request and the chosen model can be retested', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -14,8 +15,8 @@ test('remaining weekly usage does not hide a limited request and the chosen mode
     ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
     await page.evaluate(async () => {
       await window.engram.settingsSet({ defaultEngine: 'codex', codexModel: 'quick' })
       await window.engram.aiSelectionSet('filing', { engine: 'codex', model: 'quick' })

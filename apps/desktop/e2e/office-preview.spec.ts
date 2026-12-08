@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 test('Office activity events show a localized card without an image', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -15,26 +16,17 @@ test('Office activity events show a localized card without an image', async () =
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'office-preview-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
+    const page = await roomWindow(app, bot.id)
     const lane = `bot-${bot.id}`
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-      send({ type: 'bot:working', channel: lane, working: true })
-      send({ type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
-    }, lane)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+    await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
     await expect(page.getByTestId('preview-card-collapsed')).toHaveCount(0)
     const card = page.getByTestId('preview-card')
     await expect(card.locator('.preview-card-caption')).toHaveText('Outlook · 메일 확인')
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
     await expect(card.locator('img, canvas')).toHaveCount(0)
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-      send({ type: 'bot:working', channel: lane, working: false })
-      send({ type: 'chat:done', channel: lane })
-    }, lane)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
+    await sendEngramEvent(app, { type: 'chat:done', channel: lane })
     await expect(card).toHaveCount(0, { timeout: 2000 })
     await page.waitForTimeout(5000)
     await expect(card).toHaveCount(0)
@@ -54,18 +46,13 @@ test('Office activity card can be closed without hover so it stops covering the 
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'office-preview-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
+    const page = await roomWindow(app, bot.id)
     const lane = `bot-${bot.id}`
     const thread = page.getByTestId('bots-thread')
     await expect(thread.locator('.bubble-msg')).not.toHaveCount(0)
     expect(await thread.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: true })
-      BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
-    }, lane)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+    await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
     const card = page.getByTestId('preview-card')
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
     await page.mouse.move(1, 1)
@@ -102,19 +89,14 @@ test('Office activity cards for different apps keep their own look when the curr
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'office-preview-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
+    const page = await roomWindow(app, bot.id)
     const lane = `bot-${bot.id}`
     const now = Date.now()
     const frames = (outlookCurrent: boolean) => [
       { id: `office:${lane}:Excel`, lane, title: 'Excel', activity: 'Working with documents', captureState: 'activity', current: !outlookCurrent, at: now + 1 },
       { id: `office:${lane}:Outlook`, lane, title: 'Outlook', activity: outlookCurrent ? 'Checking your calendar' : 'Checking your mail', captureState: 'activity', current: outlookCurrent, at: outlookCurrent ? now + 2 : now },
     ]
-    const send = (events: unknown[]) => app.evaluate(({ BrowserWindow }, events) => {
-      for (const event of events) BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-    }, events)
+    const send = async (events: Record<string, unknown>[]) => { for (const event of events) await sendEngramEvent(app, event) }
     await send([{ type: 'bot:working', channel: lane, working: true }, { type: 'desktop:preview', frames: frames(false) }])
     const deck = page.getByTestId('preview-deck')
     const front = deck.locator('[data-position="0"] [data-testid="preview-card"]')
@@ -149,10 +131,7 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'office-preview-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
+    const page = await roomWindow(app, bot.id)
     const lane = `bot-${bot.id}`
     const thread = page.getByTestId('bots-thread')
     await expect(thread.locator('.bubble-msg')).toHaveCount(length === 'long' ? 42 : 3)
@@ -179,11 +158,8 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     const near = (now: number[], then: number[]) => now.every((value, index) => Math.abs(value - then[index]!) <= 1)
     const before = await geometry()
     const card = page.getByTestId('preview-card')
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-      send({ type: 'bot:working', channel: lane, working: true })
-      send({ type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
-    }, lane)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+    await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
     await settle()
     expect(near(await geometry(), before), `mounted ${await geometry()} vs ${before}`).toBe(true)
@@ -196,11 +172,8 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     })
     expect(Math.max(0, ...covers)).toBeLessThanOrEqual(1)
     await expect(probe).toBeInViewport()
-    await app.evaluate(({ BrowserWindow }, lane) => {
-      const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-      send({ type: 'desktop:preview', frames: [] })
-      send({ type: 'bot:working', channel: lane, working: false })
-    }, lane)
+    await sendEngramEvent(app, { type: 'desktop:preview', frames: [] })
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
     await expect(card).toHaveCount(0)
     await settle()
     expect(near(await geometry(), before), `removed ${await geometry()} vs ${before}`).toBe(true)

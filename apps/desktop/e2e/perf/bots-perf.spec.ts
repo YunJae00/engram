@@ -5,7 +5,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EngramEvent } from '../../src/shared/types.js'
-import { closeTestApp } from '../navigation.js'
+import { closeTestApp, sendEngramEvent } from '../navigation.js'
+import { listWindow, roomWindow } from '../room-window.mjs'
 import { awaitSettled, frameP95, keyEventDurations, measureAnchor, startProbe, stopProbe, svgCount, unpausedAnimations, watchStream } from './frame-probe.js'
 import { droppedPct, judge, stats, summarize, type MetricId, type MetricResult } from './perf-rules.js'
 import { MOCK_REPLY_CHARS, REPLY_SENTINEL, SEEDED, seedPerfVault, writeMockDir } from './seed-bots.js'
@@ -112,10 +113,9 @@ async function launch(env: Record<string, string> = {}): Promise<Launched> {
 }
 
 async function ready(app: ElectronApplication): Promise<Page> {
-  const page = await app.firstWindow({ timeout: 60_000 })
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByTestId(`bot-${SEEDED.thread}`)).toBeAttached({ timeout: 60_000 })
+  const page = await listWindow(app, 60_000)
+  await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId(`list-row-${SEEDED.thread}`)).toBeAttached({ timeout: 60_000 })
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   return page
 }
@@ -128,27 +128,19 @@ async function withApp(fn: (l: Launched) => Promise<void>, env?: Record<string, 
 
 test.afterAll(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
-const openBot = (page: Page, id: string) => page.evaluate(async (botId) => {
-  const row = document.querySelector<HTMLElement>(`[data-testid="bot-${botId}"]`)
-  if (!row) throw new Error(`no sidebar row for ${botId}`)
-  const before = document.querySelector('.bots-chat')
+async function openBot(app: ElectronApplication, list: Page, id: string): Promise<{ ms: number; room: Page }> {
   const started = performance.now()
-  row.click()
-  await new Promise<void>((done, fail) => {
-    const check = () => {
-      const chat = document.querySelector('.bots-chat')
-      if (chat && chat !== before && chat.querySelectorAll('.bubble-msg').length >= 300) { done(); return }
-      if (performance.now() - started > 20_000) { fail(new Error(`thread ${botId} did not render`)); return }
-      requestAnimationFrame(check)
-    }
-    requestAnimationFrame(check)
-  })
-  await new Promise(r => requestAnimationFrame(r))
-  return performance.now() - started
-}, id)
+  const room = await roomWindow(app, id, 20_000)
+  await list.evaluate(one => window.engram.roomOpen(one), id)
+  await room.waitForFunction(() => document.querySelectorAll('.bots-thread .bubble-msg').length >= 300, null, { timeout: 20_000 })
+  await room.evaluate(() => new Promise(r => requestAnimationFrame(r)))
+  const ms = performance.now() - started
+  await room.setViewportSize({ width: 1280, height: 800 })
+  return { ms, room }
+}
 
-const sampleMetrics = (app: ElectronApplication, seconds: number) => app.evaluate(async ({ app: electronApp, BrowserWindow }, secs) => {
-  const pid = BrowserWindow.getAllWindows()[0]!.webContents.getOSProcessId()
+const sampleMetrics = (app: ElectronApplication, page: Page, seconds: number) => app.evaluate(async ({ app: electronApp, BrowserWindow }, [url, secs]) => {
+  const pid = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.webContents.getOSProcessId()
   electronApp.getAppMetrics()
   const ticks: { total: number; renderer: number; memKB: number; rendererKB: number }[] = []
   for (let i = 0; i < secs; i++) {
@@ -161,7 +153,7 @@ const sampleMetrics = (app: ElectronApplication, seconds: number) => app.evaluat
     })
   }
   return ticks
-}, seconds)
+}, [page.url(), seconds] as const)
 const mean = (values: number[]) => values.reduce((s, v) => s + v, 0) / values.length
 
 async function wheel(page: Page, selector: string, deltaY: number, ms: number): Promise<void> {
@@ -172,11 +164,9 @@ async function wheel(page: Page, selector: string, deltaY: number, ms: number): 
   while (Date.now() < end) { await page.mouse.wheel(0, deltaY); await page.waitForTimeout(16) }
 }
 
-const emit = (app: ElectronApplication, event: EngramEvent) => app.evaluate(({ BrowserWindow }, payload) => {
-  BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', payload)
-}, event)
+const emit = (app: ElectronApplication, event: EngramEvent) => sendEngramEvent(app, event)
 
-test('P1 cold launch to interactive composer', async () => {
+test('P1 cold launch to the lead room composer', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(300_000)
   await ensureMaster()
@@ -190,9 +180,8 @@ test('P1 cold launch to interactive composer', async () => {
       ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
     try {
-      const page = await app.firstWindow({ timeout: 60_000 })
-      await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-      const composer = page.locator('textarea:visible').first()
+      const page = await roomWindow(app, undefined, 60_000)
+      const composer = page.getByTestId('bots-input')
       await expect(composer).toBeEnabled({ timeout: 60_000 })
       await composer.focus()
       await expect(composer).toBeFocused()
@@ -202,29 +191,30 @@ test('P1 cold launch to interactive composer', async () => {
   record('P1', { interactiveMs })
 })
 
-test('P2 bot switch latency', async () => {
+test('P2 room open latency', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(300_000)
-  await withApp(async ({ page }) => {
+  await withApp(async ({ app, page }) => {
     const sizes = await page.evaluate((ids) => Promise.all(ids.map(id => window.engram.botTranscript(id).then(t => t.length))), SEEDED.firstOpen)
     expect(sizes, 'first open renders the 400-turn transcript cap').toEqual(SEEDED.firstOpen.map(() => 400))
-    for (const id of SEEDED.cached) await openBot(page, id)
-    await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
-    await expect(page.getByTestId('bot-info-pane')).toHaveCount(0)
+    let room = page
+    for (const id of SEEDED.cached) ({ room } = await openBot(app, page, id))
+    await expect(room.getByTestId('bots-title-pill')).toHaveCount(0)
+    await expect(room.getByTestId('bot-info-pane')).toHaveCount(0)
     const cachedMs: number[] = [], firstOpenMs: number[] = []
     for (let r = 0; r < REPS; r++) {
-      firstOpenMs.push(await openBot(page, SEEDED.firstOpen[r]!))
+      firstOpenMs.push((await openBot(app, page, SEEDED.firstOpen[r]!)).ms)
       const switches: number[] = []
-      for (let i = 0; i < 20; i++) switches.push(await openBot(page, SEEDED.cached[i % SEEDED.cached.length]!))
+      for (let i = 0; i < 20; i++) switches.push((await openBot(app, page, SEEDED.cached[i % SEEDED.cached.length]!)).ms)
       cachedMs.push(stats(switches).p95)
     }
-    await expect(page.getByTestId('bot-info-pane')).toHaveCount(0)
-    await expect(page.getByTestId('bots-thread')).toBeVisible()
+    await expect(room.getByTestId('bot-info-pane')).toHaveCount(0)
+    await expect(room.getByTestId('bots-thread')).toBeVisible()
     record('P2', { cachedMs, firstOpenMs })
   })
 })
 
-test('P3 bot list and sidebar render', async () => {
+test('P3 list window render', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(300_000)
   await withApp(async ({ page }) => {
@@ -237,7 +227,7 @@ test('P3 bot list and sidebar render', async () => {
     for (let r = 0; r < REPS; r++) {
       listMs.push(await page.evaluate(async () => { const t = performance.now(); await window.engram.botsList(); return performance.now() - t }))
       await page.reload()
-      await expect(page.locator('[data-testid^="bot-perf-bot-"]')).toHaveCount(SEEDED.all.length, { timeout: 60_000 })
+      await expect(page.locator('[data-testid^="list-row-perf-bot-"]')).toHaveCount(SEEDED.all.length, { timeout: 60_000 })
       firstRenderLongtasks.push(await page.evaluate(async () => {
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         const boot = (window as Window & { __perfBoot?: number[] }).__perfBoot
@@ -245,8 +235,8 @@ test('P3 bot list and sidebar render', async () => {
         return boot.length
       }))
       await startProbe(page)
-      await wheel(page, '[data-testid="app-sidebar"]', 120, 1000)
-      await wheel(page, '[data-testid="app-sidebar"]', -120, 1000)
+      await wheel(page, '.list-body', 120, 1000)
+      await wheel(page, '.list-body', -120, 1000)
       scrollFrameMs.push(frameP95((await stopProbe(page)).intervals))
     }
     record('P3', { listMs, firstRenderLongtasks, scrollFrameMs })
@@ -256,8 +246,8 @@ test('P3 bot list and sidebar render', async () => {
 test('P4 long thread scroll', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(300_000)
-  await withApp(async ({ page }) => {
-    await openBot(page, SEEDED.thread)
+  await withApp(async ({ app, page: list }) => {
+    const { room: page } = await openBot(app, list, SEEDED.thread)
     const s: Samples = { frameMs: [], droppedPct: [], longtasksOver100: [], anchorPx: [], heapMB: [] }
     for (let r = 0; r < REPS; r++) {
       await page.evaluate(() => { const t = document.querySelector('[data-testid="bots-thread"]')!; t.scrollTop = t.scrollHeight })
@@ -278,8 +268,8 @@ test('P4 long thread scroll', async () => {
 test('P5 typing input latency', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(300_000)
-  await withApp(async ({ page }) => {
-    await openBot(page, SEEDED.thread)
+  await withApp(async ({ app, page: list }) => {
+    const { room: page } = await openBot(app, list, SEEDED.thread)
     const composer = page.getByTestId('bots-input')
     const text = 'the quick brown fox jumps over the lazy dog '.repeat(5).slice(0, 200)
     const s: Samples = { eventMs: [], maxEventMs: [], threadMutations: [] }
@@ -307,7 +297,7 @@ test('P6 streaming reply render', async () => {
   dirs.push(mockDir)
   const reply = await writeMockDir(mockDir)
   const engine = await MockEngine.fromDir(mockDir)
-  await withApp(async ({ app, page }) => {
+  await withApp(async ({ app, page: list }) => {
     await app.evaluate(({ ipcMain }) => {
       const g = globalThis as { __perfSends?: string[] }
       g.__perfSends = []
@@ -318,7 +308,7 @@ test('P6 streaming reply render', async () => {
     const invariants: string[] = []
     for (let r = 0; r < REPS; r++) {
       const botId = SEEDED.streaming[r]!, channel = `bot-${botId}`
-      await openBot(page, botId)
+      const { room: page } = await openBot(app, list, botId)
       await watchStream(page, channel)
       await startProbe(page)
       await page.getByTestId('bots-input').fill(`Stream reply ${r}`)
@@ -347,11 +337,11 @@ test('P6 streaming reply render', async () => {
 test('P7 idle cpu and memory', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(480_000)
-  await withApp(async ({ app }) => {
+  await withApp(async ({ app, page }) => {
     await new Promise(r => setTimeout(r, 3000))
     const s: Samples = { cpuPct: [], memoryMB: [], rendererMB: [] }
     for (let r = 0; r < REPS; r++) {
-      const ticks = await sampleMetrics(app, 60)
+      const ticks = await sampleMetrics(app, page, 60)
       s.cpuPct!.push(mean(ticks.map(t => t.total)))
       s.memoryMB!.push(Math.max(...ticks.map(t => t.memKB)) / 1024)
       s.rendererMB!.push(Math.max(...ticks.map(t => t.rendererKB)) / 1024)
@@ -363,23 +353,26 @@ test('P7 idle cpu and memory', async () => {
 test('P8 working avatars animation cost', async () => {
   test.skip(!OPT_IN, 'Opt-in performance bench: set ENGRAM_PERF=1')
   test.setTimeout(300_000)
-  await withApp(async ({ app, page }) => {
-    const idle = mean((await sampleMetrics(app, 10)).map(t => t.renderer))
+  await withApp(async ({ app }) => {
+    const rooms: Page[] = []
+    for (const id of SEEDED.working) rooms.push(await roomWindow(app, id))
+    const page = rooms[0]!
+    const idle = mean((await sampleMetrics(app, page, 10)).map(t => t.renderer))
     for (const id of SEEDED.working) await emit(app, { type: 'bot:working', channel: `bot-${id}`, working: true })
-    const working = () => page.evaluate((ids) => ids.filter(id => document.querySelector(`[data-testid="bot-${id}"] :is(.bot-activity-icon[data-state="running"], .bot-avatar[data-state="working"])`)).length, SEEDED.working)
+    const working = async () => (await Promise.all(rooms.map(room => room.getByTestId('bots-typing').isVisible()))).filter(Boolean).length
     await expect.poll(working).toBe(SEEDED.working.length).catch(() => undefined)
     const invariants: string[] = []
     const s: Samples = { frameMs: [], svgElements: [], cpuOverIdlePp: [], unpausedAfterBlur: [] }
     for (let r = 0; r < REPS; r++) {
       const rows = await working()
-      if (rows < SEEDED.working.length) invariants.push(`run ${r}: ${rows} of ${SEEDED.working.length} sidebar rows are working`)
+      if (rows < SEEDED.working.length) invariants.push(`run ${r}: ${rows} of ${SEEDED.working.length} rooms show the working avatar`)
       await startProbe(page)
-      const ticks = await sampleMetrics(app, 5)
+      const ticks = await sampleMetrics(app, page, 5)
       const data = await stopProbe(page)
       s.frameMs!.push(frameP95(data.intervals))
       s.svgElements!.push(await svgCount(page))
       s.cpuOverIdlePp!.push(mean(ticks.map(t => t.renderer)) - idle)
-      await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.blur() })
+      await app.evaluate(({ BrowserWindow }, url) => { BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.blur() }, page.url())
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 300))))
       s.unpausedAfterBlur!.push(await unpausedAnimations(page))
     }

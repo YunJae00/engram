@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBot, initVault } from 'core'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('a connected conversation stops an unfinished read and resumes without another queued turn', async () => {
   test.skip(process.env.ENGRAM_LIVE_CONTINUITY !== '1', 'Requires an explicitly selected connected provider')
@@ -27,13 +28,12 @@ test('a connected conversation stops an unfinished read and resumes without anot
   await writeFile(join(data, 'candidate.json'), JSON.stringify({ id: process.env.ENGRAM_CANDIDATE_ID ?? 'development', model: process.env.ENGRAM_LIVE_MODEL ?? 'gpt-5.6-terra', window: 'visible', profile: 'isolated tmp', input: 'synthetic' }))
   const events: { type: string; channel?: string; text?: string }[] = []
   try {
-    const page = await app.firstWindow({ timeout: 60000 })
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const list = await listWindow(app, 60000)
+    await expect(list.getByTestId('list-window')).toBeVisible()
+    await list.exposeFunction('recordContinuityEvent', (event: typeof events[number]) => { events.push(event) })
+    await list.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordContinuityEvent(event: unknown): Promise<void> }).recordContinuityEvent(event) }))
+    const page = await roomWindow(app, bot.id, 60000)
     await page.setViewportSize({ width: 1360, height: 900 })
-    await page.exposeFunction('recordContinuityEvent', (event: typeof events[number]) => { events.push(event) })
-    await page.evaluate(() => window.engram.onEvent(event => { void (window as unknown as { recordContinuityEvent(event: unknown): Promise<void> }).recordContinuityEvent(event) }))
-    await openActivity(page, 'bots')
-    await page.getByTestId(`bot-${bot.id}`).click()
     await page.getByTestId('bots-input').fill(`Read http://127.0.0.1:${address.port}/ and tell me its reference number. Use only this site.`)
     await page.getByTestId('bots-input').press('Enter')
     await expect.poll(() => requests, { timeout: 60000 }).toBeGreaterThan(0)
@@ -44,12 +44,10 @@ test('a connected conversation stops an unfinished read and resumes without anot
     await page.screenshot({ path: join(data, 'stopped.png') })
     available = true
     for (const response of pending) respond(response)
-    if (await page.getByTestId('tour-skip').isVisible()) await page.getByTestId('tour-skip').click()
     const from = events.length
     await page.getByTestId('bots-input').fill('Continue checking that page and tell me the reference number.')
     await page.getByTestId('bots-input').press('Enter')
     await expect.poll(() => events.slice(from).some(e => e.type === 'chat:done' && e.channel === `bot-${bot.id}`), { timeout: 150000 }).toBe(true)
-    if (await page.getByTestId('tour-skip').isVisible()) await page.getByTestId('tour-skip').click()
     const answers = events.slice(from).filter(e => e.type === 'chat:done' && e.channel === `bot-${bot.id}`)
     expect(answers).toHaveLength(1)
     expect(answers[0]?.text).toContain('742')

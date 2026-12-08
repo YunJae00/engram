@@ -3,7 +3,8 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openActivity } from './navigation.js'
+import { openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
@@ -17,8 +18,8 @@ test.beforeEach(async () => {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'ai-card-layout-userdata-')),
     ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  page = await listWindow(app)
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await app.evaluate(({ ipcMain }) => {
     const handle = (name: string, fn: () => unknown) => { ipcMain.removeHandler(name); ipcMain.handle(name, fn) }
     handle('engines:states', () => [{ id: 'claude', installed: false, loggedIn: false }, { id: 'codex', installed: true, loggedIn: true }])
@@ -33,17 +34,13 @@ test.beforeEach(async () => {
 test.afterEach(async () => { await app?.close() })
 
 async function screenshot(name: string) {
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find(value => value.webContents.getURL().includes('index.html'))!
-    await win.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await win.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(TMP, name), Buffer.from(png, 'base64'))
+  await windowPng(app, page)
+  await page.waitForTimeout(400)
+  await writeFile(join(TMP, name), await windowPng(app, page))
 }
 
 test('AI cards separate account details from actions and show a calm connected badge', async () => {
-  await openActivity(page, 'settings')
+  await openSettings(app)
   const settings = page.getByTestId('settings-view')
   const claude = settings.getByRole('region', { name: 'Claude connection', exact: true })
   const codex = settings.getByRole('region', { name: 'ChatGPT connection', exact: true })
@@ -80,11 +77,7 @@ test('AI cards separate account details from actions and show a calm connected b
       await screenshot(`ai-cards-${theme}-${width}.png`)
     }
   }
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', {
-      type: 'engines:login', login: { id: 'codex', phase: 'browser', canOpen: true },
-    })
-  })
+  await sendEngramEvent(app, { type: 'engines:login', login: { id: 'codex', phase: 'browser', canOpen: true } })
   await expect(connected).toHaveText('Finish signing in in your browser')
   await expect(connected).toHaveAttribute('data-connected', 'false')
   await expect(codex.getByRole('button', { name: 'Open browser' })).toBeVisible()

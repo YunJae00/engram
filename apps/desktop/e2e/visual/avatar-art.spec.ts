@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from '../navigation.js'
+import { listWindow } from '../room-window.mjs'
 import { seedVisualVault } from './seed.js'
 import { artGalleryHtml } from './avatar-gallery.js'
 
@@ -23,7 +24,7 @@ test.describe('avatar art', () => {
       ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
     try {
-      const page = await app.firstWindow()
+      const page = await listWindow(app)
       for (const theme of ['light', 'dark'] as const) {
         await page.setContent(await artGalleryHtml(theme))
         const file = join(OUT, `avatar-art-${theme}.png`)

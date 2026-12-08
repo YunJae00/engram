@@ -3,6 +3,7 @@ import { createBot, initVault, readBotTranscript, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { roomWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication | undefined
@@ -17,9 +18,7 @@ test('a message sent mid-answer gets its own reply', async () => {
   const mock = await mkdtemp(join(tmp, 'e2e-followup-mock-'))
   await writeFile(join(mock, 'default.md'), 'Answer for {{task}}.')
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-followup-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_TEST_MOCK_GAP_MS: '300', ENGRAM_HIDDEN: '1' } })
-  const page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await page.getByTestId(`bot-${botId}`).click()
+  const page = await roomWindow(app, botId)
   const input = page.getByTestId('bots-input')
   const first = 'Count to five', second = 'What is 3 times 7'
   await input.fill(first); await input.press('Enter')

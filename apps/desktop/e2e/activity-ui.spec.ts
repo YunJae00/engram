@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { openActivity } from './navigation.js'
+import { sendEngramEvent, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -22,15 +23,13 @@ test.beforeAll(async () => {
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_DEVELOPER_FIXTURE: '1',
     },
   })
-  page = await app.firstWindow({ timeout: 60_000 })
+  page = await listWindow(app, 60_000)
   await page.setViewportSize({ width: 1440, height: 940 })
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
   ids = await page.evaluate(async () => {
     const bots = await Promise.all(['Research scout', 'Review request', 'Release planning', 'Next project'].map((name) => window.engram.botCreate({ name, purpose: '' })))
-    const seats = bots.map((bot) => bot.id)
-    localStorage.setItem('engram.mission.slots', JSON.stringify(seats))
-    return seats
+    return bots.map((bot) => bot.id)
   })
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('chat:send')
@@ -41,198 +40,80 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await app?.close() })
 
 async function emit(event: EngramEvent) {
-  await app.evaluate(({ BrowserWindow }, payload) => {
-    BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', payload)
-  }, event)
+  await sendEngramEvent(app, event)
 }
 
 test('low memory rejects a new embedded browser without blocking the app', async () => {
   test.skip(process.platform !== 'win32', 'Embedded browser is Windows-only')
-  const message = await app.evaluate(async ({ BrowserWindow }) => {
+  const message = await app.evaluate(async ({ BrowserWindow }, url) => {
     const os = process.getBuiltinModule('node:os') as typeof import('node:os')
     const original = os.freemem
     os.freemem = () => 1e9
     try {
-      return await BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(
+      return await BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.webContents.executeJavaScript(
         "window.engram.agentGo('https://example.com', 'bot-memory-check').then(() => '', error => error.message)",
       ) as string
     } finally { os.freemem = original }
-  })
+  }, page.url())
   expect(message).toContain('not enough free memory')
   expect(await page.evaluate(() => window.engram.botsList())).toHaveLength(4)
 })
 
-test('Openus keeps navigation in its menu with aligned icons and leaves status in the sidebar footer', async () => {
-  const sidebar = page.getByTestId('app-sidebar')
-  await expect(sidebar.locator('.sidebar-nav-row')).toHaveCount(0)
-  await expect(sidebar.getByTestId('sidebar-search-toggle')).toHaveCount(0)
-  await expect(sidebar.getByRole('textbox', { name: 'Search conversations' })).toHaveCount(0)
-  await expect(sidebar.getByTestId('sidebar-create')).toBeVisible()
-  await page.getByTestId('engram-menu-button').click()
-  const menu = page.getByTestId('engram-menu')
-  await expect(menu.getByTestId('activity-mission')).toHaveCount(0)
-  await expect(page.getByTestId('activity-routines')).toHaveCount(0)
-  await expect(menu.getByRole('button', { name: 'Search Sky' })).toHaveCount(0)
-  await expect(sidebar.locator('.recent-web')).toHaveCount(0)
-  const positions = await menu.locator('.sidebar-nav-row').evaluateAll((rows) => {
-    return rows.map((row) => {
-      const icon = row.firstElementChild!.getBoundingClientRect()
-      return { center: icon.left + icon.width / 2, label: row.lastElementChild!.getBoundingClientRect().left }
-    })
-  })
-  await expect(menu.getByTestId('activity-developers')).toHaveCount(0)
-  await expect(menu.getByTestId('activity-bots')).toBeVisible()
-  await expect(menu.getByTestId('workspace-github-backup')).toHaveCount(0)
-  await expect(sidebar.getByRole('button', { name: 'Bots mode', exact: true })).toBeVisible()
-  await expect(sidebar.getByRole('button', { name: 'Developers mode', exact: true })).toBeVisible()
-  expect(positions).toHaveLength(3)
-  expect(Math.max(...positions.map((p) => p.center)) - Math.min(...positions.map((p) => p.center))).toBeLessThanOrEqual(1)
-  expect(Math.max(...positions.map((p) => p.label)) - Math.min(...positions.map((p) => p.label))).toBeLessThanOrEqual(1)
-  await page.keyboard.press('Escape')
-  await expect(menu).toHaveCount(0)
-  const footer = sidebar.locator('.sidebar-footer')
-  const work = footer.getByTestId('sweep-status')
-  const engine = footer.getByTestId('filing-retry')
-  const settings = footer.getByTestId('activity-settings')
-  const beside = async (left: typeof work) => {
-    await expect(left).toBeVisible()
-    await expect.poll(async () => {
-      const [leftBox, settingsBox] = await Promise.all([left.boundingBox(), settings.boundingBox()])
-      return Boolean(leftBox && settingsBox && leftBox.x + leftBox.width <= settingsBox.x + 1 && Math.abs(leftBox.y + leftBox.height / 2 - settingsBox.y - settingsBox.height / 2) <= 1)
-    }).toBe(true)
+test('the list window has no menu, nav rows, mode switch or footer status, and filing events leave it unchanged', async () => {
+  const gone = ['app-sidebar', 'engram-menu-button', 'engram-menu', 'activity-mission', 'activity-routines', 'activity-developers', 'activity-bots', 'sidebar-create', 'sidebar-search-toggle', 'workspace-github-backup', 'sweep-status', 'filing-retry']
+  const expectBare = async () => {
+    for (const id of gone) await expect(page.getByTestId(id)).toHaveCount(0)
+    await expect(page.locator('.sidebar-nav-row, .sidebar-footer, .recent-web')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Bots mode', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Developers mode', exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('list-settings')).toBeVisible()
   }
-  const expectAtRest = async () => {
-    await expect(work).toHaveCount(0)
-    await expect(engine).toHaveCount(0)
-    await expect(settings).toBeVisible()
-    const [footerBox, settingsBox] = await Promise.all([footer.boundingBox(), settings.boundingBox()])
-    expect(settingsBox!.x + settingsBox!.width / 2).toBeGreaterThan(footerBox!.x + footerBox!.width / 2)
-  }
-  await expectAtRest()
+  await expectBare()
   await emit({ type: 'filing:start' })
-  await expect(work).toHaveText('Filing your capture…')
-  await expect(engine).toHaveCount(0)
-  await beside(work)
+  await expectBare()
   await emit({ type: 'filing:done' })
-  await expectAtRest()
   await emit({ type: 'sweep:start' })
-  await expect(work).toHaveText('Filing your notes…')
-  await expect(engine).toHaveCount(0)
-  await beside(work)
-  await emit({ type: 'sweep:done', report: { executed: 2, skipped: 0, failed: 0, deferred: 0, briefWritten: false } })
-  await expectAtRest()
+  await expectBare()
   await emit({ type: 'sweep:done', report: { executed: 0, skipped: 0, failed: 0, deferred: 2, briefWritten: false } })
-  await expect(work).toHaveCount(0)
-  await beside(engine)
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-    await window.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(TMP, 'sidebar-filing-done.png'), Buffer.from(png, 'base64'))
+  await expectBare()
+  await writeFile(join(TMP, 'list-filing-done.png'), await windowPng(app, page))
 })
 
-test('each chat row tracks running, input needed, error and completion independently in the one chat view', async () => {
-  await openActivity(page, 'bots')
-  await expect(page.getByTestId('mission-control')).toHaveCount(0)
-  await expect(page.getByTestId('mission-layout-4')).toHaveCount(0)
-  const send = async (id: string, text: string) => {
-    await page.getByTestId(`bot-${id}`).click()
-    const input = page.getByTestId('bots-input')
+test('each room window tracks its own busy state and settles on done or error', async () => {
+  const rooms: Page[] = []
+  for (const id of ids) rooms.push(await roomWindow(app, id))
+  const status = (index: number) => rooms[index]!.getByTestId('room-status')
+  const send = async (index: number, text: string) => {
+    const input = rooms[index]!.getByTestId('bots-input')
     await expect(input).toBeEnabled()
     await input.fill(text)
     await input.press('Enter')
-    await expect(page.getByTestId(`bot-${id}`).locator('.bot-activity-icon')).toHaveAttribute('data-state', 'running')
+    await expect(status(index)).toHaveText('Typing…')
   }
-  for (const id of ids.slice(0, 3)) await send(id, 'Review the current task')
+  for (const index of [0, 1, 2]) await send(index, 'Review the current task')
+  await expect(rooms[0]!.getByTestId('bots-typing')).toBeVisible()
   await emit({ type: 'press:ask', channel: `bot-${ids[1]}`, words: 'Submit this review?', host: 'example.com' })
   await emit({ type: 'chat:error', channel: `bot-${ids[2]}`, message: 'Connection interrupted' })
-  for (const [index, state, label] of [[0, 'running', 'Running'], [1, 'waiting', 'Needs input'], [2, 'error', 'Needs attention'], [3, 'ready', 'Ready']] as const) {
-    const icon = page.getByTestId(`bot-${ids[index]}`).locator('.bot-activity-icon')
-    if (state === 'ready') await expect(icon).toHaveCount(0)
-    else { await expect(icon).toHaveAttribute('data-state', state); await expect(icon).toHaveAttribute('aria-label', label) }
-  }
-  await page.screenshot({ path: join(TMP, 'activity-light.png') })
-  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
-  await page.screenshot({ path: join(TMP, 'activity-dark.png') })
-  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.getByTestId(`bot-${ids[0]}`).locator('.bot-activity-icon')).toHaveCSS('animation-name', 'none')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await send(ids[2]!, 'Try again')
+  await expect(status(0)).toHaveText('Typing…')
+  await expect(status(2)).toHaveCount(0)
+  await expect(status(3)).toHaveCount(0)
+  await expect(rooms[3]!.getByTestId('bots-typing')).toHaveCount(0)
+  await writeFile(join(TMP, 'activity-room-light.png'), await windowPng(app, rooms[0]!))
+  await send(2, 'Try again')
   for (const id of ids.slice(0, 3)) await emit({ type: 'chat:done', channel: `bot-${id}`, text: 'Complete' })
-  await expect(page.locator('.sidebar-item-main .bot-activity-icon')).toHaveCount(0)
-  await send(ids[1]!, 'A new task')
+  for (const index of [0, 1, 2, 3]) await expect(status(index)).toHaveCount(0)
+  for (const room of rooms) await expect(room.getByTestId('bots-typing')).toHaveCount(0)
+  await send(1, 'A new task')
+  await expect(status(0)).toHaveCount(0)
   await emit({ type: 'chat:done', channel: `bot-${ids[1]}`, text: 'Complete' })
+  await expect(status(1)).toHaveCount(0)
 })
 
-test('sidebar folders animate height, remain interruptible and remove collapsed controls from focus', async () => {
-  await openActivity(page, 'bots')
-  const folderId = await page.evaluate(async id => {
-    const layout = await window.engram.sidebarChange({ kind: 'chat', change: { action: 'create-folder', name: 'Motion checks' } })
-    const folder = layout.chat.folders.find(one => one.name === 'Motion checks')!
-    await window.engram.sidebarChange({ kind: 'chat', change: { action: 'move-item', id, folder: folder.id } })
-    return folder.id
-  }, ids[0]!)
-  const folder = page.getByTestId(`sidebar-folder-${folderId}`)
-  const toggle = folder.locator('.sidebar-folder-head > .sidebar-item-main')
-  const content = page.locator(`#folder-${folderId}`)
-  await expect(content.getByTestId(`bot-${ids[0]}`)).toBeVisible()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const heights = await page.evaluate(async id => {
-    const panel = document.getElementById(`folder-${id}`)!
-    const button = document.querySelector<HTMLButtonElement>(`[aria-controls="folder-${id}"]`)!
-    const beforeOpeningFinished = panel.getBoundingClientRect().height
-    for (const animation of panel.getAnimations()) animation.finish()
-    const start = panel.getBoundingClientRect().height
-    await new Promise<void>(resolve => {
-      const observer = new MutationObserver(() => {
-        if (button.getAttribute('aria-expanded') === 'false') { observer.disconnect(); resolve() }
-      })
-      observer.observe(button, { attributes: true, attributeFilter: ['aria-expanded'] })
-      button.click()
-    })
-    const motion = panel.getAnimations().find(animation => animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-rows')
-    if (!motion) return { beforeOpeningFinished, start, middle: start, end: panel.getBoundingClientRect().height }
-    motion.pause()
-    motion.currentTime = 110
-    const middle = panel.getBoundingClientRect().height
-    motion.finish()
-    return { beforeOpeningFinished, start, middle, end: panel.getBoundingClientRect().height }
-  }, folderId)
-  const diagnostic = JSON.stringify(heights)
-  expect(heights.start, diagnostic).toBeGreaterThan(0)
-  expect(heights.middle, diagnostic).toBeGreaterThan(0)
-  expect(heights.middle, diagnostic).toBeLessThan(heights.start)
-  expect(heights.end, diagnostic).toBe(0)
-  await expect(content).not.toBeVisible()
-  await expect(content.locator('.sidebar-disclosure-content')).toHaveJSProperty('inert', true)
-  const opening = await toggle.evaluate(async button => {
-    const panel = document.getElementById(button.getAttribute('aria-controls')!)!
-    await new Promise<void>(resolve => {
-      const observer = new MutationObserver(() => {
-        if (button.getAttribute('aria-expanded') === 'true') { observer.disconnect(); resolve() }
-      })
-      observer.observe(button, { attributes: true, attributeFilter: ['aria-expanded'] })
-      ;(button as HTMLButtonElement).click()
-    })
-    const motion = panel.getAnimations().find(animation => animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-rows')
-    if (!motion) return null
-    motion.pause(); motion.currentTime = 110
-    return panel.getBoundingClientRect().height
-  })
-  expect(opening).not.toBeNull()
-  expect(opening!).toBeGreaterThan(0)
-  expect(opening!).toBeLessThan(heights.start)
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await content.evaluate(panel => { for (const animation of panel.getAnimations()) animation.finish() })
-  await expect(content).toBeVisible()
-  await expect(content).toHaveAttribute('data-settled', 'true')
-  await expect(content.locator('.sidebar-disclosure-content')).toHaveJSProperty('inert', false)
+test('old sidebar folders are gone: every bot is one flat row in my bots with no disclosure controls', async () => {
+  const mine = page.getByTestId('list-section-mine')
+  for (const id of ids) await expect(mine.getByTestId(`list-row-${id}`)).toHaveCount(1)
+  await expect(page.locator('[data-testid^="sidebar-folder-"], .sidebar-disclosure-content, [aria-controls^="folder-"]')).toHaveCount(0)
+  await expect(mine.locator('[aria-expanded]')).toHaveCount(0)
 })
 
 test('settings loading uses the same padded header and content on compact and wide screens', async () => {
@@ -252,8 +133,7 @@ test('settings loading uses the same padded header and content on compact and wi
   }, settings)
   for (const width of [1280, 620]) {
     await page.setViewportSize({ width, height: 720 })
-    if (!await page.getByTestId('app-sidebar').isVisible()) await page.getByTestId('app-sidebar-open').click()
-    await openActivity(page, 'settings')
+    await page.getByTestId('list-settings').click()
     const loading = page.getByTestId('settings-loading')
     await expect(loading).toBeVisible()
     expect(await loading.evaluate((node) => {
@@ -282,7 +162,7 @@ test('settings loading uses the same padded header and content on compact and wi
     ipcMain.removeHandler('settings:get')
     ipcMain.handle('settings:get', () => { throw new Error('Settings unavailable') })
   })
-  await openActivity(page, 'settings')
+  await page.getByTestId('list-settings').click()
   await expect(page.getByRole('alert')).toContainText('Settings could not be loaded')
   await app.evaluate(({ ipcMain }, value) => {
     ipcMain.removeHandler('settings:get')

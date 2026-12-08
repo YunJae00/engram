@@ -3,7 +3,8 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 let app: ElectronApplication, page: Page
@@ -15,17 +16,15 @@ test.beforeAll(async () => {
   const vault = await mkdtemp(join(tmp, 'e2e-toast-vault-'))
   await initVault(vault, { git: false })
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-toast-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
-  page = await app.firstWindow()
+  page = await listWindow(app)
   await page.evaluate(() => localStorage.setItem('engram.tour.done', '1'))
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 800 })
 })
 test.afterAll(async () => { await closeTestApp(app) })
 
 async function notice(message: string): Promise<number> {
-  await app.evaluate(({ BrowserWindow }, text) => {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('engram:event', { type: 'task:notice', message: text })
-  }, message)
+  await sendEngramEvent(app, { type: 'task:notice', message })
   return Date.now()
 }
 async function goneAfter(from: number, limit: number): Promise<number> {

@@ -3,7 +3,8 @@ import { initVault } from 'core'
 import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openActivity } from './navigation.js'
+import { openSettings } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 
 test('reset confirmation erases local app data and returns to first setup without touching sign-ins or original files', async () => {
   test.setTimeout(300_000)
@@ -27,8 +28,8 @@ test('reset confirmation erases local app data and returns to first setup withou
   }
   let app: ElectronApplication | undefined = await launch(true)
   try {
-    let page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    let page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
     await page.evaluate(() => localStorage.setItem('reset-fixture', 'old'))
     await app.evaluate(async ({ app, dialog, session }) => {
       app.relaunch = () => undefined
@@ -36,7 +37,7 @@ test('reset confirmation erases local app data and returns to first setup withou
       await session.defaultSession.cookies.set({ url: 'https://reset-fixture.invalid', name: 'retained-login', value: 'fixture', expirationDate: Date.now() / 1000 + 86400 })
       await session.defaultSession.cookies.flushStore()
     })
-    await openActivity(page, 'settings')
+    await openSettings(app)
     const button = page.getByTestId('settings-reset')
     await button.click()
     await expect(button).toBeEnabled()
@@ -49,7 +50,7 @@ test('reset confirmation erases local app data and returns to first setup withou
     app = undefined
     await access(root)
     app = await launch()
-    page = await app.firstWindow()
+    page = await listWindow(app)
     await expect(page.getByTestId('onboard-step-1')).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('reset-fixture'))).toBeNull()
     expect(await page.evaluate(() => window.engram.settingsGet().then(settings => ({ theme: settings.theme, workMap: settings.workMap })))).toEqual({ theme: 'system', workMap: false })

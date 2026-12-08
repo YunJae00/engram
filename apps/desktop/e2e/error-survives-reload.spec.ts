@@ -3,6 +3,7 @@ import { createBot, initVault, readBotTranscript, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { roomWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication | undefined
@@ -15,9 +16,7 @@ test('a failed answer is still one plain error line after a reload, in the threa
   await resetBotsToV2(paths)
   const botId = (await createBot(paths, { name: 'Error fixture' })).id
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-error-reload-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: await mkdtemp(join(tmp, 'e2e-error-reload-mock-')), ENGRAM_HIDDEN: '1' } })
-  const page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await page.getByTestId(`bot-${botId}`).click()
+  const page = await roomWindow(app, botId)
   const input = page.getByTestId('bots-input')
   await input.fill('회의록을 정리해 주세요'); await input.press('Enter')
   const card = page.locator('.bots-view .bubble-msg.assistant.error')
@@ -26,9 +25,7 @@ test('a failed answer is still one plain error line after a reload, in the threa
   await expect(card, 'ERROR-RELOAD live line').toHaveText(line)
   await expect.poll(async () => (await readBotTranscript(paths, botId)).map(turn => [turn.role, !!turn.error]), { message: 'ERROR-RELOAD saved once' }).toEqual([['user', false], ['assistant', true]])
   await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  if (await page.getByTestId('app-sidebar-open').isVisible()) await page.getByTestId('app-sidebar-open').click()
-  await page.getByTestId(`bot-${botId}`).click()
+  await expect(page.getByTestId('room-view')).toBeAttached()
   await expect(page.locator('.bots-view .bubble-msg.user')).toHaveText(['회의록을 정리해 주세요'])
   await expect(card, 'ERROR-RELOAD still there').toHaveCount(1)
   await expect(card, 'ERROR-RELOAD localized').toHaveText(line)

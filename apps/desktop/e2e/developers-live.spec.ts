@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { DevelopersApi, DevProvider } from '../src/shared/developers.js'
+import { listWindow } from './room-window.mjs'
 
 test.skip(process.env['ENGRAM_DEV_LIVE'] !== '1', 'Requires explicit live provider verification.')
 test('transfers one conversation between real providers in both directions', async () => {
@@ -17,8 +18,8 @@ test('transfers one conversation between real providers in both directions', asy
   await symlink(source, join(userData, 'runtimes'), process.platform === 'win32' ? 'junction' : 'dir')
   const app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
     const session = await page.evaluate(async () => {
       const api = window.engram
@@ -58,8 +59,8 @@ for (const provider of ['codex', 'claude'] as DevProvider[]) test(`${provider} r
   }
   const app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('shell')).toBeVisible()
+    const page = await listWindow(app)
+    await expect(page.getByTestId('list-window')).toBeVisible()
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
     const id = await page.evaluate(async provider => {
       const api = (window as unknown as { engram: DevelopersApi }).engram

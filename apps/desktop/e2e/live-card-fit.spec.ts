@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'co
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const LONG = 'The agent opened the report, compared the quarterly numbers with last year, and wrote down where the totals drift. It then checked each source link, noted which pages were behind a login, and listed what still needs a person to confirm before anything is sent. '
@@ -31,20 +32,14 @@ async function launch(name: string) {
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
-  const page = await app.firstWindow({ timeout: 60_000 })
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
   const close = async () => {
     await closeTestApp(app)
     await rm(vault, { recursive: true, force: true })
     await rm(userData, { recursive: true, force: true })
   }
-  return { app, page, bots, close }
+  return { app, bots, close }
 }
 
-async function resize(app: ElectronApplication, page: Page, width: number) {
-  await app.evaluate(({ BrowserWindow }, width) => { const win = BrowserWindow.getAllWindows()[0]!; win.setMinimumSize(600, 600); win.setContentSize(width, 800) }, width)
-  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, 800])
-}
 
 async function frame(app: ElectronApplication, lane: string, width: number, height: number): Promise<Frame> {
   const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toDataURL(), { width, height })
@@ -59,12 +54,14 @@ async function push(app: ElectronApplication, frames: Frame[]) {
   }, frames)
 }
 
-async function show(page: Page, bot: Bot) {
-  await openActivity(page, 'bots')
+async function show(app: ElectronApplication, bot: Bot, width: number): Promise<Page> {
+  const page = await roomWindow(app, bot.id, 60_000)
+  await windowSize(app, page, width, 800)
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, 800])
   for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
-  await page.getByTestId(`bot-${bot.id}`).dispatchEvent('click')
-  await expect(page.locator('.bots-thread')).toBeVisible()
+  await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', bot.id)
   await expect(page.locator('.bots-chat')).toHaveCount(1)
+  return page
 }
 
 const settle = (page: Page) => page.evaluate(async () => {
@@ -85,12 +82,11 @@ const overlaps = (a: Box, b: Box) => Math.min(a.right, b.right) - Math.max(a.lef
 
 test('a live card never covers chat bubbles', async () => {
   test.setTimeout(240_000)
-  const { app, page, bots, close } = await launch('overlap')
+  const { app, bots, close } = await launch('overlap')
   try {
-    await resize(app, page, 1280)
     await push(app, [await frame(app, `bot-${bots[0]!.id}`, 1280, 800), await frame(app, `bot-${bots[1]!.id}`, 1280, 800)])
     for (const [view, bot] of [['single', bots[0]!], ['second', bots[1]!], ['return', bots[0]!]] as Array<[View, Bot]>) {
-      await show(page, bot)
+      const page = await show(app, bot, 1280)
       await expect(page.locator('.preview-card:visible').first()).toBeVisible({ timeout: 20_000 })
       let banded = false
       for (const at of ['top', 'middle', 'bottom'] as const) {
@@ -118,14 +114,14 @@ test('a live card never covers chat bubbles', async () => {
 
 test('each live card has its window aspect with no letterbox', async () => {
   test.setTimeout(300_000)
-  const { app, page, bots, close } = await launch('aspect')
+  const { app, bots, close } = await launch('aspect')
   try {
     const [a, b] = bots.map(bot => `bot-${bot.id}`) as [string, string]
     const sizes: Record<string, Array<[number, number]>> = { [a]: [[600, 800], [800, 600], [420, 760], [1280, 800]], [b]: [[800, 600], [420, 760]] }
     const frames: Frame[] = []
     for (const [lane, list] of Object.entries(sizes)) for (const [width, height] of list) frames.push(await frame(app, lane, width, height))
     await push(app, frames)
-    const measure = (lane: string) => page.evaluate(lane => {
+    const measure = (page: Page, lane: string) => page.evaluate(lane => {
       const card = [...document.querySelectorAll(`.preview-card[data-lane="${lane}"]`)].find(node => node.getBoundingClientRect().width > 0)
       const stage = card?.querySelector('.preview-card-stage'), img = stage?.querySelector('img')
       if (!card || !stage || !img) return undefined
@@ -134,23 +130,22 @@ test('each live card has its window aspect with no letterbox', async () => {
     }, lane)
     const near = (x: { left: number; top: number; width: number; height: number }, y: typeof x) => Math.max(Math.abs(x.left - y.left), Math.abs(x.top - y.top), Math.abs(x.width - y.width), Math.abs(x.height - y.height)) <= 2
     for (const width of [1280, 720]) {
-      await resize(app, page, width)
-      const front = async (lane: string, id: string) => {
+      const front = async (page: Page, lane: string, id: string) => {
         const deck = page.locator(`.preview-deck:visible:has(.preview-card[data-lane="${lane}"])`)
         await expect(deck).toBeVisible({ timeout: 20_000 })
         if (await deck.locator('.preview-deck-card[data-position="0"]').getAttribute('data-frame') !== id) await deck.locator(`.preview-deck-card[data-frame="${id}"] .preview-deck-back`).dispatchEvent('click')
         await expect(deck.locator('.preview-deck-card[data-position="0"]')).toHaveAttribute('data-frame', id)
       }
       for (const [view, bot, lane] of [['single', bots[0]!, a], ['second', bots[1]!, b]] as Array<[View, Bot, string]>) {
-        await show(page, bot)
+        const page = await show(app, bot, width)
         for (const [w, h] of sizes[lane]!) {
           const id = `${lane}:window:w${w}x${h}`
-          await front(lane, id)
-          await expect.poll(async () => (await measure(lane))?.natural, { timeout: 10_000 }).toEqual([w, h])
+          await front(page, lane, id)
+          await expect.poll(async () => (await measure(page, lane))?.natural, { timeout: 10_000 }).toEqual([w, h])
           await settle(page)
           const marker = `LIVE-CARD-ASPECT ${view} ${width} w${w}x${h}`
           const problems = async () => {
-            const box = await measure(lane)
+            const box = await measure(page, lane)
             if (!box) return [`${marker}: card missing`]
             const issues: string[] = []
             const ratio = box.stage.width / box.stage.height / (w / h)
@@ -163,13 +158,14 @@ test('each live card has its window aspect with no letterbox', async () => {
           await expect.poll(problems, { message: marker, timeout: 5_000 }).toEqual([])
         }
       }
-      const shape = async (lane: string) => { const box = await measure(lane); return box ? box.stage.width / box.stage.height : 0 }
-      await front(b, `${b}:window:w800x600`)
-      await expect.poll(() => shape(b), { timeout: 5_000 }).toBeCloseTo(800 / 600, 1)
-      const second = await shape(b)
-      await show(page, bots[0]!)
-      await front(a, `${a}:window:w600x800`)
-      await expect.poll(async () => { const first = await shape(a); return first ? Math.abs(first / second - 1) : 0 }, { message: `LIVE-CARD-ASPECT ${width}: cards of different windows share a shape`, timeout: 5_000 }).toBeGreaterThan(0.1)
+      const shape = async (page: Page, lane: string) => { const box = await measure(page, lane); return box ? box.stage.width / box.stage.height : 0 }
+      const other = await show(app, bots[1]!, width)
+      await front(other, b, `${b}:window:w800x600`)
+      await expect.poll(() => shape(other, b), { timeout: 5_000 }).toBeCloseTo(800 / 600, 1)
+      const second = await shape(other, b)
+      const page = await show(app, bots[0]!, width)
+      await front(page, a, `${a}:window:w600x800`)
+      await expect.poll(async () => { const first = await shape(page, a); return first ? Math.abs(first / second - 1) : 0 }, { message: `LIVE-CARD-ASPECT ${width}: cards of different windows share a shape`, timeout: 5_000 }).toBeGreaterThan(0.1)
     }
   } finally {
     await close()

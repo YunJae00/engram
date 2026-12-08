@@ -3,6 +3,7 @@ import { createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 let app: ElectronApplication, page: Page, botId: string
 test.beforeEach(async () => {
@@ -13,9 +14,7 @@ test.beforeEach(async () => {
   await resetBotsToV2(paths)
   botId = (await createBot(paths, { name: 'Queue fixture' })).id
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-queue-data-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId(`bot-${botId}`)).toBeVisible()
+  await expect((await listWindow(app)).getByTestId(`list-row-${botId}`)).toBeVisible()
   await app.evaluate(({ ipcMain, BrowserWindow }) => {
     const fixture = globalThis as typeof globalThis & { pending: { request: { message: string; channel: string }; resolve(): void }[]; requests: string[] }
     fixture.pending = []; fixture.requests = []
@@ -28,7 +27,7 @@ test.beforeEach(async () => {
     ipcMain.handle('chat:abort', () => { for (const call of fixture.pending.splice(0)) call.resolve() })
     ipcMain.handle('chat:say', (_event, _channel: string, text: string) => ({ ok: true, action: 'relay', instruction: text }))
   })
-  await page.getByTestId(`bot-${botId}`).click()
+  page = await roomWindow(app, botId)
   await expect(page.getByTestId('bots-input')).toBeVisible()
 })
 test.afterEach(async () => { await app?.close() })
@@ -70,8 +69,7 @@ test('Stop ends the work and what was set to follow, and nothing is sent after a
   await expect(page.locator('.bubble-msg.user').last()).toHaveText('Then this')
   await page.locator('.bubble-stop').click()
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
-  await page.reload(); await expect(page.getByTestId('shell')).toBeVisible()
-  await page.getByTestId(`bot-${botId}`).click()
+  await page.reload(); await expect(page.getByTestId('room-view')).toBeAttached()
   await expect(page.getByTestId('bots-input')).toBeVisible()
   await page.waitForTimeout(500)
   expect(await requests()).toEqual(['First'])

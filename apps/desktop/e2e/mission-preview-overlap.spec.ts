@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'core'
 import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp } from 'node:fs/promises'
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
-let page: Page
+let list: Page
 let server: Server
 let siteUrl: string
 let bots: Bot[]
@@ -50,9 +51,7 @@ test.beforeAll(async () => {
       ENGRAM_AGENT_CDP: String(probeAddress.port), ENGRAM_BROWSER_EXTERNAL: '1',
     },
   })
-  page = await app.firstWindow({ timeout: 60_000 })
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
+  list = await listWindow(app, 60_000)
 })
 
 test.afterAll(async () => {
@@ -87,13 +86,14 @@ async function expectAnswerClear(pane: Locator): Promise<void> {
   await expect(pane.getByTestId('reply-chip-0')).toHaveCount(0)
 }
 
-test('a finished web preview card in the single chat view leaves the answer readable without moving the chat; no reply chips or pane grid exist', async () => {
+test('a finished web preview card in the room window leaves the answer readable without moving the chat; no reply chips or pane grid exist', async () => {
+  await list.getByTestId(`list-row-${bots[0]!.id}`).locator('button').click()
+  const page = await roomWindow(app, bots[0]!.id, 60_000)
+  await windowSize(app, page, 1400, 900)
   for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
   await expect(page.locator('.mission-tile')).toHaveCount(0)
-  const row = page.getByTestId(`bot-${bots[0]!.id}`)
-  await row.click()
-  await expect(row).toHaveClass(/active/)
-  const pane = page.locator('[data-testid="bots-view"] .bots-chat')
+  await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', bots[0]!.id)
+  const pane = page.getByTestId('room-view').locator('.bots-chat')
   await expect(pane.locator('.bubble-msg.assistant').last()).toContainText('궤도 주기 74.7년')
   await expect(pane.getByTestId('reply-chip-0')).toHaveCount(0)
   await expect(pane.getByTestId('preview-card')).toHaveCount(0)
@@ -105,7 +105,7 @@ test('a finished web preview card in the single chat view leaves the answer read
   const before = await threadBox()
   const lane = `bot-${bots[0]!.id}`
 
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'read_open_page: Halley' }), lane)
+  await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Halley' })
   await page.evaluate(({ url, lane }) => window.engram.agentGo(url, lane), { url: siteUrl, lane })
   const card = pane.getByTestId('preview-card')
   await expect(card).toBeVisible({ timeout: 20_000 })
@@ -119,9 +119,7 @@ test('a finished web preview card in the single chat view leaves the answer read
 
   const size = { width: 320, height: 200 }
   const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toDataURL(), size)
-  await app.evaluate(({ BrowserWindow }, frame) => {
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'desktop:preview', frames: [frame] })
-  }, { id: `${lane}:window:1`, lane, title: 'Owned app', at: Date.now(), captureState: 'ready', current: false, data })
+  await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `${lane}:window:1`, lane, title: 'Owned app', at: Date.now(), captureState: 'ready', current: false, data }] })
   await expect(pane.locator('.preview-deck-card')).toHaveCount(2, { timeout: 20_000 })
   await pane.getByTestId('preview-deck').evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
   await expectAnswerClear(pane)

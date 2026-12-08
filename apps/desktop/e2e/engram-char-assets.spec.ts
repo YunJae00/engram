@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const TMP = join(ROOT, 'tmp')
@@ -34,8 +35,8 @@ test('no character masters ship and the app icon is two speech bubbles', async (
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,
     ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
-  const page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  const page = await listWindow(app)
+  await expect(page.getByTestId('list-window')).toBeVisible()
 
   const b64 = async (file: string) => (await readFile(file)).toString('base64')
   const files = ['icon_16x16.png', 'icon_16x16@2x.png', 'icon_32x32@2x.png', 'icon_128x128.png', 'icon_256x256.png']

@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBot, initVault } from 'core'
+import { listWindow } from './room-window.mjs'
 
 for (const engine of ['codex', 'claude'] as const) test(`live ${engine} chat completes browser evidence tools`, async () => {
   test.skip(process.env.ENGRAM_LIVE_EVIDENCE !== engine, 'Requires an explicitly selected connected provider')
@@ -26,9 +27,9 @@ for (const engine of ['codex', 'claude'] as const) test(`live ${engine} chat com
   const url = `http://127.0.0.1:${address.port}/`
   const app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: data, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'auto', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0', ENGRAM_STEP_DETAIL: '1' } })
   try {
-    const page = await app.firstWindow({ timeout: 120000 })
+    const page = await listWindow(app, 120000)
     page.on('console', message => { if (message.text().startsWith('EVIDENCE_STEP')) console.log(message.text()) })
-    await expect(page.getByTestId('shell')).toBeVisible()
+    await expect(page.getByTestId('list-window')).toBeVisible()
     await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false)), { timeout: 90000 }).toBe(true)
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = (async (options: { buttons: string[] }) => ({ response: options.buttons.includes('Preview file') ? 2 : 1, checkboxChecked: false })) as unknown as typeof dialog.showMessageBox })
     const message = `Open ${url}. Wait for "Example Domain" and verify that text is visible. Save a screenshot, with the private field masked, then upload that screenshot to "Attach evidence". Verify "Attachment saved" appears. Return the saved file link and path. Use only the browser.`

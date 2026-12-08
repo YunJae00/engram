@@ -3,6 +3,8 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sendEngramEvent } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const FIRST = '내 건도 마감일 정해줘'
 const SAME = '박과장이랑 같은 날로'
@@ -24,9 +26,8 @@ test.beforeEach(async () => {
     ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-clarifying-chip-data-')),
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId(`bot-${botId}`)).toBeVisible()
+  page = await listWindow(app)
+  await expect(page.getByTestId(`list-row-${botId}`)).toBeVisible()
   await app.evaluate(({ ipcMain }) => {
     const fixture = globalThis as Fixture
     fixture.pending = []; fixture.requests = []; fixture.rejectNext = false
@@ -44,15 +45,12 @@ test.afterEach(async () => { await app?.close() })
 
 const requests = () => app.evaluate(() => (globalThis as Fixture).requests)
 const resolveAll = () => app.evaluate(() => { const fixture = globalThis as Fixture; for (const one of fixture.pending.splice(0)) one.resolve() })
-async function broadcast(event: Record<string, unknown>) {
-  await app.evaluate(({ BrowserWindow }, payload) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload) }, event)
-}
-const done = (text: string) => broadcast({ type: 'chat:done', channel: `bot-${botId}`, text })
-const offer = (options: string[]) => broadcast({ type: 'chat:offer', channel: `bot-${botId}`, offer: { kind: 'asked', question: QUESTION, options } })
+const done = (text: string) => sendEngramEvent(app, { type: 'chat:done', channel: `bot-${botId}`, text })
+const offer = (options: string[]) => sendEngramEvent(app, { type: 'chat:offer', channel: `bot-${botId}`, offer: { kind: 'asked', question: QUESTION, options } })
 const bubbles = (scope: Locator, text: string) => scope.locator('.bubble-msg.user').filter({ hasText: new RegExp(`^${text}$`) })
 
 async function openFull(): Promise<Locator> {
-  await page.getByTestId(`bot-${botId}`).click()
+  page = await roomWindow(app, botId)
   return page.getByTestId('bots-thread')
 }
 async function openNarrow(): Promise<Locator> {

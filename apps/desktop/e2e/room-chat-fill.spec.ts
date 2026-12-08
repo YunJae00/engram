@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, initVault, type Bot } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
-let page: Page
+let list: Page
 let bots: Bot[]
 
 test.beforeAll(async () => {
@@ -22,11 +23,9 @@ test.beforeAll(async () => {
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
     },
   })
-  page = await app.firstWindow({ timeout: 60_000 })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
-  bots = await page.evaluate(async () => [await window.engram.botCreate({ name: 'test', purpose: '' }), await window.engram.botCreate({ name: '새 코멧', purpose: '' })]) as Bot[]
+  list = await listWindow(app, 60_000)
+  await expect(list.getByTestId('list-window')).toBeVisible({ timeout: 60_000 })
+  bots = await list.evaluate(async () => [await window.engram.botCreate({ name: 'test', purpose: '' }), await window.engram.botCreate({ name: '새 코멧', purpose: '' })]) as Bot[]
   for (const bot of bots) {
     for (let turn = 1; turn <= 3; turn++) {
       await appendBotTurn(paths, bot.id, { role: 'user', text: `${bot.name} question ${turn}`, at })
@@ -37,24 +36,16 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await closeTestApp(app) })
 
-async function emit(events: unknown[]): Promise<void> {
-  await app.evaluate(({ BrowserWindow }, events) => {
-    const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed() && one.webContents.getURL().includes('index.html'))!
-    for (const event of events) win.webContents.send('engram:event', event)
-  }, events)
+async function emit(events: Record<string, unknown>[]): Promise<void> {
+  for (const event of events) await sendEngramEvent(app, event)
 }
 
-async function shot(name: string): Promise<void> {
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL().includes('index.html'))!
-    await win.webContents.capturePage()
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    return (await win.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await test.info().attach(name, { body: Buffer.from(png, 'base64'), contentType: 'image/png' })
+async function shot(page: Page, name: string): Promise<void> {
+  await page.waitForTimeout(400)
+  await test.info().attach(name, { body: await windowPng(app, page), contentType: 'image/png' })
 }
 
-async function settle(): Promise<void> {
+async function settle(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await Promise.all(document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished.catch(() => undefined)))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -63,8 +54,8 @@ async function settle(): Promise<void> {
 
 type Geometry = { cover: { w: number; h: number }; dark: string[]; card: { inside: boolean; overlaps: boolean } | null }
 
-function geometry(): Promise<Geometry> {
-  return page.locator('[data-testid="bots-view"] .bots-chat').evaluate((chat) => {
+function geometry(page: Page): Promise<Geometry> {
+  return page.locator('[data-testid="room-view"] .bots-chat').evaluate((chat) => {
     const body = chat.getBoundingClientRect()
     const thread = chat.querySelector('[data-testid=bots-thread]')!.getBoundingClientRect()
     const write = chat.querySelector('.bots-write')!.getBoundingClientRect()
@@ -102,33 +93,39 @@ function geometry(): Promise<Geometry> {
   })
 }
 
-async function expectFullChat(index: number, card?: () => unknown): Promise<void> {
+async function expectFullChat(index: number, view: { width: number; height: number; theme?: string }, card?: () => Record<string, unknown>): Promise<Page> {
   const withCard = !!card
-  const row = page.getByTestId(`bot-${bots[index]!.id}`)
-  await row.click()
-  await expect(row).toHaveClass(/active/)
+  const page = await roomWindow(app, bots[index]!.id)
+  await page.setViewportSize({ width: view.width, height: view.height })
+  if (view.theme) await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), view.theme)
+  for (const id of ['app-sidebar', 'topbar', 'mission-control']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.locator('.bots-chat')).toHaveCount(1)
+  await expect(page.getByTestId('bots-input')).toHaveCount(1)
+  await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', bots[index]!.id)
   await expect(page.getByTestId('bots-thread').locator('.bubble-msg', { hasText: `${bots[index]!.name} answer 3` })).toBeVisible()
   await expect(page.getByTestId('bots-input')).toBeEditable()
   if (card) await emit([card()])
   if (withCard) await expect(page.getByTestId('preview-card').locator('canvas[data-painted], img').first()).toBeVisible({ timeout: 20_000 })
   else await expect(page.getByTestId('preview-card')).toHaveCount(0)
-  await settle()
-  const result = await geometry()
+  await settle(page)
+  const result = await geometry(page)
   const report = JSON.stringify(result)
   expect(result.cover.h, report).toBeGreaterThanOrEqual(0.85)
   expect(result.cover.w, report).toBeGreaterThanOrEqual(0.85)
   expect(result.dark, report).toEqual([])
-  if (!withCard) { expect(result.card, report).toBeNull(); return }
+  if (!withCard) { expect(result.card, report).toBeNull(); return page }
   expect(result.card, report).not.toBeNull()
   expect(result.card!.inside, report).toBe(true)
   expect(result.card!.overlaps, report).toBe(false)
+  return page
 }
 
-test('two running chats each fill the single chat view with conversation, not black space, and no split-view control exists', async () => {
-  for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
-  await expect(page.getByTestId('mission-control')).toHaveCount(0)
+test('two running chats each fill their own room window with conversation, not black space, and no split-view control exists', async () => {
+  for (const count of [1, 2, 4]) await expect(list.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
+  await expect(list.getByTestId('mission-control')).toHaveCount(0)
   const lanes = bots.map((bot) => `bot-${bot.id}`)
   const size = { width: 640, height: 400 }
+  const normal = { width: 1440, height: 900 }
   const frame = await app.evaluate(({ nativeImage }, size) => {
     const pixels = Buffer.alloc(size.width * size.height * 4)
     for (let i = 0; i < pixels.length; i += 4) pixels.set(i < pixels.length / 3 ? [72, 40, 24, 255] : [252, 250, 248, 255], i)
@@ -138,21 +135,18 @@ test('two running chats each fill the single chat view with conversation, not bl
   await emit(lanes.map((lane) => ({ type: 'bot:working', channel: lane, working: true })))
 
   for (const theme of ['dark', 'light']) {
-    await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme)
-    await expectFullChat(0, appFrame)
-    await expectFullChat(1)
-    await shot(`single-view-${theme}`)
+    await expectFullChat(0, { ...normal, theme }, appFrame)
+    await shot(await expectFullChat(1, { ...normal, theme }), `single-view-${theme}`)
   }
 
-  await expectFullChat(1)
+  const second = await expectFullChat(1, normal)
   await emit([appFrame()])
-  await expect(page.getByTestId('preview-card')).toHaveCount(0)
-  await expectFullChat(0, appFrame)
+  await expect(second.getByTestId('preview-card')).toHaveCount(0)
+  await expectFullChat(0, normal, appFrame)
 
-  await expect(page.getByTestId('mission-browser-dialog')).toHaveCount(0)
-  await page.setViewportSize({ width: 2600, height: 1400 })
-  await expectFullChat(0, appFrame)
-  await expectFullChat(1)
-  await shot('single-view-wide')
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(second.getByTestId('mission-browser-dialog')).toHaveCount(0)
+  const wide = { width: 2600, height: 1400 }
+  await expectFullChat(0, wide, appFrame)
+  await shot(await expectFullChat(1, wide), 'single-view-wide')
+  expect(app.windows().filter((win) => win.url().includes('#room/'))).toHaveLength(2)
 })

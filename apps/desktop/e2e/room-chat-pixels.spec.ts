@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, initVault, type Bot } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
-let page: Page
+let list: Page
 let bots: Bot[]
 let dirs: string[] = []
 
@@ -36,11 +37,9 @@ test.beforeAll(async () => {
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: data, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
-  page = await app.firstWindow({ timeout: 60_000 })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
-  bots = await page.evaluate(async (names) => Promise.all(names.map((name) => window.engram.botCreate({ name, purpose: '' }))), Object.keys(TURNS)) as Bot[]
+  list = await listWindow(app, 60_000)
+  await expect(list.getByTestId('list-window')).toBeVisible({ timeout: 60_000 })
+  bots = await list.evaluate(async (names) => Promise.all(names.map((name) => window.engram.botCreate({ name, purpose: '' }))), Object.keys(TURNS)) as Bot[]
   const at = new Date().toISOString()
   for (const bot of bots) {
     for (const [question, answer] of TURNS[bot.name]!) {
@@ -55,14 +54,11 @@ test.afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true })
 })
 
-async function emit(events: unknown[]): Promise<void> {
-  await app.evaluate(({ BrowserWindow }, events) => {
-    const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed() && one.webContents.getURL().includes('index.html'))!
-    for (const event of events) win.webContents.send('engram:event', event)
-  }, events)
+async function emit(events: Record<string, unknown>[]): Promise<void> {
+  for (const event of events) await sendEngramEvent(app, event)
 }
 
-async function settle(): Promise<void> {
+async function settle(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await Promise.all(document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished.catch(() => undefined)))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -71,23 +67,23 @@ async function settle(): Promise<void> {
 
 type Capture = { png: Buffer; bitmap: Buffer; width: number; height: number }
 
-async function capture(): Promise<Capture> {
-  const shot = await app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL().includes('index.html'))!
+async function capture(page: Page): Promise<Capture> {
+  const shot = await app.evaluate(async ({ BrowserWindow }, url) => {
+    const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === url)!
     await win.webContents.capturePage(undefined, { stayHidden: true })
     await new Promise((resolve) => setTimeout(resolve, 400))
     const image = await win.webContents.capturePage(undefined, { stayHidden: true })
     const size = image.getSize()
     return { png: image.toPNG().toString('base64'), bitmap: image.toBitmap().toString('base64'), width: size.width, height: size.height }
-  })
+  }, page.url())
   return { png: Buffer.from(shot.png, 'base64'), bitmap: Buffer.from(shot.bitmap, 'base64'), width: shot.width, height: shot.height }
 }
 
 type Box = { left: number; top: number; right: number; bottom: number }
 type Probe = { thread: Box; bubbles: (Box & { bg: number[] })[]; bubbleBg: number[]; width: number }
 
-function probe(): Promise<Probe> {
-  return page.locator('[data-testid="bots-view"] .bots-chat').evaluate((tile) => {
+function probe(page: Page): Promise<Probe> {
+  return page.locator('[data-testid="room-view"] .bots-chat').evaluate((tile) => {
     const rect = (node: Element): Box => { const box = node.getBoundingClientRect(); return { left: box.left, top: box.top, right: box.right, bottom: box.bottom } }
     const thread = rect(tile.querySelector('[data-testid=bots-thread]')!)
     thread.bottom -= 24
@@ -141,8 +137,8 @@ function judge(shot: Capture, spot: Probe, label: string): void {
   })
 }
 
-test('each chat in the single view shows its messages, not black voids, and no split-view control exists', async () => {
-  for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
+test('each chat in its own room window shows its messages, not black voids, and no split-view control exists', async () => {
+  for (const count of [1, 2, 4]) await expect(list.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
   const lane = `bot-${bots[0]!.id}`
   const size = { width: 640, height: 400 }
   const frame = await app.evaluate(({ nativeImage }, size) => {
@@ -153,11 +149,12 @@ test('each chat in the single view shows its messages, not black voids, and no s
 
   for (const card of [false, true]) {
     for (const theme of ['light', 'dark']) {
-      await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme)
       for (const index of [0, 1]) {
-        const row = page.getByTestId(`bot-${bots[index]!.id}`)
-        await row.click()
-        await expect(row).toHaveClass(/active/)
+        const page = await roomWindow(app, bots[index]!.id)
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme)
+        for (const id of ['app-sidebar', 'topbar']) await expect(page.getByTestId(id)).toHaveCount(0)
+        await expect(page.locator('.bots-chat')).toHaveCount(1)
         await expect(page.getByTestId('bots-thread').locator('.bubble-msg').first()).toBeVisible()
         if (card && index === 0) {
           await emit([
@@ -166,9 +163,9 @@ test('each chat in the single view shows its messages, not black voids, and no s
           ])
           await expect(page.getByTestId('preview-card').locator('canvas[data-painted], img').first()).toBeVisible({ timeout: 20_000 })
         } else await expect(page.getByTestId('preview-card')).toHaveCount(0)
-        await settle()
-        const spot = await probe()
-        const shot = await capture()
+        await settle(page)
+        const spot = await probe(page)
+        const shot = await capture(page)
         await test.info().attach(`single-${index}-${theme}-${card ? 'card' : 'nocard'}`, { body: shot.png, contentType: 'image/png' })
         judge(shot, spot, `chat ${index} ${theme} card=${card}`)
         const textarea = page.getByTestId('bots-input')

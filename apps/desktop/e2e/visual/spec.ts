@@ -7,20 +7,20 @@ export type RowStatus = CheckStatus | 'partial'
 export interface Check { what: string; selector: string; measured: number | string | null; expected: string; status: CheckStatus }
 export interface RowRecord { row: number; status: RowStatus; checks: Check[] }
 
-export type StateName = 'chat' | 'sidebar-states' | 'info-overview' | 'info-routines' | 'create-dialog' | 'empty-bot' | 'toast' | 'settings-review' | 'onboarding-bot' | 'avatar-gallery' | 'avatar-picker'
+export type StateName = 'chat' | 'list-states' | 'info-overview' | 'info-routines' | 'plus-menu' | 'empty-bot' | 'toast' | 'settings-review' | 'onboarding-name' | 'avatar-gallery' | 'profile-sheet'
 export const ROW_STATUSES: readonly RowStatus[] = ['pass', 'fail', 'missing', 'partial', 'deferred']
 export const CHECK_STATUSES: readonly CheckStatus[] = ['pass', 'fail', 'missing', 'deferred']
 
 interface ChecklistRow { row: number; target: string; assertion: string; states: StateName[] }
 
-const SIDE: StateName[] = ['chat', 'sidebar-states']
+const LISTED: StateName[] = ['list-states']
 export const CHECKLIST: ChecklistRow[] = [
-  { row: 1, target: '사이드바', assertion: '폭 240±2, 배경 = `--rail-bg`', states: SIDE },
-  { row: 2, target: '대표 봇 영역', assertion: '아바타 64±1(해 실루엣), 배지 18±1, 이름 12px', states: SIDE },
-  { row: 3, target: '섹션 머리', assertion: '13px/400, `text-transform: none`', states: SIDE },
-  { row: 4, target: '봇 행', assertion: '높이 58±2, 아바타 36±1, 이름 15/500, 미리보기 13, 넘치면 말줄임', states: SIDE },
-  { row: 5, target: '선택 행', assertion: '좌우 inset 8±2, 모서리 10±1', states: SIDE },
-  { row: 6, target: '위쪽 둥근 버튼', assertion: '34±2, 모서리 50%', states: ['chat'] },
+  { row: 1, target: '내 프로필', assertion: '얼굴 64±1, 이름 15/600', states: LISTED },
+  { row: 2, target: '탭', assertion: '2개, 높이 24±1, 12px', states: LISTED },
+  { row: 3, target: '섹션 머리', assertion: '11px/600, `text-transform: none`', states: LISTED },
+  { row: 4, target: '봇 행', assertion: '높이 60±2, 얼굴 40±1, 이름 14/600, 마지막 줄 12, 넘치면 말줄임', states: LISTED },
+  { row: 5, target: '행', assertion: '좌우 inset 6±2, 모서리 10±1', states: LISTED },
+  { row: 6, target: '위쪽 버튼', assertion: '28±1, 모서리 7', states: LISTED },
   { row: 7, target: '대화 열', assertion: '폭 `min(960, main−48)`±2, 본문 영역 가운데 ±2', states: ['chat'] },
   { row: 8, target: '봇 말풍선', assertion: '최대 폭 560±4, 모서리 18, 여백 10/14, 15px/22px, 꼬리 없음', states: ['chat'] },
   { row: 9, target: '사용자 말풍선', assertion: '오른쪽 끝이 열 오른쪽 끝 ±2', states: ['chat'] },
@@ -30,8 +30,8 @@ export const CHECKLIST: ChecklistRow[] = [
   { row: 13, target: '제목 알약', assertion: '없음 (0개)', states: ['chat'] },
   { row: 14, target: '토스트', assertion: '폭 340±8, 위·오른쪽 16±2, 모서리 18', states: ['toast'] },
   { row: 15, target: '정보 창', assertion: '없음: 정보 창·제목 알약·탭 0개, 대화 열 폭 `min(960, main−48)`±2, 넘침 없음', states: ['info-overview'] },
-  { row: 16, target: '대비', assertion: '본문·미리보기·시각 ≥4.5:1, 포커스 링 ≥3:1 (light/dark)', states: SIDE },
-  { row: 17, target: '넘침', assertion: '보이는 요소 중 말줄임이 아닌데 `scrollWidth > clientWidth`인 것 0개', states: ['chat', 'sidebar-states', 'info-overview', 'info-routines', 'create-dialog', 'empty-bot', 'toast', 'settings-review', 'onboarding-bot', 'avatar-picker'] },
+  { row: 16, target: '대비', assertion: '본문·미리보기·시각 ≥4.5:1, 포커스 링 ≥3:1 (light/dark)', states: ['chat', 'list-states'] },
+  { row: 17, target: '넘침', assertion: '보이는 요소 중 말줄임이 아닌데 `scrollWidth > clientWidth`인 것 0개', states: ['chat', 'list-states', 'info-overview', 'info-routines', 'plus-menu', 'empty-bot', 'toast', 'settings-review', 'onboarding-name', 'profile-sheet'] },
   { row: 18, target: '아바타', assertion: '갤러리의 모든 칸이 20/36/64/96 ±1. 구체 대비 리본 색 ≥3:1. 작업 중 애니메이션 속성은 `opacity`·`transform`만. 모션 줄이기 설정이면 `getAnimations()`가 0개', states: ['avatar-gallery'] },
 ]
 
@@ -148,18 +148,6 @@ async function rgbaOf(page: Page, colors: string[]): Promise<(Rgba | null)[]> {
   }, colors)
 }
 
-async function tokenColor(page: Page, name: string): Promise<string | null> {
-  return page.evaluate(variable => {
-    if (!getComputedStyle(document.documentElement).getPropertyValue(variable).trim()) return null
-    const el = document.createElement('div')
-    el.style.backgroundColor = `var(${variable})`
-    document.body.append(el)
-    const value = getComputedStyle(el).backgroundColor
-    el.remove()
-    return value
-  }, name)
-}
-
 async function textContrast(page: Page, selector: string): Promise<number | null> {
   const found = await page.evaluate(sel => {
     const el = [...document.querySelectorAll<HTMLElement>(sel)].find(one => one.getClientRects().length > 0 && getComputedStyle(one).visibility !== 'hidden')
@@ -178,11 +166,12 @@ async function textContrast(page: Page, selector: string): Promise<number | null
   return contrastRatio(fg, layers as Rgba[])
 }
 
-const SIDEBAR = '.app-sidebar', MAIN = '[data-testid="bots-view"]', COLUMN = `${MAIN} .bots-column`
-const ROW = '.sidebar-conversations .bots-row', ACTIVE = `${ROW}.active`, PREVIEW = `${ROW} .sidebar-conversation-preview`
+const LIST = '[data-testid="list-window"]', ME = '[data-testid="list-profile"]', TAB = '.list-tabs button', HEAD = '.list-section-head', ICON = '.list-tools .list-icon'
+const MAIN = '[data-testid="room-view"]', COLUMN = `${MAIN} .bots-column`, SHELL = '[data-testid="room-shell"], [data-testid="list-shell"], [data-testid="onboarding"]'
+const ROW = '.list-row-main', PREVIEW = `${ROW} .list-row-line`
 const ASSISTANT = `${MAIN} .bots-thread .bubble-msg.assistant`, USER = `${MAIN} .bots-thread .bubble-msg.user`
 const DIVIDER = `${MAIN} .bubble-time-divider`, CARD = `${MAIN} .bots-thread .decision-card`, COMPOSER = `${MAIN} .bots-write .chat-write`
-const PILL = '[data-testid="bots-title-pill"], .bots-title-pill', PRIMARY = '.sidebar-primary'
+const PILL = '[data-testid="bots-title-pill"], .bots-title-pill'
 
 type P = Probe | null
 const w = (p: P) => p?.width ?? null, h = (p: P) => p?.height ?? null
@@ -199,7 +188,7 @@ async function boxes(page: Page, root: string): Promise<RawBox[] | null> {
     if (!top) return null
     const visible = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
     return [top, ...top.querySelectorAll('*')].filter(visible).map(el => {
-      const cs = getComputedStyle(el), preview = el.matches('.sidebar-conversation-preview')
+      const cs = getComputedStyle(el), preview = el.matches('.list-row-line')
       const descendants = preview ? [...el.querySelectorAll('*')].map(d => {
         const ds = getComputedStyle(d)
         return { textOverflow: ds.textOverflow, overflowX: ds.overflowX, visible: visible(d), ownText: [...d.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent ?? '').join('') }
@@ -212,7 +201,7 @@ async function boxes(page: Page, root: string): Promise<RawBox[] | null> {
 const STATE_DEFERRED = (row: number, what: string, reason: string): Check[] => [deferred(`row ${row} ${what}`, '-', reason)]
 
 async function shellOverflow(page: Page): Promise<number | null> {
-  const all = await boxes(page, '[data-testid="shell"]')
+  const all = await boxes(page, SHELL)
   return all ? overflowCount(all.map(b => ({ scrollWidth: b.scrollWidth, clientWidth: b.clientWidth, ellipsis: hasEllipsis(b, b.descendants.map(d => ({ ...d, holdsPreviewText: previewHolder(d.ownText, b.wholeText) }))) }))) : null
 }
 
@@ -220,40 +209,37 @@ async function measureRow(page: Page, row: number): Promise<Check[]> {
   const q = (sel: string) => probe(page, sel)
   switch (row) {
     case 1: {
-      const side = await q(SIDEBAR), token = await tokenColor(page, '--rail-bg')
-      const [bg, want] = side && token ? await rgbaOf(page, [st(side, 'backgroundColor') ?? '', token]) : [null, null]
-      const same = bg && want ? bg.every((v, i) => v === want[i]) : null
-      return [near('sidebar width', SIDEBAR, w(side), 240, 2),
-        make('sidebar background', SIDEBAR, bg ? `rgba(${bg.join(',')})` : null, want ? `= --rail-bg rgba(${want.join(',')})` : '= --rail-bg (unresolved)', same)]
+      const face = await q(`${ME} .face`), name = await q(`${ME} strong`)
+      return [...size('profile face', `${ME} .face`, face, 64, 1), near('profile name font-size', `${ME} strong`, pxOf(st(name, 'fontSize')), 15, 0),
+        near('profile name font-weight', `${ME} strong`, numOf(st(name, 'fontWeight')), 600, 0)]
     }
     case 2: {
-      const avatar = await q(`${PRIMARY} .bot-avatar`), badge = await q(`${PRIMARY} .bot-avatar-primary`), name = await q(`${PRIMARY}-name`)
-      return [...size('primary avatar', `${PRIMARY} .bot-avatar`, avatar, 64, 1), deferred('primary avatar sun silhouette', `${PRIMARY} .bot-avatar`, 'deferred: sun silhouette is not measurable by geometry'),
-        ...size('primary badge', `${PRIMARY} .bot-avatar-primary`, badge, 18, 1), near('primary name font-size', `${PRIMARY}-name`, pxOf(st(name, 'fontSize')), 12, 0)]
+      const tab = await q(TAB)
+      return [near('tab count', TAB, await page.locator(TAB).count(), 2, 0), near('tab height', TAB, h(tab), 24, 1), near('tab font-size', TAB, pxOf(st(tab, 'fontSize')), 12, 0)]
     }
     case 3: {
-      const sel = '.sidebar-folder-head .sidebar-item-main > span', head = await q(sel)
-      return [near('section head font-size', sel, pxOf(st(head, 'fontSize')), 13, 0), near('section head font-weight', sel, numOf(st(head, 'fontWeight')), 400, 0),
-        equals('section head text-transform', sel, st(head, 'textTransform') ?? null, 'none')]
+      const head = await q(HEAD)
+      return [near('section head font-size', HEAD, pxOf(st(head, 'fontSize')), 11, 0), near('section head font-weight', HEAD, numOf(st(head, 'fontWeight')), 600, 0),
+        equals('section head text-transform', HEAD, st(head, 'textTransform') ?? null, 'none')]
     }
     case 4: {
-      const r = await q(ROW), av = await q(`${ROW} .bot-avatar`), name = await q(`${ROW} .sidebar-conversation-name`)
-      const pv = await q(PREVIEW), all = await boxes(page, '.sidebar-conversations'), previews = all?.filter(b => b.preview) ?? []
+      const r = await q(ROW), av = await q(`${ROW} .face`), name = await q(`${ROW} .list-row-name`)
+      const pv = await q(PREVIEW), all = await boxes(page, LIST), previews = all?.filter(b => b.preview) ?? []
       const ok = previews.filter(b => hasEllipsis(b, b.descendants.map(d => ({ ...d, holdsPreviewText: previewHolder(d.ownText, b.wholeText) })))).length
-      return [near('bot row height', ROW, h(r), 58, 2), ...size('bot row avatar', `${ROW} .bot-avatar`, av, 36, 1),
-        near('bot name font-size', `${ROW} .sidebar-conversation-name`, pxOf(st(name, 'fontSize')), 15, 0),
-        near('bot name font-weight', `${ROW} .sidebar-conversation-name`, numOf(st(name, 'fontWeight')), 500, 0),
-        near('preview font-size', PREVIEW, pxOf(st(pv, 'fontSize')), 13, 0),
-        make('preview ellipsis', PREVIEW, previews.length ? `${ok}/${previews.length}` : null, 'every visible preview: text-overflow ellipsis, overflow-x not visible (node or its preview-text holder)', previews.length ? ok === previews.length : null)]
+      return [near('bot row height', ROW, h(r), 60, 2), ...size('bot row face', `${ROW} .face`, av, 40, 1),
+        near('bot name font-size', `${ROW} .list-row-name`, pxOf(st(name, 'fontSize')), 14, 0),
+        near('bot name font-weight', `${ROW} .list-row-name`, numOf(st(name, 'fontWeight')), 600, 0),
+        near('last line font-size', PREVIEW, pxOf(st(pv, 'fontSize')), 12, 0),
+        make('last line ellipsis', PREVIEW, previews.length ? `${ok}/${previews.length}` : null, 'every visible last line: text-overflow ellipsis, overflow-x not visible', previews.length ? ok === previews.length : null)]
     }
     case 5: {
-      const side = await q(SIDEBAR), active = await q(ACTIVE), ok = side && active
-      return [near('active row left inset', ACTIVE, ok ? active.left - side.left : null, 8, 2), near('active row right inset', ACTIVE, ok ? side.right - active.right : null, 8, 2),
-        near('active row radius', ACTIVE, radius(active), 10, 1)]
+      const list = await q(LIST), row = await q(ROW), ok = list && row
+      return [near('row left inset', ROW, ok ? row.left - list.left : null, 6, 2), near('row right inset', ROW, ok ? list.right - row.right : null, 6, 2),
+        near('row radius', ROW, radius(row), 10, 1)]
     }
     case 6: {
-      const sel = `${SIDEBAR} .bots-top-button`, b = await q(sel)
-      return [...size('top button', sel, b, 34, 2), b ? atLeast('top button radius', sel, radius(b), Math.min(b.width, b.height) / 2 - 0.5, '50% (≥ min(w,h)/2 − 0.5)') : make('top button radius', sel, null, '50% (≥ min(w,h)/2 − 0.5)', null)]
+      const b = await q(ICON)
+      return [...size('top button', ICON, b, 28, 1), near('top button radius', ICON, radius(b), 7, 0)]
     }
     case 7: {
       const main = await q(MAIN), col = await q(COLUMN), ok = main && col
@@ -308,11 +294,11 @@ async function measureRow(page: Page, row: number): Promise<Check[]> {
     case 15: return measureInfoPane(page, { probe: q, shellOverflow: () => shellOverflow(page), main: MAIN, column: COLUMN, pill: PILL })
     case 16: return [
       atLeast('assistant text contrast', ASSISTANT, await textContrast(page, ASSISTANT), 4.5, '≥4.5:1'),
-      atLeast('preview text contrast', `${PREVIEW} > span`, await textContrast(page, `${PREVIEW} > span`), 4.5, '≥4.5:1'),
+      atLeast('last line text contrast', PREVIEW, await textContrast(page, PREVIEW), 4.5, '≥4.5:1'),
       atLeast('time divider contrast', DIVIDER, await textContrast(page, DIVIDER), 4.5, '≥4.5:1'),
       deferred('focus ring contrast', ':focus-visible', 'deferred: focus ring ≥3:1 follow-up')]
     case 17: {
-      const sel = '[data-testid="shell"]', all = await boxes(page, sel)
+      const sel = SHELL, all = await boxes(page, sel)
       const items = all?.map(b => ({ scrollWidth: b.scrollWidth, clientWidth: b.clientWidth, ellipsis: hasEllipsis(b, b.descendants.map(d => ({ ...d, holdsPreviewText: previewHolder(d.ownText, b.wholeText) }))) }))
       return [items ? near('non-ellipsis horizontal overflow count', `${sel}, ${sel} *`, overflowCount(items), 0, 0, '0') : make('non-ellipsis horizontal overflow count', `${sel}, ${sel} *`, null, '0', null)]
     }

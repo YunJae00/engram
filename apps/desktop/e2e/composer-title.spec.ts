@@ -2,14 +2,15 @@ import { expect, test, _electron as electron, type Page } from '@playwright/test
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openWelcome } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { CHAT_ID, seedVisualVault } from './visual/seed.js'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const MAIN_ENTRY = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
 const MOCK_DIR = fileURLToPath(new URL('../../../fixtures/mock-responses', import.meta.url))
 const BOT_NAME = 'Garden planner'
-const VIEW = '[data-testid="bots-view"]'
+const VIEW = '[data-testid="room-view"]'
 const BOX = `${VIEW} .bots-write .chat-write`
 
 const rgb = (value: string) => (value.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number)
@@ -38,17 +39,11 @@ for (const theme of ['light', 'dark'] as const) {
       ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
     try {
-      const page = await app.firstWindow()
-      await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
+      const page = await roomWindow(app, CHAT_ID)
+      await windowSize(app, page, 1280, 800)
       await page.setViewportSize({ width: 1280, height: 800 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await expect(page.getByTestId('shell')).toBeVisible()
-      await expect(page.getByTestId('sidebar-create')).toBeEnabled()
       await expect.poll(() => page.evaluate(() => document.documentElement.dataset['theme'])).toBe(theme)
-      const row = page.getByTestId(`bot-${CHAT_ID}`)
-      const earlier = page.getByTestId('sidebar-earlier')
-      if (!await row.isVisible() && await earlier.isVisible()) await earlier.click()
-      await row.click()
       await expect(page.locator(`${VIEW} .bubble-msg.user`).first()).toBeVisible()
 
       const input = page.getByTestId('bots-input')
@@ -97,7 +92,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
       await expect(page.locator('.bots-title-pill-name')).toHaveCount(0)
-      await expect(row.locator('.sidebar-conversation-name')).toHaveText(BOT_NAME)
+      await expect(page.getByTestId('room-head')).toContainText(BOT_NAME)
       await expect(page.locator('.topbar .bots-head-name')).toHaveCount(0)
 
       await page.getByTestId('bots-thread').evaluate(node => { node.scrollTop = 0 })
@@ -124,11 +119,13 @@ for (const theme of ['light', 'dark'] as const) {
       expect(overlap.covered).toEqual([false, false, false, false])
       expect(overlap.mask).not.toMatch(/^linear-gradient\(rgba\(0, 0, 0, 0\)/)
 
-      await openWelcome(page)
-      await expect(page.getByTestId('welcome-input')).toBeVisible()
-      await expect(page.locator('.bot-welcome .chat-write')).toHaveCSS('border-radius', '22px')
-      const welcomeSend = await box(page, '.bot-welcome .chat-send-btn')
-      expect([Math.round(welcomeSend.width), Math.round(welcomeSend.height)]).toEqual([32, 32])
+      const fresh = await (await listWindow(app)).evaluate(() => window.engram.botCreate({ name: 'Empty room' }))
+      const empty = await roomWindow(app, fresh.id)
+      await expect(empty.getByTestId('bot-empty')).toBeVisible()
+      await expect(empty.locator('[data-testid="welcome-input"], [data-testid="bot-welcome"]')).toHaveCount(0)
+      await expect(empty.locator(BOX)).toHaveCSS('border-top-left-radius', '22px')
+      const emptySend = await box(empty, `${VIEW} .bots-write .chat-send-btn`)
+      expect(Math.abs(emptySend.width - 30)).toBeLessThanOrEqual(1)
     } finally {
       await closeTestApp(app)
       for (const dir of [vault, profile]) await rm(dir, { recursive: true, force: true })

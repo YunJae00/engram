@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp, createBotFromPlus } from './navigation.js'
+import { closeTestApp } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication
-let page: Page
+let list: Page
 let ids: string[]
 
 test.beforeAll(async () => {
@@ -21,10 +22,9 @@ test.beforeAll(async () => {
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
     },
   })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
-  ids = await page.evaluate(async () => {
+  list = await listWindow(app)
+  await expect.poll(() => list.evaluate(() => window.engram.botsList().then(() => true).catch(() => false))).toBe(true)
+  ids = await list.evaluate(async () => {
     const ids: string[] = []
     for (const name of ['Research scout', 'Release planning']) ids.push((await window.engram.botCreate({ name, purpose: '' })).id)
     return ids
@@ -33,33 +33,36 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await closeTestApp(app) })
 
-test('a new chat made with + takes the keyboard, another chat keeps its draft, and a click in the composer returns focus; no pane grid exists', async () => {
-  await page.setViewportSize({ width: 1600, height: 900 })
-  for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
-  await expect(page.getByTestId('mission-add-menu')).toHaveCount(0)
-  const other = page.getByTestId(`bot-${ids[0]!}`)
-  const input = page.getByTestId('bots-input')
-  await other.click()
-  await expect(other).toHaveClass(/active/)
-  await input.fill('Keep this draft')
+test('a new chat made with + opens its own room that takes the keyboard, another room keeps its draft, and a click in the composer returns focus; no pane grid exists', async () => {
+  const other = await roomWindow(app, ids[0]!)
+  for (const one of [list, other]) {
+    for (const count of [1, 2, 4]) await expect(one.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
+    await expect(one.getByTestId('mission-add-menu')).toHaveCount(0)
+  }
+  const otherInput = other.getByTestId('bots-input')
+  await otherInput.fill('Keep this draft')
 
-  await createBotFromPlus(page, 'Fresh chat')
-  const fresh = page.getByTestId('app-sidebar').locator('.bots-row', { hasText: 'Fresh chat' })
-  await expect(fresh).toHaveClass(/active/)
+  await list.getByTestId('list-plus').click()
+  const [fresh] = await Promise.all([
+    app.waitForEvent('window', { predicate: win => win.url().includes('#room/') && !ids.some(id => win.url().endsWith(`#room/${encodeURIComponent(id)}`)) }),
+    list.getByTestId('list-new-bot').click(),
+  ])
+  await expect(fresh.getByTestId('room-view')).toBeVisible()
+  await fresh.setViewportSize({ width: 1600, height: 900 })
+  const input = fresh.getByTestId('bots-input')
   await expect(input).toHaveValue('')
   await expect(input).toBeFocused()
-  await page.keyboard.type('hello')
+  await fresh.keyboard.type('hello')
   await expect(input).toHaveValue('hello')
 
-  await page.locator('[data-testid="topbar"] .topbar-spacer').click()
+  await fresh.getByTestId('room-head').click()
   await expect(input).not.toBeFocused()
   await input.click()
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('hello')
 
-  await other.click()
-  await expect(other).toHaveClass(/active/)
-  await expect(input).toHaveValue('Keep this draft')
-  await fresh.click()
+  await expect(otherInput).toHaveValue('Keep this draft')
+  expect(await roomWindow(app, ids[0]!)).toBe(other)
+  await expect(otherInput).toHaveValue('Keep this draft')
   await expect(input).toHaveValue('hello')
 })

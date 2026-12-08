@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initVault } from 'core'
 import { characterIndex, ORBS, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
-import { closeTestApp, openCreateBotDialog } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault, CHAT_ID } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -12,7 +13,7 @@ const PHOTO_ID = 'vis-photo'
 const apps: ElectronApplication[] = []
 const dirs: string[] = []
 
-async function launch(): Promise<Page> {
+async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-avatar-system-')), profile = await mkdtemp(join(TMP, 'e2e-avatar-system-profile-'))
   dirs.push(vault, profile)
@@ -30,15 +31,20 @@ async function launch(): Promise<Page> {
     ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   apps.push(app)
-  const page = await app.firstWindow()
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
-  if (!await page.evaluate(() => innerWidth === 1280 && innerHeight === 800)) await page.setViewportSize({ width: 1280, height: 800 })
+  const page = await listWindow(app)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
+  return { app, page }
+}
+
+async function room(app: ElectronApplication, id: string): Promise<Page> {
+  const page = await roomWindow(app, id)
+  await windowSize(app, page, 1280, 800)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   return page
 }
 
-const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="bot-${id}"] .sidebar-conversation-avatar > .bot-avatar`)
+const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="list-row-${id}"] .face-bot > .bot-avatar`)
 const list = (page: Page) => page.evaluate(() => window.engram.botsList())
 
 async function sharp(avatar: Locator, px: number) {
@@ -66,8 +72,8 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('8-orb assignment, and the picker in the new-bot dialog', async () => {
-  const page = await launch()
+test('8-orb assignment, faces on the list and in the room, and no picker or photo', async () => {
+  const { app, page } = await launch()
 
   for (const id of [CHAT_ID, 'vis-budget', PHOTO_ID]) {
     await expect(rowAvatar(page, id)).toHaveAttribute('data-character', defaultCharacter(id))
@@ -88,43 +94,33 @@ test('8-orb assignment, and the picker in the new-bot dialog', async () => {
   }
 
   await page.reload()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect(page.getByTestId('list-window')).toBeVisible()
   for (const bot of made) await expect(rowAvatar(page, bot.id)).toHaveAttribute('data-character', (bot.avatar as { character: string }).character)
   expect((await list(page)).slice(-5).map(b => b.avatar)).toEqual(made.map(b => b.avatar))
 
   const target = made[2]!
-  expect(await sharp(rowAvatar(page, target.id), 32)).toBe('static')
+  expect(await sharp(rowAvatar(page, target.id), 40)).toBe('idle')
 
-  await page.getByTestId(`bot-${target.id}`).click()
-  await expect(page.locator('[data-testid="bot-empty"] .bot-avatar')).toHaveAttribute('data-character', (target.avatar as { character: string }).character)
-  expect(await sharp(page.locator('[data-testid="bot-empty"] .bot-avatar'), 80)).not.toBe('static')
-  for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await expect(page.getByTestId('bots-view').getByRole('tab')).toHaveCount(0)
-  await openCreateBotDialog(page)
-  const dialog = page.locator('[role="dialog"][data-testid="create-bot-dialog"]')
-  await dialog.getByTestId('create-bot-avatar-change').click()
-  const picker = dialog.getByTestId('avatar-picker')
-  await expect(picker.getByRole('radio')).toHaveCount(8)
-  for (const id of ORBS) await expect(picker.getByRole('radio', { name: id, exact: true })).toHaveCount(1)
+  const chat = await room(app, target.id)
+  const empty = chat.locator('[data-testid="bot-empty"] > .bot-avatar')
+  await expect(empty).toHaveAttribute('data-character', (target.avatar as { character: string }).character)
+  expect(await sharp(empty, 80)).not.toBe('static')
+  expect(await sharp(chat.getByTestId('room-head').locator('.bot-avatar'), 32)).toBe('static')
+  for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar', 'avatar-picker', 'create-bot-dialog']) await expect(chat.getByTestId(id)).toHaveCount(0)
+  await expect(chat.getByTestId('room-view').getByRole('tab')).toHaveCount(0)
+  await expect(chat.getByRole('radio')).toHaveCount(0)
+
   const choice = ORBS.find(id => id !== (target.avatar as { character: string }).character)!
-  await picker.getByRole('radio', { name: choice, exact: true }).click()
-  const ring = await picker.locator('[aria-checked="true"]').evaluate(node => { const s = getComputedStyle(node); return [s.outlineWidth, s.outlineStyle, s.outlineColor] })
-  expect(ring).toEqual(['2px', 'solid', 'rgb(28, 28, 30)'])
-  await dialog.getByTestId('create-bot-name').fill('Picked')
-  await dialog.getByTestId('create-bot-submit').click()
-  await expect(dialog).toHaveCount(0)
-  await expect.poll(async () => (await list(page)).find(b => b.name === 'Picked')?.avatar).toEqual({ character: choice })
-  const picked = (await list(page)).find(b => b.name === 'Picked')!
-  await expect(rowAvatar(page, picked.id)).toHaveAttribute('data-character', choice)
-  await expect(page.locator('[data-testid="bot-empty"] .bot-avatar')).toHaveAttribute('data-character', choice)
   await page.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [target.id, choice])
   await expect(rowAvatar(page, target.id)).toHaveAttribute('data-character', choice)
+  await expect(empty).toHaveAttribute('data-character', choice)
   await expect.poll(async () => (await list(page)).find(b => b.id === target.id)?.avatar).toEqual({ character: choice })
 
-  await page.getByTestId(`bot-${PHOTO_ID}`).click()
-  const view = page.getByTestId('bots-view')
-  await expect(page.getByTestId('bot-info-pane')).toHaveCount(0)
+  const photo = await room(app, PHOTO_ID)
+  const view = photo.getByTestId('room-view')
+  await expect(photo.getByTestId('bot-info-pane')).toHaveCount(0)
   await expect(view.getByText(/restore|photo|upload/i)).toHaveCount(0)
   await expect(view.locator('img[src*="bot-avatars"], img[src^="blob:"]')).toHaveCount(0)
-  await expect(page.locator('[data-testid="bot-empty"] .bot-avatar')).toHaveAttribute('data-character', defaultCharacter(PHOTO_ID))
+  await expect(photo.locator('[data-testid="bot-empty"] > .bot-avatar')).toHaveAttribute('data-character', defaultCharacter(PHOTO_ID))
+  await expect(page.locator(`[data-testid="list-row-${PHOTO_ID}"] img`)).toHaveCount(0)
 })

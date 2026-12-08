@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { openActivity, openWelcome } from './navigation.js'
+import { createBotFromPlus, openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -16,12 +17,14 @@ test.beforeAll(async () => {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-engines-vault-'))
   await initVault(vault, { git: false })
+  const userData = await mkdtemp(join(TMP, 'e2e-engines-userdata-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: {
-    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'e2e-engines-userdata-')),
+    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData,
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
   } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  page = await listWindow(app)
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await app.evaluate(({ ipcMain, BrowserWindow }) => {
     const state: Fixture = { delayed: true, signed: { claude: false, codex: false }, login: [], opened: 0 }
     ;(globalThis as Global).engineFixture = state
@@ -43,7 +46,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await app?.close() })
 
 test('settings stays usable while a runtime probe never answers', async () => {
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByTestId('settings-view')).toBeVisible({ timeout: 2000 })
   await expect(page.getByTestId('brain-claude-status')).toContainText('Checking connection')
   await expect(page.getByTestId('settings-theme').getByRole('radio')).toHaveCount(3)
@@ -53,7 +56,7 @@ test('settings stays usable while a runtime probe never answers', async () => {
 
 test('memory settings and the app expose no browser video recording controls', async () => {
   for (let visit = 0; visit < 2; visit++) {
-    await openActivity(page, 'settings')
+    await openSettings(app)
     await expect(page.getByTestId('settings-about')).toBeVisible()
     await expect(page.getByTestId('setting-work-map')).toHaveCount(0)
     await expect(page.getByTestId('task-recording-settings')).toHaveCount(0)
@@ -69,11 +72,11 @@ test('memory settings and the app expose no browser video recording controls', a
 test('both sign-in cards survive reopening settings and offer cancel and browser recovery', async () => {
   await app.evaluate(() => { (globalThis as Global).engineFixture.delayed = false })
   for (const id of ['claude', 'codex']) {
-    await openActivity(page, 'settings')
+    await openSettings(app)
     await page.getByTestId(`brain-${id}-connect`).click()
     await expect(page.getByTestId(`brain-${id}-status`)).toContainText('Finish signing in')
     await page.keyboard.press('Escape')
-    await openActivity(page, 'settings')
+    await openSettings(app)
     await expect(page.getByTestId(`brain-${id}-status`)).toContainText('Finish signing in')
     await page.getByRole('button', { name: 'Open browser' }).click()
     await page.getByTestId(`brain-${id}-cancel`).click()
@@ -89,48 +92,40 @@ test('both sign-in cards survive reopening settings and offer cancel and browser
 })
 
 test('the composer offers no model picker and new conversations stay on Claude', async () => {
-  await expect(page.getByTestId('welcome-input')).toBeVisible()
+  const room = await roomWindow(app)
+  await expect(room.getByTestId('bots-input')).toBeVisible()
+  await expect(room.getByTestId('model-picker')).toHaveCount(0)
   await expect(page.getByTestId('model-picker')).toHaveCount(0)
   expect(await page.evaluate(async () => (await window.engram.settingsGet()).defaultEngine)).toBe('claude')
-  await openActivity(page, 'settings')
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0]!
-    await window.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(TMP, 'engine-settings-light.png'), Buffer.from(png, 'base64'))
+  await openSettings(app)
+  await windowPng(app, page)
+  await page.waitForTimeout(400)
+  await writeFile(join(TMP, 'engine-settings-light.png'), await windowPng(app, page))
   await page.keyboard.press('Escape')
 })
 
-test('the main banner and filing status recover alongside the connected settings card', async () => {
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'engines:detected' })
-      window.webContents.send('engram:event', { type: 'engines:changed', engines: [] })
-    }
-  })
+test('the list shows no filing status and its health banner recovers alongside the connected settings card', async () => {
+  await sendEngramEvent(app, { type: 'engines:detected' })
+  await sendEngramEvent(app, { type: 'engines:changed', engines: [] })
   await expect(page.getByTestId('sweep-status')).toHaveCount(0)
   await expect(page.getByTestId('filing-retry')).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }) => {
+  await app.evaluate(() => {
     const fixture = (globalThis as Global).engineFixture
     fixture.delayed = false; fixture.signed['codex'] = true
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('engram:event', { type: 'engines:detected' })
-      window.webContents.send('engram:event', { type: 'engines:changed', engines: [] })
-      window.webContents.send('engram:event', { type: 'sweep:error', message: 'No engine available — connect an AI to start auto-organizing.' })
-    }
   })
-  await expect(page.getByTestId('connect-banner')).toBeVisible()
+  await sendEngramEvent(app, { type: 'engines:detected' })
+  await sendEngramEvent(app, { type: 'engines:changed', engines: [] })
+  await sendEngramEvent(app, { type: 'sweep:error', message: 'No engine available — connect an AI to start auto-organizing.' })
+  await expect(page.getByTestId('list-window')).toBeVisible()
   await expect(page.getByTestId('sweep-status')).toHaveCount(0)
-  await expect(page.getByTestId('filing-retry')).toBeVisible()
+  await expect(page.getByTestId('filing-retry')).toHaveCount(0)
   await app.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'engines:changed', engines: [{ id: 'codex', installed: true, loggedIn: true, healthy: true }] })
   })
   await expect(page.getByTestId('connect-banner')).toHaveCount(0)
   await expect(page.getByTestId('sweep-status')).toHaveCount(0)
   await expect(page.getByTestId('engine-status')).toHaveCount(0)
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByTestId('brain-codex-status')).toHaveText('Connected')
   await page.keyboard.press('Escape')
   await app.evaluate(({ BrowserWindow }) => {
@@ -148,9 +143,10 @@ test('the main banner and filing status recover alongside the connected settings
 })
 
 test('composer and AI defaults show no provider picker while the filing test stays available', async () => {
+  await expect((await roomWindow(app)).getByTestId('model-picker')).toHaveCount(0)
   await expect(page.getByTestId('model-picker')).toHaveCount(0)
   await expect(page.getByTestId('engine-status')).toHaveCount(0)
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByRole('region', { name: 'New conversation model', exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Filing model', exact: true })).toHaveCount(0)
   await expect(page.getByTestId('settings-view').getByTestId('model-picker')).toHaveCount(0)
@@ -160,104 +156,81 @@ test('composer and AI defaults show no provider picker while the filing test sta
 })
 
 test('no provider menu appears in wide or compact windows', async () => {
-  const sidebar = page.getByTestId('app-sidebar')
+  const room = await roomWindow(app)
   for (const size of [{ width: 1280, height: 880 }, { width: 620, height: 480 }]) {
-    await page.setViewportSize(size)
-    if (size.width < 900 && await sidebar.getAttribute('aria-hidden') === 'false') {
-      await page.getByTestId('app-sidebar-close').click()
-      await expect(sidebar).toBeHidden()
-    }
-    await expect(page.getByTestId('welcome-input')).toBeVisible()
-    await expect(page.getByTestId('model-picker')).toHaveCount(0)
-    await expect(page.getByTestId('model-picker-menu')).toHaveCount(0)
-    if (await sidebar.getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
-    await expect(sidebar).toBeVisible()
+    await room.setViewportSize(size)
+    await expect(room.getByTestId('bots-input')).toBeVisible()
+    await expect(room.getByTestId('model-picker')).toHaveCount(0)
+    await expect(room.getByTestId('model-picker-menu')).toHaveCount(0)
+    await expect(room.getByTestId('engine-status')).toHaveCount(0)
     await expect(page.getByTestId('engine-status')).toHaveCount(0)
   }
-  await page.setViewportSize({ width: 1280, height: 880 })
-  if (await sidebar.getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
+  await room.setViewportSize({ width: 1280, height: 880 })
 })
 
 test('a disconnected Claude account shows in AI settings without changing accounts or engine', async () => {
   await app.evaluate(() => { (globalThis as Global).engineFixture.signed.claude = false })
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByTestId('brain-claude-connect')).toBeEnabled()
   expect(await page.evaluate(async () => (await window.engram.settingsGet()).defaultEngine)).toBe('claude')
   expect(await app.evaluate(() => { const state = (globalThis as Global).engineFixture; return { signed: state.signed, login: state.login } })).toEqual({ signed: { claude: false, codex: true }, login: [{ id: 'codex', phase: 'connected', canOpen: false }] })
   await page.keyboard.press('Escape')
 })
 
-test('welcome and conversation footer controls align inside narrow composers without a model picker', async () => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openWelcome(page)
-  for (const surface of ['welcome', 'conversation']) {
-    if (surface === 'conversation') {
-      await page.setViewportSize({ width: 1280, height: 880 })
-      if (await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'true') await page.getByTestId('app-sidebar-open').click()
-      const bot = await page.evaluate(() => window.engram.botCreate({ name: 'Composer alignment', purpose: '' }))
-      await page.getByTestId(`bot-${bot.id}`).click()
+test('conversation footer controls align inside narrow composers without a model picker', async () => {
+  const room = await createBotFromPlus(app, 'Composer alignment')
+  await room.emulateMedia({ reducedMotion: 'reduce' })
+  const input = room.getByTestId('bots-input')
+  for (const width of [1280, 620, 380]) {
+    await room.setViewportSize({ width, height: 880 })
+    await expect(input).toBeVisible()
+    const composer = room.locator('.chat-write').filter({ has: input })
+    await expect(composer.getByTestId('model-picker')).toHaveCount(0)
+    await expect(composer.getByTestId('bots-memory-toggle')).toHaveCount(0)
+    const add = composer.getByRole('button', { name: 'Attach files', exact: true })
+    await expect(add).toHaveAttribute('title', /\S/)
+    await expect(add).not.toHaveAttribute('popovertarget')
+    if (width === 1280) {
+      for (const id of ['bots-title-pill', 'bot-info-pane', 'bots-memory']) await expect(room.getByTestId(id)).toHaveCount(0)
     }
-    const input = page.getByTestId(surface === 'welcome' ? 'welcome-input' : 'bots-input')
-    for (const width of [1280, 620, 380]) {
-      await page.setViewportSize({ width, height: 880 })
-      const sidebar = page.getByTestId('app-sidebar')
-      if (await sidebar.getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
-      await expect(sidebar).toBeHidden()
-      await expect(input).toBeVisible()
-      const composer = page.locator('.chat-write').filter({ has: input })
-      await expect(composer.getByTestId('model-picker')).toHaveCount(0)
-      if (surface === 'conversation') {
-        await expect(composer.getByTestId('bots-memory-toggle')).toHaveCount(0)
-        const add = composer.getByRole('button', { name: 'Attach files', exact: true })
-        await expect(add).toHaveAttribute('title', /\S/)
-        await expect(add).not.toHaveAttribute('popovertarget')
-        if (width === 1280) {
-          for (const id of ['bots-title-pill', 'bot-info-pane', 'bots-memory']) await expect(page.getByTestId(id)).toHaveCount(0)
-        }
+    const geometry = await composer.evaluate(node => {
+      const footer = node.querySelector('.chat-write-footer')!.getBoundingClientRect()
+      const tools = node.querySelector('.chat-write-tools')!
+      const buttons = [...node.querySelectorAll('.chat-write-footer button')].map(button => button.getBoundingClientRect())
+      const icons = [...node.querySelectorAll('.chat-write-footer button > svg')].map(icon => icon.getBoundingClientRect())
+      const children = [...tools.children].filter(child => child.tagName !== 'INPUT').map(child => child.getBoundingClientRect())
+      const centers = icons.map(box => box.top + box.height / 2)
+      return {
+        height: node.getBoundingClientRect().height,
+        inputCenter: node.querySelector('textarea')!.getBoundingClientRect().top + node.querySelector('textarea')!.getBoundingClientRect().height / 2,
+        footerCenter: footer.top + footer.height / 2,
+        buttons: buttons.map(box => box.height), icons: icons.map(box => [box.width, box.height]),
+        iconButtons: [...tools.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect().width),
+        centerSpread: Math.max(...centers) - Math.min(...centers),
+        gaps: children.slice(1).map((box, index) => box.left - children[index]!.right),
+        contained: footer.left >= 0 && footer.right <= innerWidth && buttons.every(box => box.left >= footer.left && box.right <= footer.right),
+        toolsOverflow: tools.scrollWidth - tools.clientWidth,
       }
-      const geometry = await composer.evaluate(node => {
-        const footer = node.querySelector('.chat-write-footer')!.getBoundingClientRect()
-        const tools = node.querySelector('.chat-write-tools')!
-        const buttons = [...node.querySelectorAll('.chat-write-footer button')].map(button => button.getBoundingClientRect())
-        const icons = [...node.querySelectorAll('.chat-write-footer button > svg')].map(icon => icon.getBoundingClientRect())
-        const children = [...tools.children].filter(child => child.tagName !== 'INPUT').map(child => child.getBoundingClientRect())
-        const centers = icons.map(box => box.top + box.height / 2)
-        return {
-          height: node.getBoundingClientRect().height,
-          inputCenter: node.querySelector('textarea')!.getBoundingClientRect().top + node.querySelector('textarea')!.getBoundingClientRect().height / 2,
-          footerCenter: footer.top + footer.height / 2,
-          buttons: buttons.map(box => box.height), icons: icons.map(box => [box.width, box.height]),
-          iconButtons: [...tools.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect().width),
-          centerSpread: Math.max(...centers) - Math.min(...centers),
-          gaps: children.slice(1).map((box, index) => box.left - children[index]!.right),
-          contained: footer.left >= 0 && footer.right <= innerWidth && buttons.every(box => box.left >= footer.left && box.right <= footer.right),
-          toolsOverflow: tools.scrollWidth - tools.clientWidth,
-        }
-      })
-      const diagnostic = JSON.stringify({ surface, width, ...geometry })
-      expect(geometry.height, diagnostic).toBeLessThanOrEqual(54)
-      expect(Math.abs(geometry.inputCenter - geometry.footerCenter), diagnostic).toBeLessThanOrEqual(1)
-      expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => surface === 'conversation' ? 30 : 32))
-      expect(geometry.iconButtons, diagnostic).toEqual(geometry.iconButtons.map(() => 32))
-      expect(geometry.icons, diagnostic).toEqual(geometry.icons.map(() => [16, 16]))
-      expect(geometry.centerSpread, diagnostic).toBeLessThanOrEqual(0.5)
-      expect(geometry.gaps.slice(0, -1), diagnostic).toEqual(geometry.gaps.slice(0, -1).map(() => 4))
-      if (geometry.gaps.length) expect(geometry.gaps.at(-1), diagnostic).toBeGreaterThanOrEqual(4)
-      expect(geometry.contained, diagnostic).toBe(true)
-      expect(geometry.toolsOverflow, diagnostic).toBeLessThanOrEqual(1)
-      if (surface === 'conversation' && width === 620) {
-        const png = await app.evaluate(async ({ BrowserWindow }) => {
-          const window = BrowserWindow.getAllWindows()[0]!
-          await window.webContents.capturePage()
-          await new Promise(resolve => setTimeout(resolve, 400))
-          return (await window.webContents.capturePage()).toPNG().toString('base64')
-        })
-        await writeFile(join(TMP, 'composer-controls-620.png'), Buffer.from(png, 'base64'))
-      }
+    })
+    const diagnostic = JSON.stringify({ width, ...geometry })
+    expect(geometry.height, diagnostic).toBeLessThanOrEqual(54)
+    expect(Math.abs(geometry.inputCenter - geometry.footerCenter), diagnostic).toBeLessThanOrEqual(1)
+    expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => 30))
+    expect(geometry.iconButtons, diagnostic).toEqual(geometry.iconButtons.map(() => 32))
+    expect(geometry.icons, diagnostic).toEqual(geometry.icons.map(() => [16, 16]))
+    expect(geometry.centerSpread, diagnostic).toBeLessThanOrEqual(0.5)
+    expect(geometry.gaps.slice(0, -1), diagnostic).toEqual(geometry.gaps.slice(0, -1).map(() => 4))
+    if (geometry.gaps.length) expect(geometry.gaps.at(-1), diagnostic).toBeGreaterThanOrEqual(4)
+    expect(geometry.contained, diagnostic).toBe(true)
+    expect(geometry.toolsOverflow, diagnostic).toBeLessThanOrEqual(1)
+    if (width === 620) {
+      await windowPng(app, room)
+      await room.waitForTimeout(400)
+      await writeFile(join(TMP, 'composer-controls-620.png'), await windowPng(app, room))
     }
   }
-  await page.setViewportSize({ width: 1280, height: 880 })
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await room.setViewportSize({ width: 1280, height: 880 })
+  await room.emulateMedia({ reducedMotion: 'no-preference' })
 })
 
 test('stored conversation and filing selections read back on Claude without effort and the bot composer has no picker', async () => {
@@ -272,12 +245,12 @@ test('stored conversation and filing selections read back on Claude without effo
     ])
     return [a.id, b.id]
   })
-  await openActivity(page, 'bots')
-  await page.getByTestId('bot-' + ids[0]).click()
-  await expect(page.getByTestId('bots-input')).toBeVisible()
-  await expect(page.locator('.bots-write').getByTestId('model-picker')).toHaveCount(0)
-  await expect(page.getByTestId('effort-picker')).toHaveCount(0)
-  await page.reload()
+  const room = await roomWindow(app, ids[0])
+  await expect(room.getByTestId('bots-input')).toBeVisible()
+  await expect(room.locator('.bots-write').getByTestId('model-picker')).toHaveCount(0)
+  await expect(room.getByTestId('effort-picker')).toHaveCount(0)
+  await room.reload()
+  await expect(room.getByTestId('bots-input')).toBeVisible()
   const choices = await page.evaluate(() => window.engram.settingsGet().then(settings => settings.aiSelections))
   expect(choices?.['bot-' + ids[0]]).toEqual({ engine: 'claude', model: 'claude-fast' })
   expect(choices?.['bot-' + ids[1]]).toEqual({ engine: 'claude', model: 'codex-deep' })
@@ -295,15 +268,15 @@ test('the composer shows no model menu after reload while the catalog request is
     const replies = (globalThis as Global).engineFixture.modelReplies = [] as Array<() => void>
     ipcMain.handle('models:list', () => new Promise<void>(resolve => { replies.push(resolve) }))
   })
-  await page.reload()
-  await openWelcome(page)
-  await expect(page.getByTestId('welcome-input')).toBeEditable()
-  await expect(page.getByTestId('model-picker')).toHaveCount(0)
-  await expect(page.getByTestId('model-picker-menu')).toHaveCount(0)
+  const room = await roomWindow(app)
+  await room.reload()
+  await expect(room.getByTestId('bots-input')).toBeEditable()
+  await expect(room.getByTestId('model-picker')).toHaveCount(0)
+  await expect(room.getByTestId('model-picker-menu')).toHaveCount(0)
 })
 
 test('Claude keeps its brand color on the sign-in card in both themes', async () => {
-  await openActivity(page, 'settings')
+  await openSettings(app)
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
     const icon = page.locator('.engine-identity > .provider-icon[data-provider="claude"]')
@@ -334,7 +307,7 @@ test('a newer update replaces stale restart actions in the banner and settings',
   await expect(banner).toContainText('9.0.2')
   await expect(banner.getByRole('button')).toBeDisabled()
   await expect(banner.getByText('Restart now')).toHaveCount(0)
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByTestId('settings-update')).toContainText('9.0.2')
   await expect(page.getByTestId('settings-update').getByRole('progressbar')).toHaveAttribute('value', '12')
   await app.evaluate(({ BrowserWindow }) => {

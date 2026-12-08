@@ -3,7 +3,8 @@ import { initVault, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity, createBotFromPlus } from './navigation.js'
+import { closeTestApp, createBotFromPlus } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication | undefined
@@ -24,17 +25,15 @@ async function ask(message: string, step: { tool: string; args: Record<string, u
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'e2e-general-userdata-')), ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1' },
   })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
+  await expect((await listWindow(app)).getByTestId('list-window')).toBeVisible()
   await app.evaluate(({ shell }) => {
     const seen = globalThis as unknown as { opened: string[]; revealed: string[] }
     seen.opened = []; seen.revealed = []
     shell.openPath = async (path: string) => { seen.opened.push(path); return '' }
     shell.showItemInFolder = (path: string) => { seen.revealed.push(path) }
   })
-  await openActivity(page, 'bots')
-  await createBotFromPlus(page, 'File maker')
-  const composer = page.getByTestId('bots-view').getByTestId('bots-input')
+  page = await createBotFromPlus(app, 'File maker')
+  const composer = page.getByTestId('room-view').getByTestId('bots-input')
   await composer.fill(message)
   await composer.press('Enter')
   const name = String(step.args['name'])

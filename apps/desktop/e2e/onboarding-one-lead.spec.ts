@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { closeTestApp } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,14 +18,13 @@ async function launch() {
   await mkdir(mockDir); await writeFile(join(mockDir, 'default.txt'), 'OK')
   const env = { ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: userData, ENGRAM_ONBOARD_ROOT: vaultRoot, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0' }
   app = await electron.launch({ timeout: 90000, args: [MAIN_ENTRY, '--no-sandbox'], env })
-  page = await app.firstWindow({ timeout: 90000 })
+  page = await listWindow(app, 90000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   page.on('pageerror', (err) => console.error('[renderer pageerror]', err))
 }
 
-async function toStep3() {
+async function toStep2() {
   await expect(page.getByTestId('onboarding')).toBeVisible()
-  await page.getByTestId('onboard-next').click()
   await app.evaluate(({ ipcMain, BrowserWindow }, dir) => {
     process.env['ENGRAM_ENGINE'] = 'mock'; process.env['ENGRAM_MOCK_DIR'] = dir
     ipcMain.removeHandler('engines:states'); ipcMain.handle('engines:states', () => [{ id: 'claude', installed: true, loggedIn: true }])
@@ -33,17 +33,11 @@ async function toStep3() {
   await expect(page.getByTestId('onboard-brain-claude')).toBeVisible()
   await expect(page.getByTestId('onboard-choice')).toHaveCount(0)
   await page.getByTestId('onboard-ai-next').click()
-  await expect(page.getByTestId('onboard-step-3')).toBeVisible()
-}
-
-async function toStep4() {
-  await toStep3()
-  await page.getByTestId('onboard-prefs-next').click()
-  await expect(page.getByTestId('onboard-step-4')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
 }
 
 const bots = () => page.evaluate(() => window.engram.botsList())
-const landed = () => page.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')
+const landed = () => page.getByTestId('list-window')
 
 test.beforeEach(async () => {
   await mkdir(REPO_TMP, { recursive: true })
@@ -53,60 +47,57 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => { await closeTestApp(app) })
 
-test('finishing with the bot step renames the primary bot and keeps one bot', async () => {
-  await toStep4()
-  await expect(page.locator('[data-testid="onboard-step-4"] .bot-avatar')).toBeVisible()
-  await expect(page.getByTestId('onboard-bot-name')).toHaveValue('')
-  await expect(page.getByTestId('onboard-bot-name')).toHaveAttribute('placeholder', 'Openus')
-  await page.getByTestId('onboard-bot-name').click()
+test('finishing setup lands on the list with the person named and exactly one primary bot', async () => {
+  await toStep2()
+  await expect(page.getByTestId('onboard-bot-name')).toHaveCount(0)
+  await expect(page.getByTestId('onboard-bot-label')).toHaveCount(0)
+  await page.getByTestId('onboard-name').click()
   await page.keyboard.type('Sol')
-  await expect(page.getByTestId('onboard-bot-name')).toHaveValue('Sol')
-  await page.getByTestId('onboard-bot-label').fill('Research')
+  await expect(page.getByTestId('onboard-name')).toHaveValue('Sol')
   await page.getByTestId('onboard-finish').click()
-  await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60000 })
-  await expect(landed()).toContainText('Sol')
+  await expect(landed()).toBeVisible({ timeout: 60000 })
+  await expect(page.getByTestId('list-profile')).toContainText('Sol')
   const list = await bots()
   expect(list).toHaveLength(1)
-  expect(list[0]).toMatchObject({ primary: true, name: 'Sol', label: 'Research' })
+  expect(list[0]).toMatchObject({ primary: true })
+  await expect(page.getByTestId('list-section-mine').locator('.list-row')).toHaveCount(1)
+  await expect(page.getByTestId(`list-row-${list[0]!.id}`)).toBeVisible()
+  expect(await page.evaluate(() => window.engram.settingsGet().then(settings => settings.personName))).toBe('Sol')
   expect(await page.evaluate(() => localStorage.getItem('engram.onboardBot'))).toBeNull()
 })
 
 test('re-running onboarding on the same vault keeps exactly one primary bot', async () => {
-  await toStep4()
+  await toStep2()
+  await page.getByTestId('onboard-name').fill('Sol')
   await page.getByTestId('onboard-finish').click()
   await expect(landed()).toBeVisible({ timeout: 60000 })
-  await expect(landed()).toContainText('Openus')
+  const first = await bots()
   await closeTestApp(app)
   await launch()
-  await toStep4()
-  await page.getByTestId('onboard-bot-name').fill('Again')
+  await toStep2()
+  await page.getByTestId('onboard-name').fill('Again')
   await page.getByTestId('onboard-finish').click()
-  await expect(landed()).toContainText('Again', { timeout: 60000 })
+  await expect(page.getByTestId('list-profile')).toContainText('Again', { timeout: 60000 })
   const list = await bots()
   expect(list).toHaveLength(1)
   expect(list.filter(bot => bot.primary === true)).toHaveLength(1)
+  expect(list[0]!.id).toBe(first[0]!.id)
 })
 
-test('each step after the AI step can be skipped', async () => {
-  const activity = await page.evaluate(() => window.engram.activityGet())
-  await toStep3()
-  await page.getByTestId('onboard-source-workFiles').check()
-  await page.getByTestId('onboard-prefs-skip').click()
-  await expect(page.getByTestId('onboard-step-4')).toBeVisible()
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
-  for (const key of ['workMap', 'workFiles', 'workApps']) await expect(page.getByTestId(`onboard-source-${key}`)).not.toBeChecked()
-  await expect(page.getByTestId('onboard-source-activity')).toBeChecked({ checked: activity })
-  await page.getByTestId('onboard-prefs-next').click()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.webContents.getURL().includes('index.html'))!.setContentSize(480, 520))
-  await expect(page.getByTestId('onboard-bot-skip')).toBeInViewport()
+test('the name step cannot be skipped and fits a small window', async () => {
+  await toStep2()
+  for (const id of ['onboard-prefs-skip', 'onboard-bot-skip', 'onboard-step-3', 'onboard-step-4', 'onboard-sources']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.getByTestId('onboard-finish')).toBeDisabled()
+  await page.getByTestId('onboard-name').fill('   ')
+  await expect(page.getByTestId('onboard-finish')).toBeDisabled()
+  await page.getByTestId('onboard-name').press('Enter')
+  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+  await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === url)!.setContentSize(480, 520), page.url())
+  await page.getByTestId('onboard-name').fill('Sol')
   await expect(page.getByTestId('onboard-finish')).toBeInViewport()
   expect(await page.locator('.onboard-card').evaluate(card => card.scrollWidth <= card.clientWidth)).toBe(true)
-  await page.getByTestId('onboard-bot-name').fill('Ignored')
-  await page.getByTestId('onboard-bot-skip').click()
-  await expect(landed()).toContainText('Openus', { timeout: 60000 })
-  const list = await bots()
-  expect(list).toHaveLength(1)
-  expect(list[0]).toMatchObject({ primary: true, name: 'Openus' })
+  await page.getByTestId('onboard-finish').click()
+  await expect(landed()).toBeVisible({ timeout: 60000 })
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => [settings.workMap, settings.workFiles, settings.workApps]))).toEqual([false, false, false])
 })
 
@@ -117,13 +108,12 @@ test('onboarding never asks for a login or an account', async () => {
   }))
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
   expect(await asks()).toEqual([])
-  await toStep3()
+  await toStep2()
   expect(await asks()).toEqual([])
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-1')).toBeVisible()
   expect(await asks()).toEqual([])
   await page.getByTestId('onboard-ai-next').click()
-  await page.getByTestId('onboard-prefs-next').click()
-  await expect(page.getByTestId('onboard-step-4')).toBeVisible()
+  await expect(page.getByTestId('onboard-step-2')).toBeVisible()
   expect(await asks()).toEqual([])
 })

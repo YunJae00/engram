@@ -1,9 +1,9 @@
-import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test'
 import { initVault, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, createBotFromPlus, openActivity } from './navigation.js'
+import { closeTestApp, createBotFromPlus } from './navigation.js'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -13,7 +13,6 @@ const DECISION = 'Client demos happen on Thursday mornings from now on'
 const REPLY = 'Got it, Thursday mornings for demos.'
 
 let app: ElectronApplication | undefined
-let page: Page
 let paths: VaultPaths
 
 test.beforeAll(async () => {
@@ -30,24 +29,20 @@ test.beforeAll(async () => {
     args: [MAIN_ENTRY, '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_HIDDEN: '1' },
   })
-  page = await app.firstWindow()
-  page.on('pageerror', (err) => console.error('[renderer pageerror]', err))
 })
 
 test.afterAll(async () => { await closeTestApp(app) })
 
 test('asking a teammate to keep a decision gets a plain reply, with no card and nothing technical shown', async () => {
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await openActivity(page, 'bots')
-  await createBotFromPlus(page, 'Planner')
-  const composer = page.getByTestId('bots-view').getByTestId('bots-input')
+  const page = await createBotFromPlus(app!, 'Planner')
+  const composer = page.getByTestId('room-view').getByTestId('bots-input')
   await composer.fill('Note that client demos are Thursday mornings now')
   await composer.press('Enter')
   const thread = page.getByTestId('bots-thread')
   await expect(thread).toContainText(REPLY, { timeout: 60_000 })
   for (const leak of ['keep_in_mind', '"count"', '{"facts"', 'Remembered']) await expect(thread).not.toContainText(leak)
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByTestId('bots-view').getByTestId('bots-input')).toBeEnabled()
+  await expect(page.getByTestId('room-view').getByTestId('bots-input')).toBeEnabled()
 })
 
 test('the decision is kept in the memory every teammate reads', async () => {

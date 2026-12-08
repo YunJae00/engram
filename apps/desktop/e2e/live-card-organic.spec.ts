@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
+import { roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 type Frame = { id: string; lane: string; title: string; at: number; captureState: 'ready'; current: false; data: string }
@@ -79,14 +80,11 @@ test('a live card resizes, swaps and re-flows without a jump, a blank stage or c
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
   try {
-    const page = await app.firstWindow({ timeout: 60_000 })
-    await expect(page.getByTestId('shell')).toBeVisible({ timeout: 60_000 })
-    await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]!; win.setMinimumSize(600, 600); win.setContentSize(1280, 800) })
+    const page = await roomWindow(app, bot.id, 60_000)
+    await windowSize(app, page, 1280, 800)
     await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1280, 800])
-    await openActivity(page, 'bots')
     await expect(page.getByTestId('mission-layout-1')).toHaveCount(0)
-    await page.getByTestId(`bot-${bot.id}`).dispatchEvent('click')
-    await expect(page.locator('.bots-thread')).toBeVisible()
+    await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', bot.id)
     const lane = `bot-${bot.id}`
     const app1 = `${lane}:window:app1`, app2 = `${lane}:window:app2`
 

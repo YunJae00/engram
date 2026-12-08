@@ -3,6 +3,7 @@ import { appendBotTurn, createBot, initVault, readBotTranscript, resetBotsToV2, 
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const MAIN = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -20,22 +21,14 @@ async function vault(): Promise<{ root: string; data: string; paths: VaultPaths;
   return { root, data: await mkdtemp(join(TMP, 'e2e-relaunch-order-data-')), paths, botId }
 }
 
-async function openBot(page: Page, botId: string): Promise<Page> {
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId(`bot-${botId}`)).toBeVisible()
-  await page.getByTestId(`bot-${botId}`).click()
-  return page
-}
-
 async function launch(root: string, data: string, botId: string, extra: Record<string, string>): Promise<Page> {
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: baseEnv(root, data, extra) })
-  return openBot(await app.firstWindow(), botId)
+  return roomWindow(app, botId)
 }
 
 async function relaunch(root: string, data: string, botId: string, extra: Record<string, string>): Promise<Page> {
   await app?.close()
-  app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: baseEnv(root, data, extra) })
-  return openBot(await app.firstWindow(), botId)
+  return launch(root, data, botId, extra)
 }
 
 const bubbles = (page: Page) => page.locator('.bots-view .bubble-msg').evaluateAll(nodes => nodes.map(node => ({ user: node.classList.contains('user'), text: (node.textContent ?? '').trim() })))
@@ -96,7 +89,7 @@ test('a stopped turn keeps its reply after relaunch', async () => {
   expect(later.slice(asked, sent + 1).map(one => one.text.includes('Count slowly') ? 'Count slowly' : one.text.includes('Stopped.') ? 'Stopped.' : one.text), `STOP-KEPT order ${JSON.stringify(later)}`).toEqual(['Count slowly', 'Stopped.', 'And then?'])
 })
 
-test('a relaunch reopens the chat that was open at quit, and falls back to the welcome when it is gone', async () => {
+test('a relaunch starts on the list alone, even with a stale chat id saved, and the chat history is there when its room opens', async () => {
   const { root, data, paths, botId } = await vault()
   const other = (await createBot(paths, { name: 'Other chat fixture' })).id
   await appendBotTurn(paths, botId, { role: 'user', text: 'Remember this line', at: new Date().toISOString() })
@@ -104,21 +97,23 @@ test('a relaunch reopens the chat that was open at quit, and falls back to the w
   const env = { ENGRAM_ENGINE: 'none' }
   let page = await launch(root, data, botId, env)
   await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
-  await expect(page.getByTestId(`bot-${botId}`)).toHaveClass(/\bactive\b/)
-  await expect(page.getByTestId(`bot-${botId}`)).toContainText('Relaunch order fixture')
+  await expect(page.getByTestId('room-head')).toContainText('Relaunch order fixture')
 
   await app?.close()
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: baseEnv(root, data, env) })
-  page = await app.firstWindow()
-  await expect(page.getByTestId(`bot-${botId}`), 'LAST-OPEN row').toHaveClass(/\bactive\b/, { timeout: 8000 })
+  let list = await listWindow(app)
+  await expect(list.getByTestId(`list-row-${botId}`).locator('.list-row-line'), 'LAST-OPEN row line').toHaveText('Line remembered.')
+  await expect(list.getByTestId(`list-row-${other}`)).toBeVisible()
+  expect(app.windows(), 'LAST-OPEN no room reopened').toHaveLength(1)
+  page = await roomWindow(app, botId)
   await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
   await expect(page.locator('.bots-view .bubble-msg').filter({ hasText: 'Line remembered.' }), 'LAST-OPEN history').toBeVisible()
-  await expect(page.getByTestId(`bot-${other}`)).toBeVisible()
 
-  await page.evaluate(() => localStorage.setItem('engram.bots.selected', 'bot-that-was-deleted'))
+  await list.evaluate(() => localStorage.setItem('engram.bots.selected', 'bot-that-was-deleted'))
   await app.close()
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: baseEnv(root, data, env) })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('bot-welcome'), 'LAST-OPEN gone').toBeVisible({ timeout: 8000 })
-  await expect(page.getByTestId('welcome-input')).toBeVisible()
+  list = await listWindow(app)
+  await expect(list.getByTestId(`list-row-${botId}`), 'LAST-OPEN gone').toBeVisible({ timeout: 8000 })
+  expect(app.windows()).toHaveLength(1)
+  await expect(list.getByTestId('welcome-input')).toHaveCount(0)
 })

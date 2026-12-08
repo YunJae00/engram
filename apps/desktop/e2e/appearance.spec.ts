@@ -1,5 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { openActivity } from './navigation.js'
+import { openSettings, windowPng } from './navigation.js'
+import { listWindow } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -11,24 +12,22 @@ let page: Page
 let env: Record<string, string>
 async function screenshot(file: string) {
   await page.evaluate(() => { for (const animation of document.getAnimations()) if (animation.effect?.getTiming().iterations !== Infinity) animation.finish() })
-  const png = await app.evaluate(async ({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('index.html'))!
-    await window.webContents.capturePage()
-    await new Promise(resolve => setTimeout(resolve, 400))
-    return (await window.webContents.capturePage()).toPNG().toString('base64')
-  })
-  await writeFile(join(TMP, file), Buffer.from(png, 'base64'))
+  await windowPng(app, page)
+  await page.waitForTimeout(400)
+  await writeFile(join(TMP, file), await windowPng(app, page))
 }
 const start = async () => {
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env })
-  page = await app.firstWindow({ timeout: 60_000 })
-  await expect(page.getByTestId('shell')).toBeVisible()
+  page = await listWindow(app)
+  await expect(page.getByTestId('list-window')).toBeVisible()
 }
 test.beforeEach(async () => {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'appearance-vault-'))
   await initVault(vault, { git: false })
-  env = { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'appearance-userdata-')), ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_DEVELOPER_FIXTURE: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1' }
+  const userData = await mkdtemp(join(TMP, 'appearance-userdata-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
+  env = { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_DEVELOPER_FIXTURE: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1' }
   await start()
 })
 test.afterEach(async () => { await app?.close() })
@@ -44,7 +43,7 @@ test('update checks show progress, recover from failure and allow retry', async 
       return { state: 'current', selfInstalls: false }
     })
   })
-  await openActivity(page, 'settings')
+  await openSettings(app)
   const check = page.getByTestId('settings-update-check')
   await expect(check).toBeDisabled()
   await expect(check.locator('.spin')).toBeVisible()
@@ -59,7 +58,7 @@ test('update checks show progress, recover from failure and allow retry', async 
 })
 
 test('appearance saves immediately, survives restart and follows the system only when chosen', async () => {
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await page.getByRole('radio', { name: 'Dark', exact: true }).check()
   await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then(settings => settings.theme))).toBe('dark')
   await expect(page.getByTestId('setting-autostart')).toHaveCount(0)
@@ -73,13 +72,13 @@ test('appearance saves immediately, survives restart and follows the system only
   await app.close()
   await start()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: 'Light', exact: true }).check()
   await page.getByRole('button', { name: 'Close settings', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('light')
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await page.getByRole('radio', { name: 'System', exact: true }).check()
   await page.getByRole('button', { name: 'Close settings', exact: true }).click()
   await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system')
@@ -88,7 +87,7 @@ test('appearance saves immediately, survives restart and follows the system only
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.setViewportSize({ width: 620, height: 720 })
-  await openActivity(page, 'settings')
+  await openSettings(app)
   await expect(page.getByTestId('settings-feedback')).toHaveCount(0)
   await expect(page.getByTestId('settings-theme')).toBeVisible()
   expect(await page.getByTestId('settings-view').evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -108,7 +107,7 @@ test('a theme save that fails shows a toast, preserves the saved choice and allo
     })
   })
   const before = await page.evaluate(() => window.engram.settingsGet().then(settings => settings.theme))
-  await openActivity(page, 'settings')
+  await openSettings(app)
   const settings = page.getByTestId('settings-view')
   await page.getByRole('radio', { name: 'Dark', exact: true }).click()
   await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
@@ -124,14 +123,11 @@ test('a theme save that fails shows a toast, preserves the saved choice and allo
   await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then(value => value.theme))).toBe('dark')
 })
 
-test('native window activation fades only the sidebar tint, without recoloring controls', async () => {
-  const sidebar = page.getByTestId('app-sidebar')
-  const tintOpacity = () => sidebar.evaluate((node) => getComputedStyle(node, '::before').opacity)
+test('native window activation marks the list window focused without recoloring controls', async () => {
   const accents: string[] = []
   for (const active of [true, false, true]) {
-    await app.evaluate(({ BrowserWindow }, value) => { BrowserWindow.getAllWindows()[0]!.emit(value ? 'focus' : 'blur') }, active)
+    await app.evaluate(({ BrowserWindow }, [url, value]) => { BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.emit(value ? 'focus' : 'blur') }, [page.url(), active] as const)
     await expect(page.locator('html')).toHaveAttribute('data-window-focused', String(active))
-    await expect.poll(tintOpacity).toBe(active ? '1' : '0')
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
     expect(['#1C1C1E', '#eeeeee']).toContain(accent)
     accents.push(accent)
@@ -139,34 +135,19 @@ test('native window activation fades only the sidebar tint, without recoloring c
   expect(new Set(accents).size).toBe(1)
 })
 
-test('compact navigation and settings retain clear actions, safety guidance and narrow layouts', async () => {
+test('the list has no mode switch or app menu, and narrow settings keep reset reachable with no advanced tools', async () => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const bots = page.getByRole('button', { name: 'Bots mode', exact: true })
-  await expect(bots.locator('svg path[stroke-linejoin="round"]')).toHaveCount(1)
-  await page.getByTestId('engram-menu-button').click()
-  const menu = page.getByTestId('engram-menu')
-  await expect(menu.getByTestId('activity-bots')).toBeVisible()
-  await expect(menu.getByTestId('activity-developers')).toHaveCount(0)
-  await expect(menu.getByTestId('workspace-github-backup')).toHaveCount(0)
-  await screenshot('compact-menu.png')
-  await page.keyboard.press('Escape')
-  await page.getByTestId('app-sidebar-close').click()
-  await expect(bots).toBeVisible()
-  await bots.click()
-  await expect(bots).toHaveAttribute('aria-pressed', 'true')
-  await openActivity(page, 'settings')
+  for (const id of ['engram-menu-button', 'engram-menu', 'activity-bots', 'activity-developers', 'app-sidebar', 'app-sidebar-close', 'topbar', 'workspace-github-backup']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Bots mode', exact: true })).toHaveCount(0)
+  await screenshot('compact-list.png')
+  await openSettings(app)
   const settings = page.getByTestId('settings-view')
   await screenshot('compact-settings-general.png')
-  for (const id of ['setting-desk-journal', 'audit-open', 'settings-github-backup']) await expect(settings.getByTestId(id)).toHaveCount(0)
+  for (const id of ['setting-desk-journal', 'audit-open', 'settings-github-backup', 'settings-developers']) await expect(settings.getByTestId(id)).toHaveCount(0)
   await expect(settings.getByText('Learning from your AI CLI sessions')).toHaveCount(0)
-  await screenshot('compact-settings-memory.png')
-  await expect(settings.getByTestId('settings-developers').getByRole('heading', { name: 'Advanced', exact: true })).toBeVisible()
-  await settings.locator('summary').filter({ hasText: /^Provider integrations$/ }).click()
-  await expect(settings.getByRole('checkbox', { name: 'Provider hooks & project settings' })).toBeVisible()
-  await expect(settings.getByText(/can run commands without Openus approval/)).toBeVisible()
-  await expect(settings.getByText(/Returned content is shared/)).toBeVisible()
+  await expect(settings.getByRole('heading', { name: 'Advanced', exact: true })).toHaveCount(0)
+  await expect(settings.getByRole('checkbox', { name: 'Provider hooks & project settings', includeHidden: true })).toHaveCount(0)
   await expect(settings.getByRole('heading', { name: 'Saved edit decisions' })).toHaveCount(0)
-  await screenshot('compact-settings-advanced.png')
   await page.evaluate(async () => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme: 'dark' }))
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.setViewportSize({ width: 600, height: 800 })
@@ -178,42 +159,23 @@ test('compact navigation and settings retain clear actions, safety guidance and 
   expect(await settings.evaluate(node => getComputedStyle(node).animationName)).toBe('none')
 })
 
-test('compact settings are one page of five groups with advanced tools in their own block at 600 pixels', async () => {
+test('compact settings are one page of five groups with no advanced tools at 600 pixels', async () => {
   await page.setViewportSize({ width: 600, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openActivity(page, 'settings')
+  await openSettings(app)
   const settings = page.getByTestId('settings-view')
   for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('radio', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).check()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    expect(await settings.locator('.settings-panel > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid') ?? node.className))).toEqual(['settings-theme', 'settings-shortcut', 'engine-settings', 'settings-start-fresh', 'settings-about', 'settings-developers'])
+    expect(await settings.locator('.settings-panel > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid') ?? node.className))).toEqual(['settings-theme', 'settings-shortcut', 'engine-settings', 'settings-start-fresh', 'settings-about'])
     await expect(settings.locator('[data-testid^="settings-nav-"]')).toHaveCount(0)
     await expect(settings.getByTestId('ai-check-filing')).toBeVisible()
     await screenshot(`minimal-settings-general-${theme}-600.png`)
-    for (const id of ['setting-autostart', 'setting-desk-journal', 'setting-work-map', 'setting-work-files', 'setting-work-apps', 'audit-open', 'computer-settings', 'help-panel', 'settings-export-logs', 'settings-github-backup']) await expect(settings.getByTestId(id)).toHaveCount(0)
-    await expect(settings.getByTestId('task-recording-settings')).toHaveCount(0)
+    for (const id of ['setting-autostart', 'setting-desk-journal', 'setting-work-map', 'setting-work-files', 'setting-work-apps', 'audit-open', 'computer-settings', 'help-panel', 'settings-export-logs', 'settings-github-backup', 'settings-developers', 'external-client-claude', 'task-recording-settings']) await expect(settings.getByTestId(id)).toHaveCount(0)
     await expect(settings.getByText(/Pages and files are never opened/)).toHaveCount(0)
-    await screenshot(`minimal-settings-memory-${theme}-600.png`)
-    await expect(settings.getByTestId('settings-developers').getByRole('heading', { name: 'Advanced', exact: true })).toBeVisible()
-    const integrations = settings.getByRole('checkbox', { name: 'Provider hooks & project settings', includeHidden: true })
-    const share = settings.getByRole('switch', { name: /Share Openus tools/ })
-    await expect(integrations).toBeHidden()
-    await expect(share).not.toBeChecked()
-    await expect(settings.getByText(/Each request needs your approval/)).toBeVisible()
-    await expect(settings.getByTestId('external-client-claude')).toBeHidden()
-    await screenshot(`minimal-settings-advanced-${theme}-600.png`)
-    await settings.locator('summary').filter({ hasText: /^Provider integrations$/ }).click()
-    await expect(integrations).not.toBeChecked()
-    await expect(settings.getByText(/can run commands without Openus approval/)).toBeVisible()
+    await expect(settings.getByRole('switch', { name: /Share Openus tools/ })).toHaveCount(0)
+    await expect(settings.getByText(/can run commands without Openus approval/)).toHaveCount(0)
     expect(await settings.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    await settings.getByText(/can run commands without Openus approval/).scrollIntoViewIfNeeded()
-    await screenshot(`minimal-settings-provider-warning-${theme}-600.png`)
-    await share.check()
-    await expect(settings.getByTestId('external-client-claude')).toBeVisible()
-    await share.scrollIntoViewIfNeeded()
-    await screenshot(`minimal-settings-sharing-${theme}-600.png`)
-    await share.uncheck()
-    await settings.locator('summary').filter({ hasText: /^Provider integrations$/ }).click()
     const about = settings.getByTestId('settings-about')
     await expect(about).toContainText('Version')
     await expect(about.getByTestId('settings-version')).toBeVisible()

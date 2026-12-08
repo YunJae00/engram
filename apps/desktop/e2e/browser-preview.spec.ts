@@ -4,11 +4,12 @@ import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openActivity, openWelcome } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-let app: ElectronApplication, page: Page, server: Server, url: string, lane: string, shots: string, paths: VaultPaths
+let app: ElectronApplication, list: Page, page: Page, server: Server, url: string, lane: string, shots: string, paths: VaultPaths
 
 test.beforeAll(async () => {
   await mkdir(tmp, { recursive: true })
@@ -29,11 +30,10 @@ test.beforeAll(async () => {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(tmp, 'e2e-preview-profile-')),
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0',
   } })
-  page = await app.firstWindow()
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]!; win.setSize(1400, 900); win.show() })
-  await openActivity(page, 'bots')
-  await page.locator('.bots-row', { hasText: 'Browser preview' }).click()
+  list = await listWindow(app)
+  page = await roomWindow(app, lane.slice(4))
+  await windowSize(app, page, 1400, 900)
+  await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === url)!.show(), page.url())
 })
 test.afterAll(async () => {
   try { await closeTestApp(app) } finally {
@@ -43,29 +43,23 @@ test.afterAll(async () => {
 })
 
 test('page work with no website open shows no browser card beside the chat', async () => {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(970, 730))
-  await openWelcome(page)
-  await expect(page.getByTestId('welcome-input-add')).toBeVisible()
-  await expect(page.getByTestId('welcome-web')).toHaveCount(0)
-  const empty = await page.evaluate(async () => (await window.engram.botCreate({ name: 'Empty browser', purpose: '' })).id)
-  await page.getByTestId(`bot-${empty}`).click()
-  await expect(page.getByTestId('composer-web')).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:step', channel, line: 'open_page: page' }), `bot-${empty}`)
-  await page.waitForTimeout(1000)
-  await expect(page.getByTestId('preview-card')).toHaveCount(0)
-  await expect(page.getByTestId('preview-card-collapsed')).toHaveCount(0)
-  await expect(page.locator('.preview-card-state')).toHaveCount(0)
-  await expect(page.getByTestId('web-pane')).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
-  await page.locator('.bots-row', { hasText: 'Browser preview' }).click()
+  await expect(list.locator('[data-testid=welcome-web], [data-testid=composer-web], [data-testid=preview-card], [data-testid=web-pane]')).toHaveCount(0)
+  const empty = await list.evaluate(async () => (await window.engram.botCreate({ name: 'Empty browser', purpose: '' })).id)
+  const room = await roomWindow(app, empty)
+  await windowSize(app, room, 970, 730)
+  await expect(room.getByTestId('bots-input')).toBeVisible()
+  await expect(room.getByTestId('composer-web')).toHaveCount(0)
+  await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${empty}`, line: 'open_page: page' })
+  await room.waitForTimeout(1000)
+  await expect(room.getByTestId('preview-card')).toHaveCount(0)
+  await expect(room.getByTestId('preview-card-collapsed')).toHaveCount(0)
+  await expect(room.locator('.preview-card-state')).toHaveCount(0)
+  await expect(room.getByTestId('web-pane')).toHaveCount(0)
 })
 
 test('automatic work keeps chat wide and switches between preview, split and full without navigation', async () => {
-  await app.evaluate(({ BrowserWindow }, lane) => {
-    const send = (event: unknown) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', event)
-    send({ type: 'bot:working', channel: lane, working: true })
-    send({ type: 'bot:step', channel: lane, line: 'read_open_page: Weekly summary' })
-  }, lane)
+  await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+  await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Weekly summary' })
   await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url })
   const preview = page.locator('.preview-card')
   await expect(preview).toBeVisible()
@@ -88,10 +82,10 @@ test('automatic work keeps chat wide and switches between preview, split and ful
   await expect(page.getByTestId('live-address')).toHaveValue(url)
   if (process.platform === 'win32') await expect(page.getByTestId('native-browser-surface')).toBeVisible()
   else await expect(page.getByTestId('web-pane').locator('canvas[data-painted]')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(970, 730))
+  await windowSize(app, page, 970, 730)
   await expect(preview).toBeVisible()
   await expect(page.getByTestId('live-address')).toHaveCount(0)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1400, 900))
+  await windowSize(app, page, 1400, 900)
   await expect(page.getByTestId('live-address')).toHaveValue(url)
   await page.getByRole('button', { name: 'Back to the small preview' }).click()
   await preview.getByRole('button', { name: /Open (browser beside chat|full browser)/, exact: true }).click()
@@ -116,17 +110,17 @@ test('automatic work keeps chat wide and switches between preview, split and ful
   await expect(preview.locator('canvas')).toHaveAttribute('data-painted', '')
   await preview.getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
   if (await page.getByTestId('web-pane-expand').isVisible()) await page.getByTestId('web-pane-expand').click()
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'press:ask', channel: lane, words: 'Submit report', host: 'example.com' }), lane)
+  await sendEngramEvent(app, { type: 'press:ask', channel: lane, words: 'Submit report', host: 'example.com' })
   await expect(page.getByTestId('press-ask')).toBeVisible()
   await expect(page.getByTestId('preview-card')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false }), lane)
+  await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
   await expect(page.getByTestId('preview-card')).toBeVisible()
 })
 
 test('small windows show the page as a preview and expand only on request', async () => {
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: true }), lane)
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false }), lane)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(970, 730))
+  await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+  await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
+  await windowSize(app, page, 970, 730)
   const preview = page.locator('.preview-card')
   const collapsed = page.getByTestId('preview-card-collapsed')
   if (await collapsed.isVisible()) await collapsed.click()
@@ -157,9 +151,9 @@ test('preview stays within a narrow window, stays above the thread and supports 
   await expect(picture).toHaveAttribute('data-painted', '')
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
   await page.screenshot({ path: join(shots, 'preview-dark.png') })
-  await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]!; win.setMinimumSize(600, 600); win.setSize(620, 800) })
-  if (await page.getByTestId('app-sidebar').getAttribute('aria-hidden') === 'false') await page.getByTestId('app-sidebar-close').click()
-  await app.evaluate(({ BrowserWindow }, lane) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', { type: 'press:ask', channel: lane, words: 'Submit report', host: 'example.com' }), lane)
+  await windowSize(app, page, 620, 800)
+  await expect(page.locator('.app-sidebar, [data-testid=app-sidebar]')).toHaveCount(0)
+  await sendEngramEvent(app, { type: 'press:ask', channel: lane, words: 'Submit report', host: 'example.com' })
   const preview = page.getByTestId('preview-card')
   await expect(page.getByTestId('preview-card')).toBeVisible()
   await page.getByTestId('press-ask').getByRole('button', { name: 'Go ahead', exact: true }).click({ trial: true })
@@ -186,19 +180,13 @@ test('preview stays within a narrow window, stays above the thread and supports 
 
 
 test('finished work keeps its preview expanded with the last screen', async () => {
-  await app.evaluate(({ BrowserWindow }, lane) => {
-    const contents = BrowserWindow.getAllWindows()[0]!.webContents
-    contents.send('engram:event', { type: 'bot:working', channel: lane, working: true })
-    contents.send('engram:event', { type: 'bot:step', channel: lane, line: 'read_open_page: Final page' })
-  }, lane)
+  await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+  await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Final page' })
   await expect(page.locator('.preview-card')).toBeVisible()
   await appendBotTurn(paths, lane.slice(4), { role: 'assistant', text: 'The result is ready to read.', at: new Date().toISOString() })
-  await app.evaluate(({ BrowserWindow }, lane) => {
-    const win = BrowserWindow.getAllWindows()[0]!
-    win.setSize(1400, 900)
-    win.webContents.send('engram:event', { type: 'chat:done', channel: lane, text: 'The result is ready to read.' })
-    win.webContents.send('engram:event', { type: 'bot:working', channel: lane, working: false })
-  }, lane)
+  await windowSize(app, page, 1400, 900)
+  await sendEngramEvent(app, { type: 'chat:done', channel: lane, text: 'The result is ready to read.' })
+  await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
   await expect(page.getByTestId('bots-thread')).toContainText('The result is ready to read.')
   await expect(page.getByTestId('preview-card')).toBeVisible()
   await expect(page.getByTestId('preview-card')).toContainText('Last snapshot')
@@ -212,14 +200,11 @@ test('status notices leave the conversation composer unobscured', async () => {
   await page.addStyleTag({ content: '.connect-banner { min-height: 80px }' })
   await expect(page.locator('[data-testid^="mission-layout-"]')).toHaveCount(0)
   for (const width of [1280, 620]) {
-    await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setSize(width, 850), width)
-    if (await page.locator('.sidebar-scrim').isVisible()) await page.locator('.sidebar-scrim').click()
+    await windowSize(app, page, width, 850)
     console.info('NOTICE_VIEWPORT', { requestedWidth: width, ...await page.evaluate(() => ({ actualWidth: innerWidth, actualHeight: innerHeight })) })
     await page.mouse.move(1, await page.evaluate(() => innerHeight - 2))
     await expect(page.locator('.toast')).toHaveCount(0)
-    await app.evaluate(({ BrowserWindow }, context) => BrowserWindow.getAllWindows()[0]!.webContents.send('engram:event', {
-      type: 'task:notice', message: `The current task is paused. Your work has been kept; continue when ready. (${context})`,
-    }), String(width))
+    await sendEngramEvent(app, { type: 'task:notice', message: 'The current task is paused.', foreground: { lane, app: `Notes ${width}` } })
     await expect(page.locator('.toast')).toBeVisible()
     const composer = page.locator('.bots-write')
     await expect(composer).toBeVisible()

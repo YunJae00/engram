@@ -7,6 +7,7 @@ import { connect, type Socket } from 'node:net'
 import { createInterface } from 'node:readline'
 import { createHash } from 'node:crypto'
 import { initVault } from 'core'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 test('external browser tools capture masked screenshots and upload only approved unchanged artifacts', async () => {
   test.setTimeout(240000)
@@ -32,11 +33,11 @@ test('external browser tools capture masked screenshots and upload only approved
   let app: ElectronApplication | undefined, socket: Socket | undefined
   try {
     app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: data, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0' } })
-    const shell = await app.firstWindow()
-    await expect(shell.getByTestId('shell')).toBeVisible()
+    const shell = await listWindow(app)
+    await expect(shell.getByTestId('list-window')).toBeVisible()
     await expect.poll(() => shell.evaluate(() => window.engram.botsList().then(() => true).catch(() => false)), { timeout: 60000 }).toBe(true)
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = (async (first: { buttons?: string[] }, second?: { buttons: string[] }) => ({ response: (second ?? first).buttons!.includes('Preview file') ? 2 : 1, checkboxChecked: false })) as unknown as typeof dialog.showMessageBox })
-    await app.evaluate(({ BrowserWindow }) => { (globalThis as unknown as { __engramDialogSurface: (next: () => unknown) => void }).__engramDialogSurface(() => BrowserWindow.getAllWindows()[0]) })
+    await app.evaluate(({ BrowserWindow }, owner) => { (globalThis as unknown as { __engramDialogSurface: (next: () => unknown) => void }).__engramDialogSurface(() => BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === owner)) }, shell.url())
     await shell.evaluate(() => window.engram.mcpEnable(true))
     const endpoint = JSON.parse(await readFile(join(data, 'external-connection.json'), 'utf8'))
     socket = connect(endpoint.pipe)
@@ -107,12 +108,12 @@ test('external browser tools capture masked screenshots and upload only approved
     await expect(shell.getByRole('button', { name: 'Stop recording' })).toHaveCount(0)
     expect((await readdir(dirname(after.path))).some(name => /\.(mp4|webm)$/i.test(name))).toBe(false)
     const previewChat = await shell.evaluate(() => window.engram.botCreate({ name: 'Screenshot evidence preview' }))
-    await shell.getByTestId(`bot-${previewChat.id}`).click()
-    await shell.getByTestId('bots-input-files').setInputFiles({ name: 'after.png', mimeType: 'image/png', buffer: bytes })
-    const preview = shell.getByLabel('Attached files').getByRole('img', { name: 'after.png' })
+    const room = await roomWindow(app, previewChat.id)
+    await room.getByTestId('bots-input-files').setInputFiles({ name: 'after.png', mimeType: 'image/png', buffer: bytes })
+    const preview = room.getByLabel('Attached files').getByRole('img', { name: 'after.png' })
     await expect(preview).toBeVisible()
     await expect.poll(() => preview.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-    await shell.screenshot({ path: join(data, 'screenshot-attachment-ui.png') })
+    await room.screenshot({ path: join(data, 'screenshot-attachment-ui.png') })
   } finally {
     socket?.destroy()
     await app?.close()
