@@ -17,7 +17,7 @@ describe('where a message that comes mid-answer can erase shown words', () => {
   it('never puts the written answer into a prompt and never sends the job prompt again in the same session', () => {
     const session = source('packages/core/src/agent-session.ts')
     expect(session).not.toMatch(/lateSteer|session\.answer\)/)
-    expect(session.match(/runTools\.call\([^\n]*/g)!.filter(call => /job\.prompt|\.answer/.test(call))).toEqual([])
+    expect(session.match(/\brunTools\([^\n]*/g)!.filter(call => /job\.prompt|\.answer/.test(call))).toEqual([])
   })
 
   it('has no caller of turn/steer left', () => {

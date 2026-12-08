@@ -15,6 +15,7 @@ import { officeWriteUnverified } from './office-verification.js'
 import { officeArithmeticFault } from './office-arithmetic.js'
 import { evidenceFault } from './work-evidence.js'
 import { pageDelta } from './page-delta.js'
+import { pacedTools } from './engine/pace.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
 import { ANSWER_FROM_THIS } from './team-hire-tools.js'
 import { closedCut, delivered } from './outside.js'
@@ -112,8 +113,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const baseCalls = browser ? 120 : SESSION_MAX_CALLS
   if (workflow && deps.engine.desktopToolIsolation !== true) throw new Error(DESKTOP_TOOL_ISOLATION_MESSAGE)
   deps = { ...deps, tools: sessionMenu(desktopScopeTools(deps.tools)) }
-  const runTools = deps.engine.runTools
-  if (!runTools) throw new Error('this brain has no tool session')
+  const engine = deps.engine
+  if (!engine.runTools) throw new Error('this brain has no tool session')
+  const runTools = pacedTools(engine.id, engine.runTools.bind(engine))
   const steps: AgentLoopStep[] = []
   let cutCall: ((text: string) => Promise<boolean>) | null = null
   let shown = false, hosts = 0
@@ -595,12 +597,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   void hear()
   try {
     signal.throwIfAborted()
-    const run = runTools.call(deps.engine, job)
+    const run = runTools(job)
     session = await Promise.race([run, ended, reopened, new Promise<ToolSessionResult>(resolve => { close = resolve })])
     if (gateClosed && closed === undefined && !signal.aborted) {
       runEnd.abort(new Error('The tool session has ended.'))
       void run.catch(() => undefined)
-      session = await Promise.race([runTools.call(deps.engine, freshJob()), ended])
+      session = await Promise.race([runTools(freshJob()), ended])
     }
     if (closed !== undefined) { const stop = () => lifetime.abort(new Error('The tool session has ended.')), limit = setTimeout(stop, CLOSE_TAIL_MS); void run.catch(() => undefined).finally(() => { clearTimeout(limit); stop() }) }
     let lateLeft = LATE_STEER_ROUNDS
@@ -613,14 +615,14 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         if (!late.length && !back.length) { if (detached.size && !listening.aborted) continue; break }
         lateLeft--; took = true
         exhausted = false; extended = false; startedCalls = 0; working = Date.now()
-        session = await Promise.race([runTools.call(deps.engine, { ...job, fresh: false, prompt: [...back, ...(late.length ? [withSteer('', late)] : [])].join('\n\n') }), ended])
+        session = await Promise.race([runTools({ ...job, fresh: false, prompt: [...back, ...(late.length ? [withSteer('', late)] : [])].join('\n\n') }), ended])
       }
       return took
     }
     await takeLate()
     if (closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
       working = Date.now()
-      session = await Promise.race([runTools.call(deps.engine, { ...job, fresh: false, prompt: UNSAID_NOTE }), ended])
+      session = await Promise.race([runTools({ ...job, fresh: false, prompt: UNSAID_NOTE }), ended])
       await takeLate()
     }
   } finally {

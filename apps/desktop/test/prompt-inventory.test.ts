@@ -278,7 +278,7 @@ describe('every model text is in the inventory', () => {
   })
 })
 
-const SWEEP = /engine\.run\(|collectResult\(|\.quick!?\(|runTools\.call\(|sdk\.query\(|thread\/start|turn\/start/
+const SWEEP = /engine\.run\(|collectResult\(|\.quick!?\(|(?<!async )\brunTools\(|sdk\.query\(|thread\/start|turn\/start/
 
 const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
@@ -298,10 +298,12 @@ const CALL_SITES: Record<string, string[]> = {
   'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.cut', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],
   'packages/core/src/conflict.ts': ['sync.merge'],
   'packages/core/src/engine/types.ts': [],
+  'packages/core/src/engine/pace.ts': [],
+  'packages/core/src/engine/trace.ts': [],
   'packages/core/src/work-map.ts': ['work-map.labels'],
   'packages/core/src/jobs/runner.ts': ['librarian.J1', 'librarian.J2', 'librarian.J3', 'librarian.J4', 'librarian.J5', 'librarian.J6', 'librarian.J7', 'librarian.J8', 'librarian.J9', 'librarian.J10', 'librarian.J11', 'librarian.J12', 'librarian.J13', 'librarian.agents-md'],
 }
-const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts']
+const PASS_THROUGH = ['apps/desktop/src/main/ai-selection.ts', 'apps/desktop/src/main/engine-claude.ts', 'packages/core/src/engine/types.ts', 'packages/core/src/engine/pace.ts', 'packages/core/src/engine/trace.ts']
 
 function sources(): [string, string][] {
   return repoSources(['apps/desktop/src', 'packages/core/src']).filter(([file]) => !/\.test\.tsx?$/.test(file))
@@ -310,12 +312,12 @@ function sources(): [string, string][] {
 const callSiteFiles = (files: [string, string][]): string[] => files.filter(([, text]) => SWEEP.test(text)).map(([path]) => path).sort()
 const strays = (files: [string, string][]): string[] => callSiteFiles(files).filter(path => !(path in CALL_SITES))
 
-const ANSWER_INTO_PROMPT = /runTools\.call\([^\n]*(?:\.answer\b|\$\{job\.prompt\})/
+const ANSWER_INTO_PROMPT = /\brunTools\([^\n]*(?:\.answer\b|\$\{job\.prompt\})/
 
 describe('a session never sends its own answer or its job prompt again', () => {
   it('finds no session call whose prompt is built from a written answer or from the job prompt', () => {
     expect(sources().filter(([, text]) => ANSWER_INTO_PROMPT.test(text)).map(([path]) => path)).toEqual([])
-    expect(ANSWER_INTO_PROMPT.test('runTools.call(deps.engine, { ...job, prompt: `${job.prompt}\\n\\n${note(session.answer)}` })')).toBe(true)
+    expect(ANSWER_INTO_PROMPT.test('runTools({ ...job, prompt: `${job.prompt}\\n\\n${note(session.answer)}` })')).toBe(true)
   })
 })
 
