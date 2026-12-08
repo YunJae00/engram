@@ -1029,7 +1029,9 @@ export function registerIpc(ctx: VaultContext): void {
     if (settings.nativeTools === false) return
     for (const live of ctx.engines) {
       if (warmAbort.signal.aborted) break
-      if ((live.id !== 'claude' && live.id !== 'codex') || !live.warm || live.spareReady?.() || isLimited(live.id, 'spare')) continue
+      if ((live.id !== 'claude' && live.id !== 'codex') || !live.warm || isLimited(live.id, 'spare')) continue
+      await live.warm({ workdir: engineCwd(paths), system: '', prompt: '', tools: [], maxCalls: 1, signal: warmAbort.signal }).catch(error => flog('spare', `${live.id} lead: ${error instanceof Error ? error.message : String(error)}`))
+      if (live.spareReady?.()) continue
       const model = (live.id === 'claude' ? settings.claudeModel : settings.codexModel) ?? '', effort = live.id === 'claude' ? settings.claudeEffort : settings.codexEffort
       const engine = withModel(live, model, effort)
       const channel = `spare-${live.id}`

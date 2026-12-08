@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { NativeTools, ToolSessionJob } from 'core'
+import { SESSION_BASE, type NativeTools, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 import { claimCodexWorkFolder, closeCodexSessions, openCodexSpare, runCodexNative, warmCodexSession, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { NATIVE_TOOLS_OFF, RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
@@ -534,12 +534,12 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
     } finally { closeCodexSessions() }
   })
 
-  it('keeps the runtime\'s own base prompt, gives the rules as the head of the thread\'s first message and stays read-only, where the native path keeps developer instructions', async () => {
+  it('replaces the runtime\'s coding base prompt with the short app base, gives the rules as the head of the thread\'s first message and stays read-only, where the native path keeps developer instructions', async () => {
     const server = kept(answers('ok'))
     try {
       await runCodexNative(plain('lighthouse', 'Hours?', { effort: 'medium' }), rules(server.rpc))
       const thread = server.all().find(one => one.method === 'thread/start')!.params, turn = server.all().find(one => one.method === 'turn/start')!.params
-      expect(thread).toEqual({ cwd: 'C:/vault', approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, model: 'picked' })
+      expect(thread).toEqual({ cwd: 'C:/vault', approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: SESSION_BASE, ephemeral: true, model: 'picked' })
       expect((turn['input'] as { text: string }[])[0]!.text).toBe('harbor rules\n\nEarlier: the ferry leaves at nine\n\nHours?')
       expect(turn).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, effort: 'medium' })
       const own = kept(answers('ok'))
@@ -648,7 +648,7 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
       expect(server.procs[0]!.sent).toEqual([])
       expect(await runCodexNative(plain('shelf', 'Which shelf?'), rules(server.rpc), spare)).toEqual({ answer: 'Shelf B.' })
       expect(server.procs).toHaveLength(1)
-      expect(server.procs[0]!.sent.find(one => one.method === 'thread/start')!.params).not.toHaveProperty('baseInstructions')
+      expect(server.procs[0]!.sent.find(one => one.method === 'thread/start')!.params['baseInstructions']).toBe(SESSION_BASE)
       expect((server.procs[0]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text.startsWith('harbor rules\n\n')).toBe(true)
       await runCodexNative(plain('shelf', 'And the ladder?'), rules(server.rpc))
       expect(server.procs).toHaveLength(1)

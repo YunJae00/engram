@@ -100,6 +100,7 @@ export const HANDED_BACK = 'Parts are back or out of time. Write the one result 
 export type Tier = 'small' | 'big'
 export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'build'
 export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', build: 'big' }
+export const SESSION_BASE = 'You speak for an app in a messenger chat. The first message holds your rules, context and tools; follow it. Before your first tool call in a turn, send the person one short sentence that names your first step.'
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
 export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; build?: { what: string; said: string; heard: readonly string[] } }
 export interface PromptInput {

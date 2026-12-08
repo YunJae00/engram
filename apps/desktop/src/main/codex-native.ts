@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -100,7 +100,7 @@ class CodexSession {
     await this.initialize()
     const rules = this.hands
       ? { approvalPolicy: ready ? 'never' : 'untrusted', approvalsReviewer: 'user', sandbox: 'workspace-write', developerInstructions: this.spec.instructions }
-      : { approvalPolicy: 'never', sandbox: 'read-only' }
+      : { approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: SESSION_BASE }
     const thread = await this.rpc.send('thread/start', { cwd: this.cwd, ...rules, ephemeral: true, ...(this.spec.model ? { model: this.spec.model } : {}) })
     this.threadId = text(object(thread['thread'])['id'])
     if (!this.threadId) throw new Error('The ChatGPT runtime did not open a session.')

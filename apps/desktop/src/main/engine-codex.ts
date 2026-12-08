@@ -229,7 +229,8 @@ export class CodexEngine implements CloudEngine {
   }
 
   async warm(job: ToolSessionJob): Promise<void> {
-    if (job.signal?.aborted || !job.native) return
+    if (job.signal?.aborted) return
+    if (!job.native) return this.warmTurns(job.workdir)
     await loadBrainConnections()
     const binary = codexBinary()
     if (!binary) return

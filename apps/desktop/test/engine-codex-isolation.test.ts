@@ -175,7 +175,7 @@ describe('text runtime desktop isolation boundary', () => {
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: '' }))
     expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-luna' }))
     await collect(claudeEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'filing-model' }))
-    expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'haiku' }) }))
+    expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'claude-haiku-5-5' }) }))
     expect(fixture.settings).not.toHaveBeenCalled()
   })
   it('sends a one-shot call the prompt alone, as Claude gets it, and streams the text as it comes', async () => {
@@ -313,6 +313,18 @@ describe('text runtime desktop isolation boundary', () => {
       expect(used.env).toEqual(spareSpec.env)
       expect(used.config).toEqual(spareSpec.config)
       expect(spareSpec.config[0]).toMatch(/engram_tools=\{[^}]*omit_tools_from=\["deferred"\]\}/)
+    } finally { closeCodexSessions() }
+  })
+
+  it('warms a lead without commands before any turn, so the first new conversation after launch takes a ready spare', async () => {
+    const engine = new CodexEngine()
+    try {
+      await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1 })
+      expect(fixture.openSpare).toHaveBeenCalledOnce()
+      expect(fixture.warmNative).not.toHaveBeenCalled()
+      const spare = fixture.openSpare.mock.results[0]!.value
+      await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: '등대 몇 시까지 열어?', tools: [], maxCalls: 1, sessionKey: 'bot-lighthouse' })
+      expect(fixture.native.mock.lastCall![2]).toBe(spare)
     } finally { closeCodexSessions() }
   })
 
