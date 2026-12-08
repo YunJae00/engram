@@ -93,6 +93,8 @@ export function withMadeLinks(answer: string, observations: string[], said: stri
   return [text.trim(), ...missing].filter(Boolean).join('\n\n')
 }
 
+const wireName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('') : ''
+
 export function openLink(link: string, now: Date): OpenedLink | { refused: string } {
   if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
   if (!isFriendLink(link)) return { refused: 'Not a friend link.' }
@@ -107,7 +109,7 @@ export function openLink(link: string, now: Date): OpenedLink | { refused: strin
   if (v !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
   if (![person, bot, key, token].every(field => typeof field === 'string') || (k !== 'i' && k !== 'r') || typeof e !== 'number' || Buffer.from(key as string, 'base64url').length !== 32) return damaged
   if (!(e * 1_000 > now.getTime())) return { refused: 'The link has expired.' }
-  return { v: LINK_VERSION, kind: k === 'i' ? 'invite' : 'reply', person: person as string, bot: bot as string, key: key as string, token: token as string, expires: new Date(e * 1_000).toISOString(), wire, id: fingerprint(key as string) }
+  return { v: LINK_VERSION, kind: k === 'i' ? 'invite' : 'reply', person: wireName(person), bot: wireName(bot), key: key as string, token: token as string, expires: new Date(e * 1_000).toISOString(), wire, id: fingerprint(key as string) }
 }
 
 const isFriend = (value: unknown): value is Friend => {
@@ -153,13 +155,12 @@ export function allowedAddress(ranges: string[], options: { loopback?: boolean }
   }
 }
 
-export const friendBots = (friend: Pick<Friend, 'bot' | 'card'>): FriendBot[] => friend.card?.bots.length ? friend.card.bots : [{ id: '', name: friend.bot, lead: true }]
+export const friendBots = (friend: Pick<Friend, 'bot' | 'card'>): FriendBot[] => friend.card ? friend.card.bots : [{ id: '', name: friend.bot, lead: true }]
 
 export const shownTo = <T extends Pick<Bot, 'id'>>(friend: Pick<Friend, 'shows'>, bots: readonly T[]): T[] => bots.filter(bot => !friend.shows || friend.shows.includes(bot.id))
 
 export const addressedBot = <T extends Pick<Bot, 'id' | 'primary'>>(friend: Pick<Friend, 'shows'>, bots: readonly T[], id?: string): T | undefined => shownTo(friend, bots).find(bot => id ? bot.id === id : bot.primary)
 
-const wireName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('') : ''
 
 const wireAvatar = (value: unknown): BotAvatar | undefined => {
   const one = value as Record<string, unknown> | null

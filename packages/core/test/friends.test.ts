@@ -67,6 +67,20 @@ it('a link opens with its sender and refuses an expired, changed, other-version 
   expect(openLink('https://example.com/friend', new Date())).toEqual({ refused: 'Not a friend link.' })
 })
 
+it('names from a peer link and a peer card pass the same cap and control-character strip before they are kept', async () => {
+  const store = secrets(), me = await identity(store, true)
+  if (!me || me === 'no_secure_storage') throw new Error('no key')
+  const loud = `\u0007 ${'나'.repeat(BOT_NAME_CHARS * 3)}\u202e`
+  const opened = openLink(makeLink(me, { ...body, person: loud, bot: `물결\n\u0000표` }), new Date())
+  expect(opened).toMatchObject({ person: '나'.repeat(BOT_NAME_CHARS), bot: '물결 표' })
+  expect(readFriendCard({ bots: [{ id: 'b1', name: loud }], scopes: [] })?.bots[0]?.name).toBe('나'.repeat(BOT_NAME_CHARS))
+})
+
+it('a stored card is the whole truth about the bots a friend shows, so an empty card shows none and never the old single bot', () => {
+  expect(friendBots({ bot: '모래', card: { bots: [], scopes: ['work'] } })).toEqual([])
+  expect(friendBots({ bot: '모래', card: { bots: [{ id: 'bot-z', name: '자갈' }], scopes: [] } })).toEqual([{ id: 'bot-z', name: '자갈' }])
+})
+
 it('a link holds little beyond its offer and names, so a person or a bot can pass it on by hand', async () => {
   const me = await identity(secrets(), true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
