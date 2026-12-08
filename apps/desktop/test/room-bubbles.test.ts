@@ -57,3 +57,23 @@ it('my own bot\'s room holds its header, one thread and the input, and no list, 
   expect(html.match(/data-testid="bots-input"/g)).toHaveLength(1)
   for (const absent of ['list-window', 'list-row', 'app-sidebar', 'topbar', 'room-thread']) expect(html).not.toContain(absent)
 })
+
+it('an old question row reads as its question with its choices, in the room and in the list row, and the stored file is left as it was', async () => {
+  const { mkdtemp, readFile } = await import('node:fs/promises')
+  const { resolve } = await import('node:path')
+  const { appendBotTurn, createBot, initVault, readBotTranscript, formatAsk } = await import('core')
+  const { readList, roomSeen } = await import('../src/main/rooms.js')
+  const paths = await initVault(await mkdtemp(resolve('tmp/room-ask-')), { git: false })
+  const bot = await createBot(paths, { name: '모아' })
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '베란다 화분 정리하자', at: at(8, 0) })
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: formatAsk('어느 쪽부터 할까요?', ['다육이 선반', '허브 상자']), at: at(8, 1) })
+  const file = resolve(paths.cache, 'bot-chats', `${bot.id}.jsonl`), before = await readFile(file, 'utf8')
+  const row = (await readList(paths, [], [], roomSeen(new Date(at(7, 0))))).people[0]!.rows.find(one => one.room === bot.id)!
+  expect(row.line).toBe('어느 쪽부터 할까요?')
+  botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id }))
+  expect(html).toContain('어느 쪽부터 할까요?')
+  expect([...html.matchAll(/class="reply-chip"[^>]*>([^<]+)</g)].map(match => match[1])).toEqual(['다육이 선반', '허브 상자'])
+  expect(html).not.toMatch(/ASK:|&quot;question&quot;/)
+  expect(await readFile(file, 'utf8')).toBe(before)
+})

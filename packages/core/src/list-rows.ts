@@ -1,6 +1,6 @@
 import type { BotAvatar } from './bots.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
 export interface ListBot { id: string; name: string; createdAt: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; name: string; owner: string; connected: boolean; turns: readonly ListTurn[] }
 export interface ListInput { bots: readonly ListBot[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
@@ -32,7 +32,7 @@ export function lineOf(text: string): string {
 }
 
 function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
-  const said = turns.filter(turn => !turn.progress && turn.text.trim())
+  const said = turns.filter(turn => !turn.progress && !turn.error && turn.text.trim())
   const last = said.at(-1)
   const seen = input.seen[room] ?? input.since
   const asked = [...said].reverse().find(turn => turn.role === 'user')?.text ?? said[0]?.text ?? ''

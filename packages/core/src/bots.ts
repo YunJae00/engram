@@ -6,6 +6,8 @@ import type { FileCard } from './agent-loop.js'
 import { forgetBotMemory } from './bot-memory.js'
 import { isSchedule, keptAt, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
+import { cleanOptions, parseAsk } from './ask.js'
+import { repliesIn, withoutReplies } from './agent-history.js'
 import { botPatchError } from './bot-fields.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
 
@@ -388,7 +390,7 @@ export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): 
     await appendFile(file, `${JSON.stringify(turn)}\n`)
     const size = await stat(file).then(s => s.size, () => 0)
     if (size < (compactAt.get(file) ?? TRANSCRIPT_COMPACT_BYTES)) return
-    const rows = await readBotTranscript(paths, botId, TRANSCRIPT_CAP)
+    const rows = await storedRows(paths, botId, TRANSCRIPT_CAP)
     const data = `${rows.map(row => JSON.stringify(row)).join('\n')}\n`
     const scratch = `${file}.${process.pid}.tmp`
     await writeFile(scratch, data)
@@ -413,11 +415,21 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
 
 const speaker = (value: unknown): value is { id: string; name: string } => !!value && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
 const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every(one => typeof one === 'string')
-function readTurn({ by, mentions, options, ...turn }: BotTurn): BotTurn {
-  return { ...turn, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : {}) }
+
+function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[] } {
+  if (role !== 'assistant') return { text }
+  const ask = parseAsk(text)
+  if (ask) return { text: ask.question, ...(ask.options.length ? { options: ask.options } : {}) }
+  const replies = cleanOptions(repliesIn(text))
+  return { text: withoutReplies(text), ...(replies.length ? { options: replies } : {}) }
 }
 
-export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP): Promise<BotTurn[]> {
+export function readTurn({ by, mentions, options, ...turn }: BotTurn): BotTurn {
+  const shown = said(turn)
+  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}) }
+}
+
+async function storedRows(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {
   try {
     const raw = await readFile(chatPath(paths, botId), 'utf8')
     const rows: BotTurn[] = []
@@ -430,8 +442,7 @@ export async function readBotTranscript(paths: VaultPaths, botId: string, limit 
       if (!line.trim()) continue
       try {
         const parsed = JSON.parse(line) as BotTurn
-        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string')
-          rows.push(readTurn(parsed))
+        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string') rows.push(parsed)
       } catch {
       }
     }
@@ -439,6 +450,10 @@ export async function readBotTranscript(paths: VaultPaths, botId: string, limit 
   } catch {
     return []
   }
+}
+
+export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP): Promise<BotTurn[]> {
+  return (await storedRows(paths, botId, limit)).map(readTurn)
 }
 
 export function recommendBots(

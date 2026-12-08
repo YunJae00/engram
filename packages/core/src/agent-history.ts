@@ -19,6 +19,14 @@ export function withoutReplies(text: string): string {
   return kept.join('\n').trimEnd()
 }
 
+export function repliesIn(text: string): string[] {
+  const lines = text.split('\n')
+  const open = lines.findIndex(line => REPLIES_OPEN.test(line))
+  if (open < 0) return []
+  const close = lines.findIndex((line, index) => index > open && /^\s*```\s*$/.test(line))
+  return lines.slice(open + 1, close < 0 ? undefined : close).map(line => line.trim()).filter(Boolean)
+}
+
 function turnText(turn: Turn): string {
   return turn.role === 'user' ? turn.text : askText(withoutReplies(turn.text), turn.options)
 }
