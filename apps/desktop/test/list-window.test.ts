@@ -76,3 +76,16 @@ it('product source holds no sidebar layout, folder, pin or split-view machinery'
   const hits = [...files(root), ...files(core)].filter(file => /sidebar-layout|SidebarLayout|pin-item|fold-folder|create-folder|split-view|splitView|devLayout|sidebar:change/.test(readFileSync(file, 'utf8')))
   expect(hits).toEqual([])
 })
+
+it('a friend\'s bot from the wire shows its name as text, its drawn face, and its profile says only what its owner lets it talk about', () => {
+  const sent = row({ room: 'friend-bb-bot-1', kind: 'friend', name: '<img src=x onerror=alert(1)>', owner: '<b>하람</b>', connected: false, tells: false, avatar: { character: 'orb-teal' } })
+  const html = render({ people: [rows.people[0]!, { friend: 'bb', owner: sent.owner, connected: false, rows: [sent] }], chats: [] })
+  expect(html).not.toContain('<img src=x')
+  expect(html).not.toContain('<b>하람')
+  expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  const profile = renderToStaticMarkup(createElement(ProfileSheet, { row: sent, onClose: () => undefined, onChat: () => undefined }))
+  expect(profile).toContain('data-testid="profile-tells"')
+  expect(profile).toContain('talk about their work with you')
+  expect(profile).not.toContain('<input')
+  expect(profile).not.toContain('<textarea')
+})

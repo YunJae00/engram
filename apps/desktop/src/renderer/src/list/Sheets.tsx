@@ -29,7 +29,7 @@ export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose()
       {row.kind === 'friend'
         ? <>
           <p className="profile-line">{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
-          <p className="profile-note">{t('list.mayTell')}</p>
+          <p className="profile-note" data-testid="profile-tells">{t(row.tells === false ? 'list.tellsNothing' : 'list.mayTell')}</p>
         </>
         : <p className="profile-line">{row.working || row.line ? <RowLine row={row} /> : t(row.primary ? 'list.lead' : 'list.teammate')}</p>}
       <button className="list-pill" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>

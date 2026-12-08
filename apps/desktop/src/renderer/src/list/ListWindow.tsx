@@ -125,7 +125,7 @@ export function ListBody({ rows, onSettings, personName }: { rows: ListRows | nu
     <div className="list-body" role="tabpanel">
       {tab === 'people'
         ? <>
-          {people.map(one => <Section key={one.section.owner ?? ''} section={one.section} rows={one.rows} onOpen={open} onProfile={setSheet} />)}
+          {people.map(one => <Section key={one.section.friend ?? ''} section={one.section} rows={one.rows} onOpen={open} onProfile={setSheet} />)}
           {friendless && !query && <div className="list-empty" data-testid="list-no-friends"><p>{t('list.noFriends')}</p><button className="list-pill" onClick={() => setSheet('friend')}>{t('list.addFriend')}</button></div>}
         </>
         : chats.length ? <ul className="list-rows list-chats" data-testid="list-chats">{chats.map(row => <Row key={row.room} row={row} onOpen={open} onProfile={setSheet} />)}</ul>

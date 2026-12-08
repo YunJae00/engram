@@ -694,7 +694,8 @@ export function registerIpc(ctx: VaultContext): void {
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: room => void (roomFocused(room) ? look(room) : Promise.resolve(false)).then(() => broadcast({ type: 'room:changed', room })),
-  }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)) })
+  }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: () => broadcast({ type: 'room:changed', room: '' }) })
+  tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   onRoomFocus(room => void look(room).then(() => broadcast({ type: 'room:changed', room })))
   hearLink = async link => {
     const primary = (await loadBots(paths)).find(bot => bot.primary)
@@ -713,7 +714,6 @@ export function registerIpc(ctx: VaultContext): void {
     if (typeof done['reply'] === 'string') return sheetLink(done['reply'])
     const friend = done['friend'] as { name: string; owner: string } | undefined
     if (!friend) return { refused: true }
-    broadcast({ type: 'room:changed', room: '' })
     return { added: friend.owner || friend.name }
   })
   ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
