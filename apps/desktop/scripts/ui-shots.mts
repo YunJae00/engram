@@ -126,8 +126,8 @@ async function mainShots(): Promise<void> {
   const say = async (room: string, minutes: number, turns: readonly Turn[]) => { let step = 0; for (const turn of turns) await appendBotTurn(paths, room, { ...turn, at: new Date(Date.parse(ago(minutes)) + 4_000 * step++).toISOString() }) }
   const answer = fixtures.get('long-markdown')!.turns
   await say(lead.id, 26, answer)
-  const jimin = await createBot(paths, { name: '지민', purpose: '행사 일정 정리' }), seoyeon = await createBot(paths, { name: '서연', purpose: '경쟁사 소식' }), doyun = await createBot(paths, { name: '도윤', purpose: '문서 만들기' })
-  await say(jimin.id, 190, [{ role: 'user', text: '다음 달 서울에서 열리는 디자인 행사 일정 모아 줄래?' }, { role: 'assistant', text: '다음 달 행사는 4건이에요. 날짜순으로 정리해 뒀어요.' }])
+  const jimin = await createBot(paths, { name: '지민', purpose: '전시 소식 모으기' }), seoyeon = await createBot(paths, { name: '서연', purpose: '새 도구 살펴보기' }), doyun = await createBot(paths, { name: '도윤', purpose: '문서 만들기' })
+  await say(jimin.id, 190, [{ role: 'user', text: '봄에 볼 만한 사진전 있으면 모아 줄래?' }, { role: 'assistant', text: '볼 만한 사진전은 네 곳이에요. 가까운 순으로 정리해 뒀어요.' }])
   await say(seoyeon.id, 12, [{ role: 'user', text: '이번 주 새로 나온 협업 도구 소식 있어?' }, { role: 'assistant', text: '두 곳이 새 기능을 냈어요. 표로 정리했어요.' }, { role: 'assistant', text: '한 곳은 가격도 바뀌었어요.' }])
   await say(doyun.id, 60 * 26, [{ role: 'assistant', text: '회의록 요약본 만들어 뒀어요.' }, { role: 'user', text: '워드 파일로도 하나 만들어 줘' }])
   const haneul = await friendRoom(paths, '하늘', '하람'), dam = await friendRoom(paths, '담이', '소담')
