@@ -76,15 +76,27 @@ const KOREAN_TODAY = [
   'packages/core/src/work-map.ts',
 ]
 const HANGUL = '/[가-힣]/'
+const PRODUCT_CODE = ['apps/desktop/src/main/**/*.{ts,tsx,mts}', 'packages/core/src/**/*.{ts,tsx,mts}']
+const JSON_STATE = [{
+  selector: "CallExpression:matches([callee.name=/^writeFile(Sync)?$/], [callee.property.name=/^writeFile(Sync)?$/]) > CallExpression.arguments[callee.object.name='JSON'][callee.property.name='stringify']",
+  message: 'Write JSON state through writeJsonFile: it queues writes per file and renames a finished temp file into place.',
+}]
+
+const jsonState = {
+  files: PRODUCT_CODE,
+  ignores: ['**/*.test.ts', 'apps/desktop/src/main/approvals.ts'],
+  rules: { 'no-restricted-syntax': ['error', ...JSON_STATE] },
+}
 
 const koreanInCode = {
-  files: ['apps/desktop/src/main/**/*.{ts,tsx,mts}', 'packages/core/src/**/*.{ts,tsx,mts}'],
+  files: PRODUCT_CODE,
   ignores: ['**/locale/**', '**/*.test.ts', ...KOREAN_TODAY],
   rules: {
     'no-restricted-syntax': ['error',
       { selector: `Literal[regex.pattern=${HANGUL}]`, message: KOREAN_IN_CODE },
       { selector: `Literal[value=${HANGUL}]`, message: KOREAN_IN_CODE },
       { selector: `TemplateElement[value.raw=${HANGUL}]`, message: KOREAN_IN_CODE },
+      ...JSON_STATE,
     ],
   },
 }
@@ -187,6 +199,7 @@ export default tseslint.config(
     languageOptions: { globals: { ObjC: 'readonly', Application: 'readonly', Path: 'readonly', $: 'readonly' } },
     rules: { 'no-control-regex': 'off' },
   },
+  jsonState,
   koreanInCode,
   noSkippedTests,
   noConditionalSkips,
