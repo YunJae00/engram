@@ -698,7 +698,7 @@ describe('jobs reached through the answer path', () => {
         await call('assign', { ask: '지민에게 모과 수확 시기 조사 맡겨줘', parts: [{ who: '지민', brief: '모과 수확 시기 조사', make: true }] })
         return '지민한테 맡겼어요.'
       }), id } as Engine
-      const [row] = await runCases([{ id: `quince-stop-${id}`, team: [{ name: '지민', role: '조사 담당' }], ask: () => '지민에게 모과 수확 시기 조사 맡겨줘', second: { afterMs: 40, text: 'stop' }, grade: run => { rooms.push(run.thread.map(turn => `${turn.role}:${turn.text}`)); return { line: run.turns[0]?.final.text === '멈췄어요.' } } }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+      const [row] = await runCases([{ id: `quince-stop-${id}`, team: [{ name: '지민', role: '조사 담당' }], ask: () => '지민에게 모과 수확 시기 조사 맡겨줘', second: { afterMs: 0, text: 'stop', from: 'end' }, grade: run => { rooms.push(run.thread.map(turn => `${turn.role}:${turn.text}`)); return { line: run.turns[0]?.final.text === '멈췄어요.' } } }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
       expect(row, id).toMatchObject({ pass: true })
     }
     expect(rooms[0]).toEqual(rooms[1])
