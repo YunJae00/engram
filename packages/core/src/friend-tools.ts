@@ -25,7 +25,7 @@ export type CardSaid = 'approve' | 'always' | 'cancel' | 'later'
 
 const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 
-export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask'
+export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask', FRIEND_SHARE_CARD = 'engram://friends/share'
 export const ownerCard = (from: string, tell: { item: string } | { says: string }): string => `${FRIEND_OWNER_CARD}?${new URLSearchParams({ from, ...tell })}`
 
 export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<string | undefined> }): AgentTool {
@@ -94,7 +94,9 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     if ((text === undefined) === (file === undefined)) return { refused: 'Give either text or file.' }
     const body = typeof file === 'string' ? await deps.file?.(file.trim()) : text as string
     if (body === undefined) return { refused: 'That file was not attached or named this turn, or it has no text.' }
-    const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...ids.length ? { to: ids } : {}, ...typeof ask === 'boolean' ? { ask } : {} }, new Date())
+    const shown = [title, ...typeof file === 'string' ? [] : [body]].map(one => one.trim())
+    if (!shown.every(one => deps.named().includes(one)) && !['approve', 'always'].includes(await deps.card({ words: shown.join(': '), url: FRIEND_SHARE_CARD }))) return { declined: true }
+    const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...to === undefined ? {} : { to: ids.length ? ids : 'all' }, ...typeof ask === 'boolean' ? { ask } : {} }, new Date())
     return 'refused' in made ? made : { shared: made.title, with: names(made.to), askFirst: !!made.ask }
   }
   return {
@@ -112,7 +114,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
         share: { type: 'object', description: 'Per friend: work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
         ranges: { type: 'array', items: { type: 'string' }, description: 'Address ranges friends may connect from.' },
         log: { type: 'object', description: 'List or delete who asked what; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
-        info: { type: 'object', description: 'A note or file named this turn friends may ask about; to: names, else all; ask: ask first; stop: unshare; {}: list.', properties: { title: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, ask: { type: 'boolean' }, stop: { type: 'boolean' } } },
+        info: { type: 'object', description: 'A note or file named this turn friends may ask about; to: names, [] all; ask: ask first; stop: unshare; {}: list.', properties: { title: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, ask: { type: 'boolean' }, stop: { type: 'boolean' } } },
         resend: { type: 'string', description: 'Resend what did not get through.' },
         reinvite: { type: 'string', description: 'A link only this friend can answer.' },
       },
