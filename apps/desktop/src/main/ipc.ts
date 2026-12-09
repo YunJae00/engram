@@ -127,7 +127,8 @@ import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } 
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
-import { friendDesk, friendStanding, OWNER_MS, qrImage } from './friends.js'
+import { friendDesk, friendStanding, qrImage } from './friends.js'
+import { OWNER_MS } from './friend-answer.js'
 import { isRoom } from '../shared/rooms.js'
 import { isOwnRoom, lookAt, readList, seeLanded, storedSeen } from './rooms.js'
 import { showUnread } from './unread-badge.js'
@@ -157,7 +158,7 @@ import { installClaudeRuntime, CLAUDE_INSTALL_HELP } from './claude-runtime.js'
 import { loadSettings, onSettingsSaved, updateSettings } from './settings.js'
 import { routineDriver } from './routine-driver.js'
 import { routineRecovery, startRoutineChat, type RoutineRunReply, type RoutineStartOptions } from './routine-chat.js'
-import { app, ipcMain, shell } from 'electron'
+import { app, ipcMain, powerMonitor, shell } from 'electron'
 import { open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
@@ -703,6 +704,7 @@ export function registerIpc(ctx: VaultContext): void {
     room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
+  powerMonitor.on('resume', () => friends.wake())
   tapBroadcast(holdWaiting)
   ipcMain.handle('events:waiting', event => {
     for (const waiting of stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
@@ -725,6 +727,7 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) void warmLead(open); return open ? readBotTranscript(paths, open) : [] })
   const sheetLink = (link: unknown): FriendSheetDto => typeof link === 'string' ? { link, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: true }
   ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => sheetLink((await friends.invite())['link']))
+  ipcMain.handle('friends:poke', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? friends.poke(room) : 'offline')
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
     if (typeof text !== 'string' || !text.trim() || text.length > 4000) return { refused: true }
     const done = await friends.accept(text.trim()).catch((error: unknown) => { flog('friends', error); return {} as Record<string, unknown> })

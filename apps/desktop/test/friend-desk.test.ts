@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
@@ -139,7 +139,7 @@ it('a desk that starts again reaches its active friends through the saved link, 
   const again = friendDesk({ paths: sodam.paths, secrets: sodam.secrets, loopback: true, transport: allowed => pairedTransport(hub, sodam.address, allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(again)
   await again.ready
-  expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] })
+  await vi.waitFor(async () => expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] }))
 })
 
 const failsOnce = <T extends unknown[], R>(real: (...args: T) => Promise<R>) => {
