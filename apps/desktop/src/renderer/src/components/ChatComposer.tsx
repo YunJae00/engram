@@ -9,7 +9,7 @@ import { useAutoGrow } from '../lib/useAutoGrow.js'
 import { mentionMatches, mentionQuery, withMention } from '../lib/mentionHelp.js'
 import { Avatar, avatarImage } from './Avatar.js'
 
-export const REFUSAL_MS = 4000
+const REFUSAL_MS = 4000
 export type Mentionable = { id: string; name: string; avatar?: unknown }
 
 interface Props {

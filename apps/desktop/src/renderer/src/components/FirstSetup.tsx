@@ -12,7 +12,7 @@ const pauseKey = (reason = ''): StringKey =>
         : /failed|deferred/i.test(reason) ? 'setup.pauseSome'
           : 'setup.pauseSilent'
 
-export function setupShare(status: FirstSetupDto): number {
+function setupShare(status: FirstSetupDto): number {
   if (status.phase === 'ai') return 0.03
   if (status.phase === 'map') return 0.08
   if (status.phase === 'done') return 1

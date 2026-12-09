@@ -49,7 +49,7 @@ function stylesheetText(file, seen = new Set()) {
 }
 
 const WORDS = /^[\w\s-]+$/
-export function classWords(source) {
+function classWords(source) {
   const words = [], stems = []
   const quoted = [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g), ...source.matchAll(/`((?:[^`\\]|\\.)*)`/g)]
   for (const match of quoted) {

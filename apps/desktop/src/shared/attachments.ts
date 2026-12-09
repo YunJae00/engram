@@ -5,7 +5,7 @@ export const ATTACHMENT_ACCEPT = '.txt,.md,.csv,.tsv,.json,.log,.docx,.xlsx,.xls
 export const IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif'
 export type AttachmentRefusal = 'name' | 'kind' | 'empty' | 'size' | 'count'
 
-export function attachmentRefusal(name: string, size: number): AttachmentRefusal | null {
+function attachmentRefusal(name: string, size: number): AttachmentRefusal | null {
   const extension = /\.[^.]+$/.exec(name)?.[0]?.toLowerCase()
   if (!name || name.length > 180 || /[/\\<>:"|?*]/.test(name) || Array.from(name).some(char => char.charCodeAt(0) < 32)) return 'name'
   if (!extension || !ATTACHMENT_ACCEPT.split(',').includes(extension)) return 'kind'
