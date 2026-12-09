@@ -192,3 +192,10 @@ it('a shared item goes only to friends named in the person\'s own words, and an 
   expect(await call({ title: '목재 단가', text: '참나무 한 장 4만 원', to: ['누리'] })).toEqual({ refused: 'That friend is not named in the person\'s own words.', name: '누리' })
   expect(await call({ title: '목재 단가', text: '참나무 한 장 4만 원', ask: true })).toEqual({ shared: '목재 단가', with: 'all', askFirst: true })
 })
+
+it('updating a narrow ask-first item by title with only new text does not widen it or drop its gate', async () => {
+  const shop = await workshop('누리한테만 납품처 연락처 알려주되 물어보면 먼저 나한테 확인하고, 내용은 새 번호로 고쳐줘')
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '납품처 연락처', text: '옛 번호', to: ['누리'], ask: true })).toEqual({ shared: '납품처 연락처', with: ['대패'], askFirst: true })
+  expect(await call({ title: '납품처 연락처', text: '새 번호' })).toEqual({ shared: '납품처 연락처', with: ['대패'], askFirst: true })
+})

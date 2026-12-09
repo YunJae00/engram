@@ -71,6 +71,20 @@ it('the read-only view gives titles, first lines and names, and per friend only 
   await shareItem(paths, { title: '견적', text: '의자 한 개 12만 원\n둘째 줄', to: ['a'], ask: true }, now)
   await shareItem(paths, { title: '휴무', text: '월요일', to: 'all' }, now)
   const book = [friend('a', ['work']), friend('b')]
-  expect(await sharedView(paths, book)).toEqual({ items: [{ title: '견적', line: '의자 한 개 12만 원', to: ['bot-a'], ask: true }, { title: '휴무', line: '월요일', to: null, ask: false }] })
-  expect(await sharedView(paths, book, book[1])).toEqual({ items: [{ title: '휴무', line: '월요일', to: null, ask: false }], work: false, bots: [] })
+  const at = now.toISOString()
+  expect(await sharedView(paths, book)).toEqual({ items: [{ title: '견적', line: '의자 한 개 12만 원', to: ['owner-a(bot-a)'], ask: true, at }, { title: '휴무', line: '월요일', to: null, ask: false, at }] })
+  expect(await sharedView(paths, book, book[1])).toEqual({ items: [{ title: '휴무', line: '월요일', to: null, ask: false, at }], work: false, bots: [] })
+  expect((await sharedView(paths, [{ ...book[0]!, owner: 'bot-a' }])).items[0]!.to).toEqual(['bot-a'])
+})
+
+it('sharing a title again with only new text keeps who it goes to and its ask-first gate, and takes the new date', async () => {
+  const paths = await vault(), later = new Date(now.getTime() + 86_400_000)
+  await shareItem(paths, { title: '공방 비밀번호 힌트', text: '첫 줄', to: ['a'], ask: true }, now)
+  await shareItem(paths, { title: '공방 비밀번호 힌트', text: '바뀐 줄' }, later)
+  expect(await readShared(paths)).toMatchObject([{ title: '공방 비밀번호 힌트', text: '바뀐 줄', to: ['a'], ask: true, at: later.toISOString() }])
+  await shareItem(paths, { title: '공방 비밀번호 힌트', text: '또 바뀐 줄', to: ['a', 'b'] }, later)
+  expect(await readShared(paths)).toMatchObject([{ to: ['a', 'b'], ask: true }])
+  await shareItem(paths, { title: '새 소식', text: '처음' }, now)
+  expect((await readShared(paths))[1]).toMatchObject({ to: 'all' })
+  expect((await readShared(paths))[1]!.ask).toBeUndefined()
 })
