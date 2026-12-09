@@ -448,7 +448,6 @@ export const ko4 = {
   'composer.offline': '인터넷 연결을 확인해 주세요',
   'room.friendScope': '{owner}이(가) 허락한 것만 답해요. 업무 진행 상황을 물어볼 수 있어요.',
   'room.friendScopeNone': '{owner}이(가) 허락한 것만 답해요.',
-  'room.friendOffline': '켜지면 답할 거예요',
   'setup.ai': 'AI에 연결하는 중이에요',
   'setup.map': '일하는 곳을 찾는 중이에요',
   'setup.filing': '자료를 살펴보는 중이에요',

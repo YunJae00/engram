@@ -33,7 +33,7 @@ it('the off notice shows only while a mention of an off friend bot is in the dra
 })
 
 it('every presence line has Korean words and no wiring word, and the notice names the bot', () => {
-  for (const key of ['list.online', 'list.offline', 'room.friendOn', 'room.friendOff', 'room.friendSeen', 'room.friendAway', 'room.friendOffline', 'composer.mentionAway']) {
+  for (const key of ['list.online', 'list.offline', 'room.friendOn', 'room.friendOff', 'room.friendSeen', 'room.friendAway', 'composer.mentionAway']) {
     expect(tIn('ko', key), key).toMatch(/[가-힣]/)
     expect(tIn('ko', key), key).not.toMatch(/연결/)
     expect(tIn('en', key), key).toMatch(/^[\x20-\x7e]+$/)

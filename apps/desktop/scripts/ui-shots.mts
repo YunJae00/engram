@@ -377,7 +377,63 @@ async function flowShots(): Promise<void> {
   await shoot(quick, 'quick-bar', [['', 0, 0]])
 }
 
+async function presenceAs(page: Page, on: (owner: string) => boolean): Promise<void> {
+  const rows = await page.evaluate(() => window.engram.roomsList())
+  for (const section of rows.people) if (section.owner !== undefined) { section.connected = on(section.owner); for (const row of section.rows) row.connected = section.connected }
+  await app.evaluate(({ ipcMain, BrowserWindow }, given) => {
+    ipcMain.removeHandler('rooms:list'); ipcMain.handle('rooms:list', () => given)
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'room:changed', room: '' })
+  }, rows)
+  await page.waitForTimeout(300)
+}
+
+async function presenceShots(): Promise<void> {
+  const { paths, launch } = await scratch()
+  await createBot(paths, { name: '지민', purpose: '전시 소식 모으기' })
+  const haneul = await friendRoom(paths, '하늘', '하람'), dam = await friendRoom(paths, '담이', '소담')
+  const seen = new Date(); seen.setHours(15, 20, 0, 0)
+  const book = JSON.parse(await readFile(join(paths.cache, 'friends.json'), 'utf8')) as { friends: { owner: string; card?: unknown; seen?: string }[] }
+  book.friends.find(friend => friend.owner === '하람')!.card = { bots: [{ id: '', name: '하늘', lead: true }, { id: 'bot-bada', name: '바다' }], scopes: ['work'] }
+  book.friends.find(friend => friend.owner === '소담')!.seen = new Date(Math.min(seen.getTime(), Date.now() - 60_000)).toISOString()
+  await writeFile(join(paths.cache, 'friends.json'), JSON.stringify(book))
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  await appendBotTurn(paths, haneul, { role: 'user', text: '하람 님 이번 주 배포 준비 어디까지 됐어?', at: at(48) })
+  await appendBotTurn(paths, haneul, { role: 'assistant', text: '검수까지 끝났고, 목요일에 올릴 예정이에요.', at: at(47) })
+  await appendBotTurn(paths, dam, { role: 'user', text: '소담 님 다음 주 휴가야?', at: at(200) })
+  await appendBotTurn(paths, dam, { role: 'assistant', text: '네, 수요일부터 금요일까지 쉬어요.', at: at(199) })
+  await launch()
+  const page = await listWindow(app)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  const input = page.getByTestId('main-room').getByTestId('bots-input')
+  await input.waitFor()
+
+  await presenceAs(page, () => true)
+  await shoot(page, 'list-friend-online', MAIN)
+  await presenceAs(page, () => false)
+  await shoot(page, 'list-friend-offline', MAIN)
+  await presenceAs(page, owner => owner === '하람')
+
+  await input.fill('@')
+  await page.getByTestId('mention-list').waitFor()
+  await shoot(page, 'mention-friends', MAIN)
+  await input.fill('@담이 다음 주 일정 알려 줄 수 있어?')
+  await page.getByTestId('mention-away').waitFor()
+  await shoot(page, 'mention-offline-notice', MAIN)
+  await input.fill('')
+
+  await page.getByTestId(`list-row-${haneul}`).click()
+  await page.getByTestId('main-room').locator(`[data-room="${haneul}"]`).waitFor()
+  await shoot(page, 'room-friend-online', MAIN)
+  await page.getByTestId(`list-row-${dam}`).click()
+  await page.getByTestId('friend-away').waitFor()
+  await shoot(page, 'room-friend-offline', MAIN)
+  await page.getByTestId(`list-row-${dam}`).locator('.list-row-face').click()
+  await shoot(page, 'profile-friend-offline', MAIN)
+  await page.keyboard.press('Escape')
+}
+
 try {
+  if (only === 'presence') await presenceShots()
   if (!only || only === 'rooms') await roomShots()
   if (!only) await app!.close()
   if (!only || only === 'main') await mainShots()

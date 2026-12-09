@@ -13,14 +13,20 @@ const apps: ElectronApplication[] = []
 
 test.afterAll(async () => { for (const app of apps.splice(0)) await closeTestApp(app) })
 
-async function launch(name: string, person: string, bots: { name: string; purpose?: string }[]): Promise<{ app: ElectronApplication; list: Page; paths: VaultPaths }> {
+type Dirs = { root: string; mock: string; userData: string }
+
+async function launch(name: string, person: string, bots: { name: string; purpose?: string }[], again?: Dirs): Promise<{ app: ElectronApplication; list: Page; paths: VaultPaths; dirs: Dirs }> {
   await mkdir(TMP, { recursive: true })
-  const root = await mkdtemp(join(TMP, `e2e-sheet-${name}-`)), mock = await mkdtemp(join(TMP, `e2e-sheet-mock-${name}-`)), userData = await mkdtemp(join(TMP, `e2e-sheet-userdata-${name}-`))
-  await writeFile(join(mock, 'default.md'), 'Fine, thanks.')
-  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en', personName: person }))
+  const { root, mock, userData } = again ?? { root: await mkdtemp(join(TMP, `e2e-sheet-${name}-`)), mock: await mkdtemp(join(TMP, `e2e-sheet-mock-${name}-`)), userData: await mkdtemp(join(TMP, `e2e-sheet-userdata-${name}-`)) }
+  if (!again) {
+    await writeFile(join(mock, 'default.md'), 'Fine, thanks.')
+    await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en', personName: person }))
+  }
   const paths = await initVault(root, { git: false })
-  await resetBotsToV2(paths)
-  for (const bot of bots) await createBot(paths, bot)
+  if (!again) {
+    await resetBotsToV2(paths)
+    for (const bot of bots) await createBot(paths, bot)
+  }
   const app = await electron.launch({
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: userData, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1', ENGRAM_FRIEND_LOOPBACK: '1' },
@@ -28,7 +34,7 @@ async function launch(name: string, person: string, bots: { name: string; purpos
   apps.push(app)
   const list = await listWindow(app)
   await expect(list.getByTestId('list-window')).toBeVisible()
-  return { app, list, paths }
+  return { app, list, paths, dirs: { root, mock, userData } }
 }
 
 async function openSheet(list: Page): Promise<Locator> {
@@ -105,4 +111,18 @@ test('two people become friends through the add-friend sheet, and one sees the o
   await room.getByTestId('bots-input').press('Enter')
   await expect.poll(async () => (await readBotTranscript(near.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text).map(turn => turn.by?.name), { timeout: 60_000 }).toEqual(['Chisel'])
   await expect(room.getByTestId('room-thread').locator('.bubble-msg.assistant')).toHaveCount(1)
+
+  const dot = section.getByRole('heading').locator('.list-dot')
+  await expect(dot).toHaveAttribute('data-on', 'true')
+  const quit = Date.now()
+  apps.splice(apps.indexOf(far.app), 1)
+  await closeTestApp(far.app)
+  await expect(dot).not.toHaveAttribute('data-on', 'true', { timeout: 60_000 })
+  await expect(room.getByTestId('friend-away')).toBeVisible()
+  const off = Date.now() - quit
+  const started = Date.now()
+  await launch('far', 'Haram', [], far.dirs)
+  await expect(dot).toHaveAttribute('data-on', 'true', { timeout: 60_000 })
+  console.log(`presence: off ${(off / 1000).toFixed(1)} s after quit, on ${((Date.now() - started) / 1000).toFixed(1)} s after launch`)
+  await expect(room.getByTestId('friend-away')).toHaveCount(0)
 })
