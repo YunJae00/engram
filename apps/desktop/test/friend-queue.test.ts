@@ -83,7 +83,9 @@ const label = (mode: Mode) => `${mode.holds ? 'holding' : 'not holding'}, ${mode
 for (const mode of [...MODES, { holds: false, private: true, twice: true }, { holds: true, private: false, twice: true }]) {
   it(`questions asked while the far end is off wait as queued and are answered once each, in the order asked, when it is back (${label(mode)})`, async () => {
     const hub = memoryHub()
-    let { a, b, room, back } = await pair(hub, mode, echo)
+    const paired = await pair(hub, mode, echo)
+    const { a, room, back } = paired
+    let { b } = paired
     await stop(b)
     for (let n = 0; n < 3; n++) await a.desk.poke(room)
     for (const text of ['창문 몇 개 갈았어?', '현관 페인트는 마른 거야?', '지붕 견적은 나왔어?']) await a.desk.send(room, text)
@@ -106,7 +108,9 @@ for (const mode of MODES) for (const when of RESTARTS) {
     const held = new Promise<void>(done => { gate = done })
     const slow = when === 'answerer mid-answer' || when.startsWith('asker after')
     const script: Script = async question => { if (slow) await held; return `${question.replace(/\?$/, '')} 답이에요.` }
-    let { a, b, room, back } = await pair(hub, mode, script)
+    const paired = await pair(hub, mode, script)
+    const { room, back } = paired
+    let { a, b } = paired
     if (when === 'answerer before answering') { await stop(b); b = await start(hub, mode, '도담', script, b, held) }
     const aId = (await identity(a.secrets, false) as { id: string }).id, bId = (await readFriends(a.paths)).friends[0]!.id
     if (when === 'asker before delivery') { await stop(b); for (let n = 0; n < 3; n++) await a.desk.poke(room) }
@@ -128,7 +132,9 @@ for (const mode of MODES) for (const when of RESTARTS) {
 
 it('twelve questions queued over two hours drain at once and are all answered in order, none refused for the rate; a full day and a full outbox are refused with their reason', async () => {
   const hub = memoryHub(), mode = MODES[0]!
-  let { a, b, room, back } = await pair(hub, mode, echo)
+  const paired = await pair(hub, mode, echo)
+  const { a, room, back } = paired
+  let { b } = paired
   await stop(b)
   for (let n = 0; n < 3; n++) await a.desk.poke(room)
   const asked = Array.from({ length: 12 }, (_, n) => `선반 ${n + 1}번 칸 비었어?`)
@@ -152,7 +158,9 @@ const seeded = (seed: number) => () => { seed = (seed * 1_103_515_245 + 12_345) 
 it('over two hundred random runs of asking, sending twice, cutting, healing and restarting either side, each question gets at most one kept answer step, exactly one answer turn, and the answers come in the order asked', async () => {
   for (let seed = 1; seed <= 200; seed++) {
     const roll = seeded(seed), mode = MODES[seed % MODES.length]!, hub = memoryHub()
-    let { a, b, room, back } = await pair(hub, mode, echo)
+    const paired = await pair(hub, mode, echo)
+    const { room, back } = paired
+    let { a, b } = paired
     const ids = { a: (await identity(a.secrets, false) as { id: string }).id, b: (await readFriends(a.paths)).friends[0]!.id }
     const up = { a: true, b: true }, asked: string[] = []
     for (let step = 0; step < 8; step++) {
