@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readAuthStatus } from '../src/main/engine-claude.js'
 import { textOf } from '../src/main/engine-claude-session.js'
 import { claudeBinary, codexBinary, unpackedPath, withHelpersOnPath } from '../src/main/engine-cloud.js'
-import { StatusCache, STATUS_TTL_MS } from '../src/main/run-text.js'
+import { StatusCache, STATUS_KEEP_MS, STATUS_TTL_MS } from '../src/main/run-text.js'
 import { cloudErrorKind } from '../src/main/usage-limit.js'
 import { disableMcpOverrides, mcpListJson, readLoginStatus, restoreOptionalFields, strictSchema } from '../src/main/engine-codex.js'
 import { openStepSchema } from '../../../packages/core/src/agent-prompt.js'
@@ -130,6 +130,49 @@ describe('StatusCache', () => {
     await stale
     expect((await cache.read(probe, 1002)).loggedIn).toBe(true)
     expect(probe).not.toHaveBeenCalled()
+  })
+})
+
+describe('a signed-in status is not waited for on the way to an answer', () => {
+  const signedIn = { installed: true, loggedIn: true, conclusive: true }
+  it('two minutes after the last check the answer is there at once, and the check runs beside it', async () => {
+    const cache = new StatusCache()
+    await cache.read(async () => signedIn, 5_000)
+    let finish!: (value: typeof signedIn) => void
+    const slow = vi.fn(() => new Promise<typeof signedIn>(resolve => { finish = resolve }))
+    const at = 5_000 + 2 * 60_000
+    await expect(Promise.race([cache.read(slow, at), new Promise(resolve => setImmediate(() => resolve('waited')))])).resolves.toEqual(signedIn)
+    expect(slow).toHaveBeenCalledTimes(1)
+    await cache.read(slow, at + 5)
+    expect(slow).toHaveBeenCalledTimes(1)
+    finish({ ...signedIn, loggedIn: false })
+    await new Promise(resolve => setImmediate(resolve))
+    expect((await cache.read(slow, at + 10)).loggedIn).toBe(false)
+  })
+  it('waits for the check once the last one is ten minutes old, when it said signed out, and when it could not tell', async () => {
+    const waited = async (first: typeof signedIn, later: number): Promise<boolean> => {
+      const cache = new StatusCache()
+      await cache.read(async () => first, 0)
+      let finish!: (value: typeof signedIn) => void
+      const read = cache.read(() => new Promise(resolve => { finish = resolve }), later)
+      const state = await Promise.race([read.then(() => false), new Promise<boolean>(resolve => setImmediate(() => resolve(true)))])
+      finish(signedIn)
+      await read
+      return state
+    }
+    expect(await waited(signedIn, STATUS_KEEP_MS - 1)).toBe(false)
+    expect(await waited(signedIn, STATUS_KEEP_MS)).toBe(true)
+    expect(await waited({ ...signedIn, loggedIn: false }, 2 * 60_000)).toBe(true)
+    expect(await waited({ ...signedIn, conclusive: false }, 2 * 60_000)).toBe(true)
+  })
+  it('a failed background check leaves the next read to ask again', async () => {
+    const cache = new StatusCache()
+    await cache.read(async () => signedIn, 0)
+    expect(await cache.read(async () => { throw new Error('no status') }, 2 * 60_000)).toEqual(signedIn)
+    await new Promise(resolve => setImmediate(resolve))
+    const again = vi.fn(async () => signedIn)
+    await cache.read(again, 2 * 60_000 + 1)
+    expect(again).toHaveBeenCalledTimes(1)
   })
 })
 
