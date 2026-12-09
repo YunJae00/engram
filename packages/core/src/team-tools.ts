@@ -19,7 +19,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
   return {
     name: 'team', acts: false,
     facts: true,
-    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore, set avatar; done [from, to] YYYY-MM-DD lists jobs; link rules.',
+    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
