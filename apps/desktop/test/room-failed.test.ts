@@ -61,7 +61,7 @@ const shapes: Record<string, { between: Messages; asks: Messages; live?: boolean
   'after a called-in teammate': { between: [{ role: 'assistant', text: '하람한테 물어볼게요.', progress: true }, { role: 'assistant', text: '세 번째 장은 흐려서 못 읽었어요.', by: { id: 'bot-2', name: '하람' } }], asks: [opened] },
   'after something I added mid-work': { between: [{ role: 'assistant', text: '영수증부터 열어 볼게요.', progress: true }, added, { role: 'assistant', text: '반품비는 뺄게요.', progress: true }], asks: [opened, added] },
   'after two things I added mid-work': { between: [added, { role: 'assistant', text: '반품비는 뺄게요.', progress: true }, { role: 'user', text: '합계는 원 단위로요', aside: true }], asks: [opened, added, { role: 'user', text: '합계는 원 단위로요' }] },
-  'after a mid-work question that was answered at once': { between: [{ role: 'user', text: '오늘 무슨 요일이죠', aside: true }, { role: 'assistant', text: '수요일이에요.', aside: true }, added], asks: [opened, added] },
+  'after a mid-work question that was answered at once': { between: [{ role: 'user', text: '우체국은 몇 시에 닫죠', aside: true }, { role: 'assistant', text: '여섯 시에 닫아요.', aside: true }, added], asks: [opened, added] },
   'after a file I added mid-work that was still waiting': { between: [{ role: 'assistant', text: '영수증부터 열어 볼게요.', progress: true }, withFile], asks: [opened, withFile], live: true },
 }
 const cases = Object.entries(shapes).flatMap(([shape, one]) => [[shape, 'live', one] as const, ...(one.live ? [] : [[shape, 'read again', one] as const])])
