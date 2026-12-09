@@ -9,7 +9,7 @@ import { listWindow, roomWindow } from './room-window.mjs'
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const TURNS = 30
 
-test('a live card leaves earlier messages readable', async () => {
+test('the work panel leaves earlier messages readable', async () => {
   const vault = await mkdtemp(join(TMP, 'live-card-chat-'))
   const userData = await mkdtemp(join(TMP, 'live-card-user-'))
   let app: ElectronApplication | undefined
@@ -43,7 +43,7 @@ test('a live card leaves earlier messages readable', async () => {
       })
       await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', id)
       await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
-      const card = page.locator('.bots-chat').getByTestId('preview-card')
+      const card = page.getByTestId('work-panel')
       await expect(page.locator('.bots-thread')).toContainText(`turn ${TURNS} `)
       await expect(card).toHaveCount(0)
       const bare = await chatGeometry()
@@ -57,11 +57,11 @@ test('a live card leaves earlier messages readable', async () => {
       await expect.poll(async () => {
         const live = await chatGeometry()
         return [Math.abs(live.thread.top - bare.thread.top) <= 4, live.thread.height >= bare.thread.height - 4]
-      }, `${theme}: the thread keeps its place and height beside the card`).toEqual([true, true])
+      }, `${theme}: the thread keeps its place and height beside the panel`).toEqual([true, true])
       const cardBox = (await card.boundingBox())!
       const { chat } = await chatGeometry()
-      expect(cardBox.y - chat.top, `${theme}: card at the chat top`).toBeLessThanOrEqual(40)
-      expect(chat.right - (cardBox.x + cardBox.width), `${theme}: card at the chat right`).toBeLessThanOrEqual(40)
+      expect(Math.abs(cardBox.y - chat.top), `${theme}: the panel starts level with the chat`).toBeLessThanOrEqual(1)
+      expect(cardBox.x - chat.right, `${theme}: the panel sits right of the chat column, not over it`).toBeGreaterThanOrEqual(-1)
 
       const band = { top: cardBox.y, bottom: cardBox.y + cardBox.height / 2, left: cardBox.x }
       await expect.poll(() => page.evaluate(band => {
@@ -73,7 +73,7 @@ test('a live card leaves earlier messages readable', async () => {
           if (bottom <= top || right <= box.left) return false
           return node.contains(document.elementFromPoint((box.left + right) / 2, (top + bottom) / 2))
         })
-      }, band), `${theme}: a message is readable left of the card's top half`).toBe(true)
+      }, band), `${theme}: a message is readable left of the panel's top half`).toBe(true)
 
       const thread = page.locator('.bots-thread')
       await thread.evaluate(node => { node.scrollTop = 0 })

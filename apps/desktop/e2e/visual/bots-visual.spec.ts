@@ -88,7 +88,7 @@ test.describe('visual', () => {
 
   test('list-states', async () => {
     await capture('list-states', async list => {
-      await expect(list.locator('[data-testid="list-section-mine"] .list-row .bot-avatar').first()).toBeVisible()
+      await expect(list.locator('[data-testid="list-section-mine"] .list-row .avatar').first()).toBeVisible()
       await expect(list.getByTestId('list-row-vis-chat')).toBeVisible()
       return list
     })
@@ -160,7 +160,7 @@ test.describe('visual', () => {
       await expect(empty.getByTestId('bot-empty-chip')).toHaveCount(0)
       await expect(empty.locator('button')).toHaveCount(0)
       await expect(page.locator('[data-testid="room-view"] [data-testid="bots-input"]')).toBeFocused()
-      const avatar = (await empty.locator('.bot-avatar').first().boundingBox())!, thread = (await page.getByTestId('bots-thread').boundingBox())!
+      const avatar = (await empty.locator('.avatar').first().boundingBox())!, thread = (await page.getByTestId('bots-thread').boundingBox())!
       expect(Math.abs(avatar.width - 80)).toBeLessThanOrEqual(1)
       expect(Math.abs(avatar.height - 80)).toBeLessThanOrEqual(1)
       expect(Math.abs(avatar.x + avatar.width / 2 - (thread.x + thread.width / 2))).toBeLessThanOrEqual(4)
@@ -268,7 +268,7 @@ test.describe('visual', () => {
         await page.evaluate(() => document.fonts.ready.then(() => undefined))
         const rows = await measureState(page, 'onboarding-name')
         expect(rows.find(r => r.row === 17)?.status, `${theme} row 17`).toBe('pass')
-        await expect(page.locator('[data-testid="onboard-step-2"] .bot-avatar')).toHaveCount(0)
+        await expect(page.locator('[data-testid="onboard-step-2"] .avatar')).toHaveCount(0)
         const pairs = await page.evaluate(() => {
           const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
           ctx.canvas.width = 1; ctx.canvas.height = 1; ctx.globalCompositeOperation = 'copy'

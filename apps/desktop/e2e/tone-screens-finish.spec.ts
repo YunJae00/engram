@@ -124,8 +124,8 @@ test('messenger screen finish and empty state', async () => {
       const seen = await empty.evaluate(node => {
         const shown = (one: Element) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(one).visibility !== 'hidden' }
         const texts = [...node.querySelectorAll('h2, p, button')].filter(shown)
-        const avatar = node.querySelector('.bot-avatar')!.getBoundingClientRect()
-        return { texts: texts.map(one => one.textContent), color: texts[0] && getComputedStyle(texts[0]).color, faces: [...node.querySelectorAll('.bot-avatar')].filter(shown).length, faceSize: avatar.width, lines: texts[0] ? Math.round(texts[0].getBoundingClientRect().height / parseFloat(getComputedStyle(texts[0]).lineHeight)) : 0 }
+        const avatar = node.querySelector('.avatar')!.getBoundingClientRect()
+        return { texts: texts.map(one => one.textContent), color: texts[0] && getComputedStyle(texts[0]).color, faces: [...node.querySelectorAll('.avatar')].filter(shown).length, faceSize: avatar.width, lines: texts[0] ? Math.round(texts[0].getBoundingClientRect().height / parseFloat(getComputedStyle(texts[0]).lineHeight)) : 0 }
       })
       expect(seen.texts, 'one short line and no suggestion chips').toEqual([line])
       expect(seen).toMatchObject({ color: 'rgb(110, 110, 115)', faces: 1, lines: 1 })
@@ -135,7 +135,7 @@ test('messenger screen finish and empty state', async () => {
       await expect(room.getByTestId('bots-title-pill')).toHaveCount(0)
       await expect(room.getByTestId('bot-info-pane')).toHaveCount(0)
       await expect(room.locator('[data-testid="room-view"] [role="tab"]')).toHaveCount(0)
-      await expect(room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .bot-avatar')).toHaveCount(1)
+      await expect(room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .avatar')).toHaveCount(1)
       return room
     }
     await shot(await emptyState(plain.id, '빈 대화'), 'empty-plain.png')
@@ -184,7 +184,7 @@ test('messenger screen finish and empty state', async () => {
     expect(await list.evaluate(() => window.engram.botsList().then(all => all.length))).toBe(before)
 
     await page.getByTestId('bots-input').fill(DRAFT)
-    const rowFace = list.locator(`[data-testid="list-row-${chat.id}"] .face-bot > .bot-avatar`)
+    const rowFace = list.locator(`[data-testid="list-row-${chat.id}"] .avatar`)
     const rowAvatar = async () => { await expect(rowFace).toBeVisible(); return rowFace.getAttribute('data-character') }
     const character = await rowAvatar()
     expect(character).toBeTruthy()
@@ -234,7 +234,7 @@ test('onboarding keeps the cream surface', async () => {
     await surface('onboard-ai-next')
     const boxes = await page.evaluate(() => {
       const rect = (node: Element) => { const one = node.getBoundingClientRect(); return { left: one.left, top: one.top, right: one.right, bottom: one.bottom } }
-      const faces = [...document.querySelectorAll('.onboard-card .bot-avatar')].filter(one => one.getBoundingClientRect().width > 0 && getComputedStyle(one).visibility !== 'hidden').map(rect)
+      const faces = [...document.querySelectorAll('.onboard-card .avatar')].filter(one => one.getBoundingClientRect().width > 0 && getComputedStyle(one).visibility !== 'hidden').map(rect)
       return { faces, primary: rect(document.querySelector('.onboard-actions > .primary')!) }
     })
     for (const face of boxes.faces) expect(overlaps(face, boxes.primary), 'a face never sits on the primary button').toBe(false)

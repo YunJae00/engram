@@ -105,7 +105,7 @@ test('a reload keeps every chat, a new bot opens a room with no welcome, and lon
     const style = getComputedStyle(thread)
     return { composer: composer.width, content: thread.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
   })
-  expect(geometry.composer).toBeGreaterThan(geometry.content + 30)
+  expect(Math.abs(geometry.composer - geometry.content)).toBeLessThanOrEqual(1)
   await screenshot('ui-conversation.png', long)
   await openSettings(app)
   await expect(list.getByTestId('settings-theme')).toBeVisible()
@@ -217,7 +217,8 @@ test('conversation keeps narration between compact activity groups and shows vis
   await expect(work.locator('.bot-work-lines > li').nth(1)).toHaveText('Keep the original document unchanged.')
   await expect(work.locator('.bot-work-lines > li').nth(2)).toContainText('The source is checked')
   await expect(work.locator('.work-group')).toHaveCount(0)
-  await expect(page.locator('.bubble-msg.assistant')).toHaveCount(0)
+  await expect(page.locator('.bubble-msg.assistant:not(.pending)')).toHaveCount(0)
+  await expect(page.locator('.bubble-msg.assistant.pending')).toHaveCount(1)
   await sendEngramEvent(app, {
     type: 'chat:done', channel: `bot-${bot.id}`, text: '## The review is ready\n\nThe options are compared and the source is available for your review.\n\n- Check the assumptions before choosing.\n- Keep the original document unchanged.\n\nhttps://example.com/research\n\nBackup: `검토_결과.pptx.e1b9abd7fa904dd291589bfd2e0d7de6.bak`',
   })
@@ -231,9 +232,9 @@ test('conversation keeps narration between compact activity groups and shows vis
   expect(await page.locator('.answer-sites img.site-icon').evaluate(async (node: HTMLImageElement) => { await node.decode(); return node.naturalWidth })).toBe(1)
   await expect(page.locator('.bubble-msg.assistant').locator('.bubble-msg-body a')).toHaveCount(0)
   await expect(page.locator('.bubble-msg.assistant').locator('.answer-sites a')).toHaveAttribute('href', 'https://example.com/research')
-  expect(await page.locator('.bubble-msg-body h2').evaluate(node => parseFloat(getComputedStyle(node).fontSize) / parseFloat(getComputedStyle(node.parentElement!).fontSize))).toBeCloseTo(1.12)
+  expect(await page.locator('.bubble-msg-body h2').evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node.parentElement!).fontSize])).toEqual(['17px', '15px'])
   await expect(page.getByTestId('preview-card')).toHaveCount(0)
-  await expect(page.getByTestId('preview-card-collapsed')).toHaveCount(0)
+  await expect(page.getByTestId('work-chip')).toHaveCount(0)
   await expect(page.locator('.web-pane')).toBeHidden()
   await screenshot('ui-conversation-activity.png')
   await page.evaluate(() => document.documentElement.dataset.theme = 'dark')
@@ -268,7 +269,7 @@ test('request errors keep readable padding and show one plain line with no detai
   await plain()
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-    expect(await error.evaluate(node => ({ padding: parseFloat(getComputedStyle(node).paddingLeft), fits: node.scrollWidth <= node.clientWidth }))).toEqual({ padding: 18, fits: true })
+    expect(await error.evaluate(node => ({ padding: parseFloat(getComputedStyle(node).paddingLeft), fits: node.scrollWidth <= node.clientWidth }))).toEqual({ padding: 16, fits: true })
     await screenshot(`ui-request-error-${theme}.png`)
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })

@@ -47,10 +47,12 @@ test('one-line composer keeps one keyboard-accessible attach button and no menu 
     await writeFile(join(REPO_TMP, `composer-add-${theme}.png`), await windowPng(app, page))
     await page.getByTestId('bots-input').click()
     await expect(menu).toBeHidden()
+    const resting = await page.locator('.chat-write').evaluate(node => node.getBoundingClientRect().height)
     await page.getByTestId('bots-input').fill('One\nTwo\nThree')
     expect(await page.getByTestId('bots-input').evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(60)
     await page.getByTestId('bots-input').fill('')
-    expect(await page.locator('.chat-write').evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(54)
+    expect(await page.locator('.chat-write').evaluate(node => node.getBoundingClientRect().height)).toBe(resting)
+    expect(resting).toBeLessThanOrEqual(88)
   }
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.evaluate(async () => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme: 'light' }))

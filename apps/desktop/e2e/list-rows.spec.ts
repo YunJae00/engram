@@ -64,7 +64,7 @@ test('rows show the name, the last line without markdown, a time and a face, and
   await expect(first.locator('.list-row-name')).toHaveText(bots[0]!.name)
   await expect(first.locator('.list-row-line')).toHaveText('Tomorrow’s checkpoint is ready.')
   await expect(first.locator('.list-row-time')).not.toHaveText('')
-  await expect(first.locator('.list-row-face .bot-avatar')).toBeVisible()
+  await expect(first.locator('.list-row-face .avatar')).toBeVisible()
   await expect(row(bots[1]!.id).locator('.list-row-line')).toHaveText('You: Please verify the handoff checklist.')
   const saved = await page.evaluate(id => window.engram.botsList().then(list => list.find(bot => bot.id === id)), bots[0]!.id)
   expect(saved?.lastMessage).toMatchObject({ role: 'assistant', text: '**Tomorrow’s checkpoint is ready.**', at: STAMP })

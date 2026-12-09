@@ -48,7 +48,7 @@ test('apple white chrome and larger faces', async () => {
     await expect(list.getByTestId('list-window')).toBeVisible()
     await expect(list.locator('html')).toHaveAttribute('data-theme', 'light')
     expect(await list.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--list-bg').trim()), `${M} list rail token`).toBe('#f5f5f7')
-    await face('list row', list.locator(`[data-testid="list-row-${chat.id}"] .face-bot > .bot-avatar`), 40)
+    await face('list row', list.locator(`[data-testid="list-row-${chat.id}"] .avatar`), 40)
     await face('my profile', list.locator('[data-testid="list-profile"] .face'), 64)
 
     const page = await roomWindow(app, chat.id)
@@ -62,13 +62,13 @@ test('apple white chrome and larger faces', async () => {
     expect(await page.locator('.bots-thread .bubble-msg.user').first().evaluate(node => getComputedStyle(node).color), `${M} user bubble text`).toBe('rgb(255, 255, 255)')
     expect(await bg(page, '.bots-thread .bubble-msg.assistant'), `${M} answer bubble`).toBe('rgb(233, 233, 235)')
     expect(await page.locator('.bots-thread .bubble-msg.assistant').first().evaluate(node => getComputedStyle(node).color), `${M} body text`).toBe('rgb(28, 28, 30)')
-    await face('room head', page.locator('[data-testid="room-head"] .bot-avatar'), 32)
+    await face('room head', page.locator('[data-testid="room-head"] .avatar'), 32)
     await expect(page.getByTestId('bots-title-pill'), `${M} no title pill`).toHaveCount(0)
     await expect(page.getByTestId('bot-info-pane'), `${M} no info pane`).toHaveCount(0)
 
     const blank = await roomWindow(app, empty.id)
     await windowSize(app, blank, 1360, 860)
-    await face('empty state', blank.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .bot-avatar'), 80)
+    await face('empty state', blank.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .avatar'), 80)
 
     await list.getByTestId('list-plus').click()
     const [made] = await Promise.all([
@@ -79,7 +79,7 @@ test('apple white chrome and larger faces', async () => {
     await expect(list.getByTestId('create-bot-dialog'), `${M} no create-bot-dialog`).toHaveCount(0)
     await expect(made.getByTestId('create-bot-dialog'), `${M} no create-bot-dialog in the room`).toHaveCount(0)
     await windowSize(app, made, 1360, 860)
-    await face('new bot', made.locator('[data-testid="bot-empty"] .bot-avatar'), 80)
+    await face('new bot', made.locator('[data-testid="bot-empty"] .avatar'), 80)
     expect(await made.getByTestId('room-view').evaluate(node => node.scrollWidth - node.clientWidth), `${M} new room has no horizontal overflow`).toBeLessThanOrEqual(0)
   } finally {
     await closeTestApp(app)

@@ -11,7 +11,7 @@ let app: ElectronApplication | undefined
 let list: Page
 const dirs: string[] = []
 const row = (id: string) => list.getByTestId(`list-row-${id}`)
-const rowFace = (id: string) => row(id).locator('.face-bot > .bot-avatar')
+const rowFace = (id: string) => row(id).locator('.avatar')
 
 async function square(locator: Locator, side: number): Promise<void> {
   const box = await locator.boundingBox()
@@ -52,7 +52,7 @@ test.describe.serial('bot avatar ui', () => {
 
   test('an empty room shows its bot at 80px as a rippling orb', async () => {
     const page = await room('vis-new')
-    const avatar = page.locator('[data-testid="bot-empty"] > .bot-avatar[data-size="64"][data-state="idle"]')
+    const avatar = page.locator('[data-testid="bot-empty"] > .avatar[data-size="64"][data-state="idle"]')
     await expect(avatar).toBeVisible()
     await square(avatar, 80)
     await expect(avatar.locator('.bot-orb')).toHaveCount(1)
@@ -72,14 +72,14 @@ test.describe.serial('bot avatar ui', () => {
     await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-master', 'full')
     await expect(avatar.locator('.bot-orb')).not.toHaveAttribute('data-ripple')
     await expect(avatar.locator('.bot-orb-work')).toHaveCSS('opacity', '0')
-    await expect(row('vis-chat').locator('.bot-avatar-primary, .bot-activity-icon')).toHaveCount(0)
-    await expect(list.locator('[data-testid="list-section-mine"] .face-bot > .bot-avatar:not(:has(.bot-orb))')).toHaveCount(0)
+    await expect(row('vis-chat').locator('.avatar-primary, .bot-activity-icon')).toHaveCount(0)
+    await expect(list.locator('[data-testid="list-section-mine"] .avatar:not(:has(.bot-orb))')).toHaveCount(0)
     await expect(list.locator('[data-testid="list-section-mine"] [data-icon="bot-face"]')).toHaveCount(0)
   })
 
   test('a working bot says so in its room while the faces stay still', async () => {
     const page = await room('vis-budget')
-    const head = page.getByTestId('room-head').locator('.bot-avatar')
+    const head = page.getByTestId('room-head').locator('.avatar')
     await expect(head).toBeVisible()
     await square(head, 32)
     await emit('vis-budget', true)
@@ -100,7 +100,7 @@ test.describe.serial('bot avatar ui', () => {
     await sendEngramEvent(app!, { type: 'chat:error', channel: 'bot-vis-primary', message: 'Could not finish' })
     await emit('vis-primary', false)
     await expect(page.getByTestId('room-status')).toHaveCount(0)
-    await expect(page.getByTestId('room-head').locator('.bot-avatar')).toHaveAttribute('data-state', 'idle')
+    await expect(page.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-state', 'idle')
   })
 
   test('avatars come back after a reload', async () => {

@@ -19,7 +19,7 @@ for (let index = 0; index < 8; index++) TURNS.push(['user', `관련 기사 링�
 type Box = { left: number; top: number; right: number; bottom: number }
 type Bubble = { text: string; box: Box; misses: string[] }
 
-test('a live card covers no chat bubble', async () => {
+test('the work panel covers no chat bubble', async () => {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'live-card-cover-'))
   const userData = await mkdtemp(join(TMP, 'live-card-cover-user-'))
@@ -46,7 +46,7 @@ test('a live card covers no chat bubble', async () => {
     const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toPNG().toString('base64'), size)
     const lane = `bot-${bot.id}`
     for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: news.example.com' }, { type: 'agent:live', on: true, url: 'https://news.example.com/', lane }, { type: 'agent:frame', lane, url: 'https://news.example.com/', data, ...size }]) await sendEngramEvent(app, event)
-    const card = page.locator('.bots-chat').getByTestId('preview-card')
+    const card = page.getByTestId('work-panel').getByTestId('preview-card')
     await expect(card).toBeVisible()
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })
 
@@ -57,7 +57,7 @@ test('a live card covers no chat bubble', async () => {
     const inspect = () => page.evaluate(() => {
       const rect = (node: Element): Box => { const one = node.getBoundingClientRect(); return { left: one.left, top: one.top, right: one.right, bottom: one.bottom } }
       const view = rect(document.querySelector('.bots-thread')!)
-      const cards = [...document.querySelectorAll('.bots-chat > .live-overlay-deck, .bots-chat > .live-overlay-deck .preview-deck-card')]
+      const cards = [...document.querySelectorAll('[data-testid=work-panel]')]
         .filter(node => { const style = getComputedStyle(node), box = node.getBoundingClientRect(); return style.visibility !== 'hidden' && box.width > 0 && box.height > 0 })
         .map(rect)
       const bubbles: Bubble[] = [...document.querySelectorAll<HTMLElement>('.bots-thread .bubble-msg')].flatMap(node => {

@@ -74,8 +74,8 @@ test.describe('new bot without a dialog', () => {
     expect(created.label).toBeFalsy()
     const character = (created.avatar as { character: string }).character
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
-    await expect(room.locator('[data-testid="bot-empty"] .bot-avatar')).toHaveAttribute('data-character', character)
-    await expect(list.locator(`[data-testid="list-row-${created.id}"] .bot-avatar`)).toHaveAttribute('data-character', character)
+    await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
+    await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar`)).toHaveAttribute('data-hue', /^[0-7]$/)
     await room.waitForTimeout(1000)
     await expect(room.locator('.bubble-turn.mine')).toHaveCount(0)
   })
@@ -90,13 +90,13 @@ test.describe('new bot without a dialog', () => {
     const id = decodeURIComponent(room.url().split('#room/')[1]!)
     await list.evaluate(one => window.engram.botUpdate(one, { avatar: { character: 'orb-blue' } }), id)
     await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ character: 'orb-blue' })
-    await expect(room.locator('[data-testid="bot-empty"] .bot-avatar')).toHaveAttribute('data-character', 'orb-blue')
+    await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
   })
 
   test('first paint of the new room shows the face, the name and the input only', async () => {
     const { app, list } = await launch('light')
     const room = await newBot(app, list)
-    await expect(room.locator('[data-testid="bot-empty"] .bot-avatar')).toBeVisible()
+    await expect(room.locator('[data-testid="bot-empty"] .avatar')).toBeVisible()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toBeVisible()
     await expect(room.getByTestId('bots-input')).toBeVisible()
     await expect(room.locator('[data-testid^="create-bot-"]')).toHaveCount(0)

@@ -82,19 +82,19 @@ test('the list window has no menu, nav rows, mode switch or footer status, and f
 test('each room window tracks its own busy state and settles on done or error', async () => {
   const rooms: Page[] = []
   for (const id of ids) rooms.push(await roomWindow(app, id))
-  const status = (index: number) => rooms[index]!.getByTestId('room-status')
+  const status = (index: number) => rooms[index]!.locator('.bubble-stop')
   const send = async (index: number, text: string) => {
     const input = rooms[index]!.getByTestId('bots-input')
     await expect(input).toBeEnabled()
     await input.fill(text)
     await input.press('Enter')
-    await expect(status(index)).toHaveText('Typing…')
+    await expect(status(index)).toBeVisible()
   }
   for (const index of [0, 1, 2]) await send(index, 'Review the current task')
   await expect(rooms[0]!.getByTestId('bots-typing')).toBeVisible()
   await emit({ type: 'press:ask', channel: `bot-${ids[1]}`, words: 'Submit this review?', host: 'example.com' })
   await emit({ type: 'chat:error', channel: `bot-${ids[2]}`, message: 'Connection interrupted' })
-  await expect(status(0)).toHaveText('Typing…')
+  await expect(status(0)).toBeVisible()
   await expect(status(2)).toHaveCount(0)
   await expect(status(3)).toHaveCount(0)
   await expect(rooms[3]!.getByTestId('bots-typing')).toHaveCount(0)

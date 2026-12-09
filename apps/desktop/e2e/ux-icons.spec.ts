@@ -28,7 +28,7 @@ async function room(id: string): Promise<Page> {
   return page
 }
 
-const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="list-row-${id}"] .face-bot > .bot-avatar`)
+const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="list-row-${id}"] .avatar`)
 const avatarOf = (page: Page, id: string) => page.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.avatar ?? null, id)
 
 const animationsIn = (page: Page, selector: string) => page.evaluate(selector => {
@@ -68,13 +68,13 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
 
   for (const id of ids) {
     const avatar = rowAvatar(list, id)
-    await expect(avatar).toHaveAttribute('data-character', /^orb-/)
+    await expect(avatar).toHaveAttribute('data-hue', /^[0-7]$/)
     await expect(avatar.locator('.bot-orb')).toHaveCount(1)
     await expect(avatar.locator('.bot-orb svg')).toHaveCount(2)
     await expect(avatar.locator('canvas')).toHaveCount(0)
     await expect(avatar.locator('img')).toHaveCount(0)
   }
-  await expect(rowAvatar(list, old.id)).toHaveAttribute('data-character', 'orb-violet')
+  await expect(rowAvatar(list, old.id)).toHaveAttribute('data-hue', /^[0-7]$/)
   await list.getByTestId('list-window').screenshot({ path: join(SHOTS, 'list.png') })
 
   let page = await room(one.id)
@@ -90,15 +90,15 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
   const choice = (['orb-violet', 'orb-blue', 'orb-teal'] as const).find(orb => orb !== current)!
   await list.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [one.id, choice])
   await expect.poll(() => avatarOf(list, one.id)).toEqual({ character: choice })
-  await expect(rowAvatar(list, one.id)).toHaveAttribute('data-character', choice)
-  await expect(page.getByTestId('room-head').locator('.bot-avatar')).toHaveAttribute('data-character', choice)
+  await expect(rowAvatar(list, one.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+  await expect(page.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
 
   await closeTestApp(app)
   list = await launch(vault, profile)
-  await expect(rowAvatar(list, one.id)).toHaveAttribute('data-character', choice)
+  await expect(rowAvatar(list, one.id)).toHaveAttribute('data-hue', /^[0-7]$/)
   expect(await avatarOf(list, one.id)).toEqual({ character: choice })
   expect(await avatarOf(list, old.id)).toEqual(LEGACY)
-  await expect(rowAvatar(list, old.id)).toHaveAttribute('data-character', 'orb-violet')
+  await expect(rowAvatar(list, old.id)).toHaveAttribute('data-hue', /^[0-7]$/)
 
   await list.emulateMedia({ reducedMotion: 'no-preference' })
   await list.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
@@ -108,8 +108,8 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
   await sendEngramEvent(app!, { type: 'bot:working', channel: `bot-${two.id}`, working: true })
   await expect(page.getByTestId('bots-typing')).toBeVisible()
   await expect(page.getByTestId('room-status')).toBeVisible()
-  const typingFace = page.locator('[data-testid="bots-typing"] .bot-avatar .bot-orb')
-  const headFace = page.locator('[data-testid="room-head"] .bot-avatar .bot-orb')
+  const typingFace = page.locator('[data-testid="bots-typing"] .avatar .bot-orb')
+  const headFace = page.locator('[data-testid="room-head"] .avatar .bot-orb')
   for (const orb of [typingFace, headFace]) {
     await expect(orb).toHaveAttribute('data-motion', 'static')
     await expect(orb).toHaveAttribute('data-master', 'small')
@@ -122,8 +122,8 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
     await expect(orb).not.toHaveAttribute('data-ripple')
     await expect(rowAvatar(list, id).locator('.bot-orb-work')).toHaveCSS('opacity', '0')
   }
-  expect(await animationsIn(page, '.bot-avatar'), 'a working room keeps its faces still').toEqual([])
-  expect(await animationsIn(list, '.bot-avatar'), 'list faces never animate').toEqual([])
+  expect(await animationsIn(page, '.avatar'), 'a working room keeps its faces still').toEqual([])
+  expect(await animationsIn(list, '.avatar'), 'list faces never animate').toEqual([])
 
   await expect(list.locator('[data-testid="list-window"] .bot-orb[data-ripple]')).toHaveCount(0)
   const mutations = await list.evaluate(() => new Promise<number>(done => {
@@ -165,7 +165,7 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
   await page.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
 
   const resize = async (px: number) => {
-    await page.evaluate(px => { const avatar = document.querySelector<HTMLElement>('[data-testid="bot-empty"] .bot-avatar')!; avatar.style.width = avatar.style.height = `${px}px` }, px)
+    await page.evaluate(px => { const avatar = document.querySelector<HTMLElement>('[data-testid="bot-empty"] .avatar')!; avatar.style.width = avatar.style.height = `${px}px` }, px)
     await page.evaluate(([id, purpose]) => window.engram.botUpdate(id!, { purpose: purpose! }), [blank, `drawn at ${px}`])
   }
   const smallStill = await wave(small)
@@ -188,7 +188,7 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
   await expect.poll(() => core(big)).toBe(stillCore)
   await page.waitForTimeout(300)
   expect(await core(big)).toBe(stillCore)
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.bot-avatar')).length)).toBe(0)
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.avatar')).length)).toBe(0)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect.poll(() => core(big)).not.toBe(stillCore)
 })

@@ -79,13 +79,13 @@ function geometry(page: Page): Promise<Geometry> {
       const painted = node.querySelector('canvas[data-painted], img, .bubble-msg, button, textarea')
       if (!painted) dark.push(`${node.className} ${Math.round(box.width)}x${Math.round(box.height)} ${style.backgroundColor}`)
     }
-    const deck = chat.querySelector('[data-testid=preview-deck]')?.getBoundingClientRect()
+    const deck = chat.parentElement!.querySelector('[data-testid=work-panel]')?.getBoundingClientRect()
     const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
     return {
       cover: { w: (right - left) / body.width, h: (bottom - top) / body.height },
       dark,
       card: deck ? {
-        inside: deck.left >= body.left - 0.5 && deck.right <= body.right + 0.5 && deck.top >= body.top - 0.5 && deck.bottom <= body.bottom + 0.5,
+        inside: deck.left >= body.right - 0.5 && deck.right <= innerWidth + 0.5 && deck.top >= 0 && deck.bottom <= innerHeight + 0.5,
         overlaps: [...chat.querySelectorAll('[data-testid=bots-thread] .bubble-msg')].map((node) => node.getBoundingClientRect())
           .filter((box) => box.bottom > thread.top && box.top < thread.bottom).some((box) => hits(deck, box)) || hits(deck, write),
       } : null,

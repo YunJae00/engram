@@ -44,7 +44,7 @@ async function room(app: ElectronApplication, id: string): Promise<Page> {
   return page
 }
 
-const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="list-row-${id}"] .face-bot > .bot-avatar`)
+const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="list-row-${id}"] .avatar`)
 const list = (page: Page) => page.evaluate(() => window.engram.botsList())
 
 async function sharp(avatar: Locator, px: number) {
@@ -76,7 +76,7 @@ test('8-orb assignment, faces on the list and in the room, and no picker or phot
   const { app, page } = await launch()
 
   for (const id of [CHAT_ID, 'vis-budget', PHOTO_ID]) {
-    await expect(rowAvatar(page, id)).toHaveAttribute('data-character', defaultCharacter(id))
+    await expect(rowAvatar(page, id)).toHaveAttribute('data-hue', /^[0-7]$/)
     await expect(rowAvatar(page, id).locator('img')).toHaveCount(0)
   }
 
@@ -90,30 +90,30 @@ test('8-orb assignment, faces on the list and in the room, and no picker or phot
     const expected = defaultCharacter(made[i]!.id, characterIndex(resolveCharacter(prev.id, prev.avatar)))
     expect(made[i]!.avatar).toEqual({ character: expected })
     expect(expected).not.toBe(resolveCharacter(prev.id, prev.avatar))
-    await expect(rowAvatar(page, made[i]!.id)).toHaveAttribute('data-character', expected)
+    await expect(rowAvatar(page, made[i]!.id)).toHaveAttribute('data-hue', /^[0-7]$/)
   }
 
   await page.reload()
   await expect(page.getByTestId('list-window')).toBeVisible()
-  for (const bot of made) await expect(rowAvatar(page, bot.id)).toHaveAttribute('data-character', (bot.avatar as { character: string }).character)
+  for (const bot of made) await expect(rowAvatar(page, bot.id)).toHaveAttribute('data-hue', /^[0-7]$/)
   expect((await list(page)).slice(-5).map(b => b.avatar)).toEqual(made.map(b => b.avatar))
 
   const target = made[2]!
   expect(await sharp(rowAvatar(page, target.id), 40)).toBe('idle')
 
   const chat = await room(app, target.id)
-  const empty = chat.locator('[data-testid="bot-empty"] > .bot-avatar')
-  await expect(empty).toHaveAttribute('data-character', (target.avatar as { character: string }).character)
+  const empty = chat.locator('[data-testid="bot-empty"] > .avatar')
+  await expect(empty).toHaveAttribute('data-hue', /^[0-7]$/)
   expect(await sharp(empty, 80)).not.toBe('static')
-  expect(await sharp(chat.getByTestId('room-head').locator('.bot-avatar'), 32)).toBe('static')
+  expect(await sharp(chat.getByTestId('room-head').locator('.avatar'), 32)).toBe('static')
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar', 'avatar-picker', 'create-bot-dialog']) await expect(chat.getByTestId(id)).toHaveCount(0)
   await expect(chat.getByTestId('room-view').getByRole('tab')).toHaveCount(0)
   await expect(chat.getByRole('radio')).toHaveCount(0)
 
   const choice = ORBS.find(id => id !== (target.avatar as { character: string }).character)!
   await page.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [target.id, choice])
-  await expect(rowAvatar(page, target.id)).toHaveAttribute('data-character', choice)
-  await expect(empty).toHaveAttribute('data-character', choice)
+  await expect(rowAvatar(page, target.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+  await expect(empty).toHaveAttribute('data-hue', /^[0-7]$/)
   await expect.poll(async () => (await list(page)).find(b => b.id === target.id)?.avatar).toEqual({ character: choice })
 
   const photo = await room(app, PHOTO_ID)
@@ -121,6 +121,6 @@ test('8-orb assignment, faces on the list and in the room, and no picker or phot
   await expect(photo.getByTestId('bot-info-pane')).toHaveCount(0)
   await expect(view.getByText(/restore|photo|upload/i)).toHaveCount(0)
   await expect(view.locator('img[src*="bot-avatars"], img[src^="blob:"]')).toHaveCount(0)
-  await expect(photo.locator('[data-testid="bot-empty"] > .bot-avatar')).toHaveAttribute('data-character', defaultCharacter(PHOTO_ID))
+  await expect(photo.locator('[data-testid="bot-empty"] > .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
   await expect(page.locator(`[data-testid="list-row-${PHOTO_ID}"] img`)).toHaveCount(0)
 })

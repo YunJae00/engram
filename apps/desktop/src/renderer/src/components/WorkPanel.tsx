@@ -63,14 +63,14 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
   const bigger = () => { if (panel.compact) webPane.expand(lane, true); else webPane.open(lane) }
   return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
     <header className="work-panel-head">
-      <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
+      {frames.length < 2 ? <strong className="work-panel-title">{words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
         if (frames.length < 2 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
         event.preventDefault()
         panel.select(previewNeighbor(frames, front.id, event.key === 'ArrowRight' ? 1 : -1))
       }}>{frames.map(frame => {
         const Icon = previewIcon(frame)
         return <button key={previewSlot(frame, lane)} type="button" role="tab" className="work-tab" data-frame={frame.id} aria-selected={frame.id === front.id} tabIndex={frame.id === front.id ? 0 : -1} onClick={() => panel.select(frame.id)}><Icon size={13} aria-hidden /><span>{frame.title || words.browser}</span></button>
-      })}</div>
+      })}</div>}
       {!!front.hiddenByEngram && <button type="button" className="work-panel-act" aria-label={words.showApp} title={words.showApp} onClick={() => { void api.desktopShowApp(lane).catch(() => {}) }}><AppWindow size={15} aria-hidden /></button>}
       {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={bigger}><Maximize2 size={15} aria-hidden /></button>}
       <button type="button" className="work-panel-act" data-testid="work-panel-close" aria-label={words.hide} title={words.hide} onClick={panel.close}><X size={15} aria-hidden /></button>

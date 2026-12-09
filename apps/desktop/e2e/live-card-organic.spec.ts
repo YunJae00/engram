@@ -8,7 +8,7 @@ import { roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 type Frame = { id: string; lane: string; title: string; at: number; captureState: 'ready'; current: false; data: string }
-type Sample = { height: number; same: boolean; filled: boolean; covers: boolean; capped: boolean; entering: boolean; front: string; cards: number; cardAnimations: number; cardLeaving: number; deckLeaving: boolean; transforms: string[] }
+type Sample = { same: boolean; filled: boolean; covers: boolean; front: string }
 
 async function frame(app: ElectronApplication, lane: string, id: string, width: number, height: number): Promise<Frame> {
   const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toDataURL(), { width, height })
@@ -24,27 +24,17 @@ async function push(app: ElectronApplication, frames: Frame[]) {
 }
 
 const startSampler = (page: Page) => page.evaluate(() => {
-  const tagged = document.querySelector('.preview-card')
+  const tagged = document.querySelector('[data-testid=work-panel]')
   const samples: Sample[] = []
   const box = (node: Element | null) => node?.getBoundingClientRect()
   const sample = () => {
-    const card = document.querySelector('.preview-card'), stage = card?.querySelector('.preview-card-stage')
-    const img = stage?.querySelector('img'), composer = box(document.querySelector('.bots-composer')), rect = box(card ?? null)
-    const chat = box(card?.closest('.bots-chat') ?? null)
-    const backs = [...document.querySelectorAll('.preview-deck-card:not([data-position="0"])')]
+    const panel = document.querySelector('[data-testid=work-panel]'), stage = panel?.querySelector('.preview-card-stage')
+    const img = stage?.querySelector('img'), composer = box(document.querySelector('.bots-write')), rect = box(panel ?? null)
     samples.push({
-      height: rect?.height ?? 0,
-      same: card === tagged,
+      same: panel === tagged,
       filled: !stage || !!(img?.complete && img.naturalWidth > 0) || !!stage.querySelector('canvas[data-painted], .preview-card-held'),
       covers: !!rect && !!composer && Math.min(rect.right, composer.right) - Math.max(rect.left, composer.left) > 1 && Math.min(rect.bottom, composer.bottom) - Math.max(rect.top, composer.top) > 1,
-      capped: !stage || !chat || box(stage)!.height <= chat.height / 2 + 1,
-      entering: !!card?.getAnimations().some(one => (one as CSSAnimation).animationName === 'preview-card-in'),
-      front: document.querySelector('.preview-deck-card[data-position="0"]')?.getAttribute('data-frame') ?? '',
-      cards: document.querySelectorAll('.preview-deck-card').length,
-      cardAnimations: backs.filter(node => node.getAnimations().some(one => (one as CSSAnimation).animationName === 'preview-deck-back-in')).length,
-      cardLeaving: document.querySelectorAll('.preview-deck-card[data-leaving]').length,
-      deckLeaving: !!document.querySelector('.preview-deck[data-leaving]'),
-      transforms: backs.map(node => getComputedStyle(node).transform),
+      front: panel?.querySelector('[role=tab][aria-selected=true]')?.getAttribute('data-frame') ?? '',
     })
     if ((window as unknown as { sampling?: boolean }).sampling) requestAnimationFrame(sample)
   }
@@ -62,11 +52,12 @@ const settle = (page: Page) => page.evaluate(() => Promise.all(document.getAnima
 
 function expectClear(samples: Sample[], step: string) {
   expect(samples.length, `${step}: frames were sampled`).toBeGreaterThan(10)
-  expect(samples.filter(one => one.covers), `${step}: the card never covers the composer`).toEqual([])
-  expect(samples.filter(one => !one.capped), `${step}: the stage stays within half the chat`).toEqual([])
+  expect(samples.filter(one => one.covers), `${step}: the panel never covers the composer`).toEqual([])
+  expect(samples.filter(one => !one.filled), `${step}: the stage is never blank`).toEqual([])
+  expect(samples.every(one => one.same), `${step}: the panel is the same element throughout`).toBe(true)
 }
 
-test('a live card resizes, swaps and re-flows without a jump, a blank stage or covering the composer', async () => {
+test('the work panel takes a new frame size, a second window and a tab change without a blank stage, a remount or covering the composer', async () => {
   test.setTimeout(180_000)
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'live-card-organic-'))
@@ -74,7 +65,7 @@ test('a live card resizes, swaps and re-flows without a jump, a blank stage or c
   const paths = await initVault(vault, { git: false })
   await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Alpha', purpose: '' })
-  for (let index = 0; index < 12; index++) await appendBotTurn(paths, bot.id, { role: index % 2 ? 'assistant' : 'user', text: `${index + 1}. A line of the conversation that stays readable.`, at: new Date(Date.now() - 3_600_000 + index * 60_000).toISOString() })
+  for (let index = 0; index < 12; index++) await appendBotTurn(paths, bot.id, { role: index % 2 ? 'assistant' : 'user', text: `${index + 1}. A line of the conversation that stays readable.`, at: new Date(Date.now() - (12 - index) * 60_000).toISOString() })
   const app = await electron.launch({
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
@@ -83,72 +74,44 @@ test('a live card resizes, swaps and re-flows without a jump, a blank stage or c
     const page = await roomWindow(app, bot.id, 60_000)
     await windowSize(app, page, 1280, 800)
     await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1280, 800])
-    await expect(page.getByTestId('mission-layout-1')).toHaveCount(0)
     await expect(page.getByTestId('bots-thread')).toHaveAttribute('data-room', bot.id)
     const lane = `bot-${bot.id}`
     const app1 = `${lane}:window:app1`, app2 = `${lane}:window:app2`
+    const chatWidth = () => page.evaluate(() => document.querySelector('.bots-chat')!.getBoundingClientRect().width)
+    const bare = await chatWidth()
 
     const portrait = await frame(app, lane, 'app1', 600, 800)
     await push(app, [portrait])
-    await expect(page.locator('.preview-card')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId('work-panel')).toBeVisible({ timeout: 20_000 })
     await expect.poll(() => stageRatio(page)).toBeCloseTo(0.75, 1)
     await settle(page)
-    const from = await page.evaluate(() => document.querySelector('.preview-card')!.getBoundingClientRect().height)
+    expect(bare - await chatWidth(), 'the chat column gives the panel its 360px').toBe(360)
+
     await startSampler(page)
     const landscape = { ...await frame(app, lane, 'app1', 800, 600), at: portrait.at }
     await push(app, [landscape])
     const resized = await stopSampler(page)
-    const to = resized.at(-1)!.height
-    expect(Math.abs(to - from), 'resize: the card changed height').toBeGreaterThan(10)
-    expect(resized.every(one => one.same), 'resize: the card is the same DOM node').toBe(true)
-    expect(resized.some(one => one.entering), 'resize: the entry animation does not replay').toBe(false)
-    const between = new Set(resized.map(one => Math.round(one.height)).filter(height => height > Math.min(from, to) + 1 && height < Math.max(from, to) - 1))
-    expect(between.size, `resize: heights between ${from} and ${to}`).toBeGreaterThanOrEqual(3)
     expect(Math.abs(await stageRatio(page) / (4 / 3) - 1)).toBeLessThan(0.02)
     expectClear(resized, 'resize')
 
-    const second = { ...await frame(app, lane, 'app2', 420, 760), at: portrait.at - 1000 }
+    await startSampler(page)
+    const second = { ...await frame(app, lane, 'app2', 420, 760), at: portrait.at + 1000 }
     await push(app, [landscape, second])
-    await expect(page.locator('.preview-deck-card[data-position="0"]')).toHaveAttribute('data-frame', app2)
-    await expect.poll(() => stageRatio(page)).toBeCloseTo(420 / 760, 1)
-    await settle(page)
-    await startSampler(page)
-    await page.locator(`.preview-deck-card[data-frame="${app1}"] .preview-deck-back`).dispatchEvent('click')
-    const swapped = await stopSampler(page)
-    expect(swapped.at(-1)!.front, 'swap: the clicked app is in front').toBe(app1)
-    expect(swapped.filter(one => !one.filled).length, 'swap: the stage is never blank').toBe(0)
-    expect(swapped.every(one => one.same), 'swap: the card is the same DOM node').toBe(true)
-    expect(swapped.some(one => one.entering), 'swap: the entry animation does not replay').toBe(false)
-    expectClear(swapped, 'swap')
-
-    await settle(page)
-    const resting = await page.evaluate(() => getComputedStyle(document.querySelector('.preview-deck-card[data-position="1"]')!).transform)
-    await startSampler(page)
-    const third = await frame(app, lane, 'app3', 1280, 800)
-    await push(app, [landscape, second, third])
     const added = await stopSampler(page)
-    expect(added.at(-1)!.cards, 'add: three cards').toBe(3)
-    expect(added.some(one => one.cardAnimations > 0), 'add: the new back card animates in').toBe(true)
-    const final = added.at(-1)!.transforms
-    expect(added.some(one => one.transforms.some(value => value !== 'none' && value !== resting && !final.includes(value))), 'add: a back card moves through intermediate transforms').toBe(true)
-    expect(added.every(one => one.same && one.filled), 'add: the card stays mounted and filled').toBe(true)
-    expectClear(added, 'add')
+    await expect(page.locator('[data-testid=work-panel] [role=tab]')).toHaveCount(2)
+    expect(added.at(-1)!.front, 'the newer window comes to the front').toBe(app2)
+    expectClear(added, 'second window')
 
     await startSampler(page)
-    await push(app, [second, third])
-    const removed = await stopSampler(page)
-    expect(removed.some(one => one.cardLeaving > 0), 'remove: the removed card plays an exit').toBe(true)
-    expect(removed.at(-1)!.cardLeaving, 'remove: the exit ends').toBe(0)
-    expect(removed.at(-1)!.cards, 'remove: two cards remain').toBe(2)
-    expectClear(removed, 'remove')
+    await page.locator(`[data-testid=work-panel] [role=tab][data-frame="${app1}"]`).click()
+    const picked = await stopSampler(page)
+    expect(picked.at(-1)!.front).toBe(app1)
+    expect(Math.abs(await stageRatio(page) / (4 / 3) - 1)).toBeLessThan(0.02)
+    expectClear(picked, 'tab change')
 
-    await startSampler(page)
     await push(app, [])
-    const closed = await stopSampler(page)
-    const firstGone = closed.findIndex(one => one.cards === 0)
-    expect(firstGone, 'close: the deck unmounts').toBeGreaterThan(0)
-    expect(closed.slice(0, firstGone).some(one => one.deckLeaving), 'close: the deck plays an exit before it unmounts').toBe(true)
-    await expect(page.locator('.preview-deck')).toHaveCount(0)
+    await expect(page.getByTestId('work-panel')).toHaveCount(0)
+    await expect.poll(chatWidth).toBe(bare)
   } finally {
     await closeTestApp(app)
     await rm(vault, { recursive: true, force: true })

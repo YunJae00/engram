@@ -71,7 +71,7 @@ test('an answer does not unlock the composer while its task is still finishing',
   await sendEngramEvent(app, { type: 'bot:working', channel, working: true })
   await sendEngramEvent(app, { type: 'chat:done', channel, text: 'Initial answer' })
   await expect(page.locator('.bots-view .bubble-stop')).toBeVisible()
-  await expect(page.getByTestId('room-status')).toHaveText('Working')
+  await expect(page.getByTestId('room-head')).not.toContainText('Working')
   await expect(page.getByTestId('bots-typing')).toHaveCount(0)
   await sendEngramEvent(app, { type: 'bot:step', channel, line: 'read_open_page: ' })
   await sendEngramEvent(app, { type: 'bot:observed', channel })
@@ -80,6 +80,7 @@ test('an answer does not unlock the composer while its task is still finishing',
   await sendEngramEvent(app, { type: 'bot:working', channel, working: false })
   await expect(page.locator('.bots-view .bubble-stop')).toHaveCount(0)
   await expect(page.getByTestId('room-status')).toHaveCount(0)
+  await expect(page.getByTestId('room-head')).toHaveText(/\S/)
 })
 
 test('deferred decisions stay in the conversation and remain readable in narrow and dark layouts', async () => {
