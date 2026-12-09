@@ -1,0 +1,28 @@
+{
+  "name": "나래",
+  "turns": [
+    {
+      "role": "user",
+      "text": "우리 동네 주말에 여는 약국 찾아줘"
+    },
+    {
+      "role": "assistant",
+      "text": "주말 당번 약국부터 찾아볼게요.",
+      "progress": true
+    },
+    {
+      "role": "assistant",
+      "text": "구청 안내 페이지에는 토요일만 나와 있어서 약사회 목록도 같이 볼게요.",
+      "progress": true
+    },
+    {
+      "role": "assistant",
+      "text": "일요일 운영 시간을 한 곳씩 확인하는 중이에요.",
+      "progress": true
+    },
+    {
+      "role": "assistant",
+      "text": "일요일에도 여는 곳은 두 곳이에요.\n\n- **온누리약국:** 일요일 10시~18시 [약사회 당번 목록](https://pharm.example/duty)\n- **새봄약국:** 일요일 9시~14시 [구청 안내](https://gu.example/health/weekend)\n\n공휴일에는 시간이 달라질 수 있어서 가기 전에 전화 한 번 해 보시는 게 좋아요."
+    }
+  ]
+}

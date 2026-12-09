@@ -1,0 +1,29 @@
+{
+  "name": "다온",
+  "turns": [
+    {
+      "role": "user",
+      "text": "3월 기준 오사카 가는 항공권 싼 거 있는지 웹에서 확인 좀 해줘"
+    },
+    {
+      "role": "assistant",
+      "text": "항공권 비교 페이지부터 열어 볼게요.",
+      "progress": true
+    },
+    {
+      "role": "assistant",
+      "text": "검색 결과에 4월 가격이 섞여 있어서, 김포 출발 페이지 두 곳을 직접 열어 3월 가격을 확인할게요.",
+      "progress": true
+    },
+    {
+      "role": "assistant",
+      "text": "3월 날짜별 최저가를 모으는 중이에요.",
+      "progress": true
+    },
+    {
+      "role": "assistant",
+      "text": "네, 3월 김포 출발 오사카 항공권이 있어요. 편도는 9만원대부터, 왕복(2박 3일)은 21만원대부터예요.\n\n| 구분 | 출발 날짜 | 가격 | 비고 | 출처 |\n|---|---|---|---|---|\n| 편도 최저 | 3/4(수) | 98,700원 | 직항, 3월 중 가장 싼 날 | [하늘비교](https://sky-compare.example/osaka/one-way) |\n| 편도 | 3/18(수) | 104,200원 | 직항 | [하늘비교](https://sky-compare.example/osaka/one-way) |\n| 왕복 최저 | 3/3(화)→3/5(목) | 212,500원 | 저비용 항공, 위탁 수하물은 따로 내야 해요 | [운임지도](https://fare-map.example/gmp-kix) |\n| 왕복 | 3/14(토)→3/16(월) | 268,900원 | 주말 출발이라 평일보다 5만원쯤 비싸요 | [운임지도](https://fare-map.example/gmp-kix) |\n\n편도 3월 평균은 131,480원이에요 ([하늘비교](https://sky-compare.example/osaka/one-way)). 편도와 왕복은 기준이 달라서 바로 비교하면 안 돼요. 두 곳 다 수집해 둔 참고 가격이라, 실제 예약 가격과 항공사는 날짜를 골라서 다시 확인하셔야 해요.\n\n3/4 편도 항공편을 바로 열어 보고 항공사와 시간까지 확인해 드릴까요?"
+    }
+  ],
+  "frame": "sky-compare.example"
+}
