@@ -31,6 +31,8 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   chatSay(channel: string, text: string): Promise<{ ok: boolean; reply?: string; action?: 'stop' }>
   chatQueued(botId: string, pending: boolean): Promise<void>
   botsList(): Promise<BotDto[]>
+  botsRoster(room: string): Promise<string[]>
+  settingsOpen(): Promise<void>
   siteIcon(origin: string, shortcut?: boolean): Promise<string | null>
   botCreate(input: { name: string; purpose?: string; character?: CharacterId }): Promise<BotDto>
   botTranscript(id: string): Promise<BotTurnDto[]>

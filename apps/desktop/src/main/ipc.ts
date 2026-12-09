@@ -15,6 +15,7 @@ import {
   noteActivation,
   appendBotTurn,
   calledIn,
+  mentionRoster,
   badgeOf,
   classifyEngineError,
   engineBackoff,
@@ -129,6 +130,7 @@ import { connectorSecrets } from './connector-secrets.js'
 import { friendDesk, friendStanding, OWNER_MS, qrImage } from './friends.js'
 import { isRoom } from '../shared/rooms.js'
 import { isOwnRoom, lookAt, readList, seeLanded, storedSeen } from './rooms.js'
+import { showUnread } from './unread-badge.js'
 import { closeRoom, onRoomFocus, onRoomWindows, openRoom, roomWindows, showInMain } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
@@ -634,6 +636,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   const visitedOrigins = new Set<string>()
   const browserOrigins = new Set<string>()
+  ipcMain.handle('bots:roster', async (_e, room: unknown) => typeof room === 'string' ? mentionRoster(await loadBots(paths), room).map(bot => bot.id) : [])
   ipcMain.handle('bots:list', async () => {
     const bots = await loadBots(paths)
     await rememberSelections(['filing', ...bots.map(bot => `bot-${bot.id}`)])
@@ -707,7 +710,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => readList(paths, await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen))
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen)))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })

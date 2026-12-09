@@ -44,9 +44,10 @@ import { closeOfficeHost, primeOffice } from './office-host.js'
 import { stopDesktopControl } from './desktop-control.js'
 import { registerDevIpc } from './dev-ipc.js'
 import { setTaskSurface } from './task-notify.js'
+import { setBadgeHost } from './unread-badge.js'
 import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
-import { mainRoomFocus, openRoom, setRoomShell } from './room-window.js'
+import { mainRoomFocus, openRoom, roomWindows, setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
 import { quickFileDialogOpen } from './quick-files.js'
 import { verifySetupConnection } from './setup-connection.js'
@@ -81,7 +82,16 @@ function surfaceMain(): void {
   mainWin.show()
   mainWin.focus()
 }
-setTaskSurface(room => void openRoom(room).catch(error => flog('room', error)))
+setTaskSurface(room => {
+  if (roomWindows().includes(room)) void openRoom(room).catch(error => flog('room', error))
+  else { surfaceMain(); broadcast({ type: 'room:pick', room }) }
+})
+
+if (process.env['ENGRAM_HIDDEN'] !== '1') setBadgeHost({
+  setCount: total => { app.setBadgeCount(total) },
+  flash: () => { if (process.platform === 'win32' && mainWin && !mainWin.isDestroyed()) { mainWin.once('focus', () => mainWin?.flashFrame(false)); mainWin.flashFrame(true) } },
+  focused: () => !!mainWin && !mainWin.isDestroyed() && mainWin.isFocused(),
+})
 
 fixMacPath()
 
@@ -377,6 +387,7 @@ function registerBaseIpc(): void {
   })
   registerAppReset(() => mainWin, () => { quitting = true; app.relaunch(); app.quit() })
   ipcMain.handle('quick:show', () => toggleQuickCapture())
+  ipcMain.handle('settings:open', () => { surfaceMain(); broadcast({ type: 'brain:setup' }) })
   ipcMain.handle('quick:openApp', event => { if (event.sender.id !== quickWin?.webContents.id) return; quickWin.hide(); surfaceMain() })
   ipcMain.handle('quick:layout', (event, requested: unknown) => {
     if (!quickWin || event.sender.id !== quickWin.webContents.id || !quickAnchor || typeof requested !== 'number' || !Number.isFinite(requested)) return

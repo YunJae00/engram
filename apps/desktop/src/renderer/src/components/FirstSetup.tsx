@@ -1,55 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FirstSetupDto } from '../../../shared/types.js'
 import { api } from '../api.js'
-import { Bot } from './Icon.js'
+import { t, type StringKey } from '../i18n.js'
 
-const clock = (ms: number): string => {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+const STEP = { ai: 'setup.ai', map: 'setup.map', filing: 'setup.filing', retrying: 'setup.filing', done: 'setup.done' } as const satisfies Record<FirstSetupDto['phase'], StringKey>
+
+const pauseKey = (reason = ''): StringKey =>
+  /outage|not answering|stream|resting/i.test(reason) ? 'setup.pauseOutage'
+    : /quota|limit/i.test(reason) ? 'setup.pauseLimit'
+      : /auth|log ?in|sign/i.test(reason) ? 'setup.pauseSignIn'
+        : /failed|deferred/i.test(reason) ? 'setup.pauseSome'
+          : 'setup.pauseSilent'
+
+export function setupShare(status: FirstSetupDto): number {
+  if (status.phase === 'ai') return 0.03
+  if (status.phase === 'map') return 0.08
+  if (status.phase === 'done') return 1
+  return 0.1 + 0.9 * (status.total > 0 ? status.done / status.total : 0)
 }
 
-const pauseText = (reason = ''): string =>
-  /outage|not answering|stream|resting/i.test(reason) ? 'The AI is not answering right now'
-    : /quota|limit/i.test(reason) ? 'The AI reached its usage limit'
-      : /auth|log ?in|sign/i.test(reason) ? 'The AI sign-in needs renewing in Settings'
-        : /failed|deferred/i.test(reason) ? 'Some of it could not be organized yet'
-          : 'The AI did not answer'
-
-function where(status: FirstSetupDto): { label: string; count?: string; share: number } {
-  if (status.phase === 'ai') return { label: 'Connecting to your AI', share: 0.03 }
-  if (status.phase === 'map') return { label: 'Finding where you work', share: 0.08 }
-  if (status.phase === 'done') return { label: 'Your Sky is ready', share: 1 }
-  const part = status.total > 0 ? status.done / status.total : 0
-  return { label: 'Organizing your Sky', ...(status.total > 0 ? { count: `${status.done} / ${status.total}` } : {}), share: 0.1 + 0.9 * part }
-}
-
-export function FirstSetup({ status, leaving = false }: { status: FirstSetupDto; leaving?: boolean }) {
-  const [now, setNow] = useState(Date.now())
+export function FirstSetup({ status }: { status: FirstSetupDto }) {
   const [skipping, setSkipping] = useState(false)
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-  const step: ReturnType<typeof where> = skipping && status.phase === 'done' ? { label: 'Finishing in the background', share: 1 } : where(status)
-  const paused = status.phase === 'retrying'
-  return <div className={`onboarding first-setup-screen${leaving ? ' leaving' : ''}`} data-testid="first-setup">
-    <div className="onboard-card first-setup">
-      <span className="first-setup-mark" aria-hidden><Bot size={30} /></span>
-      <h1>Getting to know your work</h1>
-      <p className="first-setup-lead">Only the first time, about 20 minutes</p>
-      <div className="first-setup-bar" data-paused={paused || undefined} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(step.share * 100)}>
-        <span style={{ width: `${step.share * 100}%` }} />
-      </div>
-      <div className="first-setup-now">
-        <span key={step.label} className="first-setup-step" data-testid="first-setup-step" data-phase={status.phase}>
-          {step.label}{step.count && <em>{step.count}</em>}
-        </span>
-        <time className="first-setup-clock" data-testid="first-setup-clock">{clock(now - status.startedAt)}</time>
-      </div>
-      {paused && <div className="first-setup-pause" role="status" data-testid="first-setup-retrying">
-        <span>{pauseText(status.reason)}. Trying again{status.retryAt ? ` in ${clock(status.retryAt - now)}` : ' shortly'}.</span>
-        <button className="secondary" data-testid="first-setup-skip" disabled={skipping} onClick={() => { setSkipping(true); void api.firstSetupSkip().catch(() => setSkipping(false)) }}>Finish in the background</button>
-      </div>}
+  const paused = status.phase === 'retrying', share = setupShare(status)
+  const counted = (status.phase === 'filing' || paused) && status.total > 0
+  return <div className="setup-bar" data-testid="first-setup" role="status">
+    <div className="setup-bar-line">
+      <span data-testid="first-setup-step" data-phase={status.phase}>{t(STEP[status.phase])}{counted && <em>{status.done} / {status.total}</em>}</span>
+      {paused && <button type="button" className="text-button" data-testid="first-setup-skip" disabled={skipping} onClick={() => { setSkipping(true); void api.firstSetupSkip().catch(() => setSkipping(false)) }}>{t('setup.background')}</button>}
     </div>
+    {paused && <p className="setup-bar-pause" data-testid="first-setup-retrying">{t(pauseKey(status.reason))}</p>}
+    <div className="setup-bar-track" data-paused={paused || undefined} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><span style={{ width: `${share * 100}%` }} /></div>
   </div>
 }

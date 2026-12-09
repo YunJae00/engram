@@ -1,4 +1,0 @@
-.provider-icon { display: block; flex: none; fill: currentColor; }
-.provider-icon[data-provider="claude"] { color: var(--vendor-warm); }
-.engine-card-heading strong { display: flex; align-items: center; gap: 8px; }
-.settings-item:has(> .settings-item-row > .settings-item-control:empty) { display: none; }

@@ -45,11 +45,17 @@ function flushNotice(botId: string): void {
 }
 
 type Said = readonly { role: string; text: string }[]
+const NOTE_CHARS = 120
+export function firstSentence(transcript: Said): string {
+  const answer = [...transcript].reverse().find(turn => turn.role === 'assistant' && turn.text.trim())?.text.replace(/[*_`#>|]/g, '').trim() ?? ''
+  const line = answer.split('\n')[0]!.trim()
+  return (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, NOTE_CHARS)
+}
 const label = (name?: string): string => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Openus'
 export function noticeText(task: Pick<DelegatedTask, 'state' | 'goal' | 'question' | 'approvals'>, transcript: Said = [], name?: string): readonly [string, string] {
   const paused = task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer)
   const [title, body] = WORDS[closingLang(transcript, task.goal)][paused ? 'paused' : task.state === 'done' ? 'done' : task.state === 'failed' ? 'failed' : task.question ? 'question' : 'approval']
-  return [`${label(name)}: ${title}`, body]
+  return [`${label(name)}: ${title}`, task.state === 'done' && firstSentence(transcript) || body]
 }
 
 export function notifyTask(task: DelegatedTask, broadcast: (event: EngramEvent) => void, level?: string, transcript: Said = [], name?: string): void {

@@ -241,3 +241,13 @@ it('forgets a finished task so its id starts quietly again', async () => {
   await teamReported([team('ms-i', one)], voice(), vi.fn(), 0)
   expect(mocks.show).not.toHaveBeenCalled()
 })
+
+it('a finished answer\'s notification reads its first sentence, without markup, and falls back to the fixed line when no answer is stored', () => {
+  const task = (id: string) => ({ id, state: 'done', goal: '정리', approvals: [], botId: 'bot-7' }) as unknown as DelegatedTask
+  notifyTask(task('n1'), vi.fn(), undefined, [{ role: 'user', text: '주간 지출 묶어 줘' }, { role: 'assistant', text: '**식비가 가장 컸어요.** 교통비는 지난주보다 줄었어요.\n\n| 항목 | 금액 |' }], '가온')
+  expect(mocks.last).toEqual({ title: '가온: 다 했어요', body: '식비가 가장 컸어요.' })
+  notifyTask(task('n2'), vi.fn(), undefined, [{ role: 'user', text: 'Sort the receipts' }, { role: 'assistant', text: '' }], 'Mina')
+  expect(mocks.last).toEqual({ title: 'Mina: Done', body: 'The answer is ready. Click to see it.' })
+  notifyTask({ ...task('n3'), state: 'failed' } as DelegatedTask, vi.fn(), undefined, [{ role: 'assistant', text: '여기까지 봤어요. 나머지는 못 봤어요.' }], '가온')
+  expect(mocks.last.body).toBe('눌러서 한 일과 남은 일을 확인해 보세요.')
+})

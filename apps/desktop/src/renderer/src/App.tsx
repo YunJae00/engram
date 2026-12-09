@@ -92,7 +92,11 @@ function useShownRoom(rows: ListRows | null, narrow: boolean) {
     return api.onEvent(e => { if (e.type === 'room:window') { heard = true; take(e.rooms) } })
   }, [])
   const detach = (room: string) => void api.roomOpen(room)
-  return { selected, detach, pick: (room: string) => { if (narrow || away.current.has(room)) detach(room); else select(room) } }
+  const pick = (room: string) => { if (narrow || away.current.has(room)) detach(room); else select(room) }
+  const picking = useRef(pick)
+  picking.current = pick
+  useEffect(() => api.onEvent(e => { if (e.type === 'room:pick') picking.current(e.room) }), [])
+  return { selected, detach, pick }
 }
 
 function MainPanes({ personName, notices, onSettings }: { personName: string; notices: ReactNode; onSettings(): void }) {
@@ -154,7 +158,6 @@ function MainShell() {
   }, [vaultReady])
 
   if (vaultReady && setup === undefined) return null
-  if (setup?.waiting) return <FirstSetup status={setup} />
   return <Windowed testId="list-shell">
     {vaultError ? (
       <div className="empty-view vault-failed" data-testid="vault-failed">
@@ -170,7 +173,7 @@ function MainShell() {
     ) : !vaultReady ? (
       <div className="empty-view vault-opening" data-testid="vault-opening">{t('shell.opening')}</div>
     ) : <MainPanes personName={personName} onSettings={() => setSettingsOpen(true)}
-      notices={<AppNotices engines={engines} enginesDetected={enginesDetected} pendingWork={pendingWork} update={update} vaultReady={vaultReady} onOpenSettings={() => setSettingsOpen(true)} />} />}
+      notices={<>{setup?.waiting && <FirstSetup status={setup} />}<AppNotices engines={engines} enginesDetected={enginesDetected} pendingWork={pendingWork} update={update} vaultReady={vaultReady} onOpenSettings={() => setSettingsOpen(true)} /></>} />}
     {settingsOpen && <Suspense fallback={null}><SettingsView onClose={() => setSettingsOpen(false)} /></Suspense>}
   </Windowed>
 }
