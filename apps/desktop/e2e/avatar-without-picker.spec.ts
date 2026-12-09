@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, windowSize } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault, CHAT_ID } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -51,7 +51,7 @@ test.describe('avatars without a picker', () => {
   test('the list, its + menu and a new bot room offer no avatar picker or photo upload', async () => {
     const { app, list } = await launch()
     await noPicker(list)
-    await expect(list.locator('input[type="file"]')).toHaveCount(0)
+    await expect(list.getByTestId('list-window').locator('input[type="file"]')).toHaveCount(0)
     await list.getByTestId('list-plus').click()
     const menu = list.getByTestId('list-plus-menu')
     await expect(menu.getByRole('menuitem')).toHaveCount(2)
@@ -65,8 +65,11 @@ test.describe('avatars without a picker', () => {
     await expect(menu).toHaveCount(0)
     const known = new Set(await list.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id)))
     await list.getByTestId('list-plus').click()
-    const [made] = await Promise.all([app.waitForEvent('window', { predicate: win => win.url().includes('#room/') }), list.getByTestId('list-new-bot').click()])
+    await list.getByTestId('list-new-bot').click()
+    await expect.poll(() => list.evaluate(async () => (await window.engram.botsList()).length)).toBe(known.size + 1)
+    const made = await shownRoom(list, await list.evaluate(async known => (await window.engram.botsList()).find(bot => !known.includes(bot.id))!.id, [...known]))
     await expect(made.getByTestId('room-view')).toBeAttached()
+    expect(app.windows()).toHaveLength(1)
     await noPicker(made)
     await expect(made.getByTestId('bot-empty').getByRole('tab')).toHaveCount(0)
     await expect(made.getByText('PNG', { exact: false })).toHaveCount(0)

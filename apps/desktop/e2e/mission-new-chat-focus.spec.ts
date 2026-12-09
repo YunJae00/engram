@@ -1,6 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { closeTestApp } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -33,7 +33,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await closeTestApp(app) })
 
-test('a new chat made with + opens its own room that takes the keyboard, another room keeps its draft, and a click in the composer returns focus; no pane grid exists', async () => {
+test('a new chat made with + shows its room in the main window and takes the keyboard, another room window keeps its draft, and a click in the composer returns focus; no pane grid exists', async () => {
   const other = await roomWindow(app, ids[0]!)
   for (const one of [list, other]) {
     for (const count of [1, 2, 4]) await expect(one.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
@@ -43,16 +43,17 @@ test('a new chat made with + opens its own room that takes the keyboard, another
   await otherInput.fill('Keep this draft')
 
   await list.getByTestId('list-plus').click()
-  const [fresh] = await Promise.all([
-    app.waitForEvent('window', { predicate: win => win.url().includes('#room/') && !ids.some(id => win.url().endsWith(`#room/${encodeURIComponent(id)}`)) }),
-    list.getByTestId('list-new-bot').click(),
-  ])
+  const count = app.windows().length, known = await list.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
+  await list.getByTestId('list-new-bot').click()
+  await expect.poll(() => list.evaluate(async () => (await window.engram.botsList()).length)).toBe(known.length + 1)
+  const fresh = await shownRoom(list, await list.evaluate(async known => (await window.engram.botsList()).find(bot => !known.includes(bot.id))!.id, known))
   await expect(fresh.getByTestId('room-view')).toBeVisible()
-  await fresh.setViewportSize({ width: 1600, height: 900 })
+  expect(app.windows()).toHaveLength(count)
+  await list.setViewportSize({ width: 1600, height: 900 })
   const input = fresh.getByTestId('bots-input')
   await expect(input).toHaveValue('')
   await expect(input).toBeFocused()
-  await fresh.keyboard.type('hello')
+  await list.keyboard.type('hello')
   await expect(input).toHaveValue('hello')
 
   await fresh.getByTestId('room-head').click()

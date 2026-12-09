@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -41,14 +41,14 @@ test.afterEach(async () => {
 })
 
 test.describe('list rows without an options menu', () => {
-  test('right-click opens only the profile sheet, F2 opens nothing, the row is not draggable, and the profile opens the room', async () => {
+  test('right-click opens only the profile sheet, F2 opens nothing, the row is not draggable, and the profile shows the room in the same window', async () => {
     const { app, page } = await launch('light')
     await expect(page.getByTestId('list-row-vis-budget')).not.toHaveAttribute('draggable')
     await expect(row(page, 'vis-budget')).not.toHaveAttribute('draggable')
     await row(page, 'vis-budget').focus()
     await page.keyboard.press('F2')
     await expect(menus(page)).toHaveCount(0)
-    await expect(page.getByTestId('list-window').locator('input')).toHaveCount(0)
+    await expect(page.getByTestId('list-window').locator('input:not([data-testid=list-search])')).toHaveCount(0)
     await expect(row(page, 'vis-budget')).toBeFocused()
     await row(page, 'vis-budget').click({ button: 'right' })
     await expect(menus(page)).toHaveCount(0)
@@ -57,11 +57,10 @@ test.describe('list rows without an options menu', () => {
     await expect(sheet).toContainText('Budget review')
     await expect(sheet.getByTestId('profile-role')).toHaveText('Checks the monthly numbers.')
     await expect(sheet.locator('input, textarea')).toHaveCount(0)
-    const [room] = await Promise.all([
-      app.waitForEvent('window', { predicate: win => win.url().endsWith('#room/vis-budget') }),
-      sheet.getByTestId('profile-chat').click(),
-    ])
+    await sheet.getByTestId('profile-chat').click()
+    const room = await shownRoom(page, 'vis-budget')
     await expect(sheet).toHaveCount(0)
+    expect(app.windows()).toHaveLength(1)
     await expect(room.getByTestId('bots-thread')).toContainText('January spending is within the plan')
     for (const id of ['bots-title-pill', 'bot-info-pane', 'avatar-picker']) await expect(room.getByTestId(id)).toHaveCount(0)
   })

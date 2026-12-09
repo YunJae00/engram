@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 import { contrastRatio, type Rgba } from './visual/spec.js'
 
@@ -42,7 +42,7 @@ async function ring(page: Page): Promise<{ width: string; style: string; ratio: 
   return { width: read.width, style: read.style, ratio: contrastRatio(rgba(read.color), read.layers.map(rgba)) }
 }
 
-test('list rows: Tab walks the rows in order, a 2px focus ring at 3:1, F2 opens nothing, and Enter opens the room, in light and dark', async () => {
+test('list rows: Tab walks the rows in order, a 2px focus ring at 3:1, F2 opens nothing, and Enter shows the room in the same window, in light and dark', async () => {
   test.setTimeout(180_000)
   for (const theme of ['light', 'dark'] as const) {
     const { app, dirs } = await launch(theme)
@@ -70,7 +70,7 @@ test('list rows: Tab walks the rows in order, a 2px focus ring at 3:1, F2 opens 
       await target.focus()
       await page.keyboard.press('F2')
       await expect(page.locator('[role="menu"], [role="dialog"]')).toHaveCount(0)
-      await expect(page.getByTestId('list-window').locator('input')).toHaveCount(0)
+      await expect(page.getByTestId('list-window').locator('input:not([data-testid=list-search])')).toHaveCount(0)
       expect(await focusedRow(page)).toBe('list-row-vis-new')
       await expect(page.getByTestId('list-row-vis-new')).toHaveText(/New helper/)
       await expect(page.getByTestId('list-row-vis-new')).not.toHaveAttribute('draggable')
@@ -81,10 +81,9 @@ test('list rows: Tab walks the rows in order, a 2px focus ring at 3:1, F2 opens 
       await expect(page.getByTestId('profile-sheet')).toHaveCount(0)
 
       await target.focus()
-      const [room] = await Promise.all([
-        app.waitForEvent('window', { predicate: win => win.url().endsWith('#room/vis-new') }),
-        page.keyboard.press('Enter'),
-      ])
+      await page.keyboard.press('Enter')
+      const room = await shownRoom(page, 'vis-new')
+      expect(app.windows()).toHaveLength(1)
       await expect(room.getByTestId('room-head')).toContainText('New helper')
     } finally {
       await closeTestApp(app)

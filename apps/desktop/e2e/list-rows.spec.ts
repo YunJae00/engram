@@ -136,7 +136,7 @@ test('+ and search stay in view while the long list scrolls', async () => {
   await body.evaluate(node => { node.scrollTop = node.scrollHeight })
   await expect.poll(() => body.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
   await expect(plus).toBeInViewport()
-  await expect(page.getByTestId('list-search-open')).toBeInViewport()
+  await expect(page.getByTestId('list-search')).toBeInViewport()
   expect(Math.abs((await plus.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1)
   await body.evaluate(node => { node.scrollTop = 0 })
 })

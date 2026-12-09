@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { vaultPaths } from 'core'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -15,7 +15,6 @@ const dirs: string[] = []
 const search = () => page.getByTestId('list-search')
 const rows = () => page.getByTestId('list-section-mine').locator('.list-row')
 async function find(query: string): Promise<void> {
-  if (!await search().count()) await page.getByTestId('list-search-open').click()
   await search().fill(query)
 }
 
@@ -44,12 +43,12 @@ test.describe.serial('list search', () => {
     for (const dir of dirs) await rm(dir, { recursive: true, force: true })
   })
 
-  test('search filters rows by name and by last line, not by label, and a found row opens its room with one click', async () => {
+  test('search filters rows by name and by last line, not by label, and a found row shows its room with one click', async () => {
     const listed = await rows().count()
     expect(await page.evaluate(async () => (await window.engram.botsList()).find(bot => bot.id === 'vis-budget')?.label)).toBe('Zqledger')
     await find('Zqledger')
     await expect(rows()).toHaveCount(0)
-    await expect(page.getByText('No matches', { exact: true })).toBeVisible()
+    await expect(page.getByText('No bots or chats found', { exact: true })).toBeVisible()
     await find('budget')
     await expect(rows()).toHaveCount(2)
     await expect(page.getByTestId('list-row-vis-budget')).toBeVisible()
@@ -59,18 +58,17 @@ test.describe.serial('list search', () => {
     await find('vegetables should go')
     await expect(rows()).toHaveCount(1)
     await expect(page.getByTestId('list-row-vis-chat')).toBeVisible()
-    const [room] = await Promise.all([
-      app.waitForEvent('window', { predicate: win => win.url().endsWith('#room/vis-chat') }),
-      page.getByTestId('list-row-vis-chat').locator('button').click(),
-    ])
+    await page.getByTestId('list-row-vis-chat').locator('button').click()
+    const room = await shownRoom(page, 'vis-chat')
+    expect(app.windows()).toHaveLength(1)
     await expect(room.getByTestId('bots-thread')).toContainText('Add a small vegetable patch near the shed.')
     await expect(search()).toHaveValue('vegetables should go')
     await search().press('Escape')
-    await expect(search()).toHaveCount(0)
+    await expect(search()).toHaveValue('')
     await expect(rows()).toHaveCount(listed)
   })
 
-  test('Esc during IME composition keeps the query; a plain Esc clears and closes the field', async () => {
+  test('Esc during IME composition keeps the query; a plain Esc clears the field and leaves it', async () => {
     await find('Budget')
     await search().evaluate(input => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
@@ -81,7 +79,8 @@ test.describe.serial('list search', () => {
     await expect(search()).toHaveValue('Budget')
     await expect(rows()).toHaveCount(2)
     await page.keyboard.press('Escape')
-    await expect(search()).toHaveCount(0)
+    await expect(search()).toHaveValue('')
+    await expect(search()).not.toBeFocused()
     await expect(rows()).toHaveCount(7)
   })
 
@@ -98,7 +97,8 @@ test.describe.serial('list search', () => {
   test('the list has no notifications bell; the footer keeps only my face and settings', async () => {
     await expect(page.getByTestId('notices-bell')).toHaveCount(0)
     const foot = page.locator('.list-foot')
-    await expect(foot.locator('button')).toHaveCount(1)
+    await expect(foot.locator('button')).toHaveCount(2)
+    await expect(foot.getByTestId('list-me')).toBeVisible()
     await expect(foot.getByTestId('list-settings')).toBeVisible()
     await expect(foot.getByTestId('list-settings')).toHaveAttribute('aria-label', 'Settings')
   })

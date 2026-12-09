@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -42,23 +42,21 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await closeTestApp(app) })
 
-test('an old, unopened conversation that sat in a collapsed folder is listed openly, found by its last line, and opens its room', async () => {
+test('an old, unopened conversation that sat in a collapsed folder is listed openly, found by its last line, and shows its room with one click', async () => {
   const targetRow = page.getByTestId(`list-row-${target.id}`), otherRow = page.getByTestId(`list-row-${other.id}`)
   await expect(targetRow).toBeVisible()
   await expect(otherRow).toBeVisible()
   await expect(page.getByText('Archive', { exact: true })).toHaveCount(0)
-  await page.getByTestId('list-search-open').click()
   await page.getByTestId('list-search').fill('견적서')
   await expect(targetRow).toBeVisible()
   await expect(otherRow).toHaveCount(0)
   await page.getByTestId('list-search').fill('QX-7731')
   await expect(targetRow).toHaveCount(0)
-  await expect(page.getByText('No matches', { exact: true })).toBeVisible()
+  await expect(page.getByText('No bots or chats found', { exact: true })).toBeVisible()
   await page.getByTestId('list-search').fill('Weekly sync')
-  const [room] = await Promise.all([
-    app.waitForEvent('window', { predicate: win => win.url().endsWith(`#room/${encodeURIComponent(target.id)}`) }),
-    targetRow.locator('button').click(),
-  ])
+  await targetRow.locator('button').click()
+  const room = await shownRoom(page, target.id)
+  expect(app.windows()).toHaveLength(1)
   await expect(room.getByTestId('bots-thread')).toContainText('QX-7731 agenda is drafted.')
   await page.getByTestId('list-search').press('Escape')
   await page.getByTestId('list-tab-chats').click()

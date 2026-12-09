@@ -120,3 +120,11 @@ it('adding a friend reads as three numbered steps on both sides, with only the f
   expect(html).toMatch(/class="lucide[^"]* spin"/)
   expect(html).not.toContain('data-testid="friend-paste"')
 })
+
+it('nothing asks for the list or shows a room before the data folder is open: the shell that waits for it holds neither call', () => {
+  const app = readFileSync(fileURLToPath(new URL('../src/renderer/src/App.tsx', import.meta.url)), 'utf8')
+  const waiting = app.slice(app.indexOf('function MainShell()'), app.indexOf('export function App()'))
+  expect(waiting).toContain('!vaultReady ?')
+  expect(waiting).toContain('<MainPanes ')
+  expect(waiting).not.toMatch(/useListRows\(|useShownRoom\(|roomShow\(|roomsList\(/)
+})

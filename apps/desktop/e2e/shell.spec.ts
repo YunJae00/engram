@@ -1,6 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { openSettings } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { addRoutine, createCard, createNote, initVault, parseNote, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -73,6 +73,7 @@ test.beforeAll(async () => {
     },
   })
   page = await listWindow(app)
+  await shownRoom(page, await page.evaluate(async () => (await window.engram.botsList()).find(bot => bot.primary)!.id))
   room = await roomWindow(app)
   page.on('pageerror', (err) => console.error('[renderer pageerror]', err))
   page.on('console', (msg) => {
@@ -89,10 +90,11 @@ async function closeSettings() {
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
 }
 
-test('boots into the list window and opens the lead in its own room window', async () => {
+test('boots into the main window with the lead beside the list, and the lead then moves into its own room window', async () => {
   await expect(page.getByTestId('list-shell')).toBeVisible()
   await expect(page.getByTestId('list-window')).toBeVisible()
   await expect(page.getByTestId('list-profile')).toBeVisible()
+  await expect(page.getByTestId('main-empty')).toBeVisible()
   await expect(room.getByTestId('room-shell')).toBeAttached()
   await expect(room.getByTestId('room-view')).toBeAttached()
   await expect(room.getByTestId('bots-input')).toBeAttached()
@@ -106,11 +108,12 @@ test('no engine puts no banner over the list or the room and Settings opens from
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
 })
 
-test('the list head holds only search, plus, the profile, the tabs and settings', async () => {
+test('the list holds only plus in its head, the profile, search and the tabs above the rows, and my face and settings in its foot', async () => {
   await expect(page.getByTestId('engram-menu-button')).toHaveCount(0)
-  const head = page.locator('.list-head')
-  expect(await head.getByRole('button').evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))).toEqual(['list-search-open', 'list-plus', 'list-tab-people', 'list-tab-chats'])
-  await expect(page.locator('.list-foot').getByRole('button')).toHaveCount(1)
+  const ids = (box: string) => page.locator(box).evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))
+  expect(await ids('.list-head button')).toEqual(['list-plus'])
+  expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-profile', 'list-search', 'list-tab-people', 'list-tab-chats'])
+  expect(await ids('.list-foot button')).toEqual(['list-me', 'list-settings'])
   await expect(page.getByTestId('list-settings')).toBeVisible()
   await expect(page.getByTestId('list-window')).not.toContainText(/workspace/i)
   await expect(page.locator('summary')).toHaveCount(0)
@@ -132,7 +135,7 @@ test('help lives in Settings without duplicate quick actions', async () => {
 
 test('there is no notes screen; the list has no message box and typing happens in a bot room', async () => {
   for (const shown of windows()) for (const id of ['sky-view', 'note-sheet', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
-  await expect(page.locator('textarea')).toHaveCount(0)
+  await expect(page.getByTestId('list-window').locator('textarea')).toHaveCount(0)
   await expect(room.locator('textarea')).not.toHaveCount(0)
   expect((await page.evaluate(() => window.engram.listNotes())).map(one => one.id)).toContain('n-hello-0001')
 })
@@ -221,7 +224,7 @@ test('the list has no folders, no drag, no keyboard rename and no row menu', asy
   await expect(page.locator('.list-row[data-insert], .sidebar-drop-target')).toHaveCount(0)
   await item(ids[0]!).locator('button').focus()
   await page.keyboard.press('F2')
-  await expect(page.locator('.list-body input')).toHaveCount(0)
+  await expect(page.locator('.list-body input:not([data-testid=list-search])')).toHaveCount(0)
   await expect(item(ids[0]!)).toContainText('chat Alpha')
   await page.reload()
   await expect(page.getByTestId('list-window')).toBeVisible()

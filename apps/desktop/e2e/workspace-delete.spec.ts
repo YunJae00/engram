@@ -3,7 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 
 test('two workspaces open as one: the other one\'s bots, conversations and notes are here and its folder is untouched', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -19,8 +19,8 @@ test('two workspaces open as one: the other one\'s bots, conversations and notes
     await writeFile(join(paths.notes, `${note}.md`), `---\nid: ${note}\ntype: note\nstatus: current\ncreated: 2026-11-01T00:00:00.000Z\n---\n# ${note}\n`)
     return paths
   }
-  await seed(root, [bot('bot-a-1', 'Chief', { primary: true }), bot('bot-a-2', 'Kim', { label: 'Research' })], { 'bot-a-1': 'Hello from the open workspace.' }, 'n-here-1')
-  const work = await seed(other, [bot('bot-a-1', 'Chief', { primary: true }), bot('bot-b-9', 'Park', { label: 'Design' })], { 'bot-a-1': 'Hello from the other chief.', 'bot-b-9': 'Park reporting from the other workspace.' }, 'n-there-1')
+  await seed(root, [bot('bot-a-1', 'Chief', { primary: true }), bot('bot-a-2', 'Kim', { label: 'Research' })], { 'bot-a-1': 'Hello from the open side.' }, 'n-here-1')
+  const work = await seed(other, [bot('bot-a-1', 'Chief', { primary: true }), bot('bot-b-9', 'Park', { label: 'Design' })], { 'bot-a-1': 'Hello from the other chief.', 'bot-b-9': 'Park reporting from the other side.' }, 'n-there-1')
   const before = JSON.stringify([await readdir(work.notes), await readFile(join(work.cache, 'bots.json'), 'utf8'), await readdir(join(work.cache, 'bot-chats'))])
   await mkdir(userData)
   const registry = { current: 'test', vaults: [
@@ -42,7 +42,7 @@ test('two workspaces open as one: the other one\'s bots, conversations and notes
     expect(bots.filter(one => one.primary).map(one => one.id)).toEqual(['bot-a-1'])
     const park = bots.find(one => one.name === 'Park')!
     await mine.getByTestId(`list-row-${park.id}`).locator('button').click()
-    await expect((await roomWindow(app, park.id)).getByTestId('bots-thread')).toContainText('Park reporting from the other workspace.')
+    await expect((await shownRoom(page, park.id)).getByTestId('bots-thread')).toContainText('Park reporting from the other side.')
     const merged = await initVault(root, { git: false })
     expect((await readdir(merged.notes)).sort()).toEqual(['n-here-1.md', 'n-there-1.md'])
     expect(JSON.stringify([await readdir(work.notes), await readFile(join(work.cache, 'bots.json'), 'utf8'), await readdir(join(work.cache, 'bot-chats'))])).toBe(before)

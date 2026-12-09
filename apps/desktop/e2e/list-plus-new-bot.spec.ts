@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -40,7 +40,7 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('+ opens a menu of exactly two items; New bot makes an untitled bot and opens its room with no dialog', async () => {
+test('+ opens a menu of exactly two items; New bot makes an untitled bot and shows its room in the same window with no dialog', async () => {
   const before = await botList()
   await plus().click()
   await expect(menu()).toBeVisible()
@@ -51,12 +51,11 @@ test('+ opens a menu of exactly two items; New bot makes an untitled bot and ope
   await expect(menu()).toHaveCount(0)
   expect((await botList()).length).toBe(before.length)
 
-  const opened = app!.waitForEvent('window', { predicate: win => win.url().includes('#room/') })
   await plus().click()
   await page.getByTestId('list-new-bot').click()
-  const room = await opened, bot = await created(before)
+  const bot = await created(before), room = await shownRoom(page, bot.id)
   expect(bot.name).toBe('New bot')
-  expect(room.url().endsWith(`#room/${encodeURIComponent(bot.id)}`)).toBe(true)
+  await expect(page.getByTestId(`list-row-${bot.id}`).locator('button')).toHaveAttribute('aria-current', 'true')
   await expect(room.getByTestId('room-view')).toBeAttached()
   await expect(room.getByTestId('bots-input')).toBeFocused()
   for (const gone of ['create-bot-dialog', 'create-bot-name', 'create-bot-submit']) {
@@ -65,7 +64,7 @@ test('+ opens a menu of exactly two items; New bot makes an untitled bot and ope
   }
   await expect(menu()).toHaveCount(0)
   await expect(page.getByTestId(`list-row-${bot.id}`)).toBeVisible()
-  expect(app!.windows()).toHaveLength(2)
+  expect(app!.windows()).toHaveLength(1)
 })
 
 test('arrow keys move through the two items, Enter on New bot creates exactly one bot, and Cmd/Ctrl+N makes another', async () => {
@@ -81,17 +80,18 @@ test('arrow keys move through the two items, Enter on New bot creates exactly on
   await expect(page.getByTestId('list-new-bot')).toBeFocused()
   await page.keyboard.press('Enter')
   const first = await created(before)
-  await expect.poll(() => rooms().length).toBe(1)
+  await shownRoom(page, first.id)
   await page.waitForTimeout(400)
   expect((await botList()).length).toBe(before.length + 1)
   await page.bringToFront()
   await page.keyboard.press('ControlOrMeta+n')
   const second = await created([...before, first])
   expect(second.name).toBe('New bot')
-  await expect.poll(() => rooms().length).toBe(2)
+  await shownRoom(page, second.id)
+  expect(rooms()).toHaveLength(0)
 })
 
-test('a failed create makes no bot and opens no room', async () => {
+test('a failed create makes no bot, opens no room and leaves the shown room alone', async () => {
   const before = (await botList()).length
   await app!.evaluate(({ ipcMain }) => { ipcMain.removeHandler('bots:create'); ipcMain.handle('bots:create', () => { throw new Error('no') }) })
   await plus().click()
@@ -99,5 +99,6 @@ test('a failed create makes no bot and opens no room', async () => {
   await page.waitForTimeout(400)
   expect((await botList()).length).toBe(before)
   expect(rooms()).toHaveLength(0)
+  await shownRoom(page, 'vis-primary')
   await expect(page.getByTestId('list-window')).toBeVisible()
 })

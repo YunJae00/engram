@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, windowPng } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 let app: ElectronApplication, page: Page, room: Page, botId: string
@@ -74,17 +74,21 @@ test('the plus menu opened by pointer closes on Esc', async () => {
   await expect(menu()).toHaveCount(0)
 })
 
-test('the old palette shortcut opens nothing, and New bot opens a room with no dialog to dismiss', async () => {
+test('the old palette shortcut opens nothing, and New bot shows its room in place with no dialog to dismiss', async () => {
   await page.keyboard.press('ControlOrMeta+Shift+P')
   await expect(page.getByTestId('palette-input')).toHaveCount(0)
   const before = await page.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
   await page.getByTestId('list-plus').click()
-  const [opened] = await Promise.all([app.waitForEvent('window', { predicate: win => win.url().includes('#room/') }), page.getByTestId('list-new-bot').click()])
-  await expect(opened.getByTestId('room-view')).toBeAttached()
-  for (const shown of [page, opened]) await expect(shown.getByTestId('create-bot-dialog')).toHaveCount(0)
-  await expect(menu()).toHaveCount(0)
+  const count = app.windows().length
+  await page.getByTestId('list-new-bot').click()
+  await expect.poll(() => page.evaluate(async () => (await window.engram.botsList()).length)).toBe(before.length + 1)
   const after = await page.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
   expect(after.filter(id => !before.includes(id))).toHaveLength(1)
+  const opened = await shownRoom(page, after.find(id => !before.includes(id))!)
+  await expect(opened.getByTestId('room-view')).toBeAttached()
+  await expect(page.getByTestId('create-bot-dialog')).toHaveCount(0)
+  await expect(menu()).toHaveCount(0)
+  expect(app.windows()).toHaveLength(count)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('list-window')).toBeVisible()
 })
@@ -121,14 +125,15 @@ test('IME composition Esc is ignored by an open sheet', async () => {
   await expect(sheet()).toHaveCount(0)
 })
 
-test('the search field keeps its own Esc: it clears and closes the search only', async () => {
-  await page.getByTestId('list-search-open').click()
+test('the search field keeps its own Esc: it clears and leaves the search only', async () => {
   const search = page.getByTestId('list-search')
+  await page.keyboard.press('ControlOrMeta+f')
   await typesInto(search, 'Overlay')
   await expect(page.getByTestId(`list-row-${seats[1]!}`)).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(search).toHaveCount(0)
-  await expect(page.getByTestId('list-search-open')).toBeVisible()
+  await expect(search).toHaveValue('')
+  await expect(search).not.toBeFocused()
+  await expect(search).toBeVisible()
   await expect(page.getByTestId(`list-row-${seats[1]!}`)).toBeVisible()
 })
 
@@ -144,12 +149,13 @@ test('a wide room and a resize keep one chat with no sidebar', async () => {
   await expect(composer()).toBeVisible()
 })
 
-test('Chat on a profile opens that room, closes the sheet and the room composer takes typing', async () => {
+test('Chat on the profile of a bot that has its own window goes to that one window, closes the sheet and the room composer takes typing', async () => {
   await expect(room.locator('.mission-tile')).toHaveCount(0)
   await row().click({ button: 'right' })
   await page.getByTestId('profile-chat').click()
   await expect(sheet()).toHaveCount(0)
   expect(app.windows().filter(win => win.url().endsWith(`#room/${encodeURIComponent(botId)}`))).toHaveLength(1)
+  await expect(row()).not.toHaveAttribute('aria-current', 'true')
   await composer().click()
   await typesInto(composer(), 'single')
   await room.keyboard.press('Escape')

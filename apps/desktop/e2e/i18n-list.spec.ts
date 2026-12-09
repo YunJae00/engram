@@ -27,12 +27,12 @@ async function measure(theme: typeof THEMES[number], lang: 'en' | 'ko'): Promise
       ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
     } })
     const page = await listWindow(app)
-    await windowSize(app, page, 380, 720)
+    await windowSize(app, page, 1040, 720)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const words = WORDS[lang]
     await expect(page.getByTestId('list-section-mine').locator('.list-section-head')).toHaveText(words.mine)
     await expect(page.getByTestId('list-settings')).toHaveAttribute('aria-label', words.settings)
-    await expect(page.getByTestId('list-search-open')).toHaveAttribute('aria-label', words.search)
+    await expect(page.getByTestId('list-search')).toHaveAttribute('aria-label', words.search)
     await expect(page.getByTestId('list-plus')).toHaveAttribute('aria-label', words.add)
     await expect(page.getByTestId('list-tab-people')).toHaveText(words.people)
     await expect(page.getByTestId('list-tab-chats')).toHaveText(words.chats)

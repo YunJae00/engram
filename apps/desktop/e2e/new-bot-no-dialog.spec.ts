@@ -1,10 +1,10 @@
-import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { characterIndex, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -31,14 +31,16 @@ async function launch(theme: 'light' | 'dark', engine = 'none'): Promise<{ app: 
 
 const bots = (page: Page) => page.evaluate(() => window.engram.botsList())
 
-async function newBot(app: ElectronApplication, list: Page): Promise<Page> {
+async function newBot(app: ElectronApplication, list: Page): Promise<{ room: Locator; id: string }> {
+  const ids = new Set((await bots(list)).map(one => one.id))
   await list.getByTestId('list-plus').click()
-  const [room] = await Promise.all([
-    app.waitForEvent('window', { predicate: win => win.url().includes('#room/') }),
-    list.getByTestId('list-new-bot').click(),
-  ])
+  await list.getByTestId('list-new-bot').click()
+  await expect.poll(async () => (await bots(list)).filter(one => !ids.has(one.id)).length).toBe(1)
+  const id = (await bots(list)).find(one => !ids.has(one.id))!.id
+  const room = await shownRoom(list, id)
   await expect(room.getByTestId('room-view')).toBeAttached()
-  return room
+  expect(app.windows()).toHaveLength(1)
+  return { room, id }
 }
 
 test.afterEach(async () => {
@@ -47,10 +49,10 @@ test.afterEach(async () => {
 })
 
 test.describe('new bot without a dialog', () => {
-  test('New bot opens its room at once with no dialog or form, in light and dark', async () => {
+  test('New bot shows its room at once in the same window with no dialog or form, in light and dark', async () => {
     for (const theme of ['light', 'dark'] as const) {
       const { app, list } = await launch(theme)
-      const room = await newBot(app, list)
+      const { room } = await newBot(app, list)
       for (const page of [list, room]) await expect(page.locator(FORM)).toHaveCount(0)
       await expect(list.getByTestId('list-plus-menu')).toHaveCount(0)
       await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
@@ -63,11 +65,12 @@ test.describe('new bot without a dialog', () => {
     const { app, list } = await launch('light', 'mock')
     const before = await bots(list)
     const ids = new Set(before.map(one => one.id))
-    const room = await newBot(app, list)
+    const { room, id } = await newBot(app, list)
     await expect.poll(async () => (await bots(list)).filter(one => !ids.has(one.id)).length).toBe(1)
     const created = (await bots(list)).find(one => !ids.has(one.id))!
     const prev = before.at(-1)!
-    expect(room.url()).toContain(`#room/${encodeURIComponent(created.id)}`)
+    expect(created.id).toBe(id)
+    await expect(list.getByTestId(`list-row-${id}`).locator('button')).toHaveAttribute('aria-current', 'true')
     expect(created.name).toBe('New bot')
     expect(created.avatar).toEqual({ character: defaultCharacter(created.id, characterIndex(resolveCharacter(prev.id, prev.avatar))) })
     expect(created.templateId).toBeFalsy()
@@ -75,18 +78,17 @@ test.describe('new bot without a dialog', () => {
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
     await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
     await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar`)).toHaveAttribute('data-hue', /^[0-7]$/)
-    await room.waitForTimeout(1000)
+    await list.waitForTimeout(1000)
     await expect(room.locator('.bubble-turn.mine')).toHaveCount(0)
   })
 
   test('there is no avatar picker or photo upload; a stored face still shows in the room', async () => {
     const { app, list } = await launch('light')
-    const room = await newBot(app, list)
+    const { room, id } = await newBot(app, list)
     for (const page of [list, room]) {
       await expect(page.getByTestId('avatar-picker')).toHaveCount(0)
       await expect(page.locator('input[type="file"]')).toHaveCount(0)
     }
-    const id = decodeURIComponent(room.url().split('#room/')[1]!)
     await list.evaluate(one => window.engram.botUpdate(one, { avatar: { character: 'orb-blue' } }), id)
     await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ character: 'orb-blue' })
     await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
@@ -94,7 +96,7 @@ test.describe('new bot without a dialog', () => {
 
   test('first paint of the new room shows the face, the name and the input only', async () => {
     const { app, list } = await launch('light')
-    const room = await newBot(app, list)
+    const { room } = await newBot(app, list)
     await expect(room.locator('[data-testid="bot-empty"] .avatar')).toBeVisible()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toBeVisible()
     await expect(room.getByTestId('bots-input')).toBeVisible()

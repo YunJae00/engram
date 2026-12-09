@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, createBotFromPlus } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const LINK = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`, 'g')
@@ -63,9 +63,10 @@ test('two apps become friends by an invite and a reply over the real link, and e
   const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
   const row = shop.list.getByTestId('list-section-friend').getByTestId(`list-row-${id}`).locator('button')
   await expect(row).toHaveCount(1, { timeout: 30_000 })
-  const opened = shop.app.waitForEvent('window', { predicate: win => win.url().endsWith(`#room/${id}`) })
+  const windows = shop.app.windows().length
   await row.click()
-  const room = await opened
+  const room = await shownRoom(shop.list, id)
+  await expect(row).toHaveAttribute('aria-current', 'true')
   await expect(room.getByTestId('room-view')).toBeVisible()
   await expect(room.getByTestId('room-view')).toHaveAttribute('data-kind', 'friend')
   await expect(room.getByTestId('room-thread')).toHaveCount(1)
@@ -73,9 +74,8 @@ test('two apps become friends by an invite and a reply over the real link, and e
   await expect(room.getByTestId('bots-thread')).toHaveCount(0)
   await expect(room.getByTestId('list-window')).toHaveCount(0)
   await expect(shop.page.getByTestId('bots-thread')).toBeVisible()
-  const windows = shop.app.windows().length
   await row.click()
-  await room.waitForTimeout(1_000)
+  await shop.list.waitForTimeout(1_000)
   expect(shop.app.windows().length).toBe(windows)
 
   await room.getByTestId('bots-input').fill('What did your team finish this week?')
@@ -97,9 +97,8 @@ test('after one app is closed and started again, the two reach each other from s
   const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
   const row = shop.list.getByTestId(`list-row-${id}`).locator('button')
   await expect(row).toHaveCount(1, { timeout: 30_000 })
-  const opened = shop.app.waitForEvent('window', { predicate: win => win.url().endsWith(`#room/${id}`) })
   await row.click()
-  const room = await opened
+  const room = await shownRoom(shop.list, id)
   await room.getByTestId('bots-input').fill('Is the bench finished?')
   await room.getByTestId('bots-input').press('Enter')
   await expect.poll(async () => (await readBotTranscript(shop.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length, { timeout: 120_000 }).toBe(1)

@@ -93,8 +93,8 @@ function useShownRoom(rows: ListRows | null, narrow: boolean) {
   return { selected, detach, pick: (room: string) => { if (narrow || away.has(room)) detach(room); else select(room) } }
 }
 
-function MainShell() {
-  const { engines, pendingWork, vaultReady, vaultError, enginesDetected, showToast } = useShellState()
+function MainPanes({ personName, notices, onSettings }: { personName: string; notices: ReactNode; onSettings(): void }) {
+  const { showToast } = useShellState()
   const rows = useListRows()
   const narrow = useNarrow()
   const { selected, pick, detach } = useShownRoom(rows, narrow)
@@ -112,6 +112,24 @@ function MainShell() {
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
   }
+  useEffect(() => api.onEvent((e) => {
+    if (e.type === 'task:notice' && shown.current && e.foreground?.lane === `bot-${shown.current}`) showToast(takenNotice(shown.current, e.foreground.app))
+  }), [showToast])
+  return <div className="main-shell" data-testid="main-shell" data-narrow={narrow || undefined} style={{ '--sidebar-width': `${width}px` } as CSSProperties}>
+    <ListBody rows={rows} personName={personName} selected={narrow ? null : selected} notices={notices} onPick={pick} onDetach={detach} onSettings={onSettings} />
+    {!narrow && <>
+      <div className="main-divider" role="separator" aria-orientation="vertical" onMouseDown={drag} />
+      <main className="main-room" data-testid="main-room">
+        {selected
+          ? <Suspense fallback={null}><RoomView key={selected} room={selected} rows={rows} /></Suspense>
+          : rows && <p className="main-empty" data-testid="main-empty">{t('main.pick')}</p>}
+      </main>
+    </>}
+  </div>
+}
+
+function MainShell() {
+  const { engines, pendingWork, vaultReady, vaultError, enginesDetected, showToast } = useShellState()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [update, setUpdate] = useState<UpdateCheckDto | null>(null)
   const [personName, setPersonName] = useState('')
@@ -122,7 +140,6 @@ function MainShell() {
       if (e.type === 'update:changed') setUpdate(e.update)
       else if (e.type === 'settings:changed' && e.settings.personName !== undefined) setPersonName(e.settings.personName)
       else if (e.type === 'task:notice' && !e.foreground) showToast(e.message)
-      else if (e.type === 'task:notice' && shown.current && e.foreground?.lane === `bot-${shown.current}`) showToast(takenNotice(shown.current, e.foreground.app))
       else if (e.type === 'brain:setup') setSettingsOpen(true)
     })
   }, [showToast])
@@ -150,18 +167,8 @@ function MainShell() {
       </div>
     ) : !vaultReady ? (
       <div className="empty-view vault-opening" data-testid="vault-opening">{t('shell.opening')}</div>
-    ) : <div className="main-shell" data-testid="main-shell" data-narrow={narrow || undefined} style={{ '--sidebar-width': `${width}px` } as CSSProperties}>
-      <ListBody rows={rows} personName={personName} selected={narrow ? null : selected} onPick={pick} onDetach={detach} onSettings={() => setSettingsOpen(true)}
-        notices={<AppNotices engines={engines} enginesDetected={enginesDetected} pendingWork={pendingWork} update={update} vaultReady={vaultReady} onOpenSettings={() => setSettingsOpen(true)} />} />
-      {!narrow && <>
-        <div className="main-divider" role="separator" aria-orientation="vertical" onMouseDown={drag} />
-        <main className="main-room" data-testid="main-room">
-          {selected
-            ? <Suspense fallback={null}><RoomView key={selected} room={selected} rows={rows} /></Suspense>
-            : rows && <p className="main-empty" data-testid="main-empty">{t('main.pick')}</p>}
-        </main>
-      </>}
-    </div>}
+    ) : <MainPanes personName={personName} onSettings={() => setSettingsOpen(true)}
+      notices={<AppNotices engines={engines} enginesDetected={enginesDetected} pendingWork={pendingWork} update={update} vaultReady={vaultReady} onOpenSettings={() => setSettingsOpen(true)} />} />}
     {settingsOpen && <Suspense fallback={null}><SettingsView onClose={() => setSettingsOpen(false)} /></Suspense>}
   </Windowed>
 }

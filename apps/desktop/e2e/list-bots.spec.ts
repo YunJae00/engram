@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -43,7 +43,7 @@ test.describe.serial('list bots', () => {
     await expect(mine.getByTestId('list-row-vis-primary')).toContainText('Three things: the garden plan')
   })
 
-  test('a row shows its time and last line, a right-click opens its profile, and a click opens its room', async () => {
+  test('a row shows its time and last line, a right-click opens its profile, and a click shows its room in the same window', async () => {
     const row = page.getByTestId('list-row-vis-budget')
     await expect(row.locator('.list-row-time')).not.toHaveText('')
     await expect(row.locator('.list-row-line')).toHaveText('January spending is within the plan; groceries ran slightly over.')
@@ -52,16 +52,16 @@ test.describe.serial('list bots', () => {
     await expect(page.getByTestId('profile-sheet')).toContainText('Budget review')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('profile-sheet')).toHaveCount(0)
-    const [room] = await Promise.all([
-      app!.waitForEvent('window', { predicate: win => win.url().endsWith('#room/vis-budget') }),
-      row.locator('button').click(),
-    ])
+    await row.locator('button').click()
+    const room = await shownRoom(page, 'vis-budget')
+    await expect(row.locator('button')).toHaveAttribute('aria-current', 'true')
+    expect(app!.windows()).toHaveLength(1)
     await expect(room.getByTestId('bots-thread')).toHaveAttribute('data-room', 'vis-budget')
     await expect(room.getByTestId('bots-thread')).toContainText('January spending is within the plan')
     await expect(room.getByTestId('room-head')).toContainText('Budget review')
   })
 
-  test('the hidden bot opens its room like any other', async () => {
+  test('the hidden bot opens its room window like any other', async () => {
     const room = await roomWindow(app!, 'vis-hidden')
     await expect(room.getByTestId('room-head')).toContainText('Old archive')
     await expect(room.getByTestId('bots-input')).toBeVisible()

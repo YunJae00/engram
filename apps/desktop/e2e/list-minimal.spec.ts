@@ -55,7 +55,7 @@ test.describe.serial('minimal list', () => {
     await body.click({ button: 'right', position: { x: 20, y: (await body.boundingBox())!.height - 6 } })
     for (const gone of ['sidebar-new-folder', 'sidebar-space-new-folder', 'list-plus-menu']) await expect(page.getByTestId(gone)).toHaveCount(0)
     await expect(page.locator('[role="menu"], .sidebar-folder-create')).toHaveCount(0)
-    await expect(body.locator('input')).toHaveCount(0)
+    await expect(body.locator('input:not([data-testid=list-search])')).toHaveCount(0)
     await expect(heads).toHaveCount(1)
   })
 

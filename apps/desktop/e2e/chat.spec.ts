@@ -1,6 +1,6 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { closeTestApp, createBotFromPlus, openSettings, sendEngramEvent, windowPng, windowSize } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { appendBotTurn, createBot, createNote, initVault, recordBotSites, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -66,7 +66,7 @@ test('create a bot, ask it, and watch the answer stream in', async () => {
   const answer = page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()
   await expect(answer).toContainText('Record this if you want it kept', { timeout: 30_000 })
 })
-test('a reload keeps every chat, a new bot opens a room with no welcome, and long titles and code render', async () => {
+test('a reload keeps every chat, a new bot shows its room in the same window with no welcome, and long titles and code render', async () => {
   const previous = await list.evaluate(() => window.engram.botsList())
   await list.reload()
   await expect(list.getByTestId('list-window')).toBeVisible()
@@ -75,13 +75,15 @@ test('a reload keeps every chat, a new bot opens a room with no welcome, and lon
   await screenshot('ui-list.png', list)
   const windows = app.windows().length
   await list.getByTestId('list-plus').click()
-  const [fresh] = await Promise.all([app.waitForEvent('window'), list.getByTestId('list-new-bot').click()])
+  await list.getByTestId('list-new-bot').click()
+  await expect.poll(async () => (await list.evaluate(() => window.engram.botsList())).length).toBe(previous.length + 1)
+  const fresh = await shownRoom(list, (await list.evaluate(() => window.engram.botsList())).find(one => !previous.some(old => old.id === one.id))!.id)
   await expect(fresh.getByTestId('room-view')).toBeAttached()
-  expect(app.windows().length).toBe(windows + 1)
+  expect(app.windows().length).toBe(windows)
   await expect(fresh.locator('[data-testid="bot-welcome"], [data-testid="welcome-input"], .welcome-starters')).toHaveCount(0)
   await expect(fresh.getByTestId('bot-empty')).toBeVisible()
   await expect(fresh.locator('.topbar')).toHaveCount(0)
-  await screenshot('ui-new-room.png', fresh)
+  await screenshot('ui-new-room.png', list)
   await fresh.getByTestId('bots-input').fill('Summarize our deploy procedure')
   await fresh.getByTestId('bots-input-send').click()
   await expect(fresh.getByTestId('bot-empty')).toHaveCount(0)

@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const LINK = new RegExp(`^${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+$`)
@@ -71,15 +71,15 @@ test('two people become friends through the add-friend sheet, and one sees the o
   expect(reply).not.toBe(invite)
 
   await give.getByTestId('friend-paste').fill(reply)
-  await give.getByTestId('friend-open').click()
-  await expect(give.getByTestId('friend-outcome')).toHaveAttribute('data-ok', 'true')
-  await expect(give.getByTestId('friend-outcome')).toContainText('Haram')
-  await expect(take.getByTestId('friend-outcome')).toHaveAttribute('data-ok', 'true')
-  await expect(take.getByTestId('friend-outcome')).toContainText('Sodam')
+  await Promise.all([
+    expect(give.locator('[data-testid=friend-outcome][data-ok=true]')).toContainText('Haram'),
+    expect(take.locator('[data-testid=friend-outcome][data-ok=true]')).toContainText('Sodam'),
+    give.getByTestId('friend-open').click(),
+  ])
   await expect(take.locator('.friend-code')).toHaveCount(0)
   await expect(give.locator('.friend-code')).toHaveCount(0)
-  await far.list.keyboard.press('Escape')
-  await near.list.keyboard.press('Escape')
+  await expect(take).toHaveCount(0)
+  await expect(give).toHaveCount(0)
 
   await expect.poll(async () => (await readFriends(far.paths)).friends.map(one => [one.owner, one.status]), { timeout: 30_000 }).toEqual([['Sodam', 'active']])
   const section = near.list.getByTestId('list-section-friend')
@@ -89,9 +89,9 @@ test('two people become friends through the add-friend sheet, and one sees the o
   const row = section.locator('.list-row', { hasText: 'Chisel' })
   const id = (await row.getAttribute('data-testid'))!.replace('list-row-', '')
   expect(id).toMatch(/^friend-[0-9a-f]{16}-bot-/)
-  const opened = near.app.waitForEvent('window', { predicate: win => win.url().endsWith(`#room/${encodeURIComponent(id)}`) })
   await row.locator('button').click()
-  const room = await opened
+  const room = await shownRoom(near.list, id)
+  expect(near.app.windows().filter(win => win.url().includes('#room/'))).toHaveLength(0)
   await expect(room.getByTestId('room-head')).toContainText('Chisel')
   await expect(room.getByTestId('room-head')).toContainText('Haram')
   await room.getByTestId('bots-input').fill('How is the finishing going?')

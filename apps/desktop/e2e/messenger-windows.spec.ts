@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 let app: ElectronApplication | undefined
@@ -15,7 +15,7 @@ test.afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true })
 })
 
-test('an old data folder opens on the list, each row opens one room window, and the room answers', async () => {
+test('an old data folder opens on the list beside the lead\'s room, a click shows a room in place, a double click gives it one room window, and the room answers', async () => {
   await mkdir(TMP, { recursive: true })
   const root = await mkdtemp(join(TMP, 'e2e-messenger-')), userData = await mkdtemp(join(TMP, 'e2e-messenger-profile-')), mock = await mkdtemp(join(TMP, 'e2e-messenger-mock-'))
   dirs.push(root, userData, mock)
@@ -50,11 +50,19 @@ test('an old data folder opens on the list, each row opens one room window, and 
   expect(await readFile(join(paths.cache, 'sidebar-layout.json'), 'utf8')).toBe(layout)
   expect(app.windows()).toHaveLength(1)
 
+  const lead = bots.find(bot => bot.primary)!.id
+  await shownRoom(list, lead)
+  await mine.getByTestId(`list-row-${garden.id}`).locator('button').click()
+  const shown = await shownRoom(list, garden.id)
+  await expect(shown.getByTestId('bots-thread')).toContainText('Tulips along the fence in March.')
+  expect(app.windows()).toHaveLength(1)
+
   const hash = `#room/${encodeURIComponent(garden.id)}`
   const [room] = await Promise.all([
     app.waitForEvent('window', { predicate: win => win.url().endsWith(hash) }),
-    mine.getByTestId(`list-row-${garden.id}`).locator('button').click(),
+    mine.getByTestId(`list-row-${garden.id}`).locator('button').dblclick(),
   ])
+  await shownRoom(list, lead)
   await expect(room.getByTestId('room-view')).toBeAttached()
   await expect(room.getByTestId('bots-thread')).toHaveAttribute('data-room', garden.id)
   await expect(room.getByTestId('bots-thread')).toContainText('Tulips along the fence in March.')

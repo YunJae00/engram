@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, shownRoom } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -32,44 +32,47 @@ test.afterAll(async () => { await closeTestApp(app) })
 const search = () => page.getByTestId('list-search')
 const rows = () => page.getByTestId('list-section-mine').locator('.list-row')
 
-test('typing in the list without a click opens no field and filters nothing', async () => {
+test('typing in the list without a click on the search field fills nothing and filters nothing', async () => {
   const listed = await rows().count()
   await page.locator('.list-body').click({ position: { x: 4, y: 4 } })
   await page.keyboard.type('straytext')
-  await expect(search()).toHaveCount(0)
-  await expect(page.getByTestId('list-window').locator('input, textarea')).toHaveCount(0)
+  await expect(search()).toHaveValue('')
+  await expect(search()).not.toBeFocused()
+  await expect(page.getByTestId('list-window').locator('input:not([data-testid=list-search]), textarea')).toHaveCount(0)
   await expect(rows()).toHaveCount(listed)
   await page.keyboard.press('Escape')
   await expect(rows()).toHaveCount(listed)
 })
 
-test('the search button focuses its field and the typed words go there', async () => {
-  await page.getByTestId('list-search-open').click()
+test('the search shortcut focuses the field and the typed words go there', async () => {
+  await page.keyboard.press('ControlOrMeta+f')
   await expect(search()).toBeFocused()
   await page.keyboard.type('garden')
   await expect(search()).toHaveValue('garden')
   await expect(rows()).toHaveCount(1)
   await page.keyboard.press('Escape')
-  await expect(search()).toHaveCount(0)
+  await expect(search()).toHaveValue('')
+  await expect(search()).not.toBeFocused()
 })
 
 test('a room opens with its composer focused, so typing goes into the chat and not into the list', async () => {
-  const room = await roomWindow(app, garden.id)
+  await page.getByTestId(`list-row-${garden.id}`).locator('button').click()
+  const room = await shownRoom(page, garden.id)
   const composer = room.getByTestId('bots-input')
   await expect(composer).toBeFocused()
-  await room.keyboard.type('hello')
+  await page.keyboard.type('hello')
   await expect(composer).toHaveValue('hello')
-  await expect(search()).toHaveCount(0)
+  await expect(search()).toHaveValue('')
   await composer.fill('')
 })
 
-test('a new bot is listed at once, with no search left open to hide it', async () => {
+test('a new bot is listed at once, with no search text left to hide it', async () => {
   const existing = await page.evaluate(() => window.engram.botsList().then(list => list.map(bot => bot.id)))
   await page.getByTestId('list-plus').click()
   await page.getByTestId('list-new-bot').click()
   await expect.poll(() => page.evaluate(() => window.engram.botsList().then(list => list.length))).toBe(existing.length + 1)
   const created = await page.evaluate(ids => window.engram.botsList().then(list => list.find(bot => !ids.includes(bot.id))!.id), existing)
   await expect(page.getByTestId(`list-row-${created}`)).toBeVisible()
-  await expect(search()).toHaveCount(0)
-  await expect(page.getByText('No matches', { exact: true })).toHaveCount(0)
+  await expect(search()).toHaveValue('')
+  await expect(page.getByText('No bots or chats found', { exact: true })).toHaveCount(0)
 })
