@@ -90,11 +90,11 @@ async function local(handle: number): Promise<WireOffer> {
 }
 
 async function again(peer: SavedPeer, dial: boolean): Promise<number> {
-  const handle = await start(), one = peers.get(handle)!, mine = await fingerprintOf(), offers = mine < peer.f
-  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dial ? friendPorts(peer.a) : [] }
+  const handle = await start(), one = peers.get(handle)!, mine = await fingerprintOf(), offers = mine < peer.f, dials = dial && offers
+  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dials ? friendPorts(peer.a) : [] }
   one.local = { ...local, f: mine, s: '', c: [] }
   one.remote = remote
-  one.late = dial ? [] : friendPorts(peer.a)
+  one.late = dials ? [] : friendPorts(peer.a)
   if (offers) {
     const offer = await one.pc.createOffer()
     await one.pc.setLocalDescription({ type: 'offer', sdp: withCredentials(offer.sdp!, local) })

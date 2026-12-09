@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { FRIEND_LINK, initVault, loadBots, readBotTranscript, readFriends, type VaultPaths } from 'core'
+import { FRIEND_LINK, initVault, loadBots, readBotTranscript, readFriends, readOutbox, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -127,4 +127,28 @@ test('a question asked while the friend app is closed right after an answer reac
   await closing
   await launch('Mallet', friend.folders)
   await expect.poll(answered, { timeout: 30_000 }).toBe(2)
+})
+
+test('a question queued while the friend app is closed is answered after both apps quit and start again, friend first', async () => {
+  const shop = await launch('Awl'), friend = await launch('Vise')
+  const [invite] = await say(shop, { invite: true })
+  await say(shop, { accept: (await say(friend, { accept: invite })).at(-1) })
+  await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  await expect.poll(async () => (await readFriends(friend.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  await closeTestApp(friend.app)
+  apps.splice(apps.indexOf(friend.app), 1)
+  const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
+  const row = shop.list.getByTestId(`list-row-${id}`).locator('button')
+  await expect(row).toHaveCount(1, { timeout: 30_000 })
+  await row.click()
+  const room = await shownRoom(shop.list, id)
+  await room.getByTestId('bots-input').fill('Are the hinges oiled?')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect.poll(async () => (await readOutbox(shop.paths)).map(one => one.state), { timeout: 30_000 }).toEqual(['queued'])
+  await closeTestApp(shop.app)
+  apps.splice(apps.indexOf(shop.app), 1)
+  await launch('Vise', friend.folders)
+  const again = await launch('Awl', shop.folders)
+  await expect.poll(async () => (await readBotTranscript(again.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length, { timeout: 60_000 }).toBe(1)
+  expect((await readOutbox(again.paths)).map(one => one.state)).toEqual(['answered'])
 })

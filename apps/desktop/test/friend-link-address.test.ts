@@ -59,3 +59,14 @@ it('a friend coming back from a network other than the one remembered is reporte
   expect(await reconnect('192.168.31.2', '198.51.100.7', true)).toBe('')
   expect(await reconnect('192.168.31.2', '192.168.31.2', true)).toBe('192.168.31.2')
 }, 20_000)
+
+it('on a reconnect only the side whose key sorts first dials; the other waits for it and learns its address once the link is open, so two friends coming back at once do not dial past each other', async () => {
+  const again = async (f: string) => {
+    const id = Math.random()
+    send({ id, op: 'again', peer: { a: '10.0.0.8', f }, dial: true })
+    await vi.waitFor(() => expect(posts.some(post => 'id' in post && post.id === id)).toBe(true))
+    return FakeConnection.all.at(-1)!.signaled.length
+  }
+  expect(await again('zzzz')).toBeGreaterThan(0)
+  expect(await again('AAAA')).toBe(0)
+})
