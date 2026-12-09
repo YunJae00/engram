@@ -571,6 +571,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('what an asked teammate hands back counts as read by the asker, so its reserve round answers from it instead of reading on', async () => {
+    fakeClock()
     const shelf = { items: [{ text: '열람실은 토요일 6시에 닫는다', sources: ['https://library.example/hours'], date: '2026-12-02' }], status: 'done' }
     const w = await linked({}, async turn => {
       if (turn.role === '서연') { await use(turn.tools, 'hand_back', shelf); return '' }
@@ -1392,6 +1393,7 @@ describe('a part owned by a friend\'s bot', () => {
   })
 
   it('at the job\'s due time the result is told the part is still waiting; the part is then detached, the menu is not narrowed, and the answer landing later starts exactly one more lead step', async () => {
+    fakeClock()
     const queued: Entry[] = []
     const w = await world(2, async () => '', { answerMs: 60, peer: async entry => { queued.push(entry); return { reachable: true } } })
     await w.team.askFriend('bot-b1', w.kit, daepae, '선반은 언제 와요?', true)

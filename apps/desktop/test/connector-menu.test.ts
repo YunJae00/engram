@@ -7,6 +7,9 @@ import { openWorld, worldTools } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
 import { runCases } from './helpers/run-cases.js'
 import { recorder } from './app-jobs.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 
 const NAMES = ['connect', 'use_connector']
 const shape = (tools: { name: string; description: string; argsSchema: object }[]) => JSON.stringify(tools.map(one => [one.name, one.description, one.argsSchema]))

@@ -6,6 +6,9 @@ import { continuationPrompt, createBot, createTask, lateShown, listTasks, TEAM_A
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard, type CardPart } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
+import { fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const address = (query: string) => `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`
