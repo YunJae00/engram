@@ -134,9 +134,12 @@ function MainPanes({ personName, notices, onSettings }: { personName: string; no
   </div>
 }
 
+let settingsHeld = false
+
 function MainShell() {
   const { engines, pendingWork, vaultReady, vaultError, enginesDetected, showToast } = useShellState()
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(settingsHeld)
+  useEffect(() => { settingsHeld = settingsOpen }, [settingsOpen])
   const [update, setUpdate] = useState<UpdateCheckDto | null>(null)
   const [personName, setPersonName] = useState('')
   const [setup, setSetup] = useState<FirstSetupDto | null>()
