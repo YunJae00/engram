@@ -22,7 +22,7 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('no character masters ship and the app icon is two speech bubbles', async () => {
+test('no character masters ship and the app icon is the mascot head on a butter-yellow square', async () => {
   await mkdir(SHOTS, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-chars-')), profile = await mkdtemp(join(TMP, 'e2e-chars-profile-'))
   dirs.push(vault, profile)
@@ -51,15 +51,15 @@ test('no character masters ship and the app icon is two speech bubbles', async (
     const lum = (d: Uint8ClampedArray, i: number) => at(d, i) * 0.299 + at(d, i + 1) * 0.587 + at(d, i + 2) * 0.114
     const measure = (img: ImageBitmap) => {
       const d = pixels(img), W = img.width
-      const back = { n: 0, x: 0, y: 0 }, front = { n: 0, x: 0, y: 0 }
+      const line = { n: 0, x: 0, y: 0 }, face = { n: 0, x: 0, y: 0 }
       for (let i = 0; i < d.length; i += 4) {
         if (at(d, i + 3) !== 255) continue
-        const kind = at(d, i + 2) >= 160 && at(d, i + 2) - at(d, i) >= 80 ? back : lum(d, i) >= 220 ? front : undefined
+        const kind = lum(d, i) < 120 ? line : lum(d, i) >= 235 && at(d, i) - at(d, i + 2) < 30 ? face : undefined
         if (kind) { kind.n++; kind.x += (i / 4 % W) / W; kind.y += Math.floor(i / 4 / W) / W }
       }
-      for (const kind of [back, front]) { kind.x /= kind.n || 1; kind.y /= kind.n || 1 }
-      const side = (Math.floor(W / 2) * W + 1) * 4
-      return { W, corner: at(d, 3), sideAlpha: at(d, side + 3), sideLum: lum(d, side), back, front }
+      for (const kind of [line, face]) { kind.x /= kind.n || 1; kind.y /= kind.n || 1 }
+      const side = Math.floor(W / 2) * W * 4 + Math.round(W * 0.11) * 4
+      return { W, corner: at(d, 3), sideAlpha: at(d, side + 3), sideLum: lum(d, side), sideWarm: at(d, side) - at(d, side + 2), line, face }
     }
     const board = document.createElement('canvas')
     board.width = (catalog.length + 1) * 160; board.height = 160
@@ -81,16 +81,17 @@ test('no character masters ship and the app icon is two speech bubbles', async (
 
   expect(result.icon.W).toBe(512)
   expect(result.icon.sideAlpha).toBe(255)
-  expect(result.icon.sideLum).toBeLessThan(40)
-  expect(result.icon.back.n).toBeGreaterThanOrEqual(512 * 512 * 0.08)
-  expect(result.icon.front.n).toBeGreaterThanOrEqual(512 * 512 * 0.12)
+  expect(result.icon.sideLum).toBeGreaterThan(200)
+  expect(result.icon.sideWarm).toBeGreaterThanOrEqual(60)
+  expect(result.icon.line.n).toBeGreaterThanOrEqual(512 * 512 * 0.05)
+  expect(result.icon.face.n).toBeGreaterThanOrEqual(512 * 512 * 0.2)
   for (const [k, set] of [result.icon, ...result.sets].entries()) {
     const name = k ? files[k - 1] : 'icon.png'
     expect(set.corner, `${name} transparent margin`).toBe(0)
-    expect(set.back.n, `${name} blue back bubble`).toBeGreaterThanOrEqual(3)
-    expect(set.front.n, `${name} white front bubble`).toBeGreaterThanOrEqual(3)
-    expect(set.back.x, `${name} back bubble sits left`).toBeLessThan(set.front.x)
-    expect(set.back.y, `${name} back bubble sits higher`).toBeLessThan(set.front.y)
+    expect(set.line.n, `${name} charcoal outline`).toBeGreaterThanOrEqual(12)
+    expect(set.face.n, `${name} white head`).toBeGreaterThanOrEqual(32)
+    expect(Math.abs(set.face.x - 0.5), `${name} head centred`).toBeLessThan(0.06)
+    expect(Math.abs(set.face.y - 0.5), `${name} head centred`).toBeLessThan(0.06)
   }
   await page.locator('canvas').last().screenshot({ path: join(SHOTS, 'side-by-side.png') })
 })

@@ -15,8 +15,10 @@ const SIZES = [1024, 512, 256, 128, 64, 48, 40, 32, 24, 20, 16]
 const SMALL_MAX = 48
 
 const lum = (img: Img, i: number) => (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000
-const blue = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2] >= 160 && img.data[i + 2] - img.data[i] >= 80
-const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 220
+const warm = (img: Img, i: number) => img.data[i] - img.data[i + 2]
+const butter = (img: Img, i: number) => lum(img, i) > 200 && warm(img, i) >= 60
+const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 235 && warm(img, i) < 30
+const ink = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) < 120
 const master = (file: string) => rasterize(readFileSync(new URL(file, BUILD), 'utf8')) as Img
 const regular = master('icon.svg')
 const small = master('icon-small.svg')
@@ -57,7 +59,7 @@ describe('orb and icon masters', () => {
     expect(execFileSync('git', ['ls-files', '--', 'apps/desktop/src/renderer/src/assets/engram-chars'], { cwd: ROOT, encoding: 'utf8' }).trim()).toBe('')
   })
 
-  it('rasterizes transparent 1024 RGBA icon masters with a single body and dark edges', () => {
+  it('rasterizes transparent 1024 RGBA icon masters with a single body and an edge of the body colour alone', () => {
     for (const [name, img] of [['icon.svg', regular], ['icon-small.svg', small]] as const) {
       expect([img.width, img.height, img.data.length], name).toEqual([1024, 1024, 1024 * 1024 * 4])
       const a = (x: number, y: number) => img.data[(y * 1024 + x) * 4 + 3]
@@ -67,26 +69,26 @@ describe('orb and icon masters', () => {
       let fringe = 0
       for (let i = 0; i < img.data.length; i += 4) {
         const al = img.data[i + 3]
-        if (al > 0 && al < 255 && lum(img, i) > 40) fringe++
+        if (al > 0 && al < 255 && !butter(img, i)) fringe++
       }
-      expect(fringe, `${name} light fringe on the rounded edge`).toBe(0)
+      expect(fringe, `${name} fringe on the rounded edge`).toBe(0)
     }
   })
 
-  it('keeps one silhouette for both masters: the small one only enlarges the two bubbles', () => {
-    let alphaDiff = 0, back = 0, front = 0, backSmall = 0, frontSmall = 0
+  it('keeps one silhouette for both masters: the small one only enlarges the head and thickens its line', () => {
+    let alphaDiff = 0, face = 0, line = 0, faceSmall = 0, lineSmall = 0
     for (let i = 0; i < regular.data.length; i += 4) {
       if (regular.data[i + 3] !== small.data[i + 3]) alphaDiff++
-      if (blue(regular, i)) back++
-      if (white(regular, i)) front++
-      if (blue(small, i)) backSmall++
-      if (white(small, i)) frontSmall++
+      if (white(regular, i)) face++
+      if (ink(regular, i)) line++
+      if (white(small, i)) faceSmall++
+      if (ink(small, i)) lineSmall++
     }
     expect(alphaDiff).toBe(0)
-    expect(back).toBeGreaterThan(100_000)
-    expect(front).toBeGreaterThan(150_000)
-    expect(backSmall).toBeGreaterThan(back)
-    expect(frontSmall).toBeGreaterThan(front)
+    expect(face).toBeGreaterThan(250_000)
+    expect(line).toBeGreaterThan(60_000)
+    expect(faceSmall).toBeGreaterThan(face)
+    expect(lineSmall).toBeGreaterThan(line * 1.5)
   })
 
   it('keeps the stored ids as data only: the renderer ships no stylesheet or component for them', () => {
@@ -116,17 +118,20 @@ describe('icon sizes', () => {
     for (const size of [64, 128, 256]) expect(icoEntry(size).data.equals((resample(regular, size) as Img).data), `${size} regular`).toBe(true)
   })
 
-  it('keeps a blue back bubble above and left of a white front bubble on the 24px icon', () => {
+  it('keeps a centred white head, its outline and the tuft up on the right on the 24px icon', () => {
     const img = icoEntry(24)
-    const found = { back: { n: 0, x: 0, y: 0 }, front: { n: 0, x: 0, y: 0 } }
+    const found = { face: 0, x: 0, y: 0, line: 0, tuft: 0 }
     for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
-      const i = (y * 24 + x) * 4, kind = blue(img, i) ? found.back : white(img, i) ? found.front : undefined
-      if (kind) { kind.n++; kind.x += x; kind.y += y }
+      const i = (y * 24 + x) * 4
+      if (white(img, i)) { found.face++; found.x += x; found.y += y }
+      if (ink(img, i)) found.line++
+      if (lum(img, i) < 190 && x > 13 && y < 6) found.tuft++
     }
-    expect(found.back.n).toBeGreaterThanOrEqual(30)
-    expect(found.front.n).toBeGreaterThanOrEqual(60)
-    expect(found.back.x / found.back.n).toBeLessThan(found.front.x / found.front.n - 3)
-    expect(found.back.y / found.back.n).toBeLessThan(found.front.y / found.front.n - 3)
+    expect(found.face).toBeGreaterThanOrEqual(120)
+    expect(found.line).toBeGreaterThanOrEqual(60)
+    expect(found.tuft).toBeGreaterThanOrEqual(6)
+    expect(Math.abs(found.x / found.face - 11.5)).toBeLessThan(1.5)
+    expect(Math.abs(found.y / found.face - 11.5)).toBeLessThan(1.5)
   })
 
   it('fails loudly on a bad SVG or PNG instead of drawing something else', () => {

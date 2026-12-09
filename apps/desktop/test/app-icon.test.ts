@@ -106,7 +106,7 @@ it('draws visible transparent tray glyphs for standard and high-density displays
     const alpha = [...buffer].filter((_, index) => index % 4 === 3)
     expect(alpha[0]).toBe(0)
     expect(alpha.at(-1)).toBe(0)
-    expect(alpha.filter(value => value === 255).length).toBeGreaterThan(width * height / 5)
+    expect(alpha.filter(value => value >= 128).length).toBeGreaterThan(width * height / 6)
     expect(alpha.some(value => value > 0 && value < 255)).toBe(true)
   }
 })
@@ -125,48 +125,50 @@ function icoEntry(size: number): Img {
 }
 
 const lum = (img: Img, i: number) => (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000
-const blue = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2] >= 160 && img.data[i + 2] - img.data[i] >= 80
-const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 220
+const warm = (img: Img, i: number) => img.data[i] - img.data[i + 2]
+const butter = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) > 200 && warm(img, i) >= 60
+const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 235 && warm(img, i) < 30
+const ink = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) < 120
 const at = (img: Img, x: number, y: number) => (y * img.width + x) * 4
 
-function bubbles(img: Img) {
-  const found = { blue: { n: 0, x: 0, y: 0 }, white: { n: 0, x: 0, y: 0 } }
-  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
-    const kind = blue(img, at(img, x, y)) ? found.blue : white(img, at(img, x, y)) ? found.white : undefined
-    if (kind) { kind.n++; kind.x += x / img.width; kind.y += y / img.height }
+function head(img: Img) {
+  const found = { white: 0, x: 0, y: 0, ink: 0, tuft: 0 }, W = img.width
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const i = at(img, x, y)
+    if (white(img, i)) { found.white++; found.x += x / W; found.y += y / W }
+    if (ink(img, i)) found.ink++
+    if (img.data[i + 3] === 255 && lum(img, i) < 190 && x > W * 0.55 && y < W * 0.25) found.tuft++
   }
-  for (const kind of Object.values(found)) { kind.x /= kind.n || 1; kind.y /= kind.n || 1 }
+  found.x /= found.white || 1; found.y /= found.white || 1
   return found
 }
 
-it('draws a blue back bubble and a white front bubble on a dark rounded square', () => {
+it('draws the white head with its charcoal outline and hair tuft on a butter-yellow rounded square', () => {
   const icons: Img[] = [decodePng(readFileSync(new URL('../build/icon.png', import.meta.url)), 'icon.png'), ...[256, 128, 64, 48, 32, 24, 16].map(icoEntry)]
   for (const img of icons) {
     const W = img.width
-    for (const [x, y] of [[1, W >> 1], [W >> 1, 1]]) {
-      expect(img.data[at(img, x, y) + 3], `${W}px opaque at ${x},${y}`).toBe(255)
-      expect(lum(img, at(img, x, y)), `${W}px dark at ${x},${y}`).toBeLessThan(40)
-    }
+    for (const [x, y] of [[0, W >> 1], [W >> 1, 0], [W - 1, W >> 1], [W >> 1, W - 1]]) expect(butter(img, at(img, x, y)), `${W}px butter body at ${x},${y}`).toBe(true)
     expect(img.data[3], `${W}px rounded corner`).toBe(0)
-    const { blue: back, white: front } = bubbles(img)
-    expect(back.n, `${W}px back bubble`).toBeGreaterThanOrEqual(Math.max(3, W * W * 0.08))
-    expect(front.n, `${W}px front bubble`).toBeGreaterThanOrEqual(Math.max(3, W * W * 0.12))
-    expect(back.x, `${W}px back bubble sits left`).toBeLessThan(front.x)
-    expect(back.y, `${W}px back bubble sits higher`).toBeLessThan(front.y)
+    const found = head(img)
+    expect(found.white, `${W}px head`).toBeGreaterThanOrEqual(W * W * 0.2)
+    expect(found.ink, `${W}px outline`).toBeGreaterThanOrEqual(W * W * 0.05)
+    expect(found.tuft, `${W}px tuft upper right`).toBeGreaterThanOrEqual(W / 4)
+    expect(Math.abs(found.x - 0.5), `${W}px head centred`).toBeLessThan(0.05)
+    expect(Math.abs(found.y - 0.5), `${W}px head centred`).toBeLessThan(0.05)
+    expect(white(img, at(img, W >> 1, Math.round(W * 0.7))), `${W}px face is white below the smile`).toBe(true)
   }
   const mac = decodePng(readFileSync(new URL('../build/icon-mac.png', import.meta.url)), 'icon-mac.png')
-  expect(mac.data[at(mac, 110, 512) + 3]).toBe(255)
-  expect(lum(mac, at(mac, 110, 512))).toBeLessThan(40)
+  expect(butter(mac, at(mac, 110, 512))).toBe(true)
   expect(mac.data[at(mac, 50, 512) + 3]).toBe(0)
 })
 
-it('keeps both bubbles apart and visible at 16px and 16@2x', () => {
+it('keeps the head, its outline and the tuft visible at 16px and 16@2x', () => {
   const set = new URL('../build/Engram.xcassets/AppIcon.appiconset/', import.meta.url)
   for (const img of [decodePng(readFileSync(new URL('icon_16x16.png', set)), '16'), decodePng(readFileSync(new URL('icon_16x16@2x.png', set)), '16@2x'), icoEntry(16), icoEntry(32)]) {
-    const { blue: back, white: front } = bubbles(img)
-    expect(back.n, `${img.width}px back bubble`).toBeGreaterThanOrEqual(img.width === 16 ? 6 : 24)
-    expect(front.n, `${img.width}px front bubble`).toBeGreaterThanOrEqual(img.width === 16 ? 10 : 40)
-    expect(front.x - back.x, `${img.width}px bubbles overlap but are offset`).toBeGreaterThan(0.1)
+    const found = head(img)
+    expect(found.white, `${img.width}px head`).toBeGreaterThanOrEqual(img.width === 16 ? 32 : 160)
+    expect(found.ink, `${img.width}px outline`).toBeGreaterThanOrEqual(img.width === 16 ? 12 : 80)
+    expect(found.tuft, `${img.width}px tuft`).toBeGreaterThanOrEqual(img.width === 16 ? 2 : 12)
   }
 })
 

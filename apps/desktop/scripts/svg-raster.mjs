@@ -58,7 +58,7 @@ function parse(svgText) {
       const shape = name === 'circle'
         ? { cx: num(attrs, 'cx', name), cy: num(attrs, 'cy', name), r: num(attrs, 'r', name) }
         : name === 'polygon'
-        ? { points }
+        ? { points, box: [0, 1].flatMap((axis) => { const along = points.filter((_, at) => at % 2 === axis); return [Math.min(...along), Math.max(...along)] }) }
         : { x: num(attrs, 'x', name, 0), y: num(attrs, 'y', name, 0), w: num(attrs, 'width', name), h: num(attrs, 'height', name), rx: num(attrs, 'rx', name, 0) }
       shapes.push({ ...shape, id: attrs.id, paint, opacity: num(attrs, 'fill-opacity', name, 1) })
     }
@@ -79,7 +79,8 @@ function parse(svgText) {
 
 function inside(shape, x, y) {
   if (shape.points) {
-    const p = shape.points
+    const p = shape.points, [x0, x1, y0, y1] = shape.box
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false
     let odd = false
     for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
       if ((p[i + 1] > y) !== (p[j + 1] > y) && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd
