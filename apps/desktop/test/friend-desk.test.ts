@@ -143,7 +143,7 @@ it('a desk that starts again reaches its active friends through the saved link, 
   const again = friendDesk({ paths: sodam.paths, secrets: sodam.secrets, loopback: true, transport: allowed => pairedTransport(hub, sodam.address, allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(again)
   await again.ready
-  expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] })
+  await vi.waitFor(async () => expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] }))
 })
 
 const failsOnce = <T extends unknown[], R>(real: (...args: T) => Promise<R>) => {

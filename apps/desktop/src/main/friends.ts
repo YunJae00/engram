@@ -2,24 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, isOpen, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type FriendCard, type Serve, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, localDay, codeLink, makeCode, makeLink, newToken, readInvite, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, newToken, readInvite, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Session, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
+import { friendAnswer, sized, type AnswerPorts } from './friend-answer.js'
+import { lanRelay } from './lan-relay.js'
 
-export const INVITES_MAX = 3, USED_MAX = 50, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, RETRY_AT = [30_000, 120_000], RETRY_EVERY = 600_000, REACH_AFTER_MS = 5_000
+export const INVITES_MAX = 3, USED_MAX = 50, SWEEP_MS = 60_000
 const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.', reason: 'no_key' }
 const FAR = { refused: 'The other bot could not be reached from this computer.', reason: 'unreachable' }
-export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
+const UNPROVEN = { refused: 'The other bot could not be reached or could not prove it made this reply, so nobody was added.', reason: 'unreachable' }
 export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 'lead'>): string => `${FRIEND_ROOM}${friend.id.slice(0, 16)}${bot && !bot.lead ? `-${bot.id}` : ''}`
-
-export interface AnswerPorts {
-  engine(): Promise<{ engine: Engine; guided: boolean } | undefined>
-  tasks?(): Promise<readonly DelegatedTask[]>
-  owner(room: string, friend: string, question: string, signal: AbortSignal): Promise<OwnerSaid>
-  room?(room: string, turn: BotTurn): void
-  left?(room: string): void
-}
 
 export interface FriendDeskDeps {
   paths: VaultPaths
@@ -71,8 +65,8 @@ export const friendStanding = (store: ApprovalsStore): NonNullable<FriendDeskDep
   forget: friend => store.forget(fingerprintOf(askRule(friend))),
 })
 
-export interface RoomRow { room: string; friend: string; name: string; owner: string; connected: boolean; tells: boolean; avatar?: FriendBot['avatar'] }
-export type Desk = FriendDesk & { ready: Promise<void>; send(room: string, text: string, files?: readonly string[]): Promise<void>; rooms(): Promise<RoomRow[]>; sync(): Promise<void> }
+export interface RoomRow { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: FriendBot['avatar'] }
+export type Desk = FriendDesk & { ready: Promise<void>; send(room: string, text: string, files?: readonly string[]): Promise<void>; rooms(): Promise<RoomRow[]>; sync(): Promise<void>; poke(room: string): Promise<Here>; wake(): void }
 
 export function friendDesk(deps: FriendDeskDeps): Desk {
   const now = deps.now ?? (() => new Date())
@@ -81,18 +75,16 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   let ranges = DEFAULT_RANGES, closed = false
   let allowed = allowedAddress(ranges, { loopback: deps.loopback })
   const transport = deps.transport(address => allowed(address))
-  const invites = new Map<string, { invitation: Invitation; timer: NodeJS.Timeout; only?: string }>()
+  const invites = new Map<string, { pairing: Pairing; timer: NodeJS.Timeout; only?: string }>()
   const used: string[] = [], timers = new Set<NodeJS.Timeout>()
   const use = (token: string) => { used.push(token); used.splice(0, used.length - USED_MAX) }
   const unuse = (token: string) => { if (used.includes(token)) used.splice(used.indexOf(token), 1) }
-  const sessions = new Map<string, Session>(), served = servedMemory()
-  const lastMinute = new Map<string, number[]>(), lanes = new Map<string, Promise<unknown>>()
+  const lanes = new Map<string, Promise<unknown>>()
   const inLane = <T>(id: string, work: () => Promise<T>): Promise<T> => {
     const run = (lanes.get(id) ?? Promise.resolve()).then(work)
     lanes.set(id, run.catch(() => undefined))
     return run
   }
-  const steps = new Map<string, Set<{ stop(reason: Refusal): void }>>()
   const keepTurn = async (room: string, turn: Omit<BotTurn, 'at'>) => {
     const kept = { ...turn, at: now().toISOString() }
     await appendBotTurn(deps.paths, room, kept)
@@ -100,104 +92,13 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const keepState = (room: string, state: RoomState) => keepTurn(room, { role: 'assistant', text: '', progress: true, work: [state] })
 
-  const sized = (files: readonly FriendFile[]) => files.map(one => ({ name: one.name, size: one.bytes.length }))
-  const admit = (id: string, question: string, files: readonly FriendFile[], bots: readonly Bot[], addressed?: string) => changeFriends(deps.paths, (friends): { refused: Guarded | 'file_refused'; friend?: Friend } | { friend: Friend; bot: Bot } => {
-    const at = now(), friend = friends.find(one => one.id === id)
-    const recent = (lastMinute.get(id) ?? []).filter(time => time > at.getTime() - 60_000)
-    const bot = friend && addressedBot(friend, bots, addressed)
-    const refused = guard(friend, question, at, recent) ?? (bot ? undefined : 'hidden') ?? (friend && fileGuard(friend, sized(files), at, attachmentError))
-    if (refused || !friend || !bot) return { refused: refused || 'removed', ...friend ? { friend } : {} }
-    const day = localDay(at), same = friend.day?.date === day
-    friend.day = { date: day, asked: (same ? friend.day!.asked : 0) + 1, bytes: (same ? friend.day!.bytes ?? 0 : 0) + sized(files).reduce((sum, one) => sum + one.size, 0) }
-    lastMinute.set(id, [...recent, at.getTime()])
-    return { friend: { ...friend }, bot }
-  })
-
-  const access = async (id: string, addressed: string): Promise<{ refused: Refusal } | { friend: Friend; bot: Bot }> => {
-    const friend = closed ? undefined : (await book()).friends.find(one => one.id === id)
-    const bot = friend?.status === 'active' ? addressedBot(friend, await loadBots(deps.paths), addressed) : undefined
-    const refused: Refusal | undefined = closed ? 'no_answer' : friend?.status === 'blocked' ? 'blocked' : friend?.status !== 'active' ? 'removed' : bot ? undefined : 'hidden'
-    return refused || !friend || !bot ? { refused: refused ?? 'removed' } : { friend, bot }
-  }
-
-  async function answerFriend(id: string, addressed: string, question: string, waiting: () => void, files: readonly string[]): Promise<Outcome> {
-    const abort = new AbortController()
-    let ended: Refusal | undefined, clock: NodeJS.Timeout | undefined
-    const end = (reason: Refusal) => { ended ??= reason; abort.abort() }
-    const step = { stop: end }
-    steps.set(id, new Set([...steps.get(id) ?? [], step]))
-    const opened = await access(id, addressed)
-    if ('refused' in opened || ended) {
-      steps.get(id)?.delete(step)
-      return { refused: ended ?? ('refused' in opened ? opened.refused : 'removed') }
-    }
-    const { friend } = opened
-    let bot = opened.bot
-    const room = roomOf(friend)
-    await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name }, ...files.length ? { attachments: [...files] } : {} })
-    const tick = () => { clearTimeout(clock); clock = setTimeout(() => end('no_answer'), ANSWER_MS) }
-    const ask = async (words: string): Promise<boolean> => {
-      clearTimeout(clock)
-      waiting()
-      const owner = new AbortController(), wait = setTimeout(() => owner.abort(), OWNER_MS)
-      abort.signal.addEventListener('abort', () => owner.abort(), { once: true })
-      const said = await deps.answer.owner(room, friend.name, words, owner.signal).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
-      if (said === 'approve' || said === 'always') { tick(); return true }
-      end(said === 'later' || owner.signal.aborted ? 'no_answer' : 'declined')
-      return false
-    }
-    const run = (async (): Promise<Outcome> => {
-      const ready = await deps.answer.engine()
-      if (!ready) return { refused: 'no_answer' }
-      const fresh = await access(id, addressed)
-      if ('refused' in fresh) return fresh
-      bot = fresh.bot
-      const shared = await sharedWith(deps.paths, fresh.friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
-      tick()
-      const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
-      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }, fresh.friend.scopes.includes('work')), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
-      const answer = result.answer.trim()
-      return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
-    })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
-    const outcome = await run
-    steps.get(id)?.delete(step)
-    if ('answer' in outcome) await keepTurn(room, { role: 'assistant', text: outcome.answer, by: { id: bot.id, name: bot.name } })
-    else if (outcome.refused !== 'blocked' && outcome.refused !== 'removed') await keepState(room, outcome.refused)
-    return outcome
-  }
-
-  const serving = new Map<string, Set<Promise<Outcome>>>()
-  const serve: Serve = (id, question, waiting, files, bot) => {
-    const one = serveOne(id, question, waiting, files, bot)
-    serving.set(id, new Set([...serving.get(id) ?? [], one]))
-    void one.finally(() => serving.get(id)?.delete(one))
-    return one
-  }
-  const keepFiles = async (files: readonly FriendFile[]): Promise<string[] | undefined> => {
-    if (files.length && !deps.files) return undefined
-    const kept: string[] = []
-    for (const file of files) { const id = await deps.files!.save(file.name, file.bytes).catch(() => undefined); if (!id) return undefined; kept.push(id) }
-    return kept
-  }
-  const serveOne = async (id: string, question: string, waiting: () => void, files: FriendFile[], bot?: string): Promise<Outcome> => {
-    const admitted = await admit(id, question, files, await loadBots(deps.paths), bot)
-    const kept = 'refused' in admitted ? undefined : await keepFiles(files)
-    const outcome: Outcome = 'refused' in admitted ? { refused: admitted.refused } : !kept ? { refused: 'file_refused' } : await inLane(id, () => answerFriend(id, admitted.bot.id, question, waiting, kept))
-    const friend = admitted.friend
-    if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, ...'answer' in outcome ? { answer: outcome.answer } : {}, ...files.length ? { files: sized(files) } : {}, state: 'answer' in outcome ? 'answered' : outcome.refused })
-    return outcome
-  }
-
-  async function halt(id: string, reason: Refusal): Promise<void> {
-    for (const step of steps.get(id) ?? []) step.stop(reason)
-    await Promise.all([...serving.get(id) ?? []].map(one => one.catch(() => undefined)))
-    await new Promise(done => setImmediate(done))
-  }
   const book = async () => {
     const read = await readFriends(deps.paths)
     if (read.ranges.join() !== ranges.join()) { ranges = read.ranges; allowed = allowedAddress(ranges, { loopback: deps.loopback }) }
+    relay.allow(read.friends.filter(one => one.status === 'active').map(one => one.id))
     return read
   }
+  const answering = friendAnswer({ paths: deps.paths, answer: deps.answer, ...deps.files ? { files: deps.files } : {}, now, closed: () => closed, friends: async () => (await book()).friends, roomOf: friend => roomOf(friend), keepTurn, keepState, inLane })
   const names = async () => ({ person: deps.person ?? '', bot: (await loadBots(deps.paths)).find(one => one.primary)?.name.trim() ?? '' })
   const later = (ms: number, work: () => void) => {
     const timer = setTimeout(() => { timers.delete(timer); work() }, ms)
@@ -209,24 +110,48 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if (at >= 0) all.splice(at, 1)
   })
 
-  async function connect(channel: Channel, expected: (id: string) => boolean): Promise<Session | undefined> {
-    const me = await identity(deps.secrets, false)
-    if (closed || !me || me === 'no_secure_storage') { channel.close(); return undefined }
-    const done = await openSession(channel, me, expected, allowed, serve, HELLO_MS, served, heard)
-    if (!done || closed) { done?.session.close(); return undefined }
-    sessions.get(done.id)?.close()
-    sessions.set(done.id, done.session)
-    sentCards.delete(done.id)
-    void done.session.closed.then(() => {
-      if (sessions.get(done.id) !== done.session) return
-      sessions.delete(done.id)
-      notify()
-      if (!closed) later(REACH_AFTER_MS, () => void (async () => {
-        const friend = sessions.has(done.id) || closed ? undefined : (await book()).friends.find(one => one.id === done.id && one.status === 'active')
-        if (friend) await reach(friend)
-      })().catch(() => undefined))
+  const held = new Map<string, string>()
+  const routes: Routes = {
+    get: async peer => (await readFriends(deps.paths)).friends.find(one => one.id === peer)?.link,
+    set: async (peer, route) => {
+      const kept = await changeFriends(deps.paths, friends => {
+        const friend = friends.find(one => one.id === peer)
+        if (friend && friend.link !== route) friend.link = route
+        return !!friend
+      })
+      if (!kept) held.set(peer, route)
+    },
+  }
+  const relay = lanRelay({
+    transport, routes, now,
+    me: async () => { const me = await identity(deps.secrets, false); return me && me !== 'no_secure_storage' ? me : undefined },
+    allowed: address => allowed(address),
+    serve: answering.serve,
+    card: heard,
+    up: peer => { sentCards.delete(peer); void deliver(peer).catch(() => undefined); void sendCard(peer).catch(() => undefined) },
+  })
+
+  let here: Presence | undefined
+  const online = (id: string) => here?.state(id) === 'online'
+  const active = async () => (await book()).friends.filter(one => one.status === 'active').map(one => one.id)
+  function watch(me: Identity): void {
+    if (here || closed) return
+    void relay.open(me.id, envelope => took(me, envelope))
+    here = presence({
+      relay, me, now, peers: active,
+      changed: (peer, state) => {
+        const seen = here?.seen(peer)
+        void write(friends => { const friend = friends.find(one => one.id === peer); if (friend && seen) friend.seen = seen }).catch(() => undefined)
+        if (state === 'online') void deliver(peer).catch(() => undefined)
+      },
     })
-    return done.session
+  }
+  async function took(me: Identity, envelope: Envelope): Promise<void> {
+    const friend = (await book()).friends.find(one => one.id === envelope.from && one.status === 'active')
+    const heard = friend && verified(envelope, friend.key, me.id, now().getTime())
+    if (!heard || closed) return
+    here?.heard(heard)
+    if (heard.kind === 'ping') void relay.send(sealed(me, { id: envelopeId(), to: heard.from, kind: 'pong', re: heard.id, at: now().getTime(), ttl: 0, body: '' })).catch(() => undefined)
   }
 
   const cards = new Map<string, FriendCard>()
@@ -249,28 +174,30 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return true
   })
 
-  const noteUp = async (id: string, channel: Channel, joined = false) => {
+  const joined = async (id: string) => {
     const up = await settle(id, friend => {
       if (friend.status === 'blocked') return false
       friend.status = 'active'
-      friend.link = transport.next(channel)
-      friend.seen = now().toISOString()
+      friend.link = held.get(id) ?? friend.link
       return true
-    }, joined ? friend => friend.owner || friend.name : undefined)
-    if (up) { void deliver(id).catch(() => undefined); void sendCard(id).catch(() => undefined) }
-    return up
+    }, friend => friend.owner || friend.name)
+    held.delete(id)
+    if (!up) return
+    await book()
+    void sendCard(id).catch(() => undefined)
+    void here?.poke(id)
   }
 
   const sentCards = new Map<string, string>()
   const sendCard = async (id: string) => {
-    const session = sessions.get(id), friend = (await book()).friends.find(one => one.id === id && one.status === 'active')
+    const session = relay.session(id), friend = (await book()).friends.find(one => one.id === id && one.status === 'active')
     if (!session || !friend) return
     const card = JSON.stringify(cardFor(friend, await loadBots(deps.paths)))
-    if (sentCards.get(id) === card || sessions.get(id) !== session) return
+    if (sentCards.get(id) === card || relay.session(id) !== session) return
     sentCards.set(id, card)
     session.card(JSON.parse(card))
   }
-  const sync = async () => { await Promise.all([...sessions.keys()].map(id => sendCard(id).catch(() => undefined))) }
+  const sync = async () => { await Promise.all((await active()).map(id => sendCard(id).catch(() => undefined))) }
   function heard(id: string, value: unknown): void {
     const read = readFriendCard(value)
     if (!read) return
@@ -310,13 +237,13 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       .catch(() => undefined).finally(() => following.delete(entry.id))
   }
   const deliver = (id: string): Promise<void> => inLane(`out:${id}`, async () => {
-    const session = sessions.get(id)
+    const session = relay.session(id)
     if (!session || closed) return
     await dropEnded()
     const entries = await readOutbox(deps.paths)
     for (const entry of entries.filter(one => one.friend === id && one.state === 'sent' && one.task)) follow(session, entry, entry.task!)
     for (const entry of sendable(entries, id)) {
-      if (sessions.get(id) !== session) return
+      if (relay.session(id) !== session) return
       const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file))).catch(() => undefined)
       if (!files) { await land(entry, { refused: 'file_refused' }); continue }
       const view = await session.send({ id: entry.id, text: entry.text, files, ...entry.bot ? { bot: entry.bot } : {} }).catch(() => undefined)
@@ -328,7 +255,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   async function queue(entry: Omit<OutboxEntry, 'at' | 'state' | 'id'>): Promise<{ reachable: boolean } | { refused: string }> {
     const made = await queueOutbox(deps.paths, { ...entry, id: randomUUID() }, now())
     if ('refused' in made) return made
-    const reachable = sessions.has(entry.friend)
+    const reachable = !!relay.session(entry.friend)
     void deliver(entry.friend).catch(() => undefined)
     return { reachable }
   }
@@ -340,29 +267,14 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     await dropEnded()
     await inLane('land', async () => { for (const entry of await expireOutbox(deps.paths, now())) await record(entry, 'not_delivered') })
   }
-  async function tick(): Promise<void> {
-    await expire()
-    await Promise.all((await book()).friends.filter(one => one.status === 'active' && !sessions.has(one.id)).map(friend => reach(friend).catch(() => undefined)))
-  }
-  const retry = (n: number) => later(n < RETRY_AT.length ? RETRY_AT[n]! - (RETRY_AT[n - 1] ?? 0) : RETRY_EVERY, () => { if (!closed) retry(n + 1); void tick().catch(() => undefined) })
-
-  async function reach(friend: Friend): Promise<void> {
-    if (!friend.link) return
-    const channel = await transport.again(friend.link)
-    if (channel === 'unreachable') return
-    if (await connect(channel, id => id === friend.id)) await noteUp(friend.id, channel)
-  }
-
-  transport.incoming(channel => void (async () => {
-    const active = new Set((await book()).friends.filter(one => one.status === 'active').map(one => one.id))
-    const session = await connect(channel, id => active.has(id))
-    if (session) await noteUp(session.id, channel)
-  })())
+  const sweep = () => later(SWEEP_MS, () => { if (closed) return; sweep(); void expire().catch(() => undefined) })
 
   const ready = book().then(async () => {
     for (const task of await listTasks(deps.paths)) if (isRoom(task.botId) && ['queued', 'running', 'waiting'].includes(task.state)) await updateTask(deps.paths, task.id, open => { open.state = 'stopped' })
-    await tick()
-    retry(0)
+    await expire()
+    const me = await identity(deps.secrets, false)
+    if (me && me !== 'no_secure_storage') watch(me)
+    sweep()
   })
 
   async function invite(only?: Friend): Promise<Record<string, unknown>> {
@@ -370,15 +282,16 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const me = await identity(deps.secrets, true)
     if (me === 'no_secure_storage' || !me) return NO_KEY
     await book()
-    const invitation = await transport.invite()
+    const pairing = await relay.invite()
+    watch(me)
     const token = newToken(), expires = new Date(now().getTime() + INVITE_MINUTES * 60_000)
     const { person, bot } = await names()
-    const link = codeLink(makeCode(me, { kind: 'invite', person, bot, token, expires: expires.toISOString(), wire: invitation.offer }))
+    const link = codeLink(makeCode(me, { kind: 'invite', person, bot, token, expires: expires.toISOString(), wire: pairing.offer }))
     if (invites.size >= INVITES_MAX) {
       const [oldest, first] = invites.entries().next().value!
-      first.invitation.drop(); clearTimeout(first.timer); timers.delete(first.timer); invites.delete(oldest)
+      first.pairing.drop(); clearTimeout(first.timer); timers.delete(first.timer); invites.delete(oldest)
     }
-    invites.set(token, { invitation, ...only ? { only: only.id } : {}, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
+    invites.set(token, { pairing, ...only ? { only: only.id } : {}, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.pairing.drop(); invites.delete(token) }) })
     const card = deps.image ? (await saveArtifact(join(deps.paths.cache, 'artifacts'), 'friend-link.png', qrImage(link, deps.image), undefined, true)).markdownLink : undefined
     return { link, expires: expires.toISOString(), validMinutes: INVITE_MINUTES, ...card ? { markdownLink: card } : {}, done: 'Nobody is a friend yet.' }
   }
@@ -389,6 +302,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if ('refused' in link) return link
     const me = await identity(deps.secrets, true)
     if (me === 'no_secure_storage' || !me) return NO_KEY
+    watch(me)
     if (link.id === me.id) return { refused: 'This link was made here.', reason: 'own' }
     const known = (await book()).friends.find(one => one.id === link.id)
     if (known?.status === 'blocked') return { refused: 'That friend is blocked.', reason: 'blocked' }
@@ -396,13 +310,11 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const invited = invites.get(link.token)
       if (!invited) return used.includes(link.token) ? { refused: 'This reply was already used.', reason: 'used' } : { refused: 'This reply does not answer a friend link made on this computer since the app started.', reason: 'unknown_reply' }
       invites.delete(link.token); clearTimeout(invited.timer); timers.delete(invited.timer); use(link.token)
-      if (invited.only && invited.only !== link.id) { invited.invitation.drop(); return { refused: 'This reply comes from another bot than the friend this link was made for.', reason: 'unknown_reply' } }
-      const channel = await invited.invitation.open(link.wire).catch(error => { invited.invitation.drop(); throw error })
-      if (channel === 'unreachable') return FAR
-      if (!await connect(channel, id => id === link.id)) return { refused: 'The bot that answered could not prove it is the one that made this reply, so nobody was added.', reason: 'unreachable' }
-      const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { sessions.get(link.id)?.close(); throw error })
-      if ('refused' in friend) { sessions.get(link.id)?.close(); return friend }
-      await noteUp(friend.id, channel, true)
+      if (invited.only && invited.only !== link.id) { invited.pairing.drop(); return { refused: 'This reply comes from another bot than the friend this link was made for.', reason: 'unknown_reply' } }
+      if (!await invited.pairing.finish(link.wire, link.id).catch(error => { invited.pairing.drop(); throw error })) return UNPROVEN
+      const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { relay.drop(link.id); throw error })
+      if ('refused' in friend) { relay.drop(link.id); return friend }
+      await joined(friend.id)
       return { friend: { name: friend.name, owner: friend.owner }, done: 'Friends now, on both sides.' }
     }
     if (used.includes(link.token)) return { refused: 'This friend link was already used.', reason: 'used' }
@@ -413,7 +325,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
 
   async function answerInvite(me: Identity, link: OpenedLink): Promise<Record<string, unknown>> {
-    const accepted = await transport.accept(link.wire)
+    const accepted = await relay.accept(link.wire, link.id)
     if (accepted === 'unreachable') return FAR
     const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'pending')
     if ('refused' in friend) return friend
@@ -421,9 +333,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const body = { kind: 'reply' as const, person, bot, token: link.token, expires: link.expires, wire: accepted.answer }
     const reply = link.form ? codeLink(makeCode(me, body)) : makeLink(me, body)
     const wait = later(Math.max(0, Date.parse(link.expires) - now().getTime()), () => void dropPending(link.id))
-    void accepted.channel.then(async channel => {
+    void accepted.joined.then(async ok => {
       clearTimeout(wait); timers.delete(wait)
-      if (channel !== 'unreachable' && await connect(channel, id => id === link.id)) await noteUp(link.id, channel, true)
+      if (ok) await joined(link.id)
       else await dropPending(link.id)
     })
     return { reply, expires: link.expires, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. This reply link goes back to ${friend.owner || friend.name}.` }
@@ -431,7 +343,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function list(): Promise<Record<string, unknown>> {
     const { friends } = await book()
-    const of = (status: Friend['status']) => friends.filter(one => one.status === status).map(one => ({ name: one.name, owner: one.owner, ...status === 'active' ? { connected: sessions.has(one.id) } : {} }))
+    const of = (status: Friend['status']) => friends.filter(one => one.status === status).map(one => ({ name: one.name, owner: one.owner, ...status === 'active' ? { connected: online(one.id) } : {} }))
     return { friends: of('active'), waiting: of('pending'), blocked: of('blocked') }
   }
 
@@ -454,7 +366,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
 
   async function rooms(): Promise<RoomRow[]> {
-    return (await book()).friends.filter(one => one.status === 'active').flatMap(one => friendBots(one).map(bot => ({ room: roomOf(one, bot), friend: one.id, name: bot.name, owner: one.owner, connected: sessions.has(one.id), tells: (one.card?.scopes ?? ['work']).includes('work'), ...bot.avatar ? { avatar: bot.avatar } : {} })))
+    return (await book()).friends.filter(one => one.status === 'active').flatMap(one => friendBots(one).map(bot => ({ room: roomOf(one, bot), friend: one.id, name: bot.name, owner: one.owner, connected: online(one.id), ...one.seen ? { seen: one.seen } : {}, tells: (one.card?.scopes ?? ['work']).includes('work'), ...bot.avatar ? { avatar: bot.avatar } : {} })))
   }
 
   async function share(friend: Friend, change: { on?: boolean; shows?: string[] | null }): Promise<void> {
@@ -473,8 +385,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const at = all.findIndex(one => (one as Friend).id === friend.id)
       if (at >= 0) all.splice(at, 1)
     })
-    await halt(friend.id, 'removed')
-    sessions.get(friend.id)?.close()
+    await answering.halt(friend.id, 'removed')
+    await book()
+    relay.drop(friend.id)
     await dropOutbox(deps.paths, entry => entry.friend === friend.id)
     await deps.standing?.forget(friend.id)
     for (const bot of friendBots(friend)) deps.answer.left?.(roomOf(friend, bot))
@@ -485,8 +398,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const found = friends.find(one => one.id === friend.id)
       if (found) { found.status = 'blocked'; delete found.link }
     })
-    await halt(friend.id, 'blocked')
-    sessions.get(friend.id)?.close()
+    await answering.halt(friend.id, 'blocked')
+    await book()
+    relay.drop(friend.id)
     await deps.standing?.forget(friend.id)
   }
 
@@ -499,15 +413,19 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function close(): Promise<void> {
     closed = true
-    for (const step of [...steps.values()].flatMap(one => [...one])) step.stop('no_answer')
+    answering.stopAll()
     for (const timer of timers) clearTimeout(timer)
     timers.clear()
-    for (const { invitation } of invites.values()) invitation.drop()
+    for (const { pairing } of invites.values()) pairing.drop()
     invites.clear()
-    for (const session of sessions.values()) session.close()
-    await Promise.all([...sessions.values()].map(session => session.closed))
-    sessions.clear()
+    here?.close()
+    await relay.close()
   }
 
-  return { ready, invite, accept, list, remove, block, close, send, rooms, sync, share, queue, resend, connected: id => sessions.has(id), approved: id => deps.standing?.covers(id) ?? Promise.resolve(false), approve: id => deps.standing?.keep(id) ?? Promise.resolve() }
+  async function poke(room: string): Promise<Here> {
+    const found = await roomBot(room)
+    return found && here ? here.poke(found.friend.id) : 'offline'
+  }
+
+  return { ready, invite, accept, list, remove, block, close, send, rooms, sync, share, queue, resend, connected: online, poke, wake: () => here?.wake(), approved: id => deps.standing?.covers(id) ?? Promise.resolve(false), approve: id => deps.standing?.keep(id) ?? Promise.resolve() }
 }
