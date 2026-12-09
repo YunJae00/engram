@@ -42,7 +42,7 @@ async function openChat(app: ElectronApplication, chatId: string): Promise<Page>
 
 async function openSettings(page: Page): Promise<void> {
   await expect(async () => {
-    if (!await page.locator('.settings-overlay').isVisible()) await page.getByTestId('list-settings').click({ timeout: 1000 })
+    if (!await page.getByTestId('settings-view').isVisible()) await page.getByTestId('list-settings').click({ timeout: 1000 })
     await expect(page.getByTestId('settings-view')).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 15000 })
 }
@@ -80,7 +80,7 @@ test('a language change switches the list and the room live, keeps the room draf
 
     await pick(page, 'ko')
     await expect(page.getByTestId('list-settings')).toHaveAttribute('aria-label', '설정')
-    await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', '파일 첨부')
+    await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', '대화에 추가')
     await expect(page.getByTestId('settings-view'), 'settings stay open').toBeVisible()
     await expect(page.locator('[data-testid^="setting-ui-language-"]')).toHaveCount(0)
     await expect(page.getByTestId('settings-view').getByRole('button', { name: '설정 닫기', exact: true })).toBeVisible()
@@ -94,7 +94,7 @@ test('a language change switches the list and the room live, keeps the room draf
 
     await pick(page, 'en')
     await expect(page.getByTestId('list-settings')).toHaveAttribute('aria-label', 'Settings')
-    await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
+    await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Add to conversation')
     await expect.poll(() => savedLanguage(profile)).toBe('en')
     const en = await layout(page)
 
