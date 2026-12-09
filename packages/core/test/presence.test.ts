@@ -1,8 +1,10 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { envelopeId, memoryHub, memoryRelay, PING_MISSES, PONG_MS, presence, sealed, type Envelope, type Here, type Identity, type Presence, type Relay } from '../src/index.js'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+import { envelopeId, memoryHub, memoryRelay, PING_MISSES, PONG_MS, presence, sealed, type Envelope, type Here, type Identity, type Relay } from '../src/index.js'
 import { keyOf } from './relay-contract.js'
 
 const PING_MS = 15_000
+beforeEach(() => { fakeClock() })
 afterEach(() => { vi.useRealTimers() })
 
 async function pair(answer: { pong: boolean; lateMs?: number } = { pong: true }) {
@@ -11,8 +13,6 @@ async function pair(answer: { pong: boolean; lateMs?: number } = { pong: true })
   const me = await keyOf(), other = await keyOf()
   const pings: Envelope[] = [], flips: Here[] = []
   near.allow([other.id]); far.allow([me.id])
-  let watch!: Presence
-  await near.open(me.id, async envelope => watch.heard(envelope))
   await far.open(other.id, async envelope => {
     if (envelope.kind !== 'ping') return
     pings.push(envelope)
@@ -21,7 +21,8 @@ async function pair(answer: { pong: boolean; lateMs?: number } = { pong: true })
     if (answer.lateMs) setTimeout(pong, answer.lateMs)
     else pong()
   })
-  watch = presence({ relay: near, me, now: () => new Date(), peers: async () => [other.id], changed: (_peer, here) => flips.push(here) })
+  const watch = presence({ relay: near, me, now: () => new Date(), peers: async () => [other.id], changed: (_peer, here) => flips.push(here) })
+  await near.open(me.id, async envelope => watch.heard(envelope))
   await vi.advanceTimersByTimeAsync(0)
   return { watch, me, other, pings, flips, answer }
 }
