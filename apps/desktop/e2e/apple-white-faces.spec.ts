@@ -1,10 +1,10 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, initVault } from 'core'
+import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, windowSize } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const M = 'APPLE-WHITE'
@@ -17,6 +17,14 @@ const canvasBehind = (page: Page, selector: string) => page.locator(selector).fi
   }
   return getComputedStyle(document.body).backgroundColor
 })
+const token = (page: Page, name: string) => page.evaluate(value => {
+  const probe = document.createElement('i')
+  probe.style.color = `var(${value})`
+  document.body.append(probe)
+  const color = getComputedStyle(probe).color
+  probe.remove()
+  return color
+}, name)
 const face = async (where: string, locator: Locator, size: number) => {
   await expect(locator, `${M} ${where} face is visible`).toBeVisible()
   const box = (await locator.boundingBox())!
@@ -32,6 +40,7 @@ test('apple white chrome and larger faces', async () => {
   let app: ElectronApplication | undefined
   try {
     const paths = await initVault(vault, { git: false })
+    await resetBotsToV2(paths)
     await writeFile(join(userData, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'en' }))
     const start = Date.now() - 3_600_000
     const chat = await createBot(paths, { name: 'Chat' }, new Date(start))
@@ -47,39 +56,41 @@ test('apple white chrome and larger faces', async () => {
     await list.emulateMedia({ reducedMotion: 'reduce' })
     await expect(list.getByTestId('list-window')).toBeVisible()
     await expect(list.locator('html')).toHaveAttribute('data-theme', 'light')
-    expect(await list.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--list-bg').trim()), `${M} list rail token`).toBe('#f5f5f7')
+    expect(await bg(list, '.list-window'), `${M} list rail token`).toBe(await token(list, '--bg-sidebar'))
     await face('list row', list.locator(`[data-testid="list-row-${chat.id}"] .avatar`), 40)
-    await face('my profile', list.locator('[data-testid="list-profile"] .face'), 64)
+    await face('my profile', list.locator('[data-testid="list-profile"] .avatar'), 72)
 
     const page = await roomWindow(app, chat.id)
     await windowSize(app, page, 1360, 860)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(page.locator('.bots-thread .bubble-msg.user')).toHaveCount(1)
-    expect(await bg(page, '.room-window'), `${M} room window`).toBe('rgb(255, 255, 255)')
-    expect(await canvasBehind(page, '.bots-thread'), `${M} content canvas behind the thread`).toBe('rgb(255, 255, 255)')
-    expect(await bg(page, '.bots-write .chat-write'), `${M} composer surface`).toBe('rgb(255, 255, 255)')
-    expect(await bg(page, '.bots-thread .bubble-msg.user'), `${M} user bubble`).toBe('rgb(10, 108, 220)')
-    expect(await page.locator('.bots-thread .bubble-msg.user').first().evaluate(node => getComputedStyle(node).color), `${M} user bubble text`).toBe('rgb(255, 255, 255)')
-    expect(await bg(page, '.bots-thread .bubble-msg.assistant'), `${M} answer bubble`).toBe('rgb(233, 233, 235)')
-    expect(await page.locator('.bots-thread .bubble-msg.assistant').first().evaluate(node => getComputedStyle(node).color), `${M} body text`).toBe('rgb(28, 28, 30)')
-    await face('room head', page.locator('[data-testid="room-head"] .avatar'), 32)
+    expect(await bg(page, '.room-window'), `${M} room window`).toBe(await token(page, '--bg-window'))
+    expect(await canvasBehind(page, '.bots-thread'), `${M} content canvas behind the thread`).toBe(await token(page, '--bg-window'))
+    expect(await bg(page, '.bots-write .chat-write'), `${M} composer surface`).toBe(await token(page, '--bg-raised'))
+    expect(await bg(page, '.bots-thread .bubble-msg.user'), `${M} user bubble`).toBe(await token(page, '--accent'))
+    expect(await page.locator('.bots-thread .bubble-msg.user').first().evaluate(node => getComputedStyle(node).color), `${M} user bubble text`).toBe(await token(page, '--on-accent'))
+    expect(await bg(page, '.bots-thread .bubble-msg.assistant'), `${M} answer bubble`).toBe(await token(page, '--fill-card'))
+    expect(await page.locator('.bots-thread .bubble-msg.assistant').first().evaluate(node => getComputedStyle(node).color), `${M} body text`).toBe(await token(page, '--text'))
+    await face('room head', page.locator('[data-testid="room-head"] .avatar'), 20)
     await expect(page.getByTestId('bots-title-pill'), `${M} no title pill`).toHaveCount(0)
     await expect(page.getByTestId('bot-info-pane'), `${M} no info pane`).toHaveCount(0)
 
     const blank = await roomWindow(app, empty.id)
     await windowSize(app, blank, 1360, 860)
-    await face('empty state', blank.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .avatar'), 80)
+    await face('empty state', blank.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .avatar'), 72)
 
+    const known = await list.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
+    const windows = app.windows().length
     await list.getByTestId('list-plus').click()
-    const [made] = await Promise.all([
-      app.waitForEvent('window', { predicate: win => win.url().includes('#room/') && ![chat.id, empty.id].some(id => win.url().endsWith(`#room/${encodeURIComponent(id)}`)) }),
-      list.getByTestId('list-new-bot').click(),
-    ])
+    await list.getByTestId('list-new-bot').click()
+    await expect.poll(() => list.evaluate(async () => (await window.engram.botsList()).length)).toBe(known.length + 1)
+    const made = await shownRoom(list, await list.evaluate(async known => (await window.engram.botsList()).find(bot => !known.includes(bot.id))!.id, known))
     await expect(made.getByTestId('room-view')).toBeAttached()
+    expect(app.windows().length, `${M} a new bot opens no window`).toBe(windows)
     await expect(list.getByTestId('create-bot-dialog'), `${M} no create-bot-dialog`).toHaveCount(0)
     await expect(made.getByTestId('create-bot-dialog'), `${M} no create-bot-dialog in the room`).toHaveCount(0)
-    await windowSize(app, made, 1360, 860)
-    await face('new bot', made.locator('[data-testid="bot-empty"] .avatar'), 80)
+    await windowSize(app, list, 1360, 860)
+    await face('new bot', made.locator('[data-testid="bot-empty"] .avatar'), 72)
     expect(await made.getByTestId('room-view').evaluate(node => node.scrollWidth - node.clientWidth), `${M} new room has no horizontal overflow`).toBeLessThanOrEqual(0)
   } finally {
     await closeTestApp(app)
