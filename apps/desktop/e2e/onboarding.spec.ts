@@ -106,7 +106,7 @@ test('compact setup keeps both steps readable in narrow light and dark windows',
     await expect(page.getByTestId('onboard-finish')).toBeInViewport()
     await expect(page.getByRole('heading', { name: 'What should we call you?', exact: true })).toBeInViewport()
     expect(await page.locator('.onboard-card').evaluate(card => card.scrollWidth <= card.clientWidth && card.scrollHeight <= card.clientHeight)).toBe(true)
-    expect(await page.locator('.onboard-ai-content').evaluate(content => {
+    expect(await page.getByTestId('onboard-step-2').evaluate(content => {
       const body = content.getBoundingClientRect(), card = content.closest('.onboard-card')!.getBoundingClientRect()
       return body.right < card.right - 20 && body.left > card.left + 20
     })).toBe(true)
@@ -218,7 +218,11 @@ test('first-run login states, then a room with no direct browser entry', async (
   const room = await roomWindow(app)
   await room.setViewportSize({ width: 1100, height: 825 })
   await expect(room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')).toBeVisible()
-  await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
+  await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Add to conversation')
+  await room.getByTestId('bots-input-add').click()
+  expect(await room.getByTestId('composer-menu').getByRole('menuitem').evaluateAll(items => items.map(item => (item as HTMLElement).dataset['testid']))).toEqual(['composer-add-file', 'composer-add-photo'])
+  await room.getByTestId('composer-menu').press('Escape')
+  await expect(room.getByTestId('composer-menu')).toHaveCount(0)
   for (const id of ['welcome-web', 'welcome-input', 'chat-add-menu', 'web-pane', 'preview-card', 'live-address']) await expect(room.getByTestId(id)).toHaveCount(0)
   await expect(room.getByRole('navigation', { name: 'Website shortcuts' })).toHaveCount(0)
   await expect(room.getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
