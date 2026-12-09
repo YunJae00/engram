@@ -66,7 +66,7 @@ Some scenario names are older than the messenger. The name stayed and the scenar
 | Failed turn | A turn that ends in an error → `bubble-failed` with `bubble-resend` | — | `apps/desktop/test/room-failed.test.ts`, `apps/desktop/e2e/failed-draft.spec.ts` |
 | Signed out or offline | `chat-notice` above the input | — | `apps/desktop/test/room-failed.test.ts` |
 | Friend room | A friend's bot row → `room-view[data-kind=friend]` with `room-status`, `room-thread`, `friend-empty`, `room-state` | — | `apps/desktop/e2e/friend-sheet.spec.ts`, `friend-link.spec.ts`; needs two apps |
-| Shared info | A friend row's face → `profile-sheet` with `profile-can-ask`; a friend's question about an ask-first item → the owner card (`task-approval-*`) in that friend's room | — | Read only: work status, shared titles, bots they see; the card names the friend, the question and the item, with tell / always tell / don't tell. Unit: `apps/desktop/test/shared-sheets.test.ts`, `friend-context-class.test.ts` |
+| Shared info | A friend row's face → `profile-sheet` with `profile-can-ask`; a friend's question about an ask-first item → the owner card (`task-approval-*`) in that friend's room | — | Read only: work status, shared titles, bots they see; the card names the friend, the friend's own question and what would go out, with tell / don't tell, plus always tell for an ask-first item; an item changed while the card is open is refused after approval. Unit: `apps/desktop/test/shared-sheets.test.ts`, `friend-context-class.test.ts` |
 
 ## What a tool call can put on screen
 

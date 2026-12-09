@@ -19,10 +19,10 @@ function OwnerCard({ t, id, url, words, busy, decide }: { t: ThreadTranslate; id
     icon={<AlertTriangle size={14} />}
     label={t('shared.asked', { who: asked.get('from') ?? '' })}
     title={words}
-    sub={item === null ? undefined : t('shared.tellItem', { title: item })}
+    sub={item === null ? asked.get('says') ?? undefined : t('shared.tellItem', { title: item })}
     actions={<>
       <button className="secondary" disabled={busy} onClick={() => void decide(id, 'decline')}>{t('shared.tellNot')}</button>
-      <button className="secondary" disabled={busy} onClick={() => void decide(id, 'approve-task')}>{t('shared.tellAlways')}</button>
+      {item !== null && <button className="secondary" disabled={busy} onClick={() => void decide(id, 'approve-task')}>{t('shared.tellAlways')}</button>}
       <button className="primary" disabled={busy} onClick={() => void decide(id, 'approve')}>{t('shared.tell')}</button>
     </>}
   />

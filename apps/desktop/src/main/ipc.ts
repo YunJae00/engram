@@ -702,7 +702,7 @@ export function registerIpc(ctx: VaultContext): void {
   onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
   const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), get person() { return person }, answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
-    owner: (room, friend, words, signal, item) => tasks.lend(room, friend.name, { words, url: ownerCard(friend.owner || friend.name, item) }, OWNER_MS, signal),
+    owner: (room, friend, card, signal) => tasks.lend(room, friend.name, { words: card.asked, url: ownerCard(friend.owner || friend.name, card.item === undefined ? { says: card.says } : { item: card.item }) }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })

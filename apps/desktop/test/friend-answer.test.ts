@@ -29,7 +29,7 @@ async function side(hub: PairedHub, address: string, bot: string, person: string
   const jobs: ToolSessionJob[] = [], cards: string[] = [], pushed: string[] = []
   const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
     engine: async () => ({ engine: engineOf(script, jobs), guided: false }),
-    owner: async (_room, _friend, words, signal) => { cards.push(words); return typeof owner === 'string' ? owner : owner(words, signal) },
+    owner: async (_room, _friend, card, signal) => { cards.push(card.says); return typeof owner === 'string' ? owner : owner(card.says, signal) },
     room: room => pushed.push(room),
     ...tasks ? { tasks } : {},
   } })

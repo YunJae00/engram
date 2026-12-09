@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, changeFriends, createBot, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readOutbox, recordFacts, shareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, changeFriends, createBot, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readOutbox, recordFacts, shareItem, unshareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type OwnerSaid } from '../src/main/friends.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -28,7 +28,7 @@ async function side(hub: ReturnType<typeof pairedHub>, address: string, bot: str
   const jobs: ToolSessionJob[] = [], heard: string[] = [], cards: string[] = [], standing = new Set<string>()
   const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed),
     standing: { covers: async (friend, item) => standing.has(`${friend} ${item ?? ''}`), keep: async (friend, item) => { standing.add(`${friend} ${item ?? ''}`) }, forget: async friend => { for (const one of [...standing]) if (one.startsWith(`${friend} `)) standing.delete(one) } },
-    answer: { engine: async () => ({ engine: engineOf(script, jobs, heard), guided: false }), owner: async (_room, _friend, words, signal, item) => { cards.push(`${words} | ${item ?? ''}`); return owner(signal) } } })
+    answer: { engine: async () => ({ engine: engineOf(script, jobs, heard), guided: false }), owner: async (_room, _friend, card, signal) => { cards.push(`${card.asked} | ${card.says} | ${card.item ?? ''}`); return owner(signal) } } })
   open.push(desk)
   return { paths, desk, secrets, jobs, heard, cards, standing }
 }
@@ -135,11 +135,34 @@ it('an ask-first item\'s text reaches the answer step only as the result of an a
     return heard.at(-1)!.includes(NEVER.gated) ? `합판은 ${NEVER.gated}이에요.` : '못 알려 드려요.'
   }, async () => 'always')
   expect(await ask(sodam, room, '합판 얼마에 사셨어요?')).toBe('answered')
-  expect(nuri.cards).toEqual([`합판 값을 알려줘도 될까요? | ${SEEN.gatedTitle}`])
+  expect(nuri.cards).toEqual([`합판 얼마에 사셨어요? | 합판 값을 알려줘도 될까요? | ${SEEN.gatedTitle}`])
   expect(`${nuri.jobs[0]!.system}${nuri.jobs[0]!.prompt}`).not.toContain(NEVER.gated)
   expect(JSON.parse(nuri.heard[0]!)).toEqual({ refused: 'No ask-first item has that title.', askFirst: [SEEN.gatedTitle] })
   expect(nuri.heard[1]).toContain(NEVER.gated)
   expect(await ask(sodam, room, '다시 한 번만 알려줘요')).toBe('answered')
   expect(nuri.cards).toHaveLength(1)
   expect(JSON.parse(nuri.heard[3]!)).toEqual({ agreed: true, text: NEVER.gated })
+})
+
+it('an ask-first item changed while its owner card is open never reaches the answer step, whatever the owner presses', async () => {
+  const later = '자작 합판 값은 다음 주에 다시 정해요'
+  const changes: [string, (paths: VaultPaths, asker: Friend) => Promise<unknown>][] = [
+    ['replaced', paths => shareItem(paths, { title: SEEN.gatedTitle, text: later, to: 'all', ask: true }, new Date())],
+    ['unshared', paths => unshareItem(paths, SEEN.gatedTitle, undefined)],
+    ['narrowed', (paths, asker) => unshareItem(paths, SEEN.gatedTitle, { drop: [asker.id], everyone: [] })],
+  ]
+  for (const [how, change] of changes) for (const pressed of ['approve', 'always'] as const) {
+    let release: (said: OwnerSaid) => void = () => undefined
+    const { sodam, nuri, asker, room } = await workshop(callGated, () => new Promise<OwnerSaid>(done => { release = done }))
+    const asked = ask(sodam, room, '판재 사 온 값이 궁금해요')
+    await vi.waitFor(() => expect(nuri.cards).toHaveLength(1))
+    await change(nuri.paths, asker)
+    release(pressed)
+    await asked
+    expect(JSON.parse(nuri.heard[0]!), `${how} ${pressed}`).toMatchObject({ refused: 'That ask-first item changed while the owner was asked.' })
+    expect(request(nuri.jobs[0]!, nuri.heard), `${how} ${pressed}`).not.toContain(NEVER.gated)
+    expect(request(nuri.jobs[0]!, nuri.heard), `${how} ${pressed}`).not.toContain(later)
+    expect(nuri.standing.size, `${how} ${pressed}`).toBe(0)
+    expect((await readExchanges(nuri.paths)).at(-1), `${how} ${pressed}`).toMatchObject({ gated: { title: SEEN.gatedTitle, agreed: false } })
+  }
 })

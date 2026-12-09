@@ -16,7 +16,7 @@ export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 
 export interface AnswerPorts {
   engine(): Promise<{ engine: Engine; guided: boolean } | undefined>
   tasks?(): Promise<readonly DelegatedTask[]>
-  owner(room: string, friend: Friend, question: string, signal: AbortSignal, item?: string): Promise<OwnerSaid>
+  owner(room: string, friend: Friend, card: { asked: string; says: string; item?: string }, signal: AbortSignal): Promise<OwnerSaid>
   room?(room: string, turn: BotTurn): void
   left?(room: string): void
 }
@@ -143,10 +143,12 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       waiting()
       const owner = new AbortController(), wait = setTimeout(() => owner.abort(), OWNER_MS)
       abort.signal.addEventListener('abort', () => owner.abort(), { once: true })
-      const said = await deps.answer.owner(room, friend, words, owner.signal, item?.title).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
-      if (item) seen.gated = { title: item.title, agreed: said === 'approve' || said === 'always' }
+      const said = await deps.answer.owner(room, friend, { asked: question, says: words, ...item ? { item: item.title } : {} }, owner.signal).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
+      const yes = said === 'approve' || said === 'always'
+      if (yes && item && (await gatedItem(deps.paths, friend.id, item.title))?.id !== item.id) { seen.gated = { title: item.title, agreed: false }; tick(); return { refused: 'That ask-first item changed while the owner was asked.', askFirst } }
+      if (item) seen.gated = { title: item.title, agreed: yes }
       if (said === 'always' && item) await deps.standing?.keep(friend.id, item.id)
-      if (said === 'approve' || said === 'always') { tick(); return agreed(item?.text) }
+      if (yes) { tick(); return agreed(item?.text) }
       end(said === 'later' || owner.signal.aborted ? 'no_answer' : 'declined')
       return { agreed: false }
     }

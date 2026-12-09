@@ -5,7 +5,7 @@ import { cards, setup } from './task-runner-fixture.js'
 it('the owner card a friend\'s question raises answers tell, always tell or don\'t tell from the button the owner pressed', async () => {
   for (const [pressed, said] of [['approve', 'approve'], ['approve-task', 'always'], ['decline', 'cancel']] as const) {
     const { paths, runner, call } = await setup(async () => undefined)
-    const asked = runner.lend('friend-aa', '대패', { words: '합판 값 알려줘도 될까요?', url: ownerCard('누리', '목재 단가') }, 60_000, new AbortController().signal)
+    const asked = runner.lend('friend-aa', '대패', { words: '합판 값 알려줘도 될까요?', url: ownerCard('누리', { item: '목재 단가' }) }, 60_000, new AbortController().signal)
     const task = await cards(paths, 1)
     await call('tasks:decide', task.id, task.approvals[0]!.id, pressed)
     expect(await asked, pressed).toBe(said)

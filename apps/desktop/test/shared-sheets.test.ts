@@ -44,16 +44,20 @@ it('a friend\'s profile shows what that friend can ask my bots, read only: work 
   expect(html).not.toMatch(editable)
 })
 
-it('the owner card in a friend\'s room says whose bot asked, the question, and which item would go out, with tell, always tell and don\'t tell', () => {
-  const card = (url: string): DelegatedTaskDto => ({ id: 't1', goal: '대패', botId: 'friend-aa', state: 'running', turns: 0, createdAt: '', updatedAt: '', log: [], approvals: [{ id: 'a1', words: '합판 값 알려줘도 될까요?', host: '', url, at: '' }] })
-  held.states = [card(ownerCard('누리', '목재 단가')), false, '']
+it('the owner card in a friend\'s room says whose bot asked, the friend\'s own question, and what would go out; always tell is offered only for an ask-first item it can remember', () => {
+  const card = (url: string): DelegatedTaskDto => ({ id: 't1', goal: '대패', botId: 'friend-aa', state: 'running', turns: 0, createdAt: '', updatedAt: '', log: [], approvals: [{ id: 'a1', words: '합판 얼마 주고 샀어요?', host: '', url, at: '' }] })
+  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(one => one[1])
+  held.states = [card(ownerCard('누리', { item: '목재 단가' })), false, '']
   const html = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
   expect(html).toContain('누리&#x27;s bot asked')
-  expect(html).toContain('합판 값 알려줘도 될까요?')
+  expect(html).toContain('합판 얼마 주고 샀어요?')
   expect(html).toContain('May I tell them “목재 단가”?')
-  expect([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(one => one[1])).toEqual(['Don&#x27;t tell', 'Always tell', 'Tell'])
-  held.states = [card(ownerCard('누리')), false, '']
+  expect(buttons(html)).toEqual(['Don&#x27;t tell', 'Always tell', 'Tell'])
+  held.states = [card(ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' })), false, '']
   const plain = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
   expect(plain).toContain('누리&#x27;s bot asked')
+  expect(plain).toContain('합판 얼마 주고 샀어요?')
+  expect(plain).toContain('합판은 한 장 삼만 원에 샀다고 해도 될까요?')
   expect(plain).not.toContain('May I tell them')
+  expect(buttons(plain)).toEqual(['Don&#x27;t tell', 'Tell'])
 })

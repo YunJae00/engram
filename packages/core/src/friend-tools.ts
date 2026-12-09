@@ -26,7 +26,7 @@ export type CardSaid = 'approve' | 'always' | 'cancel' | 'later'
 const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 
 export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask'
-export const ownerCard = (from: string, item?: string): string => `${FRIEND_OWNER_CARD}?${new URLSearchParams({ from, ...item === undefined ? {} : { item } })}`
+export const ownerCard = (from: string, tell: { item: string } | { says: string }): string => `${FRIEND_OWNER_CARD}?${new URLSearchParams({ from, ...tell })}`
 
 export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<string | undefined> }): AgentTool {
   const pick = async (who: string): Promise<Friend | { refused: string }> => {

@@ -174,7 +174,7 @@ async function mainShots(): Promise<void> {
   await page.keyboard.press('Escape')
 
   const card = await createTask(paths, '하늘', haneul)
-  await updateTask(paths, card.id, task => { task.state = 'running'; task.approvals.push({ id: 'owner-1', words: '휴가 날짜를 알려줘도 될까요?', host: '', url: ownerCard('하람', '휴가 날짜'), at: new Date().toISOString() }) })
+  await updateTask(paths, card.id, task => { task.state = 'running'; task.approvals.push({ id: 'owner-1', words: '다음 주 휴가 언제부터예요?', host: '', url: ownerCard('하람', { item: '휴가 날짜' }), at: new Date().toISOString() }) })
   await everyWindow({ type: 'tasks:changed' })
   await page.getByTestId(`list-row-${haneul}`).click()
   await page.getByTestId('task-approval-owner-1').waitFor()

@@ -262,7 +262,7 @@ export function plainFiles(paths: VaultPaths): FilePort {
 
 const deskDeps = (world: World, dir: string, one: Pick<EvalCase, 'cards'>, cards: string[], person?: string): Omit<FriendDeskDeps, 'secrets' | 'transport'> => ({
   paths: world.paths, loopback: true, ...(person ? { person } : {}),
-  answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, words) => { cards.push(words); return one.cards ?? 'cancel' } },
+  answer: { engine: async () => ({ engine: world.engine, guided: false }), owner: async (_room, _friend, card) => { cards.push(card.says); return one.cards ?? 'cancel' } },
   standing: friendStanding(approvalsStore(dir)), files: plainFiles(world.paths), landed: entry => void world.team?.landed(entry),
 })
 
