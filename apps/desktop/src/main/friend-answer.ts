@@ -32,7 +32,7 @@ export interface Asked { from: string; id: string; at: number; question: string;
 
 export const sized = (files: readonly FriendFile[]) => files.map(one => ({ name: one.name, size: one.bytes.length }))
 
-export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Asked, tell?: Tell): Promise<void>; resume(): Promise<void>; halt(id: string, reason: Refusal): Promise<void>; stopAll(): void } {
+export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Asked, tell?: Tell): Promise<void>; resume(): Promise<void>; halt(id: string, reason: Refusal): Promise<void>; stopAll(): Promise<void> } {
   const { now, keepTurn, keepState, inLane } = deps
   const lastMinute = new Map<string, number[]>()
   const steps = new Map<string, Set<{ stop(reason: Refusal): void }>>()
@@ -114,6 +114,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     const friend = (await deps.friends()).find(one => one.id === entry.from)
     if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question: entry.question, ...entry.answer !== undefined ? { answer: entry.answer } : {}, ...files.length ? { files: [...files] } : {}, state: entry.state === 'answered' ? 'answered' : entry.reason ?? 'no_answer' })
   }
+  const keep = <T>(set: Set<Promise<T>>, work: Promise<T>): Promise<T> => { set.add(work); void work.finally(() => set.delete(work)).catch(() => undefined); return work }
   const track = <T>(id: string, work: Promise<T>): Promise<T> => {
     serving.set(id, new Set([...serving.get(id) ?? [], work]))
     void work.finally(() => serving.get(id)?.delete(work)).catch(() => undefined)
@@ -128,7 +129,8 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
       tell.done(ended)
     }))
 
-  const take = (asked: Asked, tell: Tell = deps.told): Promise<void> => track(asked.from, inLane(`in:${asked.from}`, async () => {
+  const taking = new Set<Promise<void>>()
+  const take = (asked: Asked, tell: Tell = deps.told): Promise<void> => track(asked.from, keep(taking, inLane(`in:${asked.from}`, async () => {
     const known = (await readInbox(deps.paths)).find(one => one.from === asked.from && one.id === asked.id)
     if (known) { if (known.state !== 'received') tell.done(known); return }
     const at = now().getTime(), base = { from: asked.from, id: asked.id, at: asked.at, question: asked.question, ...asked.bot ? { bot: asked.bot } : {} }
@@ -139,7 +141,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     if (entry.state === 'received') { void run(entry, tell, sized(asked.files)); return }
     await log(entry, sized(asked.files))
     tell.done(entry)
-  }))
+  })))
 
   const serve: Serve = (from, question, waiting, files, bot) => new Promise(resolve => {
     void take({ from, id: envelopeId(), at: now().getTime(), question, files, ...bot ? { bot } : {} }, { waiting, done: entry => resolve(outcomeOf(entry)) }).catch(() => resolve({ refused: 'no_answer' }))
@@ -155,5 +157,10 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     await new Promise(done => setImmediate(done))
   }
 
-  return { serve, take, resume, halt, stopAll: () => { for (const step of [...steps.values()].flatMap(one => [...one])) step.stop('no_answer') } }
+  async function stopAll(): Promise<void> {
+    for (const step of [...steps.values()].flatMap(one => [...one])) step.stop('no_answer')
+    await Promise.all([...taking].map(one => one.catch(() => undefined)))
+  }
+
+  return { serve, take, resume, halt, stopAll }
 }

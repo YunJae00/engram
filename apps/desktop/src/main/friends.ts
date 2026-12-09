@@ -99,7 +99,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const answering = friendAnswer({
     paths: deps.paths, answer: deps.answer, ...deps.files ? { files: deps.files } : {}, now, closed: () => closed, friends: async () => (await book()).friends, roomOf: friend => roomOf(friend), keepTurn, keepState, inLane,
-    told: { waiting: entry => void post(waitingDraft(entry, envelopeId(), now().getTime())), done: entry => void post(answerDraft(entry, now().getTime())) },
+    told: { waiting: entry => void post(waitingDraft(entry, envelopeId(), now().getTime())), done: entry => void reply(entry.from).catch(() => undefined) },
   })
   const names = async () => ({ person: deps.person ?? '', bot: (await loadBots(deps.paths)).find(one => one.primary)?.name.trim() ?? '' })
   const later = (ms: number, work: () => void) => {
@@ -155,7 +155,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   async function took(me: Identity, envelope: Envelope): Promise<void> {
     const friend = (await book()).friends.find(one => one.id === envelope.from && one.status === 'active')
     const heard = friend && verified(envelope, friend.key, me.id, now().getTime())
-    if (!heard || closed) return
+    if (closed) throw new Error('closed')
+    if (!heard) return
     here?.heard(heard)
     if (heard.kind === 'ping') return void relay.send(sealed(me, { id: envelopeId(), to: heard.from, kind: 'pong', re: heard.id, at: now().getTime(), ttl: 0, body: '' })).catch(() => undefined)
     if (heard.kind === 'pong') return
@@ -182,9 +183,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if (body === undefined) return 'refused'
     return relay.send(sealed(mine, { ...draft, body })).catch(() => 'unreachable' as const)
   }
-  async function reply(peer: string): Promise<void> {
+  const reply = (peer: string): Promise<void> => inLane(`reply:${peer}`, async () => {
     for (const entry of unacked(await readInbox(deps.paths), peer)) if (await post(answerDraft(entry, now().getTime())) === 'unreachable') return
-  }
+  })
   async function heardBack(peer: string, ask: string, said: Outcome | 'waiting'): Promise<void> {
     const entry = (await readOutbox(deps.paths)).find(one => one.id === ask && one.friend === peer && isOpen(one))
     if (!entry) return
@@ -298,7 +299,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     await dropEnded()
     await inLane('land', async () => { for (const entry of await expireOutbox(deps.paths, now())) await record(entry, 'not_delivered') })
   }
-  const sweep = () => later(SWEEP_MS, () => { if (closed) return; sweep(); void expire().catch(() => undefined) })
+  const sweep = () => later(SWEEP_MS, () => { if (closed) return; sweep(); void expire().catch(() => undefined); void active().then(ids => { for (const id of ids) if (online(id)) back(id) }).catch(() => undefined) })
 
   const ready = book().then(async () => {
     for (const task of await listTasks(deps.paths)) if (isRoom(task.botId) && ['queued', 'running', 'waiting'].includes(task.state)) await updateTask(deps.paths, task.id, open => { open.state = 'stopped' })
@@ -315,8 +316,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const me = await identity(deps.secrets, true)
     if (me === 'no_secure_storage' || !me) return NO_KEY
     await book()
-    const pairing = await relay.invite()
     watch(me)
+    const pairing = await relay.invite()
     const token = newToken(), expires = new Date(now().getTime() + INVITE_MINUTES * 60_000)
     const { person, bot } = await names()
     const link = makeLink(me, { kind: 'invite', person, bot, token, expires: expires.toISOString(), wire: pairing.offer })
@@ -452,7 +453,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function close(): Promise<void> {
     closed = true
-    answering.stopAll()
+    await answering.stopAll()
     for (const timer of timers) clearTimeout(timer)
     timers.clear()
     for (const { pairing } of invites.values()) pairing.drop()
@@ -463,7 +464,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function poke(room: string): Promise<Here> {
     const found = await roomBot(room)
-    return found && here ? here.poke(found.friend.id) : 'offline'
+    const state = found && here ? await here.poke(found.friend.id) : 'offline'
+    if (found && state === 'online') back(found.friend.id)
+    return state
   }
 
   return { ready, invite, accept, list, remove, block, close, send, rooms, sync, share, queue, resend, connected: online, poke, wake: () => here?.wake(), approved: id => deps.standing?.covers(id) ?? Promise.resolve(false), approve: id => deps.standing?.keep(id) ?? Promise.resolve() }

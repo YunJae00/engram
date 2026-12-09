@@ -335,7 +335,33 @@ async function presenceShots(): Promise<void> {
   await page.keyboard.press('Escape')
 }
 
+async function queueShots(): Promise<void> {
+  const { paths, launch } = await scratch()
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const state = (work: string, minutes: number) => ({ role: 'assistant' as const, text: '', progress: true, work: [work], at: at(minutes) })
+  const rooms: [string, string, string, (room: string) => Promise<void>][] = [
+    ['room-queued', '누리', '보람', async room => { await appendBotTurn(paths, room, { role: 'user', text: '다음 주 화요일 저녁에 시간 돼?', at: at(3) }); await appendBotTurn(paths, room, state('queued', 3)) }],
+    ['room-queued-two', '가람', '은솔', async room => { await appendBotTurn(paths, room, { role: 'user', text: '지난번 빌려준 책 다 읽었어?', at: at(30) }); await appendBotTurn(paths, room, state('queued', 30)); await appendBotTurn(paths, room, { role: 'user', text: '다 읽었으면 금요일에 받으러 갈게', at: at(2) }); await appendBotTurn(paths, room, state('queued', 2)) }],
+    ['room-delivered-waiting-owner', '새봄', '다온', async room => { await appendBotTurn(paths, room, { role: 'user', text: '이번 달 회식 장소 정해졌어?', at: at(90) }); await appendBotTurn(paths, room, state('queued', 90)); await appendBotTurn(paths, room, state('sent', 1)); await appendBotTurn(paths, room, state('waiting', 1)) }],
+    ['room-answered-later', '여름', '하진', async room => { await appendBotTurn(paths, room, { role: 'user', text: '주말 등산 몇 시에 모여?', at: at(240) }); await appendBotTurn(paths, room, state('queued', 240)); await appendBotTurn(paths, room, state('sent', 2)); await appendBotTurn(paths, room, { role: 'assistant', text: '토요일 아침 7시에 정류장에서 모여요.', by: { id: room, name: '여름' }, at: at(1) }) }],
+    ['room-not-delivered', '이슬', '서진', async room => { await appendBotTurn(paths, room, { role: 'user', text: '그때 말한 사진 보내 줄 수 있어?', at: at(7 * 24 * 60 + 5) }); await appendBotTurn(paths, room, state('queued', 7 * 24 * 60 + 5)); await appendBotTurn(paths, room, state('not_delivered', 1)) }],
+  ]
+  const made: [string, string][] = []
+  for (const [shot, bot, owner, fill] of rooms) { const room = await friendRoom(paths, bot, owner); await fill(room); made.push([shot, room]) }
+  await launch()
+  const page = await listWindow(app)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  await page.getByTestId('main-room').getByTestId('bots-input').waitFor()
+  await presenceAs(page, owner => ['다온', '하진'].includes(owner))
+  for (const [shot, room] of made) {
+    await page.getByTestId(`list-row-${room}`).click()
+    await page.getByTestId('main-room').locator(`[data-room="${room}"]`).waitFor()
+    await shoot(page, shot, MAIN)
+  }
+}
+
 try {
+  if (only === 'queue') await queueShots()
   if (only === 'presence') await presenceShots()
   if (!only || only === 'rooms') await roomShots()
   if (!only) await app!.close()
