@@ -394,7 +394,9 @@ async function presenceShots(): Promise<void> {
   const seen = new Date(); seen.setHours(15, 20, 0, 0)
   const book = JSON.parse(await readFile(join(paths.cache, 'friends.json'), 'utf8')) as { friends: { owner: string; card?: unknown; seen?: string }[] }
   book.friends.find(friend => friend.owner === '하람')!.card = { bots: [{ id: '', name: '하늘', lead: true }, { id: 'bot-bada', name: '바다' }], scopes: ['work'] }
-  book.friends.find(friend => friend.owner === '소담')!.seen = new Date(Math.min(seen.getTime(), Date.now() - 60_000)).toISOString()
+  const sodam = book.friends.find(friend => friend.owner === '소담')!
+  sodam.seen = new Date(Math.min(seen.getTime(), Date.now() - 60_000)).toISOString()
+  sodam.card = { bots: [{ id: '', name: '담이', lead: true }, { id: 'bot-bada', name: '바다' }], scopes: ['work'] }
   await writeFile(join(paths.cache, 'friends.json'), JSON.stringify(book))
   const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
   await appendBotTurn(paths, haneul, { role: 'user', text: '하람 님 이번 주 배포 준비 어디까지 됐어?', at: at(48) })
@@ -419,6 +421,10 @@ async function presenceShots(): Promise<void> {
   await input.fill('@담이 다음 주 일정 알려 줄 수 있어?')
   await page.getByTestId('mention-away').waitFor()
   await shoot(page, 'mention-offline-notice', MAIN)
+  await input.fill('@바다')
+  await page.getByTestId('mention-option').nth(0).dispatchEvent('mousedown')
+  await page.getByTestId('mention-away').waitFor()
+  await shoot(page, 'mention-shared-name', MAIN)
   await input.fill('')
 
   await page.getByTestId(`list-row-${haneul}`).click()
