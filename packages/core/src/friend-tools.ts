@@ -2,7 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import { loadBots } from './bots.js'
 import { dropExchanges, readExchanges, type OutboxEntry } from './friend-exchange.js'
 import { QUESTION_CHARS } from './friend-link.js'
-import { changeFriends, readFriends, shownTo, type Friend } from './friends.js'
+import { changeFriends, friendBots, readFriends, shownTo, type Friend } from './friends.js'
 import type { VaultPaths } from './vault.js'
 
 export interface FriendDesk {
@@ -152,11 +152,13 @@ export function askPeerTool(host: PeerHost): AgentTool {
       const who = typeof args['who'] === 'string' ? args['who'].trim() : '', question = typeof args['question'] === 'string' ? args['question'].trim() : ''
       if (!who || !question) return JSON.stringify({ refused: 'Give who and question.' })
       if (question.length > QUESTION_CHARS) return JSON.stringify({ refused: `A question holds at most ${QUESTION_CHARS} characters.` })
-      const friend = (await readFriends(host.paths)).friends.find(one => one.name === who)
+      const found = (await readFriends(host.paths)).friends.filter(one => one.name === who || friendBots(one).some(bot => bot.name === who))
+      if (found.length > 1) return JSON.stringify({ refused: 'More than one friend has a bot by that name.', choose: found.map(one => `${one.name} (${one.owner})`) })
+      const [friend] = found
       if (!friend) return JSON.stringify({ refused: 'No friend by that name.' })
       if (friend.status !== 'active') return JSON.stringify({ refused: friend.status === 'blocked' ? 'That friend is blocked.' : 'That friend has not finished adding the person yet.' })
       const words = await host.named()
-      if (![friend.name, friend.bot, friend.owner].some(one => one && words.includes(one)) || !await host.desk.approved(friend.id)) {
+      if (![friend.name, friend.bot, friend.owner, who].some(one => one && words.includes(one)) || !await host.desk.approved(friend.id)) {
         const said = await host.card({ words: `${friend.name}: ${question}`, url: FRIEND_ASK_CARD })
         if (said === 'always') await host.desk.approve(friend.id)
         else if (said !== 'approve') return JSON.stringify({ declined: true })

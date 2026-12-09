@@ -114,7 +114,7 @@ async function asking(named: string, answers: ('approve' | 'always' | 'cancel' |
   const desk = { approved: async (id: string) => standing.has(id), approve: async (id: string) => { standing.add(id) }, connected: () => options.reachable ?? true } as unknown as FriendDesk
   const tool = askPeerTool({ paths, desk, named: async () => words, card: async what => { cards.push(what.words); return answers.shift() ?? 'cancel' }, open: async (friend, question) => { opened.push(`${friend.name}: ${question}`); return { id: `m${opened.length}` } } })
   const ask = async (args: Record<string, unknown>) => JSON.parse(await tool.run(args, { task: '' }) as string)
-  return { ask, cards, opened, standing, daepae, waiting, say: (next: string) => { words = next } }
+  return { ask, cards, opened, standing, daepae, waiting, paths, say: (next: string) => { words = next } }
 }
 
 it('the first question to a friend shows one card with the question; always keeps a standing approval, then a turn that names the friend asks with no card and a turn that names nobody shows the card again; cancel sends nothing', async () => {
@@ -164,4 +164,17 @@ it('my bots are hidden from or shown to a friend by chat, by name, and showing t
   expect(await share({ show: ['해나', '도담'] })).toEqual({ name: '대패', sharing: false, sees: ['해나', '도담'] })
   expect((await readFriends(shop.paths)).friends.find(one => one.name === '대패')!.shows).toBeUndefined()
   expect(await share({})).toEqual({ refused: 'Give who, and on, hide or show.' })
+})
+
+it('a friend is also found by the name of a bot it lets the person see, and a bot name two friends share is refused with each friend named', async () => {
+  const shop = await asking('정원이한테 화분 물 줬는지 물어봐줘', ['always'])
+  const other = await keepFriend(shop.paths, { key: (await keyOf()).key, bot: '물뿌리개', owner: '하늘' }, 'active') as Friend
+  await changeFriends(shop.paths, friends => {
+    friends.find(one => one.id === shop.daepae.id)!.card = { bots: [{ id: 'lead', name: '대패', lead: true }, { id: 'garden', name: '정원이' }, { id: 'clock', name: '알람' }], scopes: ['work'] }
+    friends.find(one => one.id === other.id)!.card = { bots: [{ id: 'lead', name: '물뿌리개', lead: true }, { id: 'clock', name: '알람' }], scopes: ['work'] }
+  })
+  expect(await shop.ask({ who: '정원이', question: '화분 물 줬어요?' })).toMatchObject({ asked: '대패' })
+  expect(shop.opened).toEqual(['대패: 화분 물 줬어요?'])
+  expect(await shop.ask({ who: '알람', question: '몇 시에 울려요?' })).toEqual({ refused: expect.any(String), choose: ['대패 (누리)', '물뿌리개 (하늘)'] })
+  expect(shop.opened).toHaveLength(1)
 })

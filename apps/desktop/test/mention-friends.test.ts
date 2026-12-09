@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest'
+import type { ListRows } from 'core'
+import { awayMentioned, friendBotsOf } from '../src/renderer/src/lib/mentionHelp.js'
+import { tIn } from '../src/renderer/src/i18n.js'
+
+const rows: ListRows = {
+  people: [
+    { rows: [{ room: 'b-mine', kind: 'bot', name: '도토리', line: '', lang: 'ko', mine: false, unread: 0, working: false }] },
+    { friend: 'f1', owner: '여울', connected: true, rows: [{ room: 'friend-f1', kind: 'friend', name: '물결', line: '', lang: 'ko', mine: false, unread: 0, working: false, owner: '여울', connected: true }] },
+    { friend: 'f2', owner: '산들', connected: false, rows: [{ room: 'friend-f2', kind: 'friend', name: '솔바람', line: '', lang: 'ko', mine: false, unread: 0, working: false, owner: '산들', connected: false }, { room: 'friend-f2-x', kind: 'friend', name: 'Tide Clerk', line: '', lang: 'en', mine: false, unread: 0, working: false, owner: '산들', connected: false }] },
+  ],
+  chats: [],
+}
+
+it('the @ list offers every bot a friend lets the person see, with its owner and whether it is on, and none of the person\'s own rows twice', () => {
+  expect(friendBotsOf(rows)).toEqual([
+    { id: 'friend-f1', name: '물결', owner: '여울', on: true },
+    { id: 'friend-f2', name: '솔바람', owner: '산들', on: false },
+    { id: 'friend-f2-x', name: 'Tide Clerk', owner: '산들', on: false },
+  ])
+  expect(friendBotsOf(null)).toEqual([])
+})
+
+it('the off notice shows only while a mention of an off friend bot is in the draft, not for an on one, a plain word or an address', () => {
+  const roster = [{ id: 'b-mine', name: '도토리' }, ...friendBotsOf(rows)]
+  expect(awayMentioned('@솔바람 다음 주 일정 비어 있어?', roster)?.name).toBe('솔바람')
+  expect(awayMentioned('회의록 정리해서 @tide clerk 한테도 물어봐', roster)?.name).toBe('Tide Clerk')
+  expect(awayMentioned('@물결 오늘 끝났어?', roster)).toBeUndefined()
+  expect(awayMentioned('솔바람한테 물어봐', roster)).toBeUndefined()
+  expect(awayMentioned('메일은 sol@솔바람.kr 로', roster)).toBeUndefined()
+  expect(awayMentioned('@도토리 요약해 줘', roster)).toBeUndefined()
+  expect(awayMentioned('', roster)).toBeUndefined()
+})
+
+it('every presence line has Korean words and no wiring word, and the notice names the bot', () => {
+  for (const key of ['list.online', 'list.offline', 'room.friendOn', 'room.friendOff', 'room.friendSeen', 'room.friendAway', 'room.friendOffline', 'composer.mentionAway']) {
+    expect(tIn('ko', key), key).toMatch(/[가-힣]/)
+    expect(tIn('ko', key), key).not.toMatch(/연결/)
+    expect(tIn('en', key), key).toMatch(/^[\x20-\x7e]+$/)
+  }
+  expect(tIn('ko', 'composer.mentionAway', { name: '솔바람' })).toBe('솔바람은 지금 꺼져 있어요. 켜지면 답할 거예요.')
+  expect(tIn('ko', 'room.friendSeen', { time: '오후 3:20' })).toBe('마지막으로 켜진 때 오후 3:20')
+})

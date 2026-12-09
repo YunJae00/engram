@@ -6,11 +6,11 @@ import type { ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, type AttachmentRefusal } from '../../../shared/attachments.js'
 import { t } from '../i18n.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
-import { mentionMatches, mentionQuery, withMention } from '../lib/mentionHelp.js'
+import { mentionMatches, mentionQuery, withMention, type Callable } from '../lib/mentionHelp.js'
 import { Avatar, avatarImage } from './Avatar.js'
 
 const REFUSAL_MS = 4000
-export type Mentionable = { id: string; name: string; avatar?: unknown }
+export type Mentionable = Callable
 
 interface Props {
   value: string
@@ -25,6 +25,7 @@ interface Props {
   tools?: ReactNode
   notice?: ReactNode
   roster?: readonly Mentionable[]
+  onMentionOpen?(): void
   dropZone?: RefObject<HTMLElement | null>
   attachments?: ChatAttachmentDto[]
   onAttachmentsChange?(next: ChatAttachmentDto[]): void
@@ -36,7 +37,7 @@ interface Props {
 
 export const ChatComposer = memo(
   forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, putBack = false, tools, notice, roster = [], dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
+    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, putBack = false, tools, notice, roster = [], onMentionOpen, dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
     ref,
   ) {
     const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -54,6 +55,8 @@ export const ChatComposer = memo(
     const asked = roster.length ? mentionQuery(value, caret) : null
     const matches = asked && asked.at !== shut ? mentionMatches(roster, asked.query) : []
     const chosen = Math.min(at, matches.length - 1)
+    const listed = matches.length > 0
+    useEffect(() => { if (listed) onMentionOpen?.() }, [listed])
     useImperativeHandle(ref, () => inputRef.current!)
     useAutoGrow(inputRef, value)
     useLayoutEffect(() => {
@@ -155,7 +158,7 @@ export const ChatComposer = memo(
         {over && dropZone?.current && createPortal(<div className="room-drop" data-testid="room-drop"><span>{t('composer.dropHere')}</span></div>, dropZone.current)}
         {matches.length > 0 && <div className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
           {matches.map((one, index) => <button type="button" key={one.id} role="option" aria-selected={index === chosen} data-testid="mention-option" onMouseDown={event => { event.preventDefault(); mention(one.name) }}>
-            <Avatar name={one.name} seed={one.id} image={avatarImage(one.avatar)} size={20} /><span>{one.name}</span>
+            <span className="mention-face"><Avatar name={one.name} seed={one.id} image={avatarImage(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined && <small className="mention-owner">{one.owner}</small>}
           </button>)}
         </div>}
         {notice}

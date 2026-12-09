@@ -26,6 +26,9 @@ import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
+import type { Mentionable } from '../components/ChatComposer.js'
+import { awayMentioned, friendBotsOf } from '../lib/mentionHelp.js'
+import { rowTime } from '../list/time.js'
 
 function RoomHead({ row, children }: { row: ListRow | undefined; children?: ReactNode }) {
   return <header className="room-head" data-testid="room-head">
@@ -33,7 +36,7 @@ function RoomHead({ row, children }: { row: ListRow | undefined; children?: Reac
       {row && <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={20} />}
       <strong>{row?.name ?? ''}</strong>
     </span>
-    {row?.kind === 'friend' && <small data-testid="room-status">{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</small>}
+    {row?.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
     {children}
   </header>
 }
@@ -48,10 +51,16 @@ function useBots(): BotDto[] {
   return bots
 }
 
-function useRoster(room: string, bots: readonly BotDto[]): BotDto[] {
+function useRoster(room: string, bots: readonly BotDto[], rows: ListRows | null): Mentionable[] {
   const [ids, setIds] = useState<readonly string[]>([])
   useEffect(() => { void api.botsRoster(room).then(setIds).catch(() => undefined) }, [room, bots])
-  return useMemo(() => bots.filter(bot => ids.includes(bot.id)), [bots, ids])
+  return useMemo(() => [...bots.filter(bot => ids.includes(bot.id)), ...friendBotsOf(rows)], [bots, ids, rows])
+}
+
+function MentionAway({ room, roster }: { room: string; roster: readonly Mentionable[] }) {
+  const draft = useSyncExternalStore(botThreads.subscribeDraft, () => botThreads.thread(room).draft)
+  const first = awayMentioned(draft, roster)
+  return first ? <p className="chat-notice" role="status" data-testid="mention-away"><span>{t('composer.mentionAway', { name: first.name })}</span></p> : null
 }
 
 function ChatNotice() {
@@ -64,9 +73,10 @@ function ChatNotice() {
   </p>
 }
 
-function BotRoom({ room, row }: { room: string; row: ListRow | undefined }) {
+function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; rows: ListRows | null }) {
   const bots = useBots()
-  const roster = useRoster(room, bots)
+  const roster = useRoster(room, bots, rows)
+  const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
   const names = useMemo(() => roster.map(bot => bot.name), [roster])
   const zone = useRef<HTMLDivElement | null>(null)
   const resend = useCallback(() => void resendFailed(api, botThreads, room), [room])
@@ -104,7 +114,7 @@ function BotRoom({ room, row }: { room: string; row: ListRow | undefined }) {
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<ChatNotice />} roster={roster} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
       <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} onStop={stop} />
@@ -118,6 +128,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const [local, setLocal] = useState<RoomState | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const zone = useRef<HTMLDivElement | null>(null)
+  useEffect(() => { void api.friendPoke(room).catch(() => undefined) }, [room])
   useEffect(() => {
     let live = true
     const load = () => void api.roomTurns(room).then(next => { if (live) botThreads.load(room, next) }).catch(() => undefined)
@@ -151,7 +162,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>
-        <BotComposer botId={room} initialDraft="" busy={false} placeholder={row?.connected === false ? t('room.friendOffline') : t('room.friendPlaceholder', { name: row?.name ?? '' })} dropZone={zone} onSend={send} onStop={() => undefined} />
+        <BotComposer botId={room} initialDraft="" busy={false} placeholder={row?.connected === false ? t('room.friendOffline') : t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
       </div>
     </section>
   </>
@@ -160,6 +171,6 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
 export function RoomView({ room, rows }: { room: string; rows: ListRows | null }) {
   const row = rows?.people.flatMap(section => section.rows).find(one => one.room === room)
   return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : 'bot'}>
-    {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} />}
+    {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} />}
   </div>
 }
