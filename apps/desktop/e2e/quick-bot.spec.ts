@@ -52,9 +52,10 @@ test('Developers entry points are hidden without removing stored preferences', a
     await expect(close).toBeVisible()
     expect(await close.evaluate(node => {
       const box = node.getBoundingClientRect()
+      for (let above: Element | null = node; above; above = above.parentElement) if (getComputedStyle(above).getPropertyValue('-webkit-app-region') === 'no-drag') return []
       return [...document.querySelectorAll<HTMLElement>('*')].filter(one => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'drag').map(one => ({ name: one.className, box: one.getBoundingClientRect() }))
         .filter(one => one.box.left < box.right && one.box.right > box.left && one.box.top < box.bottom && one.box.bottom > box.top).map(one => one.name)
-    }), 'a window drag strip lies under the close button').toEqual([])
+    }), 'a window drag strip lies under the close button and nothing above it takes it out of the strip').toEqual([])
     expect((await page.getByTestId('settings-view').boundingBox())!.y).toBeGreaterThanOrEqual(0)
     await page.screenshot({ path: join(tmp, `settings-safe-controls-${size.width}.png`) })
   }
