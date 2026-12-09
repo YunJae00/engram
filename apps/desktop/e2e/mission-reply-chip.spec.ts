@@ -131,7 +131,7 @@ test('a typed reply in another bot\'s chat sends only for that bot', async () =>
 
 test('a typed reply beside the open page pane still sends for that bot', async () => {
   await openChat(0, 2600, 1600)
-  await page.getByTestId('preview-card').locator('.preview-card-actions button').first().click()
+  await page.getByTestId('work-panel-bigger').click()
   await expect(page.getByTestId('web-pane')).toBeVisible()
   await expect(page.getByTestId('live-address')).toHaveValue(siteUrl)
   await typeReply(0)

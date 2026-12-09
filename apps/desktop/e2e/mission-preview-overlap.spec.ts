@@ -61,17 +61,17 @@ test.afterAll(async () => {
   }
 })
 
-async function expectAnswerClear(pane: Locator): Promise<void> {
+async function expectAnswerClear(page: Page, pane: Locator): Promise<void> {
   await pane.getByTestId('bots-thread').evaluate(async (thread) => {
     thread.scrollTop = thread.scrollHeight
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })
-  const boxes = await pane.evaluate((node) => {
+  const boxes = await page.getByTestId('room-view').evaluate((node) => {
     const rect = (el: Element) => { const { top, bottom, left, right } = el.getBoundingClientRect(); return { top, bottom, left, right } }
     const paragraphs = [...node.querySelectorAll('.bubble-msg.assistant')].at(-1)!.querySelectorAll('p')
     return {
       thread: rect(node.querySelector('[data-testid=bots-thread]')!),
-      card: rect(node.querySelector('[data-testid=preview-deck]')!),
+      card: rect(node.querySelector('[data-testid=work-panel]')!),
       items: [paragraphs[paragraphs.length - 1]!].map(rect),
       lastText: paragraphs[paragraphs.length - 1]!.textContent,
     }
@@ -86,7 +86,7 @@ async function expectAnswerClear(pane: Locator): Promise<void> {
   await expect(pane.getByTestId('reply-chip-0')).toHaveCount(0)
 }
 
-test('a finished web preview card in the room window leaves the answer readable without moving the chat; no reply chips or pane grid exist', async () => {
+test('a finished web preview in the docked work panel leaves the answer readable and only narrows the chat; no reply chips or pane grid exist', async () => {
   await list.getByTestId(`list-row-${bots[0]!.id}`).locator('button').click()
   const page = await roomWindow(app, bots[0]!.id, 60_000)
   await windowSize(app, page, 1400, 900)
@@ -107,20 +107,23 @@ test('a finished web preview card in the room window leaves the answer readable 
 
   await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Halley' })
   await page.evaluate(({ url, lane }) => window.engram.agentGo(url, lane), { url: siteUrl, lane })
-  const card = pane.getByTestId('preview-card')
+  const panel = page.getByTestId('work-panel')
+  await expect(panel).toHaveAttribute('data-mode', 'docked')
+  const card = panel.getByTestId('preview-card')
   await expect(card).toBeVisible({ timeout: 20_000 })
   await expect(card).toHaveAttribute('data-source', 'web')
   await expect(card.locator('canvas[data-painted]')).toHaveCount(1, { timeout: 20_000 })
-  await pane.getByTestId('preview-deck').evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
+  await panel.evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
   const after = await threadBox()
-  for (const side of ['top', 'bottom', 'left', 'right'] as const) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(1)
+  for (const side of ['top', 'bottom', 'left'] as const) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(1)
+  expect(Math.abs(after.right - (await panel.boundingBox())!.x)).toBeLessThanOrEqual(1)
   await expect.poll(pinned).toBe(true)
-  await expectAnswerClear(pane)
+  await expectAnswerClear(page, pane)
 
   const size = { width: 320, height: 200 }
   const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toDataURL(), size)
   await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `${lane}:window:1`, lane, title: 'Owned app', at: Date.now(), captureState: 'ready', current: false, data }] })
-  await expect(pane.locator('.preview-deck-card')).toHaveCount(2, { timeout: 20_000 })
-  await pane.getByTestId('preview-deck').evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
-  await expectAnswerClear(pane)
+  await expect(panel.locator('.work-tab')).toHaveCount(2, { timeout: 20_000 })
+  await panel.evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
+  await expectAnswerClear(page, pane)
 })

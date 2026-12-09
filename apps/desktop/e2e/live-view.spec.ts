@@ -4,7 +4,7 @@ import { closeTestApp, expandPreview, sendEngramEvent, windowSize } from './navi
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createBot, initVault, resetBotsToV2 } from 'core'
 import { createServer, type Server } from 'node:http'
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -27,6 +27,7 @@ test.beforeAll(async () => {
   await mkdir(REPO_TMP, { recursive: true })
   const root = await mkdtemp(join(REPO_TMP, 'e2e-live-'))
   userData = await mkdtemp(join(REPO_TMP, 'e2e-live-userdata-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   const paths = await initVault(root, { git: false })
   await resetBotsToV2(paths)
   await createBot(paths, { name: 'Watching', purpose: '' })
@@ -101,14 +102,15 @@ test.afterAll(async () => {
   }
 })
 
-test('a floating mirror watches automatic work without changing the website viewport', async () => {
+test('the docked work panel watches automatic work without changing the website viewport', async () => {
   await openRoom('Watching')
   const lane = await page.evaluate(async () => `bot-${(await window.engram.botsList()).find(bot => bot.name === 'Watching')!.id}`)
   await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Form' })
   await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url: siteUrl })
-  const preview = page.locator('.preview-card, [data-testid=preview-card-collapsed]')
+  const panel = page.getByTestId('work-panel'), preview = panel.getByTestId('preview-card'), chip = page.getByTestId('work-chip')
+  await expect(panel).toHaveAttribute('data-mode', 'docked')
   await expect(preview).toBeVisible()
-  await expect(page.getByTestId('preview-card-collapsed')).toHaveCount(0)
+  await expect(chip).toHaveCount(0)
   await expect(preview.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 60000 })
   await expect(page.locator('.mirror-surface')).toHaveCount(0)
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${browserPort}`)
@@ -116,13 +118,13 @@ test('a floating mirror watches automatic work without changing the website view
     const website = browser.contexts()[0]!.pages().find(item => item.url() === siteUrl)!
     const viewport = await website.evaluate(() => [innerWidth, innerHeight])
     expect(viewport[0]).toBeGreaterThan(800)
-    await expect(preview.locator('.preview-card-actions button')).toHaveCount(3)
-    await preview.getByRole('button', { name: 'Collapse preview', exact: true }).click()
+    await expect(panel.locator('.work-panel-act')).toHaveCount(2)
+    await page.getByTestId('work-panel-close').click()
     await expect(preview.locator('canvas')).toHaveCount(0)
-    await page.getByTestId('preview-card-collapsed').click()
+    await chip.click()
     await expect(preview.locator('canvas[data-painted]')).toBeVisible()
     expect(await website.evaluate(() => [innerWidth, innerHeight])).toEqual(viewport)
-    await preview.getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
+    await page.getByTestId('work-panel-bigger').click()
     await expect(page.getByTestId('live-address')).toHaveValue(siteUrl)
     await expect(website.getByRole('textbox', { name: 'Query' })).toHaveValue('')
     await page.screenshot({ path: join(REPO_TMP, 'floating-mirror.png') })
@@ -307,7 +309,7 @@ test('web phases auto-open only their own conversation and folds never leak acro
   await step(first, 'open_page')
   await expandPreview(page)
   await expect(page.getByTestId('preview-card')).toBeVisible()
-  await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
+  await page.getByTestId('work-panel-bigger').click()
   await expect(pane().getByTestId('web-work-status')).toHaveAttribute('aria-hidden', 'false')
   await expect(pane()).toHaveAttribute('data-work', 'working')
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=first`)
@@ -321,7 +323,7 @@ test('web phases auto-open only their own conversation and folds never leak acro
   await openRoom('Parallel watch')
   await expandPreview(page)
   await expect(page.getByTestId('preview-card')).toBeVisible()
-  await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
+  await page.getByTestId('work-panel-bigger').click()
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=second`)
   await expect(pane().getByTestId('web-work-status')).toContainText('Working on this page')
   await page.screenshot({ path: join(REPO_TMP, 'web-work-visibility.png') })
@@ -331,7 +333,7 @@ test('web phases auto-open only their own conversation and folds never leak acro
   await expect(pane()).toHaveCount(0)
   await step(first, 'excel_write')
   await step(first, 'open_page')
-  await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
+  await page.getByTestId('work-panel-bigger').click()
   await expect(pane()).toBeVisible()
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=first`)
   await step(first, 'excel_write')
