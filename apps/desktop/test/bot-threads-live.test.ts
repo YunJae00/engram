@@ -12,9 +12,10 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: {
   botTranscript: fixture.botTranscript,
   chatSend: fixture.chatSend,
   chatActive: async () => [],
+  tasksList: async () => [],
 } }))
 vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: { handleEvent: () => {} } }))
-import { botThreads } from '../src/renderer/src/lib/botThreadsLive.js'
+import { botThreads, loadBotThread } from '../src/renderer/src/lib/botThreadsLive.js'
 
 it('reloads the complete transcript after task release invalidates an adopted answer load', async () => {
   const turns = [{ role: 'user', text: 'Read the report' }, { role: 'assistant', text: 'Done' }]
@@ -51,4 +52,15 @@ it('keeps Stop authoritative after a late completion echo and working notificati
   expect(botThreads.thread('stopped-echo').messages.at(-1)?.text).toBe('Stopped')
   botThreads.begin('stopped-echo', 'Read again')
   expect(botThreads.thread('stopped-echo').busy).toBe(true)
+})
+
+it('a room opened while its bot finishes work still shows what was said', async () => {
+  const turns = [{ role: 'user', text: 'Count the chairs' }, { role: 'assistant', text: 'Twelve' }]
+  let firstRead!: (value: typeof turns) => void
+  fixture.botTranscript.mockReset().mockImplementationOnce(() => new Promise(resolve => { firstRead = resolve })).mockResolvedValue(turns)
+  const opened = loadBotThread('late-room')
+  fixture.receive({ type: 'bot:working', channel: 'bot-late-room', working: false })
+  firstRead(turns.slice(0, 1))
+  await opened
+  expect(botThreads.thread('late-room').messages.map(m => m.text)).toEqual(['Count the chairs', 'Twelve'])
 })

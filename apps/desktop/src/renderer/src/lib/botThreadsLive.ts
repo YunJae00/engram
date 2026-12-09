@@ -18,9 +18,11 @@ export const loadEarlierTurns = (id: string, beforeCommit?: () => void) =>
   botThreads.loadEarlier(id, (bot, before, limit) => api.botTranscriptPage(bot, before, limit), beforeCommit)
 
 export async function loadBotThread(id: string): Promise<void> {
-  const seenBefore = botThreads.thread(id).doneSeen
-  const turns = await api.botTranscript(id)
-  botThreads.load(id, turns, seenBefore)
+  let seenBefore: number
+  do {
+    seenBefore = botThreads.thread(id).doneSeen
+    botThreads.load(id, await api.botTranscript(id), seenBefore)
+  } while (!botThreads.thread(id).loaded)
   const active = await api.chatActive().catch(() => [] as string[])
   const tasks = await api.tasksList().catch(() => [])
   if (!botThreads.thread(id).stopped && active.includes(botChannel(id)) && botThreads.thread(id).doneSeen === seenBefore) {
