@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { api } from './api.js'
 import { AppNotices, Toast, useToastDismiss } from './components/AppNotices.js'
 import { ComputerStatus } from './components/ComputerStatus.js'
@@ -9,7 +9,8 @@ import { useShellState } from './state-slices.js'
 import { t } from './i18n.js'
 import { threadLang, threadWords } from './lib/threadLang.js'
 import { botThreads } from './lib/botThreadsLive.js'
-import { ListWindow } from './list/ListWindow.js'
+import { ListBody, useListRows } from './list/ListWindow.js'
+import type { ListRows } from 'core'
 import type { FirstSetupDto, UpdateCheckDto } from '../../shared/types.js'
 
 const ControlOverlay = lazy(() => import('./views/ControlOverlay.js').then((m) => ({ default: m.ControlOverlay })))
@@ -40,16 +41,77 @@ function Windowed({ testId, children }: { testId: string; children: ReactNode })
   </div>
 }
 
+const takenNotice = (room: string, app: string): string => threadWords(threadLang(botThreads.thread(room).messages)).foregroundTaken(app)
+
 function RoomShell({ room }: { room: string }) {
   const { showToast } = useShellState()
+  const rows = useListRows()
+  const name = rows?.people.flatMap(section => section.rows).find(row => row.room === room)?.name
+  useEffect(() => { if (name) document.title = name }, [name])
   useEffect(() => api.onEvent((e) => {
-    if (e.type === 'task:notice' && e.foreground?.lane === `bot-${room}`) showToast(threadWords(threadLang(botThreads.thread(room).messages)).foregroundTaken(e.foreground.app))
+    if (e.type === 'task:notice' && e.foreground?.lane === `bot-${room}`) showToast(takenNotice(room, e.foreground.app))
   }), [room, showToast])
-  return <Windowed testId="room-shell"><Suspense fallback={null}><RoomView room={room} /></Suspense></Windowed>
+  return <Windowed testId="room-shell"><Suspense fallback={null}><RoomView room={room} rows={rows} /></Suspense></Windowed>
 }
 
-function ListShell() {
+const NARROW = '(max-width: 559px)', SIDEBAR_KEY = 'engram:sidebar-width', SIDEBAR = { least: 260, start: 300, most: 360 }
+
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches)
+  useEffect(() => {
+    const media = matchMedia(NARROW), change = () => setNarrow(media.matches)
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
+  }, [])
+  return narrow
+}
+
+function useShownRoom(rows: ListRows | null, narrow: boolean) {
+  const [selected, setSelected] = useState<string | null>(null)
+  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
+  const back = useRef<string | null>(null), began = useRef(false), known = useRef<ReadonlySet<string>>(new Set())
+  const lead = rows?.people[0]?.rows[0]?.room
+  const select = (room: string | null) => setSelected(current => { if (current !== room) back.current = current; return room })
+  useEffect(() => {
+    if (!rows) return
+    const now = new Set(rows.people.flatMap(section => section.rows).map(row => row.room))
+    if (!began.current && lead) { began.current = true; select(lead) }
+    else setSelected(current => current && known.current.has(current) && !now.has(current) ? lead ?? null : current)
+    known.current = now
+  }, [rows, lead])
+  useEffect(() => {
+    let live = true
+    void api.roomShow(narrow ? null : selected).then(here => { if (live && !here) setSelected(null) }).catch(() => undefined)
+    return () => { live = false }
+  }, [narrow, selected])
+  useEffect(() => api.onEvent(e => {
+    if (e.type !== 'room:window') return
+    setAway(rooms => { const next = new Set(rooms); if (e.open) next.add(e.room); else next.delete(e.room); return next })
+    setSelected(current => e.open ? current === e.room ? back.current === e.room ? null : back.current : current : current ?? e.room)
+  }), [])
+  const detach = (room: string) => void api.roomOpen(room)
+  return { selected, detach, pick: (room: string) => { if (narrow || away.has(room)) detach(room); else select(room) } }
+}
+
+function MainShell() {
   const { engines, pendingWork, vaultReady, vaultError, enginesDetected, showToast } = useShellState()
+  const rows = useListRows()
+  const narrow = useNarrow()
+  const { selected, pick, detach } = useShownRoom(rows, narrow)
+  const shown = useRef(selected)
+  shown.current = selected
+  const [width, setWidth] = useState(() => Math.min(SIDEBAR.most, Math.max(SIDEBAR.least, Number(localStorage.getItem(SIDEBAR_KEY)) || SIDEBAR.start)))
+  const drag = (down: ReactMouseEvent) => {
+    down.preventDefault()
+    const move = (e: MouseEvent) => setWidth(Math.min(SIDEBAR.most, Math.max(SIDEBAR.least, e.clientX)))
+    const up = (e: MouseEvent) => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      localStorage.setItem(SIDEBAR_KEY, String(Math.min(SIDEBAR.most, Math.max(SIDEBAR.least, e.clientX))))
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [update, setUpdate] = useState<UpdateCheckDto | null>(null)
   const [personName, setPersonName] = useState('')
@@ -60,6 +122,7 @@ function ListShell() {
       if (e.type === 'update:changed') setUpdate(e.update)
       else if (e.type === 'settings:changed' && e.settings.personName !== undefined) setPersonName(e.settings.personName)
       else if (e.type === 'task:notice' && !e.foreground) showToast(e.message)
+      else if (e.type === 'task:notice' && shown.current && e.foreground?.lane === `bot-${shown.current}`) showToast(takenNotice(shown.current, e.foreground.app))
       else if (e.type === 'brain:setup') setSettingsOpen(true)
     })
   }, [showToast])
@@ -74,7 +137,6 @@ function ListShell() {
   if (vaultReady && setup === undefined) return null
   if (setup?.waiting) return <FirstSetup status={setup} />
   return <Windowed testId="list-shell">
-    <AppNotices engines={engines} enginesDetected={enginesDetected} pendingWork={pendingWork} update={update} vaultReady={vaultReady} onOpenSettings={() => setSettingsOpen(true)} />
     {vaultError ? (
       <div className="empty-view vault-failed" data-testid="vault-failed">
         <strong>{t('shell.failedTitle')}</strong>
@@ -88,7 +150,18 @@ function ListShell() {
       </div>
     ) : !vaultReady ? (
       <div className="empty-view vault-opening" data-testid="vault-opening">{t('shell.opening')}</div>
-    ) : <ListWindow personName={personName} onSettings={() => setSettingsOpen(true)} />}
+    ) : <div className="main-shell" data-testid="main-shell" data-narrow={narrow || undefined} style={{ '--sidebar-width': `${width}px` } as CSSProperties}>
+      <ListBody rows={rows} personName={personName} selected={narrow ? null : selected} onPick={pick} onDetach={detach} onSettings={() => setSettingsOpen(true)}
+        notices={<AppNotices engines={engines} enginesDetected={enginesDetected} pendingWork={pendingWork} update={update} vaultReady={vaultReady} onOpenSettings={() => setSettingsOpen(true)} />} />
+      {!narrow && <>
+        <div className="main-divider" role="separator" aria-orientation="vertical" onMouseDown={drag} />
+        <main className="main-room" data-testid="main-room">
+          {selected
+            ? <Suspense fallback={null}><RoomView key={selected} room={selected} rows={rows} /></Suspense>
+            : rows && <p className="main-empty" data-testid="main-empty">{t('main.pick')}</p>}
+        </main>
+      </>}
+    </div>}
     {settingsOpen && <Suspense fallback={null}><SettingsView onClose={() => setSettingsOpen(false)} /></Suspense>}
   </Windowed>
 }
@@ -105,7 +178,7 @@ export function App() {
   if (lone) return <Suspense fallback={null}>{lone}</Suspense>
   return (
     <AppProvider>
-      <ListShell />
+      <MainShell />
     </AppProvider>
   )
 }

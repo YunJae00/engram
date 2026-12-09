@@ -16,7 +16,7 @@ import { useThreadT } from '../src/renderer/src/lib/useThreadT.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
 
 it('a friend\'s room view holds one thread view and the input, and no list, top bar or pane', () => {
-  const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef' }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: null }))
   expect(html).toContain('data-testid="room-view"')
   expect(html.match(/data-testid="room-thread"/g)).toHaveLength(1)
   expect(html.match(/data-testid="bot-messages"/g)).toHaveLength(1)

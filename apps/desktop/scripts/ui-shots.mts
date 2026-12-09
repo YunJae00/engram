@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, initVault, keepFriend, resetBotsToV2 } from 'core'
+import { appendBotTurn, createBot, initVault, keepFriend, loadBots, resetBotsToV2, type VaultPaths } from 'core'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
@@ -13,40 +13,39 @@ type Fixture = { name: string; turns: Turn[]; frame?: string; ask?: string; frie
 const DESKTOP = fileURLToPath(new URL('..', import.meta.url))
 const FIXTURES = join(DESKTOP, 'e2e/fixtures/ui-shots')
 const out = resolve(process.argv[2] ?? join(DESKTOP, '../../tmp/ui-shots'))
-const SIZES = [['wide', 1040, 720], ['narrow', 440, 680]] as const
+const only = process.argv[3]
+type Size = readonly [label: string, width: number, height: number]
+const SIZES: readonly Size[] = [['-wide', 1040, 720], ['-narrow', 440, 680]]
+const MAIN: readonly Size[] = [['', 1040, 720]], LIST: readonly Size[] = [['', 380, 640]], ROOM: readonly Size[] = [['', 440, 680]]
 const THEMES = ['light', 'dark'] as const
 
 const fixtures = new Map<string, Fixture>()
 for (const file of (await readdir(FIXTURES)).filter(one => one.endsWith('.json')).sort()) fixtures.set(basename(file, '.json'), JSON.parse(await readFile(join(FIXTURES, file), 'utf8')) as Fixture)
 
 await mkdir(out, { recursive: true })
-const tmp = await mkdtemp(join(out, 'run-'))
-const vault = join(tmp, 'vault')
-const paths = await initVault(vault, { git: false })
-await resetBotsToV2(paths)
-const userData = join(tmp, 'profile')
-await mkdir(userData, { recursive: true })
-await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'ko', theme: 'light', onboarded: true, name: '윤재' }))
+let app: ElectronApplication
 
-const rooms = new Map<string, string>()
-const started = Date.now() - 40 * 60_000
-for (const [id, fixture] of fixtures) {
-  let room: string
-  if (fixture.friend) {
-    const friend = await keepFriend(paths, { key: randomBytes(32).toString('base64url'), bot: fixture.name, owner: fixture.friend }, 'active')
-    if ('refused' in friend) throw new Error(friend.refused)
-    room = `friend-${friend.id.slice(0, 16)}`
-  } else room = (await createBot(paths, { name: fixture.name, purpose: '' })).id
-  rooms.set(id, room)
-  let at = started
-  for (const turn of fixture.turns) await appendBotTurn(paths, room, { ...turn, at: new Date(at += 4_000).toISOString() })
-  if (fixture.state) await appendBotTurn(paths, room, { role: 'assistant', text: '', progress: true, work: [fixture.state], at: new Date(at += 1_000).toISOString() })
+async function scratch(): Promise<{ paths: VaultPaths; userData: string; launch(): Promise<void> }> {
+  const tmp = await mkdtemp(join(out, 'run-'))
+  const vault = join(tmp, 'vault')
+  const paths = await initVault(vault, { git: false })
+  await resetBotsToV2(paths)
+  const userData = join(tmp, 'profile')
+  await mkdir(userData, { recursive: true })
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'ko', theme: 'light', onboarded: true, personName: '윤재' }))
+  return { paths, userData, launch: async () => {
+    app = await electron.launch({
+      args: [join(DESKTOP, 'out/main/index.js'), '--no-sandbox'],
+      env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_ENGINE: 'mock', ENGRAM_TEST_HANG_CHAT: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1' },
+    })
+  } }
 }
 
-const app: ElectronApplication = await electron.launch({
-  args: [join(DESKTOP, 'out/main/index.js'), '--no-sandbox'],
-  env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_ENGINE: 'mock', ENGRAM_TEST_HANG_CHAT: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1' },
-})
+async function friendRoom(paths: VaultPaths, bot: string, owner: string): Promise<string> {
+  const friend = await keepFriend(paths, { key: randomBytes(32).toString('base64url'), bot, owner }, 'active')
+  if ('refused' in friend) throw new Error(friend.refused)
+  return `friend-${friend.id.slice(0, 16)}`
+}
 
 async function size(page: Page, width: number, height: number): Promise<void> {
   await app.evaluate(({ BrowserWindow }, [url, w, h]) => {
@@ -57,7 +56,7 @@ async function size(page: Page, width: number, height: number): Promise<void> {
   await page.waitForFunction(([w, h]) => window.innerWidth === w && window.innerHeight === h, [width, height] as const)
 }
 
-async function shoot(page: Page, name: string, sizes: readonly (typeof SIZES)[number][] = SIZES): Promise<void> {
+async function shoot(page: Page, name: string, sizes: readonly Size[] = SIZES): Promise<void> {
   for (const [label, width, height] of sizes) {
     await size(page, width, height)
     for (const theme of THEMES) {
@@ -65,19 +64,30 @@ async function shoot(page: Page, name: string, sizes: readonly (typeof SIZES)[nu
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(350)
       const png = await app.evaluate(async ({ BrowserWindow }, url) => (await BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG().toString('base64'), page.url())
-      await writeFile(join(out, `${name}-${label}-${theme}.png`), Buffer.from(png, 'base64'))
+      await writeFile(join(out, `${name}${label}-${theme}.png`), Buffer.from(png, 'base64'))
     }
   }
 }
 
-const open = async (id: string): Promise<Page> => {
-  const page = await roomWindow(app, rooms.get(id)!)
-  await page.locator('#boot').waitFor({ state: 'detached' })
-  await page.getByTestId('bots-input').waitFor()
-  return page
-}
+async function roomShots(): Promise<void> {
+  const { paths, launch } = await scratch()
+  const rooms = new Map<string, string>()
+  const started = Date.now() - 40 * 60_000
+  for (const [id, fixture] of fixtures) {
+    const room = fixture.friend ? await friendRoom(paths, fixture.name, fixture.friend) : (await createBot(paths, { name: fixture.name, purpose: '' })).id
+    rooms.set(id, room)
+    let at = started
+    for (const turn of fixture.turns) await appendBotTurn(paths, room, { ...turn, at: new Date(at += 4_000).toISOString() })
+    if (fixture.state) await appendBotTurn(paths, room, { role: 'assistant', text: '', progress: true, work: [fixture.state], at: new Date(at += 1_000).toISOString() })
+  }
+  await launch()
+  const open = async (id: string): Promise<Page> => {
+    const page = await roomWindow(app, rooms.get(id)!)
+    await page.locator('#boot').waitFor({ state: 'detached' })
+    await page.getByTestId('bots-input').waitFor()
+    return page
+  }
 
-try {
   for (const [id, name] of [['weather-table', 'room-weather-table'], ['long-markdown', 'room-long-markdown'], ['code', 'room-code'], ['interim-captions', 'room-interim-captions'], ['empty', 'room-empty'], ['friend', 'room-friend']] as const) await shoot(await open(id), name)
 
   const flights = await open('flight-table'), lane = `bot-${rooms.get('flight-table')!}`, frame = pngFrame({ width: 1280, height: 800 })
@@ -107,24 +117,71 @@ try {
   ])
   await composer.getByTestId('chat-file-card').nth(1).waitFor()
   await shoot(composer, 'composer-attachments')
+}
 
-  const list = await listWindow(app)
-  await shoot(list, 'list', [SIZES[1]])
-  await list.locator('.list-row-face').first().click()
-  await list.getByTestId('profile-chat').waitFor()
-  await shoot(list, 'list-profile', [SIZES[1]])
-  await list.keyboard.press('Escape')
-  await list.locator('.list-row[data-kind=friend], .list-row').last().scrollIntoViewIfNeeded()
-  await shoot(list, 'list-friend', [SIZES[1]])
-  await list.getByTestId('list-plus').click()
-  await list.getByTestId('list-add-friend').click()
-  await list.getByTestId('add-friend-sheet').waitFor()
-  await shoot(list, 'list-add-friend', [SIZES[1]])
-  await list.keyboard.press('Escape')
-  await list.getByTestId('list-settings').click()
-  await list.locator('.settings-loaded').waitFor()
-  await shoot(list, 'settings')
+async function mainShots(): Promise<void> {
+  const { paths, userData, launch } = await scratch()
+  const lead = (await loadBots(paths)).find(bot => bot.primary)!
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const say = async (room: string, minutes: number, turns: readonly Turn[]) => { let step = 0; for (const turn of turns) await appendBotTurn(paths, room, { ...turn, at: new Date(Date.parse(ago(minutes)) + 4_000 * step++).toISOString() }) }
+  const answer = fixtures.get('long-markdown')!.turns
+  await say(lead.id, 26, answer)
+  const jimin = await createBot(paths, { name: '지민', purpose: '행사 일정 정리' }), seoyeon = await createBot(paths, { name: '서연', purpose: '경쟁사 소식' }), doyun = await createBot(paths, { name: '도윤', purpose: '문서 만들기' })
+  await say(jimin.id, 190, [{ role: 'user', text: '다음 달 서울에서 열리는 디자인 행사 일정 모아 줄래?' }, { role: 'assistant', text: '다음 달 행사는 4건이에요. 날짜순으로 정리해 뒀어요.' }])
+  await say(seoyeon.id, 12, [{ role: 'user', text: '이번 주 새로 나온 협업 도구 소식 있어?' }, { role: 'assistant', text: '두 곳이 새 기능을 냈어요. 표로 정리했어요.' }, { role: 'assistant', text: '한 곳은 가격도 바뀌었어요.' }])
+  await say(doyun.id, 60 * 26, [{ role: 'assistant', text: '회의록 요약본 만들어 뒀어요.' }, { role: 'user', text: '워드 파일로도 하나 만들어 줘' }])
+  const haneul = await friendRoom(paths, '하늘', '하람'), dam = await friendRoom(paths, '담이', '소담')
+  const book = JSON.parse(await readFile(join(paths.cache, 'friends.json'), 'utf8')) as { friends: { owner: string; card?: unknown }[] }
+  book.friends.find(friend => friend.owner === '하람')!.card = { bots: [{ id: '', name: '하늘', lead: true }, { id: 'bot-bada', name: '바다' }], scopes: ['work'] }
+  await writeFile(join(paths.cache, 'friends.json'), JSON.stringify(book))
+  await say(haneul, 48, [{ role: 'user', text: '하람 님 이번 주 배포 준비 어디까지 됐어?' }, { role: 'assistant', text: '검수까지 끝났고, 목요일에 올릴 예정이에요.' }])
+  await say(`${haneul}-bot-bada`, 60 * 50, [{ role: 'assistant', text: '디자인 시안은 금요일에 공유한대요.' }])
+  await say(dam, 60 * 24 * 9, [{ role: 'user', text: '소담 님 다음 주 휴가야?' }, { role: 'assistant', text: '네, 수요일부터 금요일까지 쉬어요.' }])
+  await writeFile(join(userData, 'rooms-seen.json'), JSON.stringify({ since: ago(30), seen: {} }))
+  await launch()
+  const page = await listWindow(app)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  await page.getByTestId('main-room').getByTestId('bots-input').waitFor()
+  await page.getByTestId('list-unread').first().waitFor()
+  await shoot(page, 'main', MAIN)
+
+  await page.getByTestId('list-search').fill('정리')
+  await shoot(page, 'main-search', MAIN)
+  await page.getByTestId('list-search').fill('')
+
+  await page.getByTestId('list-plus').click()
+  await shoot(page, 'main-plus-menu', MAIN)
+  await page.getByTestId('list-add-friend').click()
+  await page.getByTestId('friend-copy').waitFor()
+  await shoot(page, 'main-add-friend-1', MAIN)
+  await page.getByTestId('friend-copy').click()
+  await page.getByTestId('friend-paste').fill('openus://friend/reply.4f1c9a…')
+  await shoot(page, 'main-add-friend-2', MAIN)
+  await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) => ms === 1200 ? 0 : real(run, ms, ...rest)) as typeof window.setTimeout })
+  await app.evaluate(({ BrowserWindow }, event) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', event) }, { type: 'room:changed', room: '', added: '하람' })
+  await page.getByTestId('friend-done').waitFor()
+  await shoot(page, 'main-add-friend-3', MAIN)
+  await page.getByTestId('friend-done').click()
+
+  await page.getByTestId('list-profile').click()
+  await shoot(page, 'main-profile-own', MAIN)
+  await page.keyboard.press('Escape')
+  await page.getByTestId(`list-row-${haneul}`).locator('.list-row-face').click()
+  await shoot(page, 'main-profile-friend', MAIN)
+  await page.keyboard.press('Escape')
+
+  await shoot(page, 'main-narrow', LIST)
+  const room = await roomWindow(app, seoyeon.id)
+  await room.locator('#boot').waitFor({ state: 'detached' })
+  await room.getByTestId('bots-input').waitFor()
+  await shoot(room, 'room-detached', ROOM)
+}
+
+try {
+  if (only !== 'main') await roomShots()
+  if (!only) await app!.close()
+  if (only !== 'rooms') await mainShots()
 } finally {
-  await app.close()
+  await app!.close()
 }
 console.log(out)

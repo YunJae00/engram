@@ -2,21 +2,23 @@ import { app, screen, type BrowserWindow, type Rectangle } from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-interface WindowState {
+export interface WindowState {
   bounds?: Rectangle
   maximized?: boolean
 }
 
 const SAVE_AFTER_MS = 500
-export const LIST_SIZE = { width: 380, height: 640 }
+export const MAIN_SIZE = { width: 1040, height: 720 }
+export const ROOM_SIZE = { width: 440, height: 680 }
+export type WindowName = 'main-window' | 'room-window'
 
-function file(): string {
-  return join(app.getPath('userData'), 'list-window.json')
+function file(name: WindowName): string {
+  return join(app.getPath('userData'), `${name}.json`)
 }
 
-export async function loadWindowState(): Promise<WindowState> {
+export async function loadWindowState(name: WindowName): Promise<WindowState> {
   try {
-    const parsed = JSON.parse(await readFile(file(), 'utf8')) as WindowState
+    const parsed = JSON.parse(await readFile(file(name), 'utf8')) as WindowState
     return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
     return {}
@@ -35,20 +37,21 @@ export function placeWindow(win: BrowserWindow, state: WindowState): void {
   if (remembered) win.setBounds(remembered)
   else {
     const area = screen.getPrimaryDisplay().workArea
-    const height = Math.min(LIST_SIZE.height, area.height)
-    win.setBounds({ x: area.x + Math.round((area.width - LIST_SIZE.width) / 2), y: area.y + Math.round((area.height - height) / 2), width: LIST_SIZE.width, height })
+    const width = Math.min(MAIN_SIZE.width, area.width), height = Math.min(MAIN_SIZE.height, area.height)
+    win.setBounds({ x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height })
   }
   if (state.maximized) win.maximize()
 }
 
-export function keepWindowState(win: BrowserWindow): void {
+export function keepWindowState(win: BrowserWindow, name: WindowName, saved: (state: WindowState) => void = () => undefined): void {
   let timer: ReturnType<typeof setTimeout> | null = null
   const save = () => {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       if (win.isDestroyed()) return
       const next: WindowState = { bounds: win.getNormalBounds(), maximized: win.isMaximized() }
-      void writeFile(file(), JSON.stringify(next)).catch(() => undefined)
+      saved(next)
+      void writeFile(file(name), JSON.stringify(next)).catch(() => undefined)
     }, SAVE_AFTER_MS)
   }
   win.on('resize', save)

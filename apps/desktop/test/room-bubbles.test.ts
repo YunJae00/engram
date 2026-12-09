@@ -129,7 +129,7 @@ it('a turn with interim sentences draws the first as a bubble, each later one as
 })
 
 it('my own bot\'s room holds its header, one thread and the input, and no list, sidebar or second chat', () => {
-  const html = renderToStaticMarkup(createElement(RoomView, { room: 'bot-plain' }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: 'bot-plain', rows: null }))
   expect(html).toContain('data-testid="room-view"')
   expect(html).toContain('data-testid="room-head"')
   expect(html.match(/data-testid="bots-thread"/g)).toHaveLength(1)
@@ -151,7 +151,7 @@ it('an old question row reads as its question with its choices, in the room and 
   const row = (await readList(paths, [], [], roomSeen(new Date(at(7, 0))))).people[0]!.rows.find(one => one.room === bot.id)!
   expect(row.line).toBe('어느 쪽부터 할까요?')
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
-  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
   expect(html).toContain('어느 쪽부터 할까요?')
   expect([...html.matchAll(/class="reply-chip"[^>]*>([^<]+)</g)].map(match => match[1])).toEqual(['다육이 선반', '허브 상자'])
   expect(html).not.toMatch(/ASK:|&quot;question&quot;/)
@@ -170,7 +170,7 @@ it('an old answer with a suggestion block reads as the answer alone, with no cho
   const row = (await readList(paths, [], [], roomSeen(new Date(at(8, 0))))).people[0]!.rows.find(one => one.room === bot.id)!
   expect(row.line).toBe('300km마다 한 번이면 충분해요.')
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
-  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
   expect(html).toContain('300km마다 한 번이면 충분해요.')
   expect(html).not.toContain('reply-chip')
   expect(html).not.toMatch(/replies|비 온 뒤에는|추천 오일/)

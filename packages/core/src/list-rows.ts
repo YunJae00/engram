@@ -16,6 +16,8 @@ export interface ListRow {
   at?: string
   unread: number
   working: boolean
+  saying?: string
+  failed?: true
   primary?: true
   role?: string
   avatar?: BotAvatar
@@ -39,6 +41,8 @@ export function lineOf(text: string): string {
 function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
   const said = turns.filter(turn => !turn.progress && !turn.error && turn.text.trim())
   const last = said.at(-1)
+  const working = input.working.includes(room)
+  const latest = turns.filter(turn => turn.text.trim() && !turn.error).at(-1)
   const mark = input.seen[room]
   const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.slice(turns.map(turnKey).lastIndexOf(mark) + 1)
   const asked = [...said].reverse().find(turn => turn.role === 'user')?.text ?? said[0]?.text ?? ''
@@ -49,7 +53,9 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     mine: last?.role === 'user',
     ...last ? { at: last.at } : {},
     unread: fresh.filter(turn => turn.role === 'assistant' && said.includes(turn)).length,
-    working: input.working.includes(room),
+    working,
+    ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
+    ...!working && turns.at(-1)?.error ? { failed: true as const } : {},
   }
 }
 

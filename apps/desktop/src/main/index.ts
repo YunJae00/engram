@@ -23,7 +23,7 @@ import { flog, initLog } from './flog.js'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { quitGuard } from './quit-guard.js'
 import { logResponsiveness, watchResponsiveness } from './performance-health.js'
-import { keepWindowState, LIST_SIZE, loadWindowState, placeWindow } from './window-state.js'
+import { keepWindowState, loadWindowState, MAIN_SIZE, placeWindow, ROOM_SIZE } from './window-state.js'
 import { registerActivityIpc, startActivityWatch, stopActivityWatch } from './activity-watch.js'
 import { registerMemoryFabricIpc, startMemoryFabric } from './memory-fabric.js'
 import { startKeeper, stopKeeper } from './keeper.js'
@@ -46,7 +46,7 @@ import { registerDevIpc } from './dev-ipc.js'
 import { setTaskSurface } from './task-notify.js'
 import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
-import { openRoom, setRoomShell } from './room-window.js'
+import { mainRoomFocus, openRoom, setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
 import { quickFileDialogOpen } from './quick-files.js'
 import { verifySetupConnection } from './setup-connection.js'
@@ -166,12 +166,6 @@ function titleBarColors(): { color: string; symbolColor: string } {
   return nativeTheme.shouldUseDarkColors ? { color: GROUND.dark, symbolColor: '#9a9ba6' } : { color: GROUND.light, symbolColor: '#585a66' }
 }
 
-const vibrant = (): boolean => process.platform === 'darwin' && !nativeTheme.prefersReducedTransparency
-
-function listMaterial(): Partial<Electron.BrowserWindowConstructorOptions> {
-  return vibrant() ? { vibrancy: 'sidebar', visualEffectState: 'followWindow', backgroundColor: '#00000000' } : { backgroundColor: appGround() }
-}
-
 function windowFrame(): Partial<Electron.BrowserWindowConstructorOptions> {
   return process.platform === 'darwin'
     ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } }
@@ -204,12 +198,12 @@ async function createMainWindow(hash?: string): Promise<void> {
     }
   }
   mainWin = new BrowserWindow({
-    ...LIST_SIZE,
+    ...MAIN_SIZE,
     minWidth: 320,
     minHeight: 480,
     show: false,
     title: 'Openus',
-    ...listMaterial(),
+    backgroundColor: appGround(),
     ...(framelessOk ? windowFrame() : {}),
     webPreferences,
   })
@@ -220,8 +214,8 @@ async function createMainWindow(hash?: string): Promise<void> {
   } catch {
   }
   if (!isHidden) {
-    placeWindow(mainWin, await loadWindowState())
-    keepWindowState(mainWin)
+    placeWindow(mainWin, await loadWindowState('main-window'))
+    keepWindowState(mainWin, 'main-window')
     mainWin.once('ready-to-show', () => {
       if (!quitting && mainWin && !mainWin.isDestroyed()) mainWin.show()
     })
@@ -230,7 +224,7 @@ async function createMainWindow(hash?: string): Promise<void> {
   nativeTheme.on('updated', () => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed() || win === quickWin) continue
-      if (win !== mainWin || !vibrant()) win.setBackgroundColor(appGround())
+      win.setBackgroundColor(appGround())
       if (framelessOk && process.platform !== 'darwin') {
         try { win.setTitleBarOverlay({ ...titleBarColors(), height: 40 }) } catch { }
       }
@@ -249,8 +243,9 @@ async function createMainWindow(hash?: string): Promise<void> {
   mainWin.webContents.on('responsive', () => logResponsiveness('renderer-responsive'))
   noteStall = recordStalls(mainWin.webContents)
   mainWin.on('enter-full-screen', () => broadcast({ type: 'window:fullscreen', value: true }))
-  mainWin.on('focus', () => { broadcast({ type: 'window:focus', value: true }); mainFocus(true) }).on('blur', () => { broadcast({ type: 'window:focus', value: false }); mainFocus(false) })
-  mainWin.webContents.on('did-finish-load', () => { const value = mainWin?.isFocused() ?? false; broadcast({ type: 'window:focus', value }); mainFocus(value) })
+  const focused = (value: boolean) => { broadcast({ type: 'window:focus', value }); mainFocus(value); mainRoomFocus(value) }
+  mainWin.on('focus', () => focused(true)).on('blur', () => focused(false))
+  mainWin.webContents.on('did-finish-load', () => focused(mainWin?.isFocused() ?? false))
   mainWin.on('leave-full-screen', () => broadcast({ type: 'window:fullscreen', value: false }))
   mainWin.on('close', (event) => {
     stopDesktopControl('Openus was closed.')
@@ -367,11 +362,14 @@ async function startResidency(ctx: VaultContext): Promise<void> {
 }
 
 function registerBaseIpc(): void {
+  let roomSize = ROOM_SIZE
+  if (!isHidden) void loadWindowState('room-window').then(state => { if (state.bounds) roomSize = { width: state.bounds.width, height: state.bounds.height } })
   setRoomShell({
     make: () => {
-      const win = new BrowserWindow({ width: 440, height: 680, minWidth: 340, minHeight: 420, show: false, title: 'Openus', backgroundColor: appGround(), ...(ownTitleBarIsSafe() ? windowFrame() : {}), webPreferences })
+      const win = new BrowserWindow({ ...roomSize, minWidth: 340, minHeight: 420, show: false, title: 'Openus', backgroundColor: appGround(), ...(ownTitleBarIsSafe() ? windowFrame() : {}), webPreferences })
       hardenWebContents(win.webContents)
       attachNativeLayout(win)
+      if (!isHidden) keepWindowState(win, 'room-window', state => { if (state.bounds) roomSize = { width: state.bounds.width, height: state.bounds.height } })
       return win
     },
     load: loadRenderer,

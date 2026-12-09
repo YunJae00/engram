@@ -1,5 +1,5 @@
-import { X } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, LoaderCircle, X } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ListRow } from 'core'
 import type { FriendSheetDto } from '../../../shared/types.js'
 import { api } from '../api.js'
@@ -7,42 +7,68 @@ import { t } from '../i18n.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
 import { exchangeView, heard, type FriendExchange } from './friendExchange.js'
-import { RowLine } from './RowLine.js'
+import { rowLine } from './rowLine.js'
+
+const COPIED_MS = 2000, CLOSE_AFTER_MS = 1200
 
 function Sheet({ label, testId, onClose, children }: { label: string; testId: string; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEscape(onClose)
   useEffect(() => { box.current?.focus() }, [])
+  const trap = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return
+    const stops = [...box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, input, a[href]') ?? []], edge = event.shiftKey ? stops[0] : stops.at(-1)
+    if (document.activeElement === edge || document.activeElement === box.current) { event.preventDefault(); (event.shiftKey ? stops.at(-1) : stops[0])?.focus() }
+  }
   return <div className="sheet-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={label} data-testid={testId} tabIndex={-1}>
-      <button className="list-icon sheet-close" aria-label={t('list.close')} onClick={onClose}><X size={15} aria-hidden /></button>
+    <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={label} data-testid={testId} tabIndex={-1} onKeyDown={trap}>
+      <button className="list-icon sheet-close" aria-label={t('list.close')} onClick={onClose}><X size={16} aria-hidden /></button>
       {children}
     </div>
   </div>
 }
 
 export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat(): void }) {
+  const line = rowLine(row)
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
       <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={72} />
       <h2>{row.name}</h2>
-      {row.kind === 'bot' && row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
       {row.kind === 'friend'
         ? <>
-          <p className="profile-line">{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
+          <p className="profile-line"><i className="list-dot" data-on={row.connected || undefined} />{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
           <p className="profile-note" data-testid="profile-tells">{t(row.tells === false ? 'list.tellsNothing' : 'list.mayTell')}</p>
         </>
-        : <p className="profile-line">{row.working || row.line ? <RowLine row={row} /> : t(row.primary ? 'list.lead' : 'list.teammate')}</p>}
-      <button className="list-pill" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
+        : <>
+          <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
+          {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
+          {line && <p className="profile-last">{line}</p>}
+        </>}
+      <button className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
     </div>
   </Sheet>
 }
 
-function Code({ shown, label }: { shown: { link: string; qr: string }; label: string }) {
+export function MySheet({ name, bots, onClose }: { name: string; bots: number; onClose(): void }) {
+  return <Sheet label={t('list.profile')} testId="my-sheet" onClose={onClose}>
+    <div className="profile">
+      <Avatar name={name} seed={name} size={72} />
+      <h2>{name}</h2>
+      <p className="profile-line">{t('list.mine')} {bots}</p>
+    </div>
+  </Sheet>
+}
+
+function Code({ shown, label, onCopied }: { shown: { link: string; qr: string }; label: string; onCopied?(): void }) {
   const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), COPIED_MS)
+    return () => window.clearTimeout(timer)
+  }, [copied])
   return <div className="friend-code">
-    <img src={shown.qr} alt={label} width={168} height={168} />
-    <button className="list-pill" data-testid="friend-copy" onClick={() => void api.copyText(shown.link).then(() => setCopied(true), () => undefined)}>{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
+    <img src={shown.qr} alt={label} width={148} height={148} />
+    <button className="list-pill" data-testid="friend-copy" onClick={() => void api.copyText(shown.link).then(() => { setCopied(true); onCopied?.() }, () => undefined)}>{copied && <Check size={14} aria-hidden />}{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
   </div>
 }
 
@@ -55,51 +81,75 @@ function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto
     void api.friendAccept(text).then(onDone, () => onDone({ refused: true })).finally(() => setBusy(false))
   }
   return <div className="friend-paste">
-    <label className="friend-field"><span>{label}</span><textarea data-testid="friend-paste" rows={3} value={text} onChange={event => setText(event.target.value)} /></label>
-    <button className="list-pill tint" data-testid="friend-open" disabled={!text.trim() || busy} onClick={go}>{t('friendSheet.open')}</button>
+    <label className="friend-field"><span>{label}</span><textarea data-testid="friend-paste" rows={2} value={text} onChange={event => setText(event.target.value)} /></label>
+    <button className="list-pill tint" data-testid="friend-open" disabled={!text.trim() || busy} onClick={go}>{busy && <LoaderCircle size={14} className="spin" aria-hidden />}{t('friendSheet.open')}</button>
   </div>
 }
 
-function Outcome({ refused }: { refused: boolean | undefined }) {
-  if (!refused) return null
-  return <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.refused')}</p>
+function Step({ n, title, state, children }: { n: number; title: string; state: 'done' | 'now' | 'next'; children?: ReactNode }) {
+  return <li className="friend-step" data-state={state} aria-current={state === 'now' ? 'step' : undefined}>
+    <span className="friend-step-n" aria-hidden>{state === 'done' ? <Check size={13} /> : n}</span>
+    <div className="friend-step-body"><h3>{title}</h3>{children}</div>
+  </li>
 }
 
-export function AddFriendSheet({ onClose }: { onClose(): void }) {
+export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
   const [side, setSide] = useState<'give' | 'take'>('give')
   const [invite, setInvite] = useState<FriendSheetDto | null>(null)
   const [exchange, setExchange] = useState<FriendExchange>({})
+  const [sent, setSent] = useState(false)
   const hear = (message: FriendSheetDto | null) => setExchange(data => heard(data, message))
   useEffect(() => {
     if (side !== 'give' || invite) return
     void api.friendInvite().then(setInvite, () => setInvite({ refused: true }))
   }, [side, invite])
   useEffect(() => api.onEvent(event => { if (event.type === 'room:changed' && event.added) hear({ added: event.added }) }), [])
+  const view = exchangeView(exchange), added = exchange.added
+  useEffect(() => {
+    if (!added) return
+    const timer = window.setTimeout(() => onClose(added), CLOSE_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [added, onClose])
   const pick = (next: typeof side) => { setSide(next); setExchange({}) }
-  const view = exchangeView(exchange)
-  if (view === 'added') return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
-    <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
-      <Avatar name={exchange.added ?? ''} seed={exchange.added ?? ''} size={72} />
-      <p>{t('friendSheet.added', { name: exchange.added ?? '' })}</p>
-      <button className="list-pill tint" data-testid="friend-done" onClick={onClose}>{t('friendSheet.done')}</button>
-    </div>
-  </Sheet>
-  return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
+  const again = () => { setExchange({}); setSent(false); setInvite(null) }
+  const made = invite && 'link' in invite ? invite : null
+  return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={() => onClose(added)}>
     <h2 className="sheet-title">{t('friendSheet.title')}</h2>
-    <div className="segmented" role="tablist">
-      {(['give', 'take'] as const).map(one => <button key={one} role="tab" aria-selected={side === one} data-testid={`friend-${one}`} onClick={() => pick(one)}>{t(one === 'give' ? 'friendSheet.give' : 'friendSheet.take')}</button>)}
-    </div>
-    {side === 'give'
-      ? <div className="friend-side">
-        {invite === null ? <p className="friend-hint" role="status">{t('friendSheet.making')}</p>
-          : 'link' in invite ? <><p className="friend-hint">{t('friendSheet.giveHint')}</p><Code shown={invite} label={t('friendSheet.qr')} /><Paste label={t('friendSheet.paste')} onDone={hear} /></>
-            : <Outcome refused={'refused' in invite} />}
+    {added
+      ? <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
+        <Avatar name={added} seed={added} size={72} />
+        <p>{t('friendSheet.added', { name: added })}</p>
+        <button className="list-pill tint" data-testid="friend-done" onClick={() => onClose(added)}>{t('friendSheet.done')}</button>
       </div>
-      : <div className="friend-side">
-        {view === 'reply' && exchange.reply ? <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} /></>
-          : <Paste label={t('friendSheet.pasteInvite')} onDone={hear} />}
-      </div>}
-    <Outcome refused={exchange.refused} />
-    <p className="friend-limits">{t('friendSheet.expiry')}<br />{t('friendSheet.network')}</p>
+      : <>
+        <div className="segmented" role="tablist">
+          {(['give', 'take'] as const).map(one => <button key={one} role="tab" aria-selected={side === one} data-testid={`friend-${one}`} onClick={() => pick(one)}>{t(one === 'give' ? 'friendSheet.give' : 'friendSheet.take')}</button>)}
+        </div>
+        {side === 'give'
+          ? <ol className="friend-steps">
+            <Step n={1} title={t('friendSheet.stepSend')} state={sent ? 'done' : 'now'}>
+              {invite === null ? <p className="friend-hint" role="status"><LoaderCircle size={14} className="spin" aria-hidden />{t('friendSheet.making')}</p>
+                : made ? <><p className="friend-hint">{t('friendSheet.giveHint')}</p><Code shown={made} label={t('friendSheet.qr')} onCopied={() => setSent(true)} /></>
+                  : <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.failed')}</p>}
+            </Step>
+            <Step n={2} title={t('friendSheet.stepReply')} state={sent ? 'now' : 'next'}>
+              {made && <Paste label={t('friendSheet.paste')} onDone={hear} />}
+              {exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.expired')}</p>}
+            </Step>
+            <Step n={3} title={t('friendSheet.stepDone')} state="next" />
+            {(exchange.refused || invite && !made) && <button className="list-pill friend-again" data-testid="friend-again" onClick={again}>{t('friendSheet.remake')}</button>}
+          </ol>
+          : <ol className="friend-steps">
+            <Step n={1} title={t('friendSheet.stepPaste')} state={view === 'reply' ? 'done' : 'now'}>
+              {view !== 'reply' && <Paste label={t('friendSheet.pasteInvite')} onDone={hear} />}
+              {exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.refused')}</p>}
+            </Step>
+            <Step n={2} title={t('friendSheet.stepReturn')} state={view === 'reply' ? 'now' : 'next'}>
+              {view === 'reply' && exchange.reply && <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} /></>}
+            </Step>
+            <Step n={3} title={t('friendSheet.stepDone')} state="next" />
+          </ol>}
+        <p className="friend-limits">{t('friendSheet.expiry')} {t('friendSheet.network')}</p>
+      </>}
   </Sheet>
 }

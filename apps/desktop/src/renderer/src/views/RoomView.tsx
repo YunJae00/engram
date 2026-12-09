@@ -1,6 +1,6 @@
 import { ArrowDown } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import type { ListRow } from 'core'
+import type { ListRow, ListRows } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
 import type { BotDto, ChatAttachmentDto } from '../../../shared/types.js'
 import { api } from '../api.js'
@@ -24,10 +24,8 @@ import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
-import { useListRows } from '../list/ListWindow.js'
 
 function RoomHead({ row, children }: { row: ListRow | undefined; children?: ReactNode }) {
-  useEffect(() => { if (row) document.title = row.name }, [row])
   return <header className="room-head" data-testid="room-head">
     <span className="room-chip">
       {row && <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={20} />}
@@ -131,8 +129,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   </>
 }
 
-export function RoomView({ room }: { room: string }) {
-  const rows = useListRows()
+export function RoomView({ room, rows }: { room: string; rows: ListRows | null }) {
   const row = rows?.people.flatMap(section => section.rows).find(one => one.room === room)
   return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : 'bot'}>
     {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} />}

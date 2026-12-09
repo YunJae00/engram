@@ -83,3 +83,9 @@ input:is([type='checkbox'], [type='radio']):not(.switch):not([role='switch']) { 
 .key-connection-form { display: grid; gap: 8px; }
 .key-connection-form label { display: grid; gap: 4px; font-size: var(--fs-small); }
 .key-connection-form input { min-width: 0; }
+@media (max-width: 520px) {
+  .settings-item-row { flex-wrap: wrap; }
+  .settings-item-text { flex-basis: calc(100% - 32px); }
+  .settings-item-control { max-width: none; width: 100%; justify-content: flex-start; padding-left: 32px; }
+  .settings-overlay { padding: 36px 10px 10px; }
+}

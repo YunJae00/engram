@@ -85,6 +85,7 @@ const api: EngramApi = {
   taskDecide: (id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline') => ipcRenderer.invoke('tasks:decide', id, approvalId, answer),
   roomsList: () => ipcRenderer.invoke('rooms:list'),
   roomOpen: (room: string) => ipcRenderer.invoke('rooms:open', room),
+  roomShow: (room: string | null) => ipcRenderer.invoke('rooms:show', room),
   friendInvite: () => ipcRenderer.invoke('friends:invite'),
   friendAccept: (text: string) => ipcRenderer.invoke('friends:accept', text),
   roomTurns: (room: string) => ipcRenderer.invoke('rooms:turns', room),

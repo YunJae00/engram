@@ -76,3 +76,26 @@ it('reads one plain line out of a formatted reply and caps it', () => {
   expect(lineOf('- 첫째\n- 둘째')).toBe('첫째')
   expect(lineOf('가'.repeat(300))).toHaveLength(120)
 })
+
+it('a working row carries the sentence the bot said last, interim ones included, and a row at rest does not', () => {
+  const turns = [
+    { role: 'user' as const, text: '이번 달 전기 요금 얼마 나왔는지 봐줘', at: '2026-12-09T02:00:00.000Z' },
+    { role: 'assistant' as const, text: '고지서부터 열어 볼게요.', at: '2026-12-09T02:00:01.000Z' },
+    { role: 'assistant' as const, text: '**지난달** 것과 같이 보는 중이에요.\n둘째 줄', at: '2026-12-09T02:00:05.000Z', progress: true },
+  ]
+  const busy = listRows(input({ bots: [bot('lead', '2026-01-01', { turns })], working: ['lead'] })).people[0]!.rows[0]!
+  expect(busy).toMatchObject({ working: true, saying: '지난달 것과 같이 보는 중이에요.', line: '고지서부터 열어 볼게요.' })
+  const rest = listRows(input({ bots: [bot('lead', '2026-01-01', { turns })] })).people[0]!.rows[0]!
+  expect(rest.saying).toBeUndefined()
+  const asked = listRows(input({ bots: [bot('lead', '2026-01-01', { turns: turns.slice(0, 1) })], working: ['lead'] })).people[0]!.rows[0]!
+  expect(asked.saying).toBeUndefined()
+})
+
+it('a row whose last turn failed says so once the work has ended, and not after a later answer', () => {
+  const asked = { role: 'user' as const, text: '주차장 요금표 찾아줘', at: '2026-12-09T03:00:00.000Z' }
+  const broke = { role: 'assistant' as const, text: 'upstream closed', at: '2026-12-09T03:00:04.000Z', error: true }
+  const row = (turns: ListBot['turns'], working: string[] = []) => listRows(input({ bots: [bot('lead', '2026-01-01', { turns })], working })).people[0]!.rows[0]!
+  expect(row([asked, broke])).toMatchObject({ failed: true, line: '주차장 요금표 찾아줘', unread: 0 })
+  expect(row([asked, broke], ['lead']).failed).toBeUndefined()
+  expect(row([asked, broke, { role: 'assistant', text: '1시간에 2천 원이에요.', at: '2026-12-09T03:01:00.000Z' }]).failed).toBeUndefined()
+})

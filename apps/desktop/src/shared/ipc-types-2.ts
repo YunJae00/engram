@@ -21,6 +21,7 @@ export interface BrowserTabDto { id: string; url: string; title?: string; active
 
 export type EngramEvent =
   | { type: 'room:changed'; room: string; added?: string }
+  | { type: 'room:window'; room: string; open: boolean }
   | { type: 'agent:tabs'; lane: string; tabs: BrowserTabDto[] }
   | { type: 'desktop:preview'; frames: import('./desktop.js').WorkPreviewDto[] }
   | { type: 'desktop:changed' }

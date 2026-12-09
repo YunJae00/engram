@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import type { ListRow, ListRows } from 'core'
+import type { ListProps } from '../src/renderer/src/list/ListWindow.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }) } }))
 const { ListBody, matches } = await import('../src/renderer/src/list/ListWindow.js')
@@ -20,7 +21,7 @@ const rows: ListRows = {
   ],
   chats: [],
 }
-const render = (value: ListRows | null) => renderToStaticMarkup(createElement(ListBody, { rows: value, personName: '윤재', onSettings: () => undefined }))
+const render = (value: ListRows | null, selected: string | null = null, extra: Partial<ListProps> = {}) => renderToStaticMarkup(createElement(ListBody, { rows: value, personName: '윤재', selected, onPick: () => undefined, onDetach: () => undefined, onSettings: () => undefined, ...extra }))
 
 it('shows my profile, my bots first with the lead on top, then one section per friend, and each row\'s line, time and unread count', () => {
   const html = render(rows)
@@ -41,7 +42,8 @@ it('shows my profile, my bots first with the lead on top, then one section per f
 it('offers to add a friend when there is none, and never shows folders, pins, a hidden group or an editable field', () => {
   const html = render({ people: [rows.people[0]!], chats: [] })
   expect(html).toContain('data-testid="list-no-friends"')
-  expect(html).not.toMatch(/<(input|textarea|select)\b|contenteditable|draggable="true"/)
+  expect(html).not.toMatch(/<(textarea|select)\b|contenteditable|draggable="true"/)
+  expect(html.match(/<input[^>]*>/g)).toEqual([expect.stringContaining('data-testid="list-search"')])
   expect(html).not.toMatch(/folder|pinned|hidden-group/i)
   expect(render(null)).toContain('data-testid="list-profile"')
 })
@@ -88,4 +90,33 @@ it('a friend\'s bot from the wire shows its name as text, its drawn face, and it
   expect(profile).toContain('talk about their work with you')
   expect(profile).not.toContain('<input')
   expect(profile).not.toContain('<textarea')
+})
+
+it('the room shown beside the list is the one marked row, a failed last turn and a working bot\'s own sentence read in the row, and the words searched for are set apart in it', () => {
+  const html = render({ people: [{ rows: [row({ room: 'a', name: '가람', line: '분리수거 요일 알려줘', mine: true, failed: true }), row({ room: 'b', name: '누리', working: true, saying: '구청 안내문을 읽는 중이에요.' }), row({ room: 'c', name: '다솜', role: '장보기 담당' })] }], chats: [] }, 'b')
+  expect(html.match(/aria-current="true"/g)).toHaveLength(1)
+  expect(html).toMatch(/data-testid="list-row-b"[^>]*><button[^>]*aria-current="true"/)
+  expect(html).toContain('Couldn&#x27;t answer')
+  expect(html).not.toContain('You: 분리수거')
+  expect(html).toContain('data-working="true">구청 안내문을 읽는 중이에요.')
+  expect(html).toContain('장보기 담당')
+  expect(html).not.toContain('<mark>')
+})
+
+it('my own profile is a name and a count, with nothing to edit and nothing to press but close', async () => {
+  const { MySheet } = await import('../src/renderer/src/list/Sheets.js')
+  const html = renderToStaticMarkup(createElement(MySheet, { name: '윤재', bots: 4, onClose: () => undefined }))
+  expect(html).toContain('윤재')
+  expect(html).toContain('My bots 4')
+  expect(html.match(/<button/g)).toHaveLength(1)
+  expect(html).not.toMatch(/<(input|textarea|select)\b|contenteditable/)
+})
+
+it('adding a friend reads as three numbered steps on both sides, with only the first one open at the start', async () => {
+  const { AddFriendSheet } = await import('../src/renderer/src/list/Sheets.js')
+  const html = renderToStaticMarkup(createElement(AddFriendSheet, { onClose: () => undefined }))
+  expect([...html.matchAll(/class="friend-step" data-state="(\w+)"/g)].map(match => match[1])).toEqual(['now', 'next', 'next'])
+  expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1])).toEqual(['Send the invite', 'Get the reply', 'Done'])
+  expect(html).toMatch(/class="lucide[^"]* spin"/)
+  expect(html).not.toContain('data-testid="friend-paste"')
 })

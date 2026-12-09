@@ -1,9 +1,10 @@
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { appendBotTurn, createBot, initVault } from 'core'
-import { lookAt, readList, roomSeen, seeLanded } from '../src/main/rooms.js'
-import { openRoom, setRoomShell } from '../src/main/room-window.js'
+import { lookAt, readList, roomSeen, seeLanded, storedSeen, type RoomSeen } from '../src/main/rooms.js'
+import { mainRoomFocus, onRoomFocus, onRoomWindow, openRoom, roomFocused, setRoomShell, showInMain } from '../src/main/room-window.js'
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 8, 3, minute)).toISOString()
 
@@ -86,4 +87,60 @@ it('any turn stored in the room the person has in front counts as seen, in an ow
   expect(await list()).toEqual({ [own.id]: 0, [friend]: 1, [other.id]: 2 })
   expect(changed).toContain(own.id)
   expect(changed).toContain(friend)
+})
+
+it('unread counts are kept on disk: a restart reads them back, a looked-at room stays read, and an install with no file starts all-read', async () => {
+  const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
+  const file = resolve(await mkdtemp(resolve('tmp/list-seen-')), 'rooms-seen.json')
+  const read = await createBot(paths, { name: '나래' }), left = await createBot(paths, { name: '미르' })
+  await appendBotTurn(paths, left.id, { role: 'assistant', text: '지난주에 드린 답이에요.', at: at(1) })
+  const first = storedSeen(file, new Date(at(2)))
+  const counts = (seen: RoomSeen) => readList(paths, [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
+  expect(await counts(first)).toEqual({ [read.id]: 0, [left.id]: 0 })
+  for (const room of [read.id, left.id]) await appendBotTurn(paths, room, { role: 'assistant', text: '세탁소는 7시에 닫아요.', at: at(3) })
+  await lookAt(paths, first, read.id)
+  await vi.waitFor(() => expect(JSON.parse(readFileSync(file, 'utf8')).seen[read.id]).toBeTruthy())
+  const again = storedSeen(file, new Date(at(30)))
+  expect(again.since).toBe(first.since)
+  expect(await counts(again)).toEqual({ [read.id]: 0, [left.id]: 1 })
+  writeFileSync(file, '{broken')
+  expect(await counts(storedSeen(file, new Date(at(40))))).toEqual({ [read.id]: 0, [left.id]: 0 })
+})
+
+it('the room shown in the main window is seen only while that window has the person\'s eyes, and a room in its own window is never shown there too', async () => {
+  const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
+  const shownBot = await createBot(paths, { name: '가람' }), other = await createBot(paths, { name: '누리' })
+  const seen = roomSeen(new Date(at(0))), focused: string[] = [], windows: [string, boolean][] = []
+  const closed: Record<string, () => void> = {}
+  let making = ''
+  setRoomShell({ make: () => { const room = making; return { on: (name: string, run: () => void) => { if (name === 'closed') closed[room] = run }, isDestroyed: () => false, isMinimized: () => false, show: () => undefined, focus: () => undefined } as never }, load: async () => undefined })
+  seeLanded(paths, seen, () => undefined)
+  onRoomFocus(room => focused.push(room))
+  onRoomWindow((room, open) => windows.push([room, open]))
+  const unread = () => readList(paths, [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
+  mainRoomFocus(false)
+  expect(showInMain(shownBot.id)).toBe(true)
+  await appendBotTurn(paths, shownBot.id, { role: 'assistant', text: '택배는 내일 와요.', at: at(1) })
+  expect(roomFocused(shownBot.id)).toBe(false)
+  expect(await unread()).toEqual({ [shownBot.id]: 1, [other.id]: 0 })
+  mainRoomFocus(true)
+  expect(focused.at(-1)).toBe(shownBot.id)
+  await lookAt(paths, seen, shownBot.id)
+  await appendBotTurn(paths, shownBot.id, { role: 'assistant', text: '오후 2시쯤이래요.', at: at(2) })
+  await appendBotTurn(paths, other.id, { role: 'assistant', text: '우산 챙기세요.', at: at(2) })
+  await vi.waitFor(async () => expect(await unread()).toEqual({ [shownBot.id]: 0, [other.id]: 1 }))
+  making = other.id
+  await openRoom(other.id)
+  expect(windows).toEqual([[other.id, true]])
+  expect(showInMain(other.id)).toBe(false)
+  expect(roomFocused(shownBot.id)).toBe(true)
+  making = shownBot.id
+  await openRoom(shownBot.id)
+  mainRoomFocus(true)
+  expect(focused.at(-1)).not.toBe(undefined)
+  closed[shownBot.id]!()
+  expect(windows.at(-1)).toEqual([shownBot.id, false])
+  expect(showInMain(shownBot.id)).toBe(true)
+  expect(showInMain(null)).toBe(true)
+  expect(roomFocused(shownBot.id)).toBe(false)
 })

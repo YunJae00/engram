@@ -14,12 +14,13 @@ const SRC = join(__dirname, '../src/renderer/src')
 const rows: ListRows = { people: [{ rows: [{ room: 'lead', kind: 'bot', name: 'Lead', line: '', lang: 'en', mine: false, unread: 0, working: false, primary: true }] }], chats: [] }
 
 describe('a new bot', () => {
-  it('is made untitled from the + menu or the shortcut and opens its room, with no dialog in between', () => {
-    const html = renderToStaticMarkup(createElement(ListBody, { rows, personName: '', onSettings: () => undefined }))
+  it('is made untitled from the + menu or the shortcut and its room is shown in place, with no dialog in between', () => {
+    const html = renderToStaticMarkup(createElement(ListBody, { rows, personName: '', selected: null, onPick: () => undefined, onDetach: () => undefined, onSettings: () => undefined }))
     expect(html).toMatch(/data-testid="list-plus"[^>]*aria-haspopup="menu"/)
-    expect(html).not.toMatch(/role="dialog"|<input/)
+    expect(html).not.toMatch(/role="dialog"|<textarea|<select/)
+    expect(html.match(/<input[^>]*>/g)).toEqual([expect.stringContaining('data-testid="list-search"')])
     const list = readFileSync(join(SRC, 'list/ListWindow.tsx'), 'utf8')
-    expect(list).toMatch(/const newBot = async \(\) => \{\s*setMenu\(false\)\s*const bot = await api\.botCreate\(\{ name: t\('list\.newBot'\) \}\)\s*await api\.roomOpen\(bot\.id\)\s*\}/)
+    expect(list).toMatch(/const newBot = async \(\) => \{\s*setMenu\(false\)\s*const bot = await api\.botCreate\(\{ name: t\('list\.newBot'\) \}\)\s*onPick\(bot\.id\)\s*\}/)
     expect(list).toContain('onBot={() => void newBot()}')
     expect(list).toMatch(/if \(isNewBotShortcut\(event\)\) \{ event\.preventDefault\(\); void newBot\(\) \}/)
     expect([en['list.newBot'], ko4['list.newBot']]).toEqual(['New bot', '새 봇'])
