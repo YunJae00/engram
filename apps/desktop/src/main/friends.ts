@@ -243,9 +243,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const entries = await readOutbox(deps.paths)
     for (const entry of entries.filter(one => one.friend === id && one.state === 'sent' && one.task)) follow(session, entry, entry.task!)
     for (const entry of sendable(entries, id)) {
-      if (relay.session(id) !== session) return
       const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file))).catch(() => undefined)
       if (!files) { await land(entry, { refused: 'file_refused' }); continue }
+      if (relay.session(id) !== session || !(await readFriends(deps.paths)).friends.some(one => one.id === id && one.status === 'active')) return
       const view = await session.send({ id: entry.id, text: entry.text, files, ...entry.bot ? { bot: entry.bot } : {} }).catch(() => undefined)
       if (!view) return
       await settleOutbox(deps.paths, entry.id, { state: 'sent', task: view.id })
