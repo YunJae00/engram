@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, realpath } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { changeFriends, createBot, dropOutbox, localDay, OUTBOX_OPEN, RATE_DAY, identity, initVault, isOpen, loadBots, memoryHub, memoryRelay, pairedHub, pairedTransport, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, type Engine, type FriendFile, type FriendSecrets, type MemoryHub, type Relay, type ToolSessionJob, type VaultPaths } from 'core'
+import { changeFriends, createBot, dropExchanges, dropOutbox, localDay, OUTBOX_OPEN, RATE_DAY, identity, initVault, isOpen, loadBots, memoryHub, memoryRelay, pairedHub, pairedTransport, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, type Engine, type FriendFile, type FriendSecrets, type MemoryHub, type Relay, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type FilePort } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -182,3 +182,49 @@ it('over two hundred random runs of asking, sending twice, cutting, healing and 
     await Promise.all([stop(a), stop(b)])
   }
 }, 240_000)
+
+const rewrite = async (paths: VaultPaths, file: string, change: (entry: Record<string, unknown>) => void) => {
+  const kept = JSON.parse(await readFile(join(paths.cache, file), 'utf8')) as { entries: Record<string, unknown>[] }
+  for (const entry of kept.entries) change(entry)
+  await writeFile(join(paths.cache, file), JSON.stringify(kept))
+}
+const CRASHES = ['asker after its answer turn and log line, before the entry closed', 'answerer after its answer turn, before its log line', 'answerer after its log line, before the entry closed'] as const
+for (const mode of MODES) for (const when of CRASHES) {
+  it(`a crash of the ${when} leaves one answer turn, one answer step and one log line on each side once both are back (${label(mode)})`, async () => {
+    const hub = memoryHub()
+    let gate: () => void = () => {}
+    const held = new Promise<void>(done => { gate = done })
+    const script: Script = async question => { await held; return echo(question) }
+    const paired = await pair(hub, mode, script)
+    const { room, back } = paired
+    let { a, b } = paired
+    const aId = (await identity(a.secrets, false) as { id: string }).id
+    if (when.startsWith('asker')) {
+      gate()
+      await a.desk.send(room, '욕실 타일 줄눈은 다시 채웠어?')
+      await settledBoth(a, b, room, back)
+      await stop(a)
+      await stop(b)
+      await rewrite(a.paths, 'friend-outbox.json', entry => { entry['state'] = 'sent'; delete entry['answer'] })
+      await rewrite(b.paths, 'friend-inbox.json', entry => { delete entry['acked'] })
+    } else {
+      await a.desk.send(room, '욕실 타일 줄눈은 다시 채웠어?')
+      await vi.waitFor(() => expect(b.started).toHaveLength(1))
+      hub.cut(aId)
+      gate()
+      await vi.waitFor(async () => expect((await readInbox(b.paths))[0]?.state).toBe('answered'))
+      await stop(b)
+      await rewrite(b.paths, 'friend-inbox.json', entry => { entry['state'] = 'received'; for (const key of ['answer', 'ended', 'acked']) delete entry[key] })
+      if (when.includes('before its log line')) await dropExchanges(b.paths)
+      hub.heal(aId)
+    }
+    b = await start(hub, mode, '도담', script, b)
+    if (when.startsWith('asker')) a = await start(hub, mode, '하율', async () => '네.', a)
+    await settledBoth(a, b, room, back)
+    expect(await answers(a, room)).toEqual(['욕실 타일 줄눈은 다시 채웠어 답이에요.'])
+    expect(await answers(b, back)).toEqual(['욕실 타일 줄눈은 다시 채웠어?', '욕실 타일 줄눈은 다시 채웠어 답이에요.'])
+    expect(b.done).toHaveLength(1)
+    expect((await readExchanges(a.paths)).map(one => one.state)).toEqual(['answered'])
+    expect((await readExchanges(b.paths)).map(one => one.state)).toEqual(['answered'])
+  })
+}

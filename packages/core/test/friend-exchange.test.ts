@@ -1,7 +1,7 @@
 import { appendFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { appendExchange, createBot, dropExchanges, dropOutbox, fileGuard, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
+import { appendExchange, isOpen, createBot, dropExchanges, dropOutbox, fileGuard, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
 import { updateBot } from '../src/bots.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -80,8 +80,8 @@ it('the outbox keeps entries in the order queued, settles one id once, marks ope
   expect(await settleOutbox(paths, '1', { state: 'answered', answer: '다시' })).toBeUndefined()
   expect(sendable(await readOutbox(paths), 'nuri', true).map(one => one.id)).toEqual(['2', '3'])
   expect(OUTBOX_MS).toBe(7 * 86_400_000)
-  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS - 1))).length).toBe(0)
-  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS))).map(one => one.id)).toEqual(['2', '3', 'x'])
+  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS - 1), async () => {})).length).toBe(0)
+  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS), async () => {})).map(one => one.id)).toEqual(['2', '3', 'x'])
   for (let n = 0; n < OUTBOX_OPEN; n++) expect(await ask(`more-${n}`)).toHaveProperty('id')
   expect(await ask('too-many')).toHaveProperty('refused')
   expect(await resendOutbox(paths, 'nuri', at)).toBe(2)
@@ -97,7 +97,9 @@ it('resend queues every undelivered message again under its own id and at a fres
   const at = new Date(2026, 3, 2, 14, 30), later = new Date(at.getTime() + OUTBOX_MS + 5_000)
   for (const id of ['took', 'never']) await queueOutbox(paths, { id, friend: 'hana', text: `화분 ${id} 분갈이 했어?`, from: 'person', thread: 'friend-hana' }, at)
   await settleOutbox(paths, 'took', { state: 'sent' })
-  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS))).map(one => one.id)).toEqual(['took', 'never'])
+  const openWhileRecorded: boolean[] = []
+  expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS), async gone => { openWhileRecorded.push(isOpen((await readOutbox(paths)).find(one => one.id === gone.id)!)) })).map(one => one.id)).toEqual(['took', 'never'])
+  expect(openWhileRecorded).toEqual([true, true])
   expect(await resendOutbox(paths, 'hana', later)).toBe(2)
   expect(sendable(await readOutbox(paths), 'hana', false).map(one => [one.id, one.at])).toEqual([['took', later.toISOString()], ['never', later.toISOString()]])
 })

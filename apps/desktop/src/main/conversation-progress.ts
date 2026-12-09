@@ -33,7 +33,7 @@ export function conversationProgress(paths: VaultPaths) {
     work.delete(channel)
     return appendBotTurn(paths, channel.slice(4), {
       work: lines, role: 'assistant', text: withoutSecrets(text, `${text}\n${secretSource(channel)}`), progress: true, at: shownAt ?? new Date().toISOString(),
-    }).catch(error => flog('conversation-progress', error))
+    }).then(() => undefined, error => flog('conversation-progress', error))
   }
   return {
     flush,

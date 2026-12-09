@@ -15,6 +15,8 @@ const FAR = { refused: 'The other bot could not be reached from this computer.' 
 const UNPROVEN = { refused: 'The other bot could not be reached or could not prove it made this reply, so nobody was added.' }
 export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 'lead'>): string => `${FRIEND_ROOM}${friend.id.slice(0, 16)}${bot && !bot.lead ? `-${bot.id}` : ''}`
 
+const askedKey = (entry: OutboxEntry) => `asked:${entry.id}:${entry.at}`
+
 export interface FriendDeskDeps {
   paths: VaultPaths
   secrets: FriendSecrets
@@ -85,10 +87,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const keepTurn = async (room: string, turn: Omit<BotTurn, 'at'>) => {
     const kept = { ...turn, at: now().toISOString() }
-    await appendBotTurn(deps.paths, room, kept)
-    deps.answer.room?.(room, kept)
+    if (await appendBotTurn(deps.paths, room, kept)) deps.answer.room?.(room, kept)
   }
-  const keepState = (room: string, state: RoomState) => keepTurn(room, { role: 'assistant', text: '', progress: true, work: [state] })
+  const keepState = (room: string, state: RoomState, key?: string) => keepTurn(room, { role: 'assistant', text: '', progress: true, work: [state], ...key ? { key } : {} })
 
   const leaving = new Set<string>()
   const book = async () => {
@@ -246,8 +247,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   const roomTurn = async (entry: OutboxEntry, friend: Friend | undefined, view: { answer?: string; refused?: string } | 'not_delivered') => {
     const name = friend && (friendBots(friend).find(bot => roomOf(friend, bot) === entry.thread)?.name ?? friend.name)
-    if (view !== 'not_delivered' && view.answer !== undefined) await keepTurn(entry.thread, { role: 'assistant', text: view.answer, by: { id: entry.thread, name: name ?? '' } })
-    else await keepState(entry.thread, view === 'not_delivered' ? 'not_delivered' : (view.refused as RoomState | undefined) ?? 'no_answer')
+    if (view !== 'not_delivered' && view.answer !== undefined) await keepTurn(entry.thread, { role: 'assistant', text: view.answer, by: { id: entry.thread, name: name ?? '' }, key: askedKey(entry) })
+    else await keepState(entry.thread, view === 'not_delivered' ? 'not_delivered' : (view.refused as RoomState | undefined) ?? 'no_answer', askedKey(entry))
   }
   const land = (entry: OutboxEntry, view: { answer?: string; refused?: string }): Promise<void> => inLane('land', async () => {
     if (!(await readOutbox(deps.paths)).some(one => one.id === entry.id && isOpen(one))) return
@@ -259,7 +260,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const friend = (await readFriends(deps.paths)).friends.find(one => one.id === entry.friend)
     const state = view === 'not_delivered' ? view : view.answer !== undefined ? 'answered' : view.refused ?? 'no_answer'
     const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file).then(one => ({ name: one.name, size: one.bytes.length })))).catch(() => [])
-    await appendExchange(deps.paths, { at: now().toISOString(), friend: entry.friend, name: friend?.name ?? '', direction: 'asked', question: entry.text, ...view !== 'not_delivered' && view.answer !== undefined ? { answer: view.answer } : {}, ...files.length ? { files } : {}, state })
+    await appendExchange(deps.paths, { at: now().toISOString(), friend: entry.friend, name: friend?.name ?? '', direction: 'asked', question: entry.text, ...view !== 'not_delivered' && view.answer !== undefined ? { answer: view.answer } : {}, ...files.length ? { files } : {}, state, key: askedKey(entry) })
     if (entry.from === 'person') await roomTurn(entry, friend, view)
     else deps.landed?.(entry)
   }
@@ -297,7 +298,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   async function expire(): Promise<void> {
     await dropEnded()
-    await inLane('land', async () => { for (const entry of await expireOutbox(deps.paths, now())) await record(entry, 'not_delivered') })
+    await inLane('land', () => expireOutbox(deps.paths, now(), entry => record(entry, 'not_delivered')))
   }
   const sweep = () => later(SWEEP_MS, () => { if (closed) return; sweep(); void expire().catch(() => undefined); void active().then(ids => { for (const id of ids) if (online(id)) back(id) }).catch(() => undefined) })
 

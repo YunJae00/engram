@@ -43,7 +43,7 @@ export async function sharedWith(paths: VaultPaths, friend: Friend, tasks: reado
   return scrubbed([live, ...done.length ? ['Finished, last two weeks:', ...done.map(line => `- ${line}`)] : []].filter(Boolean).join('\n'))
 }
 
-export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string }
+export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string; key?: string }
 
 const logPath = (paths: VaultPaths) => join(paths.cache, 'friend-log.jsonl')
 const writing = new Map<string, Promise<unknown>>()
@@ -62,7 +62,7 @@ const parsed = (line: string): Exchange | undefined => { try { const value = JSO
 
 export function appendExchange(paths: VaultPaths, line: Exchange): Promise<void> {
   const kept: Exchange = { ...line, question: cut(line.question), ...line.answer === undefined ? {} : { answer: cut(line.answer) } }
-  return queued(paths, () => appendFile(logPath(paths), `${JSON.stringify(kept)}\n`))
+  return queued(paths, async () => { if (!line.key || !(await lines(paths)).some(one => parsed(one)?.key === line.key)) await appendFile(logPath(paths), `${JSON.stringify(kept)}\n`) })
 }
 
 export async function readExchanges(paths: VaultPaths, friend?: string): Promise<Exchange[]> {
@@ -144,10 +144,11 @@ export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick
   })
 }
 
-export async function expireOutbox(paths: VaultPaths, now: Date): Promise<OutboxEntry[]> {
-  const due = (one: OutboxEntry) => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()
-  if (!(await readOutbox(paths)).some(due)) return []
-  return changeOutbox(paths, entries => entries.filter(due).map(one => { one.state = 'undelivered'; return { ...one } }))
+export async function expireOutbox(paths: VaultPaths, now: Date, record: (entry: OutboxEntry) => Promise<void>): Promise<OutboxEntry[]> {
+  const ended = (await readOutbox(paths)).filter(one => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()).map(one => ({ ...one, state: 'undelivered' as const }))
+  for (const one of ended) await record(one)
+  if (ended.length) await changeOutbox(paths, entries => { for (const one of entries) if (isOpen(one) && ended.some(gone => gone.id === one.id)) one.state = 'undelivered' })
+  return ended
 }
 
 export const resendable = (one: OutboxEntry, friend: string): boolean => one.friend === friend && one.state === 'undelivered'
