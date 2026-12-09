@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { changeFriends, createBot, dropExchanges, dropOutbox, localDay, OUTBOX_OPEN, RATE_DAY, identity, initVault, isOpen, loadBots, memoryHub, memoryRelay, pairedHub, pairedTransport, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, type Engine, type FriendFile, type FriendSecrets, type MemoryHub, type Relay, type ToolSessionJob, type VaultPaths } from 'core'
+import { changeFriends, createBot, envelopeId, RATE_MINUTE, sealed, dropExchanges, dropOutbox, localDay, OUTBOX_OPEN, RATE_DAY, identity, initVault, isOpen, loadBots, memoryHub, memoryRelay, pairedHub, pairedTransport, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, type Engine, type FriendFile, type FriendSecrets, type Identity, type MemoryHub, type Relay, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type FilePort } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -130,7 +130,7 @@ for (const mode of MODES) for (const when of RESTARTS) {
   })
 }
 
-it('twelve questions queued over two hours drain at once and are all answered in order, none refused for the rate; a full day and a full outbox are refused with their reason', async () => {
+it('twelve questions queued over two hours are all answered in order, none refused for the rate: ten at once and the rest once a minute has passed; a full day and a full outbox are refused with their reason', async () => {
   const hub = memoryHub(), mode = MODES[0]!
   const paired = await pair(hub, mode, echo)
   const { a, room, back } = paired
@@ -140,6 +140,9 @@ it('twelve questions queued over two hours drain at once and are all answered in
   const asked = Array.from({ length: 12 }, (_, n) => `선반 ${n + 1}번 칸 비었어?`)
   for (const [n, text] of asked.entries()) { clock.shift = n * 10 * 60_000; await a.desk.send(room, text) }
   b = await start(hub, mode, '도담', echo, b)
+  await vi.waitFor(async () => { await a.desk.poke(room); expect(await answers(a, room)).toHaveLength(RATE_MINUTE) }, { timeout: 8_000, interval: 30 })
+  expect((await readOutbox(a.paths)).filter(isOpen)).toHaveLength(2)
+  clock.shift += 61_000
   await settledBoth(a, b, room, back)
   expect(await answers(a, room)).toEqual(asked.map(text => `${text.replace(/\?$/, '')} 답이에요.`))
   const friend = (await readFriends(a.paths)).friends[0]!
@@ -228,3 +231,19 @@ for (const mode of MODES) for (const when of CRASHES) {
     expect((await readExchanges(b.paths)).map(one => one.state)).toEqual(['answered'])
   })
 }
+
+it('a friend that dates its questions back past the minute still gets at most ten answer steps a minute: the rest are not taken and come in once the minute is over', async () => {
+  const hub = memoryHub(), mode = MODES[0]!
+  const { a, b } = await pair(hub, mode, echo)
+  const me = await identity(a.secrets, false) as Identity, to = (await readFriends(a.paths)).friends[0]!.id
+  const wire = memoryRelay(hub, mode), backdated = Date.now() - 2 * 60 * 60_000
+  const ask = (n: number) => wire.send(sealed(me, { id: envelopeId(), to, kind: 'ask', at: backdated + n, ttl: 60 * 60_000, body: JSON.stringify({ text: `책장 ${n}번 칸 나사 조였어?` }) }))
+  const sent = []
+  for (let n = 0; n < RATE_MINUTE + 2; n++) sent.push(await ask(n))
+  expect(sent).toEqual([...Array.from({ length: RATE_MINUTE }, () => 'delivered'), 'unreachable', 'unreachable'])
+  await vi.waitFor(() => expect(b.done).toHaveLength(RATE_MINUTE))
+  expect(await readInbox(b.paths)).toHaveLength(RATE_MINUTE)
+  clock.shift += 61_000
+  expect(await ask(RATE_MINUTE)).toBe('delivered')
+  await vi.waitFor(() => expect(b.done).toHaveLength(RATE_MINUTE + 1))
+})

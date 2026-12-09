@@ -1,4 +1,4 @@
-import { addressedBot, ANSWER_CHARS, appendExchange, endInbox, keptTurn, envelopeId, keepInbox, outcomeOf, readInbox, OUTBOX_MS, type InboxEntry, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, guard, listTasks, loadBots, localDay, outside, runBot, sharedWith, type Bot, type BotTurn, type DelegatedTask, type Engine, type Friend, type FriendFile, type Guarded, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
+import { addressedBot, ANSWER_CHARS, RATE_MINUTE, appendExchange, endInbox, keptTurn, envelopeId, keepInbox, outcomeOf, readInbox, OUTBOX_MS, type InboxEntry, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, guard, listTasks, loadBots, localDay, outside, runBot, sharedWith, type Bot, type BotTurn, type DelegatedTask, type Engine, type Friend, type FriendFile, type Guarded, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
 import { attachmentError } from '../shared/attachments.js'
 import type { RoomState } from '../shared/rooms.js'
 
@@ -37,15 +37,16 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
   const lastMinute = new Map<string, number[]>()
   const steps = new Map<string, Set<{ stop(reason: Refusal): void }>>()
 
-  const admit = (id: string, question: string, files: readonly FriendFile[], bots: readonly Bot[], addressed: string | undefined, asked: number) => changeFriends(deps.paths, (friends): { refused: Guarded | 'file_refused'; friend?: Friend } | { friend: Friend; bot: Bot } => {
+  const admit = (id: string, question: string, files: readonly FriendFile[], bots: readonly Bot[], addressed: string | undefined, asked: number) => changeFriends(deps.paths, (friends): { later: true } | { refused: Guarded | 'file_refused'; friend?: Friend } | { friend: Friend; bot: Bot } => {
     const at = now(), friend = friends.find(one => one.id === id)
     const recent = (lastMinute.get(id) ?? []).filter(time => time > at.getTime() - 60_000)
     const bot = friend && addressedBot(friend, bots, addressed)
     const refused = guard(friend, question, at, recent) ?? (bot ? undefined : 'hidden') ?? (friend && fileGuard(friend, sized(files), at, attachmentError)) ?? (asked + OUTBOX_MS < at.getTime() ? 'rate' : undefined)
+    if (refused === 'rate' && recent.length >= RATE_MINUTE && asked < at.getTime() - 60_000 && !guard(friend, question, at, [])) return { later: true }
     if (refused || !friend || !bot) return { refused: refused || 'removed', ...friend ? { friend } : {} }
     const day = localDay(at), same = friend.day?.date === day
     friend.day = { date: day, asked: (same ? friend.day!.asked : 0) + 1, bytes: (same ? friend.day!.bytes ?? 0 : 0) + sized(files).reduce((sum, one) => sum + one.size, 0) }
-    lastMinute.set(id, [...recent, asked])
+    lastMinute.set(id, [...recent, at.getTime()])
     return { friend: { ...friend }, bot }
   })
 
@@ -141,6 +142,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     if (known) { if (known.state !== 'received') tell.done(known); return }
     const at = now().getTime(), base = { from: asked.from, id: asked.id, at: asked.at, question: asked.question, ...asked.bot ? { bot: asked.bot } : {} }
     const admitted = await admit(asked.from, asked.question, asked.files, await loadBots(deps.paths), asked.bot, asked.at)
+    if ('later' in admitted) throw new Error('later')
     const kept = 'refused' in admitted ? undefined : await keepFiles(asked.files)
     const refused = 'refused' in admitted ? admitted.refused : kept ? undefined : 'file_refused'
     const entry = await keepInbox(deps.paths, refused ? { ...base, state: 'refused', reason: refused, ended: at } : { ...base, state: 'received', bot: (admitted as { bot: Bot }).bot.id, ...kept!.length ? { files: kept } : {} }, at)
