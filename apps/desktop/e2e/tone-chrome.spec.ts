@@ -49,7 +49,6 @@ async function expectTokenRing(page: Page, field: Locator): Promise<void> {
   await page.keyboard.press('Tab')
   await expect(field).toBeFocused()
   const shown = await field.evaluate(node => {
-    const style = getComputedStyle(node)
     const probe = document.body.appendChild(document.createElement('i'))
     probe.style.color = 'color-mix(in srgb, var(--ring) 30%, transparent)'
     const halo = getComputedStyle(probe).color
