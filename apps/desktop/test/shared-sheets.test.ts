@@ -1,0 +1,59 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import type { ListRow, SharedView } from 'core'
+import { ownerCard } from 'core'
+import type { DelegatedTaskDto } from '../src/shared/types.js'
+
+const held = vi.hoisted(() => ({ states: [] as unknown[] }))
+vi.mock('react', async real => {
+  const react = await real<typeof import('react')>()
+  return { ...react, useState: (start: unknown) => held.states.length ? [held.states.shift(), () => undefined] : react.useState(start) }
+})
+vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, friendShared: async () => ({ items: [] }), tasksList: async () => [] } }))
+const { MySheet, ProfileSheet } = await import('../src/renderer/src/list/Sheets.js')
+const { TaskApprovals } = await import('../src/renderer/src/components/TaskApprovals.js')
+
+const mine: SharedView = { items: [{ title: '작업대 치수', line: '가로 180 세로 75', to: ['대패', '끌'], ask: false }, { title: '목재 단가', line: '참나무 한 장', to: null, ask: true }] }
+const friendRow: ListRow = { room: 'friend-aa', kind: 'friend', name: '대패', owner: '누리', connected: true, line: '', lang: 'ko', mine: false, unread: 0, working: false }
+const editable = /<(input|textarea|select)\b|contenteditable|draggable="true"/
+
+it('my profile lists what I share, each with its first line and who may ask, and nothing on it can be edited or pressed but close', () => {
+  held.states = [undefined, mine]
+  const html = renderToStaticMarkup(createElement(MySheet, { name: '소담', bots: 2, onClose: () => undefined }))
+  expect(html).toContain('data-testid="my-shared"')
+  expect(html).toContain('Shared info')
+  expect(html).toContain('작업대 치수')
+  expect(html).toContain('가로 180 세로 75 · 대패, 끌')
+  expect(html).toContain('참나무 한 장 · Everyone · Asks you first')
+  expect(html.match(/<button/g)).toHaveLength(1)
+  expect(html).not.toMatch(editable)
+  held.states = [undefined, { items: [] }]
+  expect(renderToStaticMarkup(createElement(MySheet, { name: '소담', bots: 2, onClose: () => undefined }))).toContain('Nothing yet. Tell me in chat to add something.')
+})
+
+it('a friend\'s profile shows what that friend can ask my bots, read only: work status, the shared titles, and the bots they see', () => {
+  held.states = [undefined, { items: [mine.items[1]!], work: false, bots: ['톱밥', '사포'] }]
+  const html = renderToStaticMarkup(createElement(ProfileSheet, { row: friendRow, onClose: () => undefined, onChat: () => undefined }))
+  expect(html).toContain('What 누리 can ask about')
+  expect(html).toMatch(/Work status<\/span><span class="shared-note">Off/)
+  expect(html).toMatch(/목재 단가<\/span><span class="shared-note">Asks you first/)
+  expect(html).not.toContain('작업대 치수')
+  expect(html).toContain('톱밥, 사포')
+  expect(html.match(/<button/g)).toHaveLength(2)
+  expect(html).not.toMatch(editable)
+})
+
+it('the owner card in a friend\'s room says whose bot asked, the question, and which item would go out, with tell, always tell and don\'t tell', () => {
+  const card = (url: string): DelegatedTaskDto => ({ id: 't1', goal: '대패', botId: 'friend-aa', state: 'running', turns: 0, createdAt: '', updatedAt: '', log: [], approvals: [{ id: 'a1', words: '합판 값 알려줘도 될까요?', host: '', url, at: '' }] })
+  held.states = [card(ownerCard('누리', '목재 단가')), false, '']
+  const html = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  expect(html).toContain('누리&#x27;s bot asked')
+  expect(html).toContain('합판 값 알려줘도 될까요?')
+  expect(html).toContain('May I tell them “목재 단가”?')
+  expect([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(one => one[1])).toEqual(['Don&#x27;t tell', 'Always tell', 'Tell'])
+  held.states = [card(ownerCard('누리')), false, '']
+  const plain = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  expect(plain).toContain('누리&#x27;s bot asked')
+  expect(plain).not.toContain('May I tell them')
+})

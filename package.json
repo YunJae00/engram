@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run text-scan && pnpm run token-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan && pnpm run repo-scan && pnpm run ipc-scan && pnpm run clock-scan",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run text-scan && pnpm run token-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan && pnpm run repo-scan && pnpm run ipc-scan && pnpm run friend-context-scan && pnpm run clock-scan",
     "check:quick": "node scripts/check-quick.mjs",
     "verify": "node scripts/check-quick.mjs && pnpm --filter desktop build && node scripts/e2e-affected.mjs",
     "runner": "cd apps/desktop && node ../../packages/core/node_modules/tsx/dist/cli.mjs scripts/runner.mts",
@@ -50,6 +50,7 @@
     "prompt-scan": "node --test scripts/prompt-scan.test.mjs && node scripts/prompt-scan.mjs",
     "repo-scan": "node --test scripts/repo-scan.test.mjs && node scripts/repo-scan.mjs",
     "ipc-scan": "node --test scripts/ipc-wire-scan.test.mjs && node scripts/ipc-wire-scan.mjs",
+    "friend-context-scan": "node --test scripts/friend-context-scan.test.mjs && node scripts/friend-context-scan.mjs",
     "dead-scan": "node --test scripts/knip-entries.test.mjs && knip --include files,subpaths,dependencies,devDependencies,exports,nsExports,types,nsTypes,enumMembers,namespaceMembers,duplicates,catalog && knip --production --include files,subpaths,dependencies,devDependencies,exports,nsExports,types,nsTypes,enumMembers,namespaceMembers,duplicates,catalog",
     "css-scan": "node --test scripts/css-orphan-scan.test.mjs && node scripts/css-orphan-scan.mjs",
     "text-scan": "node --test scripts/jsx-text-scan.test.mjs && node scripts/jsx-text-scan.mjs",
