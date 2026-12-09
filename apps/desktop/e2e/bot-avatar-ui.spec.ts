@@ -20,6 +20,15 @@ async function square(locator: Locator, side: number): Promise<void> {
   expect(Math.abs(box!.height - side)).toBeLessThanOrEqual(1)
 }
 
+async function still(avatar: Locator): Promise<string> {
+  const img = avatar.locator('img')
+  await expect(img).toBeVisible()
+  await expect.poll(() => img.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true)
+  await expect(avatar.locator('canvas, .bot-orb')).toHaveCount(0)
+  expect(await avatar.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0)
+  return (await img.getAttribute('src'))!
+}
+
 async function room(id: string): Promise<Page> {
   const page = await roomWindow(app!, id)
   await windowSize(app!, page, 1280, 800)
@@ -50,30 +59,23 @@ test.describe.serial('bot avatar ui', () => {
     for (const dir of dirs) await rm(dir, { recursive: true, force: true })
   })
 
-  test('an empty room shows its bot at 80px as a rippling orb', async () => {
+  test('an empty room shows its bot at 72px as one still picture', async () => {
     const page = await room('vis-new')
-    const avatar = page.locator('[data-testid="bot-empty"] > .avatar[data-size="64"][data-state="idle"]')
+    const avatar = page.locator('[data-testid="bot-empty"] > .avatar[data-size="72"]')
     await expect(avatar).toBeVisible()
-    await square(avatar, 80)
-    await expect(avatar.locator('.bot-orb')).toHaveCount(1)
-    await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-master', 'full')
-    await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-ripple', 'true')
-    await expect(avatar.locator('canvas')).toHaveCount(0)
-    await expect(avatar.locator('img')).toHaveCount(0)
+    await square(avatar, 72)
+    await still(avatar)
+    await expect(page.locator('[data-testid="bot-empty"] .avatar')).toHaveCount(1)
     await expect(page.locator('[data-testid="bot-empty"] [data-icon="bot-face"]')).toHaveCount(0)
   })
 
-  test('list rows show 40px still orb faces with no activity icon', async () => {
+  test('list rows show 40px still faces with no activity icon', async () => {
     const avatar = rowFace('vis-chat')
     await expect(avatar).toBeVisible()
     await square(avatar, 40)
-    await expect(avatar).toHaveAttribute('data-state', 'idle')
-    await expect(avatar.locator('.bot-orb')).toHaveCount(1)
-    await expect(avatar.locator('.bot-orb')).toHaveAttribute('data-master', 'full')
-    await expect(avatar.locator('.bot-orb')).not.toHaveAttribute('data-ripple')
-    await expect(avatar.locator('.bot-orb-work')).toHaveCSS('opacity', '0')
+    await still(avatar)
     await expect(row('vis-chat').locator('.avatar-primary, .bot-activity-icon')).toHaveCount(0)
-    await expect(list.locator('[data-testid="list-section-mine"] .avatar:not(:has(.bot-orb))')).toHaveCount(0)
+    await expect(list.locator('[data-testid="list-section-mine"] .avatar:not(:has(img))')).toHaveCount(0)
     await expect(list.locator('[data-testid="list-section-mine"] [data-icon="bot-face"]')).toHaveCount(0)
   })
 
@@ -81,34 +83,35 @@ test.describe.serial('bot avatar ui', () => {
     const page = await room('vis-budget')
     const head = page.getByTestId('room-head').locator('.avatar')
     await expect(head).toBeVisible()
-    await square(head, 32)
+    await square(head, 20)
+    const before = [await still(head), await still(rowFace('vis-budget'))]
     await emit('vis-budget', true)
-    await expect(page.getByTestId('room-status')).toHaveText('Working')
-    await expect(head).toHaveAttribute('data-state', 'idle')
-    await expect(head.locator('.bot-orb')).toHaveAttribute('data-motion', 'static')
-    await expect(rowFace('vis-budget')).toHaveAttribute('data-state', 'idle')
+    await expect(page.getByTestId('bots-input-stop')).toBeVisible()
+    await expect(page.getByTestId('room-head')).toHaveText('Budget review')
+    expect([await still(head), await still(rowFace('vis-budget'))]).toEqual(before)
     await emit('vis-budget', false)
-    await expect(page.getByTestId('room-status')).toHaveCount(0)
+    await expect(page.getByTestId('bots-input-stop')).toHaveCount(0)
   })
 
   test('the lead comes first in My bots and a failed run leaves its room quiet', async () => {
     await expect(list.locator('[data-testid="list-section-mine"] .list-row').first()).toHaveAttribute('data-testid', 'list-row-vis-primary')
-    await expect(rowFace('vis-primary').locator('.bot-orb')).toHaveCount(1)
+    await still(rowFace('vis-primary'))
     const page = await room('vis-primary')
     await emit('vis-primary', true)
-    await expect(page.getByTestId('room-status')).toBeVisible()
+    await expect(page.getByTestId('bots-input-stop')).toBeVisible()
     await sendEngramEvent(app!, { type: 'chat:error', channel: 'bot-vis-primary', message: 'Could not finish' })
     await emit('vis-primary', false)
-    await expect(page.getByTestId('room-status')).toHaveCount(0)
-    await expect(page.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-state', 'idle')
+    await expect(page.getByTestId('bots-input-stop')).toHaveCount(0)
+    await expect(page.getByTestId('bots-typing')).toHaveCount(0)
+    await still(page.getByTestId('room-head').locator('.avatar'))
   })
 
   test('avatars come back after a reload', async () => {
     await list.reload()
     await expect(list.getByTestId('list-window')).toBeVisible()
-    await expect(rowFace('vis-chat').locator('.bot-orb')).toBeVisible()
+    await still(rowFace('vis-chat'))
     const page = await room('vis-new')
     await page.reload()
-    await expect(page.locator('[data-testid="bot-empty"] .bot-orb')).toBeVisible()
+    await still(page.locator('[data-testid="bot-empty"] .avatar'))
   })
 })

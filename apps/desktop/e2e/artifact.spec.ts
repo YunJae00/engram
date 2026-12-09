@@ -88,7 +88,7 @@ test('created file links open generated artifacts in the thread and reject escap
   await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeInViewport()
   await page.keyboard.press('Escape')
   await page.getByTestId('answer-file').filter({ hasText: 'outside.txt' }).click()
-  await expect(page.getByRole('alert')).toContainText('This output file is unavailable')
+  await expect(page.getByRole('alert')).toContainText('This file can\'t be opened. Ask the bot to check it.')
   expect(await app.evaluate(() => (globalThis as unknown as { revealedArtifact: string }).revealedArtifact)).toBe(artifact.path)
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)

@@ -40,6 +40,13 @@ async function noPicker(scope: Page | Locator): Promise<void> {
   await expect(scope.locator('.avatar-picker-cell, [role="radiogroup"]')).toHaveCount(0)
 }
 
+async function faceOf(avatar: Locator): Promise<string> {
+  await expect(avatar.locator('img')).toHaveJSProperty('complete', true)
+  expect(await avatar.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await expect(avatar.locator('canvas')).toHaveCount(0)
+  return (await avatar.locator('img').getAttribute('src'))!
+}
+
 const avatarOf = (page: Page, id: string) => page.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.avatar ?? null, id)
 
 test.afterEach(async () => {
@@ -74,8 +81,7 @@ test.describe('avatars without a picker', () => {
     await expect(made.getByTestId('bot-empty').getByRole('tab')).toHaveCount(0)
     await expect(made.getByText('PNG', { exact: false })).toHaveCount(0)
     const id = await list.evaluate(async known => (await window.engram.botsList()).find(bot => !known.includes(bot.id))!.id, [...known])
-    await expect(made.locator('[data-testid="bot-empty"] > .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
-    await expect(list.locator(`[data-testid="list-row-${id}"] .avatar`)).toHaveAttribute('data-hue', /^[0-7]$/)
+    expect(await faceOf(made.locator('[data-testid="bot-empty"] > .avatar'))).toBe(await faceOf(list.locator(`[data-testid="list-row-${id}"] .avatar`)))
   })
 
   test('a saved character shows on the list row, the room head and the empty room', async () => {
@@ -85,12 +91,12 @@ test.describe('avatars without a picker', () => {
     await noPicker(page)
     await page.evaluate(id => window.engram.botUpdate(id, { avatar: { character: 'orb-lilac' } }), 'vis-new')
     await expect.poll(() => avatarOf(page, 'vis-new')).toEqual({ character: 'orb-lilac' })
-    await expect(list.locator('[data-testid="list-row-vis-new"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
-    await expect(page.locator('[data-testid="bot-empty"] > .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
-    await expect(page.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
+    const face = await faceOf(list.locator('[data-testid="list-row-vis-new"] .avatar'))
+    expect(await faceOf(page.locator('[data-testid="bot-empty"] > .avatar'))).toBe(face)
+    expect(await faceOf(page.getByTestId('room-head').locator('.avatar'))).toBe(face)
     await list.evaluate(id => window.engram.botUpdate(id, { avatar: { character: 'orb-teal' } }), CHAT_ID)
     await expect.poll(() => avatarOf(list, CHAT_ID)).toEqual({ character: 'orb-teal' })
-    await expect(list.locator(`[data-testid="list-row-${CHAT_ID}"] .avatar`)).toHaveAttribute('data-hue', /^[0-7]$/)
+    expect(await faceOf(list.locator(`[data-testid="list-row-${CHAT_ID}"] .avatar`))).toBe(face)
   })
 
   test('a chat room has no picker, info pane or title pill', async () => {
