@@ -4,11 +4,10 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const RETRY_DELAYS_MS = [20, 40, 80, 160, 320] as const
 const TRANSIENT_WINDOWS_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY'])
 
-export async function renameWithRetry(source: string, target: string, platform: NodeJS.Platform = process.platform): Promise<void> {
+export async function retryTransient<T>(run: () => Promise<T>, platform: NodeJS.Platform = process.platform): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      await rename(source, target)
-      return
+      return await run()
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
       const delay = RETRY_DELAYS_MS[attempt]
@@ -17,3 +16,6 @@ export async function renameWithRetry(source: string, target: string, platform: 
     }
   }
 }
+
+export const renameWithRetry = (source: string, target: string, platform: NodeJS.Platform = process.platform): Promise<void> =>
+  retryTransient(() => rename(source, target), platform)

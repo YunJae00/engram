@@ -1,25 +1,107 @@
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { expect, it } from 'vitest'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { readJsonFile, writeJsonFile } from '../src/json-file.js'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...actual, rename: vi.fn(actual.rename), writeFile: vi.fn(actual.writeFile), rm: vi.fn(actual.rm) }
+})
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))
+vi.mock('../src/rename-with-retry.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/rename-with-retry.js')>()
+  return {
+    retryTransient: <T>(run: () => Promise<T>) => actual.retryTransient(run, 'win32'),
+    renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, 'win32'),
+  }
+})
+
+const actualFs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+const move = vi.mocked(rename)
+const put = vi.mocked(writeFile)
+const drop = vi.mocked(rm)
+const wait = vi.mocked(sleep)
+const LOCKS = ['EPERM', 'EBUSY', 'EACCES'] as const
+const locked = (code: string) => Object.assign(new Error(code), { code })
+const waited = () => wait.mock.calls.map(([ms]) => ms)
+
+beforeEach(() => {
+  move.mockReset().mockImplementation(actualFs.rename)
+  put.mockReset().mockImplementation(actualFs.writeFile)
+  drop.mockReset().mockImplementation(actualFs.rm)
+  wait.mockReset().mockResolvedValue(undefined)
+})
 
 const folder = () => mkdtemp(resolve('tmp/json-file-'))
 const whole = (value: unknown) => value as { step: number; pad: string }
 
-it('overlapping writes to one file land in the order they were asked, and the file is whole JSON at every moment', async () => {
+it('overlapping writes to one file land in the order they were asked through a lock that refuses each rename three times, and the file is whole JSON after every one', async () => {
   const file = join(await folder(), 'deep', 'ledger.json')
-  const writes = Array.from({ length: 40 }, (_, step) => writeJsonFile(file, { step, pad: 'x'.repeat((40 - step) * 4000) }))
-  let settled = false
-  const all = Promise.all(writes).then(() => { settled = true })
-  let looks = 0
-  while (!settled) {
-    const text = await readFile(file, 'utf8').catch(() => null)
-    if (text !== null) { looks++; expect(() => JSON.parse(text)).not.toThrow() }
-  }
-  await all
-  expect(looks).toBeGreaterThan(0)
-  expect(JSON.parse(await readFile(file, 'utf8')).step).toBe(39)
+  const landed: number[] = []
+  let tries = 0
+  move.mockImplementation(async (source, target) => {
+    const turn = tries++
+    if (turn % 4 < 3) throw locked(LOCKS[turn % 3]!)
+    await actualFs.rename(source, target)
+    landed.push(whole(JSON.parse(await readFile(file, 'utf8'))).step)
+  })
+  await Promise.all(Array.from({ length: 40 }, (_, step) => writeJsonFile(file, { step, pad: 'x'.repeat((40 - step) * 4000) })))
+  expect(landed).toEqual(Array.from({ length: 40 }, (_, step) => step))
+  expect(move).toHaveBeenCalledTimes(160)
+  expect(waited()).toEqual(Array.from({ length: 40 }, () => [20, 40, 80]).flat())
   expect(await readdir(join(file, '..'))).toEqual(['ledger.json'])
+})
+
+it.each(LOCKS)('a rename refused with %s on every attempt fails that one write after six tries, keeps the file, leaves no temp file, and the writes queued behind it land', async (code) => {
+  const file = join(await folder(), 'ledger.json')
+  await writeJsonFile(file, { step: 1 })
+  const error = locked(code)
+  let tries = 0
+  move.mockImplementation(async (source, target) => {
+    if (tries++ < 6) throw error
+    await actualFs.rename(source, target)
+  })
+  drop.mockRejectedValueOnce(locked('EBUSY'))
+  const refused = writeJsonFile(file, { step: 2 })
+  const behind = writeJsonFile(file, { step: 3 })
+  await expect(refused).rejects.toBe(error)
+  expect(tries).toBe(6)
+  expect(waited()).toEqual([20, 40, 80, 160, 320, 20])
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ step: 1 })
+  await behind
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ step: 3 })
+  expect(await readdir(join(file, '..'))).toEqual(['ledger.json'])
+})
+
+it('a temp file that cannot be opened at first is tried again, and one that never opens fails only its own write', async () => {
+  const file = join(await folder(), 'ledger.json')
+  put.mockRejectedValueOnce(locked('EBUSY')).mockRejectedValueOnce(locked('EPERM'))
+  await writeJsonFile(file, { step: 1 })
+  expect(waited()).toEqual([20, 40])
+  const error = locked('EACCES')
+  put.mockRejectedValue(error)
+  const refused = writeJsonFile(file, { step: 2 })
+  await expect(refused).rejects.toBe(error)
+  expect(put).toHaveBeenCalledTimes(3 + 6)
+  put.mockImplementation(actualFs.writeFile)
+  await writeJsonFile(file, { step: 3 })
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ step: 3 })
+  expect(await readdir(join(file, '..'))).toEqual(['ledger.json'])
+})
+
+it('a file with a kept copy is still read as the state before when the new one cannot be moved into place', async () => {
+  const file = join(await folder(), 'ledger.json')
+  await writeJsonFile(file, { step: 1 }, { backup: true })
+  move.mockImplementation(async (source, target) => {
+    if (target === file) throw locked('EPERM')
+    await actualFs.rename(source, target)
+  })
+  await expect(writeJsonFile(file, { step: 2 }, { backup: true })).rejects.toThrow('EPERM')
+  expect(readJsonFile(file, value => whole(value).step)).toBe(1)
+  move.mockImplementation(actualFs.rename)
+  await writeJsonFile(file, { step: 3 }, { backup: true })
+  expect(readJsonFile(file, value => whole(value).step)).toBe(3)
 })
 
 it('a write that fails leaves the file as it was and does not block the next write', async () => {
