@@ -1,8 +1,7 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { expandPreview, openSettings, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createNote, initVault } from 'core'
-import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,16 +12,17 @@ let page: Page
 let list: Page
 let scout: string
 let release: string
-let server: Server
+const SITE = 'https://layout.example.com/'
 
 test.beforeAll(async () => {
   await mkdir(TMP, { recursive: true })
-  const vault = await mkdtemp(join(TMP, 'e2e-layout-vault-'))
+  const vault = await mkdtemp(join(TMP, 'e2e-layout-vault-')), userData = await mkdtemp(join(TMP, 'e2e-layout-userdata-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   await createNote(await initVault(vault, { git: false }), { body: '# Layout review\n\nA memory for the list.' })
   app = await electron.launch({
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: {
-      ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'e2e-layout-userdata-')),
+      ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData,
       ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1',
     },
   })
@@ -36,17 +36,18 @@ test.beforeAll(async () => {
     return ids
   }) as [string, string]
   page = await roomWindow(app, scout)
-  server = createServer((_request, response) => { response.setHeader('content-type', 'text/html'); response.end('<html><title>Layout fixture</title><h1>Layout fixture</h1></html>') })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const lane = `bot-${scout}`
-  await page.evaluate(async ({ lane, url }) => window.engram.agentGo(url, lane), { lane, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/` })
+  await livePage()
 })
 
 test.afterAll(async () => {
   await app?.close()
-  server?.closeAllConnections()
-  await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve())
 })
+
+async function livePage() {
+  const size = { width: 1280, height: 720 }, lane = `bot-${scout}`
+  const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toPNG().toString('base64'), size)
+  for (const event of [{ type: 'agent:live', on: true, url: SITE, lane }, { type: 'agent:frame', lane, url: SITE, data, ...size }]) await sendEngramEvent(app, event)
+}
 
 async function screenshot(name: string, shown: Page = page) {
   await shown.waitForTimeout(400)
@@ -68,18 +69,16 @@ async function noMemoryScreens() {
 }
 
 async function pageWork() {
+  await livePage()
   for (const line of ['excel_write: sheet', 'open_page: page']) await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${scout}`, line })
-  const reopen = page.getByTestId('preview-card-reopen')
-  await expect(page.getByTestId('preview-card').or(reopen)).toBeVisible()
-  if (await reopen.isVisible()) await reopen.click()
-  await expect(page.getByTestId('preview-card')).toBeVisible()
+  await expandPreview(page)
 }
 
 async function openAndPutAwayPage(width: number) {
   const pane = page.getByTestId('web-pane')
-  await page.getByTestId('preview-card').getByRole('button', { name: width > 1180 ? 'Open browser beside chat' : 'Open full browser', exact: true }).click()
+  await page.getByTestId('work-panel-bigger').click()
   await expect(pane).toBeVisible()
-  if (width > 1180) await page.getByTestId('web-pane-fold').click()
+  if (width >= 980) await page.getByTestId('web-pane-fold').click()
   else {
     await expect(pane).toHaveClass(/expanded/)
     await page.getByTestId('web-pane-expand').click()
@@ -96,9 +95,9 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
     await expect(input).toBeVisible()
     await input.fill('First line\nSecond line\nThird line')
     await expect(page.locator('.bots-head')).toHaveCount(0)
-    await expect(page.getByTestId('room-head')).toHaveCSS('height', '52px')
+    await expect(page.getByTestId('room-head')).toHaveCSS('height', await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--title-height').trim()))
     await expect(page.getByTestId('room-head')).toContainText('Research scout')
-    await expect(page.locator('.bots-write .chat-write')).toHaveCSS('border-radius', '22px')
+    await expect(page.locator('.bots-write .chat-write')).toHaveCSS('border-radius', await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--radius-composer').trim()))
     await expect.poll(() => page.locator('.bots-write').evaluate((node) => {
       const box = node.getBoundingClientRect()
       const host = node.closest('.bots-chat')!.getBoundingClientRect()
@@ -108,17 +107,15 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
       const thread = node.querySelector('.bots-thread')!
       const style = getComputedStyle(thread)
       const content = thread.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      return node.querySelector('.bots-write')!.getBoundingClientRect().width - content
-    })).toBeGreaterThanOrEqual(30)
+      return Math.abs(node.querySelector('.bots-write')!.getBoundingClientRect().width - content)
+    })).toBeLessThanOrEqual(1)
     await expect(page.getByTestId('composer-web')).toHaveCount(0)
-    for (const line of ['excel_write: sheet', 'open_page: page']) await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${scout}`, line })
-    const reopen = page.getByTestId('preview-card-reopen')
-    await expect(page.getByTestId('preview-card').or(reopen)).toBeVisible()
-    if (await reopen.isVisible()) await reopen.click()
-    if (width > 1180) await page.getByTestId('preview-card').getByRole('button', { name: 'Open browser beside chat', exact: true }).click()
-    const pane = width > 1180 ? page.getByTestId('web-pane') : page.getByTestId('preview-card')
+    await pageWork()
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', width >= 980 ? 'docked' : 'sheet')
+    if (width >= 980) await page.getByTestId('work-panel-bigger').click()
+    const pane = width >= 980 ? page.getByTestId('web-pane') : page.getByTestId('preview-card')
     await expect(pane).toBeVisible()
-    if (width > 1180) {
+    if (width >= 980) {
       await expect(page.locator('.web-pane-inner')).toHaveCSS('border-radius', '0px')
       await expect(page.locator('.web-pane-inner')).toHaveCSS('border-top-width', '0px')
       await expect(page.locator('.web-pane-inner')).toHaveCSS('box-shadow', 'none')
@@ -130,7 +127,7 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
       await expect(page.getByTestId('live-address')).toHaveCount(0)
     }
     await screenshot(`release-112-web-flat-${width}.png`)
-    if (width <= 1180) {
+    if (width < 980) {
       await expect.poll(() => pane.evaluate((node) => {
         const pane = node.getBoundingClientRect()
         const host = node.closest('.bots-main')!
@@ -139,7 +136,7 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
         return pane.top >= head.top && pane.right <= head.right && Math.abs(chat.width - head.width) < 2
       })).toBe(true)
     }
-    if (width > 1180) await page.getByTestId('web-pane-fold').click(); else await pane.getByRole('button', { name: 'Hide preview', exact: true }).click()
+    await page.getByTestId(width >= 980 ? 'web-pane-fold' : 'work-panel-close').click()
     await expect(pane).toHaveCount(0)
     await input.fill('')
     await noMemoryScreens()
@@ -167,25 +164,26 @@ test('one conversation fills the window at every width and its page opens beside
   }
 })
 
-test('the conversation shows animated pending status and elapsed time without an empty answer', async () => {
+test('the conversation shows an animated pending card without a second answer', async () => {
   await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })
   await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('chat:send'); ipcMain.handle('chat:send', () => undefined) })
   const thread = page.getByTestId('bots-thread')
   await page.getByTestId('bots-input').fill('Review the project')
   await page.getByTestId('bots-input').press('Enter')
-  const status = thread.getByTestId('bots-thinking')
+  const status = thread.getByTestId('bots-typing')
   await expect(status).toBeVisible()
-  await expect(status.locator('.thinking-elapsed')).toHaveText(/^Total [1-9]\d*s$/)
-  await expect(status.locator('.thinking-elapsed')).not.toHaveAttribute('title', /./)
-  await expect(status.locator('.bubble-thinking-label')).toHaveCSS('animation-name', 'thinking-shimmer')
+  await expect(status.locator('.bubble-dots i')).toHaveCount(3)
+  await expect(status).toHaveText('')
+  await expect(status.locator('.bubble-dots i').first()).toHaveCSS('animation-name', 'bubble-dot')
+  await expect(thread.locator('.bubble-msg.assistant')).toHaveCount(1)
   await expect(thread.locator('.answer-actions')).toHaveCount(0)
   await screenshot('chat-thinking.png')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(status.locator('.bubble-thinking-label')).toHaveCSS('animation-name', 'none')
+  await expect(status.locator('.bubble-dots i').first()).toHaveCSS('animation-name', 'none')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.locator('.bots-write .bubble-stop').click()
-  await expect(page.locator('.bots-write .bubble-stop')).toHaveCount(0)
+  await page.getByTestId('bots-input-stop').click()
+  await expect(page.getByTestId('bots-input-stop')).toHaveCount(0)
 })
 
 test('settings rows share an inset without nested modal padding or a footer', async () => {
@@ -196,12 +194,11 @@ test('settings rows share an inset without nested modal padding or a footer', as
     await expect(list.getByTestId('ai-check-filing')).toBeVisible()
     await expect(list.getByRole('region', { name: 'Filing model', exact: true })).toHaveCount(0)
     await expect(list.getByRole('region', { name: 'New conversation model', exact: true })).toHaveCount(0)
-    await expect(list.locator('.settings-box .dialog-actions')).toHaveCount(0)
-    const box = list.locator('.brief-box.settings-box')
-    await expect(box).toHaveCSS('padding', '0px')
-    await expect(box).toHaveCSS('gap', '0px')
+    await expect(list.locator('.settings-sheet .dialog-actions')).toHaveCount(0)
+    const box = list.locator('.sheet.settings-sheet')
+    for (const side of ['padding-left', 'padding-right', 'padding-bottom']) await expect(box).toHaveCSS(side, '0px')
     await expect.poll(() => box.evaluate((node) => {
-      const scroll = node.querySelector('.settings-scroll')!
+      const scroll = node.querySelector('.settings-panel')!
       const inset = (element: Element) => element.getBoundingClientRect().left + parseFloat(getComputedStyle(element).paddingLeft)
       const groups = ['settings-theme', 'settings-shortcut', 'settings-start-fresh', 'settings-about'].map((id) => node.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect())
       const test = node.querySelector('[data-testid="ai-check-filing"]')!.closest('.settings-section')!.getBoundingClientRect()
@@ -218,21 +215,27 @@ test('settings rows share an inset without nested modal padding or a footer', as
   }
 })
 
-test('the chat keeps a usable preview card and input instead of clipping at narrow widths', async () => {
+test('the chat keeps a usable preview and input instead of clipping at narrow widths', async () => {
   for (const [width, height] of [[1600, 840], [948, 760], [620, 720]]) {
     await inRoom()
     await page.setViewportSize({ width: width!, height: height! })
     await expect(page.locator('.mission-tile, .mini-chat')).toHaveCount(0)
     await pageWork()
-    await expect.poll(() => page.locator('.bots-chat').evaluate((chat) => {
-      const bounds = chat.getBoundingClientRect()
-      const preview = chat.querySelector('[data-testid="preview-card"]')!.getBoundingClientRect()
-      const input = chat.querySelector('[data-testid="bots-input"]')!.getBoundingClientRect()
-      return preview.width >= 140 && preview.left >= bounds.left && preview.right <= bounds.right && preview.bottom <= input.top
+    await expect.poll(() => page.locator('.bots-main').evaluate((main) => {
+      const all = main.getBoundingClientRect(), bounds = main.querySelector('.bots-chat')!.getBoundingClientRect()
+      const panel = main.querySelector<HTMLElement>('[data-testid="work-panel"]')!, side = panel.getBoundingClientRect()
+      const preview = panel.querySelector('[data-testid="preview-card"]')!.getBoundingClientRect()
+      const input = main.querySelector('[data-testid="bots-input"]')!.getBoundingClientRect()
+      return preview.width >= 140 && preview.left >= side.left && preview.right <= side.right && preview.bottom <= side.bottom
+        && side.left >= all.left && side.right <= all.right + 1 && side.bottom <= innerHeight + 1
+        && (panel.dataset.mode === 'sheet' || side.left >= bounds.right - 1)
         && input.width >= 120 && input.left >= bounds.left && input.right <= bounds.right
         && bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight + 1
     })).toBe(true)
     await screenshot(`chat-layout-${width}.png`)
+    await page.getByTestId('work-panel-close').click()
+    await expect(page.getByTestId('bots-input')).toBeEditable()
+    await page.getByTestId('bots-input').click()
   }
 })
 
@@ -255,9 +258,9 @@ test('the draft survives opening and putting away the page and opening another c
   }
   await pageWork()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.locator('.preview-deck-card').first()).toHaveCSS('transition-duration', '0s')
+  await expect(page.getByTestId('work-panel')).toHaveCSS('animation-name', 'none')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.getByTestId('preview-card').getByRole('button', { name: 'Hide preview', exact: true }).click()
+  await page.getByTestId('work-panel-close').click()
   await expect(page.getByTestId('preview-card')).toHaveCount(0)
 })
 
@@ -271,7 +274,7 @@ test('the last answer stays above the composer and its soft scroll edge as the d
   const input = page.getByTestId('bots-input')
   await input.fill('Show a detailed review')
   await input.press('Enter')
-  await expect(page.locator('.bots-write .bubble-stop')).toBeVisible()
+  await expect(page.getByTestId('bots-input-stop')).toBeVisible()
   await sendEngramEvent(app, {
     type: 'chat:done', channel: `bot-${scout}`,
     text: Array.from({ length: 28 }, (_, i) => `Review item ${i + 1}: spacing, typography and page alignment.`).join('\n\n') + '\n\nFinal visible line.',
@@ -323,7 +326,7 @@ test('tool activity follows smoothly, readers keep their place, and sending retu
   await thread.evaluate(node => { (node.querySelector('[data-scroll-fixture]') as HTMLElement).style.height = '1800px' })
   await expect.poll(() => thread.evaluate(node => node.scrollTop)).toBe(100)
   await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${scout}`, text: 'The task ended.' })
-  await expect(page.locator('.bots-write .bubble-stop')).toHaveCount(0)
+  await expect(page.getByTestId('bots-input-stop')).toHaveCount(0)
   await thread.evaluate(node => { node.scrollTop = 100 })
   await input.fill('One more task')
   await input.press('Enter')
