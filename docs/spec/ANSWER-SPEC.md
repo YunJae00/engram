@@ -3,7 +3,7 @@
 ## 1. Words
 - Person: the user. Korean speaker, not a developer.
 - Thread: one chat. The person's main thread is the primary bot's chat.
-- Room: one thread in its own window. Each of my bots has one, and so does each friend's bot I can see.
+- Room: one thread, shown in the main window beside the list or in its own window. Each of my bots has one, and so does each friend's bot I can see.
 - Teammate: a persistent bot with a plain name, a role in a few words, its own memory. All teammates are equal. There is one team.
 - Lead: the model step that speaks in a thread. In the main thread it speaks for the team. In a teammate's own thread it is that teammate.
 - Job: work started from a thread that takes more than one model step. It has parts. Each part belongs to the lead or to a teammate.
@@ -55,7 +55,7 @@ Two menus. Every lead step gets the chat menu: every tool below except the build
 ## 5. What the host may do to a draft
 Exactly these three things. Anything else is a spec violation.
 1. Stream it into the thread as it arrives.
-2. Split it into bubbles where the model wrote a blank line between bubbles.
+2. Draw the lead's final text of a turn as one answer card. A sentence the lead wrote before a tool call is drawn before it: the first as a bubble, later ones as small captions. No sentence is removed.
 3. Attach a file card for each file a tool created or changed in this job.
 The host never writes, deletes, reorders, rewords or templates a sentence, and never adds, removes or changes a link, with one exception: a link the app itself made for the person to pass on (a friend invite or reply link in a tool result of this turn) is put in exactly when the reply lacks it or carries a damaged copy. A source is a normal Markdown link the model writes itself, with an address copied from its source table. The host runs no model call that reads the draft.
 Two fixed lines are the only host text, from the locale catalog: the stop line ("멈췄어요.") and the sign-in/usage line when no model can answer.
@@ -83,7 +83,7 @@ Two fixed lines are the only host text, from the locale catalog: the stop line (
 
 ## 8. Voice
 - Korean in a Korean thread. 해요체 only. No 반말, no 합쇼체 mix.
-- A person on a messenger: short bubbles, warm, plain. At most 3 bubbles per turn (first line + 2).
+- A person on a messenger: short bubbles, warm, plain. One answer card per turn, after at most one first-line bubble.
 - Answer first. A table when comparing. A source as a Markdown link the model writes itself, with the page's address copied exactly; never a source name alone.
 - No process narration, no step stream, no recap of steps, no "요청하신 작업이 완료되었습니다", no "무엇을 도와드릴까요", at most one 죄송.
 - Progress: at most one short line when a part the person cares about finishes ("셋 중 둘은 끝났어요.").
@@ -103,6 +103,7 @@ first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; fil
 - Two tiers: small and big. One table in core maps each role to a tier, the same for both vendors. Each vendor maps only tier to model id and effort.
 - Small: the lead on every message in every room, teammates, unnamed helpers, the answer step, background chores.
 - Big: only the build step, the one step the lead starts by calling `build`. The tools that create or change file content or run code are only on the build menu, so the small tier cannot make a file and the big tier runs only after `build`.
+- The small tier runs with the model's extended thinking off; a small-tier call that thinks is a defect.
 - No other model call is on the answering path. No judge, checker, rewriter or summarizer reads a draft.
 
 ## 12. Properties the path produces by construction
