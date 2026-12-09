@@ -6,7 +6,7 @@ import { registerBrowserTabs } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { stopper } from './turn-stop.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, storedUnread, takeFollowUps } from './midstream-followup.js'
-import { answering, takeAsides, turnGoals, workSoFar } from './turn-state.js'
+import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
 import type { EngineStatusDto, FriendSheetDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
@@ -1210,6 +1210,8 @@ export function registerIpc(ctx: VaultContext): void {
     answering.add(entry.channel)
     openFollowUps(entry.channel)
     turnGoals.set(entry.channel, request.message)
+    if (request.turn) turnIds.set(entry.channel, request.turn)
+    else turnIds.delete(entry.channel)
     workSoFar.delete(entry.channel)
     flog('chat-phase', JSON.stringify({ channel: entry.channel, phase: 'started' }))
     const releaseBrowser = holdAgentBrowser()
@@ -1348,7 +1350,7 @@ export function registerIpc(ctx: VaultContext): void {
     await rememberSelections([channel])
     const recordAsk = async (): Promise<void> => {
       if (recovery || turn?.quiet || recordedRequests.has(request) || storedUnread(channel, request.message)) return
-      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}) })
+      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
       recordedRequests.add(request)
     }
     const settings = await loadSettings()
@@ -1476,7 +1478,7 @@ export function registerIpc(ctx: VaultContext): void {
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (!turn?.quiet) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))
-        await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id) }).catch(error => flog('chat-error-save', error))
+        await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).catch(error => flog('chat-error-save', error))
         broadcast({ type: 'chat:error', channel, message: said, provider: brainName(engine.id) })
         turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: result.steps.length, trail: result.steps, errored: said })
       }
@@ -1537,7 +1539,7 @@ export function registerIpc(ctx: VaultContext): void {
         broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
       }
       else {
-        if (kind !== 'outage') await appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id) }).catch(error => flog('chat-error-save', error))
+        if (kind !== 'outage') await appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).catch(error => flog('chat-error-save', error))
         broadcast({ type: 'chat:error', channel, message: said, kind, provider: brainName(engine.id) })
         if (kind !== 'outage') turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: 0, errored: said })
       }

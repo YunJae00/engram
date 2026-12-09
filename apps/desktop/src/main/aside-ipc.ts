@@ -5,7 +5,7 @@ import { appendBotTurn, readBotTranscript, withoutSecrets, type VaultPaths } fro
 import { clearUnread, saveUnread } from './record-store.js'
 import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
-import { asides, STEER_CAP, turnGoals, workSoFar } from './turn-state.js'
+import { asides, STEER_CAP, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 
 export { stopLine } from './locale/stop-words.js'
@@ -65,7 +65,8 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     return { ok: await (await queued).read || stopped() }
   })
   const store = async (channel: string, botId: string, said: string, stopped: () => boolean): Promise<{ read: Promise<boolean> }> => {
-    await appendBotTurn(deps.paths, botId, { role: 'user', text: withoutSecrets(said, said), at: new Date().toISOString(), aside: true })
+    const turn = turnIds.get(channel)
+    await appendBotTurn(deps.paths, botId, { role: 'user', text: withoutSecrets(said, said), at: new Date().toISOString(), aside: true, ...(turn ? { turn } : {}) })
     const queued = await saveUnread(deps.paths, botId, said, stopped).catch(() => { flog('aside', 'record-write-failed'); return true })
     if (stopped()) return { read: Promise.resolve(true) }
     asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: said }])

@@ -75,6 +75,7 @@ export interface BotTurn {
   by?: { id: string; name: string }
   mentions?: string[]
   options?: string[]
+  turn?: string
 }
 
 interface BotSuggestion {

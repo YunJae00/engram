@@ -10,7 +10,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn(), tapBroadcas
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/task-notify.js', () => ({ taskQueued: vi.fn(), clientTaskQueued: vi.fn(), clearClientTaskQueues: vi.fn() }))
 import { registerAsideIpc } from '../src/main/aside-ipc.js'
-import { takeAsides, turnGoals } from '../src/main/turn-state.js'
+import { takeAsides, turnGoals, turnIds } from '../src/main/turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 import { runToolSession, type AgentLoopDeps, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
 import { checkpointsMoved, turnRecord } from '../src/main/record-store.js'
@@ -43,6 +43,21 @@ it('hands a message said as the turn completes to the running turn once', async 
     expect(await unread(paths, 'late')).toEqual(['Do not submit'])
     await acknowledge(paths, 'late', ['Do not submit'])
     expect(await unread(paths, 'late')).toEqual([])
+  } finally { await rm(cache, { recursive: true, force: true }) }
+})
+
+it('records a message said mid-work under the turn it joined, and under none when no turn was recorded', async () => {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const cache = await mkdtemp(join(temporary, 'aside-turn-'))
+  const paths = { cache } as VaultPaths
+  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
+  try {
+    turnIds.set('bot-fig', 't-fig-1')
+    await handlers.get('chat:say')!({}, 'bot-fig', '교통비만요')
+    turnIds.delete('bot-fig')
+    await handlers.get('chat:say')!({}, 'bot-fig', '영수증도요')
+    expect((await readBotTranscript(paths, 'fig')).map(turn => [turn.text, turn.turn])).toEqual([['교통비만요', 't-fig-1'], ['영수증도요', undefined]])
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 

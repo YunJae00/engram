@@ -133,6 +133,7 @@ export interface ChatTurnDto {
   by?: TurnSpeaker
   mentions?: string[]
   options?: string[]
+  turn?: string
 }
 
 export interface TurnSpeaker { id: string; name: string }
@@ -163,6 +164,7 @@ export interface ChatRequestDto {
   botId: string
   scheduled?: boolean
   late?: string
+  turn?: string
 }
 
 export interface ChatAttachmentDto {

@@ -25,4 +25,10 @@ describe('a chat request main is handed', () => {
     const asked = { engineId: '', message: '이번 주 날씨 정리해 줄래?', history: [], botId: 'b-1', channel: 'bot-b-1' }
     expect(botChatRequest(asked)).toBe(asked)
   })
+
+  it('keeps the turn the renderer opened, and drops one that is not a plain id', () => {
+    const asked = { engineId: '', message: '출장비 합계 알려줘', history: [], botId: 'b-1', turn: 't-mf3k2-4' }
+    expect(botChatRequest(asked).turn).toBe('t-mf3k2-4')
+    for (const turn of [7, '', '../../x', 'x'.repeat(65), { id: 't' }]) expect(botChatRequest({ ...asked, turn })).not.toHaveProperty('turn')
+  })
 })
