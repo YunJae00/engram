@@ -1,86 +1,35 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
+import { appendBotTurn } from '../../packages/core/src/index.ts'
+import { makeBot, showRoom } from './lib/rooms.mjs'
 
-const WAIT_MS = 5_000
-const ROW_WAIT_MS = 10_000
-const BOT = 'Fresh Bot'
-const TURNS = [
-  { role: 'user', text: 'zq fresh question one', at: '2026-11-01T09:00:00.000Z' },
-  { role: 'assistant', text: 'zq fresh answer one', at: '2026-11-01T09:00:05.000Z' },
-]
-const CHAT_SEL = '[data-testid="bots-view"] .bots-chat'
+export async function run(page, { app, paths, expect }) {
+  const bot = await makeBot(page, 'Seed counter')
+  await appendBotTurn(paths, bot, { role: 'user', text: 'How many bean jars are left?', at: '2026-11-01T09:00:00.000Z' })
+  await appendBotTurn(paths, bot, { role: 'assistant', text: 'Seven bean jars are left on the top shelf.', at: '2026-11-01T09:00:05.000Z' })
+  const room = await showRoom(page, expect, bot)
+  await expect(room.getByTestId('bots-thread')).toContainText('Seven bean jars are left on the top shelf.')
+  for (const gone of ['bots-fresh', 'bots-fresh-confirm', 'bots-title-pill']) await expect(page.getByTestId(gone)).toHaveCount(0)
 
-const short = (error) => String(error?.message ?? error).split('\n')[0].slice(0, 200)
-const pause = (ms) => new Promise((done) => setTimeout(done, ms))
-
-async function until(probe, ms = WAIT_MS) {
-  const end = Date.now() + ms
-  let reason
-  do {
-    reason = await probe().catch(short)
-    if (!reason) return ''
-    await pause(100)
-  } while (Date.now() < end)
-  return reason
-}
-
-export async function run(page, { paths }) {
-  await page.getByTestId('shell').waitFor({ state: 'visible', timeout: 60_000 })
-  const id = await page.evaluate(async (name) => {
-    await globalThis.engram.settingsSet({ uiLanguage: 'en' })
-    return (await globalThis.engram.botCreate({ name, purpose: 'Seeded fresh start bot' })).id
-  }, BOT)
-  const chats = join(paths.cache, 'bot-chats')
-  await mkdir(chats, { recursive: true })
-  await writeFile(join(chats, `${id}.jsonl`), TURNS.map((turn) => `${JSON.stringify(turn)}\n`).join(''))
-  await page.reload()
-  await page.getByTestId('shell').waitFor({ state: 'visible', timeout: 60_000 })
-
-  const checks = {}
-  const failures = []
-  const ROW = page.locator(`[data-testid="bot-${id}"]`).first()
-  const CHAT = page.locator(CHAT_SEL)
-  const PILL = page.locator('[data-testid="bots-title-pill"]')
-  const INPUT = CHAT.locator('[data-testid="bots-input"]')
-  let opened = false
-  const check = async (checkId, body) => {
-    const reason = checkId === 'open-chat' || opened ? await body().catch(short) : 'chat did not open'
-    if (reason) { checks[checkId] = reason; failures.push(checkId) } else checks[checkId] = 'pass'
-    return !reason
-  }
-
-  opened = await check('open-chat', async () => {
-    const row = await until(async () => await ROW.isVisible() ? '' : `${BOT} row not visible`, ROW_WAIT_MS)
-    if (row) return row
-    await ROW.click({ timeout: WAIT_MS })
-    return until(async () => {
-      if (await PILL.count()) return 'a title pill is rendered, expected none'
-      if (!(await ROW.innerText({ timeout: WAIT_MS })).includes(BOT)) return `sidebar row text lacks ${BOT}`
-      const text = await page.locator('[data-testid="bots-thread"]').innerText({ timeout: WAIT_MS })
-      const missing = TURNS.find((turn) => !text.includes(turn.text))
-      return missing ? `bots-thread lacks '${missing.text}'` : ''
-    })
+  const userData = await app.evaluate(({ app: electron, dialog }) => {
+    globalThis.resetAsks = []
+    dialog.showMessageBox = async (_owner, options) => { globalThis.resetAsks.push(options); return { response: options.cancelId, checkboxChecked: false } }
+    return electron.getPath('userData')
   })
-
-  await check('no-start-over', async () => {
-    for (const theme of ['light', 'dark']) {
-      await page.evaluate(async (value) => {
-        const settings = await globalThis.engram.settingsGet()
-        await globalThis.engram.settingsSet({ ...settings, theme: value })
-      }, theme)
-      const themed = await until(async () => await page.locator('html').getAttribute('data-theme') === theme ? '' : `html data-theme is not ${theme}`)
-      if (themed) return themed
-      if (await PILL.count()) return `${theme}: a title pill is rendered, expected none`
-      if (!await INPUT.isVisible()) return `${theme}: composer not visible`
-      const found = {
-        fresh: await page.locator('[data-testid="bots-fresh"]').count(),
-        named: await CHAT.getByRole('button', { name: 'New chat', exact: true }).count(),
-        confirm: await page.locator('[data-testid="bots-fresh-confirm"]').count(),
-      }
-      if (found.fresh + found.named + found.confirm) return `${theme}: start over still present ${JSON.stringify(found)}`
-    }
-    return ''
-  })
-
-  return { ok: failures.length === 0, evidence: { seeded: { id }, checks, failures } }
+  await page.getByTestId('list-settings').click()
+  const section = page.getByTestId('settings-start-fresh')
+  const button = section.getByTestId('settings-reset')
+  await expect(section.locator('.settings-item-description')).not.toBeEmpty()
+  await button.click()
+  await expect.poll(() => app.evaluate(() => globalThis.resetAsks.length)).toBe(1)
+  await expect(button).toBeEnabled()
+  const asked = await app.evaluate(() => globalThis.resetAsks.map(one => ({ type: one.type, buttons: one.buttons.length, defaultId: one.defaultId, cancelId: one.cancelId }))[0])
+  expect(asked).toEqual({ type: 'warning', buttons: 2, defaultId: 0, cancelId: 0 })
+  await expect(access(join(userData, 'reset-request.json'))).rejects.toThrow()
+  await expect(section.locator('[role="alert"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('settings-view')).toHaveCount(0)
+  await expect(room.getByTestId('bots-thread')).toContainText('How many bean jars are left?')
+  expect((await page.evaluate(() => globalThis.engram.botsList())).some(one => one.id === bot)).toBe(true)
+  return { ok: true, evidence: 'a room has no start-over control; settings-start-fresh held the only reset, settings-reset asked one warning box that defaults to cancel, and cancelling wrote no reset request, kept the bot and its conversation and re-enabled the button' }
 }

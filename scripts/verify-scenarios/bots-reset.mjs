@@ -58,12 +58,13 @@ async function check(page, cache, seed, expect, failures, label) {
     if (live.version !== 2 || names.length !== 1 || names[0] !== 'Openus') failures.push(`${label}: live bots.json has version ${live.version} and bots ${JSON.stringify(names)}, expected version 2 with only "Openus"`)
   }
 
-  const rows = page.locator('.sidebar-conversation-name')
+  const rows = page.getByTestId('list-section-mine').locator('.list-row-name')
   let names = []
   try {
     await expect.poll(async () => (names = (await rows.allTextContents()).map((t) => t.trim())), { timeout: 5_000 }).toEqual(['Openus'])
+    await expect(page.getByTestId('main-room').getByTestId('room-head')).toContainText('Openus', { timeout: 5_000 })
   } catch {
-    failures.push(`${label}: sidebar lists ${JSON.stringify(names)}, expected only "Openus"`)
+    failures.push(`${label}: the list shows ${JSON.stringify(names)}, expected only "Openus" with its room in main-room`)
   }
 
   let notices = []
@@ -110,7 +111,7 @@ export async function run(page, { app, paths, expect, log }) {
     try {
       const win = await next.firstWindow({ timeout: STEP_MS })
       win.on('pageerror', (err) => log.write(`[renderer pageerror] ${err.stack ?? err}\n`))
-      await expect(win.getByTestId('shell')).toBeVisible({ timeout: STEP_MS })
+      await expect(win.getByTestId('list-window')).toBeVisible({ timeout: STEP_MS })
       return await body(win)
     } finally {
       await closeTestApp(next).catch((error) => failures.push(`${stage}: close failed (${error.message})`))
@@ -128,6 +129,6 @@ export async function run(page, { app, paths, expect, log }) {
   }
   return {
     ok: failures.length === 0,
-    evidence: failures.length ? failures.join('; ') : 'one Openus bot at version 2; one byte-identical bots-v1 backup; _person.json kept; one notice with backup path and 2 stopped schedules; relaunch added no backup or notice',
+    evidence: failures.length ? failures.join('; ') : 'one Openus row in list-section-mine with its room in main-room at version 2; one byte-identical bots-v1 backup; _person.json kept; one notice with backup path and 2 stopped schedules; relaunch added no backup or notice',
   }
 }

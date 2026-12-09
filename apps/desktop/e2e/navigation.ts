@@ -28,7 +28,10 @@ export async function closeTestApp(app: ElectronApplication | undefined): Promis
 }
 
 export async function expandPreview(page: Page | Locator): Promise<void> {
-  await expect(page.getByTestId('preview-card')).toBeVisible()
+  const card = page.getByTestId('preview-card'), chip = page.getByTestId('work-chip')
+  await expect(card.or(chip)).toBeVisible()
+  if (await chip.isVisible()) await chip.click()
+  await expect(card).toBeVisible()
 }
 
 export async function createBotFromPlus(app: ElectronApplication, name: string): Promise<Page> {

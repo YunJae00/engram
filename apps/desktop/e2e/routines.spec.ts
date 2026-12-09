@@ -109,8 +109,8 @@ test('there is no routines library; a saved routine keeps its recorded steps as 
   await expectNoRoutineLibrary(list)
   await expect(list.getByTestId('list-section-mine')).toBeAttached()
   await expect(list.getByTestId('bots-new')).toHaveCount(0)
-  await expect(list.getByTestId('list-search')).toHaveCount(0)
-  await expect(list.getByRole('textbox')).toHaveCount(0)
+  await expect(list.getByTestId('list-search')).toHaveValue('')
+  await expect(list.getByTestId('list-search')).not.toBeFocused()
   expect(await list.evaluate(() => window.engram.botsList())).toEqual(before)
   expect(await list.evaluate(() => window.engram.chatActive())).toEqual([])
   await expect.poll(async () => (await listRoutines(paths)).map((r) => r.name)).toEqual(['Portal notices'])
@@ -149,7 +149,7 @@ test('a login wall pauses the replay, and the run resumes from that step once th
   await runRoutine(gated.id)
   await expect(page.getByTestId('routine-wall-done-live')).toBeVisible({ timeout: 90_000 })
   await expandPreview(page)
-  await page.locator('.preview-card').getByRole('button', { name: /Open (browser beside chat|full browser)/, exact: true }).click()
+  await page.getByTestId('work-panel-bigger').click()
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}gate`)
   await page.getByRole('button', { name: 'Back to the small preview' }).click()
 
@@ -158,10 +158,10 @@ test('a login wall pauses the replay, and the run resumes from that step once th
     await expectRoutineControlReachable('routine-wall-done-live')
   }
   await capture('routine-login-compact.png')
-  await page.getByTestId('preview-card').getByRole('button', { name: 'Hide preview', exact: true }).click()
+  await page.getByTestId('work-panel-close').click()
   await expect(page.getByTestId('preview-card')).toHaveCount(0)
   await expectRoutineControlReachable('routine-wall-done-live')
-  await page.getByTestId('preview-card-reopen').click()
+  await page.getByTestId('work-chip').click()
   await expect(page.getByTestId('preview-card')).toBeVisible()
   await expectRoutineControlReachable('routine-wall-done-live')
 

@@ -38,7 +38,8 @@ export async function run(page, { app, paths, expect, roomWindow }) {
       await expect.poll(() => app.evaluate(() => globalThis.activityFixture.request?.message)).toBe(question)
       await expect(typing).toHaveCount(1)
       await expect(typing).toHaveAttribute('aria-label', /.+/)
-      await expect(room.getByTestId('room-status')).toHaveCount(1)
+      await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('Activity fixture')
+      await expect(room.getByTestId('room-status')).toHaveCount(0)
       const liveWork = []
       for (const line of ['collect_results: current check', 'task_plan: current plan']) {
         liveWork.push(line)

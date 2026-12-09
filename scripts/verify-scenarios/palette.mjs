@@ -1,16 +1,45 @@
 export async function run(page, { expect }) {
-  const input = page.locator('[data-testid="bots-view"] textarea')
-  await expect(input).toHaveCount(1)
-  for (const keys of ['ControlOrMeta+p', 'ControlOrMeta+Shift+p', 'ControlOrMeta+Shift+f', 'ControlOrMeta+l']) {
-    await input.focus()
+  const plus = page.getByTestId('list-plus')
+  const menu = page.getByTestId('list-plus-menu')
+  const count = () => page.evaluate(async () => (await globalThis.engram.botsList()).length)
+  const before = await count()
+
+  await expect(plus).toHaveAttribute('aria-haspopup', 'menu')
+  await expect(plus).toHaveAttribute('aria-expanded', 'false')
+  await plus.focus()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveAttribute('role', 'menu')
+  await expect(plus).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu.getByRole('menuitem')).toHaveCount(2)
+  await expect(page.getByTestId('list-add-friend')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId('list-new-bot')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByTestId('list-add-friend')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  await plus.click()
+  await expect(menu).toBeVisible()
+  await page.getByTestId('list-profile').dispatchEvent('mousedown')
+  await expect(menu).toHaveCount(0)
+
+  await plus.click()
+  await page.getByTestId('list-add-friend').click()
+  const sheet = page.getByTestId('add-friend-sheet')
+  await expect(sheet).toHaveAttribute('role', 'dialog')
+  await expect(menu).toHaveCount(0)
+  await expect(sheet.getByTestId('friend-give')).toHaveAttribute('aria-selected', 'true')
+  await sheet.getByTestId('friend-take').click()
+  await expect(sheet.getByTestId('friend-take')).toHaveAttribute('aria-selected', 'true')
+  await expect(sheet.getByTestId('friend-paste')).toBeVisible()
+  await expect(sheet.getByTestId('friend-open')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  for (const keys of ['ControlOrMeta+p', 'ControlOrMeta+Shift+p']) {
     await page.keyboard.press(keys)
-    await page.waitForTimeout(200)
-    await expect(page.getByTestId('palette-input')).toHaveCount(0)
-    await expect(page.locator('[role="dialog"]:visible')).toHaveCount(0)
-    await expect(page.getByTestId('note-editor')).toHaveCount(0)
-    await expect(page.getByTestId('bots-view')).toBeVisible()
+    await expect(page.locator('[role="dialog"], [role="menu"]')).toHaveCount(0)
   }
-  await input.fill('Hello')
-  await expect(input).toHaveValue('Hello')
-  return { ok: true, evidence: 'Ctrl/Cmd+P, +Shift+P, +Shift+F and +L opened no palette, dialog or note; the chat composer took "Hello"' }
+  expect(await count()).toBe(before)
+  return { ok: true, evidence: 'list-plus opened a two-item menu (add friend, new bot) with arrow keys, Escape and outside press; add friend opened add-friend-sheet with give and take sides; no bot was made and Ctrl/Cmd+P opened nothing' }
 }

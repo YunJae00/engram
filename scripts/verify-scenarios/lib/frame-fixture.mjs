@@ -71,11 +71,3 @@ function appFrame(lane, id, frame, extra = {}) {
 export function sendAppFrames(app, lane, ids, frame) {
   return sendEvents(app, [{ type: 'desktop:preview', frames: ids.map(id => appFrame(lane, id, frame)) }])
 }
-
-export function sendUnavailableFrame(app, lane, id) {
-  return sendEvents(app, [{ type: 'desktop:preview', frames: [{ id, lane, title: id, at: Date.now(), unavailable: true, captureReason: 'screen_recording_denied' }] }])
-}
-
-export function solidFrame(rgb, size = { width: 320, height: 200 }) {
-  return pngFrame({ ...size, paint: () => rgb })
-}
