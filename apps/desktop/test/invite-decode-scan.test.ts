@@ -9,7 +9,7 @@ const OWNER = 'packages/core/src/friend-invite.ts'
 const SECOND_ROUTE = [/:\\?\/\\?\/friend\b/, /OP0/, /base58/i, /\bopenLink\b/]
 
 const files = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap(entry =>
-  entry.isDirectory() ? files(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) && !entry.name.endsWith('.test.ts') ? [join(dir, entry.name)] : [])
+  entry.isDirectory() ? files(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) && !entry.name.endsWith('.test.ts') ? [`${dir}/${entry.name}`] : [])
 
 function secondRoutes(read: (file: string) => string = file => readFileSync(join(ROOT, file), 'utf8')): string[] {
   return SCANNED.flatMap(files).filter(file => file !== OWNER).flatMap(file => read(file).split('\n').flatMap((line, at) => SECOND_ROUTE.some(one => one.test(line)) ? [`${file}:${at + 1}`] : []))
