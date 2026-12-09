@@ -94,8 +94,7 @@ export function memoryRelay(shared: MemoryHub, options: { holds: boolean; privat
   }
   const hand = async (envelope: Envelope): Promise<boolean> => {
     const target = hub.boxes.get(envelope.to)
-    if (!target?.on || hub.down.has(envelope.to) || hub.down.has(envelope.from)) return false
-    if (!target.allowed.has(envelope.from)) return true
+    if (!target?.on || !target.allowed.has(envelope.from) || hub.down.has(envelope.to) || hub.down.has(envelope.from)) return false
     return target.on(structuredClone(envelope)).then(() => true, () => false)
   }
   const drain = (key: string): Promise<void> => inLane(key, async () => {
@@ -116,7 +115,7 @@ export function memoryRelay(shared: MemoryHub, options: { holds: boolean; privat
   return {
     traits,
     async open(id, on) { me = id; box.on = on; hub.boxes.set(id, box); box.flush() },
-    allow(peers) { box.allowed = new Set(peers) },
+    allow(peers) { box.allowed = new Set(peers); box.flush() },
     async send(envelope) {
       if (closed) throw new Error('closed')
       if (Buffer.byteLength(envelope.body) > traits.bodyBytes) return 'refused'
