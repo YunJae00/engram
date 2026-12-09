@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { avatarHue } from '../src/renderer/src/components/Avatar.js'
+import { MASCOT } from '../src/renderer/src/components/Avatar.js'
 import { BotEmpty } from '../src/renderer/src/components/BotEmpty.js'
 import type { BotDto } from '../src/shared/types.js'
 
@@ -20,10 +20,10 @@ describe('bot avatar ui', () => {
     for (const file of ['list/ListWindow.tsx', 'list/Sheets.tsx', 'views/RoomView.tsx', 'components/BotMessages.tsx', 'components/BotEmpty.tsx']) expect(read(`renderer/src/${file}`).match(/from '[^']*\/Avatar\.js'/g), file).toHaveLength(1)
   })
 
-  it('an empty room shows the bot large with its name and label', () => {
+  it('an empty room shows the bot large, as the mascot until it has its own image, with its name and label', () => {
     const bot = { id: 'bot-x', name: 'Helper', label: 'Notes', primary: true, createdAt: '2026-01-01T00:00:00.000Z' } as unknown as BotDto
     const html = renderToStaticMarkup(createElement(BotEmpty, { bot }))
-    expect(html).toBe(`<div class="bot-empty" data-testid="bot-empty"><span class="avatar" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true">H</span><h2 class="bot-empty-name">Helper</h2><p class="bot-empty-label">Notes</p></div>`)
+    expect(html).toBe(`<div class="bot-empty" data-testid="bot-empty"><span class="avatar" data-size="72" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span><h2 class="bot-empty-name">Helper</h2><p class="bot-empty-label">Notes</p></div>`)
     expect(renderToStaticMarkup(createElement(BotEmpty, { bot: { ...bot, label: undefined } as unknown as BotDto }))).not.toContain('bot-empty-label')
   })
 })

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
@@ -5,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { Avatar, AVATAR_HUES, avatarHue, avatarImage } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, AVATAR_HUES, MASCOT, avatarHue, avatarImage } from '../src/renderer/src/components/Avatar.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
 const SIZES = [20, 28, 40, 72] as const
@@ -50,10 +51,52 @@ describe('avatar', () => {
     expect(hues).toEqual(Array.from({ length: 200 }, (_, n) => avatarHue(`bot-${n}`)))
   })
 
-  it('draws only an image the app holds as data, and falls back to the initial for a path, an address or anything else', () => {
+  it('draws a bot\'s own image only when the app holds it as data, and the mascot for a path, an address or anything else', () => {
     expect(avatarImage({ image: PIXEL })).toBe(PIXEL)
-    for (const bad of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 7 }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarImage(bad), JSON.stringify(bad)).toBeUndefined()
-    expect(render({ image: avatarImage({ image: 'avatars/a.png' }) })).toContain('>도</span>')
+    for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 7 }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarImage(other), JSON.stringify(other)).toBe(MASCOT)
+    expect(MASCOT).toMatch(/assets\/avatar\/mascot\.svg$/)
+    for (const size of SIZES) expect(render({ size, image: avatarImage(undefined) })).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+  })
+
+  it('ships the mascot as one flat drawing: a charcoal line and a white fill on no background, so the circle behind it comes from a token', () => {
+    const svg = readFileSync(join(SRC, 'assets/avatar/mascot.svg'), 'utf8')
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 512 512">\n/)
+    expect([...new Set(svg.match(/<\w+/g))].sort()).toEqual(['<polygon', '<svg'])
+    expect([...new Set([...svg.matchAll(/fill="([^"]+)"/g)].map(match => match[1]))].sort()).toEqual(['#45423C', '#FFFFFF'])
+    expect(readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')).toContain('fill="#45423C"')
+    const points = [...svg.matchAll(/points="([^"]+)"/g)].flatMap(match => match[1]!.split(/[ ,]/).map(Number))
+    expect(Math.min(...points)).toBeGreaterThan(40)
+    expect(Math.max(...points)).toBeLessThan(472)
+    const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
+    expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\);/)
+    expect(tokens).toMatch(/^:root \{[^}]*--avatar-bg: #FFE7A7;/)
+  })
+
+  it('falls back to the initial on its colour when the image does not load, and tries again when the image changes', () => {
+    const source = readFileSync(join(SRC, 'components/Avatar.tsx'), 'utf8')
+    expect(source).toContain('const [failed, setFailed] = useState<string>()')
+    expect(source).toContain('const shown = image === failed ? undefined : image')
+    expect(source).toContain('onError={() => setFailed(shown)}')
+    expect(source).toContain('data-hue={shown ? undefined : avatarHue(seed)}')
+    expect(render({ image: undefined })).toContain('>도</span>')
+  })
+
+  it('draws every avatar through the one component, and keeps no old avatar or icon art in the repo', () => {
+    const tracked = execFileSync('git', ['ls-files'], { cwd: join(SRC, '../../../../..'), encoding: 'utf8' }).split('\n')
+    expect(tracked.filter(file => /(?:^|[/_.-])orb(?:[/_.-]|$)|engram-chars|bot-avatar\.css|BotOrb|BotAvatar|orbWave/.test(file) && !file.includes('/e2e/') && !file.includes('/test/'))).toEqual([])
+    expect(tracked.filter(file => /\.(png|jpe?g|gif|webp|svg|icns|ico)$/.test(file) && file.startsWith('apps/desktop/') && !file.includes('/fixtures/')).sort()).toEqual([
+      ...['128x128', '128x128@2x', '16x16', '16x16@2x', '256x256', '256x256@2x', '32x32', '32x32@2x', '512x512', '512x512@2x'].map(size => `apps/desktop/build/Engram.xcassets/AppIcon.appiconset/icon_${size}.png`),
+      'apps/desktop/build/icon-mac.png', 'apps/desktop/build/icon-small.svg', 'apps/desktop/build/icon.ico', 'apps/desktop/build/icon.png', 'apps/desktop/build/icon.svg',
+      'apps/desktop/src/renderer/src/assets/avatar/mascot.svg',
+    ])
+    for (const master of ['icon.svg', 'icon-small.svg']) expect(readFileSync(join(SRC, '../../../build', master), 'utf8'), master).not.toMatch(/#4B8DF8|#1C1C1E/i)
+    const outside = sources(SRC).filter(file => !file.endsWith(join('components', 'Avatar.tsx')))
+    const drawn = outside.filter(file => /className=(?:"|\{`|\{')avatar[\s"'`]|assets\/avatar|mascot/i.test(readFileSync(file, 'utf8')))
+    expect(drawn.map(file => file.slice(SRC.length + 1))).toEqual([])
+    const readers = outside.filter(file => file.endsWith('.tsx')).flatMap(file => readFileSync(file, 'utf8').split('\n').filter(line => /<img\b/.test(line) && /avatar/i.test(line)).map(() => file.slice(SRC.length + 1)))
+    expect(readers).toEqual([])
+    const styled = outside.filter(file => file.endsWith('.css') && !file.endsWith('answer.css')).flatMap(file => (readFileSync(file, 'utf8').match(/^[^{\n]*\.avatar\b[^{\n]*\{[^}]*\}/gm) ?? []).filter(rule => /background|border-radius|color|content/.test(rule.slice(rule.indexOf('{')))))
+    expect(styled).toEqual([])
   })
 
   it('leaves a stored character as data: core still resolves it, the renderer never reads it', () => {
@@ -69,10 +112,11 @@ describe('avatar', () => {
     for (const gone of ['components/BotOrb.tsx', 'components/BotAvatar.tsx', 'lib/orbWave.ts', 'lib/botAvatar.ts', 'list/Face.tsx', 'bot-orb.css', 'bot-avatar.css']) expect(names).not.toContain(gone)
   })
 
-  it('is one small component with no state, effect, timer or observer', () => {
+  it('is one small component whose only state is the image that failed: no effect, timer or observer', () => {
     const source = readFileSync(join(SRC, 'components/Avatar.tsx'), 'utf8')
-    expect(source).not.toMatch(/useState|useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas/)
-    expect(source.match(/^import /gm)).toHaveLength(1)
+    expect(source).not.toMatch(/useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas/)
+    expect(source.match(/useState/g)).toHaveLength(2)
+    expect(source.match(/^import /gm)).toHaveLength(2)
     expect(source.split('\n').length).toBeLessThan(30)
   })
 

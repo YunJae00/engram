@@ -7,6 +7,7 @@ const RENDERER = join('apps', 'desktop', 'src', 'renderer', 'src')
 const TOKENS = join(RENDERER, 'tokens.css')
 const FONTS = join(RENDERER, 'assets', 'fonts', 'fonts.css')
 const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(|(?<![-\w])(?:black|white)(?![-\w(])/i
+const PAINT = /\b(?:fill|stroke|color|background|backgroundColor|borderColor|stopColor)\s*[=:]\s*\{?\s*['"`](?!(?:none|currentColor|transparent|inherit)['"`]|var\()[a-z]+['"`]/i
 const FAMILY = /font-family\s*:\s*(?!\s|var\(--(?:font|mono)\)|inherit)[^;}]+/i
 
 function walk(dir, out = []) {
@@ -43,6 +44,10 @@ export function scanSheet(file, text, defined, local) {
   return hits
 }
 
+export function scanCode(file, text) {
+  return text.split('\n').flatMap((line, index) => COLOUR.test(line.replace(/&#x?[0-9a-f]+;/gi, '')) || PAINT.test(line) ? [`${file}:${index + 1} colour literal: ${line.trim().slice(0, 90)}`] : [])
+}
+
 export function scan(root = process.cwd()) {
   const files = walk(join(root, RENDERER))
   const tokens = readFileSync(join(root, TOKENS), 'utf8')
@@ -52,7 +57,12 @@ export function scan(root = process.cwd()) {
   const local = new Set()
   for (const file of sheets) for (const name of names(readFileSync(file, 'utf8'))) local.add(name)
   for (const file of files.filter(file => /\.tsx?$/.test(file))) for (const match of readFileSync(file, 'utf8').matchAll(/['"`](--[\w-]+)['"`]/g)) local.add(match[1])
-  return [...oneSided.map(name => `${skipped[0]} ${name} is defined for one theme only`), ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local))]
+  const code = [...files.filter(file => /\.tsx?$/.test(file)), ...walk(join(root, RENDERER, '..')).filter(file => file.endsWith('.html'))]
+  return [
+    ...oneSided.map(name => `${skipped[0]} ${name} is defined for one theme only`),
+    ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local)),
+    ...code.flatMap(file => scanCode(repoPath(root, file), readFileSync(file, 'utf8'))),
+  ]
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

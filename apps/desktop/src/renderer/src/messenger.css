@@ -44,7 +44,7 @@
 .list-pill { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 14px; border-radius: 14px; background: var(--fill-control); color: var(--text); font: var(--t-body); font-weight: 500; transition: background var(--motion) var(--ease); }
 .list-pill:hover { background: var(--fill-selected); }
 .list-pill.tint { background: var(--accent); color: var(--on-accent); }
-.list-pill.tint:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.list-pill.tint:hover:not(:disabled) { background: var(--accent-strong); }
 .list-pill:disabled { opacity: 0.45; cursor: default; }
 .list-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px var(--space-3); border-top: var(--hairline) solid var(--line); }
 

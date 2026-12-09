@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { scan, scanSheet, themeTokens } from '../../../scripts/token-scan.mjs'
+import { scan, scanCode, scanSheet, themeTokens } from '../../../scripts/token-scan.mjs'
 
 const ROOT = join(__dirname, '../../..')
 const SRC = join(__dirname, '../src/renderer/src')
@@ -34,14 +34,19 @@ describe('design tokens', () => {
       for (const text of ['--text', '--text-2', '--accent-text', '--danger-text']) expect(worst(theme, text), `${theme} ${text}`).toBeGreaterThanOrEqual(4.5)
       expect(worst(theme, '--text-3'), `${theme} --text-3 is for 12px medium and larger only`).toBeGreaterThanOrEqual(3)
       expect(worst(theme, '--on-accent', ['--accent']), `${theme} text on my bubble`).toBeGreaterThanOrEqual(4.5)
-      expect(worst(theme, '--on-accent', ['--badge']), `${theme} unread count`).toBeGreaterThanOrEqual(3)
+      expect(worst(theme, '--on-accent', ['--accent-strong']), `${theme} text on a pressed accent control`).toBeGreaterThanOrEqual(4.5)
+      expect(worst(theme, '--on-accent', ['--badge']), `${theme} unread count`).toBeGreaterThanOrEqual(4.5)
+      expect(worst(theme, '--bg-window', ['--danger-text']), `${theme} count on the alert badge`).toBeGreaterThanOrEqual(4.5)
+      expect(worst(theme, '--ok', ['--ok-fill']), `${theme} connected label`).toBeGreaterThanOrEqual(4.5)
+      expect(raw(theme, '--on-accent'), `${theme} charcoal, never white, on yellow`).toBe('#36322E')
+      expect(raw(theme, '--accent'), `${theme} one accent, the icon's yellow`).toBe(raw('root', '--avatar-bg'))
     }
   })
 
   it('holds the planned palette for both themes in one file', () => {
     const plan: Record<Theme, Record<string, string>> = {
-      light: { '--bg-window': '#FFFFFF', '--bg-sidebar': '#F6F6F7', '--bg-raised': '#FFFFFF', '--fill-card': '#F1F1F3', '--text': '#17171A', '--text-2': '#5C5C63', '--text-3': '#8A8A91', '--accent': '#2563EB', '--accent-text': '#1D4ED8', '--on-accent': '#FFFFFF', '--badge': '#E5484D', '--ok': '#2E9E5B', '--danger-text': '#C0352B', '--line': 'rgba(0, 0, 0, 0.08)', '--fill-selected': 'rgba(0, 0, 0, 0.07)' },
-      dark: { '--bg-window': '#1B1B1D', '--bg-sidebar': '#222224', '--bg-raised': '#2A2A2D', '--fill-card': '#2A2A2D', '--text': '#F2F2F4', '--text-2': '#A9A9B0', '--text-3': '#7C7C84', '--accent': '#2F6FED', '--accent-text': '#7AA7FF', '--on-accent': '#FFFFFF', '--badge': '#E5484D', '--ok': '#3DD68C', '--danger-text': '#FF8A80', '--line': 'rgba(255, 255, 255, 0.10)', '--fill-selected': 'rgba(255, 255, 255, 0.10)' },
+      light: { '--bg-window': '#FDFBF6', '--bg-sidebar': '#F6F2E9', '--bg-raised': '#FFFFFF', '--fill-card': '#F3EEE3', '--text': '#36322E', '--text-2': '#6B655D', '--text-3': '#8F887E', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#8A5A00', '--on-accent': '#36322E', '--badge': '#F0C95C', '--ok': '#23764A', '--danger-text': '#B3362A', '--line': 'rgba(54, 50, 46, 0.10)', '--fill-selected': 'rgba(54, 50, 46, 0.09)' },
+      dark: { '--bg-window': '#1F1D1A', '--bg-sidebar': '#262320', '--bg-raised': '#2E2B27', '--fill-card': '#2E2B27', '--text': '#F5F1E8', '--text-2': '#B8B1A6', '--text-3': '#8C857B', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#FFD772', '--on-accent': '#36322E', '--badge': '#FFE7A7', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(245, 241, 232, 0.10)', '--fill-selected': 'rgba(245, 241, 232, 0.11)' },
     }
     for (const theme of ['light', 'dark'] as const) for (const [name, value] of Object.entries(plan[theme])) expect(raw(theme, name), `${theme} ${name}`).toBe(value)
     const { oneSided } = themeTokens(tokens)
@@ -93,6 +98,12 @@ describe('token scan', () => {
     expect(hits('.a { font-family: var(--mono); } .b { font-family: var(--font); } .c { font-family: inherit; }')).toEqual([])
     expect(hits('.a { color: var(--ink); }')).toEqual(['--ink is not a token of both themes'])
     expect(hits('.a { aspect-ratio: var(--pc-ratio, 1.6); }')).toEqual([])
+  })
+
+  it('flags a colour written in a component or a page shell: inline style, SVG paint or CSS in a string', () => {
+    const code = (line: string) => scanCode('x.tsx', line).map(hit => hit.replace(/^x\.tsx:\d+ /, '').split(':')[0])
+    for (const line of ['<path fill="#fff" />', '<circle stroke="rgb(0, 0, 0)" />', "<i style={{ color: 'tomato' }} />", "<i style={{ backgroundColor: 'white' }} />", 'const css = `.a { color: #1d1d1f }`', "el.style.background = 'hsl(40 90% 80%)'", '<rect fill={"gold"} />', '      color: #8a8b95;']) expect(code(line), line).toEqual(['colour literal'])
+    for (const line of ['<path fill="none" stroke="currentColor" />', "<i style={{ color: 'var(--text)' }} />", '<svg fill="currentColor" />', "const label = 'it&#39;s'", "<i style={{ whiteSpace: 'nowrap' }} />", "const tone: 'accent' | 'plain' = 'accent'", '        color: GrayText;']) expect(code(line), line).toEqual([])
   })
 
   it('counts a token only when both themes define it, or the shared block does', () => {

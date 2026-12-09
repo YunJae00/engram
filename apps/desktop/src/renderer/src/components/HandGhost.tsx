@@ -30,7 +30,7 @@ export function HandGhost() {
     >
       <span className="hand-ghost-ring" key={hand.at} />
       <svg width="18" height="20" viewBox="0 0 18 20">
-        <path d="M2 1.5 L2 15 L5.6 11.8 L8.2 17.6 L10.9 16.4 L8.3 10.7 L13.2 10.5 Z" fill="#fff" stroke="#1d1d1f" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M2 1.5 L2 15 L5.6 11.8 L8.2 17.6 L10.9 16.4 L8.3 10.7 L13.2 10.5 Z" strokeWidth="1.4" strokeLinejoin="round" />
       </svg>
     </div>
   )

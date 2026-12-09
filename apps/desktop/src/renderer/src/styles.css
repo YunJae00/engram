@@ -45,7 +45,7 @@ button.secondary {
   transition: background var(--motion) var(--ease), color var(--motion) var(--ease), border-color var(--motion) var(--ease);
 }
 button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-button.primary:hover:not(:disabled) { filter: brightness(1.06); }
+button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 button.secondary { background: var(--fill-control); color: var(--text); font-weight: 500; }
 button.secondary:hover:not(:disabled) { background: var(--fill-selected); }
 button.primary:disabled, button.secondary:disabled { opacity: 0.45; cursor: default; }
@@ -102,14 +102,14 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.35;
   animation: fade-in 200ms ease-out;
 }
-.connect-banner svg { color: var(--accent); flex-shrink: 0; }
+.connect-banner svg { color: var(--accent-text); flex-shrink: 0; }
 .connect-banner > span { flex: 1; min-width: 0; }
 .connect-banner-btn {
   flex-shrink: 0; height: 26px; padding: 0 12px; border-radius: 999px;
   background: var(--accent); color: var(--on-accent);
   font-size: var(--fs-small); font-weight: 600; white-space: nowrap;
 }
-.connect-banner-btn:hover { filter: brightness(1.06); }
+.connect-banner-btn:hover { background: var(--accent-strong); }
 .update-banner { color: var(--text); }
 .update-banner svg { color: var(--text-2); }
 .sheet-overlay {
@@ -127,7 +127,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 .badge {
   position: absolute; bottom: 6px; right: 6px;
-  background: var(--danger-text); color: var(--on-accent);
+  background: var(--danger-text); color: var(--bg-window);
   font-family: var(--font);
   font-size: var(--fs-badge); font-weight: 600;
   min-width: 16px; height: 16px; line-height: 16px;
@@ -157,7 +157,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   background: var(--accent); color: var(--on-accent);
   font-size: var(--fs-small); font-weight: 600;
 }
-.vault-failed-actions button:hover { filter: brightness(1.06); }
+.vault-failed-actions button:hover { background: var(--accent-strong); }
 .preview { flex: 1; min-width: 0; overflow: auto; padding: var(--space-4) var(--dialog-gutter); border-left: 1px solid var(--line); font-size: var(--fs-lead); line-height: 1.7; }
 .preview h1 { font-family: var(--font); font-size: var(--fs-display); font-weight: 600; margin: 20px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .preview h2 { font-family: var(--font); font-size: var(--fs-head); font-weight: 600; margin: 18px 0 8px; }
@@ -305,9 +305,10 @@ body.quick-host { background: transparent; }
 }
 .hand-ghost.gone { opacity: 0; }
 .hand-ghost svg { position: absolute; left: -2px; top: -2px; filter: drop-shadow(var(--shadow-raised)); }
+.hand-ghost path { fill: var(--paper); stroke: var(--control-pill); }
 .hand-ghost-ring {
   position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%;
-  border: 2px solid var(--accent); opacity: 0; transform: scale(0.4);
+  border: 2px solid var(--accent-strong); opacity: 0; transform: scale(0.4);
 }
 .hand-ghost.press .hand-ghost-ring { animation: hand-ring 520ms ease-out; }
 @keyframes hand-ring {
@@ -358,7 +359,7 @@ body.quick-host { background: transparent; }
   background: transparent; color: var(--text-2); font-size: var(--fs-small); font-weight: 600; cursor: pointer;
 }
 .errand-wall-done { background: var(--accent); border-color: transparent; color: var(--on-accent); }
-.errand-wall-done:hover { background: var(--accent); }
+.errand-wall-done:hover { background: var(--accent-strong); }
 .errand-wall-skip:hover { background: var(--fill-hover); color: var(--text); }
 
 .settings-skeleton { display: flex; flex-direction: column; padding: 0; }
