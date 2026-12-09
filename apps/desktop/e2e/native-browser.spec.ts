@@ -216,7 +216,7 @@ test('occlusion keeps native layout while a dialog hides it immediately and rest
     await expect(room.locator('.native-browser-snapshot')).toHaveCount(0)
     await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Survives occlusion')
   } finally {
-    await room.evaluate(() => { Reflect.deleteProperty(document, 'visibilityState'); document.querySelector('#fixture-modal')?.remove() })
+    await room.evaluate(() => { Reflect.deleteProperty(document, 'visibilityState'); document.dispatchEvent(new Event('visibilitychange')); document.querySelector('#fixture-modal')?.remove() })
     await app.evaluate(() => (globalThis as unknown as { fixtureRestore: () => void }).fixtureRestore())
   }
 })
