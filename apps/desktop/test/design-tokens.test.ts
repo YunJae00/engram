@@ -49,7 +49,7 @@ describe('design tokens', () => {
     for (const theme of ['light', 'dark'] as const) for (const [name, value] of Object.entries(plan[theme])) expect(raw(theme, name), `${theme} ${name}`).toBe(value)
     const { oneSided } = themeTokens(tokens)
     expect(oneSided).toEqual([])
-    for (const sheet of ['styles.css', 'messenger.css', 'room.css', 'answer.css']) expect(readFileSync(join(SRC, sheet), 'utf8'), sheet).not.toMatch(/\[data-theme='(light|dark)'\] \{/)
+    for (const sheet of ['styles.css', 'list.css', 'room.css', 'answer.css']) expect(readFileSync(join(SRC, sheet), 'utf8'), sheet).not.toMatch(/\[data-theme='(light|dark)'\] \{/)
   })
 
   it('sets every screen in the bundled Korean font, with one type scale, and code in the bundled mono', () => {

@@ -16,3 +16,9 @@ export async function roomWindow(app, room, timeout = 120_000) {
   await opened.waitForSelector('[data-testid=room-view]', { state: 'attached', timeout })
   return opened
 }
+
+export async function shownRoom(list, room, timeout = 120_000) {
+  const pane = list.locator('[data-testid=main-room]')
+  await pane.locator(`[data-room="${room}"]`).waitFor({ state: 'attached', timeout })
+  return pane
+}
