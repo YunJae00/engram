@@ -105,6 +105,7 @@ internal static class Program
                 var shown = new HashSet<string>();
                 var items = (System.Collections.ArrayList)message["views"];
                 if (items.Count > 4) throw new InvalidOperationException("Too many visible pages");
+                if (message.ContainsKey("owner")) NativeView.Adopt(new IntPtr(long.Parse((string)message["owner"])), Views.Values);
                 foreach (Dictionary<string, object> item in items)
                 {
                     var target = (string)item["target"];

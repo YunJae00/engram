@@ -3,9 +3,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { NativeSurfaceDto } from '../shared/types.js'
 import { lanePage } from './agent-browser.js'
-import { focusNativeOwner, isNativePage, nativeBrowserEnabled, nativeTarget, placeNativePages, setNativeBrowserOwner } from './native-browser.js'
+import { focusNativeOwner, isNativePage, nativeBrowserEnabled, nativeTarget, placeNativePages, setNativeBrowserOwner, type NativeHome } from './native-browser.js'
 
 let window: BrowserWindow | null = null
+const windows = new Set<BrowserWindow>()
+let home: NativeHome | undefined
 let revision = 0
 let visible = false
 let registered = false
@@ -61,25 +63,34 @@ async function layout(requested: unknown): Promise<void> {
   }))
   if (generation !== revision) return
   visible = views.some(Boolean)
-  await place(views.filter((view): view is NonNullable<typeof view> => view !== null))
+  await place(views.filter((view): view is NonNullable<typeof view> => view !== null), win)
 }
+
+function own(win: BrowserWindow): void {
+  window = win
+  setNativeBrowserOwner(win, home!)
+}
+
+const senderOf = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): BrowserWindow | undefined =>
+  [...windows].find(win => !win.isDestroyed() && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
 
 export function attachNativeLayout(win: BrowserWindow): void {
   registerNativeLayout()
-  window = win
-  setNativeBrowserOwner(win, {
+  windows.add(win)
+  home = {
     executable: app.isPackaged
       ? join(process.resourcesPath, 'bin', 'browser', 'EngramBrowser.exe')
       : fileURLToPath(new URL('../../native-bin/browser/EngramBrowser.exe', import.meta.url)),
     profile: join(app.getPath('userData'), 'webview2-profile'),
-  })
+  }
+  if (!window || window.isDestroyed()) own(win)
   if (process.defaultApp && process.env['ENGRAM_HIDDEN'] === '1') Object.assign(globalThis, { __engramNativePlacer: (next?: typeof placeNativePages) => { place = next ?? placeNativePages } })
-  const hide = () => { visible = false; ++revision; void place([]).catch(() => undefined) }
+  const hide = () => { if (win !== window) return; visible = false; ++revision; void place([]).catch(() => undefined) }
   win.on('hide', hide)
   win.on('minimize', hide)
   win.webContents.on('did-start-loading', hide)
   win.webContents.on('render-process-gone', hide)
-  win.once('closed', () => { hide(); if (window === win) window = null })
+  win.once('closed', () => { hide(); windows.delete(win); if (window === win) window = null })
 }
 
 function registerNativeLayout(): void {
@@ -87,7 +98,7 @@ function registerNativeLayout(): void {
   registered = true
   ipcMain.handle('native:enabled', () => nativeBrowserEnabled())
   ipcMain.handle('native:snapshot', async (event, lane: unknown) => {
-    if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || typeof lane !== 'string' || lane.length > 160) return null
+    if (!senderOf(event) || typeof lane !== 'string' || lane.length > 160) return null
     const page = lanePage(lane)
     if (!page || !isNativePage(page)) return null
     const url = page.url()
@@ -106,7 +117,9 @@ function registerNativeLayout(): void {
     void focusNativeOwner().then(() => { if (!win.isDestroyed() && win.isFocused()) win.webContents.focus() }).catch(() => undefined)
   })
   ipcMain.handle('native:layout', async (event, surfaces: unknown) => {
-    if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return
+    const from = senderOf(event)
+    if (!from || (from !== window && !(Array.isArray(surfaces) && surfaces.length))) return
+    if (from !== window) own(from)
     requestedLayout = surfaces
     await layout(surfaces)
   })

@@ -16,6 +16,8 @@ const targets = new WeakMap<Page, Promise<string>>()
 let inputSink: ((page: Page) => void) | undefined
 export function setNativeInputSink(sink: (page: Page) => void): void { inputSink = sink }
 
+const windowHandle = (window: BrowserWindow): string => window.getNativeWindowHandle().readBigUInt64LE().toString()
+
 export function nativeBrowserEnabled(): boolean {
   return process.platform === 'win32' && process.env['ENGRAM_BROWSER_EXTERNAL'] !== '1'
 }
@@ -55,8 +57,8 @@ export async function nativeTarget(page: Page): Promise<string> {
 
 interface NativeBounds { target: string; x: number; y: number; width: number; height: number; clip?: { x: number; y: number; width: number; height: number } }
 
-export async function placeNativePages(views: NativeBounds[]): Promise<void> {
-  if (running) await running.request('layout', { views })
+export async function placeNativePages(views: NativeBounds[], from?: BrowserWindow): Promise<void> {
+  if (running) await running.request('layout', { views, ...(from && !from.isDestroyed() ? { owner: windowHandle(from) } : {}) })
 }
 
 export async function focusNativeOwner(): Promise<void> {
@@ -104,7 +106,7 @@ export async function openNativeBrowser(): Promise<BrowserContext> {
   if (!existsSync(executable)) throw new Error('Embedded browser is missing. Reinstall Openus or build the browser host.')
   const requestedPort = Number(process.env['ENGRAM_AGENT_CDP'])
   const port = Number.isInteger(requestedPort) && requestedPort >= 1024 && requestedPort <= 65535 ? requestedPort : await freePort()
-  const handle = owner.getNativeWindowHandle().readBigUInt64LE().toString()
+  const handle = windowHandle(owner)
   const helper = new NativeBrowser(new ProcessClient(executable, [handle, home.profile, String(port)]))
   running = helper
   try {

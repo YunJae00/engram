@@ -8,6 +8,7 @@ internal sealed class NativeView : WebView2
 {
     internal static IntPtr Owner;
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     private bool placed;
     private bool showing;
     private Rectangle visibleRegion;
@@ -21,6 +22,13 @@ internal sealed class NativeView : WebView2
             value.Style = (value.Style & unchecked((int)~0x80000000)) | 0x40000000;
             return value;
         }
+    }
+
+    internal static void Adopt(IntPtr owner, System.Collections.Generic.IEnumerable<NativeView> views)
+    {
+        if (owner == Owner) return;
+        Owner = owner;
+        foreach (var view in views) SetParent(view.Handle, owner);
     }
 
     internal void Place(int x, int y, int width, int height, bool visible, Rectangle? clip = null)
