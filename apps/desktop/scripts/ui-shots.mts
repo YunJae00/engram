@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { roomWindow } from '../e2e/room-window.mjs'
+import { listWindow, roomWindow } from '../e2e/room-window.mjs'
 import { pngFrame } from '../../../scripts/verify-scenarios/lib/frame-fixture.mjs'
 
 type Turn = { role: 'user' | 'assistant'; text: string; progress?: boolean }
@@ -57,8 +57,8 @@ async function size(page: Page, width: number, height: number): Promise<void> {
   await page.waitForFunction(([w, h]) => window.innerWidth === w && window.innerHeight === h, [width, height] as const)
 }
 
-async function shoot(page: Page, name: string): Promise<void> {
-  for (const [label, width, height] of SIZES) {
+async function shoot(page: Page, name: string, sizes: readonly (typeof SIZES)[number][] = SIZES): Promise<void> {
+  for (const [label, width, height] of sizes) {
     await size(page, width, height)
     for (const theme of THEMES) {
       await page.evaluate(one => { document.documentElement.dataset['theme'] = one }, theme)
@@ -107,6 +107,23 @@ try {
   ])
   await composer.getByTestId('chat-file-card').nth(1).waitFor()
   await shoot(composer, 'composer-attachments')
+
+  const list = await listWindow(app)
+  await shoot(list, 'list', [SIZES[1]])
+  await list.locator('.list-row-face').first().click()
+  await list.getByTestId('profile-chat').waitFor()
+  await shoot(list, 'list-profile', [SIZES[1]])
+  await list.keyboard.press('Escape')
+  await list.locator('.list-row[data-kind=friend], .list-row').last().scrollIntoViewIfNeeded()
+  await shoot(list, 'list-friend', [SIZES[1]])
+  await list.getByTestId('list-plus').click()
+  await list.getByTestId('list-add-friend').click()
+  await list.getByTestId('add-friend-sheet').waitFor()
+  await shoot(list, 'list-add-friend', [SIZES[1]])
+  await list.keyboard.press('Escape')
+  await list.getByTestId('list-settings').click()
+  await list.locator('.settings-loaded').waitFor()
+  await shoot(list, 'settings')
 } finally {
   await app.close()
 }
