@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 const ICON_NAME = 'AppIcon'
 
@@ -33,14 +33,9 @@ function which(tool) {
   }
 }
 
-export function writeFullIcns(appiconset, out, work) {
-  const iconset = join(work, 'AppIcon.iconset')
-  cpSync(appiconset, iconset, { recursive: true, filter: (file) => !file.endsWith('.json') })
-  execFileSync('iconutil', ['--convert', 'icns', '--output', out, iconset], { stdio: 'pipe' })
-}
-
 function compileIcon(context, app) {
-  const xcassets = join(context.packager.info.projectDir, 'build', 'Engram.xcassets')
+  const build = join(context.packager.info.projectDir, 'build')
+  const xcassets = join(build, 'Engram.xcassets')
   if (!existsSync(xcassets)) {
     console.warn('adhoc-sign: no Engram.xcassets — run scripts/gen-icon.mjs; icon stays legacy-only')
     return
@@ -68,7 +63,7 @@ function compileIcon(context, app) {
     ],
     { stdio: 'pipe' },
   )
-  writeFullIcns(join(xcassets, `${ICON_NAME}.appiconset`), join(app, 'Contents', 'Resources', `${ICON_NAME}.icns`), dirname(partial))
+  cpSync(join(build, 'icon.icns'), join(app, 'Contents', 'Resources', `${ICON_NAME}.icns`))
   execFileSync('plutil', ['-replace', 'CFBundleIconName', '-string', ICON_NAME, join(app, 'Contents', 'Info.plist')], {
     stdio: 'pipe',
   })

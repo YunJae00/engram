@@ -86,7 +86,7 @@ describe('avatar', () => {
     expect(tracked.filter(file => /(?:^|[/_.-])orb(?:[/_.-]|$)|engram-chars|bot-avatar\.css|BotOrb|BotAvatar|orbWave/.test(file) && !file.includes('/e2e/') && !file.includes('/test/'))).toEqual([])
     expect(tracked.filter(file => /\.(png|jpe?g|gif|webp|svg|icns|ico)$/.test(file) && file.startsWith('apps/desktop/') && !file.includes('/fixtures/')).sort()).toEqual([
       ...['128x128', '128x128@2x', '16x16', '16x16@2x', '256x256', '256x256@2x', '32x32', '32x32@2x', '512x512', '512x512@2x'].map(size => `apps/desktop/build/Engram.xcassets/AppIcon.appiconset/icon_${size}.png`),
-      'apps/desktop/build/icon-mac.png', 'apps/desktop/build/icon-small.svg', 'apps/desktop/build/icon.ico', 'apps/desktop/build/icon.png', 'apps/desktop/build/icon.svg',
+      'apps/desktop/build/icon-small.svg', 'apps/desktop/build/icon.icns', 'apps/desktop/build/icon.ico', 'apps/desktop/build/icon.png', 'apps/desktop/build/icon.svg',
       'apps/desktop/src/renderer/src/assets/avatar/mascot.svg',
     ])
     for (const master of ['icon.svg', 'icon-small.svg']) expect(readFileSync(join(SRC, '../../../build', master), 'utf8'), master).not.toMatch(/#4B8DF8|#1C1C1E/i)

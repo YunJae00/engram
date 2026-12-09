@@ -53,23 +53,53 @@ function padCanvas(rgba, srcPx, dstPx) {
 const APPICON_SIZES = [16, 32, 128, 256, 512]
 const icoSizes = [256, 128, 64, 48, 32, 24, 16]
 
+const ICNS_PNG = { '128x128': 'ic07', '256x256': 'ic08', '512x512': 'ic09', '512x512@2x': 'ic10', '16x16@2x': 'ic11', '32x32@2x': 'ic12', '128x128@2x': 'ic13', '256x256@2x': 'ic14' }
+const ICNS_ARGB = { '16x16': 'ic04', '32x32': 'ic05' }
+
+function encodeArgb(rgba) {
+  const parts = [Buffer.from('ARGB')]
+  for (const channel of [3, 0, 1, 2]) {
+    const plane = Buffer.from(rgba.filter((_, index) => index % 4 === channel))
+    for (let at = 0; at < plane.length; at += 128) {
+      const run = plane.subarray(at, at + 128)
+      parts.push(Buffer.from([run.length - 1]), run)
+    }
+  }
+  return Buffer.concat(parts)
+}
+
+function encodeIcns(entries) {
+  const chunks = entries.flatMap(({ type, data }) => {
+    const head = Buffer.alloc(8)
+    head.write(type, 0, 'ascii')
+    head.writeUInt32BE(data.length + 8, 4)
+    return [head, data]
+  })
+  const head = Buffer.alloc(8)
+  head.write('icns', 0, 'ascii')
+  head.writeUInt32BE(8 + chunks.reduce((sum, chunk) => sum + chunk.length, 0), 4)
+  return Buffer.concat([head, ...chunks])
+}
+
 const png512 = encodePng(512, renderIcon(512))
-const mac = encodePng(MAC_CANVAS, padCanvas(renderIcon(MAC_BODY), MAC_BODY, MAC_CANVAS))
 const ico = encodeIco(icoSizes.map((px) => ({ px, png: encodePng(px, renderIcon(px)) })))
 const catalog = APPICON_SIZES.flatMap((size) => [1, 2].map((scale) => {
   const px = size * scale
   const body = Math.round((px * MAC_BODY) / MAC_CANVAS)
-  return { size, scale, file: `icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`, png: encodePng(px, padCanvas(renderIcon(body), body, px)) }
+  const name = `${size}x${size}${scale === 2 ? '@2x' : ''}`
+  const rgba = padCanvas(renderIcon(body), body, px)
+  return { size, scale, name, file: `icon_${name}.png`, rgba, png: encodePng(px, rgba) }
 }))
+const icns = encodeIcns(catalog.map(({ name, rgba, png }) => (ICNS_ARGB[name] ? { type: ICNS_ARGB[name], data: encodeArgb(rgba) } : { type: ICNS_PNG[name], data: png })))
 
 const set = join(dir, 'Engram.xcassets', 'AppIcon.appiconset')
 mkdirSync(set, { recursive: true })
 writeFileSync(join(dir, 'icon.png'), png512)
-writeFileSync(join(dir, 'icon-mac.png'), mac)
+writeFileSync(join(dir, 'icon.icns'), icns)
 writeFileSync(join(dir, 'icon.ico'), ico)
 for (const { file, png } of catalog) writeFileSync(join(set, file), png)
 const images = catalog.map(({ size, scale, file }) => ({ size: `${size}x${size}`, idiom: 'mac', filename: file, scale: `${scale}x` }))
 writeFileSync(join(set, 'Contents.json'), JSON.stringify({ images, info: { version: 1, author: 'openus' } }, null, 2))
 console.log(
-  `icons written: icon.png (${png512.length} bytes) + icon-mac.png (${mac.length} bytes, ${MAC_BODY}/${MAC_CANVAS} grid) + icon.ico (${ico.length} bytes, ${icoSizes.join('/')}px) + ${set}`,
+  `icons written: icon.png (${png512.length} bytes) + icon.icns (${icns.length} bytes, ${MAC_BODY}/${MAC_CANVAS} grid) + icon.ico (${ico.length} bytes, ${icoSizes.join('/')}px) + ${set}`,
 )

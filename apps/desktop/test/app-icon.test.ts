@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { expect, it, vi } from 'vitest'
@@ -22,7 +22,6 @@ vi.mock('electron', () => ({
 import { createTray } from '../src/main/tray.js'
 import { decodePng } from '../scripts/gen-engram-char-sizes.mjs'
 import { rasterize } from '../scripts/svg-raster.mjs'
-import { writeFullIcns } from '../scripts/adhoc-sign.mjs'
 
 function png(buffer: Buffer) {
   expect(buffer.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -49,7 +48,6 @@ function png(buffer: Buffer) {
 it('ships transparent rounded-square artwork at every declared desktop size', () => {
   const build = new URL('../build/', import.meta.url)
   expect(png(readFileSync(new URL('icon.png', build)))).toEqual({ width: 512, height: 512 })
-  expect(png(readFileSync(new URL('icon-mac.png', build)))).toEqual({ width: 1024, height: 1024 })
   const set = new URL('Engram.xcassets/AppIcon.appiconset/', build)
   const catalog = JSON.parse(readFileSync(new URL('Contents.json', set), 'utf8')) as {
     images: { size: string; scale: string; filename: string }[]
@@ -75,25 +73,72 @@ it('ships transparent rounded-square artwork at every declared desktop size', ()
   }
 })
 
-it.skipIf(process.platform !== 'darwin')('builds AppIcon.icns as a complete set, 16 through 1024, from the catalog artwork', () => {
-  const set = fileURLToPath(new URL('../build/Engram.xcassets/AppIcon.appiconset/', import.meta.url))
+const ICNS: Record<string, string> = { ic04: '16x16', ic05: '32x32', ic07: '128x128', ic08: '256x256', ic09: '512x512', ic10: '512x512@2x', ic11: '16x16@2x', ic12: '32x32@2x', ic13: '128x128@2x', ic14: '256x256@2x' }
+const ICONSET = new URL('../build/Engram.xcassets/AppIcon.appiconset/', import.meta.url)
+const iconsetPixels = (name: string) => decodePng(readFileSync(new URL(`icon_${name}.png`, ICONSET)), name)
+
+function icnsEntries() {
+  const icns = readFileSync(new URL('../build/icon.icns', import.meta.url))
+  expect(icns.toString('ascii', 0, 4)).toBe('icns')
+  expect(icns.readUInt32BE(4)).toBe(icns.length)
+  const entries: Record<string, Buffer> = {}
+  for (let offset = 8; offset < icns.length; offset += icns.readUInt32BE(offset + 4)) entries[icns.toString('ascii', offset, offset + 4)] = icns.subarray(offset + 8, offset + icns.readUInt32BE(offset + 4))
+  return entries
+}
+
+function unpackArgb(data: Buffer, px: number): Buffer {
+  expect(data.toString('ascii', 0, 4)).toBe('ARGB')
+  const flat: number[] = []
+  for (let at = 4; at < data.length;) {
+    const control = data[at++]!
+    if (control < 128) { flat.push(...data.subarray(at, at + control + 1)); at += control + 1 } else { flat.push(...Array<number>(control - 125).fill(data[at++]!)) }
+  }
+  expect(flat.length).toBe(px * px * 4)
+  const out = Buffer.alloc(px * px * 4)
+  for (let i = 0; i < px * px; i++) for (const [plane, channel] of [3, 0, 1, 2].entries()) out[i * 4 + channel] = flat[plane * px * px + i]!
+  return out
+}
+
+it('ships a macOS icon file holding every size, 16 through 1024 with their 2x forms, each the catalog artwork', () => {
+  const entries = icnsEntries()
+  expect(Object.keys(entries).sort()).toEqual(Object.keys(ICNS).sort())
+  for (const [type, name] of Object.entries(ICNS)) {
+    const want = iconsetPixels(name)
+    const got = type === 'ic04' || type === 'ic05' ? unpackArgb(entries[type]!, want.width) : decodePng(entries[type]!, type).data
+    expect(got.equals(want.data), `${type} is icon_${name}.png`).toBe(true)
+  }
+})
+
+it.skipIf(process.platform !== 'darwin')('the macOS icon file opens in iconutil and gives back all ten sizes', () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   mkdirSync(tmp, { recursive: true })
-  const work = mkdtempSync(join(tmp, 'app-icon-icns-'))
-  const out = join(work, 'AppIcon.icns')
-  writeFullIcns(set, out, work)
-  const icns = readFileSync(out)
-  expect(icns.toString('ascii', 0, 4)).toBe('icns')
-  const files: Record<string, string> = { ic07: '128x128', ic08: '256x256', ic09: '512x512', ic10: '512x512@2x', ic11: '16x16@2x', ic12: '32x32@2x', ic13: '128x128@2x', ic14: '256x256@2x' }
-  const types: string[] = []
-  for (let offset = 8; offset < icns.length; offset += icns.readUInt32BE(offset + 4)) {
-    const type = icns.toString('ascii', offset, offset + 4)
-    types.push(type)
-    if (!files[type]) continue
-    const file = `icon_${files[type]}.png`
-    expect(decodePng(icns.subarray(offset + 8, offset + icns.readUInt32BE(offset + 4)), type).data.equals(decodePng(readFileSync(join(set, file)), file).data), `${type} is ${file}`).toBe(true)
+  const out = join(mkdtempSync(join(tmp, 'app-icon-icns-')), 'icon.iconset')
+  execFileSync('iconutil', ['--convert', 'iconset', '--output', out, fileURLToPath(new URL('../build/icon.icns', import.meta.url))], { stdio: 'pipe' })
+  expect(readdirSync(out).sort()).toEqual(Object.values(ICNS).map(name => `icon_${name}.png`).sort())
+  for (const name of Object.values(ICNS)) {
+    const got = decodePng(readFileSync(join(out, `icon_${name}.png`)), name), want = iconsetPixels(name)
+    expect(got.width, name).toBe(want.width)
+    for (let i = 0; i < want.data.length; i += 4) {
+      if (got.data[i + 3] !== want.data[i + 3]) throw new Error(`${name} alpha differs at ${i / 4}`)
+      if (want.data[i + 3] === 255 && !got.data.subarray(i, i + 3).equals(want.data.subarray(i, i + 3))) throw new Error(`${name} colour differs at ${i / 4}`)
+    }
   }
-  expect(types.filter(type => type !== 'info').sort()).toEqual(['ic04', 'ic05', ...Object.keys(files)].sort())
+})
+
+const iconFiles = (source: string) => source.split('\n').filter(line => /\bicon\s*:|createFromPath\(|setIcon\(|setOverlayIcon\(/i.test(line)).flatMap(line => [...line.matchAll(/['"`]([^'"`]*\.(?:png|ico|icns))['"`]/g)].map(match => basename(match[1]!)))
+
+it('every icon the package config and the main process name is a file that exists, and macOS gets the icon file', () => {
+  const desktop = fileURLToPath(new URL('../', import.meta.url))
+  const config = readFileSync(join(desktop, 'electron-builder.yml'), 'utf8')
+  const named = [...config.matchAll(/^\s+icon:\s*(\S+)$/gm)].map(match => match[1]!)
+  expect(config).toMatch(/\nmac:\n(?:  .*\n)*?  icon: build\/icon\.icns\n/)
+  expect(config).toMatch(/\n  buildResources: build\n/)
+  for (const file of [...named, 'build/icon.ico', 'build/icon.png']) expect(existsSync(join(desktop, file)), file).toBe(true)
+  expect(iconFiles("new BrowserWindow({ icon: join(__dirname, '../../build/window.png') })\ntray.setImage(x)\napp.dock.setIcon(`${dir}/dock.icns`)\nnativeImage.createFromPath(\"note.ico\")\nsave('friend-link.png')")).toEqual(['window.png', 'dock.icns', 'note.ico'])
+  const main = join(desktop, 'src/main')
+  const sources = (readdirSync(main, { recursive: true }) as string[]).filter(file => file.endsWith('.ts'))
+  expect(sources.length).toBeGreaterThan(50)
+  for (const source of sources) for (const file of iconFiles(readFileSync(join(main, source), 'utf8'))) expect(existsSync(join(desktop, 'build', file)), `${source} names ${file}`).toBe(true)
 })
 
 it('draws visible transparent tray glyphs for standard and high-density displays', () => {
@@ -157,7 +202,7 @@ it('draws the white head with its charcoal outline and hair tuft on a butter-yel
     expect(Math.abs(found.y - 0.5), `${W}px head centred`).toBeLessThan(0.05)
     expect(white(img, at(img, W >> 1, Math.round(W * 0.7))), `${W}px face is white below the smile`).toBe(true)
   }
-  const mac = decodePng(readFileSync(new URL('../build/icon-mac.png', import.meta.url)), 'icon-mac.png')
+  const mac = decodePng(icnsEntries()['ic10']!, 'ic10')
   expect(butter(mac, at(mac, 110, 512))).toBe(true)
   expect(mac.data[at(mac, 50, 512) + 3]).toBe(0)
 })
@@ -178,7 +223,7 @@ it('regenerates exactly the committed icon files', () => {
   const out = mkdtempSync(join(tmp, 'app-icon-gen-'))
   execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/gen-icon.mjs', import.meta.url)), out], { stdio: 'pipe' })
   const set = 'Engram.xcassets/AppIcon.appiconset/'
-  const files = ['icon.png', 'icon-mac.png', 'icon.ico', ...readdirSync(new URL(`../build/${set}`, import.meta.url)).map(name => `${set}${name}`)]
+  const files = ['icon.png', 'icon.icns', 'icon.ico', ...readdirSync(new URL(`../build/${set}`, import.meta.url)).map(name => `${set}${name}`)]
   expect(readdirSync(join(out, set)).length).toBe(files.length - 3)
   for (const file of files) expect(readFileSync(join(out, file)).equals(readFileSync(new URL(`../build/${file}`, import.meta.url))), file).toBe(true)
 })
