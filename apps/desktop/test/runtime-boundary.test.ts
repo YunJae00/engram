@@ -304,18 +304,18 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
       run.grew = sizes().some((size, index) => size !== at[index])
     })
   }
-  const native = { cwd, readRoots: [cwd], workspace: cwd, mode: 'auto' as const, commands: 'open' as const, ready: () => true, decide: async () => ({ behavior: 'allow' as const }), onCall: () => { void vi.waitFor(() => expect(listed()).toHaveLength(4), { timeout: 10_000, interval: 20 }).then(() => wait(300)).then(act, () => undefined) } }
+  const native = { cwd, readRoots: [cwd], workspace: cwd, mode: 'auto' as const, commands: 'open' as const, ready: () => true, decide: async () => ({ behavior: 'allow' as const }), onCall: () => { void vi.waitFor(() => expect(listed()).toHaveLength(4)).then(() => wait(300)).then(act, () => undefined) } }
   const home = mkdtempSync(join(resolve('tmp'), 'rb-home-'))
   let runTools: (job: ToolSessionJob) => Promise<{ answer: string; error?: string }>
   if (engine === 'claude') {
     const { SessionPool } = await import('../src/main/engine-claude-session.js')
     const sdk = await import(pathToFileURL(join(CLAUDE_RUNTIME, 'sdk', 'sdk.mjs')).href)
     const pool = new SessionPool()
-    open.push({ close: async () => { const mine = ownChildren(); pool.closeAll(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([]), { timeout: 5_000 }).catch(() => undefined) } })
+    open.push({ close: async () => { const mine = ownChildren(); pool.closeAll(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([])).catch(() => undefined) } })
     runTools = job => pool.run(job, { sdk, binary: join(CLAUDE_RUNTIME, 'runtime', 'claude'), workdir: cwd, model: 'claude-sonnet-4-5', env: { ...process.env, ANTHROPIC_BASE_URL: endpoint.url, ANTHROPIC_AUTH_TOKEN: 'x', CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } })
   } else {
     const { appServer, closeCodexSessions, runCodexNative } = await import('../src/main/codex-native.js')
-    open.push({ close: async () => { const mine = ownChildren(); closeCodexSessions(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([]), { timeout: 5_000 }).catch(() => undefined) } })
+    open.push({ close: async () => { const mine = ownChildren(); closeCodexSessions(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([])).catch(() => undefined) } })
     const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="gpt-5"']
     runTools = job => runCodexNative(job, { rpc: appServer(codexBinary()!), env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' }, config, instructions: 'rules' })
   }

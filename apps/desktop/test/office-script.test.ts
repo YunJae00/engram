@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { OFFICE_HOST_SCRIPT } from '../src/main/office-script.js'
+import { remaining } from './helpers/fake-clock.js'
 
 it.skipIf(process.platform !== 'win32')('checks native range size before reading COM values and refuses implicit targets', async () => {
   const functions = OFFICE_HOST_SCRIPT.split("Send @{ type = 'ready'; protocol = 1 }")[0]!
@@ -39,6 +40,6 @@ try { EditDocument ([pscustomobject]@{revision='missing';file='C:\\missing.docx'
   const dir = await mkdtemp(resolve('tmp/office-script-'))
   const script = join(dir, 'check.ps1')
   await writeFile(script, '\uFEFF' + functions + checks, 'utf8')
-  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script], { windowsHide: true, timeout: 90_000 })
+  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script], { windowsHide: true, timeout: remaining() })
   expect(stdout).toContain('BOUNDED_BEFORE_VALUE')
 })

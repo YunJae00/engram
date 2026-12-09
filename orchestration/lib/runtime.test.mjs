@@ -1,6 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { describe, expect, it, vi } from 'vitest'
@@ -41,7 +40,7 @@ describe('local agent slots', () => {
       expect(sem.acquire).not.toHaveBeenCalled()
     } finally {
       try { if (pid) process.kill(pid) } catch { }
-      for (let i = 0; pid && alive(pid) && i < 100; i++) await sleep(50)
+      await vi.waitFor(() => expect(Boolean(pid) && alive(pid)).toBe(false)).catch(() => undefined)
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
     }
   })

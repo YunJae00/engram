@@ -635,7 +635,7 @@ describe('jobs reached through the answer path', () => {
         reportPending: id => { if (terminal) reportChecked(); return team.reportPending(id) },
         turnEnded: async channel => {
           await team.turnEnded(channel)
-          await vi.waitFor(async () => expect((await listTasks(deps.paths)).some(task => task.team?.members.length === 2 && task.team.members.every(member => member.state === 'done'))).toBe(true), { timeout: 5_000 })
+          await vi.waitFor(async () => expect((await listTasks(deps.paths)).some(task => task.team?.members.length === 2 && task.team.members.every(member => member.state === 'done'))).toBe(true))
           await started
           terminal = true
         },

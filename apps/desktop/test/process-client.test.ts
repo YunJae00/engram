@@ -90,7 +90,7 @@ it('streams through a worker, preserves exit/errors, and cancels during startup'
       expect(Number.isInteger(ownedPid) && ownedPid > 0).toBe(true)
       tree.kill()
       await closedTree
-      await vi.waitFor(() => expect(() => process.kill(ownedPid, 0)).toThrow(), { timeout: 5000 })
+      await vi.waitFor(() => expect(() => process.kill(ownedPid, 0)).toThrow())
     } finally { tree.kill() }
   }
   const background = new ProcessClient(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
@@ -132,7 +132,7 @@ it('ends a command and everything it started, its own-session child and an orpha
     if (process.platform === 'win32') { expect(await runtime.endCommands()).toBe(false); return }
     runtime.stdin.write('go\n')
     const listed = (): number[] => { try { return readFileSync(join(outdir, 'family.list'), 'utf8').split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
-    await vi.waitFor(() => expect(listed()).toHaveLength(4), { timeout: 5000 })
+    await vi.waitFor(() => expect(listed()).toHaveLength(4))
     await new Promise(go => setTimeout(go, 300))
     const started = performance.now()
     expect(await runtime.endCommands()).toBe(true)
@@ -185,7 +185,7 @@ it('leaves no frozen runtime behind when the owning app exits or is killed while
     if (ending === 'killed') owner.kill('SIGKILL')
     try {
       await vi.waitFor(() => expect(owner.exitCode !== null || owner.signalCode !== null).toBe(true))
-      await vi.waitFor(() => expect(pids.filter(alive)).toEqual([]), { timeout: 6000, interval: 100 })
+      await vi.waitFor(() => expect(pids.filter(alive)).toEqual([]))
     } finally { for (const pid of pids) { try { process.kill(pid, 'SIGKILL') } catch { continue } } }
   }
 }, 30000)
@@ -201,16 +201,16 @@ it('keeps the runtime running after overlapping command endings and ends its who
     if (process.platform === 'win32') { expect(await runtime.endCommands()).toBe(false); return }
     expect(await Promise.all([runtime.endCommands(), runtime.endCommands(), runtime.endCommands()])).toEqual([true, true, true])
     const at = beats(outdir)
-    await vi.waitFor(() => expect(beats(outdir).every((size, index) => size > at[index]!)).toBe(true), { timeout: 3000 })
+    await vi.waitFor(() => expect(beats(outdir).every((size, index) => size > at[index]!)).toBe(true))
     const ending = runtime.endCommands()
     runtime.kill('SIGKILL')
     await Promise.all([ending, runtime.waitForClose(5000)])
-    await vi.waitFor(() => expect([runtime.pid!, kid].filter(alive)).toEqual([]), { timeout: 5000 })
+    await vi.waitFor(() => expect([runtime.pid!, kid].filter(alive)).toEqual([]))
     expect(await runtime.endCommands()).toBe(true)
     const again = new ProcessClient(process.execPath, ['-e', BEATING], { cwd: outdir, killTree: true })
     again.stderr.resume()
     const second = Number(String((await once(again.stdout, 'data'))[0]).trim())
     await Promise.all([again.endCommands(), stopRuntimeProcesses()])
-    await vi.waitFor(() => expect([again.pid!, second].filter(alive)).toEqual([]), { timeout: 5000 })
+    await vi.waitFor(() => expect([again.pid!, second].filter(alive)).toEqual([]))
   } finally { await stopRuntimeProcesses() }
 }, 30000)

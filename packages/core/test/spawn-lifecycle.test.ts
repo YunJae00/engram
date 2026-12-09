@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   killAllEngineChildrenSync,
   killTree,
@@ -35,18 +35,20 @@ describe('engine child registry', () => {
   it('a spawned child appears in the registry and leaves it on exit', async () => {
     const file = await sleeperScript()
     const events: string[] = []
+    const before = Date.now()
     setSpawnObserver({
       onSpawn: (p: SpawnedEngineProcess) => {
         events.push(`spawn:${p.pid}`)
         expect(p.cmd).toContain('node')
-        expect(Math.abs(Date.now() - p.startedAt)).toBeLessThan(5_000)
+        expect(p.startedAt).toBeGreaterThanOrEqual(before)
+        expect(p.startedAt).toBeLessThanOrEqual(Date.now())
       },
       onExit: (pid: number) => events.push(`exit:${pid}`),
     })
     const child = spawnServerChild('node', [file], process.cwd())
     killTree(child)
     expect(events.some((e) => e.startsWith('spawn:'))).toBe(true)
-    await expect.poll(() => events.some((e) => e.startsWith('exit:'))).toBe(true)
+    await vi.waitFor(() => expect(events.some((e) => e.startsWith('exit:'))).toBe(true))
   })
 
   it('AN OBSERVER THAT THROWS NEVER BREAKS THE SPAWN PATH', async () => {
@@ -62,7 +64,7 @@ describe('engine child registry', () => {
     const child = spawnServerChild('node', [file], process.cwd())
     expect(child.pid).toBeGreaterThan(0)
     killTree(child)
-    await expect.poll(() => dead(child.pid!), { timeout: 15_000 }).toBe(true)
+    await vi.waitFor(() => expect(dead(child.pid!)).toBe(true))
   })
 
   it('killAllEngineChildrenSync ends every live child before returning', async () => {
@@ -71,6 +73,6 @@ describe('engine child registry', () => {
     expect(children.every((child) => child.pid! > 0 && !dead(child.pid!))).toBe(true)
     const killed = killAllEngineChildrenSync()
     expect(killed).toBeGreaterThanOrEqual(2)
-    await expect.poll(() => children.every((child) => dead(child.pid!)), { timeout: 15_000 }).toBe(true)
+    await vi.waitFor(() => expect(children.every((child) => dead(child.pid!))).toBe(true))
   })
 })

@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { Document, Packer, Paragraph } from 'docx'
 import { OFFICE_HOST_SCRIPT } from '../src/main/office-script.js'
+import { remaining } from './helpers/fake-clock.js'
 
 it.skipIf(process.platform !== 'win32' || process.env['ENGRAM_OFFICE_LIVE_TEST'] !== '1').each(['word', 'ppt', 'excel'])('edits only owned existing %s fixtures with readback and save protection', async (kind) => {
   await mkdir(resolve('tmp'), { recursive: true })
@@ -154,6 +155,6 @@ try {
 `
   const nativeHost = resolve('apps/desktop/native-bin/desktop/EngramDesktop.exe').replace(/'/g, "''")
   await writeFile(script, '\uFEFF' + OFFICE_HOST_SCRIPT.split("Send @{ type = 'ready'; protocol = 1 }")[0]! + `\n$nativeHost = '${nativeHost}'\n$testKind = '${kind}'\n` + checks, 'utf8')
-  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script], { windowsHide: true, timeout: 180_000 }).catch((error: Error & { stdout?: string }) => { throw new Error(`${error.message}\n${error.stdout ?? ''}`) })
+  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script], { windowsHide: true, timeout: remaining() }).catch((error: Error & { stdout?: string }) => { throw new Error(`${error.message}\n${error.stdout ?? ''}`) })
   expect(stdout).toContain(`${kind.toUpperCase()}_VERIFIED`)
 }, 190_000)

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import { remaining } from './helpers/fake-clock.js'
 
 const DESKTOP = resolve(__dirname, '..')
 const PACKAGES = resolve(DESKTOP, '../../packages')
@@ -121,7 +122,7 @@ describe('the headless runner and its one answer entry', () => {
     const run = spawnSync(process.execPath, [resolve(PACKAGES, 'core/node_modules/tsx/dist/cli.mjs'), 'scripts/runner.mts', '--cases', join(dir, 'none.mts')], {
       cwd: DESKTOP,
       encoding: 'utf8',
-      timeout: 60_000,
+      timeout: remaining(),
       env: { ...process.env, ENGRAM_RUNNER_ENGINE: engine, ENGRAM_RUNNER_RUNTIME: dir, ENGRAM_USERDATA: join(dir, 'userdata') },
     })
     rmSync(dir, { recursive: true, force: true })

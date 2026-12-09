@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { resolveRunnerEngine } from '../scripts/runner-engine.mts'
+import { remaining } from './helpers/fake-clock.js'
 
 const folder = mkdtempSync(join(tmpdir(), 'runner-engine-'))
 const file = join(folder, 'engine')
@@ -37,7 +38,7 @@ describe('runner engine setting', () => {
       cwd: repo,
       env: { ...process.env, ENGRAM_RUNNER_ENGINE: 'codex', ENGRAM_RUNNER_RUNTIME: '' },
       encoding: 'utf8',
-      timeout: 15_000,
+      timeout: remaining(),
     })
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('0/0 passed')
@@ -49,7 +50,7 @@ describe('runner engine setting', () => {
       cwd: repo,
       env: { ...process.env, ENGRAM_RUNNER_ENGINE: 'claude', ENGRAM_RUNNER_RUNTIME: '' },
       encoding: 'utf8',
-      timeout: 15_000,
+      timeout: remaining(),
     })
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('ENGRAM_RUNNER_RUNTIME')

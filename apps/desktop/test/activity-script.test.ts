@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { activityScript } from '../src/main/activity-script.js'
+import { remaining } from './helpers/fake-clock.js'
 
 it.skipIf(process.platform !== 'win32')('discovers open and installed app paths at startup once, without recording hidden, inaccessible or missing programs', async () => {
   const script = activityScript(123, 15_000)
@@ -27,6 +28,6 @@ function Get-ChildItem {
 function Test-Path { param([string]$LiteralPath) $LiteralPath -notlike '*Gone*' }
 `
   const command = Buffer.from(fixture + startup, 'utf16le').toString('base64')
-  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', command], { windowsHide: true, timeout: 30_000 })
+  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', command], { windowsHide: true, timeout: remaining() })
   expect(stdout.trim().split(/\r?\n/)).toEqual([':path|Editor|C:\\Apps\\Editor.exe', ':path|Viewer|C:\\Apps\\Viewer.exe', ':path|Notes|C:\\Apps\\Notes.exe'])
 })
