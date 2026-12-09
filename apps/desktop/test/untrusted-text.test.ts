@@ -14,6 +14,7 @@ vi.mock('../src/renderer/src/components/TaskApprovals.js', () => ({ TaskApproval
 vi.mock('../src/renderer/src/components/BotComposer.js', () => ({ BotComposer: () => null }))
 vi.mock('../src/renderer/src/components/WebPane.js', () => ({ WebPane: () => null }))
 const { RoomView } = await import('../src/renderer/src/views/RoomView.js')
+const { MASCOT } = await import('../src/renderer/src/components/Avatar.js')
 const { botThreads } = await import('../src/renderer/src/lib/botThreadsLive.js')
 
 const PAYLOADS = [
@@ -45,7 +46,10 @@ it.each([
   expect(html).toContain('data-room')
   expect(html).toContain('&lt;img')
   expect(html).toContain('&lt;script&gt;')
-  expect(live(html)).toEqual([])
+  const own = `<img src="${MASCOT}" alt="" draggable="false"/>`
+  expect(html).toContain(own)
+  expect(live(html.replaceAll(own, ''))).toEqual([])
+  expect(live(`${html.replaceAll(own, '')}<img src="${MASCOT}" onerror="x()">`)).not.toEqual([])
   expect(html).toContain('열기')
 })
 
