@@ -2,6 +2,12 @@ import type { BotAvatar, BotPatch } from './bots.js'
 import { isCharacterId } from './bot-character.js'
 
 export const AVATAR_RANGES = { body: 5, face: 5, accessory: 8, palette: 7 } as const
+export const TINTS = ['peach', 'amber', 'green', 'teal', 'blue', 'violet', 'lilac', 'rose'] as const
+export const AVATAR_IMAGE_CHARS = 8_200
+const AVATAR_IMAGE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/
+
+export const isAvatarImage = (value: unknown): value is string => typeof value === 'string' && value.length <= AVATAR_IMAGE_CHARS && AVATAR_IMAGE.test(value)
+export const isTint = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < TINTS.length
 
 export const BOT_LABEL_CHARS = 40
 const NOTIFY = ['all', 'attention', 'off']
@@ -18,7 +24,8 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 
 export function isBotAvatar(value: unknown): value is BotAvatar {
   if (!isRecord(value)) return false
-  if (hasExactKeys(value, ['image'])) return typeof value.image === 'string'
+  if (hasExactKeys(value, ['image'])) return isAvatarImage(value.image)
+  if (hasExactKeys(value, ['tint'])) return isTint(value.tint)
   if (hasExactKeys(value, ['character'])) return isCharacterId(value.character)
   const parts = Object.keys(AVATAR_RANGES) as (keyof typeof AVATAR_RANGES)[]
   return hasExactKeys(value, parts) && parts.every(part => {
@@ -41,7 +48,7 @@ export function botPatchError(copy: BotPatch): string | undefined {
   const optional = (key: keyof BotPatch, ok: (value: unknown) => boolean) => !has(key) || copy[key] === undefined || ok(copy[key])
   if (has('name') && (typeof copy.name !== 'string' || !copy.name.trim())) return 'a bot needs a name'
   if (has('purpose') && typeof copy.purpose !== 'string') return 'purpose must be text'
-  if (!optional('avatar', isBotAvatar)) return 'avatar must be one of the 8 orbs, a legacy character, body 0-5, face 0-5, accessory 0-8, palette 0-7, or an image'
+  if (!optional('avatar', isBotAvatar)) return 'avatar must be one of the 8 orbs, a legacy character, body 0-5, face 0-5, accessory 0-8, palette 0-7, a tint 0-7, or a JPEG or PNG picture'
   if (!optional('label', v => typeof v === 'string' && Array.from(v).length <= BOT_LABEL_CHARS)) return `a label is at most ${BOT_LABEL_CHARS} characters`
   if (has('primary') && copy.primary !== undefined && typeof copy.primary !== 'boolean') return 'primary must be true or false'
   if (!optional('hidden', v => v === true)) return 'hidden must be true'

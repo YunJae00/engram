@@ -25,12 +25,12 @@ import { PermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
-import { Avatar, avatarImage } from '../components/Avatar.js'
+import { Avatar, avatarFace } from '../components/Avatar.js'
 
 function RoomHead({ row, children }: { row: ListRow | undefined; children?: ReactNode }) {
   return <header className="room-head" data-testid="room-head">
     <span className="room-chip">
-      {row && <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={20} />}
+      {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />}
       <strong>{row?.name ?? ''}</strong>
     </span>
     {row?.kind === 'friend' && <small data-testid="room-status">{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</small>}
@@ -142,7 +142,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="room-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && row && <div className="bot-empty" data-testid="friend-empty">
-            <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={72} />
+            <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}

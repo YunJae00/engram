@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isAvatarImage, isTint } from '../../../../../../packages/core/src/bot-fields.js'
 import { Bot } from './Icon.js'
 
 export const AVATAR_HUES = 8
@@ -10,16 +11,16 @@ export function avatarHue(seed: string): number {
   return sum % AVATAR_HUES
 }
 
-export function avatarImage(avatar: unknown): string {
-  const image = (avatar as { image?: unknown } | null | undefined)?.image
-  return typeof image === 'string' && image.startsWith('data:image/') ? image : MASCOT
+export function avatarFace(avatar: unknown): { image: string; hue?: number } {
+  const { image, tint } = (avatar ?? {}) as { image?: unknown; tint?: unknown }
+  return isAvatarImage(image) ? { image } : isTint(tint) ? { image: MASCOT, hue: tint } : { image: MASCOT }
 }
 
-export function Avatar({ name, seed, image, size }: { name: string; seed: string; image?: string | undefined; size: 20 | 28 | 40 | 72 }) {
+export function Avatar({ name, seed, image, hue, size }: { name: string; seed: string; image?: string | undefined; hue?: number | undefined; size: 20 | 28 | 40 | 72 }) {
   const [failed, setFailed] = useState<string>()
   const shown = image === failed ? undefined : image
   const initial = [...name.trim()][0]?.toUpperCase()
-  return <span className="avatar" data-size={size} data-hue={shown ? undefined : avatarHue(seed)} aria-hidden>
+  return <span className="avatar" data-size={size} data-hue={shown ? hue : avatarHue(seed)} aria-hidden>
     {shown ? <img src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : initial ?? <Bot size={Math.round(size / 2)} />}
   </span>
 }

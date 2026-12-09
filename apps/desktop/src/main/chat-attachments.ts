@@ -3,12 +3,13 @@ import { fitImage } from './image-fit.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, realpath } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
-import { extractDocumentText, validateTextTable, type AgentTool, type VaultPaths } from 'core'
+import { extractDocumentText, validateTextTable, type AgentTool, type Picture, type VaultPaths } from 'core'
 import { attachmentError, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT } from '../shared/attachments.js'
 import type { ChatAttachmentDto, ChatAttachmentPreviewDto, ChatTurnDto } from '../shared/types.js'
 import { desktopOwner } from './desktop-access.js'
 import { isRoomWindow } from './room-window.js'
 import { qrText, type ImagePort } from './friends.js'
+import { avatarPicture } from './avatar-image.js'
 
 const directory = (paths: VaultPaths) => join(paths.cache, 'chat-attachments')
 const images: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
@@ -83,9 +84,14 @@ export const appImage: ImagePort = {
   pixels: bytes => { const image = nativeImage.createFromBuffer(bytes); return image.isEmpty() ? undefined : { ...image.getSize(), data: image.toBitmap() } },
 }
 
+const attachedPicture = (paths: VaultPaths, ids: readonly string[]): Picture => async image => {
+  const id = ids.find(one => one === image || one.slice(37) === image)
+  return id ? avatarPicture((await readAttachment(paths, id)).bytes) : { refused: 'No file by that name is attached in this chat.' }
+}
+
 const NO_TEXT = 'no readable text was extracted. Say so if the task needs its contents; do not invent them.'
 export async function readChatAttachments(paths: VaultPaths, ids: unknown, signal?: AbortSignal) {
-  if (ids === undefined || Array.isArray(ids) && ids.length === 0) return { context: '', paths: [] as string[], evidencePaths: [] as string[], tools: [] as AgentTool[], codes: [] as string[] }
+  if (ids === undefined || Array.isArray(ids) && ids.length === 0) return { context: '', paths: [] as string[], evidencePaths: [] as string[], tools: [] as AgentTool[], codes: [] as string[], picture: attachedPicture(paths, []) }
   if (!Array.isArray(ids) || ids.length > ATTACHMENT_MAX_COUNT || new Set(ids).size !== ids.length) throw new Error(`Attach up to ${ATTACHMENT_MAX_COUNT} files per message.`)
   const parts: string[] = []
   const files: string[] = []
@@ -136,7 +142,7 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
     return { text: `Attached image ${JSON.stringify(name)}.`, image: fitImage({ data, mimeType }) }
   }
   const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', acts: false, description: 'View an image explicitly attached to this message. Use the attachment id from the message.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args) => (await read(args)).text, runRich: read }] : []
-  return { context: parts.join('\n\n'), paths: files, evidencePaths, tools, codes }
+  return { context: parts.join('\n\n'), paths: files, evidencePaths, tools, codes, picture: attachedPicture(paths, ids) }
 }
 
 export async function chatAttachmentText(paths: VaultPaths, id: string, signal: AbortSignal): Promise<string> {
