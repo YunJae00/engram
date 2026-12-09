@@ -16,9 +16,9 @@ type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Back = { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-c16a-${tag}-`)), '.engram') } as unknown as VaultPaths }
-const PAGE: Record<string, string> = { 도쿄: 'https://fx.example.jp/tokyo', 오사카: 'https://fx.example.jp/osaka', 후쿠오카: 'https://fx.example.jp/fukuoka', 오키나와: 'https://fx.example.jp/okinawa' }
+const PAGE: Record<string, string> = { 교토: 'https://fx.example.jp/kyoto', 고베: 'https://fx.example.jp/kobe', 나라: 'https://fx.example.jp/nara', 센다이: 'https://fx.example.jp/sendai' }
 const SAID = (city: string): string => `${city}은 엔화 약세로 원화 환산 경비가 작년보다 10% 줄었어요. [${city} 환율 소식](${PAGE[city]})`
-const three = () => ['도쿄', '오사카', '후쿠오카'].map(city => ({ who: city, brief: `${city} 환율 영향` }))
+const three = () => ['교토', '고베', '나라'].map(city => ({ who: city, brief: `${city} 환율 영향` }))
 afterEach(() => { vi.useRealTimers() })
 
 async function lane(tag: string, ask: string, opts: { hold?: boolean; hang?: boolean } = {}) {
@@ -30,7 +30,7 @@ async function lane(tag: string, ask: string, opts: { hold?: boolean; hang?: boo
   const held = opts.hold ? new Promise<void>(resolve => { release = resolve }) : undefined
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.(); models.push(prompt.slice(0, 20)); prompts.push(`${options.persona ? `${options.persona.who}\n${options.persona.rule}` : ''}\n${prompt}`)
-    const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', city = Object.keys(PAGE).find(name => part.includes(name)) ?? '도쿄'
+    const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', city = Object.keys(PAGE).find(name => part.includes(name)) ?? '교토'
     if (options.signal) signals.set(city, options.signal)
     if (opts.hang) await new Promise((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     await held
@@ -50,9 +50,9 @@ async function lane(tag: string, ask: string, opts: { hold?: boolean; hang?: boo
 
 describe('c16a: one writer for the helpers\' answer (cause M)', () => {
   it('an unnamed three-way split comes back as three hand-backs, each helper\'s sentence and link as written; assign does not close the turn', async () => {
-    const { job, assign, models, quick } = await lane('split', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘')
-    const members = await job(['도쿄', '오사카', '후쿠오카'].map(city => ({ brief: `${city} 여행 경비에 엔화 환율이 주는 영향` })))
-    expect(members.map(m => [m.role, m.state, m.review, m.result])).toEqual(['도쿄', '오사카', '후쿠오카'].map(city => ['helper', 'done', { ok: true, note: AUTO_REVIEW }, SAID(city)]))
+    const { job, assign, models, quick } = await lane('split', '교토 고베 나라 환율 영향 하나씩 살펴서 묶어줘')
+    const members = await job(['교토', '고베', '나라'].map(city => ({ brief: `${city} 여행 경비에 엔화 환율이 주는 영향` })))
+    expect(members.map(m => [m.role, m.state, m.review, m.result])).toEqual(['교토', '고베', '나라'].map(city => ['helper', 'done', { ok: true, note: AUTO_REVIEW }, SAID(city)]))
     expect((JSON.parse(handBacks(members)) as Back).note).toBeUndefined()
     expect(assign.closes).toBeUndefined()
     expect(models).toHaveLength(3)
@@ -66,18 +66,18 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
     expect(quick).toHaveLength(0)
     expect(text.split('\n').filter(line => /^\s*\|.*\|\s*$/.test(line))).toHaveLength(0)
     expect((JSON.parse(text) as Back).note).toBeUndefined()
-    expect(stored.map(m => m.result)).toEqual(['도쿄', '오사카', '후쿠오카'].map(SAID))
+    expect(stored.map(m => m.result)).toEqual(['교토', '고베', '나라'].map(SAID))
     for (const m of stored) expect(m.data).toBeUndefined()
   })
 
-  it('a part added mid-work ("오키나와도 넣어") comes back with the first three in the one hand-back', async () => {
-    const { job, steer, members, working, release } = await lane('steer', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { hold: true })
+  it('a part added mid-work ("센다이도 넣어") comes back with the first three in the one hand-back', async () => {
+    const { job, steer, members, working, release } = await lane('steer', '교토 고베 나라 환율 영향 하나씩 살펴서 묶어줘', { hold: true })
     const done = job(three())
     await working()
-    expect((await steer({ ask: '도쿄 오사카 후쿠오카 오키나와 환율 영향', add: [{ who: '오키나와', brief: '오키나와 환율 영향' }] })).started).toHaveLength(1)
+    expect((await steer({ ask: '교토 고베 나라 센다이 환율 영향', add: [{ who: '센다이', brief: '센다이 환율 영향' }] })).started).toHaveLength(1)
     release()
     await done
-    await vi.waitFor(async () => expect((await members()).map(m => [m.role, m.state, m.result])).toEqual(['도쿄', '오사카', '후쿠오카', '오키나와'].map(city => [city, 'done', SAID(city)])))
+    await vi.waitFor(async () => expect((await members()).map(m => [m.role, m.state, m.result])).toEqual(['교토', '고베', '나라', '센다이'].map(city => [city, 'done', SAID(city)])))
   })
 
   it('a split comparison carries one measure to every part through the lead\'s brief and the ask card, byte for byte', async () => {
@@ -93,7 +93,7 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
   })
 
   it('"멈춰" while the helpers work: every part ends at once, no helper\'s words are made up and nothing is written after', async () => {
-    const { job, team, members, quick, signals, assign } = await lane('stop', '도쿄 오사카 환율 영향 알아봐줘', { hang: true })
+    const { job, team, members, quick, signals, assign } = await lane('stop', '교토 고베 환율 영향 알아봐줘', { hang: true })
     let reported = false
     void job(three().slice(0, 2)).then(() => { reported = true })
     await vi.waitFor(() => expect(signals.size).toBe(2))
@@ -101,7 +101,7 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
     await team.stop('bot-b1')
     expect(Date.now() - at).toBeLessThan(1000)
     expect((await members()).map(m => [m.state, m.result])).toEqual([['released', undefined], ['released', undefined]])
-    for (const city of ['도쿄', '오사카']) expect(signals.get(city)!.aborted).toBe(true)
+    for (const city of ['교토', '고베']) expect(signals.get(city)!.aborted).toBe(true)
     await new Promise(resolve => setTimeout(resolve, 30))
     expect(reported).toBe(false)
     expect(quick).toHaveLength(0)
@@ -110,8 +110,8 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
 
   it('a helper that asks the person or made a file leaves the answer to the lead (no hand-back turn)', () => {
     const at = Date.now(), base = { parentId: null, depth: 1, background: true as const, sessionKey: 's', hiredAt: new Date(at).toISOString() }
-    const looked: TeamMember = { ...base, id: 'm1', role: '보람', botId: 'b-1', brief: '도쿄 환율', lookup: true, state: 'done', result: '도쿄는 조금 내렸어요. [환율 소식](https://fx.example.jp/tokyo)' }
-    const task = (members: TeamMember[]) => ({ id: 't', botId: 'b1', goal: '도쿄 엔화 시세를 살펴서 칸으로 나눠줘', createdAt: new Date(at).toISOString(), team: { members, hires: members.length, maxHires: 8, maxDepth: 2, big: false } }) as unknown as Parameters<typeof employeesAnswer>[0]
+    const looked: TeamMember = { ...base, id: 'm1', role: '보람', botId: 'b-1', brief: '교토 환율', lookup: true, state: 'done', result: '교토는 조금 내렸어요. [환율 소식](https://fx.example.jp/kyoto)' }
+    const task = (members: TeamMember[]) => ({ id: 't', botId: 'b1', goal: '교토 엔화 시세를 살펴서 칸으로 나눠줘', createdAt: new Date(at).toISOString(), team: { members, hires: members.length, maxHires: 8, maxDepth: 2, big: false } }) as unknown as Parameters<typeof employeesAnswer>[0]
     expect(employeesAnswer(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'done', result: '만들었어요', files: ['환율표.xlsx'] }]))).toBeUndefined()
     expect(employeesAnswer(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'waiting', result: '어느 달 기준으로 할까요?' }]))).toBeUndefined()
     expect((JSON.parse(employeesAnswer(task([looked]))!) as Back).reports.map(one => one.result)).toEqual([looked.result])
@@ -192,40 +192,40 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
 })
 
 describe('c16a r2: review findings', () => {
-  it('#3: a part the person replaces mid-work ("후쿠오카 말고 오키나와로") is no part of the hand-back; the new part is', async () => {
-    const { job, steer, members, working, release } = await lane('swap', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { hold: true })
+  it('#3: a part the person replaces mid-work ("나라 말고 센다이로") is no part of the hand-back; the new part is', async () => {
+    const { job, steer, members, working, release } = await lane('swap', '교토 고베 나라 환율 영향 하나씩 살펴서 묶어줘', { hold: true })
     const done = job(three())
     await working()
-    expect((await steer({ ask: '도쿄 오사카 오키나와 환율 영향', job: '후쿠오카', replace: [{ who: '오키나와', brief: '오키나와 환율 영향' }] })).takenOff).toHaveLength(1)
+    expect((await steer({ ask: '교토 고베 센다이 환율 영향', job: '나라', replace: [{ who: '센다이', brief: '센다이 환율 영향' }] })).takenOff).toHaveLength(1)
     release()
     await done
-    await vi.waitFor(async () => expect((await members()).filter(m => m.state === 'done').map(m => [m.role, m.result])).toEqual(['도쿄', '오사카', '오키나와'].map(city => [city, SAID(city)])))
-    const member = (await members()).find(m => m.role === '후쿠오카')!
+    await vi.waitFor(async () => expect((await members()).filter(m => m.state === 'done').map(m => [m.role, m.result])).toEqual(['교토', '고베', '센다이'].map(city => [city, SAID(city)])))
+    const member = (await members()).find(m => m.role === '나라')!
     expect(member).toMatchObject({ state: 'released', review: { ok: false, note: TAKEN_OFF } })
     expect(member.result).toBeUndefined()
-    expect(JSON.stringify(JSON.parse(handBacks((await members()).filter(m => m.state === 'done'))))).not.toContain('후쿠오카')
+    expect(JSON.stringify(JSON.parse(handBacks((await members()).filter(m => m.state === 'done'))))).not.toContain('나라')
   })
 
   it('c16a r3 (Codex r2 #2): a part the person replaces mid-work stops working at once, not only leaves the answer', async () => {
-    const { job, steer, signals, working, release } = await lane('halt', '삿포로 나고야 후쿠오카 환율 영향 각각 알아봐줘', { hold: true })
+    const { job, steer, signals, working, release } = await lane('halt', '삿포로 나고야 나라 환율 영향 하나씩 살펴봐줘', { hold: true })
     const done = job(three())
     await working()
     await vi.waitFor(() => expect(signals.size).toBe(3))
-    expect(signals.get('후쿠오카')?.aborted).toBe(false)
-    await steer({ ask: '도쿄 오사카 환율 영향', job: '후쿠오카', replace: [] })
-    expect(signals.get('후쿠오카')!.aborted).toBe(true)
-    expect(signals.get('도쿄')!.aborted).toBe(false)
+    expect(signals.get('나라')?.aborted).toBe(false)
+    await steer({ ask: '교토 고베 환율 영향', job: '나라', replace: [] })
+    expect(signals.get('나라')!.aborted).toBe(true)
+    expect(signals.get('교토')!.aborted).toBe(false)
     release()
-    expect((await done).filter(m => m.state === 'done').map(m => m.role)).toEqual(['도쿄', '오사카'])
+    expect((await done).filter(m => m.state === 'done').map(m => m.role)).toEqual(['교토', '고베'])
   })
 
   it('#3: taking one part off with nothing new lets the rest finish and hands back those alone', async () => {
-    const { job, steer, working, release } = await lane('drop', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { hold: true })
+    const { job, steer, working, release } = await lane('drop', '교토 고베 나라 환율 영향 하나씩 살펴서 묶어줘', { hold: true })
     const done = job(three())
     await working()
-    await steer({ ask: '도쿄 후쿠오카 환율 영향', job: '오사카', replace: [] })
+    await steer({ ask: '교토 나라 환율 영향', job: '고베', replace: [] })
     release()
-    expect((await done).filter(m => m.state === 'done').map(m => [m.role, m.result])).toEqual(['도쿄', '후쿠오카'].map(city => [city, SAID(city)]))
+    expect((await done).filter(m => m.state === 'done').map(m => [m.role, m.result])).toEqual(['교토', '나라'].map(city => [city, SAID(city)]))
   })
 
   it('#1: a helper\'s facts from two pages each keep their own page in what the lead is handed', () => {
