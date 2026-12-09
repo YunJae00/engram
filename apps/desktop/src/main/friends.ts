@@ -270,7 +270,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     for (const entry of sendable(await readOutbox(deps.paths), id, again).filter(one => !through.get(id)?.has(one.id))) {
       const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file))).catch(() => undefined)
       if (!files) { await land(entry, { refused: 'file_refused' }); continue }
-      const sent = await post(askDraft(entry, files, now()))
+      const sent = await post(askDraft(entry, files))
       if (sent === 'refused') { await land(entry, { refused: 'no_answer' }); continue }
       if (sent !== 'unreachable') through.set(id, (through.get(id) ?? new Set()).add(entry.id))
       await moved(entry, sent)

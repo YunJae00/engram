@@ -116,7 +116,7 @@ export function queueOutbox(paths: VaultPaths, entry: Omit<OutboxEntry, 'at' | '
 
 export const sendable = (entries: readonly OutboxEntry[], friend: string, again: boolean): OutboxEntry[] => entries.filter(one => one.friend === friend && (one.state === 'queued' || (again && one.state === 'sent'))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 
-export const askDraft = (entry: OutboxEntry, files: readonly FriendFile[], now: Date): Draft => ({ id: entry.id, to: entry.friend, kind: 'ask', at: Date.parse(entry.at), ttl: Math.max(1, Date.parse(entry.at) + OUTBOX_MS - now.getTime()), body: JSON.stringify({ text: entry.text, ...files.length ? { files: files.map(file => ({ name: file.name, raw: file.bytes.toString('base64') })) } : {}, ...entry.bot ? { bot: entry.bot } : {} }) })
+export const askDraft = (entry: OutboxEntry, files: readonly FriendFile[]): Draft => ({ id: entry.id, to: entry.friend, kind: 'ask', at: Date.parse(entry.at), ttl: OUTBOX_MS, body: JSON.stringify({ text: entry.text, ...files.length ? { files: files.map(file => ({ name: file.name, raw: file.bytes.toString('base64') })) } : {}, ...entry.bot ? { bot: entry.bot } : {} }) })
 
 export function readAsk(body: string): { text: string; files: FriendFile[]; bot?: string } | undefined {
   try {
