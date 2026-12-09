@@ -146,10 +146,13 @@ test('the composer + only attaches files, and the room has no sidebar, title pil
   await expect(page.getByTestId('computer-controls-open')).toHaveCount(0)
   await expect(page.getByTestId('composer-web')).toHaveCount(0)
   await expect(page.locator('.bots-write .chat-add-menu:not(.chat-mention-menu)')).toHaveCount(0)
-  await expect(page.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
-  const chooser = page.waitForEvent('filechooser')
+  await expect(page.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Add to conversation')
   await page.getByTestId('bots-input-add').click()
+  await expect(page.getByTestId('composer-menu').getByRole('menuitem')).toHaveText(['Attach files', 'Attach photos'])
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByTestId('composer-add-file').click()
   await chooser
+  await expect(page.getByTestId('composer-menu')).toHaveCount(0)
   await expect(page.locator(':popover-open')).toHaveCount(0)
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bots-memory', 'app-sidebar', 'topbar']) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect(page.locator('.bots-memory')).toHaveCount(0)
@@ -246,7 +249,7 @@ test('conversation keeps narration between compact activity groups and shows vis
   expect(await page.locator('.bots-thread').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
   await screenshot('ui-conversation-activity-compact.png')
 })
-test('request errors keep readable padding and show one plain line with no details, copy or retry in both themes', async () => {
+test('request errors show one plain line inside the thread with send again and no details or copy in both themes', async () => {
   await expect.poll(() => list.evaluate(() => window.engram.botsList()).then(() => true, () => false)).toBe(true)
   const bot = await createBot(paths, { name: 'Request error check' })
   await app.evaluate(({ ipcMain }) => {
@@ -260,27 +263,37 @@ test('request errors keep readable padding and show one plain line with no detai
   await page.getByTestId('bots-input').press('Enter')
   const raw = '[codex] {"type":"error","error":{"code":"invalid_json_schema","message":"Invalid schema for response_format: Missing text."},"status":400}'
   await sendEngramEvent(app, { type: 'chat:error', channel: `bot-${bot.id}`, message: raw })
-  const error = page.locator('.bubble-msg.error')
+  const error = page.getByTestId('bubble-failed')
   const line = 'Something went wrong and this one did not finish. Say it once more and I will try again.'
-  const plain = async () => {
-    await expect(error).toHaveText(line)
+  const plain = async (again: string[]) => {
+    await expect(error.locator('p')).toHaveText(line)
     await expect(error).not.toContainText(/invalid_json_schema|response_format|codex|400/)
-    await expect(error.locator('pre, details, summary, button')).toHaveCount(0)
+    await expect(error.locator('pre, details, summary')).toHaveCount(0)
+    await expect(error.getByRole('button')).toHaveText(again)
+    await expect(page.locator('.bubble-msg.assistant')).toHaveCount(0)
     await expect(page.getByTestId('answer-outage-retry')).toHaveCount(0)
   }
-  await plain()
+  await plain(['Send again'])
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-    expect(await error.evaluate(node => ({ padding: parseFloat(getComputedStyle(node).paddingLeft), fits: node.scrollWidth <= node.clientWidth }))).toEqual({ padding: 16, fits: true })
+    expect(await error.evaluate(node => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--danger-text)'
+      node.append(probe)
+      const danger = getComputedStyle(probe).color
+      probe.remove()
+      const box = node.getBoundingClientRect(), thread = node.closest('.bots-thread')!.getBoundingClientRect()
+      return { danger: getComputedStyle(node.querySelector('p')!).color === danger, fits: node.scrollWidth <= node.clientWidth && box.left >= thread.left && box.right <= thread.right }
+    })).toEqual({ danger: true, fits: true })
     await screenshot(`ui-request-error-${theme}.png`)
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: raw, at: new Date().toISOString() })
   await page.reload()
   await expect(page.getByTestId('room-view')).toBeAttached()
-  await plain()
+  await plain([])
 })
-test('"@" opens no app menu: the words stay as typed and are sent as written', async () => {
+test('"@" lists teammates and never apps: the words stay as typed and are sent as written', async () => {
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('apps:list')
     ipcMain.handle('apps:list', () => [
@@ -296,20 +309,27 @@ test('"@" opens no app menu: the words stay as typed and are sent as written', a
   await windowSize(app, page, 1280, 800)
   const composer = page.getByTestId('bots-input')
   const menu = page.getByTestId('bots-input-mentions'), named = page.getByTestId('bots-input-named')
+  const options = page.getByTestId('mention-option')
+  const bots = await list.evaluate(() => window.engram.botsList().then(all => all.map(one => one.name)))
   const none = async () => {
     await expect(menu).toHaveCount(0)
     await expect(named).toHaveCount(0)
-    await expect(page.locator('.bots-write').getByRole('option')).toHaveCount(0)
+    for (const name of await options.allTextContents()) expect(bots).toContain(name)
+    await expect(page.locator('.bots-write').getByRole('option', { name: /Outlook|OneNote|Excel/ })).toHaveCount(0)
     await expect(page.locator('.chat-mention-menu, .chat-mention-chip, .chat-add-menu')).toHaveCount(0)
   }
   await composer.fill('')
   await composer.pressSequentially('sort it @o')
+  await expect(options.first()).toBeVisible()
   await none()
   await composer.press('ArrowDown')
   await expect(composer).toHaveValue('sort it @o')
   await composer.pressSequentially('utlook and @')
+  await expect(options.first()).toBeVisible()
   await none()
   await expect(composer).toHaveValue('sort it @outlook and @')
+  await composer.press('Escape')
+  await expect(page.getByTestId('mention-list')).toHaveCount(0)
   await composer.press('Enter')
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last()).toHaveText('sort it @outlook and @')
   await expect(composer).toHaveValue('')
