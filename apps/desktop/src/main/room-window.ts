@@ -1,8 +1,9 @@
 import type { BrowserWindow, WebContents } from 'electron'
+import { heldWindows } from './held-window.js'
 
 export interface RoomShell { make(): BrowserWindow; load(win: BrowserWindow, hash: string): Promise<void>; hidden?: boolean }
 
-const rooms = new Map<string, BrowserWindow>()
+const rooms = heldWindows<string, BrowserWindow>(room => { leave(room); registered() })
 const focusListeners = new Set<(room: string) => void>()
 let shell: RoomShell | undefined
 const windowListeners = new Set<(rooms: string[]) => void>()
@@ -12,10 +13,10 @@ let mainFront = false
 
 export const setRoomShell = (given: RoomShell): void => { shell = given }
 export const onRoomFocus = (listener: (room: string) => void): void => { focusListeners.add(listener) }
-export const isRoomWindow = (contents: WebContents): boolean => [...rooms.values()].some(win => !win.isDestroyed() && win.webContents === contents)
-export const roomWindows = (): string[] => [...rooms.keys()]
+export const isRoomWindow = (contents: WebContents): boolean => rooms.values().some(win => win.webContents === contents)
+export const roomWindows = (): string[] => rooms.entries().map(([room]) => room)
 export const onRoomWindows = (listener: (rooms: string[]) => void): void => { windowListeners.add(listener) }
-const detached = (room: string): boolean => { const win = rooms.get(room); return !!win && !win.isDestroyed() }
+const detached = (room: string): boolean => !!rooms.get(room)
 export const roomFocused = (room: string): boolean => front === room && detached(room) || shown === room && (mainFront || !!shell?.hidden)
 const toFront = (room: string) => { front = room; for (const listener of focusListeners) listener(room) }
 const leave = (room: string) => { if (front === room) front = undefined }
@@ -37,7 +38,7 @@ export function mainRoomFocus(focused: boolean): void {
 
 export async function openRoom(room: string): Promise<void> {
   const open = rooms.get(room)
-  if (open && !open.isDestroyed()) {
+  if (open) {
     toFront(room)
     if (shell?.hidden) return
     if (open.isMinimized()) open.restore()
@@ -52,7 +53,6 @@ export async function openRoom(room: string): Promise<void> {
   win.on('focus', () => toFront(room))
   win.on('blur', () => leave(room))
   win.on('minimize', () => leave(room))
-  win.on('closed', () => unregister(room, win))
   try {
     await shell.load(win, `room/${encodeURIComponent(room)}`)
     if (!win.isDestroyed()) toFront(room)

@@ -4,6 +4,7 @@ import type { DesktopBindingDto, DesktopWindowDto } from '../shared/desktop.js'
 import { DesktopHost } from './desktop-host.js'
 import { agentBrowserPids } from './agent-browser.js'
 import { flog } from './flog.js'
+import { heldWindow } from './held-window.js'
 import { broadcast } from './engine-health.js'
 
 export interface DesktopBinding extends DesktopBindingDto { previewPaused?: boolean; aliases?: string[]; window: string; pid: number; host: DesktopHost; stopped: boolean; revision: number }
@@ -63,7 +64,7 @@ export function desktopRestoring(): boolean { return hiddenApps.size > 0 || rest
 const bindings = new Map<string, Binding>()
 const choices = new Map<string, number>()
 let generation = 0
-let owner: BrowserWindow | undefined
+const owner = heldWindow<BrowserWindow>(() => { void closeDesktopAccess() })
 let releaseControl: (lane: string, reason: string) => void = () => undefined
 const LANE = /^bot-[a-zA-Z0-9_-]{1,140}$/
 export function setDesktopReleaseHook(hook: typeof releaseControl): void { releaseControl = hook }
@@ -81,8 +82,7 @@ export function setDesktopLaneWorking(test: typeof laneWorking): void { laneWork
 export function desktopBinding(lane: string): Binding | undefined { return bindings.get(lane) }
 export function desktopChanged(): void { changed() }
 export function setDesktopOwner(window: BrowserWindow): void {
-  owner = window
-  window.on('closed', closeDesktopAccess)
+  owner.set(window)
   window.webContents.on('render-process-gone', closeDesktopAccess)
   window.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) closeDesktopAccess() })
   const visibility = () => broadcast({ type: 'desktop:visibility', visible: desktopVisible() })
@@ -91,7 +91,7 @@ export function setDesktopOwner(window: BrowserWindow): void {
   window.on('minimize', visibility)
   window.on('restore', visibility)
 }
-export function desktopOwner(): BrowserWindow | undefined { return owner && !owner.isDestroyed() ? owner : undefined }
+export function desktopOwner(): BrowserWindow | undefined { return owner.get() }
 export function desktopVisible(): boolean { const window = desktopOwner(); return Boolean(window?.isVisible() && !window.isMinimized()) }
 const changed = () => broadcast({ type: 'desktop:changed' })
 export function desktopBindings(): DesktopBindingDto[] {

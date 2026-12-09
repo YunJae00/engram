@@ -2,6 +2,7 @@ import { app, BrowserWindow, screen, type BrowserWindowConstructorOptions, type 
 import { join } from 'node:path'
 import type { DesktopControlStatusDto } from '../shared/desktop.js'
 import type { EngramEvent } from '../shared/types.js'
+import { heldWindow, heldWindows } from './held-window.js'
 import { allowNavigation } from './security.js'
 
 const PILL_WIDTH = 480
@@ -13,16 +14,15 @@ const TOPMOST_REASSERT_MS = 5000
 const REBUILD_DEBOUNCE_MS = 200
 const BOOT_WORD_CSS = '#boot{display:none!important}'
 
-interface GlowWindow { win: BrowserWindow; bounds: Rectangle }
 interface Point { x: number; y: number }
 
-let glows: GlowWindow[] = []
-let pill: BrowserWindow | null = null
+const glows = heldWindows<Rectangle, BrowserWindow>()
+const pill = heldWindow<BrowserWindow>()
 let status: DesktopControlStatusDto = { state: 'idle' }
 let shown = false
 let hooked = false
 let lastPoint: Point | null = null
-const ready = new Set<BrowserWindow>()
+const ready = new WeakSet<BrowserWindow>()
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let topTimer: ReturnType<typeof setInterval> | null = null
 let rebuildTimer: ReturnType<typeof setTimeout> | null = null
@@ -36,24 +36,28 @@ function statusEvent(): EngramEvent {
   return { type: 'desktop:control', control: status }
 }
 
-function send(win: BrowserWindow | null, event: EngramEvent): void {
+function glowBounds(win: BrowserWindow): Rectangle | undefined {
+  return glows.entries().find(([, one]) => one === win)?.[0]
+}
+
+function send(win: BrowserWindow | undefined, event: EngramEvent): void {
   if (!win || win.isDestroyed()) return
   if (event.type === 'desktop:control' && event.control.application) {
-    const glow = glows.find((one) => one.win === win)
+    const bounds = glowBounds(win)
     const application = event.control.application
-    if (glow) event = { ...event, control: { ...event.control, application: { ...application, bounds: { ...application.bounds, x: application.bounds.x - glow.bounds.x, y: application.bounds.y - glow.bounds.y } } } }
+    if (bounds) event = { ...event, control: { ...event.control, application: { ...application, bounds: { ...application.bounds, x: application.bounds.x - bounds.x, y: application.bounds.y - bounds.y } } } }
   }
   win.webContents.send('engram:event', event)
 }
 
 function broadcast(event: EngramEvent): void {
-  for (const glow of glows) send(glow.win, event)
-  send(pill, event)
+  for (const win of glows.values()) send(win, event)
+  send(pill.get(), event)
 }
 
 function liveWindows(): BrowserWindow[] {
-  const all = [...glows.map((glow) => glow.win), ...(pill ? [pill] : [])]
-  return all.filter((win) => !win.isDestroyed())
+  const top = pill.get()
+  return [...glows.values(), ...(top ? [top] : [])]
 }
 
 function harden(contents: WebContents): void {
@@ -102,17 +106,18 @@ function windowOptions(bounds: Rectangle): BrowserWindowConstructorOptions {
 }
 
 function fit(win: BrowserWindow): void {
-  const glow = glows.find((one) => one.win === win)
-  if (glow) win.setBounds({ ...glow.bounds, height: Math.max(1, glow.bounds.height - 1) })
+  const bounds = glowBounds(win)
+  if (bounds) win.setBounds({ ...bounds, height: Math.max(1, bounds.height - 1) })
 }
 
 function reveal(win: BrowserWindow): void {
   if (win.isDestroyed()) return
-  if (status.application?.nativeFrame && glows.some(one => one.win === win)) { win.hide(); return }
+  if (status.application?.nativeFrame && glowBounds(win)) { win.hide(); return }
   win.showInactive()
   win.setAlwaysOnTop(true, 'screen-saver')
   fit(win)
-  if (pill && win !== pill && !pill.isDestroyed() && pill.isVisible()) pill.setAlwaysOnTop(true, 'screen-saver')
+  const top = pill.get()
+  if (top && win !== top && top.isVisible()) top.setAlwaysOnTop(true, 'screen-saver')
 }
 
 function createWindow(bounds: Rectangle, hash: string): BrowserWindow {
@@ -152,18 +157,17 @@ function pillBounds(): Rectangle {
 }
 
 function placePill(): void {
-  if (!pill || pill.isDestroyed()) return
-  pill.setBounds(pillBounds())
+  pill.get()?.setBounds(pillBounds())
 }
 
 function build(): void {
-  if (!status.application?.nativeFrame && glows.length === 0) for (const display of screen.getAllDisplays()) {
+  if (!status.application?.nativeFrame && !glows.values().length) for (const display of screen.getAllDisplays()) {
     const bounds = display.bounds
     const win = createWindow({ ...bounds, height: Math.max(1, bounds.height - 1) }, 'overlay')
     win.setIgnoreMouseEvents(true)
-    glows.push({ win, bounds })
+    glows.set(bounds, win)
   }
-  pill ??= createWindow(pillBounds(), 'overlay-pill')
+  if (!pill.get()) pill.set(createWindow(pillBounds(), 'overlay-pill'))
 }
 
 function showAll(): void {
@@ -179,14 +183,15 @@ function stopTimers(): void {
 
 function sendPointer(point: Point, press?: boolean): void {
   if (status.application) return
-  const previous = lastPoint && glows.find((glow) => contains(glow.bounds, lastPoint!))
+  const previous = lastPoint && glows.entries().find(([bounds]) => contains(bounds, lastPoint!))
   lastPoint = point
-  const target = glows.find((glow) => contains(glow.bounds, point))
+  const target = glows.entries().find(([bounds]) => contains(bounds, point))
   if (!target) return
-  if (previous && previous !== target) send(previous.win, { type: 'desktop:control', control: { state: 'idle' } })
-  if (previous && previous !== target) send(previous.win, statusEvent())
-  const local = { x: point.x - target.bounds.x, y: point.y - target.bounds.y }
-  send(target.win, press === undefined ? { type: 'desktop:pointer', ...local } : { type: 'desktop:pointer', ...local, press })
+  const [bounds, win] = target
+  if (previous && previous[1] !== win) send(previous[1], { type: 'desktop:control', control: { state: 'idle' } })
+  if (previous && previous[1] !== win) send(previous[1], statusEvent())
+  const local = { x: point.x - bounds.x, y: point.y - bounds.y }
+  send(win, press === undefined ? { type: 'desktop:pointer', ...local } : { type: 'desktop:pointer', ...local, press })
 }
 
 function pollPointer(): void {
@@ -218,9 +223,8 @@ function destroyAll(): void {
   if (rebuildTimer) clearTimeout(rebuildTimer)
   rebuildTimer = null
   for (const win of liveWindows()) win.destroy()
-  glows = []
-  pill = null
-  ready.clear()
+  glows.clear()
+  pill.set(undefined)
   lastPoint = null
 }
 
@@ -265,17 +269,17 @@ export function showControlOverlay(next: DesktopControlStatusDto): void {
 }
 
 export async function prepareControlOverlay(next: DesktopControlStatusDto): Promise<string> {
-  const held = pill
-  if (shown && held && !held.isDestroyed() && ready.has(held) && held.isVisible() && status.state === 'running' && status.lane === next.lane && !status.application === !next.application) {
+  const held = pill.get()
+  if (shown && held && ready.has(held) && held.isVisible() && status.state === 'running' && status.lane === next.lane && !status.application === !next.application) {
     const same: DesktopControlStatusDto = { ...next, state: 'running', ...(status.inputActive === undefined ? {} : { inputActive: status.inputActive }) }
     if (JSON.stringify(same) === JSON.stringify(status)) placePill()
     else updateControlOverlay(same)
     return held.getNativeWindowHandle().readBigUInt64LE().toString()
   }
   showControlOverlay({ ...next, state: 'running' })
-  const expected = pill
+  const expected = pill.get()
   const deadline = Date.now() + 30000
-  while (shown && pill === expected && expected && !expected.isDestroyed()) {
+  while (shown && expected && pill.get() === expected) {
     if (ready.has(expected) && expected.isVisible()) return expected.getNativeWindowHandle().readBigUInt64LE().toString()
     if (Date.now() >= deadline) break
     await new Promise((resolve) => setTimeout(resolve, 25))

@@ -20,6 +20,7 @@ import { nativeBrowserEnabled, nativeBrowserRunning } from './native-browser.js'
 import { closeCodexSessions } from './engine-codex.js'
 import { autoImportSession } from './browser-import.js'
 import { flog, initLog } from './flog.js'
+import { heldWindow, liveWindow } from './held-window.js'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { quitGuard } from './quit-guard.js'
 import { logResponsiveness, watchResponsiveness } from './performance-health.js'
@@ -77,10 +78,11 @@ if (!singleInstance) {
 }
 
 function surfaceMain(): void {
-  if (!mainWin || mainWin.isDestroyed()) return
-  if (mainWin.isMinimized()) mainWin.restore()
-  mainWin.show()
-  mainWin.focus()
+  const win = mainWin.get()
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
 }
 setTaskSurface(room => {
   if (roomWindows().includes(room)) void openRoom(room).catch(error => flog('room', error))
@@ -89,8 +91,8 @@ setTaskSurface(room => {
 
 if (process.env['ENGRAM_HIDDEN'] !== '1') setBadgeHost({
   setCount: total => { app.setBadgeCount(total) },
-  flash: () => { if (process.platform === 'win32' && mainWin && !mainWin.isDestroyed()) { mainWin.once('focus', () => mainWin?.flashFrame(false)); mainWin.flashFrame(true) } },
-  focused: () => !!mainWin && !mainWin.isDestroyed() && mainWin.isFocused(),
+  flash: () => { const win = mainWin.get(); if (process.platform === 'win32' && win) { win.once('focus', () => liveWindow(win)?.flashFrame(false)); win.flashFrame(true) } },
+  focused: () => !!mainWin.get()?.isFocused(),
 })
 
 fixMacPath()
@@ -121,9 +123,9 @@ const isHidden = process.env['ENGRAM_HIDDEN'] === '1'
 if (isHidden) for (const off of ['disable-renderer-backgrounding', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(off)
 if (friendLoopback()) app.commandLine.appendSwitch('allow-loopback-in-peer-connection')
 
-let mainWin: BrowserWindow | null = null
+const mainWin = heldWindow<BrowserWindow>()
 let noteStall: (ms: number) => void = () => undefined
-let quickWin: BrowserWindow | null = null
+const quickWin = heldWindow<BrowserWindow>()
 let quickOpening = false
 let quickAnchor: Electron.Rectangle | null = null
 let tray: TrayHandle | null = null
@@ -208,7 +210,7 @@ async function createMainWindow(hash?: string): Promise<void> {
     } catch {
     }
   }
-  mainWin = new BrowserWindow({
+  const win = new BrowserWindow({
     ...MAIN_SIZE,
     minWidth: 320,
     minHeight: 480,
@@ -218,61 +220,63 @@ async function createMainWindow(hash?: string): Promise<void> {
     ...(framelessOk ? windowFrame() : {}),
     webPreferences,
   })
-  attachNativeLayout(mainWin)
-  setDesktopOwner(mainWin)
+  mainWin.set(win)
+  attachNativeLayout(win)
+  setDesktopOwner(win)
   try {
     rmSync(FRAME_ATTEMPT(), { force: true })
   } catch {
   }
   if (!isHidden) {
-    placeWindow(mainWin, await loadWindowState('main-window'))
-    keepWindowState(mainWin, 'main-window')
-    mainWin.once('ready-to-show', () => {
-      if (!quitting && mainWin && !mainWin.isDestroyed()) mainWin.show()
+    placeWindow(win, await loadWindowState('main-window'))
+    keepWindowState(win, 'main-window')
+    win.once('ready-to-show', () => {
+      if (!quitting && !win.isDestroyed()) win.show()
     })
   }
-  hardenWebContents(mainWin.webContents)
+  hardenWebContents(win.webContents)
   nativeTheme.on('updated', () => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (win.isDestroyed() || win === quickWin) continue
-      win.setBackgroundColor(appGround())
+    for (const one of BrowserWindow.getAllWindows()) {
+      if (one.isDestroyed() || one === quickWin.get()) continue
+      one.setBackgroundColor(appGround())
       if (framelessOk && process.platform !== 'darwin') {
-        try { win.setTitleBarOverlay({ ...titleBarColors(), height: 40 }) } catch { }
+        try { one.setTitleBarOverlay({ ...titleBarColors(), height: 40 }) } catch { }
       }
     }
   })
-  mainWin.webContents.on('render-process-gone', (_e, details) => {
+  win.webContents.on('render-process-gone', (_e, details) => {
     console.error('renderer gone:', details.reason)
-    if (details.reason !== 'clean-exit' && !quitting && mainWin && !mainWin.isDestroyed()) {
-      void loadRenderer(mainWin)
+    if (details.reason !== 'clean-exit' && !quitting && !win.isDestroyed()) {
+      void loadRenderer(win)
     }
   })
-  mainWin.webContents.on('unresponsive', () => {
+  win.webContents.on('unresponsive', () => {
     stopDesktopControl('Openus stopped responding. Computer control was stopped.')
     logResponsiveness('renderer-unresponsive')
   })
-  mainWin.webContents.on('responsive', () => logResponsiveness('renderer-responsive'))
-  noteStall = recordStalls(mainWin.webContents)
-  mainWin.on('enter-full-screen', () => broadcast({ type: 'window:fullscreen', value: true }))
+  win.webContents.on('responsive', () => logResponsiveness('renderer-responsive'))
+  noteStall = recordStalls(win.webContents)
+  win.on('enter-full-screen', () => broadcast({ type: 'window:fullscreen', value: true }))
   const focused = (value: boolean) => { broadcast({ type: 'window:focus', value }); mainFocus(value); mainRoomFocus(value) }
-  mainWin.on('focus', () => focused(true)).on('blur', () => focused(false))
-  mainWin.webContents.on('did-finish-load', () => focused(mainWin?.isFocused() ?? false))
-  mainWin.on('leave-full-screen', () => broadcast({ type: 'window:fullscreen', value: false }))
-  mainWin.on('close', (event) => {
+  win.on('focus', () => focused(true)).on('blur', () => focused(false))
+  win.webContents.on('did-finish-load', () => focused(win.isFocused() ?? false))
+  win.on('leave-full-screen', () => broadcast({ type: 'window:fullscreen', value: false }))
+  win.on('close', (event) => {
     stopDesktopControl('Openus was closed.')
     abortAllChat('panel')
     if (!quitting && !isHidden) {
       event.preventDefault()
-      mainWin?.hide()
+      win.hide()
     }
   })
-  await loadRenderer(mainWin, hash)
+  await loadRenderer(win, hash)
 }
 
 function showMainWindow(): void {
-  if (!mainWin) return
-  mainWin.show()
-  mainWin.focus()
+  const win = mainWin.get()
+  if (!win) return
+  win.show()
+  win.focus()
 }
 
 async function toggleQuickCapture(): Promise<void> {
@@ -280,17 +284,18 @@ async function toggleQuickCapture(): Promise<void> {
   const point = screen.getCursorScreenPoint()
   const bounds = quickBotBounds(point, screen.getDisplayNearestPoint(point).workArea)
   quickAnchor = bounds
-  if (quickWin && !quickWin.isDestroyed()) {
-    if (quickWin.isVisible()) quickWin.hide()
+  const open = quickWin.get()
+  if (open) {
+    if (open.isVisible()) open.hide()
     else {
-      quickWin.setBounds(bounds)
-      quickWin.show()
-      quickWin.focus()
+      open.setBounds(bounds)
+      open.show()
+      open.focus()
     }
     return
   }
   quickOpening = true
-  quickWin = new BrowserWindow({
+  const win = new BrowserWindow({
     ...bounds,
     frame: ownTitleBarIsSafe() ? false : true,
     resizable: false,
@@ -302,15 +307,15 @@ async function toggleQuickCapture(): Promise<void> {
     backgroundColor: '#00000000',
     webPreferences,
   })
-  hardenWebContents(quickWin.webContents)
-  quickWin.on('blur', () => { if (quickWin && !quickFileDialogOpen(quickWin.webContents.id)) quickWin.hide() })
-  quickWin.on('closed', () => { quickWin = null })
+  quickWin.set(win)
+  hardenWebContents(win.webContents)
+  win.on('blur', () => { if (!win.isDestroyed() && !quickFileDialogOpen(win.webContents.id)) win.hide() })
   try {
-    await loadRenderer(quickWin, 'quick')
-    quickWin.show()
-    quickWin.focus()
+    await loadRenderer(win, 'quick')
+    win.show()
+    win.focus()
   } catch (error) {
-    quickWin?.destroy()
+    if (!win.isDestroyed()) win.destroy()
     flog('quick-bot', error)
   } finally { quickOpening = false }
 }
@@ -386,17 +391,18 @@ function registerBaseIpc(): void {
     load: loadRenderer,
     hidden: isHidden,
   })
-  registerAppReset(() => mainWin, () => { quitting = true; app.relaunch(); app.quit() })
+  registerAppReset(() => mainWin.get() ?? null, () => { quitting = true; app.relaunch(); app.quit() })
   ipcMain.handle('quick:show', () => toggleQuickCapture())
   ipcMain.handle('settings:open', () => { surfaceMain(); broadcast({ type: 'brain:setup' }) })
-  ipcMain.handle('quick:openApp', event => { if (event.sender.id !== quickWin?.webContents.id) return; quickWin.hide(); surfaceMain() })
+  ipcMain.handle('quick:openApp', event => { const win = quickWin.get(); if (!win || event.sender.id !== win.webContents.id) return; win.hide(); surfaceMain() })
   ipcMain.handle('quick:layout', (event, requested: unknown) => {
-    if (!quickWin || event.sender.id !== quickWin.webContents.id || !quickAnchor || typeof requested !== 'number' || !Number.isFinite(requested)) return
+    const win = quickWin.get()
+    if (!win || event.sender.id !== win.webContents.id || !quickAnchor || typeof requested !== 'number' || !Number.isFinite(requested)) return
     const area = screen.getDisplayMatching(quickAnchor).workArea
     const height = Math.min(Math.max(88, Math.round(requested)), 320, area.height - 24)
-    quickWin.setBounds({ ...quickAnchor, y: Math.max(area.y + 12, quickAnchor.y + quickAnchor.height - height), height })
+    win.setBounds({ ...quickAnchor, y: Math.max(area.y + 12, quickAnchor.y + quickAnchor.height - height), height })
   })
-  ipcMain.on('quick:hide', () => quickWin?.hide())
+  ipcMain.on('quick:hide', () => quickWin.get()?.hide())
   ipcMain.on('ui:longtask', (_e, ms: unknown) => { if (typeof ms === 'number' && ms >= 200) { flog('renderer-longtask', `${Math.round(ms)}ms`); noteStall(ms) } })
 
   ipcMain.handle('update:install', () => {
@@ -454,7 +460,8 @@ function registerBaseIpc(): void {
       await writeFile(join(ctx.paths.inbox, `${stamp}-first-capture.md`), normalizeCapture(payload.firstCapture) + '\n')
       runPipelineAsync(ctx, 'librarian: first capture')
     }
-    if (mainWin) await loadRenderer(mainWin)
+    const win = mainWin.get()
+    if (win) await loadRenderer(win)
     if (detectApiKeyEnv().length > 0) console.warn('API key env vars detected — subscription CLIs will be billed via API!')
   })
 }

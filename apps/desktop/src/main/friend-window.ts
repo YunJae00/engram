@@ -1,12 +1,18 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import { channelEnd, type Channel, type Transport } from 'core'
+import { heldWindow } from './held-window.js'
 import { FRIEND_PORTS, type LinkCall, type LinkPost, type LinkRequest, type SavedPeer, type WireOffer } from '../shared/friend-link.js'
 
 export const friendLoopback = (): boolean => !app.isPackaged && process.env['ENGRAM_FRIEND_LOOPBACK'] === '1'
 const CALL_MS = 15_000, DIAL_MS = 20_000
 
-let win: BrowserWindow | undefined, loading: Promise<BrowserWindow> | undefined, lastCall = 0
+const win = heldWindow<BrowserWindow>(() => {
+  ipcMain.removeListener('friend-link:post', posted)
+  loading = undefined
+  for (const handle of [...ends.keys(), ...opened.keys()]) received({ event: 'closed', handle })
+})
+let loading: Promise<void> | undefined, lastCall = 0
 const calls = new Map<number, (post: Extract<LinkPost, { id: number }>) => void>()
 const ends = new Map<number, ReturnType<typeof channelEnd>>()
 type Open = { binding: string; remote: string; peer: string }
@@ -24,31 +30,26 @@ function received(post: LinkPost): void {
   ends.delete(post.handle)
 }
 
-function page(): Promise<BrowserWindow> {
-  loading ??= (async () => {
+async function page(): Promise<BrowserWindow> {
+  await (loading ??= (async () => {
     const ses = session.fromPartition('persist:friend-link')
     ses.setPermissionRequestHandler((_contents, _permission, done) => done(false))
-    ses.setPermissionCheckHandler((contents, permission) => permission === 'media' && !!win && contents?.id === win.webContents.id)
+    ses.setPermissionCheckHandler((contents, permission) => permission === 'media' && !!contents && contents.id === win.get()?.webContents.id)
     const made = new BrowserWindow({ show: false, webPreferences: { session: ses, preload: join(import.meta.dirname, '../preload/friend-link.mjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false, webSecurity: true } })
-    win = made
+    win.set(made)
     made.webContents.setWebRTCUDPPortRange(FRIEND_PORTS)
     ipcMain.on('friend-link:post', posted)
     made.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     made.webContents.on('will-navigate', event => event.preventDefault())
-    made.on('closed', () => {
-      ipcMain.removeListener('friend-link:post', posted)
-      win = undefined
-      loading = undefined
-      for (const handle of [...ends.keys(), ...opened.keys()]) received({ event: 'closed', handle })
-    })
     if (process.env['ELECTRON_RENDERER_URL']) await made.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/friend-link.html`)
     else await made.loadFile(join(import.meta.dirname, '../renderer/friend-link.html'))
-    return made
-  })()
-  return loading
+  })())
+  const made = win.get()
+  if (!made) throw new Error('The link page closed.')
+  return made
 }
 
-const posted = (event: Electron.IpcMainEvent, post: LinkPost): void => { if (win && event.sender.id === win.webContents.id) received(post) }
+const posted = (event: Electron.IpcMainEvent, post: LinkPost): void => { if (event.sender.id === win.get()?.webContents.id) received(post) }
 
 async function call(work: LinkRequest): Promise<{ handle: number; local?: WireOffer }> {
   const target = await page(), id = ++lastCall
@@ -59,7 +60,7 @@ async function call(work: LinkRequest): Promise<{ handle: number; local?: WireOf
   })
 }
 
-const tell = (work: Exclude<LinkCall, { id: number }>): void => { win?.webContents.send('friend-link:call', work) }
+const tell = (work: Exclude<LinkCall, { id: number }>): void => { win.get()?.webContents.send('friend-link:call', work) }
 
 const opening = (handle: number): Promise<Open | undefined> => new Promise(resolve => opened.set(handle, resolve))
 
