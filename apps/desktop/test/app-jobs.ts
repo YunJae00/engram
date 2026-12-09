@@ -195,8 +195,8 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   await core.teamTool(paths, () => undefined).run({ add: [{ name: 'Haneul', role: 'research' }, { name: 'Doyun', role: 'spreadsheets' }, { name: 'Bora', role: 'copy' }] }, { task: '' })
   await tools.find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }, { who: 'Doyun', brief: '피그마 새 기능 표를 엑셀 파일로 만들기', make: true }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기', after: 'Haneul' } }, { task: ask })
   const pick = (name: string) => world.jobs.slice(from).find(job => job.system.startsWith(`You are ${name},`))
-  await vi.waitFor(() => { if (!pick('Haneul') || !pick('Doyun') || !pick('Bora')) throw new Error('teammates still starting') }, { timeout: 30_000, interval: 50 })
-  await vi.waitFor(async () => { const task = (await core.listTasks(paths)).find(one => one.id === created.id); if (!task?.team?.members.every(m => ['done', 'failed', 'stopped', 'released'].includes(m.state))) throw new Error('parts still working') }, { timeout: 30_000, interval: 50 })
+  await vi.waitFor(() => { if (!pick('Haneul') || !pick('Doyun') || !pick('Bora')) throw new Error('teammates still starting') })
+  await vi.waitFor(async () => { const task = (await core.listTasks(paths)).find(one => one.id === created.id); if (!task?.team?.members.every(m => ['done', 'failed', 'stopped', 'released'].includes(m.state))) throw new Error('parts still working') })
   await team.turnEnded(channel)
   const task = (await core.listTasks(paths)).find(one => one.id === created.id)!
   return { reading: pick('Haneul')!, maker: pick('Doyun')!, handed: pick('Bora')!, task }

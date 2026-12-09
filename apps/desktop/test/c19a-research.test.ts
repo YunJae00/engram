@@ -125,7 +125,7 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     await vi.waitFor(async () => expect((await members()).map(one => one.state)).toEqual(['working', 'working', 'working']))
     expect(JSON.parse(await steer.run({ ask: '태안 보령 서천 군산 오늘 해 지는 시각', add: parts(['군산']) }, { task: '' })).started).toHaveLength(1)
     const seen = await done
-    await vi.waitFor(async () => expect((await members()).map(one => one.state)).toEqual(['done', 'done', 'done', 'done']), { timeout: 40_000 })
+    await vi.waitFor(async () => expect((await members()).map(one => one.state)).toEqual(['done', 'done', 'done', 'done']))
     expect(Date.now() - since).toBeLessThan(40_000)
     expect(seen.length).toBeGreaterThanOrEqual(3)
     const back = handed(await members()).reports

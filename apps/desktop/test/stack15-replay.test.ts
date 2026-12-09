@@ -80,7 +80,7 @@ describe('C5 replay', () => {
     const started = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '지민', brief }] }, { task: '' })) as { started: { who: string }[] }
     expect(started.started.map(one => one.who)).toEqual(['지민'])
     await updateTask(paths, created.id, t => { t.state = 'waiting' })
-    await vi.waitFor(() => expect(reported).toBe(1), { timeout: 5_000 })
+    await vi.waitFor(() => expect(reported).toBe(1))
     const task = (await listTasks(paths)).find(t => t.id === created.id)!, m = task.team!.members[0]!
     const answer = continuationPrompt(task, 'report')
     console.log(`[replay C5] judges=${judges} runs=${runs}\n${answer}`)

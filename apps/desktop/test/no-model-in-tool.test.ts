@@ -54,7 +54,7 @@ async function build(name: string): Promise<{ during: number; menus: string[][];
   } as Engine
   registerIpc(world.ctx)
   await host.handlers.get('chat:send')!({}, { message: ASK, botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
-  await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => !['queued', 'running'].includes(task.state))).toBe(true), { timeout: 20_000 })
+  await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => !['queued', 'running'].includes(task.state))).toBe(true))
   return { during, menus, built }
 }
 

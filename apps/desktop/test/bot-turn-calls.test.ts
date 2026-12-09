@@ -29,6 +29,6 @@ it('a bot turn in a vault past the small-vault size with no search hit makes no 
   } as Engine
   registerIpc(world.ctx)
   await host.handlers.get('chat:send')!({}, { message: '베란다 화분 마지막으로 물 준 날 언제야?', botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
-  await vi.waitFor(() => expect(calls).toContain('lead'), { timeout: 10_000 })
+  await vi.waitFor(() => expect(calls).toContain('lead'))
   expect(calls.slice(0, calls.indexOf('lead') + 1)).toEqual(['lead'])
 })

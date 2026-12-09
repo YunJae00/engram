@@ -31,7 +31,7 @@ it.each([
   try {
     registerIpc(world.ctx)
     await host.handlers.get('chat:send')!({}, { message: ask, botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
-    await vi.waitFor(() => expect(events.some(event => event.type === 'chat:done')).toBe(true), { timeout: 10_000 })
+    await vi.waitFor(() => expect(events.some(event => event.type === 'chat:done')).toBe(true))
     const line = signInMessage(korean)
     expect(calls).toHaveLength(1)
     expect(events.filter(event => event.type === 'chat:error')).toEqual([])

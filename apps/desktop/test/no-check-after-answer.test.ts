@@ -42,7 +42,7 @@ async function turn(name: string, message: string, later?: Error): Promise<{ wor
   } as Engine
   registerIpc(world.ctx)
   await host.handlers.get('chat:send')!({}, { message, botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
-  await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => !['queued', 'running'].includes(task.state))).toBe(true), { timeout: 20_000 })
+  await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => !['queued', 'running'].includes(task.state))).toBe(true))
   const saved = await readBotTranscript(world.paths, world.bot.id)
   const stored = saved.filter(one => one.role === 'assistant' && !one.error).map(one => one.text)
   return { world, menus, stored, streamed, errors: saved.filter(one => one.error).length }

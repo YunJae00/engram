@@ -57,7 +57,7 @@ const ask = async (from: { desk: Desk; paths: Parameters<typeof readBotTranscrip
     const state = last && stateTurn(last) || 'answered'
     expect(state).not.toBe('waiting')
     return state
-  }, { timeout: 20_000, interval: 10 })
+  })
 }
 const said = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => (await readBotTranscript(paths, room)).map(turn => stateTurn(turn) ?? `${turn.by?.name ?? 'me'}: ${turn.text}`)
 
@@ -162,7 +162,7 @@ it('what a friend may reach is read from the current record when a queued answer
     const first = ask(sodam, room, '책상 크기 얼마야?')
     await running
     const second = ask(sodam, room, '요즘 공방에서 뭐 끝냈어?')
-    await vi.waitFor(async () => expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(2), { timeout: 5_000, interval: 10 })
+    await vi.waitFor(async () => expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(2))
     await nuri.desk.share((await readFriends(nuri.paths)).friends[0]!, change)
     release('approve')
     await Promise.all([first, second])

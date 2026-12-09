@@ -154,7 +154,7 @@ describe('stack-18: "멈춰" during a page open or a scoped repair ends at once 
     const { job, calls, stop, stored } = await lane(`stop-${where}`, TOWNS.slice(0, 3), slow, where === 'search' ? { onSearch: halt } : { onModel: halt })
     box.stop = stop; box.calls = calls
     void job().then(() => { reported = true }, () => undefined)
-    await vi.waitFor(() => expect(stoppedAt).toBeGreaterThan(0), { timeout: 10_000 })
+    await vi.waitFor(() => expect(stoppedAt).toBeGreaterThan(0))
     await vi.waitFor(async () => expect((await stored()).every(m => m.state === 'released')).toBe(true))
     expect(Date.now() - stoppedAt).toBeLessThan(3000)
     for (const m of await stored()) expect(m.result).toBeUndefined()

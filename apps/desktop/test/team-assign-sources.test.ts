@@ -30,11 +30,11 @@ async function world(run: Run, found = (query: string): string => `results for "
     expect(tool.closes).toBeUndefined()
     expect(started.started).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능` })))
     await updateTask(paths, created.id, t => { t.state = 'waiting' })
-    await vi.waitFor(() => expect(reported).toHaveLength(1), { timeout: 10_000 })
+    await vi.waitFor(() => expect(reported).toHaveLength(1))
     const card = continuationPrompt(await task(), 'report')
     const late = async () => {
       await updateTask(paths, created.id, lateShown)
-      await vi.waitFor(() => expect(reported).toHaveLength(2), { timeout: 10_000 })
+      await vi.waitFor(() => expect(reported).toHaveLength(2))
       const card = continuationPrompt(await task(), 'report')
       return { card, back: { reports: handed(card) } }
     }

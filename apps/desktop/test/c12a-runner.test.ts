@@ -35,7 +35,7 @@ async function world(run: Run, quick?: (prompt: string) => Promise<string | unde
   const assigned = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '지아', brief }] }, { task: '' }))
   expect(assigned.started.map((one: { who: string }) => one.who)).toEqual(['지아'])
   await updateTask(paths, created.id, t => { t.state = 'waiting' })
-  await vi.waitFor(() => expect(reported).toHaveLength(1), { timeout: 3_000 })
+  await vi.waitFor(() => expect(reported).toHaveLength(1))
   const ms = reported[0]! - began
   const task = (await listTasks(paths)).find(t => t.id === created.id)!
   return { answer: task, m: task.team!.members[0]!, ms }

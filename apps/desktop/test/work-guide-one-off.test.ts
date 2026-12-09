@@ -37,7 +37,7 @@ async function answered(goal: string, question: string, answer: string) {
     const task = (await listTasks(paths)).at(-1)!
     expect(task.state).toBe(state)
     return task
-  }, { timeout: 5000 })
+  })
   const chat = (message: string) => runner.chat({ engineId: '', botId: 'bot-1', channel: 'bot-bot-1', message, history: [] })
   await chat(goal)
   expect((await settle('waiting')).question).toBe(question)
@@ -62,7 +62,7 @@ it('a Korean ask-me instruction is not learned', async () => {
 
 it('an ordinary clarifying question is still learned', async () => {
   const t = await answered('Send the weekly report to the team', 'Which recipients need approval?', 'External recipients')
-  await vi.waitFor(() => expect(t.guide()).toBe(true), { timeout: 5000 })
+  await vi.waitFor(() => expect(t.guide()).toBe(true))
   expect(t.jobs).toHaveLength(1)
   expect(t.jobs[0]!.prompt).toContain('External recipients')
 })

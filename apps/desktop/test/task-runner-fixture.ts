@@ -44,7 +44,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     const task = (await listTasks(paths)).at(-1)!
     expect(task.state).toBe(state)
     return task
-  }, { timeout: 5000 })
+  })
   return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredAsked, aborted, call, chat, settle }
 }
 
@@ -57,4 +57,4 @@ export const cards = (paths: VaultPaths, n: number, not?: string) => vi.waitFor(
   expect(task.id).not.toBe(not)
   expect(task.approvals).toHaveLength(n)
   return task
-}, { timeout: 5000 })
+})

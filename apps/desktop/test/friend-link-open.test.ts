@@ -24,7 +24,7 @@ it('a friend link opened from outside the app, even before the app is ready, arr
   friendLinkOpened('https://example.com/공방')
   friendLinkOpened(link)
   registerIpc(world.ctx)
-  await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 10_000 })
+  await vi.waitFor(() => expect(asked).toHaveLength(1))
   expect(asked[0]).toContain(link)
   expect(asked[0]).not.toContain('example.com')
   const { readBotTranscript } = await import('core')
