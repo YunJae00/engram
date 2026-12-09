@@ -98,7 +98,7 @@ it('the exchange log is listed without asking, one named friend\'s lines go with
 
 it('ask_owner returns only whether the owner agreed', async () => {
   const asked: string[] = []
-  const tool = askOwnerTool({ ask: async question => { asked.push(question); return question.includes('견적') } })
+  const tool = askOwnerTool({ ask: async question => { asked.push(question); return { agreed: question.includes('견적') } } })
   expect(JSON.parse(await tool.run({ question: '견적 금액 알려줘도 될까요?' }, { task: '' }) as string)).toEqual({ agreed: true })
   expect(JSON.parse(await tool.run({ question: '거래처 이름 알려줘도 될까요?' }, { task: '' }) as string)).toEqual({ agreed: false })
   expect(tool.facts).toBe(true)

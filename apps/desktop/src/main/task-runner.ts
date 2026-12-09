@@ -411,7 +411,10 @@ export function taskRunner(deps: {
       acquire(channel)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') t.state = 'stopped' })
       signal.addEventListener('abort', stop, { once: true })
-      try { return await this.askFor(channel, async () => 'approve', waitMs)!(what) } finally {
+      try {
+        const said = await this.askFor(channel, async () => 'approve', waitMs)!(what)
+        return said === 'approve' && (await listTasks(paths)).find(t => t.id === task.id)?.approvals.some(a => a.url === what.url && a.answer === 'approve-task') ? 'always' : said
+      } finally {
         signal.removeEventListener('abort', stop)
         await edit(task.id, t => { if (t.state === 'running') t.state = 'done' })
         owners.delete(channel)

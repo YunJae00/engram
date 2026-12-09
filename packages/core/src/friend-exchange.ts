@@ -1,9 +1,6 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { redactSecrets } from './audit-log.js'
-import { loadBots } from './bots.js'
-import { teamContext, teamDone } from './company-tools.js'
-import type { DelegatedTask } from './delegated-tasks.js'
 import { QUESTION_CHARS } from './friend-link.js'
 import type { Friend } from './friends.js'
 import { changeRecordFile, readRecordFile } from './record-file.js'
@@ -33,16 +30,7 @@ const PATH = /(?<![\w:/.\\])(?:~|\/|[A-Za-z]:\\)[^\s'"()<>]*/g
 const FILE = /(?<![\w/.:\\-])[^\s/\\'"()<>[\]]+\.[A-Za-z][A-Za-z0-9]{0,4}\b/g
 export const scrubbed = (text: string): string => redactSecrets(text).replace(PATH, '[path]').replace(FILE, '[file]')
 
-export async function sharedWith(paths: VaultPaths, friend: Friend, tasks: readonly DelegatedTask[], now: Date): Promise<string> {
-  if (!friend.scopes.includes('work')) return ''
-  const self = (await loadBots(paths)).find(bot => bot.primary)?.id ?? ''
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - SHARED_DAYS)
-  const live = await teamContext(paths, self, tasks)
-  const { done } = await teamDone(paths, localDay(from), localDay(now))
-  return scrubbed([live, ...done.length ? ['Finished, last two weeks:', ...done.map(line => `- ${line}`)] : []].filter(Boolean).join('\n'))
-}
-
-export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string }
+export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string; used?: string[]; gated?: { title: string; agreed: boolean } }
 
 const logPath = (paths: VaultPaths) => join(paths.cache, 'friend-log.jsonl')
 const writing = new Map<string, Promise<unknown>>()

@@ -1,7 +1,7 @@
 import { appendFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { appendExchange, createBot, dropExchanges, dropOutbox, fileGuard, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedWith, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
+import { appendExchange, createBot, dropExchanges, dropOutbox, fileGuard, expireOutbox, OUTBOX_MS, OUTBOX_OPEN, queueOutbox, readOutbox, resendOutbox, sendable, settleOutbox, guard, identity, initVault, keepFriend, localDay, PERSON_MEMORY, RATE_DAY, RATE_MINUTE, readExchanges, recordFacts, sharedFor, TEAM_MEMORY, type Friend, type FriendSecrets } from '../src/index.js'
 import { updateBot } from '../src/bots.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -44,11 +44,11 @@ it('what is shared holds the finished work and the live team lines and nothing p
   await recordFacts(paths, TEAM_MEMORY, [{ text: '의자 다리 네 개 깎기 끝', kind: 'done' }, { text: '/Users/sodam/공방/견적.xlsx 정리 끝 password: hinoki77', kind: 'done' }], now)
   await recordFacts(paths, PERSON_MEMORY, ['공방 열쇠는 화분 밑'], now)
   const kept = await keepFriend(paths, { key: await keyOf(), bot: '대패', owner: '누리' }, 'active') as Friend
-  const shared = await sharedWith(paths, kept, [], now)
+  const { open: shared } = await sharedFor(paths, kept, [], now)
   expect(shared).toContain('의자 다리 네 개 깎기 끝')
   expect(shared).toContain('사포 (마감 담당)')
   for (const absent of ['화분', '견적.xlsx', '/Users/sodam', 'hinoki77', '비밀 메모']) expect(shared).not.toContain(absent)
-  expect(await sharedWith(paths, { ...kept, scopes: [] }, [], now)).toBe('')
+  expect(await sharedFor(paths, { ...kept, scopes: [] }, [], now)).toEqual({ open: '', used: [], gated: [] })
 })
 
 it('one exchange is one log line with secrets redacted, a bad line is skipped on read and kept, and a delete takes no copy', async () => {

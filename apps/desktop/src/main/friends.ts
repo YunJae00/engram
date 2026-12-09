@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, isOpen, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type FriendCard, type Serve, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedWith, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, isOpen, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type FriendCard, type Serve, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedFor, gatedItem, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Exchange, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -16,7 +16,7 @@ export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 
 export interface AnswerPorts {
   engine(): Promise<{ engine: Engine; guided: boolean } | undefined>
   tasks?(): Promise<readonly DelegatedTask[]>
-  owner(room: string, friend: string, question: string, signal: AbortSignal): Promise<OwnerSaid>
+  owner(room: string, friend: Friend, question: string, signal: AbortSignal, item?: string): Promise<OwnerSaid>
   room?(room: string, turn: BotTurn): void
   left?(room: string): void
 }
@@ -29,7 +29,7 @@ export interface FriendDeskDeps {
   loopback?: boolean
   now?(): Date
   answer: AnswerPorts
-  standing?: { covers(friend: string): Promise<boolean>; keep(friend: string): Promise<void>; forget(friend: string): Promise<void> }
+  standing?: { covers(friend: string, item?: string): Promise<boolean>; keep(friend: string, item?: string): Promise<void>; forget(friend: string): Promise<void> }
   landed?(entry: OutboxEntry): void
   files?: FilePort
   image?: ImagePort
@@ -63,11 +63,11 @@ export interface FilePort {
   bytes(id: string): Promise<FriendFile>
 }
 
-const askRule = (friend: string) => ({ routineId: 'friend', kind: 'submit' as const, host: friend, fieldLabels: ['ask_peer'] })
+const askRule = (friend: string, item?: string) => item ? { routineId: 'friend-item', kind: 'submit' as const, host: friend, fieldLabels: [item] } : { routineId: 'friend', kind: 'submit' as const, host: friend, fieldLabels: ['ask_peer'] }
 export const friendStanding = (store: ApprovalsStore): NonNullable<FriendDeskDeps['standing']> => ({
-  covers: async friend => !!ruleCovers(await store.list(), askRule(friend)),
-  keep: friend => store.add(ruleFor(askRule(friend))),
-  forget: friend => store.forget(fingerprintOf(askRule(friend))),
+  covers: async (friend, item) => !!ruleCovers(await store.list(), askRule(friend, item)),
+  keep: (friend, item) => store.add(ruleFor(askRule(friend, item))),
+  forget: async friend => { for (const rule of await store.list()) if (['friend', 'friend-item'].includes(rule.routineId) && rule.host === friend.toLowerCase()) await store.forget(rule.fingerprint) },
 })
 
 export interface RoomRow { room: string; friend: string; name: string; owner: string; connected: boolean; tells: boolean; avatar?: FriendBot['avatar'] }
@@ -117,7 +117,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return refused || !friend || !bot ? { refused: refused ?? 'removed' } : { friend, bot }
   }
 
-  async function answerFriend(id: string, addressed: string, question: string, waiting: () => void, files: readonly string[]): Promise<Outcome> {
+  async function answerFriend(id: string, addressed: string, question: string, waiting: () => void, files: readonly string[], seen: Pick<Exchange, 'used' | 'gated'>): Promise<Outcome> {
     const abort = new AbortController()
     let ended: Refusal | undefined, clock: NodeJS.Timeout | undefined
     const end = (reason: Refusal) => { ended ??= reason; abort.abort() }
@@ -133,15 +133,22 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const room = roomOf(friend)
     await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name }, ...files.length ? { attachments: [...files] } : {} })
     const tick = () => { clearTimeout(clock); clock = setTimeout(() => end('no_answer'), ANSWER_MS) }
-    const ask = async (words: string): Promise<boolean> => {
+    let askFirst: string[] = []
+    const ask = async (words: string, title?: string): Promise<{ agreed: boolean; text?: string } | { refused: string; askFirst: string[] }> => {
+      const item = title === undefined ? undefined : await gatedItem(deps.paths, friend.id, title)
+      if (title !== undefined && !item) return { refused: 'No ask-first item has that title.', askFirst }
+      const agreed = (text?: string) => { if (item) seen.gated = { title: item.title, agreed: true }; return { agreed: true, ...text === undefined ? {} : { text } } }
+      if (item && await deps.standing?.covers(friend.id, item.id)) return agreed(item.text)
       clearTimeout(clock)
       waiting()
       const owner = new AbortController(), wait = setTimeout(() => owner.abort(), OWNER_MS)
       abort.signal.addEventListener('abort', () => owner.abort(), { once: true })
-      const said = await deps.answer.owner(room, friend.name, words, owner.signal).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
-      if (said === 'approve' || said === 'always') { tick(); return true }
+      const said = await deps.answer.owner(room, friend, words, owner.signal, item?.title).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
+      if (item) seen.gated = { title: item.title, agreed: said === 'approve' || said === 'always' }
+      if (said === 'always' && item) await deps.standing?.keep(friend.id, item.id)
+      if (said === 'approve' || said === 'always') { tick(); return agreed(item?.text) }
       end(said === 'later' || owner.signal.aborted ? 'no_answer' : 'declined')
-      return false
+      return { agreed: false }
     }
     const run = (async (): Promise<Outcome> => {
       const ready = await deps.answer.engine()
@@ -149,10 +156,13 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const fresh = await access(id, addressed)
       if ('refused' in fresh) return fresh
       bot = fresh.bot
-      const shared = await sharedWith(deps.paths, fresh.friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
+      const shared = await sharedFor(deps.paths, fresh.friend, await (deps.answer.tasks?.() ?? listTasks(deps.paths)), now())
+      seen.used = shared.used
+      askFirst = shared.gated.map(one => one.title)
+      const context = [shared.open, shared.gated.length ? `Ask first: ${shared.gated.map(one => JSON.stringify(one.title)).join(', ')}` : ''].filter(Boolean).join('\n\n')
       tick()
       const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
-      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }, fresh.friend.scopes.includes('work')), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...shared ? { context: { team: shared } } : {} })
+      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }, !!context), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...context ? { context: { team: context } } : {} })
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
     })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
@@ -179,9 +189,10 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   const serveOne = async (id: string, question: string, waiting: () => void, files: FriendFile[], bot?: string): Promise<Outcome> => {
     const admitted = await admit(id, question, files, await loadBots(deps.paths), bot)
     const kept = 'refused' in admitted ? undefined : await keepFiles(files)
-    const outcome: Outcome = 'refused' in admitted ? { refused: admitted.refused } : !kept ? { refused: 'file_refused' } : await inLane(id, () => answerFriend(id, admitted.bot.id, question, waiting, kept))
+    const seen: Pick<Exchange, 'used' | 'gated'> = {}
+    const outcome: Outcome = 'refused' in admitted ? { refused: admitted.refused } : !kept ? { refused: 'file_refused' } : await inLane(id, () => answerFriend(id, admitted.bot.id, question, waiting, kept, seen))
     const friend = admitted.friend
-    if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, ...'answer' in outcome ? { answer: outcome.answer } : {}, ...files.length ? { files: sized(files) } : {}, state: 'answer' in outcome ? 'answered' : outcome.refused })
+    if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, ...'answer' in outcome ? { answer: outcome.answer } : {}, ...files.length ? { files: sized(files) } : {}, state: 'answer' in outcome ? 'answered' : outcome.refused, ...seen })
     return outcome
   }
 
