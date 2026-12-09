@@ -33,12 +33,14 @@ relayContract('LAN relay over the paired transport', async (): Promise<Trio> => 
 
 it('a peer on the wire from before envelopes still answers a question, takes a card and counts as answering a ping, so it shows as on', async () => {
   const heard: [string, string, unknown][] = []
+  let landed: () => void = () => {}
+  const answered = new Promise<void>(done => { landed = done })
   const hub = pairedHub(), me = await keyOf(), old = await keyOf()
   const cards: unknown[] = [], asked: string[] = []
   const wire = pairedTransport(hub, '127.0.0.2', () => true)
   wire.incoming(channel => void openSession(channel, old, id => id === me.id, () => true, async (_from, text) => { asked.push(text); return { answer: '오늘은 3시에 끝나요.' } }, HELLO_MS, servedMemory(), (_from, card) => cards.push(card)))
   const routes = new Map([[old.id, '127.0.0.2']])
-  const relay = lanRelay({ transport: pairedTransport(hub, '127.0.0.3', () => true), routes: { get: async peer => routes.get(peer), set: async () => {} }, me: async () => me, allowed: () => true, serve: declined, card: () => {}, up: () => {}, old: (peer, ask, said) => heard.push([peer === old.id ? 'old' : peer, ask, said]), now: () => new Date() })
+  const relay = lanRelay({ transport: pairedTransport(hub, '127.0.0.3', () => true), routes: { get: async peer => routes.get(peer), set: async () => {} }, me: async () => me, allowed: () => true, serve: declined, card: () => {}, up: () => {}, old: (peer, ask, said) => { heard.push([peer === old.id ? 'old' : peer, ask, said]); landed() }, now: () => new Date() })
   relay.allow([old.id])
   await relay.open(me.id, async () => {})
   expect(await relay.send(sealed(me, { id: envelopeId(), to: old.id, kind: 'ping', at: Date.now(), ttl: 0, body: '' }))).toBe('delivered')
@@ -49,7 +51,8 @@ it('a peer on the wire from before envelopes still answers a question, takes a c
   expect(await session.wait(task.id)).toMatchObject({ answer: '오늘은 3시에 끝나요.' })
   expect(asked).toEqual(['오늘 몇 시에 끝나요?'])
   expect(await relay.send(sealed(me, { id: 'q-2', to: old.id, kind: 'ask', at: Date.now(), ttl: 60_000, body: JSON.stringify({ text: '내일도 3시에 끝나요?' }) }))).toBe('delivered')
-  await expect.poll(() => heard).toEqual([['old', 'q-2', { answer: '오늘은 3시에 끝나요.' }]])
+  await answered
+  expect(heard).toEqual([['old', 'q-2', { answer: '오늘은 3시에 끝나요.' }]])
   expect(asked).toEqual(['오늘 몇 시에 끝나요?', '내일도 3시에 끝나요?'])
   expect(await relay.send(sealed(me, { id: envelopeId(), to: old.id, kind: 'answer', re: 'q-2', at: Date.now(), ttl: 60_000, body: '{}' }))).toBe('refused')
   expect(cards).toEqual([{ bots: [], scopes: ['work'] }])

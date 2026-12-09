@@ -171,7 +171,7 @@ it('over two hundred random runs of asking, sending twice, cutting, healing and 
       if (move === 3) { hub.heal(ids.a); hub.heal(ids.b) }
       if (move === 4) { if (up.a) await stop(a); a = await start(hub, mode, '하율', async () => '네.', a); up.a = true }
       if (move === 5) { if (up.b) await stop(b); else b = await start(hub, mode, '도담', echo, b); up.b = !up.b }
-      await new Promise(done => setTimeout(done, roll() * 5))
+      for (let turn = Math.floor(roll() * 20); turn > 0; turn--) await new Promise(done => setImmediate(done))
     }
     hub.heal(ids.a); hub.heal(ids.b); clock.twice = false
     if (!up.b) b = await start(hub, mode, '도담', echo, b)
