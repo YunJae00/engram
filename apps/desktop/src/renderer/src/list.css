@@ -74,7 +74,7 @@
 .list-chip { display: inline-flex; padding: 2px; border-radius: 50%; transition: background var(--motion) var(--ease); }
 .list-chip:hover { background: var(--fill-selected); }
 
-.sheet-scrim { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--space-4); background: var(--scrim); animation: fade-in var(--motion) var(--ease); }
+.sheet-scrim { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--space-4); background: var(--scrim); animation: fade-in var(--motion) var(--ease); }
 .sheet { position: relative; width: min(360px, 100%); max-height: 100%; overflow-y: auto; padding: var(--space-6) var(--space-5) var(--space-5); border-radius: var(--radius-sheet); background: var(--bg-raised); box-shadow: var(--shadow-float); color: var(--text); font: var(--t-body); animation: sheet-in var(--motion-slow) var(--ease); outline: none; }
 .sheet-close { position: absolute; top: var(--space-2); right: var(--space-2); }
 .sheet-title { font: var(--t-title); text-align: center; margin-bottom: var(--space-4); }
