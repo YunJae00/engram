@@ -18,14 +18,14 @@ const mine: SharedView = { items: [{ title: '작업대 치수', line: '가로 18
 const friendRow: ListRow = { room: 'friend-aa', kind: 'friend', name: '대패', owner: '누리', connected: true, line: '', lang: 'ko', mine: false, unread: 0, working: false }
 const editable = /<(input|textarea|select)\b|contenteditable|draggable="true"/
 
-it('my profile lists what I share, each with its first line, the person who may ask, and the day it was taken, and nothing on it can be edited or pressed but close', () => {
+it('my profile lists what I share, each with the person who may ask, the gate and the day it was taken ahead of its first line, and nothing on it can be edited or pressed but close', () => {
   held.states = [undefined, mine]
   const html = renderToStaticMarkup(createElement(MySheet, { name: '소담', bots: 2, onClose: () => undefined }))
   expect(html).toContain('data-testid="my-shared"')
   expect(html).toContain('Shared info')
   expect(html).toContain('작업대 치수')
-  expect(html).toContain('가로 180 세로 75 · 누리(대패), 끌 · December 3, 2026')
-  expect(html).toContain('참나무 한 장 · Everyone · Asks you first · December 3, 2026')
+  expect(html).toContain('누리(대패), 끌 · December 3, 2026 · 가로 180 세로 75')
+  expect(html).toContain('Everyone · Asks you first · December 3, 2026 · 참나무 한 장')
   expect(html.match(/<button/g)).toHaveLength(1)
   expect(html).not.toMatch(editable)
   held.states = [undefined, { items: [] }]

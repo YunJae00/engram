@@ -55,7 +55,7 @@ function Mine() {
   const view = useShared()
   if (!view) return null
   return view.items.length
-    ? <Shared title={t('shared.mine')} testId="my-shared" rows={view.items.map(item => ({ key: item.title, name: item.title, note: [item.line, item.to?.join(', ') ?? t('shared.all'), ...item.ask ? [t('shared.askFirst')] : [], new Date(item.at).toLocaleDateString(uiLocale(), { year: 'numeric', month: 'long', day: 'numeric' })].join(' · ') }))} />
+    ? <Shared title={t('shared.mine')} testId="my-shared" rows={view.items.map(item => ({ key: item.title, name: item.title, note: [item.to?.join(', ') ?? t('shared.all'), ...item.ask ? [t('shared.askFirst')] : [], new Date(item.at).toLocaleDateString(uiLocale(), { year: 'numeric', month: 'long', day: 'numeric' }), item.line].join(' · ') }))} />
     : <section className="shared" data-testid="my-shared"><h3>{t('shared.mine')}</h3><p className="shared-note">{t('shared.none')}</p></section>
 }
 
