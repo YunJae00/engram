@@ -1421,7 +1421,7 @@ describe('a part owned by a friend\'s bot', () => {
     expect(w.reported).toEqual([])
     await w.team.landed({ ...answered(queued[0]!, ''), state: 'undelivered' as never, answer: undefined as never })
     expect(w.reported).toHaveLength(1)
-    expect(continuationPrompt(await w.task(), 'report')).toContain('could not be reached for a day')
+    expect(continuationPrompt(await w.task(), 'report')).toContain('could not be reached for a week')
   })
 
   it('stopping the thread closes a friend part that is still queued, so its question no longer counts as open work to send', async () => {
