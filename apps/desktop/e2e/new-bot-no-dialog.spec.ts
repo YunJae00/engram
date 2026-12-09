@@ -72,7 +72,6 @@ test.describe('new bot without a dialog', () => {
     expect(created.avatar).toEqual({ character: defaultCharacter(created.id, characterIndex(resolveCharacter(prev.id, prev.avatar))) })
     expect(created.templateId).toBeFalsy()
     expect(created.label).toBeFalsy()
-    const character = (created.avatar as { character: string }).character
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
     await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
     await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar`)).toHaveAttribute('data-hue', /^[0-7]$/)
