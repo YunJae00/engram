@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { addRoutine, appendBotTurn, createBot, initVault, loadBots, markRoutineRun, readBotTranscript, type RoutineRunResult } from 'core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { EngramEvent } from '../src/shared/types.js'
 import { routineRecovery, startRoutineChat } from '../src/main/routine-chat.js'
 
@@ -42,7 +42,7 @@ describe('manual routine chats', () => {
     expect(active).toBe(true)
     expect(await readBotTranscript(paths, result.botId!)).toHaveLength(1)
     complete(true)
-    await expect.poll(() => released).toBe(true)
+    await vi.waitFor(() => expect(released).toBe(true))
     expect(active).toBe(false)
     expect(events.filter(event => event.type === 'chat:done')).toHaveLength(0)
     await markRoutineRun(paths, saved.id, 'done', new Date(), true)
@@ -78,7 +78,7 @@ describe('manual routine chats', () => {
         return true
       },
     })
-    await expect.poll(async () => (await readBotTranscript(paths, reply.botId!)).length).toBe(2)
+    await vi.waitFor(async () => expect((await readBotTranscript(paths, reply.botId!)).length).toBe(2))
     expect(recoveries).toBe(1)
     expect(events.filter(event => event.type === 'chat:done')).toHaveLength(0)
     for (const result of [{ ok: false, error: 'canceled', readings: [] }, { ok: false, blocked: 'unfinished-write' as const, readings: [], resumeFrom: 1 }, { ok: false, readings: [], resumeFrom: 99 }]) {
@@ -121,7 +121,7 @@ describe('manual routine chats', () => {
     expect(starts).toBe(1)
     expect(await loadBots(paths)).toHaveLength(2)
     finish({ ok: true, readings: [{ url: 'https://example.com', title: 'Notices', text: 'The office closes Friday.\n## Page heading' }], cardId: 'card-1' })
-    await expect.poll(() => events.filter((event) => event.type === 'chat:done').length).toBe(1)
+    await vi.waitFor(() => expect(events.filter((event) => event.type === 'chat:done').length).toBe(1))
     const transcript = await readBotTranscript(paths, reply.botId!)
     expect(transcript).toHaveLength(2)
     expect(transcript[1]?.text).toContain('> The office closes Friday.\n> ## Page heading')

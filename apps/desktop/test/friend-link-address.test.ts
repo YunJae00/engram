@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import type { LinkCall, LinkPost } from '../src/shared/friend-link.js'
 
 const later = (work: () => void) => setTimeout(work, 0)
@@ -42,14 +42,14 @@ beforeAll(async () => {
 async function reconnect(saved: string, from: string, dial: boolean): Promise<string> {
   const id = Math.random()
   send({ id, op: 'again', peer: { a: saved, f: 'Zm9v' }, dial })
-  await expect.poll(() => posts.some(post => 'id' in post && post.id === id)).toBe(true)
+  await vi.waitFor(() => expect(posts.some(post => 'id' in post && post.id === id)).toBe(true))
   const pc = FakeConnection.all.at(-1)!
   pc.from = from
   pc.dc.dispatchEvent(new Event('open'))
   pc.dc.dispatchEvent(new MessageEvent('message', { data: 'hello' }))
   let opened: Extract<LinkPost, { event: 'open' }> | undefined
-  await expect.poll(() => (opened = posts.find((post): post is Extract<LinkPost, { event: 'open' }> => 'event' in post && post.event === 'open' && post.handle === FakeConnection.all.length)), { timeout: 5_000 }).toBeTruthy()
-  await expect.poll(() => posts.findIndex(post => 'event' in post && post.event === 'frame' && post.handle === opened!.handle)).toBeGreaterThan(posts.indexOf(opened!))
+  await vi.waitFor(() => expect((opened = posts.find((post): post is Extract<LinkPost, { event: 'open' }> => 'event' in post && post.event === 'open' && post.handle === FakeConnection.all.length))).toBeTruthy())
+  await vi.waitFor(() => expect(posts.findIndex(post => 'event' in post && post.event === 'frame' && post.handle === opened!.handle)).toBeGreaterThan(posts.indexOf(opened!)))
   return opened!.remote
 }
 

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { EngineCwd, ToolSessionJob } from 'core'
+import { idle } from './helpers/fake-clock.js'
 
 const built = vi.hoisted(() => ({ engines: [] as object[] }))
 vi.mock('electron', () => ({ app: { getPath: () => `${process.cwd()}/tmp/trace-wiring-missing` }, net: {} }))
@@ -38,7 +39,7 @@ it('leaves one readable trace line for a job when the trace folder is set', asyn
   process.env['ENGRAM_TRACE'] = folder
   const result = await cloudEngine('claude', 'pantry-traced').runTools!(job())
   expect(result.answer).toBe('found flour, oats')
-  await expect.poll(() => existsSync(folder) ? readdirSync(folder).length : 0).toBe(1)
+  await vi.waitFor(() => expect(existsSync(folder) ? readdirSync(folder).length : 0).toBe(1))
   const lines = readFileSync(join(folder, readdirSync(folder)[0]!), 'utf8').split('\n').filter(Boolean)
   expect(lines).toHaveLength(1)
   expect(JSON.parse(lines[0]!)).toMatchObject({ kind: 'job', prompt: 'Where is the flour?', calls: [{ name: 'shelf', args: { shelf: 'top' }, threw: false }] })
@@ -48,6 +49,6 @@ it('writes nothing and hands back the engine it built when the trace folder is u
   const engine = cloudEngine('claude', 'pantry-plain')
   expect(engine).toBe(built.engines.at(-1))
   expect((await engine.runTools!(job())).answer).toBe('found flour, oats')
-  await new Promise(resolve => setTimeout(resolve, 50))
+  await idle()
   expect(existsSync(folder)).toBe(false)
 })

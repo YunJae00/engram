@@ -5,6 +5,7 @@ import { createBot, identity, initVault, loadBots, makeLink, newToken, openLink,
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
+import { idle } from './helpers/fake-clock.js'
 
 const open: Desk[] = []
 afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })
@@ -42,7 +43,7 @@ const lastState = async (paths: Parameters<typeof readBotTranscript>[0], room: s
   const state = stateTurn(last)
   expect(last.role === 'assistant' && state !== 'waiting' && state !== 'queued').toBe(true)
   return state ?? `${last.by?.name}: ${last.text}`
-}, { timeout: 10_000, interval: 10 })
+})
 
 it('a friend sees every bot the owner shows, and each one answers as itself with only ask_owner and only the shared work status', async () => {
   const { sodam, nuri } = await friends()
@@ -70,7 +71,7 @@ it('hiding a bot by its owner removes its row on the other side at the next sync
   const daepae = (await loadBots(nuri.paths)).find(bot => bot.primary)!
   await nuri.desk.share((await readFriends(nuri.paths)).friends[0]!, { shows: [daepae.id] })
   await vi.waitFor(async () => expect(await rowsOf(sodam.desk)).toEqual([['대패', '누리']]))
-  expect(sodam.left).toEqual([hidden.room])
+  await vi.waitFor(() => expect(sodam.left).toEqual([hidden.room]))
   await sodam.desk.send(hidden.room, '끌, 마감 언제야?')
   expect(await lastState(sodam.paths, hidden.room)).toBe('hidden')
 
@@ -95,10 +96,11 @@ it('every change to a friend reaches the list through the one changed event, the
   await createBot(nuri.paths, { name: '사포' })
   await nuri.desk.sync()
   await vi.waitFor(async () => expect(await rowsOf(sodam.desk)).toHaveLength(3))
+  await idle()
   expect(sodam.changes.length).toBeGreaterThan(before)
   const settled = sodam.changes.length
   await nuri.desk.sync()
-  await new Promise(done => setTimeout(done, 50))
+  await idle()
   expect(sodam.changes.length).toBe(settled)
   await sodam.desk.remove((await readFriends(sodam.paths)).friends[0]!)
   await vi.waitFor(() => expect(sodam.changes.at(-1)).toEqual([]))

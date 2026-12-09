@@ -20,7 +20,7 @@ it('writes a line logged before init into the file after init, ahead of later li
   expect(existsSync(folder)).toBe(false)
   initLog(folder)
   flog('orchard', 'plums picked after')
-  await expect.poll(() => linesIn(folder).length).toBe(3)
+  await vi.waitFor(() => expect(linesIn(folder).length).toBe(3))
   expect(linesIn(folder).map(line => line.replace(/^\S+ /, ''))).toEqual([
     '[orchard] apples picked before the shed had a door',
     '[orchard] pears picked before the shed had a door',
@@ -33,7 +33,7 @@ it('lets a plain script pick its own folder and finds its lines there', async ()
   const folder = join(root, 'script', 'logs')
   initLog(folder)
   flog('tide-table', 'high water at noon')
-  await expect.poll(() => linesIn(folder)).toEqual([expect.stringContaining('[tide-table] high water at noon')])
+  await vi.waitFor(() => expect(linesIn(folder)).toEqual([expect.stringContaining('[tide-table] high water at noon')]))
 })
 
 it('keeps the first folder when init is called a second time', async () => {
@@ -43,6 +43,6 @@ it('keeps the first folder when init is called a second time', async () => {
   flog('bakery', 'rye in the oven')
   initLog(second)
   flog('bakery', 'rye out of the oven')
-  await expect.poll(() => linesIn(first).length).toBe(2)
+  await vi.waitFor(() => expect(linesIn(first).length).toBe(2))
   expect(existsSync(second)).toBe(false)
 })
