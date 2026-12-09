@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { EngineLoginDto, EngineStatusDto } from '../../../shared/types.js'
 import { api, apiErrorText } from '../api.js'
 import { PROVIDER_NAME, ProviderIcon } from '../components/ProviderIcon.js'
-import { Avatar, MASCOT } from '../components/Avatar.js'
+import { Avatar, avatarImage } from '../components/Avatar.js'
 import { InstallClaude } from '../components/InstallClaude.js'
 import { useAccountProfiles } from '../lib/accountProfiles.js'
 import { refreshAccountUsage, useAccountUsage } from '../lib/accountUsage.js'
@@ -85,7 +85,7 @@ export function Onboarding() {
 
   return <div className="onboarding" data-testid="onboarding"><div className="onboard-card">
     <header className="onboard-head">
-      <Avatar name="" seed="" image={MASCOT} size={72} />
+      <Avatar name="" seed="" image={avatarImage(undefined)} size={72} />
       <span className="onboard-dots" role="img" aria-label={t('onboard.stepOf', { step })} data-testid="onboard-dots" data-step={step}><i data-on={step === 1 || undefined} /><i data-on={step === 2 || undefined} /></span>
     </header>
     {step === 1 ? <section className="onboard-ai" data-testid="onboard-step-1">
