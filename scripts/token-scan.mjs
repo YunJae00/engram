@@ -10,6 +10,24 @@ const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(|(?<![-\w])(?:black|white)(?![
 const PAINT = /\b(?:fill|stroke|color|background|backgroundColor|borderColor|stopColor)\s*[=:]\s*\{?\s*['"`](?!(?:none|currentColor|transparent|inherit)['"`]|var\()[a-z]+['"`]/i
 const FAMILY = /font-family\s*:\s*(?!\s|var\(--(?:font|mono)\)|inherit)[^;}]+/i
 
+export const NEUTRAL = ['--bg-window', '--bg-sidebar', '--bg-raised', '--fill-card']
+export const TINTS = ['--fill-control', '--fill-hover', '--fill-selected']
+const ACCENT_FILLS = ['--accent', '--accent-strong', '--badge']
+const GLYPH_ONLY = ['--control-tint', '--vendor-warm']
+export const TEXT_ON = {
+  ...Object.fromEntries(['--text', '--text-2', '--text-3', '--accent-text', '--danger-text', '--warn'].map(text => [text, [...NEUTRAL, ...TINTS]])),
+  '--ok': [...NEUTRAL, ...TINTS, '--ok-fill'],
+  '--on-accent': ACCENT_FILLS,
+  '--accent': ['--on-accent'],
+  '--bg-window': ['--text', '--danger-text'],
+  '--bg-raised': ['--text'],
+  '--control-pill-text': ['--control-pill'],
+  '--control-pill-dim': ['--control-pill'],
+  '--paper': ['--control-pill'],
+  '--control-pill': ['--control-pill-resume'],
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map(hue => [`--avatar-ink-${hue}`, [`--avatar-${hue}`]])),
+}
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
@@ -44,6 +62,19 @@ export function scanSheet(file, text, defined, local) {
   return hits
 }
 
+export function scanPairs(sheets) {
+  const token = (body, property) => body.match(new RegExp(`(?:^|[;\\s])${property}:\\s*var\\((--[\\w-]+)\\)`))?.[1]
+  const rules = sheets.flatMap(({ file, text }) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, head, body]) => ({ file, head: head.trim().replace(/\s+/g, ' '), fill: token(body, 'background(?:-color)?'), text: token(body, 'color') })))
+  const hosts = rules.filter(rule => ACCENT_FILLS.includes(rule.fill)).flatMap(rule => rule.head.split(',').map(head => ({ head: head.trim(), fill: rule.fill })))
+  return rules.filter(rule => rule.text && !GLYPH_ONLY.includes(rule.text)).flatMap((rule) => {
+    const where = `${rule.file} ${rule.head}:`
+    const on = TEXT_ON[rule.text]
+    if (!on) return [`${where} ${rule.text} is not a text colour with a checked surface`]
+    const under = rule.fill ? [rule.fill] : hosts.filter(host => rule.head.split(',').some(head => head.trim() !== host.head && head.trim().startsWith(host.head) && /[\s:.[>~+]/.test(head.trim()[host.head.length]))).map(host => host.fill)
+    return under.filter(fill => !on.includes(fill)).map(fill => `${where} ${rule.text} on ${fill} is not a checked pair`)
+  })
+}
+
 export function scanCode(file, text) {
   return text.split('\n').flatMap((line, index) => COLOUR.test(line.replace(/&#x?[0-9a-f]+;/gi, '')) || PAINT.test(line) ? [`${file}:${index + 1} colour literal: ${line.trim().slice(0, 90)}`] : [])
 }
@@ -61,6 +92,7 @@ export function scan(root = process.cwd()) {
   return [
     ...oneSided.map(name => `${skipped[0]} ${name} is defined for one theme only`),
     ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local)),
+    ...scanPairs(sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))),
     ...code.flatMap(file => scanCode(repoPath(root, file), readFileSync(file, 'utf8'))),
   ]
 }
