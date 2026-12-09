@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { EMITTERS, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import { unwrapped } from './outside-text.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 const [, , STILL_RUNNING, , CUT_SHOWN, CUT_COMMAND] = EMITTERS.find(row => row.row === 'message')!.texts
 const POINTS = ['before the first word', 'after the first answer word', 'while a host tool runs', 'while a native command runs', 'while handed-out parts run', 'while the result is being written'] as const
@@ -68,13 +69,11 @@ async function play(engine: 'claude' | 'codex', point: Point): Promise<Played> {
     onToken: text => { if (played.cutAt !== undefined && !played.inputs.some(input => input.includes(MESSAGE))) played.tokenAfterCut = true; played.shown.push(text) },
     onReset: tool => { played.resets.push(tool ?? ''); if (played.heardAt >= 0) played.bubblesAfter++ },
   }).then(result => { played.answer = result.answer; played.steps = result.steps })
-  for (let spent = 0; played.answer === '' && spent < 10_000; spent += 10) await vi.advanceTimersByTimeAsync(10)
   await session
   return played
 }
 
-beforeEach(() => { vi.useFakeTimers({ now: 0 }) })
-afterEach(() => { vi.useRealTimers() })
+beforeEach(() => { fakeClock(); vi.setSystemTime(0) })
 
 describe('a message at any point of a turn is read at once, in one result, and nothing shown is erased', () => {
   for (const engine of ['claude', 'codex'] as const) for (const point of POINTS) {

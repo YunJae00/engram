@@ -50,6 +50,23 @@ test('a timestamp value, a zero tick, a turn-based wait and anything under the f
   for (const file of Object.keys(files).filter(file => file.endsWith('.test.ts'))) assert.deepEqual(scan(files, file.slice(8)), [], file)
 })
 
+test('a loop that steps the fake clock until work ends is named when the work touches real files, a counted loop or in-memory work passes', () => {
+  const files = {
+    '/r/test/until-done.test.ts': "import { mkdtemp } from 'node:fs/promises'\nvi.useFakeTimers()\nwhile (!done) { await vi.advanceTimersByTimeAsync(20) }",
+    '/r/test/until-spent.test.ts': "import { writeFileSync } from 'fs'\nvi.useFakeTimers()\nfor (let spent = 0; !ended && spent < 9000; spent += 10) await vi.advanceTimersByTimeAsync(10)",
+    '/r/test/counted.test.ts': "import { mkdtemp } from 'node:fs/promises'\nvi.useFakeTimers()\nfor (let step = 0; step < 20; step++) await vi.advanceTimersByTimeAsync(250)",
+    '/r/test/in-memory.test.ts': "vi.useFakeTimers()\nwhile (!done) await vi.advanceTimersByTimeAsync(25)",
+    '/r/test/mocked-fs.test.ts': "import { readFile } from 'node:fs/promises'\nvi.mock('node:fs/promises', () => ({ readFile: vi.fn() }))\nvi.useFakeTimers()\nwhile (!done) await vi.advanceTimersByTimeAsync(25)",
+  }
+  assert.deepEqual(Object.fromEntries(Object.keys(files).map(file => [file.slice(8, -8), scan(files, file.slice(8))])), {
+    'until-done': ['steps the fake clock until work ends'],
+    'until-spent': ['steps the fake clock until work ends'],
+    counted: [],
+    'in-memory': [],
+    'mocked-fs': [],
+  })
+})
+
 test('a real wait is caught however it is worded', () => {
   const worded = {
     'sleeps on setTimeout': [

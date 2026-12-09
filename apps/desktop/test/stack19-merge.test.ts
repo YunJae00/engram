@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTask, handBacks, listTasks, officeTools, runToolSession, updateTask, type AgentTool, type Engine, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
@@ -25,14 +25,6 @@ const wait = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((r
   const timer = setTimeout(resolve, ms)
   signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true })
 })
-const fake = (): void => { vi.useFakeTimers({ now: Date.parse('2026-11-19T03:00:00Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] }) }
-async function drive<T>(work: Promise<T>, step = 20): Promise<T> {
-  let done = false
-  void work.finally(() => { done = true }).catch(() => undefined)
-  while (!done) { await vi.advanceTimersByTimeAsync(step); await new Promise(resolve => setImmediate(resolve)) }
-  return work
-}
-afterEach(() => { vi.useRealTimers() })
 
 async function sources(dir: string): Promise<string[]> {
   const out: string[] = []
@@ -109,9 +101,8 @@ const receipt = { artifact: 'a9', path: '/out/동네 도서관 소개.pptx', mar
 
 describe('stack-19: one clock (fake time) across both branches', () => {
   it('a 3-part split hands over under 35 s, the helpers\' own sentences are what the lead gets, and no judge or writer prompt of the host runs', async () => {
-    fake()
     const { job, assign, since, quick } = await split('three', ['순천', '여수', '광양'])
-    const members = await drive(job(['순천', '여수', '광양']))
+    const members = await job(['순천', '여수', '광양'])
     expect(Date.now() - since).toBeLessThan(35_000)
     const text = handBacks(members)
     expect((JSON.parse(text) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(['순천', '여수', '광양'].map(own))
@@ -121,11 +112,10 @@ describe('stack-19: one clock (fake time) across both branches', () => {
   }, 30_000)
 
   it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
-    fake()
     const { job, steer, stored, started, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
     const done = job(['순천', '여수', '광양'])
     const steered = started.then(() => wait(3000)).then(() => steer(['목포']))
-    await drive(done)
+    await done
     await steered
     expect(Date.now() - since).toBeLessThan(40_000)
     expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)]))
@@ -144,9 +134,8 @@ describe('stack-19: one clock (fake time) across both branches', () => {
       return { answer: reply }
     }), quick: async () => { quick++; return '' } } as Engine
     const opened = await world('deck', engine)
-    fake()
     const since = Date.now()
-    const { result } = await drive(answerTurn(opened, '동네 도서관 소개 발표 자료 3장 만들어줘', { tools: [...tools, reader] }))
+    const { result } = await answerTurn(opened, '동네 도서관 소개 발표 자료 3장 만들어줘', { tools: [...tools, reader] })
     expect(Date.now() - since).toBeLessThan(60_000)
     expect(result?.answer).toBe(reply)
     expect(result?.files).toEqual([{ name: '동네 도서관 소개.pptx', href: 'a9' }])
@@ -155,12 +144,11 @@ describe('stack-19: one clock (fake time) across both branches', () => {
   }, 30_000)
 
   it('a shorter reshape is one model step and ends under 4 s, the shorter line posted as written', async () => {
-    fake()
     const short = '토요일 낮 12시 시청역 국숫집, 회비 2만 원이에요.'
     let quick = 0
     const engine = { ...brain(async () => { await wait(1700); return { answer: short } }), quick: async () => { quick++; return '' } } as Engine
     const since = Date.now()
-    const out = await drive(runToolSession({ engine, workdir: WORKDIR, tools: [] }, '더 짧게'))
+    const out = await runToolSession({ engine, workdir: WORKDIR, tools: [] }, '더 짧게')
     expect(out.answer).toBe(short)
     expect(Date.now() - since).toBeLessThan(4000)
     expect(quick).toBe(0)
@@ -205,7 +193,6 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
 
 describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
   it('during a counted ask\'s second search', async () => {
-    fake()
     const stop = new AbortController(), searched: string[] = []
     let stoppedAt = 0, quick = 0
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: { type: 'object' }, run: async (args, context) => {
@@ -220,17 +207,16 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
       for (const query of ['원주 빵집 신메뉴', '원주 베이커리 겨울 신메뉴', '원주 제과점 새 빵']) await tool.run({ query }).catch(() => '')
       return { answer: '한 곳만 찾았어요.' }
     }), quick: async () => { quick++; return '' } } as Engine
-    const out = await drive(runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, { signal: stop.signal }).then(r => r.answer, () => undefined))
+    const out = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, { signal: stop.signal }).then(r => r.answer, () => undefined)
     expect(searched).toHaveLength(2)
     expect(stoppedAt).toBeGreaterThan(0)
     expect(Date.now() - stoppedAt).toBeLessThan(3000)
     expect(out).toBeUndefined()
-    await drive(wait(10_000))
+    await wait(10_000)
     expect([searched.length, quick]).toEqual([2, 0])
   }, 30_000)
 
   it('during a build: the turn ends at once, with no answer and no read-back', async () => {
-    fake()
     const stop = new AbortController()
     let read = 0, stoppedAt = 0
     const tools = officeTools({ run: async () => { setTimeout(() => { stoppedAt = Date.now(); stop.abort() }, 500); await wait(10_000); return receipt } })
@@ -241,7 +227,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
       await job.tools.find(tool => tool.name === 'file_read_package')!.run({}).catch(() => '')
       return { answer: '다 만들었어요.' }
     })
-    const { result, trace } = await drive(answerTurn(await world('stop', engine), '동네 도서관 소개 발표 자료 만들어줘', { tools: [...tools, reader], signal: stop.signal }))
+    const { result, trace } = await answerTurn(await world('stop', engine), '동네 도서관 소개 발표 자료 만들어줘', { tools: [...tools, reader], signal: stop.signal })
     expect(stoppedAt).toBeGreaterThan(0)
     expect(Date.now() - stoppedAt).toBeLessThan(3000)
     expect(result).toBeUndefined()

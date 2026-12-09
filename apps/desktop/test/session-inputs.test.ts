@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import ts from 'typescript'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, EngineCwd, NativeTools, ToolSessionJob, ToolSessionResult } from 'core'
 import { outside } from '../../../packages/core/src/outside.js'
+import { fakeClock } from './helpers/fake-clock.js'
 import { EMITTERS, EXTRA_BYTES, LENGTH_LINE, PICTURE_LINE, REPORT_WAIT_MS, RESPONSE_CALLS, STOPPED_CALLS, runToolSession } from '../../../packages/core/src/agent-session.js'
 
 const [STILL_RUNNING, , OUT_OF_CALLS] = EMITTERS[0]!.texts as [string, string, string, string]
@@ -113,7 +114,6 @@ async function play(engine: (typeof ENGINES)[number], script: Script): Promise<P
   }
   const native: NativeTools = { cwd: script.cwd ?? '/tmp', readRoots: [], decide: async () => ({ behavior: 'allow' }) }
   const queue = [...(script.messages ?? [])]
-  let ended = false
   const session = runToolSession({ engine: fake, workdir: '/tmp' as EngineCwd, tools }, 'Read the parts and answer.', {
     guided: false, native, session: `inputs-${Math.random()}`, ...(script.lookup ? { lookup: true } : {}),
     takeSteer: () => { const due = queue.filter(one => one.at <= Date.now() - t0); queue.splice(0, due.length); return due.map(one => one.text) },
@@ -123,14 +123,12 @@ async function play(engine: (typeof ENGINES)[number], script: Script): Promise<P
       if (metric.operation === 'report-wait') played.deadlines.set(metric.counts!['response']!, metric.counts!['until']!)
       if (metric.operation === 'response-start') played.starts.push({ estimate: metric.counts!['estimate']!, stopped: metric.counts!['stopped']! })
     },
-  }).then(result => { played.answer = result.answer }, error => { played.answer = `error ${String(error)}` }).finally(() => { ended = true })
-  for (let spent = 0; !ended && spent < 120_000; spent += 100) await vi.advanceTimersByTimeAsync(100)
+  }).then(result => { played.answer = result.answer }, error => { played.answer = `error ${String(error)}` })
   await session
   return played
 }
 
-beforeEach(() => { vi.useFakeTimers({ now: 0 }) })
-afterEach(() => { vi.useRealTimers() })
+beforeEach(() => { fakeClock(); vi.setSystemTime(0) })
 
 const twoCalls = (report: number | undefined, reportAt: number | 'start' | undefined, firstAt = 0): Script => ({
   first: 150_000, lateStart: 3_000 + firstAt, ...(typeof reportAt === 'number' && reportAt > 30 || reportAt === undefined ? { split: 1 } : {}),

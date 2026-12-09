@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTask, handBacks, listTasks, runToolSession, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
@@ -26,7 +26,6 @@ const lead = async (draft: string, ask: string): Promise<{ answer: string; quick
   const out = await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }), quick: async () => { quick++; return '' } } as never, workdir: '/x', tools: [] }, ask, {})
   return { answer: out.answer, quick }
 }
-afterEach(() => { vi.useRealTimers() })
 
 const at = new Date().toISOString()
 const looker = (id: string, topic: string, rest: Partial<TeamMember>): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief: `${topic} 알아봐`, lookup: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: `s-${id}`, hiredAt: at, result: 'x', ...rest })
@@ -125,19 +124,11 @@ async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSea
   return { job, calls, since, stop: () => team.stop('bot-b1'), stored, assign: team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')! }
 }
 
-async function drive<T>(work: Promise<T>, step = 20): Promise<T> {
-  let done = false
-  void work.finally(() => { done = true }).catch(() => undefined)
-  while (!done) { await vi.advanceTimersByTimeAsync(step); await new Promise(resolve => setImmediate(resolve)) }
-  return work
-}
-const fake = (): void => { vi.useFakeTimers({ now: Date.parse('2026-11-18T03:00:00Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] }) }
 
 describe('stack-18: one clock on the anonymous split (c18a page opens × c18b scoped repair, fake time)', () => {
   it.each([[4, 40_000], [3, 35_000]] as const)('a %i-part split hands every helper\'s own words to the lead in time, with one model call a part and none by the host', async (n, bound) => {
-    fake()
     const { job, assign, calls, since } = await lane(`clock${n}`, TOWNS.slice(0, n), REAL)
-    const members = await drive(job())
+    const members = await job()
     const took = Date.now() - since
     expect(took).toBeLessThan(bound)
     expect(assign.closes).toBeUndefined()

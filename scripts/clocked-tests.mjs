@@ -72,6 +72,26 @@ function clocked(text) {
   return { sleeps: found.sleeps, everyTest: found.everyTest || found.tests.length > 0 && found.tests.every(Boolean) }
 }
 
+const ADVANCE = /^advanceTimers(ByTime|ToNextTimer)(Async)?$/
+
+function stepsUntilDone(text) {
+  let found = false
+  const advances = node => { let hit = false; const look = one => { if (ts.isCallExpression(one) && ADVANCE.test(last(one))) hit = true; else ts.forEachChild(one, look) }; look(node); return hit }
+  const visit = node => {
+    const loop = ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isForStatement(node)
+    if (loop && node.expression !== undefined || ts.isForStatement(node) && node.condition) {
+      const own = new Set(ts.isForStatement(node) && node.initializer && ts.isVariableDeclarationList(node.initializer) ? node.initializer.declarations.map(one => one.name.getText()) : [])
+      const names = []
+      const collect = one => { if (ts.isIdentifier(one)) names.push(one.text); ts.forEachChild(one, collect) }
+      collect(ts.isForStatement(node) ? node.condition : node.expression)
+      if (names.some(name => !own.has(name)) && advances(node.statement)) found = true
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true))
+  return found
+}
+
 const sleeps = texts => {
   const all = texts.map(clocked)
   return !all.some(one => one.everyTest) && all.some(one => one.sleeps)
@@ -99,6 +119,10 @@ function reach(file, read, seen = new Map()) {
   return seen
 }
 
+const FILES = /(?:\bfrom|\bimport\s*\(|\brequire\s*\()\s*['"](?:node:)?(fs|fs\/promises)['"]/g
+
+const touchesFiles = texts => texts.some(text => [...text.matchAll(FILES)].some(match => !mocked(text, match[1]) && !mocked(text, `node:${match[1]}`)))
+
 const SIGNAL = /\bprocess\s*\.\s*kill\s*\(/
 
 const spawns = text => SIGNAL.test(code(text)) || [...text.matchAll(PROCESS)].some(match => !mocked(text, match[1]) && !mocked(text, `node:${match[1]}`))
@@ -124,6 +148,7 @@ export function realWaits(file, read = onDisk) {
     ...(!spawned && sources.some(text => TIMERS_PROMISES.test(text) && !mocked(text, 'node:timers/promises') && !mocked(text, 'timers/promises')) ? ['sleeps on node:timers/promises'] : []),
     ...(!spawned && sleeps(sources) ? ['sleeps on setTimeout'] : []),
     ...rules.filter(([, pattern]) => texts.some(text => pattern.test(text))).map(([name]) => name),
+    ...(touchesFiles(sources) && sources.some(stepsUntilDone) ? ['steps the fake clock until work ends'] : []),
   ]
 }
 
