@@ -251,12 +251,16 @@ test('session app previews stay inside the conversation and preserve drafts', as
     const box = element.getBoundingClientRect(), parent = element.closest('.bots-main')!.getBoundingClientRect()
     return box.left >= parent.left && box.right <= parent.right && box.top >= parent.top && box.bottom <= parent.bottom
   })).toBe(true)
-  await chat.setViewportSize({ width: 1000, height: 600 })
-  expect(await preview.locator('.preview-card-stage').evaluate(element => {
+  await chat.setViewportSize({ width: 1000, height: 640 })
+  await expect.poll(() => preview.locator('.preview-card-stage').evaluate(element => {
     const box = element.getBoundingClientRect(), parent = element.closest('.preview-card')!.getBoundingClientRect()
-    return box.bottom <= parent.bottom
+    return innerHeight === 640 && box.bottom <= parent.bottom
   })).toBe(true)
+  await chat.setViewportSize({ width: 1000, height: 600 })
+  await expect(preview).toHaveCount(0)
+  await expect(chat.getByTestId('work-chip')).toBeVisible()
   await chat.setViewportSize({ width: 1440, height: 900 })
+  await expect(preview).toBeVisible()
   await chat.getByTestId('work-panel-close').click()
   await expect(preview).toHaveCount(0)
   await chat.getByTestId('work-chip').click()
