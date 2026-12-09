@@ -99,7 +99,7 @@ function probe(page: Page): Promise<Probe> {
       }
       return [255, 255, 255]
     }
-    const bubbles = [...tile.querySelectorAll('[data-testid=bots-thread] .bubble-msg')].map((node) => ({ ...rect(node), bg: painted(node) }))
+    const bubbles = [...tile.querySelectorAll('[data-testid=bots-thread] .bubble-msg:not(.pending)')].map((node) => ({ ...rect(node), bg: painted(node) }))
       .filter((box) => box.left >= thread.left && box.right <= thread.right && box.top >= thread.top && box.bottom <= thread.bottom)
     return { thread, bubbles, bubbleBg, width: innerWidth }
   })
