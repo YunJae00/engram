@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { currentModelCallContext, modelCall } from './model-call-metrics.js'
 import { ENGINE_BUDGETS, pickEngineTier, UTILITY_BASE, type EngineDetection, type EngineTierMap, type Tier, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
-import { claudeEffort, claudeFirstCallBytes, textOf, type SessionPool, type SessionSdk } from './engine-claude-session.js'
+import { claudeEffort, claudeEnv, claudeFirstCallBytes, textOf, type SessionPool, type SessionSdk } from './engine-claude-session.js'
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
 import { flog } from './flog.js'
@@ -126,7 +126,7 @@ export class ClaudeEngine implements CloudEngine {
         prompt: job.prompt,
         options: {
           cwd: job.workdir,
-          env: this.env,
+          env: claudeEnv(this.env, job.effort ?? picked.effort),
           pathToClaudeCodeExecutable: binary,
           spawnClaudeCodeProcess: spawnRuntime,
           abortController: abort,
@@ -191,11 +191,13 @@ export class ClaudeEngine implements CloudEngine {
   async warm(job: ToolSessionJob): Promise<void> {
     if (job.signal?.aborted) return
     const binary = this.inputs.binary()
-    if (!binary || !job.native) return
+    if (!binary || !(job.native || job.sessionKey)) return
     const [sdk] = await Promise.all([this.sdk(), this.inputs.loadConnections()])
     if (job.signal?.aborted) return
     const { model, effort } = chosenTier(job.tier)
-    this.inputs.sessions.warm({ sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started }, { ...job, effort: job.effort ?? effort })
+    const spec = { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started }
+    if (job.sessionKey) this.inputs.sessions.open({ ...job, effort: job.effort ?? effort, sessionKey: `${this.accountProfile}:${job.sessionKey}` }, spec)
+    else this.inputs.sessions.warm(spec, { ...job, effort: job.effort ?? effort })
   }
   spareReady(): boolean { return this.inputs.sessions.spareReady }
   claimWorkFolder(channel: string, fallback: string): string { return this.inputs.sessions.claimWorkFolder(channel, fallback) }

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
-import { answer, openWorld } from '../src/main/answer.js'
+import { answer, KOREAN_THREAD, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const scratch: string[] = []
@@ -34,6 +34,19 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(menu).toEqual(['read_note'])
     expect(result?.answer).toBe('반납일은 금요일이에요.')
     expect(trace.final.text).toBe('반납일은 금요일이에요.')
+  })
+
+  it('tells the lead the thread is Korean on every step of a Korean thread, in the turn\'s notes and not in the rules, and says nothing for another language', async () => {
+    const seen: ToolSessionJob[] = []
+    const engine = fake(async job => { seen.push(job); return '네.' })
+    await answer(await openWorld(await temp(), engine), '옥상 텃밭 물 주는 요일 정해줘', { tools: [] })
+    await answer(await openWorld(await temp(), engine), 'Pick a day to water the roof garden', { tools: [] })
+    const quiet = { ...await openWorld(await temp(), engine), history: [{ role: 'user' as const, text: '모종 12개 샀어' }, { role: 'assistant' as const, text: '기억해 둘게요.' }] }
+    await answer(quiet, '12 + 30?', { tools: [] })
+    await answer(quiet, 'Continue the unfinished part and hand over the link.', { tools: [], internal: true })
+    expect(seen.map(job => job.prompt.includes(KOREAN_THREAD))).toEqual([true, false, true, true])
+    expect(seen.some(job => job.system.includes(KOREAN_THREAD))).toBe(false)
+    expect(seen[0]!.system).toBe(seen[1]!.system)
   })
 
   it('the lead\'s own first sentence is the first text: one model call, streamed as it comes, and the lead is told of no line sent for it', async () => {

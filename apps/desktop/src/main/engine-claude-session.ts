@@ -45,8 +45,11 @@ interface SessionSpec {
 }
 
 const IDLE_MS = 60 * 60_000
+export const WARM_ROOMS = 3
 
-export const claudeEffort = (effort?: ToolSessionJob['effort']): { effort?: Exclude<ToolSessionJob['effort'], 'none'>; thinking?: { type: 'disabled' } } => effort === 'none' ? { thinking: { type: 'disabled' } } : effort ? { effort } : {}
+const THINKING_OFF = { thinking: { type: 'disabled' } } as const
+export const claudeEffort = (effort?: ToolSessionJob['effort']): { effort?: Exclude<ToolSessionJob['effort'], 'none'>; thinking?: { type: 'disabled' } } => effort === 'none' ? THINKING_OFF : effort ? { effort } : {}
+export const claudeEnv = (env: NodeJS.ProcessEnv | undefined, effort?: ToolSessionJob['effort']): NodeJS.ProcessEnv | undefined => effort === 'none' ? { ...(env ?? process.env), CLAUDE_CODE_EXTRA_BODY: JSON.stringify(THINKING_OFF) } : env
 
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content
@@ -177,7 +180,7 @@ class WarmSession {
       prompt: this.input(),
       options: {
         cwd: job.native?.cwd ?? spec.workdir,
-        env: job.native ? { ...spec.env, BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } : spec.env,
+        env: claudeEnv(job.native ? { ...spec.env, BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } : spec.env, job.effort),
         pathToClaudeCodeExecutable: spec.binary,
         spawnClaudeCodeProcess: (options: Parameters<typeof spawnRuntime>[0]) => (this.child = spawnRuntime({ ...options, killTree: true })),
         abortController: this.abort,
@@ -296,8 +299,10 @@ class WarmSession {
   }
 
   private report(message: SdkMessage): void {
-    const { event, parent_tool_use_id: parent } = message as { event?: { type?: string; message?: { usage?: Record<string, unknown> } }; parent_tool_use_id?: string | null }
-    if (message.type !== 'stream_event' || event?.type !== 'message_start' || parent) return
+    const { event, parent_tool_use_id: parent } = message as { event?: { type?: string; usage?: { output_tokens_details?: { thinking_tokens?: number } }; message?: { usage?: Record<string, unknown> } }; parent_tool_use_id?: string | null }
+    if (message.type !== 'stream_event' || parent) return
+    if (event?.type === 'message_delta' && event.usage?.output_tokens_details?.thinking_tokens) this.turn?.job.onThinking?.(event.usage.output_tokens_details.thinking_tokens)
+    if (event?.type !== 'message_start') return
     this.turn?.onResponseStart?.()
     const usage = event.message?.usage ?? {}
     const input = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].reduce((sum, field) => sum + (Number.isSafeInteger(usage[field]) && (usage[field] as number) > 0 ? usage[field] as number : 0), 0)
@@ -450,6 +455,7 @@ export class SessionPool {
       this.loose.add(once)
       return once.run(job).finally(() => once.close())
     }
+    if (session && !session.turns && !job.fresh && !session.stale && session.matches(spec) && session.signature === signatureOf(job)) flog('engine-claude', `${key} takes its warm session`)
     if (session && !session.matches(spec)) {
       session.close()
       session = undefined
@@ -467,13 +473,29 @@ export class SessionPool {
     }
     if (!session) {
       flog('engine-claude', `opening a session for ${key}`)
-      const opened = new WarmSession(spec, job, () => {
-        if (this.sessions.get(key) === opened) this.sessions.delete(key)
-      })
-      session = opened
-      this.sessions.set(key, session)
+      session = this.keyed(key, spec, job)
     }
     return session.run(job).then(({ reopen, ...result }) => reopen !== undefined && !job.signal?.aborted ? this.run({ ...job, fresh: true, prompt: `${job.prompt}\n\n${reopen}` }, spec) : result)
+  }
+
+  private keyed(key: string, spec: SessionSpec, job: ToolSessionJob): WarmSession {
+    const opened = new WarmSession(spec, job, () => {
+      if (this.sessions.get(key) === opened) this.sessions.delete(key)
+    })
+    this.sessions.set(key, opened)
+    return opened
+  }
+
+  open(job: ToolSessionJob, spec: SessionSpec): void {
+    const key = job.sessionKey ?? 'default'
+    const held = this.sessions.get(key)
+    if (held?.busy) return
+    if (held && held.matches(spec) && !held.stale && held.signature === signatureOf(job)) { if (!held.turns) held.lastUsed = Date.now(); return }
+    held?.close()
+    flog('engine-claude', `warming a session for ${key}`)
+    this.keyed(key, spec, job)
+    const unused = [...this.sessions].filter(([, one]) => !one.turns && !one.busy).sort(([, a], [, b]) => b.lastUsed - a.lastUsed)
+    for (const [stale] of unused.slice(WARM_ROOMS)) this.closeOne(stale)
   }
 
   closeOne(key: string): void {

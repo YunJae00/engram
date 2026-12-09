@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REMEMBER_SCHEMA, type Engine, type EngineJobInput, type ToolSessionJob } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { type CaseRun } from '../src/main/runner.js'
+import { summaryTable, type CaseRun } from '../src/main/runner.js'
 import { runCases } from './helpers/run-cases.js'
 
 const scratch: string[] = []
@@ -50,4 +50,27 @@ describe('the runner reaches memory across threads', () => {
     expect(`${ask.opening ?? ''}${JSON.stringify(ask.history ?? [])}`).not.toContain('양재')
     expect(seen!.thread.map(row => row.text)).not.toContain('꽃 도매상은 양재 화훼공판장이야')
   }, 40_000)
+})
+
+describe('the runner counts what a small-tier call thinks and how many calls an ask takes', () => {
+  const thinker = (thought: number, calls: number): Engine => ({
+    id: 'mock',
+    desktopToolIsolation: true,
+    detect: async () => ({ installed: true, loggedIn: true }),
+    run: async function* () { yield { type: 'result', text: '' } },
+    runTools: async (job: ToolSessionJob) => { for (let call = 0; call < calls; call++) job.onCallInput?.(900); if (thought) job.onThinking?.(thought); return { answer: '서랍 두 번째 칸에 있어요.' } },
+  }) as unknown as Engine
+  const stapler = (maxRounds?: number) => ({ id: 'stapler', before: ['스테이플러 심 어디 뒀더라'], ask: () => '그거 몇 통 남았어?', grade: () => ({}), ...(maxRounds === undefined ? {} : { maxRounds }) })
+  it('fails a case whose small-tier call thought, whatever the case grades', async () => {
+    const [row] = await runCases([stapler()], thinker(37, 1), { out: await temp(), workers: 1, deadlineMs: 20_000 })
+    expect(row!.host).toEqual({ smallTierSilent: false })
+    expect(summaryTable([row!])).toContain('smallTierSilent')
+    expect(row!.pass).toBe(false)
+  }, 30_000)
+  it('passes a silent case within its ceiling, counting the calls of the ask alone and not of the turns before it', async () => {
+    const out = await temp()
+    const rows = await runCases([stapler(2), { ...stapler(1), id: 'stapler-tight' }], thinker(0, 2), { out, workers: 1, deadlineMs: 20_000 })
+    expect(rows.map(row => [row.host, row.pass])).toEqual([[{ smallTierSilent: true, rounds: true }, true], [{ smallTierSilent: true, rounds: false }, false]])
+    expect(JSON.parse(await readFile(join(out, 'stapler-tight.json'), 'utf8'))).toMatchObject({ calls: { thinking: 0, rounds: 2 }, checks: { smallTierSilent: true, rounds: false } })
+  }, 30_000)
 })

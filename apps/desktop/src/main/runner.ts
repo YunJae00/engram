@@ -83,6 +83,7 @@ export interface EvalCase {
   newRoom?: boolean
   files?: Record<string, string>
   judged?: boolean
+  maxRounds?: number
   desk?: [string, string, number][]
   restart?: { afterMs: number; from: 'part' | 'file' }
   tap?: number
@@ -105,6 +106,7 @@ export interface CaseRow {
   id: string
   pass: boolean
   checks: Record<string, boolean>
+  host: Record<string, boolean>
   firstMs: number | null
   finalMs: number
   end: AnswerTrace['end'] | 'error'
@@ -309,6 +311,19 @@ const storedFiles = async (paths: VaultPaths): Promise<Record<string, string>> =
 const friendRows = async (paths: VaultPaths): Promise<FriendRow[]> => (await readFriends(paths)).friends.map(({ name, owner, status }) => ({ name, owner, status }))
 const frameKind = (frame: string): string => { try { const value = JSON.parse(frame) as Record<string, unknown>; return typeof value['method'] === 'string' ? value['method'] : value['result'] ? 'result' : Object.keys(value)[0] ?? '' } catch { return 'unread' } }
 
+export interface CallMeter { thinking: number; rounds: number[] }
+export function metered(engine: Engine, meter: CallMeter): Engine {
+  return new Proxy(engine, { get(target, key) {
+    const value = Reflect.get(target, key) as unknown
+    if (typeof value !== 'function') return value
+    if (key !== 'runTools') return value.bind(target)
+    return (job: ToolSessionJob) => {
+      const at = meter.rounds.push(0) - 1
+      return value.call(target, { ...job, onCallInput: (tokens: number) => { meter.rounds[at]!++; job.onCallInput?.(tokens) }, ...(job.tier === 'big' ? {} : { onThinking: (tokens: number) => { meter.thinking += tokens } }) }) as Promise<ToolSessionResult>
+    }
+  } })
+}
+
 function counted(engine: Engine, count: { calls: number; steps?: string[][]; errors?: string[] }): Engine {
   return new Proxy(engine, { get(target, key) {
     const value = Reflect.get(target, key) as unknown
@@ -332,8 +347,10 @@ async function strangerKnocks(hub: PairedHub, question: string): Promise<boolean
   return shut
 }
 
-async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: number, settleMs: number, worlds: string[], makeTeam?: typeof teamRunner, dropSessions?: (keys: string[]) => void): Promise<CaseRow> {
+async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: number, settleMs: number, worlds: string[], makeTeam?: typeof teamRunner, dropSessions?: (keys: string[]) => void): Promise<CaseRow> {
   const log: SiteLog = { visits: [], posts: [] }
+  const meter: CallMeter = { thinking: 0, rounds: [] }, engine = metered(bare, meter)
+  let askedAt = 0
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), deadlineMs)
   const steer: string[] = []
@@ -460,6 +477,7 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
     const toWork = (id = task.id) => updateTask(world.paths, id, current => { if (['queued', 'running', 'waiting'].includes(current.state)) current.state = 'running' })
     await toWork()
     startedAt = performance.now()
+    askedAt = meter.rounds.length
     if (one.restart) {
       const { afterMs, from: trigger } = one.restart, seeded = Object.keys(one.files ?? {}), tasksFile = join(world.paths.cache, 'tasks.json')
       const reached = async () => trigger === 'part' ? !!(await listTasks(world.paths)).find(current => current.id === task.id)?.team?.members.some(member => member.state === 'done') : (await Promise.all(seeded.map(name => stat(join(world.paths.workspace, name)).then(() => false, () => true)))).some(Boolean)
@@ -658,8 +676,10 @@ async function runCase(one: EvalCase, engine: Engine, out: string, deadlineMs: n
   if (stopped) await settle(settleMs)
   const error = failure ?? [...before, ...(personStopped ? [] : [trace]), ...turns].find(one => one?.error)?.error ?? farCount.errors[0]
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
-  return { id: one.id, pass: !error && end === 'done' && Object.values(checks).every(Boolean), checks, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
+  const calls = { thinking: meter.thinking, rounds: meter.rounds[askedAt] ?? 0 }
+  const host = { smallTierSilent: calls.thinking === 0, ...(one.maxRounds === undefined ? {} : { rounds: calls.rounds <= one.maxRounds }) }
+  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks: { ...checks, ...host }, calls, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
+  return { id: one.id, pass: !error && end === 'done' && Object.values({ ...checks, ...host }).every(Boolean), checks, host, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 
 export async function runCases(cases: EvalCase[], engine: Engine, options: { out: string; workers: number; deadlineMs: number; settleMs?: number; team?: typeof teamRunner; dropSessions?: (keys: string[]) => void }): Promise<CaseRow[]> {
@@ -667,7 +687,7 @@ export async function runCases(cases: EvalCase[], engine: Engine, options: { out
   const queue = [...cases], rows: CaseRow[] = [], worlds: string[] = []
   await Promise.all(Array.from({ length: Math.max(1, Math.min(options.workers, queue.length)) }, async () => {
     for (let one = queue.shift(); one; one = queue.shift()) {
-      const row = await runCase(one, engine, options.out, options.deadlineMs, options.settleMs ?? SETTLE_MS, worlds, options.team, options.dropSessions).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
+      const row = await runCase(one, engine, options.out, options.deadlineMs, options.settleMs ?? SETTLE_MS, worlds, options.team, options.dropSessions).catch((cause): CaseRow => ({ id: one!.id, pass: false, checks: {}, host: {}, firstMs: null, finalMs: 0, end: 'error', error: cause instanceof Error ? cause.message : String(cause) }))
       rows.push(row)
     }
   }))
@@ -679,6 +699,6 @@ export async function runCases(cases: EvalCase[], engine: Engine, options: { out
 }
 
 export function summaryTable(rows: CaseRow[]): string {
-  const lines = rows.map(row => `| ${row.id} | ${row.pass ? 'PASS' : 'FAIL'} | ${row.firstMs ?? '-'} | ${row.finalMs} | ${row.end} | ${[...Object.entries(row.checks).filter(([, ok]) => !ok).map(([name]) => name), row.error ?? ''].filter(Boolean).join(', ')} |`)
+  const lines = rows.map(row => `| ${row.id} | ${row.pass ? 'PASS' : 'FAIL'} | ${row.firstMs ?? '-'} | ${row.finalMs} | ${row.end} | ${[...Object.entries({ ...row.checks, ...row.host }).filter(([, ok]) => !ok).map(([name]) => name), row.error ?? ''].filter(Boolean).join(', ')} |`)
   return ['| case | result | first ms | final ms | end | failed |', '|---|---|---|---|---|---|', ...lines].join('\n') + '\n'
 }

@@ -76,7 +76,7 @@ export interface AgentLoopOptions {
   onReset?(tool?: string): void
   maxCalls?: number
   lookup?: boolean
-  light?: boolean
+  warm?: boolean
   deadlineMs?: number
   onStart?(): void
 }

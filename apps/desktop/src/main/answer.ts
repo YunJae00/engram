@@ -9,6 +9,7 @@ import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { chatMenu, fullMenu } from './tool-kit.js'
+import { threadKorean } from './usage-limit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { teamRunner } from './team-runner.js'
 
@@ -127,6 +128,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
   return menuFor(world, `bot-${laneOf(world)}`, message, signal)
 }
 
+export const KOREAN_THREAD = 'They write in Korean: every sentence you write is Korean, also the one short sentence before a tool call.'
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
 const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: string[]): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}), ...(options?.length ? { options } : {}) })
 
@@ -188,7 +190,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine() }
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster ? { roster } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const build: AgentTool = { ...BUILD_TOOL, facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }

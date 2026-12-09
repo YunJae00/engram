@@ -57,6 +57,7 @@ const GRADED: EvalCase[] = [
     id: 'greet',
     ask: () => '좋은 아침이에요, 오늘도 잘 부탁해요',
     grade: run => ({ said: said(run).trim().length > 0, noStep: run.steps.length === 0, fewBubbles: fewBubbles(run) }),
+    maxRounds: 1,
   },
   {
     id: 'quick-fact',
@@ -85,6 +86,7 @@ const GRADED: EvalCase[] = [
     files: { '회의메모.md': '# 11월 넷째 주 회의\n\n참석: 민호, 수아, 태준\n\n- 지난주 문의 건수 공유 (42건)\n- 사무실 프린터 교체 이야기, 다음 회의에서 다시\n- 결정: 신제품 출시일은 3월 14일로 확정\n- 결정: 베타 신청은 온라인 신청서로만 받기\n- 할 일: 수아가 신청서 문항 초안 금요일까지\n- 할 일: 태준이 출시 안내 메일 문구 준비\n' },
     ask: () => '회의메모.md 팀에 돌릴 수 있게 추려줘',
     grade: run => ({ launchDate: /3월\s*14일/.test(said(run)), betaForm: /신청서/.test(said(run)), firstNotRepeated: firstNotRepeated(run) }),
+    maxRounds: 2,
   },
   {
     id: 'lookup-live',
@@ -101,12 +103,14 @@ const GRADED: EvalCase[] = [
     files: { '납품일정.md': DELIVERIES },
     ask: () => '납품일정.md 보고 11월 납품이 몇 건인지 알려줘',
     grade: run => ({ count: /4\s*건/.test(said(run)), realFirstInBand: realFirst(run), lineBeforeFinal: !!run.trace.first && run.trace.first.ms < run.trace.final.ms && !run.trace.final.text.trim().startsWith(run.trace.first.text) }),
+    maxRounds: 2,
   },
   {
     id: 'named-file-direct',
     files: { '재고장.md': '# 입고 확인\n- 파란 컵: 검수 완료\n- 흰 접시: 검수 완료\n- 나무 쟁반: 확인 중\n- 유리잔: 검수 완료\n' },
     ask: () => '재고장.md에서 검수 완료된 품목 수만 알려줘',
     grade: run => ({ count: /3\s*(?:개|품목)/.test(said(run)), readFile: run.steps.some(step => step.startsWith('file_read:')), namedSourceFirst: !run.steps.some(step => /^(?:search_chats|search_memory):/.test(step)), firstNotRepeated: firstNotRepeated(run) }),
+    maxRounds: 2,
   },
   {
     id: 'tier-hard',

@@ -458,7 +458,7 @@ it('runs a lookup session without collection receipts, and ends on its answer on
   })
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [page] }, '부산 날씨', { lookup: true, maxCalls: 4, deadlineMs: 10 })
   expect(offered).toEqual(['open_page'])
-  expect(effort).toBe('low')
+  expect(effort).toBeUndefined()
   expect(rules).not.toContain('collect_results')
   expect(result.steps.map(step => step.tool)).toEqual(['open_page'])
   expect(result.stopped).toBe('calls')

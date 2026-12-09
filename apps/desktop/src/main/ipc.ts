@@ -699,7 +699,7 @@ export function registerIpc(ctx: VaultContext): void {
     room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
-  onRoomFocus(room => void look(room).then(() => broadcast({ type: 'room:changed', room })))
+  onRoomFocus(room => { void warmLead(room); void look(room).then(() => broadcast({ type: 'room:changed', room })) })
   hearLink = async link => {
     const primary = (await loadBots(paths)).find(bot => bot.primary)
     if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).map(turn => ({ role: turn.role, text: turn.text })) })
@@ -708,7 +708,7 @@ export function registerIpc(ctx: VaultContext): void {
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
   ipcMain.handle('rooms:list', async () => readList(paths, await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
-  ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); return open ? readBotTranscript(paths, open) : [] })
+  ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) void warmLead(open); return open ? readBotTranscript(paths, open) : [] })
   const sheetLink = (link: unknown): FriendSheetDto => typeof link === 'string' ? { link, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: true }
   ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => sheetLink((await friends.invite())['link']))
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
@@ -1305,6 +1305,20 @@ export function registerIpc(ctx: VaultContext): void {
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel' },
       plan: permission === 'plan',
     })
+  }
+
+  const warmingLeads = new Set<string>()
+  async function warmLead(room: string): Promise<void> {
+    const channel = `bot-${room}`
+    if (isRoom(room) || warmingLeads.has(room) || answering.has(channel) || isLimited('claude', channel)) return
+    warmingLeads.add(room)
+    try {
+      const bot = (await loadBots(paths)).find(one => one.id === room), engine = await chatEngine(ctx.engines)
+      if (!bot || !engine?.warm || engine.id === 'mock') return
+      const settings = await loadSettings()
+      const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined, new AbortController().signal), earlierOutputs: [], recovery: undefined, guided: false, webOnly: false, audit: () => undefined, primary: bot.primary === true })
+      await answer({ paths, botId: bot.id, engine, friends, history: [] }, '', { internal: true, warm: true, ...leadJobOptions({ tools, context: () => ({}), tokenBudget: undefined, skills: async () => [], reportTurn: false, bot, guided: false, memory: '', onScreen: '' }) })
+    } catch (error) { flog('warm', error) } finally { warmingLeads.delete(room) }
   }
 
   async function handleChatSend(request: ChatRequestDto, signal: AbortSignal, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {

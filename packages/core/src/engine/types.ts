@@ -101,6 +101,7 @@ export interface ToolSessionJob {
   onUsage?(tokens: number): void
   onResponseStart?(): void
   onCallInput?(tokens: number): void
+  onThinking?(tokens: number): void
   give?(row: EmitterRow, text: string): string | undefined
   fresh?: boolean
   firstCallCount?: number

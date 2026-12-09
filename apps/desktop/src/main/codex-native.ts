@@ -247,6 +247,8 @@ class CodexSession {
       const last = object(object(params['tokenUsage'])['last'])['inputTokens']
       if (typeof last === 'number' && Number.isSafeInteger(last) && last > 0) { turn.maxInput = Math.max(turn.maxInput, last); job.onCallInput?.(last) }
       job.onResponseStart?.()
+      const reasoned = object(object(params['tokenUsage'])['last'])['reasoningOutputTokens']
+      if (typeof reasoned === 'number' && reasoned > 0) job.onThinking?.(reasoned)
       const total = usage['totalTokens'], cached = usage['cachedInputTokens']
       if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) {
         const fresh = total - (typeof cached === 'number' && Number.isSafeInteger(cached) && cached >= 0 && cached <= total ? cached : 0)

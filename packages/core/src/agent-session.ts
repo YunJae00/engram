@@ -481,7 +481,6 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     ...(built.opening ? { opening: built.opening } : {}),
     ...(options.session ? { sessionKey: options.session } : {}),
     tier: MODEL_TIER[options.role ?? 'lead'],
-    ...(options.lookup || options.light ? { effort: 'low' as const } : {}),
     ...(options.native ? { native: {
       ...options.native,
       decide: async (name, input, signal) => {
@@ -559,6 +558,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const firstCallCount = counted()
   job.firstCallCount = firstCallCount
   job.inputCeiling = line.ceiling
+  if (options.warm) {
+    clearInterval(watchdog)
+    if (job.fresh) spent.add(options.session!)
+    else await deps.engine.warm?.(job)
+    return { answer: '', steps, fellBack: false }
+  }
   anchor = { value: firstCallCount, from: 0 }
   gateStopped = firstCallCount > line.stop
   extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)

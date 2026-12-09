@@ -12,7 +12,8 @@ vi.mock('../src/main/process-client.js', () => ({
     kill: () => { runtime.order.push('kill'); return true },
   }),
 }))
-import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { claudeEnv, SessionPool, WARM_ROOMS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { claudeTiers } from '../src/main/engine-claude.js'
 
 function fakeSdk(log: string[], compact = false) {
   let processes = 0
@@ -701,5 +702,84 @@ describe('a message said while the model is writing', () => {
       expect(log).toEqual(['user: Task', 'user: "그만 찾아도 돼"'])
       expect(result.answer).toBe('the tool said found')
     } finally { pool.closeAll() }
+  })
+})
+
+describe('the small tier never thinks', () => {
+  it('turns thinking off in the request body as well as in the option, and only for the tier that asks for none', async () => {
+    const { sdk, optionsSeen } = fakeSdk([])
+    const pool = new SessionPool(), spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture', env: { HOME: 'kept' } }
+    const small = claudeTiers().small.effort, big = claudeTiers().big.effort
+    try {
+      await pool.run(job('Sort the parcels', { sessionKey: 'small', effort: small }), spec)
+      await pool.run(job('Draft the manifest', { sessionKey: 'big', effort: big }), spec)
+      expect(small).toBe('none')
+      expect(optionsSeen[0]).toMatchObject({ thinking: { type: 'disabled' }, env: { HOME: 'kept', CLAUDE_CODE_EXTRA_BODY: '{"thinking":{"type":"disabled"}}' } })
+      expect(optionsSeen[0]).not.toHaveProperty('effort')
+      expect(optionsSeen[1]).toMatchObject({ effort: big, env: { HOME: 'kept' } })
+      expect(optionsSeen[1]!['env']).not.toHaveProperty('CLAUDE_CODE_EXTRA_BODY')
+      expect(claudeEnv(undefined, small)).toMatchObject({ ...process.env, CLAUDE_CODE_EXTRA_BODY: '{"thinking":{"type":"disabled"}}' })
+      expect(claudeEnv(undefined, big)).toBeUndefined()
+    } finally { pool.closeAll() }
+  })
+  it('reports the thinking tokens of a call to the job', async () => {
+    const sdk: SessionSdk = { ...fakeSdk([]).sdk, query: ({ prompt }) => {
+      async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+        for await (const sent of prompt) {
+          if (!sent.message.content) continue
+          yield { type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 90, output_tokens_details: { thinking_tokens: 41 } } } }
+          yield { type: 'result', subtype: 'success', result: 'done' }
+        }
+      }
+      return Object.assign(run(), { interrupt: async () => undefined }) as ReturnType<SessionSdk['query']>
+    } }
+    const pool = new SessionPool(), onThinking = vi.fn()
+    try {
+      await pool.run(job('Count the crates', { onThinking }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      expect(onThinking.mock.calls).toEqual([[41]])
+    } finally { pool.closeAll() }
+  })
+})
+
+describe('a room that is shown gets its session before the first message', () => {
+  const spec = (sdk: SessionSdk) => ({ sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+  it('opens one session when shown, sends nothing, and the first turn runs in it', async () => {
+    const log: string[] = []
+    const { sdk, processes } = fakeSdk(log)
+    const pool = new SessionPool()
+    try {
+      pool.open(job('', { sessionKey: 'system:ledger-room' }), spec(sdk))
+      pool.open(job('', { sessionKey: 'system:ledger-room' }), spec(sdk))
+      expect(processes()).toBe(1)
+      expect(log).toEqual([])
+      const result = await pool.run(job('Which shelf holds the ferry receipts?', { sessionKey: 'system:ledger-room' }), spec(sdk))
+      expect(processes()).toBe(1)
+      expect(result.answer).toBe('the tool said notes on Which shelf holds the ferry receipts?')
+      expect(timingLog).toHaveBeenCalledWith('engine-claude', 'system:ledger-room takes its warm session')
+    } finally { pool.closeAll() }
+  })
+  it('replaces the warm session when the first turn needs another shape', async () => {
+    const { sdk, processes } = fakeSdk([])
+    const pool = new SessionPool()
+    try {
+      pool.open(job('', { sessionKey: 'system:atlas-room' }), spec(sdk))
+      await pool.run(job('Where is the harbour map?', { sessionKey: 'system:atlas-room', system: 'other rules' }), spec(sdk))
+      expect(processes()).toBe(2)
+    } finally { pool.closeAll() }
+  })
+  it('keeps the three rooms shown last warm, and never closes one that has talked', async () => {
+    const { sdk, processes } = fakeSdk([])
+    const pool = new SessionPool()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      await pool.run(job('Hello', { sessionKey: 'system:talked' }), spec(sdk))
+      for (const room of ['one', 'two', 'three', 'four']) { vi.advanceTimersByTime(1_000); pool.open(job('', { sessionKey: `system:${room}` }), spec(sdk)) }
+      expect(WARM_ROOMS).toBe(3)
+      expect(processes()).toBe(5)
+      for (const room of ['talked', 'two', 'three', 'four']) await pool.run(job('Hi', { sessionKey: `system:${room}` }), spec(sdk))
+      expect(processes()).toBe(5)
+      await pool.run(job('Hi', { sessionKey: 'system:one' }), spec(sdk))
+      expect(processes()).toBe(6)
+    } finally { vi.useRealTimers(); pool.closeAll() }
   })
 })
