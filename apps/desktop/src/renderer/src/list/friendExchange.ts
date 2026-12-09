@@ -11,8 +11,10 @@ export function heard(data: FriendExchange, message: FriendSheetDto | null): Fri
   return { ...data, refused: message.refused }
 }
 
-export function exchangeView(data: FriendExchange): 'added' | 'reply' | 'input' {
-  return data.added ? 'added' : data.reply ? 'reply' : 'input'
+export function exchangeView(data: FriendExchange, replyOver = false): 'added' | 'reply' | 'input' {
+  return data.added ? 'added' : data.reply && !replyOver ? 'reply' : 'input'
 }
 
 export const refusalKey = (reason: InviteReason): StringKey => `friendSheet.refused.${reason}`
+
+export const elided = (code: string): string => code.length > 12 ? `${code.slice(0, 7)}…${code.slice(-4)}` : code

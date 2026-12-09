@@ -7,7 +7,7 @@ import { t, uiLanguage, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
-import { exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
+import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
 
 const COPIED_MS = 2000, CLOSE_AFTER_MS = 1200
@@ -81,6 +81,7 @@ function Code({ shown, label, message, over, onCopied }: { shown: FriendCodeDto;
   return <div className="friend-code" data-over={over || undefined}>
     <img src={shown.qr} alt={label} width={148} height={148} />
     <div className="friend-code-side">
+      <span className="friend-code-text" data-testid="friend-code" data-code={elided(shown.code)} />
       <button className="list-pill" data-testid="friend-copy" disabled={over} onClick={() => void api.copyText(`${t(message)}\n${shown.code}`).then(() => { setCopied(true); onCopied?.() }, () => undefined)}>{copied && <Check size={14} aria-hidden />}{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
       <p className="friend-until" role="status" data-testid="friend-until">{over ? t('friendSheet.over') : t('friendSheet.until', { time: bubbleTime(shown.expires, uiLanguage()) })}</p>
     </div>
@@ -119,7 +120,9 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
     void api.friendInvite().then(setInvite, () => setInvite({ refused: 'unreachable' }))
   }, [side, invite])
   useEffect(() => api.onEvent(event => { if (event.type === 'room:changed' && event.added) hear({ added: event.added }) }), [])
-  const view = exchangeView(exchange), added = exchange.added
+  const made = invite && 'code' in invite ? invite : null
+  const over = useOver(made?.expires), replyOver = useOver(exchange.reply?.expires)
+  const view = exchangeView(exchange, replyOver), added = exchange.added
   useEffect(() => {
     if (!added) return
     const timer = window.setTimeout(() => onClose(added), CLOSE_AFTER_MS)
@@ -127,8 +130,6 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
   }, [added, onClose])
   const pick = (next: typeof side) => { setSide(next); setExchange({}) }
   const again = () => { setExchange({}); setSent(false); setInvite(null) }
-  const made = invite && 'code' in invite ? invite : null
-  const over = useOver(made?.expires), replyOver = useOver(exchange.reply?.expires)
   const refused = exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome" data-reason={exchange.refused}>{t(refusalKey(exchange.refused))}</p>
   return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={() => onClose(added)}>
     <h2 className="sheet-title">{t('friendSheet.title')}</h2>
@@ -162,7 +163,7 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
               {refused}
             </Step>
             <Step n={2} title={t('friendSheet.stepReturn')} state={view === 'reply' ? 'now' : 'next'}>
-              {view === 'reply' && exchange.reply && <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} message="friendSheet.replyMessage" over={replyOver} /></>}
+              {exchange.reply && <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} message="friendSheet.replyMessage" over={replyOver} /></>}
             </Step>
             <Step n={3} title={t('friendSheet.stepDone')} state="next" />
           </ol>}

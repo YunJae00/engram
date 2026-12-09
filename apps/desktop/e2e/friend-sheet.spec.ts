@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
+import { elided } from '../src/renderer/src/list/friendExchange.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -50,6 +51,9 @@ async function scan(app: ElectronApplication, sheet: Locator): Promise<string> {
   expect(text.startsWith(FRIEND_LINK)).toBe(true)
   await expect(sheet).not.toContainText(text)
   await expect(sheet).not.toContainText(shownCode(text).slice(3, 11))
+  const box = sheet.getByTestId('friend-code')
+  await expect(box).toBeVisible()
+  expect(await box.evaluate(el => getComputedStyle(el, '::after').content)).toBe(JSON.stringify(elided(shownCode(text))))
   await expect(sheet.getByTestId('friend-until')).toHaveText(/^Works until \d{1,2}:\d{2} [AP]M\.$/)
   await sheet.getByTestId('friend-copy').click()
   await expect(sheet.getByTestId('friend-copy')).toHaveText('Copied')
