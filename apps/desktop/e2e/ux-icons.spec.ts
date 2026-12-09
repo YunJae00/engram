@@ -45,7 +45,7 @@ test.afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true })
 })
 
-test('orb avatars: list rows, no chat header, picker or info pane, persistence across relaunch, and quiet motion', async () => {
+test('mascot avatars: list rows, no chat header, picker or info pane, persistence across relaunch, and quiet motion', async () => {
   test.setTimeout(180_000)
   await mkdir(SHOTS, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-ux-icons-')), profile = await mkdtemp(join(TMP, 'e2e-ux-icons-profile-'))
@@ -66,15 +66,17 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
   let list = await launch(vault, profile)
   const ids = [one.id, two.id, old.id]
 
+  const face = (page: Page, id: string) => rowAvatar(page, id).locator('img').getAttribute('src')
   for (const id of ids) {
     const avatar = rowAvatar(list, id)
-    await expect(avatar).toHaveAttribute('data-hue', /^[0-7]$/)
-    await expect(avatar.locator('.bot-orb')).toHaveCount(1)
-    await expect(avatar.locator('.bot-orb svg')).toHaveCount(2)
-    await expect(avatar.locator('canvas')).toHaveCount(0)
-    await expect(avatar.locator('img')).toHaveCount(0)
+    await expect(avatar.locator('img')).toHaveCount(1)
+    await expect(avatar).not.toHaveAttribute('data-hue')
+    await expect(avatar.locator('canvas, svg, .bot-orb')).toHaveCount(0)
+    expect(await avatar.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   }
-  await expect(rowAvatar(list, old.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+  const mascot = await face(list, one.id)
+  expect(mascot).toBeTruthy()
+  expect(await face(list, old.id), 'a stored legacy face draws the mascot').toBe(mascot)
   await list.getByTestId('list-window').screenshot({ path: join(SHOTS, 'list.png') })
 
   let page = await room(one.id)
@@ -86,46 +88,32 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
   await expect(list.getByTestId('avatar-picker')).toHaveCount(0)
   await list.keyboard.press('Escape')
 
-  const current = await rowAvatar(list, one.id).getAttribute('data-character')
-  const choice = (['orb-violet', 'orb-blue', 'orb-teal'] as const).find(orb => orb !== current)!
+  const choice = 'orb-blue'
   await list.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [one.id, choice])
   await expect.poll(() => avatarOf(list, one.id)).toEqual({ character: choice })
-  await expect(rowAvatar(list, one.id)).toHaveAttribute('data-hue', /^[0-7]$/)
-  await expect(page.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
+  expect(await face(list, one.id)).toBe(mascot)
+  await expect(page.getByTestId('room-head').locator('.avatar img')).toHaveAttribute('src', mascot!)
 
   await closeTestApp(app)
   list = await launch(vault, profile)
-  await expect(rowAvatar(list, one.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+  expect(await face(list, one.id)).toBe(mascot)
   expect(await avatarOf(list, one.id)).toEqual({ character: choice })
   expect(await avatarOf(list, old.id)).toEqual(LEGACY)
-  await expect(rowAvatar(list, old.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+  expect(await face(list, old.id)).toBe(mascot)
 
   await list.emulateMedia({ reducedMotion: 'no-preference' })
-  await list.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
   page = await room(two.id)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
   await sendEngramEvent(app!, { type: 'bot:working', channel: `bot-${two.id}`, working: true })
   await expect(page.getByTestId('bots-typing')).toBeVisible()
-  await expect(page.getByTestId('room-status')).toBeVisible()
-  const typingFace = page.locator('[data-testid="bots-typing"] .avatar .bot-orb')
-  const headFace = page.locator('[data-testid="room-head"] .avatar .bot-orb')
-  for (const orb of [typingFace, headFace]) {
-    await expect(orb).toHaveAttribute('data-motion', 'static')
-    await expect(orb).toHaveAttribute('data-master', 'small')
-    await expect(orb).not.toHaveAttribute('data-ripple')
-  }
-  for (const id of ids) {
-    const orb = rowAvatar(list, id).locator('.bot-orb')
-    await expect(orb).toHaveAttribute('data-motion', 'idle')
-    await expect(orb).toHaveAttribute('data-master', 'full')
-    await expect(orb).not.toHaveAttribute('data-ripple')
-    await expect(rowAvatar(list, id).locator('.bot-orb-work')).toHaveCSS('opacity', '0')
-  }
+  await expect(page.getByTestId('room-status')).toHaveCount(0)
+  await expect(page.locator('[data-testid="bots-typing"] .avatar')).toHaveCount(0)
+  await expect(page.locator('[data-testid="room-head"] .avatar img')).toHaveCount(1)
+  await expect(page.locator('[data-testid="room-head"] .avatar')).toHaveAttribute('data-size', '20')
+  for (const id of ids) await expect(rowAvatar(list, id)).toHaveAttribute('data-size', '40')
   expect(await animationsIn(page, '.avatar'), 'a working room keeps its faces still').toEqual([])
   expect(await animationsIn(list, '.avatar'), 'list faces never animate').toEqual([])
 
-  await expect(list.locator('[data-testid="list-window"] .bot-orb[data-ripple]')).toHaveCount(0)
   const mutations = await list.evaluate(() => new Promise<number>(done => {
     let count = 0
     const observer = new MutationObserver(found => { count += found.length })
@@ -143,52 +131,25 @@ test('orb avatars: list rows, no chat header, picker or info pane, persistence a
 
   const blank = await list.evaluate(async () => (await window.engram.botCreate({ name: 'Blank' })).id)
   page = await room(blank)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
-  const big = '[data-testid="bot-empty"] .bot-orb'
-  const small = '[data-testid="room-head"] .bot-orb'
-  await expect(page.locator(big)).toHaveAttribute('data-ripple', 'true')
-  await expect(page.locator(`${big} canvas`)).toHaveCount(0)
-  await expect(page.locator(small)).toHaveAttribute('data-master', 'small')
-  const core = (selector: string) => page.evaluate(selector => document.querySelector(`${selector} .bot-orb-core`)!.getAttribute('d'), selector)
-  const wave = (selector: string) => page.evaluate(selector => [...document.querySelectorAll(`${selector} path`)].map(path => path.getAttribute('d')).join('|'), selector)
-  const [stillCore, fullStill, smallStart] = [await core(big), await wave(big), await core(small)]
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await expect.poll(() => core(big)).not.toBe(stillCore)
-  expect(await core(small)).toBe(smallStart)
-  await page.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'false' })
-  await page.waitForTimeout(150)
-  const held = await core(big)
-  await page.waitForTimeout(300)
-  expect(await core(big)).toBe(held)
-  expect(await page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.bot-orb')).map(a => a.playState))).not.toContain('running')
-  await page.evaluate(() => { document.documentElement.dataset['windowFocused'] = 'true' })
-
-  const resize = async (px: number) => {
-    await page.evaluate(px => { const avatar = document.querySelector<HTMLElement>('[data-testid="bot-empty"] .avatar')!; avatar.style.width = avatar.style.height = `${px}px` }, px)
-    await page.evaluate(([id, purpose]) => window.engram.botUpdate(id!, { purpose: purpose! }), [blank, `drawn at ${px}`])
-  }
-  const smallStill = await wave(small)
-  expect(fullStill).not.toBe(smallStill)
-  for (const [px, master, still] of [[48, 'full', fullStill], [32, 'small', smallStill]] as const) {
-    await expect(page.locator(big)).toHaveAttribute('data-ripple', 'true')
-    await expect.poll(() => wave(big)).not.toBe(fullStill)
-    await resize(px)
-    await expect(page.locator(big)).not.toHaveAttribute('data-ripple')
-    await expect(page.locator(big)).toHaveAttribute('data-master', master)
-    expect(await wave(big)).toBe(still)
+  const big = page.locator('[data-testid="bot-empty"] .avatar')
+  const small = page.locator('[data-testid="room-head"] .avatar')
+  await expect(big).toHaveAttribute('data-size', '72')
+  await expect(small).toHaveAttribute('data-size', '20')
+  await expect(big.locator('img')).toHaveAttribute('src', mascot!)
+  await expect(small.locator('img')).toHaveAttribute('src', mascot!)
+  await expect(big.locator('canvas, svg')).toHaveCount(0)
+  const moving = () => page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.avatar')).map(a => a.playState))
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    await page.emulateMedia({ reducedMotion })
     await page.waitForTimeout(300)
-    expect(await wave(big)).toBe(still)
-    await resize(64)
+    expect(await moving(), `faces under ${reducedMotion}`).toEqual([])
   }
-  await expect(page.locator(big)).toHaveAttribute('data-ripple', 'true')
-  await expect.poll(() => wave(big)).not.toBe(fullStill)
-
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect.poll(() => core(big)).toBe(stillCore)
-  await page.waitForTimeout(300)
-  expect(await core(big)).toBe(stillCore)
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.avatar')).length)).toBe(0)
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await expect.poll(() => core(big)).not.toBe(stillCore)
+  await big.evaluate(node => { node.dataset['probe'] = '1' })
+  for (const px of [48, 32]) {
+    await page.evaluate(([id, purpose]) => window.engram.botUpdate(id!, { purpose: purpose! }), [blank, `drawn at ${px}`])
+    await expect.poll(() => list.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.purpose, blank)).toBe(`drawn at ${px}`)
+    await expect(big).toHaveAttribute('data-probe', '1')
+    await expect(big.locator('img')).toHaveAttribute('src', mascot!)
+    expect(await moving()).toEqual([])
+  }
 })
