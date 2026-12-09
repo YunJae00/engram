@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_MINUTES, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -183,6 +183,20 @@ it('a reply whose opening broke in the connection window lets go of the invite i
   await expect(mast.desk.accept(reply)).rejects.toThrow('window gone')
   expect(drops).toEqual(['drop'])
   expect(await friendsOf(mast.paths)).toEqual([])
+})
+
+it('an invite still works after a slow messenger round trip within its window, and after the window it is refused with the time as the reason', async () => {
+  const hub = pairedHub()
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리'), bora = await side(hub, '127.0.0.3', '끌', '보라')
+  const slow = await sodam.desk.invite() as { link: string; expires: string }
+  expect(Date.parse(slow.expires) - Date.now()).toBe(INVITE_MINUTES * 60_000)
+  await vi.advanceTimersByTimeAsync((INVITE_MINUTES - 2) * 60_000)
+  const { reply } = await nuri.desk.accept(`메신저로 받은 거 붙여요\n${slow.link}`) as { reply: string }
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await sodam.desk.accept(reply)).toHaveProperty('friend')
+  const late = await sodam.desk.invite() as { link: string }
+  await vi.advanceTimersByTimeAsync((INVITE_MINUTES + 1) * 60_000)
+  expect(await bora.desk.accept(late.link)).toMatchObject({ reason: 'expired' })
 })
 
 it('every way a link fails to open comes back as words plus one reason from the closed list, so the sheet can say which case it is', async () => {
