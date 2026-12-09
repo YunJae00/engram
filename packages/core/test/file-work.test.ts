@@ -4,6 +4,9 @@ import { resolve, join } from 'node:path'
 import { fileWorkTools, resolveArtifact, saveArtifact } from '../src/file-work.js'
 import { findLocalFiles } from '../src/file-search.js'
 import { workbookTool } from '../src/file-workbook.js'
+import { fakeClockEach } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+fakeClockEach()
 
 let root: string
 beforeEach(async () => { await mkdir('tmp', { recursive: true }); root = await mkdtemp(resolve('tmp/file-work-')) })

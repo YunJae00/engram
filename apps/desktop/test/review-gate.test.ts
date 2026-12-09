@@ -10,6 +10,9 @@ vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 import { taskRunner, type TurnOutcome } from '../src/main/task-runner.js'
 import { approvalsStore } from '../src/main/approvals.js'
 import type { Ask } from '../src/main/page-actions.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 
 const HOST = 'shop.example'
 const URL_ = `https://${HOST}/checkout`

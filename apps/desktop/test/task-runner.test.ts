@@ -3,6 +3,9 @@ import { expect, it, vi } from 'vitest'
 import { createTask, findPlaybook, listTasks, TASK_MAX_TURNS, updateTask } from 'core'
 import type { TurnOutcome } from '../src/main/task-runner.js'
 import { cards, command, done, setup, pressed, readback } from './task-runner-fixture.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 
 it('does not add a check turn to an answer that changed nothing', async () => {
   const t = await setup(async () => ({ ...done('Read three pages', 3), trail: [{ tool: 'open_page', args: { url: 'https://docs.example' }, observation: 'opened' }, { tool: 'press', args: { target: 'Submit' }, observation: '"Submit" was not pressed: it waits' }] }))
