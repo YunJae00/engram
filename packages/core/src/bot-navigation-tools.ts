@@ -62,7 +62,7 @@ export function isResultsPage(url: string, template: string): boolean {
   }
 }
 
-export const ALREADY_READ = 'Already read in this turn, with nothing done on the page since. The same text again:'
+export const ALREADY_READ = 'Already read whole in this turn, with nothing done on the page since. The same text again:'
 
 export function navigationTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = []
@@ -97,7 +97,10 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           }
           const key = JSON.stringify([url, partOf(args), findOf(args)])
           const held = read.get(key)
-          if (held) return `${ALREADY_READ}\n\n${held}`
+          if (held) {
+            context.onObservedAfterAction?.()
+            return `${ALREADY_READ}\n\n${held}`
+          }
           const shape = deps.searchTemplate ? await deps.searchTemplate() : null
           if (shape && isResultsPage(url, shape))
             return `${url} is a results page — use search_web for it, or open one of the result addresses`
@@ -131,9 +134,10 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             ? `${url} answered ${page.status}${page.status === 404 || page.status === 410 ? ' (no such page)' : ''}: this address does not hold what was asked. Reach the right page from the site's own menus or search rather than guessing another address.\n\n`
             : ''
           const report = refused + pageReport(page, partOf(args), findOf(args))
-          if (!refused && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape)))
+          if (!refused && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape))) {
             context.onObservedAfterAction?.()
-          if (!refused) read.set(key, report)
+            read.set(key, report)
+          }
           return report
         },
         async runRich(args, context) {

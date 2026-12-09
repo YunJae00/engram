@@ -1,10 +1,10 @@
 {
   "lead-runner": {
-    "size": 1820,
-    "ceiling": 1820
+    "size": 1926,
+    "ceiling": 1926
   },
   "lead-runner-tools": {
-    "size": 13986,
+    "size": 13976,
     "ceiling": 13987
   },
   "teammate-reads-tools": {
@@ -48,12 +48,12 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2122,
-    "ceiling": 2122
+    "size": 2228,
+    "ceiling": 2228
   },
   "app-lead-full": {
-    "size": 2122,
-    "ceiling": 2122
+    "size": 2228,
+    "ceiling": 2228
   },
   "app-merge": {
     "size": 5083,

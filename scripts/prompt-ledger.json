@@ -264,6 +264,7 @@
       "hits": 2,
       "class": "debt",
       "against": [
+        "apps/desktop/src/main/answer.ts#answer(internal ? '' : message)",
         "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
         "message",
         "turn.text"
@@ -1088,7 +1089,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/file-work.ts": {
-      "prose": 198,
+      "prose": 188,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/file-workbook.ts": {

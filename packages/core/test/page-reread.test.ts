@@ -24,18 +24,24 @@ it('another part of the page, another word to find, or any other page tool in be
   const { fetched, call } = desk({ [GARDEN]: text })
   await call('open_page', { url: GARDEN })
   await call('open_page', { url: GARDEN, find: '월요일' })
-  expect(fetched).toHaveLength(2)
+  await call('open_page', { url: GARDEN, find: '월요일' })
+  expect(fetched).toHaveLength(3)
   await call('search_web', { query: '수목원 휴관일' })
   const after = await call('open_page', { url: GARDEN })
   expect(after).not.toContain(ALREADY_READ)
-  expect(fetched.filter(url => url === GARDEN)).toHaveLength(3)
+  expect(fetched.filter(url => url === GARDEN)).toHaveLength(4)
 })
 
-it('a page that answered with an error is asked again', async () => {
+it('a page that answered with an error, or came back with a part unread, is asked again', async () => {
   const fetched: string[] = []
   const courier = { fetchPage: async (url: string) => { fetched.push(url); return { url, title: '', text: '없는 페이지', links: [], status: 404 } } }
   const open = navigationTools({ courier, guided: false } as unknown as BotToolDeps).find(tool => tool.name === 'open_page')!
   await open.run({ url: GARDEN }, { task: 'x' })
   expect(await open.run({ url: GARDEN }, { task: 'x' })).not.toContain(ALREADY_READ)
   expect(fetched).toHaveLength(2)
+  const partial = desk({})
+  const half = navigationTools({ courier: { fetchPage: async (url: string) => { partial.fetched.push(url); return { url, title: '안내', text, links: [], faults: ['A frame could not be read.'] } } }, guided: false } as unknown as BotToolDeps).find(tool => tool.name === 'open_page')!
+  await half.run({ url: GARDEN }, { task: 'x' })
+  expect(await half.run({ url: GARDEN }, { task: 'x' })).not.toContain(ALREADY_READ)
+  expect(partial.fetched).toHaveLength(2)
 })

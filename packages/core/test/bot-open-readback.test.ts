@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { runAgentLoop } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
+import { ALREADY_READ } from '../src/bot-navigation-tools.js'
 import { botTools } from '../src/bot-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionJob } from '../src/engine/types.js'
@@ -36,7 +37,7 @@ it.each([
   const outcome = await open.runRich!(input, context)
   expect(outcome.observedAfterAction === true).toBe(qualifies)
   const observed = vi.fn()
-  expect(await open.run(input, { ...context, onObservedAfterAction: observed })).toBe(outcome.text)
+  expect(await open.run(input, { ...context, onObservedAfterAction: observed })).toBe(qualifies ? `${ALREADY_READ}\n\n${outcome.text}` : outcome.text)
   expect(observed).toHaveBeenCalledTimes(qualifies ? 1 : 0)
 })
 

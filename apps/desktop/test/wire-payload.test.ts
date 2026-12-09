@@ -300,7 +300,8 @@ function unexplained(sizes: (engine: EngineId, row: Row) => Sizes): string[] {
   return ROWS.flatMap(row => ENGINES.flatMap(engine => {
     const before = pinned.wireBefore[row.name]![engine], after = sizes(engine, row), allowed = allowance(measured[engine][row.name]!.typical.wire)
     const grew = (column: keyof Sizes) => (after[column] ?? 0) - (before[column] ?? 0)
-    const over = [...COLUMNS.filter(column => !PARTS.includes(column) && grew(column) > allowed), ...(PARTS.reduce((sum, column) => sum + grew(column), 0) > allowed ? ['system+turn'] : [])]
+    const held = (column: keyof Sizes) => column === 'fixedCap' ? allowance(measured[engine][row.name]!.cap.wire) : allowed
+    const over = [...COLUMNS.filter(column => !PARTS.includes(column) && grew(column) > held(column)), ...(PARTS.reduce((sum, column) => sum + grew(column), 0) > allowed ? ['system+turn'] : [])]
     return over.map(column => `${row.name} ${engine} ${column}`)
   }))
 }

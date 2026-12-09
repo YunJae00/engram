@@ -500,7 +500,7 @@ it('a save refused because its place is taken leaves no file behind, so reading 
   const read = await run('file_read', { path: '비료-일지.csv' })
   expect(read.path).toBe(kept.path)
   expect(read.content).toBe('날짜,양\n3월,10g\n')
-  await expect(run('file_read', { path: '분갈이.md' })).rejects.toThrow('Supply an absolute path')
+  await expect(run('file_read', { path: '분갈이.md' })).rejects.toThrow('No saved file is named')
 })
 
 it('a room reopens its own file by name even when another room later saved a file with that name, without asking', async () => {
@@ -513,7 +513,7 @@ it('a room reopens its own file by name even when another room later saved a fil
   const reopened = await run(botFileTools(paths, 'garden', [mine.path]), 'file_read', { path: '텃밭-물주기.md' })
   expect(reopened.path).toBe(mine.path)
   expect(reopened.content).toBe('토마토 매일\n')
-  await expect(run(botFileTools(paths, 'bakery'), 'file_read', { path: '텃밭-물주기.md' })).rejects.toThrow('Supply an absolute path')
+  await expect(run(botFileTools(paths, 'bakery'), 'file_read', { path: '텃밭-물주기.md' })).rejects.toThrow('No saved file is named')
   expect(state.confirm).not.toHaveBeenCalled()
 })
 

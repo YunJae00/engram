@@ -84,7 +84,7 @@ describe('the Claude engine built from plain inputs', () => {
     await new ClaudeEngine(w.inputs, 'grove').runTools(asked)
     const options = w.seen[0]!.options
     expect(options['pathToClaudeCodeExecutable']).toBe('orchard-runtime')
-    expect(options['env']).toEqual({ ORCHARD_PROFILE: 'grove' })
+    expect(options['env']).toEqual({ ORCHARD_PROFILE: 'grove', CLAUDE_CODE_EXTRA_BODY: '{"thinking":{"type":"disabled"}}' })
     expect(w.inputs.sdk).toHaveBeenCalled()
     expect(w.inputs.logTools).toHaveBeenCalledWith(expect.objectContaining({ prompt: asked.prompt, system: asked.system }))
     expect(w.order.indexOf('connections')).toBeLessThan(w.order.indexOf('env'))
