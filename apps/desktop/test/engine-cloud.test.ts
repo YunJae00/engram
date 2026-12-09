@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { AuthError } from 'core'
 import { readAuthStatus } from '../src/main/engine-claude.js'
 import { textOf } from '../src/main/engine-claude-session.js'
 import { claudeBinary, codexBinary, unpackedPath, withHelpersOnPath } from '../src/main/engine-cloud.js'
@@ -282,5 +283,50 @@ describe('the schema handed to the strict runtime', () => {
     expect(restoreOptionalFields({ target: null, count: 0, explicit: null }, argsSchema)).toEqual({ target: null, count: 0, explicit: null })
     expect((argsSchema.properties.count as { type: string }).type).toBe('integer')
     expect(cloudErrorKind('invalid_json_schema: Missing text, status 400')).not.toBe('quota')
+  })
+})
+
+describe('a call refused for sign-in drops the remembered sign-in at once', () => {
+  const signedIn = { installed: true, loggedIn: true, conclusive: true }
+  const tide = { prompt: 'When is high tide at the pier on Thursday?', workdir: '/pier' } as never
+  const waits = async (cache: StatusCache, at: number): Promise<boolean> => {
+    let finish!: (value: typeof signedIn) => void
+    const read = cache.read(() => new Promise(resolve => { finish = resolve }), at)
+    const waited = await Promise.race([read.then(() => false), new Promise<boolean>(resolve => setImmediate(() => resolve(true)))])
+    finish({ ...signedIn, loggedIn: false })
+    expect((await read).loggedIn).toBe(!waited)
+    return waited
+  }
+  it.each([
+    ['a streamed refusal marked as sign-in', { run: async function* () { yield { type: 'error' as const, message: 'the harbour office turned the pass away', kind: 'auth' as const } } }],
+    ['a streamed refusal known only by its words', { run: async function* () { yield { type: 'error' as const, message: 'OAuth token revoked · Please run /login' } } }],
+    ['a tool turn that ends with the refusal', { run: async function* () {}, runTools: async () => ({ answer: '', error: 'API Error: 401 {"type":"error","error":{"type":"authentication_error"}}' }) }],
+    ['a tool turn that throws the refusal', { run: async function* () {}, runTools: async () => { throw new AuthError('the pass was withdrawn') } }],
+  ])('%s: the very next read waits for a new check, two minutes into the kept window', async (_name, engine) => {
+    const cache = new StatusCache()
+    await cache.read(async () => signedIn, 0)
+    let finishStale!: (value: typeof signedIn) => void
+    await cache.read(() => new Promise(resolve => { finishStale = resolve }), 2 * 60_000)
+    cache.guard(engine as never)
+    const tools = (engine as { runTools?: (job: never) => Promise<unknown> }).runTools
+    if (tools) await tools(tide).catch(() => undefined)
+    else for await (const event of engine.run(tide)) expect(event.type).toBe('error')
+    finishStale(signedIn)
+    await new Promise(resolve => setImmediate(resolve))
+    expect(await waits(cache, 2 * 60_000 + 50)).toBe(true)
+  })
+  it('a call that fails for any other reason, or answers, keeps the remembered sign-in', async () => {
+    const cache = new StatusCache()
+    await cache.read(async () => signedIn, 0)
+    const engine = {
+      run: async function* () { yield { type: 'error' as const, message: 'timed out after 900ms', kind: 'timeout' as const }; yield { type: 'result' as const, text: '06:40' } },
+      runTools: async () => ({ answer: '', error: 'canceled' }),
+    }
+    cache.guard(engine as never)
+    const seen: string[] = []
+    for await (const event of engine.run()) seen.push(event.type)
+    expect(seen).toEqual(['error', 'result'])
+    expect(await engine.runTools()).toEqual({ answer: '', error: 'canceled' })
+    expect(await waits(cache, 2 * 60_000)).toBe(false)
   })
 })

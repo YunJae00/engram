@@ -107,15 +107,18 @@ async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draf
   const history = store.begin(botId, message, ids, false, shown)
   if (queued) { store.setDraft(botId, nextDraft); store.setAttachments(botId, nextFiles) }
   let settled = false
+  const putBack = () => {
+    if (!again && !store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
+  }
   const fail = (reason: string) => {
     if (settled) return
     settled = true
     if (store.thread(botId).busy) store.fail(botId, reason)
-    if (!again && !store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
+    putBack()
   }
   const channel = botChannel(botId)
   const unsubscribe = api.onEvent(event => {
-    if (event.type === 'chat:done' && event.channel === channel) settled = true
+    if (event.type === 'chat:done' && event.channel === channel) { if (event.resend && !settled) putBack(); settled = true }
     else if (event.type === 'chat:error' && event.channel === channel) fail(event.message)
   })
   try {

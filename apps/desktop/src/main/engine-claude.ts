@@ -58,7 +58,7 @@ export function readAuthStatus(out: string): EngineDetection {
 
 export class ClaudeEngine implements CloudEngine {
   private get env(): NodeJS.ProcessEnv { return this.inputs.env(this.accountProfile) }
-  constructor(private readonly inputs: ClaudeInputs, readonly accountProfile: string) {}
+  constructor(private readonly inputs: ClaudeInputs, readonly accountProfile: string) { this.status.guard(this) }
   readonly id = 'claude' as const
   readonly firstCallBytes = claudeFirstCallBytes
   readonly label = 'Claude'

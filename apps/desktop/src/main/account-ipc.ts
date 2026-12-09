@@ -34,6 +34,7 @@ export function registerAccountIpc(changed: () => Promise<void>): void {
   })
   handle('accounts:use', async (provider: AccountProvider, id: string) => {
     await selectAccountProfile(provider, id)
+    cloudEngine(provider, id).forgetStatus?.()
     engineBackoff.noteOk()
     broadcast({ type: 'accounts:changed', accounts: accountProfiles() })
     void changed()

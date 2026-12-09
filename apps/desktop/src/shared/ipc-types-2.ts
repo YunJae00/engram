@@ -50,6 +50,7 @@ export type EngramEvent =
       files?: import('core').FileCard[]
       by?: TurnSpeaker
       options?: string[]
+      resend?: boolean
     }
   | { type: 'chat:error'; channel: string; message: string; kind?: EngineHealthReason; provider?: string; by?: TurnSpeaker }
   | { type: 'firstSetup:changed'; status: FirstSetupDto }

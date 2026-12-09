@@ -181,6 +181,29 @@ it.each(['rejection', 'event'] as const)('restores an exact draft and attachment
   expect(unsubscribe).toHaveBeenCalledTimes(2)
 })
 
+it('puts the words and files back when the reply says they should be sent again, and leaves them cleared after any other reply', async () => {
+  const file = { id: 'ferry-file', name: 'timetable.txt', size: 10 }
+  const sent = async (resend: boolean) => {
+    const store = createBotThreads('first')
+    let listener: ((event: EngramEvent) => void) | undefined
+    const api: Pick<EngramApi, 'chatSend' | 'onEvent'> = {
+      onEvent: next => { listener = next; return () => undefined },
+      chatSend: vi.fn(async () => {
+        const event: EngramEvent = { type: 'chat:done', channel: 'bot-first', text: 'Sign in first.', ...(resend ? { resend } : {}) }
+        store.handleEvent(event)
+        listener?.(event)
+      }),
+    }
+    await sendBotMessage(api, store, 'first', 'Which ferry leaves before noon?', [file])
+    return store.thread('first')
+  }
+  const kept = await sent(true)
+  expect(kept).toMatchObject({ busy: false, draft: 'Which ferry leaves before noon?', restored: true, attachments: [file] })
+  expect(kept.messages.filter(message => message.error)).toEqual([])
+  expect(kept.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Sign in first.' })
+  expect(await sent(false)).toMatchObject({ busy: false, draft: '', attachments: [] })
+})
+
 it('marks a put-back draft so the next message replaces it, and puts the same draft back only once', async () => {
   const store = createBotThreads('first')
   const api: Pick<EngramApi, 'chatSend' | 'onEvent'> = { onEvent: () => () => undefined, chatSend: vi.fn(async () => { throw new Error('Connection failed') }) }

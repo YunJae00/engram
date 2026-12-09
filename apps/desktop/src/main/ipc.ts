@@ -1343,13 +1343,15 @@ export function registerIpc(ctx: VaultContext): void {
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
     const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     await recordAsk()
+    const sayHeld = async (said: string, resend: boolean): Promise<void> => {
+      await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString() })
+      turnOutcomes.set(channel, { answer: said, asked: true, unfinished: true, steps: 0 })
+      broadcast({ type: 'chat:done', channel, text: said, ...(resend ? { resend } : {}) })
+    }
     if (!engine || isLimited('claude', channel)) {
       if (turn?.quiet) throw engine ? new QuotaError() : new AuthError()
       const korean = threadKorean(request.message, savedHistory)
-      const said = engine ? usageLimitMessage(korean, limitedAt('claude', channel)) : signInMessage(korean)
-      await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString() })
-      turnOutcomes.set(channel, { answer: said, asked: true, unfinished: true, steps: 0 })
-      broadcast({ type: 'chat:done', channel, text: said })
+      await sayHeld(engine ? usageLimitMessage(korean, limitedAt('claude', channel)) : signInMessage(korean), !engine)
       return
     }
     const attachmentIds = chatAttachmentIds(request.attachments, savedHistory)
@@ -1514,7 +1516,8 @@ export function registerIpc(ctx: VaultContext): void {
         await deliverAnswer(question)
         return
       }
-      if (kind === 'outage' && !toolStarted && !outageRetried.has(request)) {
+      if (kind === 'auth') await sayHeld(signInMessage(korean), true)
+      else if (kind === 'outage' && !toolStarted && !outageRetried.has(request)) {
         outageRetried.add(request)
         resendAfterOutage = true
         broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })

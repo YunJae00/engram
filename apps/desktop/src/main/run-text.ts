@@ -1,5 +1,6 @@
-import type { EngineDetection } from 'core'
+import { EngineCallError, type Engine, type EngineDetection, type EngineErrorKind } from 'core'
 import { ProcessClient } from './process-client.js'
+import { cloudErrorKind } from './usage-limit.js'
 
 export interface CloudLoginOptions { signal?: AbortSignal; onUrl?: (url: string) => void }
 
@@ -86,6 +87,28 @@ export class StatusCache {
     })
     this.probing = pending
     return pending
+  }
+
+  guard(engine: Pick<Engine, 'run' | 'runTools'>): void {
+    const heard = (said: string, kind?: EngineErrorKind): void => { if ((kind ?? cloudErrorKind(said)) === 'auth') this.forget() }
+    const run = engine.run.bind(engine)
+    engine.run = async function* (job) {
+      for await (const event of run(job)) {
+        if (event.type === 'error') heard(event.message, event.kind)
+        yield event
+      }
+    }
+    const tools = engine.runTools?.bind(engine)
+    if (tools) engine.runTools = async (job) => {
+      try {
+        const result = await tools(job)
+        if (result.error) heard(result.error)
+        return result
+      } catch (error) {
+        heard(error instanceof Error ? error.message : String(error), error instanceof EngineCallError ? error.kind : undefined)
+        throw error
+      }
+    }
   }
 
   forget(): void {

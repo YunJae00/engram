@@ -327,3 +327,40 @@ describe('text runtime desktop isolation boundary', () => {
     } finally { closeCodexSessions() }
   })
 })
+
+describe('a sign-in withdrawn outside the app, while the last check is still remembered', () => {
+  const turn = { workdir: WORKDIR, system: 'You keep the lighthouse log.', prompt: 'Which night did the lamp go out last month?', tools: [], maxCalls: 2 }
+  const withdrawn: [string, () => ClaudeEngine | CodexEngine, (engine: ClaudeEngine | CodexEngine) => Promise<unknown>][] = [
+    ['engine 1, a plain call', () => claudeEngine(), async engine => {
+      fixture.query.mockImplementation(async function* () { yield { type: 'result', subtype: 'error_during_execution', is_error: true, api_error_status: 401, result: 'the keeper is no longer on the roster' } })
+      return collect(engine.run({ prompt: turn.prompt, workdir: WORKDIR }))
+    }],
+    ['engine 2, a plain call', () => new CodexEngine(), async engine => {
+      fixture.ask.mockRejectedValue(new Error('refresh token was revoked; not logged in'))
+      return collect(engine.run({ prompt: turn.prompt, workdir: WORKDIR }))
+    }],
+    ['engine 2, a tool turn', () => new CodexEngine(), async engine => {
+      fixture.native.mockResolvedValue({ answer: '', error: 'unexpected status 401 Unauthorized' })
+      return engine.runTools(turn)
+    }],
+  ]
+  it.each(withdrawn)('%s: one refused call forgets the sign-in, and the next check is a new one that is waited for', async (_name, make, call) => {
+    let signedIn = true
+    const checks = (): number => fixture.catalog.mock.calls.filter(([, args]) => (args as string[]).includes('status')).length
+    fixture.catalog.mockImplementation(async (_binary: string, args: string[]) => args.includes('status')
+      ? { code: 0, out: args.includes('--json') ? JSON.stringify({ loggedIn: signedIn }) : signedIn ? 'Logged in using an account' : 'Not logged in', err: '' }
+      : { code: 0, out: '[]', err: '' })
+    const engine = make()
+    try {
+      expect((await engine.detect()).loggedIn).toBe(true)
+      expect((await engine.detect()).loggedIn).toBe(true)
+      expect(checks()).toBe(1)
+      signedIn = false
+      const calls = fixture.query.mock.calls.length + fixture.ask.mock.calls.length + fixture.native.mock.calls.length
+      await call(engine)
+      expect(fixture.query.mock.calls.length + fixture.ask.mock.calls.length + fixture.native.mock.calls.length).toBe(calls + 1)
+      expect(await engine.detect()).toEqual({ installed: true, loggedIn: false, conclusive: true })
+      expect(checks()).toBe(2)
+    } finally { closeCodexSessions() }
+  })
+})

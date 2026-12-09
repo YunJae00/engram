@@ -98,7 +98,7 @@ export function readLoginStatus(out: string, code: number | null): EngineDetecti
 
 export class CodexEngine implements CloudEngine {
   private get env(): NodeJS.ProcessEnv { return accountEnvironment('codex', this.accountProfile) }
-  constructor(readonly accountProfile = activeAccountProfile('codex')) {}
+  constructor(readonly accountProfile = activeAccountProfile('codex')) { this.status.guard(this) }
   readonly id = 'codex' as const
   readonly label = 'ChatGPT'
   readonly desktopToolIsolation = true
