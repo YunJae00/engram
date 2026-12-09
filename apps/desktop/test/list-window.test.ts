@@ -56,6 +56,24 @@ it('search keeps rows whose name or last line holds the words, in any case', () 
   expect(matches(lead, '  ')).toBe(true)
 })
 
+it('search looks at exactly the words a row shows: its working, failed, own-message and role lines match, and a stored line the row does not show does not', async () => {
+  const { rowPreview } = await import('../src/renderer/src/list/rowLine.js')
+  const busy = row({ name: '다온', line: '어제 장본 목록이에요.', working: true }), saying = row({ name: '다온', line: '어제 장본 목록이에요.', working: true, saying: '기차표 두 장 찾는 중이에요.' })
+  const failed = row({ name: '다온', line: '분갈이 흙 어디서 사', failed: true }), mine = row({ name: '다온', line: '분갈이 흙 어디서 사', mine: true }), idle = row({ name: '다온', role: '화분 돌보기' })
+  for (const one of [busy, saying, failed, mine, idle]) {
+    const shown = rowPreview(one)
+    expect(shown).not.toBe('')
+    expect(render({ people: [{ rows: [one] }], chats: [] })).toContain(shown.replaceAll('\'', '&#x27;'))
+    expect(matches(one, shown.slice(0, 4).toUpperCase())).toBe(true)
+  }
+  expect(matches(busy, '장본')).toBe(false)
+  expect(matches(saying, '기차표')).toBe(true)
+  expect(matches(saying, '장본')).toBe(false)
+  expect(matches(failed, '분갈이')).toBe(false)
+  expect(matches(mine, 'you: 분갈이')).toBe(true)
+  expect(matches(idle, '화분')).toBe(true)
+})
+
 it('a profile shows who it is and one button to chat, and has no field to edit', () => {
   for (const one of [rows.people[0]!.rows[0]!, rows.people[1]!.rows[0]!]) {
     const html = renderToStaticMarkup(createElement(ProfileSheet, { row: one, onClose: () => undefined, onChat: () => undefined }))

@@ -7,7 +7,7 @@ import { t } from '../i18n.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
-import { rowLine } from './rowLine.js'
+import { rowPreview } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 
 const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'tasks:changed'])
@@ -15,7 +15,7 @@ const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {
   const q = query.trim().toLocaleLowerCase()
-  return !q || row.name.toLocaleLowerCase().includes(q) || row.line.toLocaleLowerCase().includes(q)
+  return !q || row.name.toLocaleLowerCase().includes(q) || rowPreview(row).toLocaleLowerCase().includes(q)
 }
 
 export function useListRows(): ListRows | null {
@@ -57,7 +57,7 @@ function Row({ row, query, selected, onPick, onDetach, onProfile }: { row: ListR
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
-          <span className="list-row-line" data-working={row.working || undefined}><Found text={rowLine(row) || row.role || ''} query={query} clipped /></span>
+          <span className="list-row-line" data-working={row.working || undefined}><Found text={rowPreview(row)} query={query} clipped /></span>
           {row.unread > 0 && <span className="list-badge" data-testid="list-unread">{row.unread > 99 ? '99+' : row.unread}</span>}
         </span>
       </span>
