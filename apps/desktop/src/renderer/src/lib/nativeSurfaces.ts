@@ -36,7 +36,7 @@ function scroll(event: Event): void {
   if (event.target === document || [...surfaces.keys()].some(element => event.target instanceof Element && event.target.contains(element))) schedule()
 }
 
-export const OVERLAY_SELECTOR = 'dialog[open], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="dialog"], .brief-overlay, .sheet-overlay, .workspace-menu, .help-panel, .mission-add-menu, .tour-overlay, .computer-status'
+export const OVERLAY_SELECTOR = 'dialog[open], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="dialog"], .computer-status'
 
 function measure(): void {
   const result: NativeSurfaceDto[] = []
@@ -83,7 +83,7 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
     document.addEventListener('pointerdown', focusShell, true)
     document.addEventListener('focusin', focusShell, true)
     changes = new MutationObserver(records => {
-      if (records.some(record => !(record.target instanceof Element) || !record.target.closest('.sidebar-scroll, .sidebar-footer'))) schedule()
+      if (records.some(record => !(record.target instanceof Element) || !record.target.closest('.list-window'))) schedule()
     })
     changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open'] })
     sizes = new ResizeObserver(schedule)

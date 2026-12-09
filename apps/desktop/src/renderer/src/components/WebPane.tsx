@@ -44,8 +44,8 @@ function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
       ref={field}
       className="live-address"
       data-testid="live-address"
-      aria-label="Website address"
-      placeholder="Search or type a URL"
+      aria-label={t('web.address')}
+      placeholder={t('web.addressHint')}
       value={shown}
       onChange={(e) => setDraft(e.target.value)}
       onFocus={(e) => e.target.select()}
@@ -62,7 +62,7 @@ function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
         e.stopPropagation()
         go()
       }}
-    />{pending && <LoaderCircle size={14} className="computer-spinner" aria-label="Opening website" />}</div>
+    />{pending && <LoaderCircle size={14} className="computer-spinner" aria-label={t('web.opening')} />}</div>
   )
 }
 

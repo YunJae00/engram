@@ -40,7 +40,7 @@ describe('an attached file in a Korean thread', () => {
     const ko = threadWords('ko').attachment, en = threadWords('en').attachment
     expect(Object.keys(ko)).toEqual(Object.keys(en))
     for (const line of Object.values(ko)) expect(typeof line === 'function' ? line('') : line).not.toMatch(/[A-Za-z]{2,}/)
-    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toContain('<UserMessage text={m.text} attachments={m.attachments} lang={lang} />')
+    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toContain('<UserMessage text={m.text} attachments={m.attachments} lang={lang} names={names} />')
     expect(renderToStaticMarkup(createElement(UserMessage, { text: 'summarize', attachments: [id], lang: 'en' }))).toContain('Loading preview…')
   })
 })

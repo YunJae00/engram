@@ -54,7 +54,7 @@ export const AppNotices = memo(function AppNotices({
         <div className="connect-banner update-banner" data-testid="update-banner">
           <Download size={14} strokeWidth={1.8} aria-hidden />
           <span>
-            {error ? t('settings.updateError', { reason: 'Could not check for updates. Try again.' })
+            {error ? t('settings.updateError', { reason: t('settingsUi.updateCheckFailed') })
               : update.state === 'downloading' ? t('settings.updateDownloading', { version: update.version, percent: update.percent ?? 0 })
               : update.state === 'error' ? t('settings.updateError', { reason: update.message ?? '' })
               : update.state === 'ready' ? t('banner.updateReady', { version: update.version })
@@ -66,7 +66,7 @@ export const AppNotices = memo(function AppNotices({
               : api.updateInstall().then(result => { setError(!result.started && result.reason !== 'downloading') }))
               .catch(() => setError(true)).finally(() => setChecking(false))
           }}>
-            {checking || update.state === 'downloading' ? <LoaderCircle size={14} className="spin" aria-label="Checking update" />
+            {checking || update.state === 'downloading' ? <LoaderCircle size={14} className="spin" aria-label={t('settings.updateChecking')} />
               : update.state === 'error' || error ? t('settings.updateCheck')
               : update.selfInstalls ? t('banner.updateRestart') : t('banner.updateDownload')}
           </button>

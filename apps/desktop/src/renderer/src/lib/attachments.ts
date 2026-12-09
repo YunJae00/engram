@@ -97,6 +97,14 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   await sendNow(api, store, botId, draft, attachments)
 }
 
+export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {
+  const failed = store.takeFailed(botId)
+  if (!failed) return
+  const files = failed.attachments.map(id => ({ id, name: id.slice(37), size: 0 }))
+  const suffix = chatMessage('', files)
+  await sendBotMessage(api, store, botId, suffix && failed.text.endsWith(suffix) ? failed.text.slice(0, -suffix.length) : failed.text, files)
+}
+
 async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], queued = false, shown = false): Promise<void> {
   const message = chatMessage(draft, attachments)
   seats(active, store).add(botId)

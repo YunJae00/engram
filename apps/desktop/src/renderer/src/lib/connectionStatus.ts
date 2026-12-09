@@ -5,6 +5,12 @@ type Connection = Pick<EngineStatusDto, 'installed' | 'loggedIn' | 'conclusive' 
 export function connectionConfirmed(state: Connection | undefined): boolean {
   return !!state?.installed && state.loggedIn && state.conclusive !== false && !(state.healthy === false && state.healthReason === 'auth')
 }
+const signedOut = (state: Connection): boolean => state.conclusive !== false && (!state.installed || !state.loggedIn || (state.healthy === false && state.healthReason === 'auth'))
+export function chatTrouble(engines: readonly Connection[], detected: boolean): 'signIn' | 'offline' | null {
+  if (!detected || !engines.length) return null
+  if (engines.some(engine => engine.healthy === false && engine.healthReason === 'network')) return 'offline'
+  return engines.every(signedOut) ? 'signIn' : null
+}
 export function connectionLabel(state: Connection | undefined, provider: string): string {
   if (!state) return t('connection.checking')
   if (!state.installed && state.conclusive !== false) return provider === 'claude' ? t('connection.notInstalled') : t('connection.runtimeUnavailable')

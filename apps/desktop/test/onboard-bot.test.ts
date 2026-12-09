@@ -11,7 +11,8 @@ describe('onboarding', () => {
   it('opens on the AI sign-in, step 1 of 2, and makes no bot', () => {
     expect(source).toMatch(/\{step === 1 \? <section className="onboard-ai" data-testid="onboard-step-1">/)
     expect(source).toContain("aria-label={t('onboard.stepOf', { step })}")
-    expect(source).toContain('<span>{step} / 2</span>')
+    expect(source).toContain('data-testid="onboard-dots" data-step={step}')
+    expect(source.match(/<i data-on=\{step === [12] \|\| undefined\} \/>/g)).toHaveLength(2)
     expect(en['onboard.stepOf']).toBe('Step {step} of 2')
     expect(ko4['onboard.stepOf']).toBe('2단계 중 {step}단계')
     expect(existsSync(join(SRC, 'lib/onboardBot.ts'))).toBe(false)

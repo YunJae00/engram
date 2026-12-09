@@ -1,6 +1,6 @@
 import type { UpdateCheckDto } from '../../../shared/types.js'
 import { useState } from 'react'
-import { Download, Info, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 import { SettingsItem } from './SettingsLayout.js'
@@ -40,8 +40,8 @@ export function SettingsStatus({ checkingUpdate, update, version, onCheckingUpda
           : update?.state === 'error' ? t('settings.updateError', { reason: update.message ?? '' })
             : update?.state === 'checking-unavailable' ? t('settings.updateDev') : ''
   return <>
-    <SettingsItem icon={<Info size={18} />} title={t('settings.versionKey')}><span className="settings-item-value" data-testid="settings-version">{version ?? '—'}</span></SettingsItem>
-    <div data-testid="settings-update" aria-busy={checkingUpdate || installing || downloading}><SettingsItem icon={<Download size={18} />} title={t('settings.updateKey')} description={updateWords}
+    <SettingsItem title={t('settings.versionKey')}><span className="settings-item-value" data-testid="settings-version">{version ?? '—'}</span></SettingsItem>
+    <div data-testid="settings-update" aria-busy={checkingUpdate || installing || downloading}><SettingsItem title={t('settings.updateKey')} description={updateWords}
       below={downloading && <progress className="update-progress" max={100} value={percent} aria-label={t('settingsUi.updateDownload')} />}>
       {offered ? <button className="secondary" disabled={installing} onClick={install}>{installing ? <><LoaderCircle size={14} className="spin" aria-hidden />{t('settingsUi.opening')}</> : update.selfInstalls ? t('banner.updateRestart') : t('settings.updateGet')}</button>
         : !downloading && <button className="secondary" data-testid="settings-update-check" disabled={checkingUpdate} onClick={checkForUpdate}>{checkingUpdate && <LoaderCircle size={14} className="spin" aria-hidden />}{t('settings.updateCheck')}</button>}

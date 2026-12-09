@@ -58,7 +58,7 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
     finally { setPendingDecision(false) }
   }
   return (
-    <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label="Approvals the task left for you">
+    <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
       {error && <p role="alert">{error}</p>}
       {pending.map((a) => (
         <DecisionCard

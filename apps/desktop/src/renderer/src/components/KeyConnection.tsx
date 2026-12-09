@@ -1,11 +1,13 @@
-import { KeyRound, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BrainConnectionDto, BrainConnectionProvider } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t, type StringKey } from '../i18n.js'
 import { SettingsItem } from './SettingsLayout.js'
+import { PROVIDER_NAME } from './ProviderIcon.js'
 
-const label = (provider: BrainConnectionProvider): string => provider === 'claude' ? 'Claude' : 'ChatGPT'
+const ADDRESS_HINT = 'https://…'
+
 const HINT: Record<BrainConnectionProvider, StringKey> = {
   claude: 'settingsUi.hintClaude',
   codex: 'settingsUi.hintCodex',
@@ -39,16 +41,16 @@ export function KeyConnection({ provider, onChanged }: { provider: BrainConnecti
   }
   if (current === undefined) return null
   const summary = current ? `${current.usable ? t('settingsUi.keySaved') : t('settingsUi.keyUnavailable')} · ${current.baseUrl}${current.model ? ` · ${current.model}` : ''}${current.keyHint ? ` · ${t('settingsUi.keyHint', { hint: current.keyHint })}` : ''}` : t('settingsUi.shortKey')
-  return <div className="key-connection" data-saved={!!current}><SettingsItem testId={`key-connection-${provider}`} icon={<KeyRound size={18} />} title={t('settingsUi.apiKey')} description={open ? undefined : summary}
-    below={open && <form className="key-connection-form" onSubmit={(event) => { event.preventDefault(); void save() }} aria-label={t('settingsUi.providerApiKey', { name: label(provider) })}>
+  return <div className="key-connection" data-saved={!!current}><SettingsItem testId={`key-connection-${provider}`} title={t('settingsUi.apiKey')} description={open ? undefined : summary}
+    below={open && <form className="key-connection-form" onSubmit={(event) => { event.preventDefault(); void save() }} aria-label={t('settingsUi.providerApiKey', { name: PROVIDER_NAME[provider] })}>
       <p className="setting-hint">{t(HINT[provider])}</p>
       <p className="setting-hint">{t('settingsUi.keyAccountOnly')}</p>
       <p className="setting-hint">{t('settingsUi.creditsNote')} {t('settingsUi.convSent')}</p>
-      <label>{t('settingsUi.address')}<input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://…" autoComplete="off" spellCheck={false} data-testid={`key-connection-${provider}-url`} /></label>
+      <label>{t('settingsUi.address')}<input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder={ADDRESS_HINT} autoComplete="off" spellCheck={false} data-testid={`key-connection-${provider}-url`} /></label>
       <label>{t('settingsUi.apiKey')}<input type="password" value={key} onChange={(event) => setKey(event.target.value)} placeholder={current ? t('settingsUi.enterKeyAgain') : t('settingsUi.pasteKey')} autoComplete="off" data-testid={`key-connection-${provider}-key`} /></label>
       <label>{t('settingsUi.model')}<input value={model} onChange={(event) => setModel(event.target.value)} placeholder={t('settingsUi.modelId')} required autoComplete="off" spellCheck={false} data-testid={`key-connection-${provider}-model`} /></label>
       <div className="engine-actions">
-        <button type="submit" disabled={busy} data-testid={`key-connection-${provider}-save`}>{busy ? <><LoaderCircle size={13} className="spin" aria-hidden /> {t('settingsUi.checking')}</> : t('model.connect')}</button>
+        <button type="submit" className="primary" disabled={busy} data-testid={`key-connection-${provider}-save`}>{busy ? <><LoaderCircle size={13} className="spin" aria-hidden /> {t('settingsUi.checking')}</> : t('model.connect')}</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setError(''); setKey('') }}>{t('settingsUi.cancel')}</button>
       </div>
       {error && <p role="alert" className="engine-message">{error}</p>}

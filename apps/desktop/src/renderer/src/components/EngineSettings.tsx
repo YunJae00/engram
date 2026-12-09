@@ -1,8 +1,8 @@
-import { ExternalLink, LoaderCircle, LogIn, PlugZap, Users } from 'lucide-react'
+import { ExternalLink, LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { EngineLoginDto, EngineStatusDto } from '../../../shared/types.js'
 import { api, apiErrorText } from '../api.js'
-import { ProviderIcon } from './ProviderIcon.js'
+import { PROVIDER_NAME, ProviderIcon } from './ProviderIcon.js'
 import { InstallClaude } from './InstallClaude.js'
 import { AccountProfiles } from './AccountProfiles.js'
 import type { AccountProfiles as Profiles } from '../../../shared/account-profiles.js'
@@ -19,6 +19,7 @@ export function EngineSettings() {
   const [attempt, setAttempt] = useState(0)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState(false)
+  const [managing, setManaging] = useState<'claude' | 'codex' | null>(null)
   const profiles: Profiles | null = useAccountProfiles()
   useEffect(() => {
     let alive = true
@@ -56,48 +57,43 @@ export function EngineSettings() {
     finally { setChecking(false) }
   }
   return (
-    <div className="engine-settings">
+    <SettingsGroup title={t('settingsUi.groupAi')} testId="settings-ai">
       {(['claude', 'codex'] as const).map((id) => {
         const state = states?.find((one) => one.id === id)
         const login = logins.find((one) => one.id === id && (one.profile ?? 'system') === (profiles?.selected[id] ?? 'system'))
         const pending = login?.phase === 'opening' || login?.phase === 'browser'
         const connected = connectionConfirmed(state)
-        const name = id === 'claude' ? 'Claude' : 'ChatGPT'
+        const name = PROVIDER_NAME[id]
         const profileName = profiles?.profiles.find(profile => profile.id === profiles.selected[id])?.name ?? t('model.systemAccount')
         const status = pending ? login.phase === 'opening' ? t('settingsUi.startingSignIn') : t('settingsUi.finishSigningIn') : connectionLabel(state, id)
         const notInstalled = id === 'claude' && state && !state.installed
-        const signIn = pending ? status : connected ? t('settingsUi.signedInAccount') : notInstalled ? t('settingsUi.runtimeTerms') : status
         const notice = visibleLoginMessage(connected, login?.message)
         return (
-          <section key={id} className="settings-section engine-connection" aria-label={t('settingsUi.connectionOf', { name })}>
-            <div className="engine-card-heading">
-              <h3 className="settings-section-title engine-identity"><ProviderIcon provider={id} size={16} /> {name}</h3>
-              <span className="engine-status" data-connected={status === t('connection.connected')} data-testid={`brain-${id}-status`} role="status">{(pending || !state) && <LoaderCircle size={14} className="computer-spinner" aria-hidden />}{status}</span>
-            </div>
-            <div className="settings-card">
-              <SettingsItem icon={<Users size={18} />} title={t('settingsUi.account')} description={profileName}>{!pending && <AccountProfiles provider={id} label={t('settingsUi.manage')} />}</SettingsItem>
-              <SettingsItem icon={<LogIn size={18} />} title={t('settingsUi.signIn')} description={signIn} below={notice && <p className="engine-message" role="status">{notice}</p>}>
-                <span className="engine-actions">
-                  {pending ? <>
-                    {login.canOpen && <button className="secondary" onClick={() => run(api.engineOpenLogin(id))}><ExternalLink size={13} /> {t('settingsUi.openBrowser')}</button>}
-                    <button className="secondary" data-testid={`brain-${id}-cancel`} onClick={() => run(api.engineCancelLogin(id))}>{t('settingsUi.cancel')}</button>
-                  </> : connected ? <button className="secondary" data-testid={`brain-${id}-disconnect`} onClick={() => run(api.engineDisconnect(id).then(() => { setLogins((prior) => prior.filter((one) => one.id !== id)); setAttempt((value) => value + 1) }))}>{t('settingsUi.disconnect')}</button>
-                    : state?.conclusive === false && state.healthReason !== 'auth' ? <button className="secondary" onClick={() => setAttempt(value => value + 1)}>{t('settingsUi.retryConnection')}</button>
-                      : notInstalled ? <InstallClaude onInstalled={() => setAttempt(value => value + 1)} />
-                        : <button className="secondary" data-testid={`brain-${id}-connect`} disabled={!state?.installed} onClick={() => run(api.engineConnect(id))}>{t('settingsUi.connectName', { name })}</button>}
-                </span>
-              </SettingsItem>
-              {!pending && <KeyConnection key={`${id}:${profiles?.selected[id]}:${attempt}`} provider={id} onChanged={() => setAttempt(value => value + 1)} />}
-            </div>
-          </section>
+          <div key={id} className="engine-connection" role="group" aria-label={t('settingsUi.connectionOf', { name })}>
+            <SettingsItem title={<span className="engine-identity"><ProviderIcon provider={id} size={16} />{name}</span>}
+              description={<span className="engine-status" data-connected={connected && !pending} data-testid={`brain-${id}-status`} role="status">{(pending || !state) && <LoaderCircle size={12} className="computer-spinner" aria-hidden />}{status}</span>}
+              below={notice && <p className="engine-message" role="status">{notice}</p>}>
+              <span className="engine-actions">
+                {pending ? <>
+                  {login.canOpen && <button className="secondary" onClick={() => run(api.engineOpenLogin(id))}><ExternalLink size={13} aria-hidden /> {t('settingsUi.openBrowser')}</button>}
+                  <button className="secondary" data-testid={`brain-${id}-cancel`} onClick={() => run(api.engineCancelLogin(id))}>{t('settingsUi.cancel')}</button>
+                </> : connected ? <button className="secondary" data-testid={`brain-${id}-disconnect`} onClick={() => run(api.engineDisconnect(id).then(() => { setLogins((prior) => prior.filter((one) => one.id !== id)); setAttempt((value) => value + 1) }))}>{t('settingsUi.disconnect')}</button>
+                  : state?.conclusive === false && state.healthReason !== 'auth' ? <button className="secondary" onClick={() => setAttempt(value => value + 1)}>{t('settingsUi.retryConnection')}</button>
+                    : notInstalled ? <InstallClaude onInstalled={() => setAttempt(value => value + 1)} />
+                      : <button className="secondary" data-testid={`brain-${id}-connect`} disabled={!state?.installed} onClick={() => run(api.engineConnect(id))}>{t('settingsUi.signIn')}</button>}
+              </span>
+            </SettingsItem>
+            <SettingsItem title={t('settingsUi.account')} description={profileName} below={managing === id && <AccountProfiles provider={id} />}>
+              {!pending && <button type="button" className="secondary" data-testid={`brain-${id}-accounts`} aria-expanded={managing === id} aria-label={t('model.manageAccounts', { provider: name })} onClick={() => setManaging(open => open === id ? null : id)}>{t('settingsUi.manageAccounts2')}</button>}
+            </SettingsItem>
+            {!pending && <KeyConnection key={`${id}:${profiles?.selected[id]}:${attempt}`} provider={id} onChanged={() => setAttempt(value => value + 1)} />}
+          </div>
         )
       })}
-      <SettingsGroup label={t('settingsUi.test')}>
-        <SettingsItem icon={<PlugZap size={18} />} title={t('settingsUi.test')} description={checked ? t('settingsUi.filingAnswered') : undefined}>
-          <button type="button" className="secondary" disabled={checking} data-testid="ai-check-filing" onClick={() => void check()}>{checking ? <><LoaderCircle size={14} className="computer-spinner" aria-hidden />{t('settingsUi.checking')}</> : t('settingsUi.test')}</button>
-        </SettingsItem>
-      </SettingsGroup>
-      {error && <div role="alert" className="engine-message">{error} <button className="secondary" onClick={() => { setError(''); setAttempt((value) => value + 1) }}>{t('settingsUi.retry')}</button></div>}
-    </div>
+      <SettingsItem title={t('settingsUi.test')} description={checked ? t('settingsUi.filingAnswered') : undefined}
+        below={error && <div role="alert" className="engine-message">{error} <button className="secondary" onClick={() => { setError(''); setAttempt((value) => value + 1) }}>{t('settingsUi.retry')}</button></div>}>
+        <button type="button" className="secondary" disabled={checking} data-testid="ai-check-filing" onClick={() => void check()}>{checking ? <><LoaderCircle size={14} className="computer-spinner" aria-hidden />{t('settingsUi.checking')}</> : t('settingsUi.test')}</button>
+      </SettingsItem>
+    </SettingsGroup>
   )
 }

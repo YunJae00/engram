@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DesktopControlStatusDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
 import { Bot } from '../components/Icon.js'
+import { t } from '../i18n.js'
 
 if (typeof document !== 'undefined') {
   document.getElementById('boot')?.remove()
@@ -65,23 +66,23 @@ export function ControlPill() {
         <div className="control-pill-copy">
           {running ? (
             <>
-              <strong>{status.application ? `Bots at work · ${status.application.name}` : 'Bots using your computer'}</strong>
-              <span>{status.application ? 'Your mouse stays yours · Esc to stop' : `${status.inputActive === false ? 'Planning the next move · ' : ''}Esc to take over`}</span>
+              <strong>{status.application ? t('pill.atWork', { app: status.application.name }) : t('pill.using')}</strong>
+              <span>{t(status.application ? 'pill.mouseYours' : status.inputActive === false ? 'pill.planning' : 'pill.takeOver')}</span>
             </>
           ) : (
             <>
-              <strong>You took over</strong>
-              <span>Bots will wait for your hands to be still</span>
+              <strong>{t('pill.tookOver')}</strong>
+              <span>{t('pill.waiting')}</span>
             </>
           )}
         </div>
         {paused && (
           <button type="button" disabled={!visible} className="control-pill-resume" data-testid="overlay-resume" onClick={() => void api.desktopControlResume()}>
-            Resume now
+            {t('pill.resume')}
           </button>
         )}
         <button type="button" disabled={!visible} className="control-pill-stop" data-testid="overlay-stop" onClick={() => void api.desktopControlStop()}>
-          Stop
+          {t('bubble.stop')}
         </button>
       </div>
     </div>

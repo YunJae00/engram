@@ -40,6 +40,7 @@ function AnswerFileCard({ file }: { file: AnswerFile }) {
   const reveal = ko ? (windows ? FILE_CARD_KO.revealWin : FILE_CARD_KO.reveal) : windows ? 'Show in Explorer' : 'Show in Finder'
   const previous = previousOf(versions, useContext(ChatFiles))
   const previousTitle = ko ? FILE_CARD_KO.previousTitle : 'Open the previous version'
+  const previousLabel = ko ? FILE_CARD_KO.previous : '(previous)'
   return <div style={{ position: 'relative', maxWidth: '100%' }}>
     <button type="button" className={`chat-file-card answer-file${url ? ' media' : ''}`} title={file.name} data-testid="answer-file"
       onClick={() => window.dispatchEvent(new CustomEvent('engram:open-artifact', { detail: file.id }))}>
@@ -51,7 +52,7 @@ function AnswerFileCard({ file }: { file: AnswerFile }) {
       onClick={() => void window.engram.artifactReveal(file.id)}><FolderOpen size={13} aria-hidden /></button>
     {previous && <button type="button" data-testid="answer-file-previous" aria-label={`${previousTitle}: ${file.name}`} title={previousTitle}
       style={{ display: 'block', margin: '2px 0 0 4px', padding: 0, border: 0, background: 'none', color: 'var(--text-secondary, inherit)', font: 'inherit', fontSize: 12, opacity: 0.7, cursor: 'pointer' }}
-      onClick={() => window.dispatchEvent(new CustomEvent('engram:open-artifact', { detail: previous }))}>{ko ? FILE_CARD_KO.previous : '(previous)'}</button>}
+      onClick={() => window.dispatchEvent(new CustomEvent('engram:open-artifact', { detail: previous }))}>{previousLabel}</button>}
   </div>
 }
 

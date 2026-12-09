@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { botThreads } from '../lib/botThreadsLive.js'
-import { ChatComposer } from './ChatComposer.js'
+import { ChatComposer, type Mentionable } from './ChatComposer.js'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
 
 interface Props {
@@ -8,11 +8,14 @@ interface Props {
   initialDraft: string
   busy: boolean
   placeholder: string
+  notice?: ReactNode
+  roster?: readonly Mentionable[]
+  dropZone?: RefObject<HTMLElement | null>
   onSend(message: string, attachments: ChatAttachmentDto[]): void
   onStop(): void
 }
 
-export function BotComposer({ botId, initialDraft, busy, placeholder, onSend, onStop }: Props) {
+export function BotComposer({ botId, initialDraft, busy, placeholder, notice, roster, dropZone, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
@@ -60,6 +63,9 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, onSend, on
         maxLength={2000}
         busy={busy}
         canQueue
+        notice={notice}
+        {...(roster ? { roster } : {})}
+        {...(dropZone ? { dropZone } : {})}
         attachments={attachments}
         onAttachmentsChange={(next) => botThreads.setAttachments(botId, next)}
         onChange={change}

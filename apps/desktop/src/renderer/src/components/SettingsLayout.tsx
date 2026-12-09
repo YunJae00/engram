@@ -1,15 +1,13 @@
 import type { ReactNode } from 'react'
 
-export function SettingsGroup({ title, label, note, children, testId }: { title?: ReactNode; label?: string; note?: ReactNode; children: ReactNode; testId?: string }) {
-  return <section className="settings-section" aria-label={label ?? (typeof title === 'string' ? title : undefined)} data-testid={testId}>
-    {title && <h3 className="settings-section-title">{title}</h3>}
+export function SettingsGroup({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+  return <section className="settings-section" aria-label={title} data-testid={testId}>
+    <h3 className="settings-section-title">{title}</h3>
     <div className="settings-card">{children}</div>
-    {note && <p className="settings-section-note">{note}</p>}
   </section>
 }
 
-export function SettingsItem({ icon, title, description, htmlFor, children, testId, below }: {
-  icon?: ReactNode
+export function SettingsItem({ title, description, htmlFor, children, testId, below }: {
   title: ReactNode
   description?: ReactNode
   htmlFor?: string
@@ -20,7 +18,6 @@ export function SettingsItem({ icon, title, description, htmlFor, children, test
   const Title = htmlFor ? 'label' : 'span'
   return <div className="settings-item" data-testid={testId}>
     <div className="settings-item-row">
-      {icon && <span className="settings-item-icon" aria-hidden>{icon}</span>}
       <span className="settings-item-text">
         <Title className="settings-item-title" htmlFor={htmlFor}>{title}</Title>
         {description && <small className="settings-item-description">{description}</small>}

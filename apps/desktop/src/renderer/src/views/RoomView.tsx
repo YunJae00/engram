@@ -1,11 +1,13 @@
 import { ArrowDown } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ListRow, ListRows } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
 import type { BotDto, ChatAttachmentDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
-import { sendBotMessage } from '../lib/attachments.js'
+import { resendFailed, sendBotMessage } from '../lib/attachments.js'
+import { chatTrouble } from '../lib/connectionStatus.js'
+import { useShellState } from '../state-slices.js'
 import { isSaidLine, isYouLine, pendingStatus, stepLabel } from '../lib/pendingStatus.js'
 import { stoppedText, threadLang, threadT } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
@@ -46,8 +48,28 @@ function useBots(): BotDto[] {
   return bots
 }
 
+function useRoster(room: string, bots: readonly BotDto[]): BotDto[] {
+  const [ids, setIds] = useState<readonly string[]>([])
+  useEffect(() => { void api.botsRoster(room).then(setIds).catch(() => undefined) }, [room, bots])
+  return useMemo(() => bots.filter(bot => ids.includes(bot.id)), [bots, ids])
+}
+
+function ChatNotice() {
+  const { engines, enginesDetected } = useShellState()
+  const trouble = chatTrouble(engines, enginesDetected)
+  if (!trouble) return null
+  return <p className="chat-notice" role="status" data-testid="chat-notice" data-kind={trouble}>
+    <span>{t(trouble === 'signIn' ? 'composer.signIn' : 'composer.offline')}</span>
+    {trouble === 'signIn' && <button type="button" className="text-button" data-testid="chat-notice-act" onClick={() => void api.settingsOpen()}>{t('banner.login')}</button>}
+  </p>
+}
+
 function BotRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const bots = useBots()
+  const roster = useRoster(room, bots)
+  const names = useMemo(() => roster.map(bot => bot.name), [roster])
+  const zone = useRef<HTMLDivElement | null>(null)
+  const resend = useCallback(() => void resendFailed(api, botThreads, room), [room])
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
@@ -72,17 +94,17 @@ function BotRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   return <>
     <RoomHead row={row}><WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main">
-      <div className="bots-chat">
+      <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} keptWork={keptWork}>
+          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} keptWork={keptWork} names={names} onResend={resend}>
             <Choices options={choices} onPick={text => send(text)} />
             <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<ChatNotice />} roster={roster} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
       <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} onStop={stop} />
@@ -95,6 +117,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+  const zone = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     let live = true
     const load = () => void api.roomTurns(room).then(next => { if (live) botThreads.load(room, next) }).catch(() => undefined)
@@ -116,14 +139,19 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   return <>
     <RoomHead row={row} />
     <section className="room-body bots-main">
-      <div className="bots-chat">
+      <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="room-thread" data-room={room} ref={listRef}>
+          {messages.length === 0 && row && <div className="bot-empty" data-testid="friend-empty">
+            <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={72} />
+            <h2 className="bot-empty-name">{row.name}</h2>
+            <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
+          </div>}
           <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} keptWork={[]}>
             {state && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>
-        <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} onSend={send} onStop={() => undefined} />
+        <BotComposer botId={room} initialDraft="" busy={false} placeholder={row?.connected === false ? t('room.friendOffline') : t('room.friendPlaceholder', { name: row?.name ?? '' })} dropZone={zone} onSend={send} onStop={() => undefined} />
       </div>
     </section>
   </>

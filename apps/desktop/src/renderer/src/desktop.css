@@ -67,3 +67,26 @@
   .control-overlay[data-state='running'] .control-overlay-glow, .control-overlay-mark > [data-pressed], .control-pill { animation: none; }
   .control-overlay-glow, .control-pill-stage, .control-overlay-mark, .control-overlay-cursor, .control-pill-stop, .control-pill-resume { transition: none; }
 }
+
+body.quick-host { background: transparent; }
+.quick-capture { display: flex; flex-direction: column; justify-content: flex-end; height: 100vh; padding: 10px; background: transparent; animation: bubble-in var(--motion) var(--ease); }
+.quick-content { display: flex; flex-direction: column; gap: var(--space-2); }
+.quick-bar { position: relative; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-composer); background: var(--bg-raised); box-shadow: var(--shadow-float); }
+.quick-row { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding-right: 22px; }
+.quick-add, .quick-send { flex: none; display: grid; place-items: center; width: var(--control); height: var(--control); padding: 0; border-radius: 50%; transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.quick-add { background: var(--fill-control); color: var(--text-2); }
+.quick-add:hover:not(:disabled) { background: var(--fill-selected); color: var(--text); }
+.quick-send { background: var(--accent); color: var(--on-accent); }
+.quick-send:disabled { background: var(--fill-control); color: var(--text-3); cursor: default; }
+.quick-close { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; color: var(--text-3); }
+.quick-close:hover { background: var(--fill-control); color: var(--text); }
+.quick-capture textarea { flex: 1; width: 0; min-height: 0; max-height: 100%; padding: 6px 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font: var(--t-chat); letter-spacing: -0.01em; resize: none; }
+.quick-menu { align-self: flex-start; display: flex; flex-direction: column; min-width: 152px; padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
+.quick-menu button { display: flex; align-items: center; gap: var(--space-2); height: var(--control); padding: 0 var(--space-3) 0 var(--space-2); border-radius: 8px; font: var(--t-body); text-align: left; }
+.quick-menu button > svg { flex: none; color: var(--text-2); }
+.quick-menu button:hover, .quick-menu button:focus-visible { background: var(--fill-control); outline: none; }
+.quick-files { display: flex; gap: 6px; padding: 0 var(--space-6) var(--space-2) 2px; overflow-x: auto; }
+.quick-files button { flex: none; display: flex; align-items: center; gap: 6px; max-width: 190px; height: 26px; padding: 0 var(--space-2); border-radius: var(--radius-chip); background: var(--fill-control); color: var(--text-2); font: var(--t-caption); }
+.quick-files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-error { display: block; padding: 2px var(--space-2) 2px 42px; color: var(--danger-text); font: var(--t-caption); }
+@media (prefers-reduced-motion: reduce) { .quick-capture { animation: none; } .quick-add, .quick-send { transition: none; } }

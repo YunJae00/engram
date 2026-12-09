@@ -177,10 +177,119 @@ async function mainShots(): Promise<void> {
   await shoot(room, 'room-detached', ROOM)
 }
 
+async function everyWindow(event: unknown): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, sent) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', sent) }, event)
+}
+
+async function engineStates(states: readonly unknown[]): Promise<void> {
+  await app.evaluate(({ ipcMain, BrowserWindow }, given) => {
+    ipcMain.removeHandler('engines:states'); ipcMain.handle('engines:states', () => given)
+    for (const win of BrowserWindow.getAllWindows()) { win.webContents.send('engram:event', { type: 'engines:detected' }); win.webContents.send('engram:event', { type: 'engines:changed', engines: given }) }
+  }, states)
+}
+
+async function lone(hash: string, width: number, height: number): Promise<Page> {
+  const opened = app.waitForEvent('window')
+  await app.evaluate(({ BrowserWindow }, [route, w, h]) => {
+    const main = BrowserWindow.getAllWindows().find(one => /renderer\/index\.html$/.test(one.webContents.getURL().replace(/#.*$/, '')))!, prefs = main.webContents.getLastWebPreferences()!
+    const win = new BrowserWindow({ show: false, width: w, height: h, frame: false, transparent: true, webPreferences: { preload: prefs.preload!, sandbox: !!prefs.sandbox, contextIsolation: prefs.contextIsolation !== false } })
+    void win.loadURL(`${main.webContents.getURL().replace(/#.*$/, '')}#${route}`)
+  }, [hash, width, height] as const)
+  const page = await opened
+  await page.waitForLoadState('domcontentloaded')
+  return page
+}
+
+async function flowShots(): Promise<void> {
+  const fresh = await scratch()
+  await writeFile(join(fresh.userData, 'settings.json'), JSON.stringify({ uiLanguage: 'ko', theme: 'light' }))
+  app = await electron.launch({ args: [join(DESKTOP, 'out/main/index.js'), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: fresh.userData, ENGRAM_ONBOARD_ROOT: join(fresh.userData, 'Openus'), ENGRAM_ENGINE: 'none', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_HIDDEN: '1' } })
+  const first = await listWindow(app)
+  await first.getByTestId('onboarding').waitFor()
+  await engineStates([{ id: 'claude', installed: true, loggedIn: true }])
+  await first.getByTestId('onboard-brain-claude').waitFor()
+  await shoot(first, 'onboarding-1', MAIN)
+  await first.getByTestId('onboard-ai-next').click()
+  await first.getByTestId('onboard-name').fill('윤재')
+  await shoot(first, 'onboarding-2', MAIN)
+  await app.close()
+
+  const { paths, launch } = await scratch()
+  const lead = (await loadBots(paths)).find(bot => bot.primary)!
+  for (const [name, purpose] of [['지민', '전시 소식 모으기'], ['서연', '새 도구 살펴보기'], ['도윤', '문서 만들기']] as const) await createBot(paths, { name, purpose })
+  const at = (seconds: number) => new Date(Date.now() - 20 * 60_000 + seconds * 1000).toISOString()
+  await appendBotTurn(paths, lead.id, { role: 'user', text: '@지민 이번 주말에 갈 만한 전시 두 곳만 골라 줘', at: at(0) })
+  await appendBotTurn(paths, lead.id, { role: 'assistant', text: '주말에 가기 좋은 전시 두 곳이에요. 둘 다 예약 없이 들어갈 수 있어요.', at: at(6) })
+  const failing = await createBot(paths, { name: '하린', purpose: '가계부 정리' })
+  await appendBotTurn(paths, failing.id, { role: 'user', text: '지난달 카드값을 항목별로 묶어 줘', at: at(0) })
+  await appendBotTurn(paths, failing.id, { role: 'assistant', text: '', error: true, errorKind: 'outage', at: at(5) })
+  const waiting = await friendRoom(paths, '하늘', '하람'), offline = await friendRoom(paths, '담이', '소담')
+  const asked = fixtures.get('friend')!
+  let tick = 0
+  for (const turn of asked.turns) await appendBotTurn(paths, waiting, { ...turn, at: at(tick += 4) })
+  await appendBotTurn(paths, waiting, { role: 'assistant', text: '', progress: true, work: [asked.state!], at: at(tick += 1) })
+  await launch()
+  const page = await listWindow(app)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  const input = page.getByTestId('main-room').getByTestId('bots-input')
+  await input.waitFor()
+
+  await everyWindow({ type: 'firstSetup:changed', status: { waiting: true, phase: 'filing', done: 18, total: 64, startedAt: Date.now() - 95_000 } })
+  await page.getByTestId('first-setup').waitFor()
+  await shoot(page, 'first-setup-bar', MAIN)
+  await everyWindow({ type: 'firstSetup:changed', status: { waiting: false, phase: 'done', done: 64, total: 64, startedAt: 0 } })
+
+  await page.getByTestId('bots-input-add').click()
+  await page.getByTestId('composer-menu').waitFor()
+  await shoot(page, 'composer-menu', MAIN)
+  await page.keyboard.press('Escape')
+
+  await input.fill('이 중에 가까운 곳은 @')
+  await page.getByTestId('mention-list').waitFor()
+  await shoot(page, 'mention-list', MAIN)
+  await input.fill('')
+
+  await page.evaluate(() => {
+    const files = new DataTransfer()
+    files.items.add(new File(['x'], '견적서.pdf', { type: 'application/pdf' }))
+    document.querySelector('.bots-chat')!.dispatchEvent(new DragEvent('dragenter', { dataTransfer: files, bubbles: true }))
+  })
+  await page.getByTestId('room-drop').waitFor()
+  await shoot(page, 'composer-drop', MAIN)
+  await page.evaluate(() => {
+    const files = new DataTransfer()
+    files.items.add(new File(['x'], '견적서.pdf', { type: 'application/pdf' }))
+    document.querySelector('.bots-chat')!.dispatchEvent(new DragEvent('dragleave', { dataTransfer: files, bubbles: true }))
+  })
+  await page.getByTestId('room-drop').waitFor({ state: 'detached' })
+
+  await engineStates([{ id: 'claude', installed: true, loggedIn: false }])
+  await page.getByTestId('chat-notice').waitFor()
+  await shoot(page, 'room-signed-out', MAIN)
+  await engineStates([{ id: 'claude', installed: true, loggedIn: true }])
+
+  for (const [room, name] of [[failing.id, 'room-failed-resend'], [waiting, 'friend-room-waiting'], [offline, 'friend-room-offline']] as const) {
+    await page.getByTestId(`list-row-${room}`).click()
+    await page.getByTestId('main-room').locator(`[data-room="${room}"]`).waitFor()
+    await shoot(page, name, MAIN)
+  }
+
+  await page.getByTestId('list-settings').click()
+  await page.getByTestId('settings-view').waitFor()
+  await shoot(page, 'settings', MAIN)
+  await page.keyboard.press('Escape')
+
+  const quick = await lone('quick', 720, 220)
+  await quick.getByTestId('quick-input').fill('내일 오전 회의 자료 한 장으로 줄여 줘')
+  await shoot(quick, 'quick-bar', [['', 720, 220]])
+}
+
 try {
-  if (only !== 'main') await roomShots()
+  if (!only || only === 'rooms') await roomShots()
   if (!only) await app!.close()
-  if (only !== 'rooms') await mainShots()
+  if (!only || only === 'main') await mainShots()
+  if (!only) await app!.close()
+  if (!only || only === 'flows') await flowShots()
 } finally {
   await app!.close()
 }

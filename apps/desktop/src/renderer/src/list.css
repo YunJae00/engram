@@ -116,3 +116,12 @@
   .list-menu, .sheet, .sheet-scrim, .friend-done, .list-section[data-fresh] { animation: none; }
   .list-row-main, .list-icon, .list-tabs button, .list-pill, .list-search, .list-chip, .segmented button, .friend-step-n { transition: none; }
 }
+.setup-bar { display: grid; gap: 6px; margin: 0 var(--space-1) var(--space-2); padding: 10px var(--space-3); border-radius: var(--radius-row); background: var(--fill-control); color: var(--text-2); font: var(--t-secondary); }
+.setup-bar-line { display: flex; align-items: baseline; gap: var(--space-2); }
+.setup-bar-line > span { flex: 1; min-width: 0; color: var(--text); }
+.setup-bar-line em { margin-left: 6px; color: var(--text-2); font-style: normal; font-variant-numeric: tabular-nums; }
+.setup-bar-pause { color: var(--text-2); font: var(--t-caption); }
+.setup-bar-track { position: relative; height: 3px; overflow: hidden; border-radius: var(--radius-full); background: var(--fill-selected); }
+.setup-bar-track > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--text); transition: width 900ms var(--ease); }
+.setup-bar-track[data-paused] > span { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { .setup-bar-track > span { transition: none; } }

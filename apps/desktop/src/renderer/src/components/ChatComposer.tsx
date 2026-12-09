@@ -1,10 +1,16 @@
-import { ArrowUp, Plus, Square } from 'lucide-react'
-import { ChatAttachment } from './ChatAttachment.js'
-import { forwardRef, memo, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowUp, Image, Paperclip, Plus, Square } from 'lucide-react'
+import { ChatAttachment, PASTED } from './ChatAttachment.js'
+import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
-import { attachmentError, ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT } from '../../../shared/attachments.js'
+import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, type AttachmentRefusal } from '../../../shared/attachments.js'
 import { t } from '../i18n.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
+import { mentionMatches, mentionQuery, withMention } from '../lib/mentionHelp.js'
+import { Avatar, avatarImage } from './Avatar.js'
+
+export const REFUSAL_MS = 4000
+export type Mentionable = { id: string; name: string; avatar?: unknown }
 
 interface Props {
   value: string
@@ -17,6 +23,9 @@ interface Props {
   autoFocus?: boolean
   putBack?: boolean
   tools?: ReactNode
+  notice?: ReactNode
+  roster?: readonly Mentionable[]
+  dropZone?: RefObject<HTMLElement | null>
   attachments?: ChatAttachmentDto[]
   onAttachmentsChange?(next: ChatAttachmentDto[]): void
   onAttachingChange?(attaching: boolean): void
@@ -27,14 +36,24 @@ interface Props {
 
 export const ChatComposer = memo(
   forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, putBack = false, tools, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
+    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, putBack = false, tools, notice, roster = [], dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
     ref,
   ) {
     const inputRef = useRef<HTMLTextAreaElement>(null)
     const fileRef = useRef<HTMLInputElement>(null)
     const attachingRef = useRef(false)
     const [attaching, setAttaching] = useState(false)
-    const [error, setError] = useState('')
+    const [refused, setRefused] = useState<AttachmentRefusal | 'failed' | null>(null)
+    const [menu, setMenu] = useState(false)
+    const [over, setOver] = useState(false)
+    const [caret, setCaret] = useState(0)
+    const [shut, setShut] = useState(-1)
+    const [at, setAt] = useState(0)
+    const menuRef = useRef<HTMLDivElement>(null)
+    const landing = useRef<number | null>(null)
+    const asked = roster.length ? mentionQuery(value, caret) : null
+    const matches = asked && asked.at !== shut ? mentionMatches(roster, asked.query) : []
+    const chosen = Math.min(at, matches.length - 1)
     useImperativeHandle(ref, () => inputRef.current!)
     useAutoGrow(inputRef, value)
     useLayoutEffect(() => {
@@ -44,17 +63,16 @@ export const ChatComposer = memo(
     }, [putBack, value])
     const attach = async (files: File[]) => {
       if (!onAttachmentsChange || (busy && !canQueue) || disabled || attachingRef.current || !files.length) return
-      if (attachments.length + files.length > ATTACHMENT_MAX_COUNT) { setError(t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT })); return }
-      const invalid = files.map(file => attachmentError(file.name, file.size)).find(Boolean)
-      if (invalid) { setError(invalid); return }
+      const invalid = batchRefusal(files, attachments.length)
+      if (invalid) { setRefused(invalid); return }
       attachingRef.current = true
       setAttaching(true)
       onAttachingChange?.(true)
-      setError('')
+      setRefused(null)
       const added: ChatAttachmentDto[] = []
       try {
         for (const file of files) added.push(await window.engram.chatAttach(file.name, new Uint8Array(await file.arrayBuffer())))
-      } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
+      } catch { setRefused('failed') }
       finally {
         if (added.length) onAttachmentsChange([...attachments, ...added])
         attachingRef.current = false
@@ -68,23 +86,81 @@ export const ChatComposer = memo(
     }
 
     const typed = !!value.trim() || attachments.length > 0
+    const attachRef = useRef(attach)
+    attachRef.current = attach
+    useEffect(() => {
+      if (!refused) return
+      const timer = setTimeout(() => setRefused(null), REFUSAL_MS)
+      return () => clearTimeout(timer)
+    }, [refused])
+    useEffect(() => {
+      if (!menu) return
+      menuRef.current?.querySelector('button')?.focus()
+      const away = (event: PointerEvent) => { if (!menuRef.current?.parentElement?.contains(event.target as Node)) setMenu(false) }
+      document.addEventListener('pointerdown', away)
+      return () => document.removeEventListener('pointerdown', away)
+    }, [menu])
+    useEffect(() => {
+      const zone = dropZone?.current
+      if (!zone || !onAttachmentsChange) return
+      let depth = 0
+      const files = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
+      const enter = (event: DragEvent) => { if (files(event)) { depth++; setOver(true) } }
+      const leave = (event: DragEvent) => { if (files(event) && --depth <= 0) { depth = 0; setOver(false) } }
+      const hover = (event: DragEvent) => { if (files(event)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer!.dropEffect = 'copy' } }
+      const drop = (event: DragEvent) => {
+        if (!files(event)) return
+        event.preventDefault(); event.stopPropagation()
+        depth = 0; setOver(false)
+        void attachRef.current(Array.from(event.dataTransfer!.files))
+      }
+      zone.addEventListener('dragenter', enter); zone.addEventListener('dragleave', leave); zone.addEventListener('dragover', hover); zone.addEventListener('drop', drop)
+      return () => { zone.removeEventListener('dragenter', enter); zone.removeEventListener('dragleave', leave); zone.removeEventListener('dragover', hover); zone.removeEventListener('drop', drop) }
+    }, [dropZone, !onAttachmentsChange])
+    useLayoutEffect(() => {
+      if (landing.current === null) return
+      inputRef.current?.setSelectionRange(landing.current, landing.current)
+      landing.current = null
+    }, [value])
+    const mention = (name: string) => {
+      const next = withMention(value, asked!.at, caret, name)
+      landing.current = next.caret
+      setCaret(next.caret)
+      onChange(next.text)
+    }
+    const pickFiles = (accept: string) => {
+      setMenu(false)
+      if (!fileRef.current) return
+      fileRef.current.accept = accept
+      fileRef.current.click()
+    }
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+      if (event.nativeEvent.isComposing) return
+      if (matches.length && ['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
+        event.preventDefault()
+        if (event.key === 'Escape') setShut(asked!.at)
+        else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setAt((chosen + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
+        else mention(matches[chosen]!.name)
+        return
+      }
+      if (event.key === 'Escape' && busy) { event.preventDefault(); onStop(); return }
+      if (event.key !== 'Enter' || event.shiftKey) return
       event.preventDefault()
       send()
     }
 
     return (
-      <div className="chat-write" onDragOver={event => {
-        if (onAttachmentsChange && event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.stopPropagation() }
-      }} onDrop={event => {
-        if (!onAttachmentsChange || !event.dataTransfer.files.length) return
-        event.preventDefault()
-        event.stopPropagation()
-        void attach(Array.from(event.dataTransfer.files))
-      }}>
+      <div className="chat-write">
+        {over && dropZone?.current && createPortal(<div className="room-drop" data-testid="room-drop"><span>{t('composer.dropHere')}</span></div>, dropZone.current)}
+        {matches.length > 0 && <div className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
+          {matches.map((one, index) => <button type="button" key={one.id} role="option" aria-selected={index === chosen} data-testid="mention-option" onMouseDown={event => { event.preventDefault(); mention(one.name) }}>
+            <Avatar name={one.name} seed={one.id} image={avatarImage(one.avatar)} size={20} /><span>{one.name}</span>
+          </button>)}
+        </div>}
+        {notice}
         {attachments.length > 0 && <div className="chat-file-list" aria-label={t('composer.attachedFiles')}>{attachments.map(one => <ChatAttachment key={one.id} id={one.id} disabled={attaching || (busy && !canQueue) || disabled} onRemove={() => onAttachmentsChange?.(attachments.filter(file => file.id !== one.id))} />)}</div>}
+        {refused && <p className="chat-attachment-error" role="alert" data-testid="composer-refused">{refused === 'count' ? t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT }) : t(`composer.refused.${refused}`)}</p>}
         <textarea
           ref={inputRef}
           data-testid={testId}
@@ -94,7 +170,8 @@ export const ChatComposer = memo(
           maxLength={maxLength}
           placeholder={placeholder}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => { setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(event.target.value) }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
           onPaste={event => {
             const files = Array.from(event.clipboardData.files)
@@ -102,12 +179,16 @@ export const ChatComposer = memo(
             if (!onAttachmentsChange || (!files.length && text.length < 2000 && text.split('\n').length < 20)) return
             event.preventDefault()
             event.stopPropagation()
-            void attach(files.length ? files : [new File([text], 'Pasted text.txt', { type: 'text/plain' })])
+            void attach(files.length ? files : [new File([text], PASTED, { type: 'text/plain' })])
           }}
         />
         <div className="chat-write-footer">
           <div className="chat-write-tools">{onAttachmentsChange && <>
-            <button type="button" className="chat-add-button" aria-label={t('composer.attach')} title={t('composer.attachHint')} data-testid={testId ? `${testId}-add` : undefined} disabled={attaching || (busy && !canQueue) || disabled} onClick={() => fileRef.current?.click()}><Plus size={18} aria-hidden /></button>
+            <button type="button" className="chat-add-button" aria-label={t('composer.add')} title={t('composer.attachHint')} aria-haspopup="menu" aria-expanded={menu} data-testid={testId ? `${testId}-add` : undefined} disabled={attaching || (busy && !canQueue) || disabled} onClick={() => setMenu(open => !open)}><Plus size={18} aria-hidden /></button>
+            {menu && <div ref={menuRef} className="chat-add-menu" role="menu" data-testid="composer-menu" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMenu(false); inputRef.current?.focus() } }}>
+              <button type="button" role="menuitem" data-testid="composer-add-file" onClick={() => pickFiles(ATTACHMENT_ACCEPT)}><Paperclip size={16} aria-hidden />{t('composer.attach')}</button>
+              <button type="button" role="menuitem" data-testid="composer-add-photo" onClick={() => pickFiles(IMAGE_ACCEPT)}><Image size={16} aria-hidden />{t('composer.attachPhoto')}</button>
+            </div>}
             <input ref={fileRef} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} data-testid={testId ? `${testId}-files` : undefined} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />
           </>}{tools}</div>
           {busy && <button type="button" className="chat-send-btn bubble-stop" data-testid={testId ? `${testId}-stop` : undefined} aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={onStop}><Square size={11} strokeWidth={2.5} fill="currentColor" aria-hidden /></button>}
@@ -123,7 +204,6 @@ export const ChatComposer = memo(
             <ArrowUp size={17} strokeWidth={2.4} aria-hidden />
           </button>}
         </div>
-        {error && <p className="chat-attachment-error" role="alert">{error}</p>}
         {attaching && <span className="chat-attachment-status" role="status">{t('composer.attaching')}</span>}
       </div>
     )

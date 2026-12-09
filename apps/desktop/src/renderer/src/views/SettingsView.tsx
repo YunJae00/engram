@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
 import type { AppSettingsDto, UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { useEscape } from '../lib/useEscape.js'
@@ -67,20 +66,20 @@ export function SettingsView({ onClose }: { onClose(): void }) {
   }
 
   return (
-    <div className="brief-overlay settings-overlay" onClick={onClose}>
-      <div className="brief-box settings-box settings-loaded" onClick={(e) => e.stopPropagation()} data-testid="settings-view" role="dialog" aria-label={t('settings.title')} aria-modal="true">
+    <div className="sheet-scrim" onClick={onClose}>
+      <div className="sheet settings-sheet" onClick={(e) => e.stopPropagation()} data-testid="settings-view" role="dialog" aria-label={t('settings.title')} aria-modal="true">
         <DialogHeader closeLabel={t('settingsUi.close')} onClose={onClose}>{t('settings.title')}</DialogHeader>
-        <div className="settings-body"><div className="settings-scroll"><section className="settings-panel" aria-label={t('settings.title')}>
-          <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><div className="settings-item"><AppearanceSettings value={settings.theme} onChange={setTheme} /></div></SettingsGroup>
-          <SettingsGroup testId="settings-shortcut">
-            <SettingsItem icon={<Sparkles size={18} />} title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[MOD_LABEL, 'Shift', t('settingsUi.keySpace')]} /></SettingsItem>
+        <div className="settings-panel">
+          <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><AppearanceSettings value={settings.theme} onChange={setTheme} /></SettingsGroup>
+          <SettingsGroup title={t('settingsUi.groupShortcut')} testId="settings-shortcut">
+            <SettingsItem title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[MOD_LABEL, 'Shift', t('settingsUi.keySpace')]} /></SettingsItem>
           </SettingsGroup>
           <EngineSettings />
-          <SettingsGroup testId="settings-start-fresh"><ResetSettings /></SettingsGroup>
-          <SettingsGroup title="Openus" testId="settings-about">
+          <SettingsGroup title={t('settingsUi.groupReset')} testId="settings-start-fresh"><ResetSettings /></SettingsGroup>
+          <SettingsGroup title={t('settingsUi.groupAbout')} testId="settings-about">
             <SettingsStatus checkingUpdate={checkingUpdate} update={update} version={version} onCheckingUpdate={setCheckingUpdate} onUpdate={setUpdate} />
           </SettingsGroup>
-        </section></div></div>
+        </div>
       </div>
     </div>
   )

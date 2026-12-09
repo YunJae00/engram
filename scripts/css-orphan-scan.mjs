@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { repoPath } from './repo-path.mjs'
 
 const RENDERER = join('apps', 'desktop', 'src', 'renderer', 'src')
@@ -11,7 +12,7 @@ const PARENT_STYLED = new Map([
   ['onboard-note', 'inherits the onboarding body text; nothing about it differs'],
 ])
 
-function definedClasses(css) {
+export function definedClasses(css) {
   const names = new Set()
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
   for (const match of withoutComments.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) names.add(match[1])
@@ -47,40 +48,74 @@ function stylesheetText(file, seen = new Set()) {
     .map((match) => stylesheetText(resolve(dirname(absolute), match[1]), seen)).join('\n')
 }
 
-const defined = definedClasses(stylesheetText(STYLESHEET))
-const fatal = []
-const modifiers = new Map()
+const WORDS = /^[\w\s-]+$/
+export function classWords(source) {
+  const words = [], stems = []
+  const quoted = [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g), ...source.matchAll(/`((?:[^`\\]|\\.)*)`/g)]
+  for (const match of quoted) {
+    const raw = match[1] ?? match[2] ?? ''
+    for (const stem of raw.matchAll(/([_a-zA-Z][\w-]*-)\$\{/g)) stems.push(stem[1])
+    const text = raw.replace(/\$\{[^}]*\}/g, ' ')
+    if (WORDS.test(text)) words.push(...text.split(/\s+/))
+    for (const named of text.matchAll(/class=\\?["']([^"'\\]*)/g)) words.push(...named[1].split(/\s+/))
+    for (const picked of text.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) words.push(picked[1])
+  }
+  return { words, stems }
+}
 
-for (const file of walk(RENDERER, [])) {
-  for (const { names, interpolated } of classAttributes(readFileSync(file, 'utf8'))) {
-    const missing = names.filter((name) => !defined.has(name))
-    if (missing.length === 0) continue
-    const where = repoPath(RENDERER, file)
-    if (missing.length === names.length && !interpolated) {
-      if (!(names.length === 1 && PARENT_STYLED.has(names[0]))) fatal.push({ where, names })
-      continue
+export function unusedClasses(defined, sources, page = '') {
+  const written = sources.map(classWords)
+  const words = new Set([...written.flatMap(one => one.words), ...[...page.matchAll(/(?:class|id)="([^"]*)"/g)].flatMap(match => match[1].split(/\s+/))])
+  const stems = [...new Set(written.flatMap(one => one.stems))]
+  return [...defined].filter(name => !words.has(name) && !stems.some(stem => name.startsWith(stem))).sort()
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const defined = definedClasses(stylesheetText(STYLESHEET).replace(/url\([^)]*\)/g, ' '))
+  const fatal = []
+  const modifiers = new Map()
+  const CATALOG = /i18n|threadLang/
+  const sources = walk(RENDERER, [])
+  const unused = unusedClasses(defined, sources.filter(file => !CATALOG.test(file)).map(file => readFileSync(file, 'utf8')), readFileSync(join(RENDERER, '..', 'index.html'), 'utf8'))
+
+  for (const file of sources) {
+    for (const { names, interpolated } of classAttributes(readFileSync(file, 'utf8'))) {
+      const missing = names.filter((name) => !defined.has(name))
+      if (missing.length === 0) continue
+      const where = repoPath(RENDERER, file)
+      if (missing.length === names.length && !interpolated) {
+        if (!(names.length === 1 && PARENT_STYLED.has(names[0]))) fatal.push({ where, names })
+        continue
+      }
+      for (const name of missing) {
+        if (!modifiers.has(name)) modifiers.set(name, new Set())
+        modifiers.get(name).add(where)
+      }
     }
-    for (const name of missing) {
-      if (!modifiers.has(name)) modifiers.set(name, new Set())
-      modifiers.get(name).add(where)
+  }
+
+  if (modifiers.size > 0) {
+    console.log(`css-orphan-scan: ${modifiers.size} dead modifier(s) — styled base, so cosmetic:`)
+    for (const [name, where] of [...modifiers].sort()) {
+      console.log(`  .${name.padEnd(24)} ${[...where].join(', ')}`)
     }
   }
-}
 
-if (modifiers.size > 0) {
-  console.log(`css-orphan-scan: ${modifiers.size} dead modifier(s) — styled base, so cosmetic:`)
-  for (const [name, where] of [...modifiers].sort()) {
-    console.log(`  .${name.padEnd(24)} ${[...where].join(', ')}`)
+  if (fatal.length > 0) {
+    console.error(`\ncss-orphan-scan: ${fatal.length} element(s) with NO styled class at all:`)
+    for (const { where, names } of fatal) {
+      console.error(`  ${where}  className="${names.join(' ')}"`)
+    }
+    console.error('\nThese render with no layout of their own. Add a rule to styles.css or drop the class.')
   }
-}
 
-if (fatal.length > 0) {
-  console.error(`\ncss-orphan-scan: ${fatal.length} element(s) with NO styled class at all:`)
-  for (const { where, names } of fatal) {
-    console.error(`  ${where}  className="${names.join(' ')}"`)
+  if (unused.length > 0) {
+    console.error(`css-orphan-scan: ${unused.length} class(es) styled but written by no component:`)
+    for (const name of unused) console.error(`  .${name}`)
+    console.error('\nDelete the rule, or the component that used it is missing.')
   }
-  console.error('\nThese render with no layout of their own. Add a rule to styles.css or drop the class.')
-  process.exit(1)
-}
 
-console.log('css-orphan-scan: clean')
+  if (fatal.length > 0 || unused.length > 0) process.exit(1)
+
+  console.log('css-orphan-scan: clean')
+}

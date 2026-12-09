@@ -2,7 +2,8 @@ import { ArrowUp, ExternalLink, LoaderCircle, Paperclip, Plus, X } from 'lucide-
 import { useEffect, useRef, useState } from 'react'
 import { api, apiErrorText } from '../api.js'
 import type { AppSettingsDto, ChatAttachmentDto } from '../../../shared/types.js'
-import { attachmentError, ATTACHMENT_MAX_COUNT } from '../../../shared/attachments.js'
+import { ATTACHMENT_MAX_COUNT, batchRefusal } from '../../../shared/attachments.js'
+import { t } from '../i18n.js'
 
 export function QuickCapture() {
   const [text, setText] = useState('')
@@ -75,9 +76,8 @@ export function QuickCapture() {
     const added: ChatAttachmentDto[] = []
     try {
       if (dropped) {
-        if (files.length + dropped.length > ATTACHMENT_MAX_COUNT) throw new Error(`Attach up to ${ATTACHMENT_MAX_COUNT} files per message.`)
-        const invalid = dropped.map(file => attachmentError(file.name, file.size)).find(Boolean)
-        if (invalid) throw new Error(invalid)
+        const refused = batchRefusal(dropped, files.length)
+        if (refused) throw new Error(refused === 'count' ? t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT }) : t(`composer.refused.${refused}`))
         for (const file of dropped) added.push(await api.chatAttach(file.name, new Uint8Array(await file.arrayBuffer())))
       } else added.push(...await api.quickPickFiles(files.length))
     } catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))) }
@@ -90,22 +90,22 @@ export function QuickCapture() {
     if (event.dataTransfer.files.length) { event.preventDefault(); void attach(Array.from(event.dataTransfer.files)) }
   }}>
     <div ref={barRef} className="quick-content">
-    {menu && <div ref={menuRef} id="quick-actions" className="quick-menu" role="group" aria-label="Quick chat actions">
-      <button type="button" disabled={attaching || busy} onClick={() => void attach()}><Paperclip size={16} aria-hidden />Attach files</button>
-      <button type="button" onClick={() => { setMenu(false); void api.quickOpenApp() }}><ExternalLink size={16} aria-hidden />Open Openus</button>
+    {menu && <div ref={menuRef} id="quick-actions" className="quick-menu" role="group" aria-label={t('quick.actions')}>
+      <button type="button" disabled={attaching || busy} onClick={() => void attach()}><Paperclip size={16} aria-hidden />{t('composer.attach')}</button>
+      <button type="button" onClick={() => { setMenu(false); void api.quickOpenApp() }}><ExternalLink size={16} aria-hidden />{t('quick.openApp')}</button>
     </div>}
     <div className="quick-bar">
-    {files.length > 0 && <div className="quick-files" aria-label="Attached files">{files.map(file => <button type="button" key={file.id} disabled={busy || attaching} aria-label={`Remove ${file.name}`} title={file.name} onClick={() => setFiles(prior => prior.filter(one => one.id !== file.id))}><span>{file.name}</span><X size={12} aria-hidden /></button>)}</div>}
+    {files.length > 0 && <div className="quick-files" aria-label={t('composer.attachedFiles')}>{files.map(file => <button type="button" key={file.id} disabled={busy || attaching} aria-label={t('quick.remove', { name: file.name })} title={file.name} onClick={() => setFiles(prior => prior.filter(one => one.id !== file.id))}><span>{file.name}</span><X size={12} aria-hidden /></button>)}</div>}
     <div className="quick-row">
-    <button type="button" ref={addRef} className="quick-add" aria-label="Quick chat actions" aria-controls="quick-actions" aria-expanded={menu} disabled={busy || attaching} onClick={() => setMenu(prior => !prior)} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setMenu(true) } }}>{attaching ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Plus size={20} aria-hidden />}</button>
-    <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label="Bot message" data-testid="quick-input" placeholder="Ask Openus…" maxLength={20_000} value={text} readOnly={busy}
+    <button type="button" ref={addRef} className="quick-add" aria-label={t('quick.actions')} aria-controls="quick-actions" aria-expanded={menu} disabled={busy || attaching} onClick={() => setMenu(prior => !prior)} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setMenu(true) } }}>{attaching ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Plus size={20} aria-hidden />}</button>
+    <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label={t('quick.message')} data-testid="quick-input" placeholder={t('quick.placeholder')} maxLength={20_000} value={text} readOnly={busy}
       onChange={event => { setText(event.target.value); setError('') }}
       onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }
       }}
       onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void attach(Array.from(event.clipboardData.files)) } }} />
-    <button className="quick-send" aria-label="Start Bot" title="Start Bot (Enter)" disabled={busy || attaching || !text.trim()} onClick={() => void submit()}>{busy ? <LoaderCircle size={17} className="spin" aria-hidden /> : <ArrowUp size={17} aria-hidden />}</button>
-    <button type="button" className="quick-close" aria-label="Close quick chat" title="Close (Esc)" onClick={() => api.hideQuickCapture()}><X size={14} aria-hidden /></button></div>
+    <button className="quick-send" aria-label={t('quick.send')} title={t('quick.sendHint')} disabled={busy || attaching || !text.trim()} onClick={() => void submit()}>{busy ? <LoaderCircle size={17} className="spin" aria-hidden /> : <ArrowUp size={17} aria-hidden />}</button>
+    <button type="button" className="quick-close" aria-label={t('quick.close')} title={t('quick.closeHint')} onClick={() => api.hideQuickCapture()}><X size={14} aria-hidden /></button></div>
     {error && <span className="quick-error" role="alert">{error}</span>}
     </div></div>
   </div>

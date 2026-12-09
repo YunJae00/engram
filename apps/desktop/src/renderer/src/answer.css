@@ -54,7 +54,6 @@
 .answer-file { background: var(--bg-window); font: inherit; cursor: pointer; transition: transform var(--motion) var(--ease); }
 .answer-file:hover { transform: translateY(-1px); }
 .answer-error p { margin: 0; }
-.answer-error.outage p { color: var(--text-2); }
 
 .avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; }
 .avatar > img { width: 100%; height: 100%; object-fit: cover; }

@@ -2,7 +2,8 @@ import { Check, ExternalLink, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { EngineLoginDto, EngineStatusDto } from '../../../shared/types.js'
 import { api, apiErrorText } from '../api.js'
-import { ProviderIcon } from '../components/ProviderIcon.js'
+import { PROVIDER_NAME, ProviderIcon } from '../components/ProviderIcon.js'
+import { Avatar, MASCOT } from '../components/Avatar.js'
 import { InstallClaude } from '../components/InstallClaude.js'
 import { useAccountProfiles } from '../lib/accountProfiles.js'
 import { refreshAccountUsage, useAccountUsage } from '../lib/accountUsage.js'
@@ -83,10 +84,13 @@ export function Onboarding() {
   const loginAction = (action: Promise<unknown>) => void action.catch(() => setError(t('onboard.loginWindowFailed')))
 
   return <div className="onboarding" data-testid="onboarding"><div className="onboard-card">
-    <div className="onboard-progress" aria-label={t('onboard.stepOf', { step })}><strong>Openus</strong><span>{step} / 2</span></div>
+    <header className="onboard-head">
+      <Avatar name="" seed="" image={MASCOT} size={72} />
+      <span className="onboard-dots" role="img" aria-label={t('onboard.stepOf', { step })} data-testid="onboard-dots" data-step={step}><i data-on={step === 1 || undefined} /><i data-on={step === 2 || undefined} /></span>
+    </header>
     {step === 1 ? <section className="onboard-ai" data-testid="onboard-step-1">
       <h1>{t('onboard.aiTitle')}</h1>
-      <div className="onboard-ai-content">
+      <p className="onboard-lead">{t('onboard.aiLead')}</p>
       <div className="onboard-providers" aria-busy={loading}>
         {(['claude'] as const).map(id => {
           const state = brains.find(brain => brain.id === id)
@@ -95,18 +99,16 @@ export function Onboarding() {
           const active = connecting === id
           return <div className="onboard-provider" key={id}>
             <ProviderIcon provider={id} size={24} />
-            <div className="onboard-provider-info"><strong>Claude</strong>{active && <span role="status">{login?.phase === 'browser' ? t('onboard.finishInBrowser') : t('onboard.openingSignIn')}</span>}{!loading && !active && connected && limited(id) && <span role="status" data-testid={`onboard-limited-${id}`}>{t('onboard.limitFull')}</span>}{!loading && !active && !connected && state?.installed && <span>{connectionLabel(state, id)}</span>}</div>
+            <div className="onboard-provider-info"><strong>{PROVIDER_NAME[id]}</strong>{active && <span role="status">{login?.phase === 'browser' ? t('onboard.finishInBrowser') : t('onboard.openingSignIn')}</span>}{!loading && !active && connected && limited(id) && <span role="status" data-testid={`onboard-limited-${id}`}>{t('onboard.limitFull')}</span>}{!loading && !active && !connected && state?.installed && <span>{connectionLabel(state, id)}</span>}</div>
             {active ? <div className="onboard-signing"><LoaderCircle size={18} className="computer-spinner" aria-label={t('onboard.signingIn')} /><button type="button" className="onboard-cancel" aria-label={t('onboard.cancelSignIn')} title={t('onboard.cancelSignIn')} onClick={() => loginAction(api.engineCancelLogin(id))}><X size={16} aria-hidden /></button></div> : loading ? <LoaderCircle size={18} className="computer-spinner" aria-label={t('onboard.checkingConnection')} /> : connected ? <span className={checkFailed === id ? 'setting-hint' : 'onboard-connected'} data-testid={`onboard-brain-${id}`} role="status">{checkFailed !== id && <Check size={15} aria-hidden />}{checkFailed === id ? t('onboard.checkFailed') : t('onboard.signedIn')}</span> : state?.conclusive === false ? <button className="secondary" disabled={finishing} onClick={() => { checked.current = false; void loadBrains() }}>{t('onboard.retryCheck')}</button> : id === 'claude' && state && !state.installed ? <InstallClaude onInstalled={() => void loadBrains()} onBusy={setInstalling} /> : <button className="secondary" data-testid={`onboard-connect-${id}`} disabled={!!connecting || !state?.installed || finishing || installing} onClick={() => void connect(id)}>{t('onboard.connect')}</button>}
             {active && login?.canOpen && <div className="onboard-login-actions"><button className="secondary" onClick={() => loginAction(api.engineOpenLogin(id))}><ExternalLink size={13} aria-hidden />{t('onboard.openBrowser')}</button></div>}
           </div>
         })}
       </div>
-      </div>
     </section> : <section className="onboard-ai" data-testid="onboard-step-2">
       <h1>{t('onboard.nameTitle')}</h1>
-      <div className="onboard-ai-content onboard-bot">
-        <label className="onboard-bot-field"><span>{t('onboard.nameLabel')}</span><input autoFocus data-testid="onboard-name" value={name} maxLength={40} disabled={finishing} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish() }} /></label>
-      </div>
+      <p className="onboard-lead">{t('onboard.nameLead')}</p>
+      <label className="onboard-field"><span>{t('onboard.nameLabel')}</span><input autoFocus data-testid="onboard-name" value={name} maxLength={40} disabled={finishing} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish() }} /></label>
     </section>}
     {error && <div className="onboard-fail" role="alert">{error}{step === 1 && <button className="secondary" data-testid="onboard-brains-retry" disabled={loading || !!connecting} onClick={() => { setError(''); void loadBrains() }}>{t('onboard.checkAgain')}</button>}</div>}
     <div className="onboard-actions">

@@ -4,6 +4,10 @@ import type { ChatAttachmentPreviewDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { uiLanguage } from '../i18n.js'
 import { threadWords } from '../lib/threadLang.js'
+import { mentionParts } from '../lib/mentionHelp.js'
+
+export const PASTED = 'Pasted text.txt'
+const kilobytes = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1024))} KB`
 
 export function ChatAttachment({ id, onRemove, disabled = false, lang = uiLanguage() }: { id: string; onRemove?(): void; disabled?: boolean; lang?: 'ko' | 'en' }) {
   const words = threadWords(lang).attachment
@@ -45,13 +49,12 @@ export function ChatAttachment({ id, onRemove, disabled = false, lang = uiLangua
     {copyFailed && <small role="alert">{words.copyFailed}</small>}
     {url && preview?.mime?.startsWith('image/') && <img src={url} alt={name} loading="lazy" />}
     {url && preview?.mime?.startsWith('video/') && <video src={url} controls preload="metadata" aria-label={name} onError={() => setError('video')} />}
-    {text !== undefined ? <details><summary><FileText size={19} aria-hidden /><span><strong>{name === 'Pasted text.txt' ? text.trim().split('\n')[0]?.slice(0, 70) || name : name}</strong><small>{name} · {words.read}</small></span></summary><pre>{text}</pre>{preview?.truncated && <small>{words.limited}</small>}</details> : <div className="chat-file-label">{!preview && !error ? <LoaderCircle size={18} className="spin" aria-label={words.loadingLabel} /> : !url && <Paperclip size={18} aria-hidden />}<span><strong>{name}</strong><small>{error ? words[error] : preview ? `${Math.max(1, Math.round(preview.size / 1024))} KB` : words.loading}</small></span></div>}
+    {text !== undefined ? <details><summary><FileText size={19} aria-hidden /><span><strong>{name === PASTED ? text.trim().split('\n')[0]?.slice(0, 70) || name : name}</strong><small>{name === PASTED ? words.pasted : name} · {words.read}</small></span></summary><pre>{text}</pre>{preview?.truncated && <small>{words.limited}</small>}</details> : <div className="chat-file-label">{!preview && !error ? <LoaderCircle size={18} className="spin" aria-label={words.loadingLabel} /> : !url && <Paperclip size={18} aria-hidden />}<span><strong>{name}</strong><small>{error ? words[error] : preview ? kilobytes(preview.size) : words.loading}</small></span></div>}
   </div>
 }
 
-export function UserMessage({ text, attachments = [], lang = uiLanguage() }: { text: string; attachments?: string[]; lang?: 'ko' | 'en' }) {
-  const names = attachments.map(id => id.slice(37)).join(', ')
-  const suffix = `Attached: ${names}`
+export function UserMessage({ text, attachments = [], lang = uiLanguage(), names = [] }: { text: string; attachments?: string[]; lang?: 'ko' | 'en'; names?: readonly string[] | undefined }) {
+  const suffix = `Attached: ${attachments.map(id => id.slice(37)).join(', ')}`
   const visible = attachments.length && text.endsWith(suffix) ? text.slice(0, -suffix.length).trimEnd() : text
-  return <>{visible && <span className="chat-user-text">{visible}</span>}{attachments.length > 0 && <div className="chat-file-list" aria-label={threadWords(lang).attachment.list}>{attachments.map(id => <ChatAttachment key={id} id={id} lang={lang} />)}</div>}</>
+  return <>{visible && <span className="chat-user-text">{mentionParts(visible, names).map((part, index) => part.mention ? <b key={index} className="chat-mention">{part.text}</b> : part.text)}</span>}{attachments.length > 0 && <div className="chat-file-list" aria-label={threadWords(lang).attachment.list}>{attachments.map(id => <ChatAttachment key={id} id={id} lang={lang} />)}</div>}</>
 }
