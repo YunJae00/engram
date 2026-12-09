@@ -5,7 +5,7 @@ import { REVEAL_STEP_MS, nextReveal } from '../lib/streamReveal.js'
 export const StreamingAnswer = memo(function StreamingAnswer({ text, done, skipFiles = '', staleLinks = '' }: { text: string; done: boolean; skipFiles?: string; staleLinks?: string }) {
   const wrote = useRef(!done)
   if (!done) wrote.current = true
-  const [shown, setShown] = useState(() => (wrote.current ? 0 : text.length))
+  const [shown, setShown] = useState(text.length)
   const at = useRef(shown)
   useEffect(() => {
     if (!wrote.current || done) {
@@ -14,6 +14,10 @@ export const StreamingAnswer = memo(function StreamingAnswer({ text, done, skipF
       return
     }
     if (text.length < at.current) at.current = 0
+    if (!at.current) {
+      at.current = text.length
+      setShown(text.length)
+    }
     if (at.current >= text.length) return
     const timer = setInterval(() => {
       at.current = nextReveal(at.current, text.length, false)

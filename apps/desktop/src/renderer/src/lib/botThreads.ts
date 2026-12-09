@@ -390,7 +390,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         return id
       }
       if ((event.type === 'chat:token' || event.type === 'chat:done' || event.type === 'chat:error') && event.by) {
-        patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token')
+        patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === event.by!.id && row.text.trim()))
         return id
       }
       if (!current.busy) return null
@@ -414,8 +414,9 @@ export function createBotThreads(initialSelected: string | null = null) {
           patch(id, { messages: next, workLines: next.length > current.messages.length ? [] : current.workLines }, true)
           return id
         }
+        const showing = !!next[at]!.text.trim()
         next[at] = { ...next[at]!, text: next[at]!.text + event.text }
-        patch(id, { messages: next }, true)
+        patch(id, { messages: next }, showing)
         return id
       }
       if (event.type === 'chat:done') {

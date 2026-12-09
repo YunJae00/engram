@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { REVEAL_STEP_MS, nextReveal } from '../src/renderer/src/lib/streamReveal.js'
 
@@ -19,4 +21,11 @@ it('a streaming reply still reveals in small steps', () => {
     expect(next - at).toBeLessThanOrEqual(Math.max(2, (600 - at) / 2))
     at = next
   }
+})
+
+it('a reply that is still streaming is drawn with every word it has when it first appears', async () => {
+  ;(globalThis as { window?: unknown }).window ??= { engram: {} }
+  const { StreamingAnswer } = await import('../src/renderer/src/components/StreamingAnswer.js')
+  const html = renderToStaticMarkup(createElement(StreamingAnswer, { text: '모종은 토요일 아침에 옮겨 심을게요.', done: false }))
+  expect(html).toContain('모종은 토요일 아침에 옮겨 심을게요.')
 })
