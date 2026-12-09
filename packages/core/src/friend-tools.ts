@@ -2,6 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import { loadBots } from './bots.js'
 import { dropExchanges, readExchanges, type OutboxEntry } from './friend-exchange.js'
 import { QUESTION_CHARS } from './friend-link.js'
+import { invitesIn } from './friend-invite.js'
 import { changeFriends, readFriends, shownTo, type Friend } from './friends.js'
 import type { VaultPaths } from './vault.js'
 
@@ -21,6 +22,8 @@ export interface FriendDesk {
 }
 
 export type CardSaid = 'approve' | 'always' | 'cancel' | 'later'
+
+const spoken = (said: Record<string, unknown>) => Object.fromEntries(Object.entries(said).filter(([key]) => key !== 'reason'))
 
 const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 
@@ -80,7 +83,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       type: 'object', additionalProperties: false,
       properties: {
         invite: { type: 'boolean', description: 'A new friend link for the person to pass on.' },
-        accept: { type: 'string', description: 'A friend or reply link, exactly as the person pasted it.' },
+        accept: { type: 'string', description: 'The friend or reply code or link the person pasted.' },
         list: { type: 'boolean', description: 'List friends.' },
         remove: { type: 'string', description: 'A friend\'s bot or its owner, to remove.' },
         block: { type: 'string', description: 'A friend\'s bot or its owner, to block.' },
@@ -96,8 +99,8 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       if (typeof args['remove'] === 'string') result['remove'] = await change(args['remove'], 'removed', friend => deps.desk.remove(friend))
       if (typeof args['block'] === 'string') result['block'] = await change(args['block'], 'blocked', friend => deps.desk.block(friend))
       if (typeof args['accept'] === 'string') {
-        const link = args['accept'].trim()
-        result['accept'] = link && deps.named().includes(link) ? await deps.desk.accept(link) : { refused: 'The link is not in the person\'s own words.' }
+        const heard = invitesIn(deps.named())
+        result['accept'] = invitesIn(args['accept']).some(one => heard.includes(one)) ? spoken(await deps.desk.accept(args['accept'])) : { refused: 'The link is not in the person\'s own words.' }
       }
       if ('share' in args) result['share'] = await share(args['share'])
       if ('ranges' in args) result['ranges'] = await ranges(args['ranges'])
@@ -108,9 +111,9 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       }
       if (typeof args['reinvite'] === 'string') {
         const friend = await pick(args['reinvite'])
-        result['reinvite'] = 'refused' in friend ? friend : await deps.desk.invite(friend)
+        result['reinvite'] = 'refused' in friend ? friend : spoken(await deps.desk.invite(friend))
       }
-      if (args['invite'] === true) result['invite'] = await deps.desk.invite()
+      if (args['invite'] === true) result['invite'] = spoken(await deps.desk.invite())
       if (args['list'] === true || !Object.keys(result).length) result['list'] = await deps.desk.list()
       const card = [result['invite'], result['reinvite']].map(one => (one as { markdownLink?: unknown } | undefined)?.markdownLink).find(one => typeof one === 'string')
       return JSON.stringify({ ...result, ...card ? { markdownLink: card } : {} })

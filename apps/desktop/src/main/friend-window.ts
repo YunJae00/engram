@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import { channelEnd, type Channel, type Transport } from 'core'
 import { heldWindow } from './held-window.js'
+import { packWire, unpackWire } from './friend-wire.js'
 import { FRIEND_PORTS, type LinkCall, type LinkPost, type LinkRequest, type SavedPeer, type WireOffer } from '../shared/friend-link.js'
 
 export const friendLoopback = (): boolean => !app.isPackaged && process.env['ENGRAM_FRIEND_LOOPBACK'] === '1'
@@ -86,15 +87,15 @@ async function listen(peer: SavedPeer): Promise<void> {
   arrived?.(channelFor(handle, open))
 }
 
-function wire(offer: WireOffer, allowed: (address: string) => boolean): string {
-  return JSON.stringify({ ...offer, c: offer.c.filter(([address]) => allowed(address)) })
-}
+const allowedOnly = (offer: WireOffer, allowed: (address: string) => boolean): WireOffer => ({ ...offer, c: offer.c.filter(([address]) => allowed(address)) })
+const isJson = (text: string) => text.startsWith('{')
+const wire = (offer: WireOffer, json: boolean): string => json ? JSON.stringify(offer) : packWire(offer)
 
 function read(text: string, allowed: (address: string) => boolean): WireOffer | undefined {
   try {
-    const one = JSON.parse(text) as WireOffer
-    const c = Array.isArray(one.c) ? one.c.filter(pair => Array.isArray(pair) && typeof pair[0] === 'string' && Number.isInteger(pair[1]) && allowed(pair[0])) : []
-    return [one.u, one.p, one.f, one.s].every(field => typeof field === 'string') && c.length ? { u: one.u, p: one.p, f: one.f, s: one.s, c } : undefined
+    const one = isJson(text) ? JSON.parse(text) as WireOffer : unpackWire(text)
+    const c = one && Array.isArray(one.c) ? one.c.filter(pair => Array.isArray(pair) && typeof pair[0] === 'string' && Number.isInteger(pair[1]) && allowed(pair[0])) : []
+    return one && [one.u, one.p, one.f, one.s].every(field => typeof field === 'string') && c.length ? { u: one.u, p: one.p, f: one.f, s: one.s, c } : undefined
   } catch { return undefined }
 }
 
@@ -104,7 +105,7 @@ export function friendWindowTransport(allowed: (address: string) => boolean): Tr
       const { handle, local } = await call({ op: 'offer' })
       const open = opening(handle)
       return {
-        offer: wire(local!, allowed),
+        offer: wire(allowedOnly(local!, allowed), false),
         open: async answer => {
           const theirs = read(answer, allowed)
           if (!theirs) { tell({ op: 'close', handle }); return 'unreachable' }
@@ -121,9 +122,9 @@ export function friendWindowTransport(allowed: (address: string) => boolean): Tr
       const theirs = read(offer, allowed)
       if (!theirs) return 'unreachable'
       const { handle, local } = await call({ op: 'answer', offer: theirs })
-      const mine = JSON.parse(wire(local!, allowed)) as WireOffer
+      const mine = allowedOnly(local!, allowed)
       if (!mine.c.length) { tell({ op: 'close', handle }); return 'unreachable' }
-      return { answer: JSON.stringify(mine), channel: opening(handle).then(ready => ready ? channelFor(handle, ready) : 'unreachable') }
+      return { answer: wire(mine, isJson(offer)), channel: opening(handle).then(ready => ready ? channelFor(handle, ready) : 'unreachable') }
     },
     async again(saved) {
       const peer = savedPeer(saved, allowed)

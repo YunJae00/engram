@@ -98,6 +98,11 @@
 .friend-hint { display: flex; align-items: center; gap: 6px; font: var(--t-secondary); color: var(--text-2); }
 .friend-code { display: flex; align-items: center; gap: var(--space-4); }
 .friend-code img { flex: none; width: 148px; height: 148px; padding: var(--space-2); border-radius: var(--radius-box); background: var(--paper); box-shadow: 0 0 0 1px var(--line); image-rendering: pixelated; }
+.friend-code-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.friend-code-text { display: block; max-width: 100%; padding: 6px 10px; border-radius: var(--radius-row); background: var(--fill-control); color: var(--text); font: var(--t-caption); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.friend-until { font: var(--t-caption); color: var(--text-2); }
+.friend-code[data-over] img, .friend-code[data-over] .friend-code-text { opacity: 0.4; }
+.friend-code[data-over] .friend-until { color: var(--danger-text); }
 .friend-paste { display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
 .friend-paste .list-pill { align-self: flex-end; }
 .friend-field { display: flex; flex-direction: column; gap: 6px; font: var(--t-secondary); color: var(--text-2); }

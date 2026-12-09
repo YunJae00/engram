@@ -1,4 +1,5 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
+import type { InviteReason } from '../../../../packages/core/src/friend-invite.js'
 import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto } from './types.js'
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
@@ -142,7 +143,8 @@ export interface AppSettingsDto {
   appsOff?: { app: string; label: string }[]
 }
 
-export type FriendSheetDto = { link: string; qr: string } | { added: string } | { refused: true }
+export type FriendCodeDto = { code: string; link: string; qr: string; expires: string }
+export type FriendSheetDto = FriendCodeDto | { added: string } | { refused: InviteReason }
 
 export interface FirstSetupDto {
   waiting: boolean

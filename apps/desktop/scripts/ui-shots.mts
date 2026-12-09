@@ -155,7 +155,7 @@ async function mainShots(): Promise<void> {
   await page.getByTestId('friend-copy').waitFor()
   await shoot(page, 'main-add-friend-1', MAIN)
   await page.getByTestId('friend-copy').click()
-  await page.getByTestId('friend-paste').fill('openus://friend/reply.4f1c9a…')
+  await page.getByTestId('friend-paste').fill('친구 추가 화면의 답장 받기에 이 메시지를 그대로 붙여 넣어 주세요.\nOP0C5mXq…')
   await shoot(page, 'main-add-friend-2', MAIN)
   await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) => ms === 1200 ? 0 : real(run, ms, ...rest)) as typeof window.setTimeout })
   await app.evaluate(({ BrowserWindow }, event) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', event) }, { type: 'room:changed', room: '', added: '하람' })
@@ -175,6 +175,53 @@ async function mainShots(): Promise<void> {
   await room.locator('#boot').waitFor({ state: 'detached' })
   await room.getByTestId('bots-input').waitFor()
   await shoot(room, 'room-detached', ROOM)
+}
+
+async function inviteShots(): Promise<void> {
+  const { launch } = await scratch()
+  await launch()
+  const page = await listWindow(app)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  const answer = (channel: string, result: unknown) => app.evaluate(({ ipcMain }, [name, given]) => { ipcMain.removeHandler(name); ipcMain.handle(name, () => given) }, [channel, result] as const)
+  const sheet = async (side: 'give' | 'take') => {
+    await page.keyboard.press('Escape')
+    await page.getByTestId('list-plus').click()
+    await page.getByTestId('list-add-friend').click()
+    await page.getByTestId(`friend-${side}`).click()
+  }
+  await sheet('give')
+  await page.getByTestId('friend-until').waitFor()
+  await shoot(page, 'invite-give-1')
+  const code = await page.getByTestId('friend-code').getAttribute('title')
+  const made = await page.evaluate(() => window.engram.friendInvite())
+  await page.getByTestId('friend-copy').click()
+  await shoot(page, 'invite-give-copied')
+  await answer('friends:invite', { ...made, expires: new Date(Date.now() + 1_500).toISOString() })
+  await sheet('give')
+  await page.getByTestId('friend-again').waitFor()
+  await shoot(page, 'invite-give-expired')
+  await sheet('take')
+  await shoot(page, 'invite-take-empty')
+  for (const [name, text] of [['own', `제 초대예요\n${code}`], ['damaged', `${code!.slice(0, 40)}`]] as const) {
+    await page.getByTestId('friend-paste').fill(text)
+    await page.getByTestId('friend-open').click()
+    await page.locator(`[data-reason=${name}]`).waitFor()
+    await shoot(page, `invite-refused-${name}`)
+  }
+  for (const reason of ['expired', 'used']) {
+    await answer('friends:accept', { refused: reason })
+    await page.getByTestId('friend-paste').fill(`친구가 보낸 초대예요\n${code}`)
+    await page.getByTestId('friend-open').click()
+    await page.locator(`[data-reason=${reason}]`).waitFor()
+    await shoot(page, `invite-refused-${reason}`)
+  }
+  await answer('friends:accept', { ...made, expires: new Date(Date.now() + 30 * 60_000).toISOString() })
+  await page.getByTestId('friend-open').click()
+  await page.getByTestId('friend-until').waitFor()
+  await shoot(page, 'invite-take-reply')
+  await everyWindow({ type: 'room:changed', room: '', added: '하람' })
+  await page.getByTestId('friend-done').waitFor()
+  await shoot(page, 'invite-done')
 }
 
 async function everyWindow(event: unknown): Promise<void> {
@@ -280,6 +327,8 @@ try {
   if (!only || only === 'main') await mainShots()
   if (!only) await app!.close()
   if (!only || only === 'flows') await flowShots()
+  if (!only) await app!.close()
+  if (!only || only === 'invite') await inviteShots()
 } finally {
   await app!.close()
 }

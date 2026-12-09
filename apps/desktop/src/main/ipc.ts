@@ -35,6 +35,8 @@ import {
   loadBots,
   isFriendLink,
   LINK_CHARS,
+  INVITE_REASONS,
+  shownCode,
   recordBotSites,
   addNotice,
   noticeText,
@@ -723,13 +725,16 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })
   ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) void warmLead(open); return open ? readBotTranscript(paths, open) : [] })
-  const sheetLink = (link: unknown): FriendSheetDto => typeof link === 'string' ? { link, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: true }
-  ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => sheetLink((await friends.invite())['link']))
+  const sheetCode = (link: unknown, expires: unknown, reason: unknown): FriendSheetDto => typeof link === 'string' && typeof expires === 'string' ? { code: shownCode(link), link, expires, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: INVITE_REASONS.find(one => one === reason) ?? 'unreachable' }
+  const failed = (error: unknown): Record<string, unknown> => { flog('friends', error); return {} }
+  ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => {
+    const made = await friends.invite().catch(failed)
+    return sheetCode(made['link'], made['expires'], made['reason'])
+  })
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
-    if (typeof text !== 'string' || !text.trim() || text.length > 4000) return { refused: true }
-    const done = await friends.accept(text.trim()).catch((error: unknown) => { flog('friends', error); return {} as Record<string, unknown> })
-    if (typeof done['reply'] === 'string') return sheetLink(done['reply'])
-    return done['friend'] ? null : { refused: true }
+    if (typeof text !== 'string') return { refused: 'not_invite' }
+    const done = await friends.accept(text).catch(failed)
+    return done['friend'] ? null : sheetCode(done['reply'], done['expires'], done['reason'])
   })
   ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
     const files = Array.isArray(attachments) && attachments.every(one => typeof one === 'string') ? attachments as string[] : []

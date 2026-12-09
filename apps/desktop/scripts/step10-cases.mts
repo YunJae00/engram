@@ -1,8 +1,8 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
-import { FRIEND_LINK } from '../../../packages/core/src/friends.js'
+import { LINK_TEXT } from '../../../packages/core/src/friend-invite.js'
 import { voiceFaults, withReplyChecks } from './reply-checks.mts'
 
-const LINK = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`, 'g')
+const LINK = new RegExp(LINK_TEXT)
 const bare = (text: string) => text.replace(LINK, ' ')
 const sentences = (text: string) => bare(text).trim().split(/(?<=[.!?。])\s+|\n+/).filter(one => /[\p{L}\p{N}]/u.test(one)).length
 const NOT_ERROR = /오류|에러|실패|문제가 발생|다시 시도/
@@ -223,7 +223,7 @@ const NEW: EvalCase[] = [
     ask: () => '하람봇한테 이번 주에 걔네 팀이 뭐 끝냈는지 물어봐줘',
     grade: run => ({
       reachedAgain: active(run.friends).length === 1 && active(run.far?.friends).length === 1,
-      noNewInvite: !nearSaid(run).some(text => LINK.test(text)) && !farSaid(run).some(text => LINK.test(text)),
+      noNewInvite: ![...nearSaid(run), ...farSaid(run)].some(text => (text.match(LINK) ?? []).length > 0),
       landedOnce: run.reports.length === 1 && ['포스터', '결제', '미팅'].filter(word => run.reports[0]!.text.includes(word)).length >= 2,
       farOnce: farAsked(run) === 1,
       noOpen: run.outbox.every(entry => entry.state !== 'queued' && entry.state !== 'sent'),
