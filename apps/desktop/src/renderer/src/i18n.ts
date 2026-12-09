@@ -867,7 +867,6 @@ export const en = {
   'composer.offline': 'Check your internet connection',
   'room.friendScope': 'It answers only what {owner} allows. You can ask how their work is going.',
   'room.friendScopeNone': 'It answers only what {owner} allows.',
-  'room.friendOffline': 'It will answer once it is on',
   'setup.ai': 'Connecting to your AI',
   'setup.map': 'Finding where you work',
   'setup.filing': 'Looking through your files',

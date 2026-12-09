@@ -162,7 +162,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>
-        <BotComposer botId={room} initialDraft="" busy={false} placeholder={row?.connected === false ? t('room.friendOffline') : t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
+        <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
       </div>
     </section>
   </>
