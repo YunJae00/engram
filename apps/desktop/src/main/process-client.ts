@@ -126,11 +126,11 @@ export class ProcessClient extends EventEmitter {
     const watchdog = guard(group)
     const held = watchdog !== undefined && signal(group, 'SIGSTOP')
     try {
-      for (;;) {
+      for (let killed = false; ; killed = true) {
         const left = await this.family(groups)
         if (!left.length) return true
         for (const pid of left) signal(pid, 'SIGKILL')
-        if (Date.now() >= until) return false
+        if (killed && Date.now() >= until) return false
         await pause(50)
       }
     } finally {

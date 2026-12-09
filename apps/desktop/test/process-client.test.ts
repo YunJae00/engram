@@ -214,3 +214,21 @@ it('keeps the runtime running after overlapping command endings and ends its who
     await vi.waitFor(() => expect([again.pid!, second].filter(alive)).toEqual([]))
   } finally { await stopRuntimeProcesses() }
 }, 30000)
+
+it('says the commands ended when they did, even when looking for them takes longer than the time to end them', async () => {
+  const outdir = await builtClient()
+  const { ProcessClient, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
+  const runtime = new ProcessClient(process.execPath, ['-e', BEATING], { cwd: outdir, killTree: true })
+  runtime.stderr.resume()
+  const path = process.env['PATH']
+  try {
+    const kid = Number(String((await once(runtime.stdout, 'data'))[0]).trim())
+    if (process.platform === 'win32') { expect(await runtime.endCommands()).toBe(false); return }
+    await mkdir(join(outdir, 'slow'))
+    await writeFile(join(outdir, 'slow', 'pgrep'), `#!/bin/sh\nsleep 0.3\nexec ${execFileSync('/bin/sh', ['-c', 'command -v pgrep'], { encoding: 'utf8' }).trim()} "$@"\n`, { mode: 0o755 })
+    process.env['PATH'] = `${join(outdir, 'slow')}:${path}`
+    expect(await runtime.endCommands()).toBe(true)
+    await vi.waitFor(() => expect(alive(kid)).toBe(false))
+    expect(alive(runtime.pid!)).toBe(true)
+  } finally { process.env['PATH'] = path; await stopRuntimeProcesses() }
+}, 30000)
