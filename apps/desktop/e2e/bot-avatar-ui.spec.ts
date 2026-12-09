@@ -106,6 +106,22 @@ test.describe.serial('bot avatar ui', () => {
     await still(page.getByTestId('room-head').locator('.avatar'))
   })
 
+  test('a picture is re-made before it is kept and shows in the row, the room head and the empty room; a preset tint draws the mascot on its colour', async () => {
+    const picture = await app!.evaluate(({ nativeImage }) => nativeImage.createFromBitmap(Buffer.alloc(300 * 200 * 4, 120), { width: 300, height: 200 }).toDataURL())
+    await list.evaluate(([id, image]) => window.engram.botUpdate(id!, { avatar: { image: image! } }), ['vis-new', picture])
+    await expect.poll(async () => ((await list.evaluate(() => window.engram.botsList())).find(one => one.id === 'vis-new')?.avatar as { image?: string } | undefined)?.image ?? '').toMatch(/^data:image\/jpeg;base64,/)
+    const stored = ((await list.evaluate(() => window.engram.botsList())).find(one => one.id === 'vis-new')!.avatar as { image: string }).image
+    expect(stored).not.toBe(picture)
+    await expect(rowFace('vis-new').locator('img')).toHaveAttribute('src', stored)
+    const page = await room('vis-new')
+    await expect(page.locator('[data-testid="bot-empty"] .avatar img')).toHaveAttribute('src', stored)
+    expect(await page.locator('[data-testid="bot-empty"] .avatar img').evaluate((node: HTMLImageElement) => [node.naturalWidth, node.naturalHeight])).toEqual([128, 128])
+    await expect(list.evaluate(() => window.engram.botUpdate('vis-new', { avatar: { image: 'data:image/svg+xml;base64,PHN2Zz4=' } }))).rejects.toThrow()
+    await list.evaluate(() => window.engram.botUpdate('vis-chat', { avatar: { tint: 4 } }))
+    await expect(rowFace('vis-chat')).toHaveAttribute('data-hue', '4')
+    expect(await still(rowFace('vis-chat'))).toMatch(/mascot/)
+  })
+
   test('avatars come back after a reload', async () => {
     await list.reload()
     await expect(list.getByTestId('list-window')).toBeVisible()
