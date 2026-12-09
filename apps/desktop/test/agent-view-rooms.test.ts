@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { Page } from 'playwright-core'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ active: 'default', pages: new Map<string, Page>(), watcher: null as ((page: Page, lane: string) => void) | null, sent: [] as { type: string; on?: boolean; lane?: string; url?: string }[] }))
+const state = vi.hoisted(() => ({ focus: null as ((room: string) => void) | null, active: 'default', pages: new Map<string, Page>(), watcher: null as ((page: Page, lane: string) => void) | null, sent: [] as { type: string; on?: boolean; lane?: string; url?: string }[] }))
 vi.mock('../src/main/agent-browser.js', () => ({
   activeLaneName: () => state.active, setActiveLane: (lane: string) => { state.active = lane },
   lanePage: (lane: string) => state.pages.get(lane) ?? null,
@@ -14,6 +14,7 @@ vi.mock('../src/main/page-actions.js', () => ({ setPointerSink: vi.fn() }))
 vi.mock('../src/main/native-browser.js', () => ({ isNativePage: () => true, setNativeInputSink: vi.fn() }))
 vi.mock('../src/main/page-preview.js', () => ({}))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
+vi.mock('../src/main/room-window.js', () => ({ onRoomFocus: (fn: (room: string) => void) => { state.focus = fn } }))
 import { agentViewState, lookAtLane, startAgentView } from '../src/main/agent-view.js'
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
@@ -73,4 +74,17 @@ test('a page in a lane no room has shown never takes the view', async () => {
   await lookAtLane('bot-blank')
   await open('helper-7', 'https://helper.test/')
   expect(agentViewState()).toEqual({ on: false })
+})
+
+test('a room window brought back to the front takes the page view back from the room that took it', async () => {
+  await lookAtLane('bot-ledger')
+  await open('bot-ledger', 'https://ledger.test/')
+  await lookAtLane('bot-atlas')
+  await open('bot-atlas', 'https://atlas.test/')
+  expect(agentViewState().lane).toBe('bot-atlas')
+  state.sent.length = 0
+  state.focus!('ledger')
+  await settle()
+  expect(agentViewState()).toEqual({ on: true, url: 'https://ledger.test/', lane: 'bot-ledger' })
+  expect(state.sent.at(-1)).toMatchObject({ type: 'agent:live', on: true, lane: 'bot-ledger', url: 'https://ledger.test/' })
 })

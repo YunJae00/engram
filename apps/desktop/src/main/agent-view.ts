@@ -6,6 +6,7 @@ import { setPointerSink } from './page-actions.js'
 import { flog } from './flog.js'
 import { captureSharpFrame, startPagePreview, withPreviewInput } from './page-preview.js'
 import { isNativePage, setNativeInputSink } from './native-browser.js'
+import { onRoomFocus } from './room-window.js'
 
 interface Mirror {
   previewStop?: () => void
@@ -145,6 +146,7 @@ async function followNow(page: Page, generation: number): Promise<void> {
 }
 
 export function startAgentView(): void {
+  onRoomFocus(room => { void lookAtLane(`bot-${room}`).catch(error => flog('agent-view', error)) })
   setNativeInputSink((page) => {
     const lane = laneOf(page)
     if (lane) touched.set(lane, Date.now())
