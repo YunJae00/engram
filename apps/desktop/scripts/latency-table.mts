@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+interface Turn { channel: string; at: number; first?: number; done?: number; released?: number; prepared?: number; thinking: number; rounds: number; start: 'cold' | 'warmed' | 'warm' }
+
+export function latencyRows(log: string): Turn[] {
+  const turns: Turn[] = [], open = new Map<string, Turn>()
+  const during = (at: number): Turn[] => [...open.values()].filter(turn => turn.at <= at)
+  for (const line of log.split('\n')) {
+    const found = /^(\S+) \[([\w-]+)\] (.*)$/.exec(line)
+    if (!found) continue
+    const at = Date.parse(found[1]!), tag = found[2]!, rest = found[3]!
+    const data = rest.startsWith('{') ? (() => { try { return JSON.parse(rest) as Record<string, unknown> } catch { return undefined } })() : undefined
+    if (tag === 'chat-phase' && data) {
+      const channel = String(data['channel'])
+      if (data['phase'] === 'started') { const turn: Turn = { channel, at, thinking: 0, rounds: 0, start: 'warm' }; open.set(channel, turn); turns.push(turn); continue }
+      const turn = open.get(channel)
+      if (!turn) continue
+      if (data['phase'] === 'runtime-starting') turn.prepared = Number(data['preparationMs'])
+      if (data['phase'] === 'first-token') turn.first ??= Number(data['ms'])
+      if (data['phase'] === 'answer-delivered') turn.done = Number(data['ms'])
+      if (data['phase'] === 'released') { turn.released = Number(data['ms']); open.delete(channel) }
+    }
+    if (tag === 'token-usage' && data) for (const turn of during(at)) {
+      const usage = (data['usage'] ?? {}) as { output_tokens_details?: { thinking_tokens?: number } }, last = (data['last'] ?? {}) as { reasoningOutputTokens?: number }
+      turn.thinking += usage.output_tokens_details?.thinking_tokens ?? last.reasoningOutputTokens ?? 0
+      if (data['engine'] === 'codex' || 'service_tier' in usage) turn.rounds++
+    }
+    if (tag === 'engine-claude' || tag === 'engine-codex') for (const turn of during(at)) {
+      if (/^opening a session for /.test(rest)) turn.start = 'cold'
+      if (/ takes (its warm|the spare)/.test(rest)) turn.start = 'warmed'
+    }
+  }
+  return turns
+}
+
+export function latencyTable(log: string): string {
+  const rows = latencyRows(log).map((turn, index) => `| ${index + 1} | ${turn.first ?? '-'} | ${turn.done ?? turn.released ?? '-'} | ${turn.thinking} | ${turn.rounds} | ${turn.start} | ${turn.prepared ?? '-'} |`)
+  return ['| ask | first ms | done ms | thinking tokens | rounds | start | preparation ms |', '|---|---|---|---|---|---|---|', ...rows].join('\n') + '\n'
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const file = process.argv[2]
+  if (!file) throw new Error('usage: latency-table.mts <engram-main.log>')
+  process.stdout.write(latencyTable(readFileSync(file, 'utf8')))
+}
