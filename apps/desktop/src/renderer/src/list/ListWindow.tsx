@@ -4,7 +4,7 @@ import type { ListRow, ListRows, ListSection } from 'core'
 import type { EngramEvent } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
-import { Face } from './Face.js'
+import { Avatar, avatarImage } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, ProfileSheet } from './Sheets.js'
 import { RowLine } from './RowLine.js'
@@ -38,7 +38,7 @@ export function useListRows(): ListRows | null {
 function Row({ row, onOpen, onProfile }: { row: ListRow; onOpen(row: ListRow): void; onProfile(row: ListRow): void }) {
   return <li className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind}>
     <button className="list-row-main" onClick={() => onOpen(row)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={row.unread ? `${row.name}, ${t('list.unread', { n: row.unread })}` : row.name}>
-      <span className="list-row-face" onClick={event => { event.stopPropagation(); onProfile(row) }}><Face name={row.name} size={40} row={row} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} />}</span>
+      <span className="list-row-face" onClick={event => { event.stopPropagation(); onProfile(row) }}><Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={40} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} />}</span>
       <span className="list-row-text">
         <span className="list-row-name">{row.name}</span>
         <span className="list-row-line" data-working={row.working || undefined}><RowLine row={row} /></span>
@@ -115,7 +115,7 @@ export function ListBody({ rows, onSettings, personName }: { rows: ListRows | nu
         </span>
       </div>
       <div className="list-me" data-testid="list-profile">
-        <Face name={me} size={64} />
+        <Avatar name={me} seed={me} size={72} />
         <strong>{me}</strong>
       </div>
       <div className="list-tabs" role="tablist">
@@ -133,7 +133,7 @@ export function ListBody({ rows, onSettings, personName }: { rows: ListRows | nu
       {query && tab === 'people' && people.every(one => !one.rows.length) && <p className="list-empty">{t('list.noMatches')}</p>}
     </div>
     <footer className="list-foot">
-      <Face name={me} size={32} />
+      <Avatar name={me} seed={me} size={28} />
       <button className="list-icon" data-testid="list-settings" aria-label={t('list.settings')} title={t('list.settings')} onClick={onSettings}><Settings size={17} aria-hidden /></button>
     </footer>
     {sheet === 'friend' && <AddFriendSheet onClose={() => setSheet(null)} />}

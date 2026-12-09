@@ -89,15 +89,10 @@ describe('orb and icon masters', () => {
     expect(frontSmall).toBeGreaterThan(front)
   })
 
-  it('gives every orb its own color rule in bot-orb.css', () => {
-    const css = readFileSync(new URL('bot-orb.css', RENDERER), 'utf8')
-    const colors = ORBS.map(orb => {
-      const rule = new RegExp(`\\[data-orb='${orb}'\\]\\s*\\{[^}]*--orb:\\s*(#[0-9A-Fa-f]{6})`).exec(css)
-      expect(rule, orb).not.toBeNull()
-      return rule![1]!.toLowerCase()
-    })
-    expect(new Set(colors).size).toBe(ORBS.length)
-    expect(css).not.toMatch(/url\(|\.png/)
+  it('keeps the stored ids as data only: the renderer ships no stylesheet or component for them', () => {
+    expect(new Set(ORBS).size).toBe(8)
+    for (const gone of ['bot-orb.css', 'bot-avatar.css', 'components/BotOrb.tsx', 'components/BotAvatar.tsx', 'lib/orbWave.ts', 'lib/botAvatar.ts']) expect(existsSync(new URL(gone, RENDERER)), gone).toBe(false)
+    expect(readFileSync(new URL('answer.css', RENDERER), 'utf8')).not.toMatch(/url\(|\.png|data-orb|data-character/)
   })
 })
 

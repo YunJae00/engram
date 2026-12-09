@@ -5,7 +5,7 @@ import type { FriendSheetDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 import { useEscape } from '../lib/useEscape.js'
-import { Face } from './Face.js'
+import { Avatar, avatarImage } from '../components/Avatar.js'
 import { exchangeView, heard, type FriendExchange } from './friendExchange.js'
 import { RowLine } from './RowLine.js'
 
@@ -24,7 +24,7 @@ function Sheet({ label, testId, onClose, children }: { label: string; testId: st
 export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat(): void }) {
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
-      <Face name={row.name} size={64} row={row} />
+      <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={72} />
       <h2>{row.name}</h2>
       {row.kind === 'bot' && row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
       {row.kind === 'friend'
@@ -79,7 +79,7 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
   const view = exchangeView(exchange)
   if (view === 'added') return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
     <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
-      <Face name={exchange.added ?? ''} size={64} />
+      <Avatar name={exchange.added ?? ''} seed={exchange.added ?? ''} size={72} />
       <p>{t('friendSheet.added', { name: exchange.added ?? '' })}</p>
       <button className="list-pill tint" data-testid="friend-done" onClick={onClose}>{t('friendSheet.done')}</button>
     </div>

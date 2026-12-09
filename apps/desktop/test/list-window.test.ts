@@ -9,7 +9,7 @@ import type { ListRow, ListRows } from 'core'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }) } }))
 const { ListBody, matches } = await import('../src/renderer/src/list/ListWindow.js')
 const { ProfileSheet } = await import('../src/renderer/src/list/Sheets.js')
-const { faceHue } = await import('../src/renderer/src/list/Face.js')
+const { avatarHue } = await import('../src/renderer/src/components/Avatar.js')
 
 const now = new Date().toISOString()
 const row = (over: Partial<ListRow>): ListRow => ({ room: 'r', kind: 'bot', name: 'r', line: '', lang: 'ko', mine: false, unread: 0, working: false, ...over })
@@ -66,8 +66,8 @@ it('a profile shows who it is and one button to chat, and has no field to edit',
 })
 
 it('draws a face with no image as a circle in a colour that follows the name alone', () => {
-  expect(faceHue('하람')).toBe(faceHue('하람'))
-  expect(new Set(['하람', '지민', '서연', '도윤', 'Openus', 'Kim', 'Lee', 'Park'].map(faceHue)).size).toBeGreaterThan(3)
+  expect(avatarHue('하람')).toBe(avatarHue('하람'))
+  expect(new Set(['하람', '지민', '서연', '도윤', 'Openus', 'Kim', 'Lee', 'Park'].map(avatarHue)).size).toBeGreaterThan(3)
 })
 
 it('product source holds no sidebar layout, folder, pin or split-view machinery', () => {
