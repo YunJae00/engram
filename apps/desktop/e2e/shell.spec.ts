@@ -125,7 +125,7 @@ test('help lives in Settings without duplicate quick actions', async () => {
   await expect(page.getByTestId('help-panel')).toHaveCount(0)
   const panel = page.getByTestId('settings-about')
   await expect(panel).toBeVisible()
-  await expect(panel.getByRole('heading', { name: 'Openus', exact: true })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Version and updates', exact: true })).toBeVisible()
   await expect(panel).not.toContainText('Keyboard shortcuts')
   await expect(panel.getByTestId('settings-version')).toBeVisible()
   await expect(page.getByTestId('settings-export-logs')).toHaveCount(0)
