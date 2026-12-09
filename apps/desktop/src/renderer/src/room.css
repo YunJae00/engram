@@ -100,6 +100,7 @@
 .text-button:hover { text-decoration: underline; }
 .bubble-failed { align-self: flex-end; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); max-width: min(100%, var(--card-max)); padding: 0 2px; color: var(--danger-text); font: var(--t-secondary); letter-spacing: 0; text-align: right; }
 .bubble-failed p { margin: 0; }
+.bubble-failed.past { color: var(--text-3); }
 .chat-attachment-status { padding: 0 6px; color: var(--text-2); font: var(--t-secondary); }
 
 .chat-file-list { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; padding: var(--space-1) 0; }

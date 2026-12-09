@@ -19,7 +19,7 @@ const failed = (message: BotMessage) => !!message.error || (message.role === 'as
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'bubble' | 'caption' | 'card' | 'pending'
-type TurnProps = { message: BotMessage; kind: TurnKind; typing: string | null; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; work: readonly string[]; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; onResend?: (() => void) | undefined }
+type TurnProps = { message: BotMessage; kind: TurnKind; typing: string | null; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; work: readonly string[]; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined }
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 
@@ -43,7 +43,7 @@ function turnKinds(messages: readonly BotMessage[], pending: number): TurnKind[]
   })
 }
 
-const MessageTurn = memo(function MessageTurn({ message: m, kind, typing, live, divider: label, lang, anchor, work, skipFiles, speaker, time, names, onResend }: TurnProps) {
+const MessageTurn = memo(function MessageTurn({ message: m, kind, typing, live, divider: label, lang, anchor, work, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
   if (m.role !== 'assistant') return <div className="bubble-turn mine">{divider}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}`} {...when}>
@@ -55,7 +55,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, typing, live, 
     {speaker && !(failed(m) && !work.length) && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} image={avatarImage(speaker.avatar)} size={28} /><span>{speaker.name}</span></div>}
     <BotWork busy={live} lines={[...work]} lang={lang} />
     {failed(m)
-      ? <div className="bubble-failed" data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>
+      ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>
       : kind === 'caption'
         ? <div className="bubble-caption" data-testid="bubble-caption" {...when}><Answer text={m.text} compact /></div>
         : (kind === 'pending' ? [''] : drawnBubbles(m, lang)).map(text => kind === 'pending'
@@ -97,6 +97,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
       before = m
       return <MessageTurn key={firstKey + i} message={m} kind={kinds[i]!} typing={kinds[i] === 'pending' ? `${speaker?.name ?? ''} ${threadWords(lang).typing}`.trim() : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         work={live ? workLines : m.work ?? (i === lastAssistant ? keptWork : [])} skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
+        past={shown.slice(i + 1).some(later => later.role === 'user')}
         onResend={!busy && i === shown.length - 1 && failed(m) && turnStart(shown, i) >= 0 ? onResend : undefined} />
     })}
     {children}

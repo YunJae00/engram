@@ -16,9 +16,9 @@ describe('botThreads', () => {
     expect(failed).toHaveLength(1)
     expect(failed[0]).toMatchObject({ errorKind: 'outage', provider: 'ChatGPT' })
     store.handleEvent({ type: 'bot:working', channel, working: false })
-    expect(store.takeFailed(BOT)).toEqual({ text: 'Check Friday tables', attachments: [] })
-    expect(store.thread(BOT).messages).toEqual([])
-    expect(store.takeFailed(BOT)).toBeNull()
+    const rows = store.thread(BOT).messages
+    expect(store.failedAsks(BOT)).toEqual([{ text: 'Check Friday tables', attachments: [] }])
+    expect(store.thread(BOT).messages).toBe(rows)
   })
   it('stops attributing model wait to a browser read that already completed', () => {
     const store = createBotThreads(BOT)

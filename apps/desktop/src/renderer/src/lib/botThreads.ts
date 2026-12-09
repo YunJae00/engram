@@ -338,13 +338,14 @@ export function createBotThreads(initialSelected: string | null = null) {
       patch(id, { doneSeen: thread(id).doneSeen + 1 })
     },
     fail,
-    takeFailed(id: string): { text: string; attachments: string[] } | null {
-      const messages = thread(id).messages
-      const from = thread(id).busy || !messages.at(-1)?.error ? -1 : turnStart(messages, messages.length - 1)
-      const asked = messages[from]
-      if (!asked) return null
-      patch(id, { messages: messages.slice(0, from) })
-      return { text: asked.text, attachments: asked.attachments ?? [] }
+    failedAsks(id: string): { text: string; attachments: string[] }[] {
+      const { messages, busy } = thread(id)
+      let from = busy || !messages.at(-1)?.error ? -1 : turnStart(messages, messages.length - 1)
+      if (from < 0) return []
+      for (let at = from - 1; at >= 0 && (messages[at]!.role === 'user' || ((messages[at]!.progress || messages[at]!.by) && !messages[at]!.error)); at--) if (messages[at]!.role === 'user') from = at
+      return messages.slice(from)
+        .filter((m, at, turn) => m.role === 'user' && !(m.aside && turn[at + 1]?.role === 'assistant' && turn[at + 1]!.aside))
+        .map(m => ({ text: m.text, attachments: m.attachments ?? [] }))
     },
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
       const current = thread(id), at = current.busy && absorbed ? streamingAt(current.messages) : -1
