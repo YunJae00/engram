@@ -158,15 +158,19 @@ async function openChat() {
   await expect(chat.getByTestId('bots-input')).toBeVisible()
 }
 
-test('the chat has no split panes, page dialog or computer picker: its + only attaches files', async () => {
+test('the chat has no split panes, page dialog or computer picker: its + only offers files and photos', async () => {
   await openChat()
   for (const count of [1, 2, 4]) await expect(chat.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
   await expect(chat.getByTestId('mission-control')).toHaveCount(0)
   await expect(chat.getByTestId('mission-browser-dialog')).toHaveCount(0)
   await expect(chat.getByTestId('orbit-surface')).toHaveCount(0)
   const room = chat.getByTestId('room-view')
-  await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
-  for (const name of ['Add to conversation', 'Show website', 'Computer', 'Choose an app window']) await expect(room.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(room.getByRole('button', { name: 'Add to conversation', exact: true })).toHaveCount(1)
+  await room.getByTestId('bots-input-add').click()
+  await expect(room.getByTestId('composer-menu').getByRole('menuitem')).toHaveText(['Attach files', 'Attach photos'])
+  for (const name of ['Show website', 'Computer', 'Choose an app window']) await expect(room.getByRole('button', { name, exact: true }).or(room.getByRole('menuitem', { name, exact: true }))).toHaveCount(0)
+  await chat.keyboard.press('Escape')
+  await expect(room.getByTestId('composer-menu')).toHaveCount(0)
   await expect(chat.getByTestId('chat-add-menu')).toHaveCount(0)
   await expect(chat.getByTestId('composer-computer')).toHaveCount(0)
   await expect(chat.getByTestId('desktop-chat-pane')).toHaveCount(0)
@@ -244,7 +248,7 @@ test('session app previews stay inside the conversation and preserve drafts', as
   await expect(preview).not.toContainText('Owned app 1')
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(windows)
   expect(await preview.evaluate(element => {
-    const box = element.getBoundingClientRect(), parent = element.closest('.bots-chat')!.getBoundingClientRect()
+    const box = element.getBoundingClientRect(), parent = element.closest('.bots-main')!.getBoundingClientRect()
     return box.left >= parent.left && box.right <= parent.right && box.top >= parent.top && box.bottom <= parent.bottom
   })).toBe(true)
   await chat.setViewportSize({ width: 1000, height: 600 })
@@ -253,12 +257,12 @@ test('session app previews stay inside the conversation and preserve drafts', as
     return box.bottom <= parent.bottom
   })).toBe(true)
   await chat.setViewportSize({ width: 1440, height: 900 })
-  await preview.getByRole('button', { name: 'Hide preview' }).click()
+  await chat.getByTestId('work-panel-close').click()
   await expect(preview).toHaveCount(0)
-  await chat.getByTestId('preview-card-reopen').click()
+  await chat.getByTestId('work-chip').click()
   await expect(preview).toBeVisible()
   await expect(chat.getByTestId('bots-input')).toHaveValue('Keep my draft')
-  await expect(chat.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Attach files')
+  await expect(chat.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Add to conversation')
   await expect(chat.getByTestId('computer-controls-open')).toHaveCount(0)
   await openSettingsWithoutComputerControls()
   await page.keyboard.press('Escape')

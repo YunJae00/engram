@@ -148,6 +148,6 @@ test('offered options never become buttons: a typed answer behind an unresolved 
   await offer(['실패해도 보여줘'])
   await say(scope, '실패해도 보여줘')
   await expect.poll(requests).toEqual([FIRST, SAME, SAME, '실패해도 보여줘'])
-  await expect(scope.locator('.bubble-msg.assistant.error')).toHaveCount(1)
+  await expect(scope.getByTestId('bubble-failed')).toHaveCount(1)
   await expect(bubbles(scope, '실패해도 보여줘')).toHaveCount(1)
 })

@@ -60,7 +60,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(send).toBeEnabled()
       await expect(send).toHaveCSS('background-color', await sendColor(page))
       await expect(send).toHaveCSS('opacity', '1')
-      await expect(send).toHaveCSS('color', 'rgb(255, 255, 255)')
+      await expect(send).toHaveCSS('color', await resolvedColor(page, 'var(--on-accent)'))
       expect(Math.abs((await box(page, `${VIEW} .bots-write .chat-send-btn`)).width - 32)).toBeLessThanOrEqual(1)
 
       await expect(page.locator(BOX)).toHaveCSS('border-top-left-radius', '22px')
