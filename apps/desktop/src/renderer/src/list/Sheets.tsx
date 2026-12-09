@@ -7,7 +7,7 @@ import { t, uiLanguage, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
-import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
+import { exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
 
 const COPIED_MS = 2000, CLOSE_AFTER_MS = 1200
@@ -81,7 +81,6 @@ function Code({ shown, label, message, over, onCopied }: { shown: FriendCodeDto;
   return <div className="friend-code" data-over={over || undefined}>
     <img src={shown.qr} alt={label} width={148} height={148} />
     <div className="friend-code-side">
-      <span className="friend-code-text" data-testid="friend-code" translate="no" title={shown.code}>{elided(shown.code)}</span>
       <button className="list-pill" data-testid="friend-copy" disabled={over} onClick={() => void api.copyText(`${t(message)}\n${shown.code}`).then(() => { setCopied(true); onCopied?.() }, () => undefined)}>{copied && <Check size={14} aria-hidden />}{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
       <p className="friend-until" role="status" data-testid="friend-until">{over ? t('friendSheet.over') : t('friendSheet.until', { time: bubbleTime(shown.expires, uiLanguage()) })}</p>
     </div>

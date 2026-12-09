@@ -192,8 +192,8 @@ async function inviteShots(): Promise<void> {
   await sheet('give')
   await page.getByTestId('friend-until').waitFor()
   await shoot(page, 'invite-give-1')
-  const code = await page.getByTestId('friend-code').getAttribute('title')
   const made = await page.evaluate(() => window.engram.friendInvite())
+  const code = 'code' in made ? made.code : null
   await page.getByTestId('friend-copy').click()
   await shoot(page, 'invite-give-copied')
   await answer('friends:invite', { ...made, expires: new Date(Date.now() + 1_500).toISOString() })

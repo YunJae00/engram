@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { INVITE_REASONS } from 'core'
-import { elided, exchangeView, heard, refusalKey, type FriendExchange } from '../src/renderer/src/list/friendExchange.js'
+import { exchangeView, heard, refusalKey, type FriendExchange } from '../src/renderer/src/list/friendExchange.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 import type { FriendSheetDto } from '../src/shared/types.js'
 
@@ -42,8 +42,3 @@ it('each reason a pasted invite is refused for reaches the sheet as its own line
   expect(lines.slice(0, 5)).toEqual(['friendSheet.refused.expired', 'friendSheet.refused.damaged', 'friendSheet.refused.own', 'friendSheet.refused.used', 'friendSheet.refused.unknown_reply'])
 })
 
-it('a long code is shown with its middle left out and a short one whole', () => {
-  const code = `OP0${'7'.repeat(140)}0`
-  expect(elided(code)).toMatch(/^OP0.{7}….{6}$/)
-  expect(elided('OP0abc0')).toBe('OP0abc0')
-})

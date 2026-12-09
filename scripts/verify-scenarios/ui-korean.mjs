@@ -32,7 +32,7 @@ function collect(page, root) {
   return page.evaluate((root) => {
     const base = globalThis.document.querySelector(root)
     if (!base) return { error: `no ${root}` }
-    const visible = (el) => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('[translate=no]')
+    const visible = (el) => el.checkVisibility({ checkVisibilityCSS: true })
     const whereOf = (el) => {
       const marked = el.closest('[data-testid]')
       return marked ? `[data-testid="${marked.getAttribute('data-testid')}"]` : el.tagName.toLowerCase()

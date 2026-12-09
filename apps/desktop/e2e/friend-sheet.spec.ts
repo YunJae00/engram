@@ -49,6 +49,7 @@ async function scan(app: ElectronApplication, sheet: Locator): Promise<string> {
   const text = jsQR(new Uint8ClampedArray(data), width, height)?.data ?? ''
   expect(text.startsWith(FRIEND_LINK)).toBe(true)
   await expect(sheet).not.toContainText(text)
+  await expect(sheet).not.toContainText(shownCode(text).slice(3, 11))
   await expect(sheet.getByTestId('friend-until')).toHaveText(/^Works until \d{1,2}:\d{2} [AP]M\.$/)
   await sheet.getByTestId('friend-copy').click()
   await expect(sheet.getByTestId('friend-copy')).toHaveText('Copied')

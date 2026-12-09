@@ -16,5 +16,3 @@ export function exchangeView(data: FriendExchange): 'added' | 'reply' | 'input' 
 }
 
 export const refusalKey = (reason: InviteReason): StringKey => `friendSheet.refused.${reason}`
-
-export const elided = (code: string): string => code.length > 20 ? `${code.slice(0, 10)}…${code.slice(-6)}` : code
