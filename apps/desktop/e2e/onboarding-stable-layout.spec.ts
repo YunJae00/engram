@@ -76,6 +76,7 @@ test.beforeEach(async () => {
   await size(1100, 800)
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
   await claudeReady()
+  await page.locator('.onboard-card').evaluate(card => Promise.all(card.getAnimations().map(one => one.finished.catch(() => undefined))))
 })
 
 test.afterEach(async () => {
@@ -113,7 +114,7 @@ test('title and controls hold still across steps', async () => {
   const titles: Box[] = [await box(h1())], primaries: Box[] = [await box(primary())], backs: Box[] = []
   const record = async (withBack: boolean) => { titles.push(await box(h1())); primaries.push(await box(primary())); if (withBack) backs.push(await box(back())) }
   await page.waitForTimeout(300); await record(false)
-  const content = await page.locator('.onboard-ai-content').evaluate(el => [el.scrollHeight, el.clientHeight])
+  const content = await page.locator('.onboard-card').evaluate(el => [el.scrollHeight, el.clientHeight])
   expect(content[0]!, 'the sign-in step fits without an inner scroll').toBeLessThanOrEqual(content[1]! + 1)
   await toName(); await record(true)
   await page.getByTestId('onboard-name').fill('Sol')
