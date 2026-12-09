@@ -3,7 +3,7 @@ import { initVault, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, createBotFromPlus } from './navigation.js'
+import { closeTestApp, seededRoom } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -17,7 +17,8 @@ async function ask(message: string, step: { tool: string; args: Record<string, u
   await mkdir(TMP, { recursive: true })
   const root = await mkdtemp(join(TMP, 'e2e-general-'))
   const mock = await mkdtemp(join(TMP, 'e2e-general-mock-'))
-  await writeFile(join(mock, 'BOT-STEP.json'), JSON.stringify(step))
+  await writeFile(join(mock, 'BOT-STEP.json'), JSON.stringify({ tool: 'build', args: { what: message } }))
+  await writeFile(join(mock, 'BOT-STEP.big.json'), JSON.stringify(step))
   await writeFile(join(mock, 'BOT-ANSWER.md'), '만들었어요.')
   await writeFile(join(mock, 'default.md'), '네.')
   paths = await initVault(root, { git: false })
@@ -32,7 +33,7 @@ async function ask(message: string, step: { tool: string; args: Record<string, u
     shell.openPath = async (path: string) => { seen.opened.push(path); return '' }
     shell.showItemInFolder = (path: string) => { seen.revealed.push(path) }
   })
-  page = await createBotFromPlus(app, 'File maker')
+  page = await seededRoom(app, 'File maker')
   const composer = page.getByTestId('room-view').getByTestId('bots-input')
   await composer.fill(message)
   await composer.press('Enter')

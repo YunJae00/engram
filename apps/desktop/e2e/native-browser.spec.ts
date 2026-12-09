@@ -1,7 +1,7 @@
 import { test, expect, chromium, _electron as electron, type ElectronApplication, type Browser, type Page } from '@playwright/test'
-import { windowSize } from './navigation.js'
+import { windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
-import { createBot, initVault } from 'core'
+import { createBot, initVault, resetBotsToV2 } from 'core'
 import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -26,6 +26,7 @@ test.beforeAll(async () => {
   const vault = await mkdtemp(join(tmp, 'e2e-native-vault-'))
   const userdata = await mkdtemp(join(tmp, 'e2e-native-profile-'))
   const paths = await initVault(vault, { git: false })
+  await resetBotsToV2(paths)
   ids = []
   for (let i = 0; i < 4; i++) ids.push((await createBot(paths, { name: `Native ${i + 1}`, purpose: '' })).id)
   server = createServer((_req, res) => {
@@ -209,7 +210,7 @@ test('occlusion keeps native layout while a dialog hides it immediately and rest
     await expect.poll(lastCount, { intervals: [10], timeout: 1000 }).toBe(0)
     await expect(room.locator('.native-browser-snapshot').first()).toBeVisible()
     await expect.poll(() => room.locator('.native-browser-snapshot').first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
-    await room.screenshot({ path: join(tmp, 'native-modal-background.png') })
+    await windowPng(app, room, join(tmp, 'native-modal-background.png'))
     await room.evaluate(() => document.querySelector('#fixture-modal')?.remove())
     await expect.poll(lastCount, { intervals: [10], timeout: 1000 }).toBeGreaterThan(0)
     await expect(room.locator('.native-browser-snapshot')).toHaveCount(0)
@@ -291,7 +292,7 @@ test('right-clicking a list row while the live browser is open shows only the pr
   expect((await list.evaluate(() => window.engram.botsList())).map(bot => bot.id)).toEqual(expect.arrayContaining(ids))
   await expect(room.getByRole('dialog')).toHaveCount(0)
   await expect(pane().getByTestId('native-browser-surface')).toBeVisible()
-  await room.screenshot({ path: join(tmp, 'release-0710-split.png') })
+  await windowPng(app, room, join(tmp, 'release-0710-split.png'))
 })
 
 test('a small window keeps the page behind the work chip, opens it full without a dialog and retains the page', async () => {
@@ -313,7 +314,7 @@ test('a small window keeps the page behind the work chip, opens it full without 
   await expect(pane().getByTestId('native-browser-surface')).toBeVisible()
   const first = browser.contexts()[0]!.pages().find(page => page.url().startsWith(`${url}/?pane=0`))!
   await first.getByRole('textbox', { name: 'Entry' }).fill('Full page keeps this 한글')
-  await room.screenshot({ path: join(tmp, 'split-browser-modal.png') })
+  await windowPng(app, room, join(tmp, 'split-browser-modal.png'))
   await room.getByTestId('web-pane-expand').click()
   await expect(pane()).toHaveCount(0)
   await expect(preview).toBeVisible()
@@ -323,6 +324,6 @@ test('a small window keeps the page behind the work chip, opens it full without 
   await expect.poll(() => preview.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height)).toBeCloseTo(await first.evaluate(() => innerWidth / innerHeight), 1)
   await room.getByTestId('work-panel-close').click()
   await expect(preview.locator('canvas')).toHaveCount(0)
-  await room.screenshot({ path: join(tmp, 'browser-minimized.png') })
+  await windowPng(app, room, join(tmp, 'browser-minimized.png'))
   await chip.click()
 })

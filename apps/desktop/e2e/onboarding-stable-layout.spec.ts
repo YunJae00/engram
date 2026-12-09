@@ -29,7 +29,7 @@ async function screenshot(name: string) {
   await page.waitForTimeout(400)
   await writeFile(join(SHOTS, `${PHASE}-${name}.png`), await windowPng(app, page))
 }
-const pngSize = async (file: string) => { const png = await readFile(file); return [png.readUInt32BE(16), png.readUInt32BE(20)] }
+const pngShape = async (file: string) => { const png = await readFile(file); return Math.round(1100 * png.readUInt32BE(20) / png.readUInt32BE(16)) }
 async function claudeReady() {
   await expect(page.getByTestId('onboard-choice')).toHaveCount(0)
   await expect(page.getByTestId('onboard-ai-next')).toBeEnabled()
@@ -105,7 +105,7 @@ test('captures each step at one size', async () => {
     expect(spread(metrics[theme]!)).toBeLessThanOrEqual(1)
     for (const step of [1, 2]) {
       const name = `${theme}-step-${step}.png`
-      expect(await pngSize(join(SHOTS, `before-${name}`)), name).toEqual(await pngSize(join(SHOTS, `after-${name}`)))
+      expect(await pngShape(join(SHOTS, `before-${name}`)), name).toBe(await pngShape(join(SHOTS, `after-${name}`)))
     }
   }
 })

@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
-import { closeTestApp } from './navigation.js'
+import { createBot, initVault, resetBotsToV2 } from 'core'
+import { closeTestApp, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test('live research preserves a blocked item without looping or claiming verification', async () => {
@@ -14,6 +14,7 @@ test('live research preserves a blocked item without looping or claiming verific
   await mkdir(root, { recursive: true })
   const data = await mkdtemp(join(root, 'live-collection-'))
   const paths = await initVault(join(data, 'vault'), { git: false })
+  await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Collection access failure' })
   await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: 'codex', codexModel: process.env.ENGRAM_LIVE_MODEL ?? '', computerUse: false }))
   const requests: string[] = []
@@ -50,7 +51,7 @@ test('live research preserves a blocked item without looping or claiming verific
     const audit = await readFile(join(paths.cache, 'audit', `${new Date().toISOString().slice(0, 10)}.jsonl`), 'utf8')
     const calls = audit.split('\n').filter(line => line.includes('"tool":"collect_results"') && line.includes('"kind":"step"')).length
     const answer = result.filter(event => (event as { type: string }).type === 'chat:done').at(-1) as { text?: string } | undefined
-    await page.screenshot({ path: join(data, 'conversation.png') })
+    await windowPng(app, page, join(data, 'conversation.png'))
     expect(answer?.text).toMatch(/Movie B|403/i)
     expect(answer?.text).toMatch(/unverified|unavailable|inaccessible|could not|cannot|blocked|forbidden/i)
     expect(answer?.text).not.toContain('token budget')
@@ -59,7 +60,7 @@ test('live research preserves a blocked item without looping or claiming verific
     expect(audit).toContain('example.com')
     expect(requests).toContain('/b')
     expect(requests.filter(path => path === '/b').length).toBeLessThanOrEqual(3)
-    await page.screenshot({ path: join(data, 'conversation.png') })
+    await windowPng(app, page, join(data, 'conversation.png'))
     console.log('LIVE_COLLECTION_EVIDENCE', data, JSON.stringify({ calls, blockedRequests: requests.filter(path => path === '/b').length }))
   } finally { await closeTestApp(app); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
 })

@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp, createBotFromPlus, openSettings, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, seededRoom, openSettings, sendEngramEvent, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { appendBotTurn, createBot, createNote, initVault, recordBotSites, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -55,7 +55,7 @@ test.afterAll(async () => {
 })
 test('create a bot, ask it, and watch the answer stream in', async () => {
   await expect(list.getByTestId('list-window')).toBeVisible()
-  page = await createBotFromPlus(app, DEPLOY)
+  page = await seededRoom(app, DEPLOY)
   deployId = decodeURIComponent(page.url().split('#room/')[1]!)
   const composer = page.getByTestId('room-view').getByTestId('bots-input')
   await expect(composer).toBeVisible()
@@ -81,12 +81,14 @@ test('a reload keeps every chat, a new bot shows its room in the same window wit
   await expect(fresh.getByTestId('room-view')).toBeAttached()
   expect(app.windows().length).toBe(windows)
   await expect(fresh.locator('[data-testid="bot-welcome"], [data-testid="welcome-input"], .welcome-starters')).toHaveCount(0)
-  await expect(fresh.getByTestId('bot-empty')).toBeVisible()
+  await expect(fresh.locator('.bots-view .bubble-msg.assistant')).toHaveCount(1)
+  await expect(fresh.locator('.bubble-turn.mine')).toHaveCount(0)
   await expect(fresh.locator('.topbar')).toHaveCount(0)
   await screenshot('ui-new-room.png', list)
   await fresh.getByTestId('bots-input').fill('Summarize our deploy procedure')
   await fresh.getByTestId('bots-input-send').click()
-  await expect(fresh.getByTestId('bot-empty')).toHaveCount(0)
+  await expect(fresh.locator('.bubble-turn.mine')).toHaveCount(1)
+  await expect(fresh.locator('.bots-view .bubble-msg.assistant')).toHaveCount(2)
   await expect(fresh.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept', { timeout: 30_000 })
   expect((await list.evaluate(() => window.engram.botsList())).length).toBe(previous.length + 1)
   const bot = await createBot(paths, { name: '팀의 주간 보고서와 제안서 작성 결과를 검토하고 수정하는 아주 긴 대화 제목' })

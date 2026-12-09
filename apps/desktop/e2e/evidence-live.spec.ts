@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
+import { createBot, initVault, resetBotsToV2 } from 'core'
 import { listWindow } from './room-window.mjs'
 
 for (const engine of ['codex', 'claude'] as const) test(`live ${engine} chat completes browser evidence tools`, async () => {
@@ -13,6 +13,7 @@ for (const engine of ['codex', 'claude'] as const) test(`live ${engine} chat com
   await mkdir(root, { recursive: true })
   const data = await mkdtemp(join(root, `live-evidence-${engine}-`))
   const paths = await initVault(join(data, 'vault'), { git: false })
+  await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Evidence test', purpose: '' })
   const model = process.env.ENGRAM_LIVE_MODEL ?? (engine === 'codex' ? 'gpt-5.5' : 'sonnet')
   await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: engine, [`${engine}Model`]: model, searchTemplate: 'https://www.google.com/search?q={q}', computerUse: false }))

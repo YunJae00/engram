@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -93,5 +93,5 @@ test('no character masters ship and the app icon is the mascot head on a butter-
     expect(Math.abs(set.face.x - 0.5), `${name} head centred`).toBeLessThan(0.06)
     expect(Math.abs(set.face.y - 0.5), `${name} head centred`).toBeLessThan(0.06)
   }
-  await page.locator('canvas').last().screenshot({ path: join(SHOTS, 'side-by-side.png') })
+  await windowPng(app, page.locator('canvas').last(), join(SHOTS, 'side-by-side.png'))
 })

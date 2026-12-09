@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, windowSize } from './navigation.js'
-import { roomWindow } from './room-window.mjs'
+import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const LONG = 'The agent opened the report, compared the quarterly numbers with last year, and wrote down where the totals drift. It then checked each source link, noted which pages were behind a login, and listed what still needs a person to confirm before anything is sent. '
@@ -31,6 +31,7 @@ async function launch(name: string) {
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
     env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
+  await listWindow(app, 60_000)
   const close = async () => {
     await closeTestApp(app)
     await rm(vault, { recursive: true, force: true })

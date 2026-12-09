@@ -3,7 +3,7 @@ import { appendBotTurn, initVault, type Bot } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openSettings, windowSize } from './navigation.js'
+import { closeTestApp, openSettings, windowSize, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -102,7 +102,7 @@ test('messenger tokens and chrome on key screens', async () => {
     expect(isBlue(tokens['--accent']), `accent ${tokens['--accent']}`).toBe(false)
     const bubbleRadius = (await styleOf(list, 'html', ['--radius-bubble']))['--radius-bubble']!.trim()
     expect(bubbleRadius).toMatch(/^\d+px$/)
-    await list.getByTestId('list-window').screenshot({ path: join(SHOTS, 'list-light.png') })
+    await windowPng(app, list.getByTestId('list-window'), join(SHOTS, 'list-light.png'))
 
     const page = await roomWindow(app, bots[0]!.id)
     await windowSize(app, page, 1280, 800)
@@ -150,8 +150,8 @@ test('messenger tokens and chrome on key screens', async () => {
     }
     expect(rings).toContain(tokens['--ring'])
 
-    await page.locator('.bots-thread').screenshot({ path: join(SHOTS, 'chat-light.png') })
-    await write.screenshot({ path: join(SHOTS, 'input-light.png') })
+    await windowPng(app, page.locator('.bots-thread'), join(SHOTS, 'chat-light.png'))
+    await windowPng(app, write, join(SHOTS, 'input-light.png'))
 
     for (const layout of ['mission-layout-2', 'mission-layout-4']) await expect(page.getByTestId(layout)).toHaveCount(0)
     for (const bot of bots) {
@@ -177,7 +177,7 @@ test('messenger tokens and chrome on key screens', async () => {
 
     await openSettings(app)
     await list.waitForTimeout(300)
-    await list.screenshot({ path: join(SHOTS, 'settings-light.png') })
+    await windowPng(app, list, join(SHOTS, 'settings-light.png'))
     await list.getByTestId('key-connection-codex-open').click()
     const url = list.getByTestId('key-connection-codex-url')
     await expect(url).toBeVisible()
@@ -194,7 +194,7 @@ test('messenger tokens and chrome on key screens', async () => {
     await list.keyboard.press('ArrowDown')
     await expect(list.getByTestId('list-new-bot')).toBeFocused()
     expect((await styleOf(list, '[data-testid="list-new-bot"]', ['background-color', 'color']))).toEqual({ 'background-color': tokens['--fill-control'], color: tokens['--text'] })
-    await menu.screenshot({ path: join(SHOTS, 'menu-light.png') })
+    await windowPng(app, menu, join(SHOTS, 'menu-light.png'))
   } finally {
     await closeTestApp(app)
     for (const dir of [vault, data]) await rm(dir, { recursive: true, force: true })

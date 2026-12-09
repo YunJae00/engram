@@ -1,4 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { createBot, vaultPaths } from 'core'
 import { closeTestApp, openSettings, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { access, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -69,11 +70,11 @@ test('a fresh start asks for verified AI, then a name, and lands on the list', a
   const lead = await roomWindow(app)
   await expect(lead.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')).toBeVisible()
   await app.evaluate(() => { process.env['ENGRAM_ENGINE'] = 'none' })
-  const titled = await page.evaluate(async () => {
-    const bot = await window.engram.botCreate({ name: 'New bot', purpose: '' })
-    await window.engram.chatSend({ message: 'Review the project plan', history: [], engineId: 'claude', botId: bot.id, channel: `bot-${bot.id}` })
-    return (await window.engram.botsList()).find(row => row.id === bot.id)?.name
-  })
+  const fresh = await createBot(vaultPaths(vaultRoot), { name: 'New bot' })
+  const titled = await page.evaluate(async id => {
+    await window.engram.chatSend({ message: 'Review the project plan', history: [], engineId: 'claude', botId: id, channel: `bot-${id}` })
+    return (await window.engram.botsList()).find(row => row.id === id)?.name
+  }, fresh.id)
   expect(titled).toBe('Review the project plan')
 })
 

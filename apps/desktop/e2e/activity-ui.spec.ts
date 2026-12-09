@@ -56,7 +56,7 @@ test('low memory rejects a new embedded browser without blocking the app', async
     } finally { os.freemem = original }
   }, page.url())
   expect(message).toContain('not enough free memory')
-  expect(await page.evaluate(() => window.engram.botsList())).toHaveLength(4)
+  expect((await page.evaluate(() => window.engram.botsList())).filter(bot => !bot.primary).map(bot => bot.id).sort()).toEqual([...ids].sort())
 })
 
 test('the list window has no menu, nav rows, mode switch or footer status, and filing events leave it unchanged', async () => {
@@ -144,7 +144,7 @@ test('settings loading uses the same padded header and content on compact and wi
       const contentLeft = scroll.getBoundingClientRect().left + parseFloat(getComputedStyle(scroll).paddingLeft)
       return { aligned: Math.abs(contentLeft - row.left) <= 1 && title.left >= box.left && title.right <= box.right, padded: row.left - box.left >= 16 && box.right - row.right >= 16, fits: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight }
     })).toEqual({ aligned: true, padded: true, fits: true })
-    await page.screenshot({ path: join(TMP, `settings-loading-${width}.png`) })
+    await windowPng(app, page, join(TMP, `settings-loading-${width}.png`))
     await app.evaluate(() => {
       const control = globalThis as typeof globalThis & { engramSettingsRelease?: () => void }
       control.engramSettingsRelease?.()

@@ -1,9 +1,10 @@
 import { expect, test, _electron as electron, type Page } from '@playwright/test'
+import { createBot, vaultPaths } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, windowSize } from './navigation.js'
-import { listWindow, roomWindow } from './room-window.mjs'
+import { roomWindow } from './room-window.mjs'
 import { CHAT_ID, seedVisualVault } from './visual/seed.js'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -121,7 +122,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(overlap.covered).toEqual([false, false, false, false])
       expect(overlap.mask).not.toMatch(/^linear-gradient\(rgba\(0, 0, 0, 0\)/)
 
-      const fresh = await (await listWindow(app)).evaluate(() => window.engram.botCreate({ name: 'Empty room' }))
+      const fresh = await createBot(vaultPaths(vault), { name: 'Empty room' })
       const empty = await roomWindow(app, fresh.id)
       await expect(empty.getByTestId('bot-empty')).toBeVisible()
       await expect(empty.locator('[data-testid="welcome-input"], [data-testid="bot-welcome"]')).toHaveCount(0)

@@ -1,7 +1,7 @@
 import { expect, test, chromium, type ElectronApplication, type Page } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { windowPng } from './navigation.js'
+import { expandPreview, windowPng } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 export async function checkMissionLiveView(app: ElectronApplication, list: Page, siteUrl: string, browserPort: number, output: string): Promise<void> {
@@ -22,6 +22,7 @@ export async function checkMissionLiveView(app: ElectronApplication, list: Page,
     await expect(room.getByTestId('bots-thread')).toHaveAttribute('data-room', bots[index]!.id)
     await expect(room.getByTestId('bot-empty')).toContainText(bots[index]!.name)
     await expect(room.getByTestId('bots-input')).toBeEditable()
+    if (!await room.getByTestId('web-pane').count()) { await expandPreview(room); await room.getByTestId('work-panel-bigger').click() }
     await expect(room.getByTestId('live-address')).toHaveValue(url)
     await expect(room.getByTestId('web-pane').locator('canvas[data-painted]')).toBeVisible({ timeout: 20000 })
     await expect(room.locator('[data-testid^="mission-"], .mini-chat')).toHaveCount(0)

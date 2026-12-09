@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
-import { closeTestApp } from './navigation.js'
+import { createBot, initVault, resetBotsToV2 } from 'core'
+import { closeTestApp, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test('connected conversations deliver visible results with isolated work surfaces', async () => {
@@ -14,6 +14,7 @@ test('connected conversations deliver visible results with isolated work surface
   await mkdir(root, { recursive: true })
   const data = await mkdtemp(join(root, process.env.ENGRAM_JOURNEY_APP ? 'baseline-' : 'candidate-'))
   const paths = await initVault(join(data, 'vault'), { git: false })
+  await resetBotsToV2(paths)
   const browser = await createBot(paths, { name: 'Source check' })
   const desktop = await createBot(paths, { name: 'App check' })
   const calculator = await createBot(paths, { name: 'Calculator check' })
@@ -62,10 +63,10 @@ test('connected conversations deliver visible results with isolated work surface
       await page.getByTestId('bots-input').press('Enter')
       await expect.poll(() => events.some(e => (e as { type: string; channel?: string }).type === 'bot:step' && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 60000 }).toBe(true)
       if (index === 2) await expect(page.getByTestId('preview-card').locator('img').first()).toBeVisible({ timeout: 60000 })
-      await page.screenshot({ path: join(data, `session-${index}-active.png`) })
+      await windowPng(app, page, join(data, `session-${index}-active.png`))
       await expect.poll(() => events.some(e => ['chat:done', 'chat:error'].includes((e as { type: string }).type) && (e as { channel?: string }).channel === `bot-${scenario.bot.id}`), { timeout: 150000 }).toBe(true)
       await expect.poll(() => page.locator('.bubble-msg.assistant .answer-actions').count()).toBe(await page.locator('.bubble-msg.assistant').count())
-      await page.screenshot({ path: join(data, `session-${index}-result.png`) })
+      await windowPng(app, page, join(data, `session-${index}-result.png`))
       const preview = page.getByTestId('preview-card')
       if (index === 2) {
         await expect(preview).toHaveAttribute('data-lane', `bot-${calculator.id}`)
@@ -73,11 +74,11 @@ test('connected conversations deliver visible results with isolated work surface
       }
       if (await preview.isVisible()) {
         await expect(preview.locator('img').first()).toBeVisible()
-        await page.screenshot({ path: join(data, `session-${index}-preview.png`) })
+        await windowPng(app, page, join(data, `session-${index}-preview.png`))
         const other = await roomWindow(app, scenario.bot.id === browser.id ? clean.id : browser.id, 60000)
         rooms.add(scenario.bot.id === browser.id ? clean.id : browser.id)
         await expect(other.locator(`[data-testid="preview-card"][data-lane="bot-${scenario.bot.id}"]`)).toHaveCount(0)
-        await other.screenshot({ path: join(data, `session-${index}-switched.png`) })
+        await windowPng(app, other, join(data, `session-${index}-switched.png`))
         await expect(preview).toHaveAttribute('data-lane', `bot-${scenario.bot.id}`)
       }
     }

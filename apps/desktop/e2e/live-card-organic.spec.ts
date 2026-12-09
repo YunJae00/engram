@@ -44,6 +44,7 @@ const startSampler = (page: Page) => page.evaluate(() => {
 
 const stopSampler = async (page: Page): Promise<Sample[]> => {
   await page.waitForTimeout(700)
+  await page.waitForFunction(() => (window as unknown as { samples: unknown[] }).samples.length > 10)
   return page.evaluate(() => { const state = window as unknown as { sampling: boolean; samples: Sample[] }; state.sampling = false; return state.samples })
 }
 

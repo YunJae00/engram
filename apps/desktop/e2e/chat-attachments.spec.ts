@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { initVault, type VaultPaths } from 'core'
+import { createBot, initVault, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +25,8 @@ test.beforeAll(async () => {
     ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_HIDDEN: '1',
     ENGRAM_MOCK_DIR: fileURLToPath(new URL('../../../fixtures/mock-responses', import.meta.url)),
   } })
-  firstId = (await (await listWindow(app)).evaluate(() => window.engram.botCreate({ name: 'Attachment chat' }))).id
+  await listWindow(app)
+  firstId = (await createBot(paths, { name: 'Attachment chat' })).id
   page = await roomWindow(app, firstId)
   await expect(page.getByTestId('bot-empty')).toBeVisible()
 })
@@ -91,7 +92,7 @@ test('native picker attaches a file to a new bot room without importing it into 
 })
 
 test('keeps pending attachments in their own room window, removes them, and accepts drop and paste', async () => {
-  const second = await page.evaluate(() => window.engram.botCreate({ name: 'Separate attachment chat', purpose: '' }))
+  const second = await createBot(paths, { name: 'Separate attachment chat' })
   await page.getByTestId('bots-input-files').setInputFiles(input)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
   const other = await roomWindow(app, second.id)
@@ -219,5 +220,5 @@ test('long pasted text previews stay bounded while copy preserves the entire sav
   await copy.click()
   await expect(files.getByRole('status')).toHaveText('Copied')
   await expect(files.getByRole('alert')).toHaveCount(0)
-  await page.screenshot({ path: test.info().outputPath('pasted-text-card.png') })
+  await windowPng(app, page, test.info().outputPath('pasted-text-card.png'))
 })

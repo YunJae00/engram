@@ -3,8 +3,8 @@ import { createServer, type ServerResponse } from 'node:http'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
-import { closeTestApp } from './navigation.js'
+import { createBot, initVault, resetBotsToV2 } from 'core'
+import { closeTestApp, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test('a connected conversation stops an unfinished read and resumes without another queued turn', async () => {
@@ -14,6 +14,7 @@ test('a connected conversation stops an unfinished read and resumes without anot
   await mkdir(root, { recursive: true })
   const data = await mkdtemp(join(root, 'continuity-live-'))
   const paths = await initVault(join(data, 'vault'), { git: false })
+  await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Stop and continue' })
   await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: 'codex', codexModel: 'gpt-5.6-terra', computerUse: true, nativeTools: true }))
   const pending: ServerResponse[] = []
@@ -41,7 +42,7 @@ test('a connected conversation stops an unfinished read and resumes without anot
     expect(first?.state).toBe('running')
     await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await expect.poll(() => page.evaluate(async id => (await window.engram.tasksList()).find(task => task.id === id)?.state, first!.id)).toBe('stopped')
-    await page.screenshot({ path: join(data, 'stopped.png') })
+    await windowPng(app, page, join(data, 'stopped.png'))
     available = true
     for (const response of pending) respond(response)
     const from = events.length
@@ -55,7 +56,7 @@ test('a connected conversation stops an unfinished read and resumes without anot
     expect(tasks.filter(task => ['queued', 'running'].includes(task.state))).toEqual([])
     expect(tasks.find(task => task.id === first!.id)?.state).toBe('stopped')
     expect(requests).toBeLessThanOrEqual(3)
-    await page.screenshot({ path: join(data, 'resumed.png') })
+    await windowPng(app, page, join(data, 'resumed.png'))
     await writeFile(join(data, 'result.json'), JSON.stringify({ passed: true, requests, tasks, events, input: 'Synthetic UI input; read-only fixture, not proof of irreversible external actions' }, null, 2))
     console.log('CONTINUITY_EVIDENCE', data)
   } finally {

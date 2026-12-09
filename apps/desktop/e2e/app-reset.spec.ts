@@ -3,7 +3,7 @@ import { initVault } from 'core'
 import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openSettings } from './navigation.js'
+import { openSettings, windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 test('reset confirmation erases local app data and returns to first setup without touching sign-ins or original files', async () => {
@@ -43,7 +43,7 @@ test('reset confirmation erases local app data and returns to first setup withou
     await expect(button).toBeEnabled()
     await access(root)
     await expect(access(join(userData, 'reset-request.json'))).rejects.toThrow()
-    await page.screenshot({ path: join(tmp, 'settings-reset.png') })
+    await windowPng(app, page, join(tmp, 'settings-reset.png'))
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
     const oldProcess = app.process()
     await Promise.all([expect.poll(() => oldProcess.exitCode, { timeout: 30_000 }).not.toBeNull(), button.click()])

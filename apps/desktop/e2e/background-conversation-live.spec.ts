@@ -5,8 +5,8 @@ import { createInterface } from 'node:readline'
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
-import { closeTestApp } from './navigation.js'
+import { createBot, initVault, resetBotsToV2 } from 'core'
+import { closeTestApp, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test('a connected conversation edits an owned app while another conversation receives typing', async () => {
@@ -22,6 +22,7 @@ test('a connected conversation edits an owned app while another conversation rec
   const lines = createInterface({ input: fixture.stdout })
   await once(lines, 'line')
   const paths = await initVault(join(data, 'vault'), { git: false })
+  await resetBotsToV2(paths)
   const worker = await createBot(paths, { name: 'Background edit' })
   const human = await createBot(paths, { name: 'My other conversation' })
   await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: 'codex', codexModel: 'gpt-5.6-terra', computerUse: true, nativeTools: true }))
@@ -60,20 +61,20 @@ test('a connected conversation edits an owned app while another conversation rec
     await typing
     await expect(input).toHaveValue(draft.repeat(20))
     await expect(page.getByTestId('preview-card')).toHaveCount(0)
-    await page.screenshot({ path: join(data, 'human-session.png') })
+    await windowPng(app, page, join(data, 'human-session.png'))
     const focusLosses = await app.evaluate(() => (globalThis as unknown as { focusLosses: number }).focusLosses)
     expect(focusLosses).toBe(0)
     const preview = workerRoom.getByTestId('preview-card')
     await expect(preview).toHaveAttribute('data-lane', `bot-${worker.id}`)
-    await workerRoom.screenshot({ path: join(data, 'worker-expanded.png') })
+    await windowPng(app, workerRoom, join(data, 'worker-expanded.png'))
     await expect(preview).toBeVisible()
     await expect(workerRoom.getByTestId('work-panel').getByRole('tab')).toHaveCount(2)
     await expect(preview.locator('img')).toHaveCount(1)
     await expect(preview.locator('img').first()).toBeVisible()
-    await workerRoom.screenshot({ path: join(data, 'worker-result.png') })
+    await windowPng(app, workerRoom, join(data, 'worker-result.png'))
     await workerRoom.getByTestId('work-panel-close').click()
     await expect(preview).toHaveCount(0)
-    await workerRoom.screenshot({ path: join(data, 'worker-dismissed.png') })
+    await windowPng(app, workerRoom, join(data, 'worker-dismissed.png'))
     await expect(page.getByTestId('bots-input')).toHaveValue(draft.repeat(20))
     const audit = (await Promise.all((await readdir(join(paths.cache, 'audit'))).filter(name => name.endsWith('.jsonl')).map(name => readFile(join(paths.cache, 'audit', name), 'utf8')))).join('\n')
     await writeFile(join(data, 'audit.jsonl'), audit)

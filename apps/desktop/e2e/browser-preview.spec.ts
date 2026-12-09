@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -82,7 +82,7 @@ test('automatic work docks the page beside the chat and switches between the pre
     const main = await page.locator('.bots-main').boundingBox(), chat = await page.locator('.bots-chat').boundingBox(), docked = await panel.boundingBox()
     return docked!.x >= chat!.x + chat!.width - 1 && docked!.x + docked!.width <= main!.x + main!.width + 1
   }).toBe(true)
-  await page.screenshot({ path: join(shots, 'preview-light.png') })
+  await windowPng(app, page, join(shots, 'preview-light.png'))
   await page.getByTestId('work-panel-bigger').click()
   await expect(page.getByTestId('live-address')).toHaveValue(url)
   await expect(panel).toHaveCount(0)
@@ -151,14 +151,14 @@ test('small windows show the page behind a chip and expand only on request', asy
   await expect(preview).toBeVisible()
   await expect(preview.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 60000 })
   await expect(preview).toHaveCSS('opacity', '1')
-  await page.screenshot({ path: join(shots, 'preview-compact.png') })
+  await windowPng(app, page, join(shots, 'preview-compact.png'))
 })
 
 test('preview stays within a narrow window, never covers a bubble and supports dark and reduced-motion modes', async () => {
   const picture = page.locator('.preview-card canvas')
   await expect(picture).toHaveAttribute('data-painted', '')
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
-  await page.screenshot({ path: join(shots, 'preview-dark.png') })
+  await windowPng(app, page, join(shots, 'preview-dark.png'))
   await windowSize(app, page, 620, 800)
   await expect(page.locator('.app-sidebar, [data-testid=app-sidebar]')).toHaveCount(0)
   const panel = page.getByTestId('work-panel'), chip = page.getByTestId('work-chip')
@@ -187,7 +187,7 @@ test('preview stays within a narrow window, never covers a bubble and supports d
   expect(bounds.y).toBeGreaterThanOrEqual(main.y)
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(main.y + main.height + 1)
   await expect(panel).toHaveCSS('animation-name', 'none')
-  await page.screenshot({ path: join(shots, 'preview-narrow.png') })
+  await windowPng(app, page, join(shots, 'preview-narrow.png'))
   console.log(`Browser preview screenshots: ${shots}`)
 })
 
@@ -204,7 +204,7 @@ test('finished work keeps its preview open with the last screen', async () => {
   await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'docked')
   await expect(page.getByTestId('preview-card')).toBeVisible()
   await expect(page.getByTestId('preview-card').locator('.preview-card-caption')).toContainText(/just now|\d+[sm] ago/)
-  await page.screenshot({ path: join(shots, 'preview-finished.png') })
+  await windowPng(app, page, join(shots, 'preview-finished.png'))
   await expect(page.locator('.preview-card canvas')).toHaveAttribute('data-painted', '')
 })
 
@@ -234,6 +234,6 @@ test('status notices leave the conversation composer unobscured', async () => {
     expect(toast.x).toBeGreaterThanOrEqual(0)
     expect(toast.x + toast.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth) + 1)
     await expect(page.locator('.toast')).toHaveCSS('pointer-events', 'none')
-    await page.screenshot({ path: join(shots, `notice-${width}.png`) })
+    await windowPng(app, page, join(shots, `notice-${width}.png`))
   }
 })

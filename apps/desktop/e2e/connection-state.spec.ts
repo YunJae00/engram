@@ -3,7 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openSettings } from './navigation.js'
+import { openSettings, windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 let app: ElectronApplication, page: Page
@@ -46,7 +46,7 @@ test('a stalled provider does not hold the other provider or spin forever', asyn
   await expect(page.getByTestId('brain-claude-status')).toHaveText('Connection not verified', { timeout: 25_000 })
   await expect(page.getByTestId('brain-claude-status')).toHaveAttribute('data-connected', 'false')
   await expect(page.getByRole('button', { name: 'Retry connection check', exact: true })).toBeEnabled()
-  await page.screenshot({ path: join(tmp, 'connection-not-verified.png') })
+  await windowPng(app, page, join(tmp, 'connection-not-verified.png'))
 })
 
 test('a known authentication failure stays visible in both settings and accounts despite local login metadata', async () => {

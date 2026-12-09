@@ -19,7 +19,7 @@ test('the work panel leaves earlier messages readable', async () => {
     for (const theme of ['light', 'dark']) {
       app = await electron.launch({
         args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
-        env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
+        env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '1' },
       })
       const list = await listWindow(app)
       if (!bot) {

@@ -3,7 +3,7 @@ import { FRIEND_LINK, initVault, loadBots, readBotTranscript, readFriends, type 
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, createBotFromPlus } from './navigation.js'
+import { closeTestApp, seededRoom } from './navigation.js'
 import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -28,7 +28,7 @@ async function launch(name: string, again?: Folders): Promise<{ app: ElectronApp
   apps.push(app)
   const list = await listWindow(app)
   await expect(list.getByTestId('list-window')).toBeVisible()
-  if (!again) await createBotFromPlus(app, name)
+  if (!again) await seededRoom(app, name)
   const bot = (await loadBots(paths)).find(one => one.name === name)!.id
   const page = await roomWindow(app, bot)
   return { app, list, page, paths, bot, folders: { root, mock, userData } }

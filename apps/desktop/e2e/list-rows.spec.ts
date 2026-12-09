@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot, type Vaul
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, createBotFromPlus, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, seededRoom, sendEngramEvent, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -197,7 +197,7 @@ test('rows open no options menu; an old pin on disk keeps the order and survives
 
 test('a bot made from + opens its own room with nothing sent', async () => {
   const before = await page.evaluate(() => window.engram.botsList())
-  const room = await createBotFromPlus(app, 'Release checklist')
+  const room = await seededRoom(app, 'Release checklist')
   await expect(room.getByTestId('bots-input')).toBeFocused()
   const after = await page.evaluate(() => window.engram.botsList())
   expect(after).toHaveLength(before.length + 1)

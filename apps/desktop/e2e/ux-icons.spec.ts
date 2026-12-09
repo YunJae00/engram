@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -77,7 +77,7 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   const mascot = await face(list, one.id)
   expect(mascot).toBeTruthy()
   expect(await face(list, old.id), 'a stored legacy face draws the mascot').toBe(mascot)
-  await list.getByTestId('list-window').screenshot({ path: join(SHOTS, 'list.png') })
+  await windowPng(app!, list.getByTestId('list-window'), join(SHOTS, 'list.png'))
 
   let page = await room(one.id)
   await expect(page.getByTestId('bots-thread')).toBeVisible()

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('background browser windows preserve native conversation focus and the draft', async () => {
@@ -75,7 +75,7 @@ test('background browser windows preserve native conversation focus and the draf
     await expect(page.getByTestId('bots-input')).toHaveValue(draft + concurrentDraft)
     const focusLosses = await app.evaluate(() => (globalThis as unknown as { focusLosses: number }).focusLosses)
     expect(focusLosses).toBe(0)
-    await page.screenshot({ path: join(run, 'conversation.png') })
+    await windowPng(app, page, join(run, 'conversation.png'))
     if (process.env['ENGRAM_CAPTURE_DESKTOP'] === '1') execFileSync('/usr/sbin/screencapture', ['-x', join(run, 'desktop.png')])
     await writeFile(join(run, 'result.json'), JSON.stringify({ passed: true, nativeFocusLosses: focusLosses, draftPreserved: true, popupLoaded: true, inputSource: 'Playwright synthetic input, not physical human typing', concurrentInputCharacters: concurrentDraft.length }))
     console.log('Native focus evidence:', run)

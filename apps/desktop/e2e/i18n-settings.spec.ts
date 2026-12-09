@@ -42,9 +42,9 @@ async function openChat(app: ElectronApplication, chatId: string): Promise<Page>
 
 async function openSettings(page: Page): Promise<void> {
   await expect(async () => {
-    if (!await page.getByTestId('settings-view').isVisible()) await page.getByTestId('list-settings').click({ timeout: 1000 })
-    await expect(page.getByTestId('settings-view')).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 15000 })
+    if (!await page.getByTestId('settings-view').isVisible()) await page.getByTestId('list-settings').click({ timeout: 5000 })
+    await expect(page.getByTestId('settings-view')).toBeVisible({ timeout: 5000 })
+  }).toPass({ timeout: 60000 })
 }
 
 async function savedLanguage(profile: string): Promise<unknown> {

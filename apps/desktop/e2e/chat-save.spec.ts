@@ -3,7 +3,7 @@ import { initVault, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, type VaultPat
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, createBotFromPlus } from './navigation.js'
+import { closeTestApp, seededRoom } from './navigation.js'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -34,7 +34,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await closeTestApp(app) })
 
 test('asking a teammate to keep a decision gets a plain reply, with no card and nothing technical shown', async () => {
-  const page = await createBotFromPlus(app!, 'Planner')
+  const page = await seededRoom(app!, 'Planner')
   const composer = page.getByTestId('room-view').getByTestId('bots-input')
   await composer.fill('Note that client demos are Thursday mornings now')
   await composer.press('Enter')

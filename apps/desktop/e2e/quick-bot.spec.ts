@@ -3,7 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openSettings, sendEngramEvent } from './navigation.js'
+import { openSettings, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 let app: ElectronApplication, page: Page, popup: Page
@@ -57,7 +57,7 @@ test('Developers entry points are hidden without removing stored preferences', a
         .filter(one => one.box.left < box.right && one.box.right > box.left && one.box.top < box.bottom && one.box.bottom > box.top).map(one => one.name)
     }), 'a window drag strip lies under the close button and nothing above it takes it out of the strip').toEqual([])
     expect((await page.getByTestId('settings-view').boundingBox())!.y).toBeGreaterThanOrEqual(0)
-    await page.screenshot({ path: join(tmp, `settings-safe-controls-${size.width}.png`) })
+    await windowPng(app, page, join(tmp, `settings-safe-controls-${size.width}.png`))
   }
   await page.setViewportSize({ width: 1000, height: 740 })
   await expect(page.getByTestId('settings-developers')).toHaveCount(0)
@@ -74,7 +74,7 @@ test('popup is compact, focused, preserves dismissed drafts and supports new lin
   const input = popup.getByTestId('quick-input')
   await expect(input).toBeFocused()
   await expect(popup.getByRole('button')).toHaveCount(3)
-  await popup.screenshot({ path: join(tmp, 'quick-bot-empty.png') })
+  await windowPng(app, popup, join(tmp, 'quick-bot-empty.png'))
   await expect(popup.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
   await input.fill('Keep this draft')
   await input.press('Shift+Enter')
@@ -92,10 +92,10 @@ test('popup is compact, focused, preserves dismissed drafts and supports new lin
   expect(bounds.bounds.width).toBeLessThanOrEqual(480)
   expect(bounds.bounds.x).toBeGreaterThanOrEqual(bounds.area.x)
   expect(bounds.bounds.y + bounds.bounds.height).toBeLessThanOrEqual(bounds.area.y + bounds.area.height)
-  await popup.screenshot({ path: join(tmp, 'quick-bot-light.png') })
+  await windowPng(app, popup, join(tmp, 'quick-bot-light.png'))
   await popup.evaluate(async () => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme: 'dark' }))
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await popup.screenshot({ path: join(tmp, 'quick-bot-dark.png') })
+  await windowPng(app, popup, join(tmp, 'quick-bot-dark.png'))
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(one => one.webContents.getURL().endsWith('#quick'))!.emit('blur'))
   await expect.poll(visible).toBe(false)
 })
@@ -107,7 +107,7 @@ test('the add menu expands above the input, attaches files and opens the app wit
   await expect(popup.getByRole('button', { name: 'Attach files', exact: true })).toBeVisible()
   const menu = (await popup.getByRole('group', { name: 'More' }).boundingBox())!
   expect(menu.y + menu.height).toBeLessThan((await popup.locator('.quick-bar').boundingBox())!.y)
-  await popup.screenshot({ path: join(tmp, 'quick-bot-menu.png') })
+  await windowPng(app, popup, join(tmp, 'quick-bot-menu.png'))
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(tmp, 'quick-bot-attachment.txt'))
   await writeFile(join(tmp, 'quick-bot-attachment.txt'), 'Quick attachment evidence')
   await popup.getByRole('button', { name: 'Attach files', exact: true }).click()

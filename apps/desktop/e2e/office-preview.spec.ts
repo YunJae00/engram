@@ -165,7 +165,15 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
       return [document.querySelector('[data-probe]')!.getBoundingClientRect().top, box.top, box.height, thread.scrollTop, document.querySelector('.bots-chat > .bots-write')!.getBoundingClientRect().top]
     })
     const near = (now: number[], then: number[]) => now.every((value, index) => Math.abs(value - then[index]!) <= 1)
-    const before = await geometry()
+    const steady = async () => {
+      for (let last = await geometry(); ; ) {
+        await settle()
+        const now = await geometry()
+        if (near(now, last)) return now
+        last = now
+      }
+    }
+    const before = await steady()
     const card = page.getByTestId('preview-card')
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })

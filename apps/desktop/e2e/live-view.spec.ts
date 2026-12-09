@@ -1,6 +1,6 @@
 import { expect, test, chromium, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { checkMissionLiveView } from './live-view-mission-fixture.js'
-import { closeTestApp, expandPreview, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, expandPreview, sendEngramEvent, windowSize, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createBot, initVault, resetBotsToV2 } from 'core'
 import { createServer, type Server } from 'node:http'
@@ -127,7 +127,7 @@ test('the docked work panel watches automatic work without changing the website 
     await page.getByTestId('work-panel-bigger').click()
     await expect(page.getByTestId('live-address')).toHaveValue(siteUrl)
     await expect(website.getByRole('textbox', { name: 'Query' })).toHaveValue('')
-    await page.screenshot({ path: join(REPO_TMP, 'floating-mirror.png') })
+    await windowPng(app, page, join(REPO_TMP, 'floating-mirror.png'))
   } finally { await browser.close() }
 })
 
@@ -326,7 +326,7 @@ test('web phases auto-open only their own conversation and folds never leak acro
   await page.getByTestId('work-panel-bigger').click()
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}?lane=second`)
   await expect(pane().getByTestId('web-work-status')).toContainText('Working on this page')
-  await page.screenshot({ path: join(REPO_TMP, 'web-work-visibility.png') })
+  await windowPng(app, page, join(REPO_TMP, 'web-work-visibility.png'))
   await openRoom('Watching')
   await expect(pane()).toHaveCount(0)
   await step(first, 'scroll')

@@ -1,4 +1,6 @@
 import { expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { createBot, vaultPaths, type Bot } from 'core'
+import { writeFile } from 'node:fs/promises'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 export async function openSettings(app: ElectronApplication): Promise<Page> {
@@ -30,14 +32,20 @@ export async function closeTestApp(app: ElectronApplication | undefined): Promis
 export async function expandPreview(page: Page | Locator): Promise<void> {
   const card = page.getByTestId('preview-card'), chip = page.getByTestId('work-chip')
   await expect(card.or(chip)).toBeVisible()
+  await card.or(chip).evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   if (await chip.isVisible()) await chip.click()
   await expect(card).toBeVisible()
 }
 
-export async function createBotFromPlus(app: ElectronApplication, name: string): Promise<Page> {
-  const list = await listWindow(app)
-  const id = await list.evaluate(async one => (await window.engram.botCreate({ name: one })).id, name)
-  return roomWindow(app, id)
+export async function seedBot(app: ElectronApplication, name: string): Promise<Bot> {
+  await listWindow(app)
+  const bot = await createBot(vaultPaths(await app.evaluate(() => process.env['ENGRAM_VAULT']!)), { name })
+  await sendEngramEvent(app, { type: 'bots:changed' })
+  return bot
+}
+
+export async function seededRoom(app: ElectronApplication, name: string): Promise<Page> {
+  return roomWindow(app, (await seedBot(app, name)).id)
 }
 
 export async function windowSize(app: ElectronApplication, page: Page, width: number, height: number): Promise<void> {
@@ -48,12 +56,19 @@ export async function windowSize(app: ElectronApplication, page: Page, width: nu
   }, [page.url(), width, height] as const)
 }
 
-export async function windowPng(app: ElectronApplication, page: Page): Promise<Buffer> {
-  const png = await app.evaluate(async ({ BrowserWindow }, url) => {
+export async function windowPng(app: ElectronApplication, target: Page | Locator, path?: string): Promise<Buffer> {
+  const page = 'page' in target ? target.page() : target
+  const rect = 'page' in target ? await target.evaluate(node => {
+    node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const box = node.getBoundingClientRect()
+    return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
+  }) : undefined
+  const png = Buffer.from(await app.evaluate(async ({ BrowserWindow }, [url, rect]) => {
     const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
-    return (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG().toString('base64')
-  }, page.url())
-  return Buffer.from(png, 'base64')
+    return (await win.webContents.capturePage(rect, { stayHidden: true, stayAwake: true })).toPNG().toString('base64')
+  }, [page.url(), rect] as const), 'base64')
+  if (path) await writeFile(path, png)
+  return png
 }
 
 export async function sendEngramEvent(app: ElectronApplication, event: Record<string, unknown>): Promise<void> {

@@ -91,7 +91,7 @@ test('the overlay pill renders and its resume and stop buttons reach the host', 
     await control({ state: 'running', lane: 'bot-one', inputActive: false, application: { name: 'PowerPoint', bounds: { x: 100, y: 100, width: 800, height: 600 }, visible: true } })
     await expect(overlay.getByTestId('control-pill')).toContainText('Bots at work · PowerPoint')
     await expect(overlay.getByTestId('control-pill')).toContainText('Your mouse stays yours')
-    await overlay.screenshot({ path: join(TMP, 'bots-control-pill.png') })
+    await windowPng(app, overlay, join(TMP, 'bots-control-pill.png'))
     await expect(overlay.getByTestId('control-pill')).not.toContainText('controlling your computer')
     await control({ state: 'running', lane: 'bot-one', engine: 'claude', engineLabel: 'Claude' })
     await expect(overlay.getByTestId('control-pill')).toContainText('Bots using your computer')

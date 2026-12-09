@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, createTask, updateTask, initVault, listTasks,
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBotFromPlus, sendEngramEvent, windowPng } from './navigation.js'
+import { seedBot, seededRoom, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const REPO_TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -47,7 +47,7 @@ test.beforeEach(async () => {
 })
 
 test('a quiet conversation stays in the list', async () => {
-  const quiet = await list.evaluate(() => window.engram.botCreate({ name: 'Last week expenses' }))
+  const quiet = await seedBot(app, 'Last week expenses')
   const at = new Date(Date.now() - 3 * 86_400_000).toISOString()
   await appendBotTurn(paths, quiet.id, { role: 'user', text: 'Total last week', at })
   await appendBotTurn(paths, quiet.id, { role: 'assistant', text: '420.00 EUR', at })
@@ -58,7 +58,7 @@ test('a quiet conversation stays in the list', async () => {
 })
 
 test('a new conversation runs as a task to the end', async () => {
-  page = await createBotFromPlus(app, 'Deploy summary')
+  page = await seededRoom(app, 'Deploy summary')
   await page.getByTestId('room-view').getByTestId('bots-input').fill('Summarize the deploy procedure for the team')
   await page.getByTestId('room-view').getByTestId('bots-input-send').click()
   await expect(page.locator('.bots-view .bubble-msg.assistant').last()).toContainText('Record this if you want it kept', { timeout: 30_000 })
@@ -107,7 +107,7 @@ test('deferred decisions stay in the conversation and remain readable in narrow 
 })
 
 test('a question draws no choice buttons, is answered by typing, and completion notices do not expose task contents', async () => {
-  const bot = await list.evaluate(() => window.engram.botCreate({ name: 'Question fixture' }))
+  const bot = await seedBot(app, 'Question fixture')
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: 'Which approach?', at: new Date().toISOString() })
   const task = await createTask(paths, 'Choose an approach', bot.id)
   await updateTask(paths, task.id, value => { value.state = 'waiting'; value.question = 'Which approach?' })
@@ -154,7 +154,7 @@ test('saved multiline questions render real paragraphs once and retain literal c
   await expect(page.getByText('Your answer is needed', { exact: true })).toHaveCount(0)
   const text = await answer.locator('.bubble-msg-body > p').allTextContents()
   expect(text.join(' ')).not.toContain(String.raw`\n`)
-  await page.screenshot({ path: join(REPO_TMP, 'question-newlines.png') })
+  await windowPng(app, page, join(REPO_TMP, 'question-newlines.png'))
   expect(await page.evaluate(id => window.engram.botTranscript(id), bot.id)).toContainEqual(expect.objectContaining({ role: 'assistant', text: question }))
   await updateTask(paths, task.id, value => { value.question = String.raw`Choose the next step.\n\n1) Keep the draft\n2) Add hours\n\n<img src=x onerror=alert(1)>` })
   await sendEngramEvent(app, { type: 'tasks:changed' })
@@ -167,10 +167,10 @@ test('saved multiline questions render real paragraphs once and retain literal c
 })
 
 test('a scheduled turn runs in the room that keeps it, notifies, and waits while that room has a question open', async () => {
-  const waiting = await list.evaluate(() => window.engram.botCreate({ name: 'Waiting schedule' }))
+  const waiting = await seedBot(app, 'Waiting schedule')
   const pending = await createTask(paths, 'Needs approval', waiting.id)
   await updateTask(paths, pending.id, task => { task.state = 'waiting'; task.question = 'May I send this?' })
-  const ready = await list.evaluate(() => window.engram.botCreate({ name: 'Scheduled fixture' }))
+  const ready = await seedBot(app, 'Scheduled fixture')
   const now = new Date()
   const kept = new Date(now.getTime() - 120_000)
   const schedule = { days: [], hour: now.getHours(), minute: now.getMinutes(), on: localDay(now) }

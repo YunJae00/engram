@@ -54,6 +54,14 @@ async function startStep(app: ElectronApplication, lane: string): Promise<void> 
   }, lane)
 }
 
+async function noCardOffMac(app: ElectronApplication, page: Page): Promise<boolean> {
+  if (process.platform === 'darwin') return false
+  await expect.poll(() => app.evaluate(() => (globalThis as Window).__waited)).toBe('none')
+  await expect(page.getByTestId('permission-card'), `${MARK}: a macOS privacy card showed on ${process.platform}`).toHaveCount(0)
+  expect(await app.evaluate(() => (globalThis as Window).__opened)).toEqual([])
+  return true
+}
+
 test('a missing permission shows one card with a settings button', async () => {
   const { app, page, bot, lane, cleanup } = await launch('show')
   try {
@@ -61,6 +69,7 @@ test('a missing permission shows one card with a settings button', async () => {
     await thread.evaluate(node => { node.scrollTop = 0 })
     const before = await thread.evaluate(node => node.scrollTop)
     await startStep(app, lane)
+    if (await noCardOffMac(app, page)) return
     const card = page.getByTestId('permission-card')
     await expect(card).toHaveCount(1)
     await expect(card).toContainText('Screen Recording is off')
@@ -94,6 +103,7 @@ test('the card leaves when the permission turns on', async () => {
   const { app, page, lane, cleanup } = await launch('leave')
   try {
     await startStep(app, lane)
+    if (await noCardOffMac(app, page)) return
     await expect(page.getByTestId('permission-card')).toHaveCount(1)
     await page.waitForTimeout(2500)
     await expect(page.getByTestId('permission-card'), `${MARK}: the card left while the permission was still off`).toHaveCount(1)

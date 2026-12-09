@@ -14,7 +14,7 @@ const UPLOAD = 'input[type="file"]:not([data-testid="bots-input-files"])'
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const FORM = '[data-testid^="create-bot-"], [data-testid="avatar-picker"], ' + UPLOAD + ', [role="dialog"]'
 
-async function launch(theme: 'light' | 'dark', engine = 'none'): Promise<{ app: ElectronApplication; list: Page }> {
+async function launch(theme: 'light' | 'dark'): Promise<{ app: ElectronApplication; list: Page }> {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-new-bot-')), profile = await mkdtemp(join(TMP, 'e2e-new-bot-profile-'))
   dirs.push(vault, profile)
@@ -22,7 +22,7 @@ async function launch(theme: 'light' | 'dark', engine = 'none'): Promise<{ app: 
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme, uiLanguage: 'en' }))
   const app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile,
-    ENGRAM_ENGINE: engine, ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+    ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   apps.push(app)
   const list = await listWindow(app)
@@ -64,7 +64,7 @@ test.describe('new bot without a dialog', () => {
   })
 
   test('a new bot gets the face of its real id and opens an empty chat', async () => {
-    const { app, list } = await launch('light', 'mock')
+    const { app, list } = await launch('light')
     const before = await bots(list)
     const ids = new Set(before.map(one => one.id))
     const { room, id } = await newBot(app, list)

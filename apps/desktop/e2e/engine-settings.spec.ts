@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { createBotFromPlus, openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { seededRoom, openSettings, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -178,7 +178,7 @@ test('a disconnected Claude account shows in AI settings without changing accoun
 })
 
 test('conversation footer controls align inside narrow composers without a model picker', async () => {
-  const room = await createBotFromPlus(app, 'Composer alignment')
+  const room = await seededRoom(app, 'Composer alignment')
   await room.emulateMedia({ reducedMotion: 'reduce' })
   const input = room.getByTestId('bots-input')
   for (const width of [1280, 620, 380]) {
@@ -289,7 +289,7 @@ test('Claude keeps its brand color on the sign-in card in both themes', async ()
       probe.remove()
       return color
     }))
-    await page.screenshot({ path: join(TMP, `claude-sign-in-${theme}.png`) })
+    await windowPng(app, page, join(TMP, `claude-sign-in-${theme}.png`))
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
   await page.keyboard.press('Escape')

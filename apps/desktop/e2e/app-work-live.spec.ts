@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
-import { closeTestApp } from './navigation.js'
+import { createBot, initVault, resetBotsToV2 } from 'core'
+import { closeTestApp, windowPng } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('a connected conversation preserves observed progress and steering while reporting unavailable scope', async () => {
@@ -15,6 +15,7 @@ test('a connected conversation preserves observed progress and steering while re
   await mkdir(evidence, { recursive: true })
   const data = await mkdtemp(join(evidence, 'conversation-'))
   const paths = await initVault(join(data, 'vault'), { git: false })
+  await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Four item review' })
   const other = await createBot(paths, { name: 'Other session' })
   await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: 'codex', codexModel: 'gpt-5.6-terra', computerUse: true, nativeTools: true }))
@@ -48,7 +49,7 @@ test('a connected conversation preserves observed progress and steering while re
     await composer.press('Enter')
     await expect(composer).toHaveValue('')
     await expect(page.locator('.bubble-msg.user').last()).toContainText('Include the date')
-    await page.screenshot({ path: join(data, 'active-steering.png') })
+    await windowPng(app, page, join(data, 'active-steering.png'))
     await expect.poll(() => events.some(e => e.type === 'chat:done' && e.channel === `bot-${bot.id}`), { timeout: 150000 }).toBe(true)
     const answer = String(events.filter(e => e.type === 'chat:done' && e.channel === `bot-${bot.id}`).at(-1)?.text)
     for (const title of ['Amber', 'Birch', 'Cedar']) expect(answer).toContain(title)
@@ -57,7 +58,7 @@ test('a connected conversation preserves observed progress and steering while re
     for (const bubble of await page.locator('.bubble-msg.assistant').all())
       await expect(bubble.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible()
     const before = await page.locator('.bubble-msg').allTextContents()
-    await page.screenshot({ path: join(data, 'completed.png') })
+    await windowPng(app, page, join(data, 'completed.png'))
     await expect((await roomWindow(app, other.id)).getByTestId('preview-card')).toHaveCount(0)
     page = await roomWindow(app, bot.id)
     await expect.poll(() => page.locator('.bubble-msg').allTextContents()).toEqual(before)
@@ -65,14 +66,14 @@ test('a connected conversation preserves observed progress and steering while re
     expect(transcript.some(turn => turn.progress)).toBe(true)
     await page.reload(); await expect(page.getByTestId('room-view')).toBeVisible()
     for (const turn of transcript.filter(turn => turn.progress)) await expect(page.locator('.bubble-msg.assistant').filter({ hasText: turn.text })).toHaveCount(1)
-    await page.screenshot({ path: join(data, 'reloaded.png') })
+    await windowPng(app, page, join(data, 'reloaded.png'))
     const full = await page.locator('.bubble-msg').allTextContents()
     for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
     await roomWindow(app, other.id)
     page = await roomWindow(app, bot.id)
     await expect.poll(() => page.locator('.bubble-msg').allTextContents()).toEqual(full)
     await expect(page.getByTestId('bots-input')).toBeVisible()
-    await page.screenshot({ path: join(data, 'split-result.png') })
+    await windowPng(app, page, join(data, 'split-result.png'))
     await writeFile(join(data, 'result.json'), JSON.stringify({ passed: true, candidate: process.env.ENGRAM_CANDIDATE_ID, requests, answer, transcript, input: 'Synthetic UI interaction; real configured Codex engine and registered browser tools' }, null, 2))
   } finally {
     await writeFile(join(data, 'events.json'), JSON.stringify(events, null, 2))
