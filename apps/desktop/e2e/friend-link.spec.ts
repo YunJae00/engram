@@ -105,3 +105,26 @@ test('after one app is closed and started again, the two reach each other from s
   const far = `friend-${(await readFriends(back.paths)).friends[0]!.id.slice(0, 16)}`
   await expect.poll(async () => (await readBotTranscript(back.paths, far, 50)).filter(turn => turn.text === 'Is the bench finished?').length, { timeout: 30_000 }).toBe(1)
 })
+
+test('a question asked while the friend app is closed right after an answer reaches it once it starts again, with this app open the whole time', async () => {
+  const shop = await launch('Gouge'), friend = await launch('Mallet')
+  const [invite] = await say(shop, { invite: true })
+  await say(shop, { accept: (await say(friend, { accept: invite })).at(-1) })
+  await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
+  const row = shop.list.getByTestId(`list-row-${id}`).locator('button')
+  await expect(row).toHaveCount(1, { timeout: 30_000 })
+  await row.click()
+  const room = await shownRoom(shop.list, id)
+  const answered = async () => (await readBotTranscript(shop.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length
+  await room.getByTestId('bots-input').fill('Is the drawer glued?')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect.poll(answered, { timeout: 120_000 }).toBe(1)
+  const closing = closeTestApp(friend.app)
+  apps.splice(apps.indexOf(friend.app), 1)
+  await room.getByTestId('bots-input').fill('Is the shelf sanded?')
+  await room.getByTestId('bots-input').press('Enter')
+  await closing
+  await launch('Mallet', friend.folders)
+  await expect.poll(answered, { timeout: 30_000 }).toBe(2)
+})
