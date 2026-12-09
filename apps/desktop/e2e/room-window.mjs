@@ -12,7 +12,9 @@ export async function roomWindow(app, room, timeout = 120_000) {
   const id = room ?? await list.waitForFunction(async () => (await globalThis.engram.botsList()).find(bot => bot.primary)?.id, null, { timeout, polling: 250 }).then(handle => handle.jsonValue())
   const hash = `#room/${encodeURIComponent(id)}`
   const shown = () => app.windows().find(win => win.url().endsWith(hash))
-  const opened = shown() ?? await Promise.all([app.waitForEvent('window', { predicate: win => win.url().endsWith(hash), timeout }), list.evaluate(one => globalThis.engram.roomOpen(one), id)]).then(([win]) => win)
+  const open = () => list.evaluate(one => globalThis.engram.roomOpen(one), id)
+  const existing = shown()
+  const opened = existing ? await open().then(() => existing) : await Promise.all([app.waitForEvent('window', { predicate: win => win.url().endsWith(hash), timeout }), open()]).then(([win]) => win)
   await opened.waitForSelector('[data-testid=room-view]', { state: 'attached', timeout })
   return opened
 }
