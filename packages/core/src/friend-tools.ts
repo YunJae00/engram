@@ -99,8 +99,8 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       if (typeof args['remove'] === 'string') result['remove'] = await change(args['remove'], 'removed', friend => deps.desk.remove(friend))
       if (typeof args['block'] === 'string') result['block'] = await change(args['block'], 'blocked', friend => deps.desk.block(friend))
       if (typeof args['accept'] === 'string') {
-        const heard = invitesIn(deps.named())
-        result['accept'] = invitesIn(args['accept']).some(one => heard.includes(one)) ? spoken(await deps.desk.accept(args['accept'])) : { refused: 'The link is not in the person\'s own words.' }
+        const said = invitesIn(deps.named()), heard = invitesIn(args['accept']).filter(one => said.includes(one))
+        result['accept'] = heard.length ? spoken(await deps.desk.accept(heard.join(' '))) : { refused: 'The link is not in the person\'s own words.' }
       }
       if ('share' in args) result['share'] = await share(args['share'])
       if ('ranges' in args) result['ranges'] = await ranges(args['ranges'])

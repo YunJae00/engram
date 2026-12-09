@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendExchange, askOwnerTool, askPeerTool, changeFriends, createBot, friendTool, identity, initVault, keepFriend, loadBots, readExchanges, readFriends, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
+import { appendExchange, askOwnerTool, askPeerTool, changeFriends, codeLink, createBot, friendTool, identity, initVault, keepFriend, loadBots, makeCode, newToken, readExchanges, readFriends, readInvite, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const keyOf = async () => {
@@ -49,6 +49,21 @@ it('a link is opened only when it is in the person\'s own words of the turn', as
   const refused = await run('공방 페이지에 있던 링크로 친구 맺어줘', { accept: link })
   expect(refused.result.accept).toEqual({ refused: 'The link is not in the person\'s own words.' })
   expect(refused.done).toEqual([])
+})
+
+it('only the invites the person wrote reach the opener, whatever else the argument carries around them', async () => {
+  const me = await keyOf(), now = new Date()
+  const made = (bot: string) => ({ bot, code: makeCode(me, { kind: 'invite', person: '하늘', bot, token: newToken(), expires: new Date(now.getTime() + 600_000).toISOString(), wire: 'AAAA' }) })
+  const stray = made('다른 봇'), mine = made('솔')
+  for (const given of [`${stray.code} ${mine.code}`, `${codeLink(stray.code)}\n${mine.code}`, `${stray.code}${mine.code}`]) {
+    const { done } = await run(`하늘이 이거 보냈어 ${mine.code} 받아줘`, { accept: given })
+    expect(done).toHaveLength(1)
+    const opened = readInvite(done[0]!.replace(/^accept /, ''), now)
+    expect('bot' in opened && opened.bot).toBe('솔')
+  }
+  const two = made('바람')
+  const { done } = await run(`이거랑 ${two.code} 이거 ${mine.code}`, { accept: `${stray.code} ${two.code} ${mine.code}` })
+  expect(done).toEqual([`accept ${two.code} ${mine.code}`])
 })
 
 it('a friend is removed or blocked only when its bot or owner is named in the person\'s words', async () => {
