@@ -138,11 +138,11 @@ test('settings loading uses the same padded header and content on compact and wi
     await expect(loading).toBeVisible()
     expect(await loading.evaluate((node) => {
       const box = node.getBoundingClientRect()
-      const title = node.querySelector('.dialog-title')!.getBoundingClientRect()
+      const title = node.querySelector('.sheet-title')!.getBoundingClientRect()
       const row = node.querySelector('.settings-skeleton-row')!.getBoundingClientRect()
-      const scroll = node.querySelector('.settings-scroll')!
+      const scroll = node.querySelector('.settings-skeleton')!
       const contentLeft = scroll.getBoundingClientRect().left + parseFloat(getComputedStyle(scroll).paddingLeft)
-      return { aligned: Math.abs(contentLeft - row.left) <= 1 && title.left > box.left, padded: row.left - box.left >= 16 && box.right - row.right >= 16, fits: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight }
+      return { aligned: Math.abs(contentLeft - row.left) <= 1 && title.left >= box.left && title.right <= box.right, padded: row.left - box.left >= 16 && box.right - row.right >= 16, fits: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight }
     })).toEqual({ aligned: true, padded: true, fits: true })
     await page.screenshot({ path: join(TMP, `settings-loading-${width}.png`) })
     await app.evaluate(() => {
