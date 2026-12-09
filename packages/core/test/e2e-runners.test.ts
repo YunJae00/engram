@@ -33,6 +33,13 @@ describe('e2e schedules', () => {
     }
   })
 
+  it('runs every spec when anything the window draws or an e2e helper changes, whatever the file is called', () => {
+    for (const path of ['apps/desktop/src/renderer/src/room.css', 'apps/desktop/src/renderer/src/components/Avatar.tsx', 'apps/desktop/src/renderer/index.html', 'apps/desktop/e2e/room-window.mjs', 'apps/desktop/e2e/fixtures/ui-shots/code.json']) {
+      const result = run('e2e-affected', path)
+      for (const spec of all) expect(result, path).toContain(spec)
+    }
+  })
+
   it('does not expand the suite for unit tests or verification scripts', () => {
     for (const path of ['apps/desktop/test/quiet-result-state.test.ts', 'scripts/e2e-affected.mjs']) {
       expect(run('e2e-affected', path)).toContain('1 spec(s): shell.spec.ts')

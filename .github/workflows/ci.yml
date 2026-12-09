@@ -24,7 +24,7 @@ on:
         options: [windows-latest, windows-2022]
         default: windows-latest
       skip_e2e:
-        description: Run only the checks, not the Electron shards
+        description: Run the checks and only the Electron specs the diff from next touches
         type: boolean
         default: false
 
@@ -58,14 +58,15 @@ jobs:
   checks:
     if: ${{ always() && !inputs.native_only }}
     name: typecheck · lint · unit
-    needs: check
+    needs: [check, e2e-affected-shards]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require checks on both operating systems
+      - name: Require checks on both operating systems and the affected end-to-end specs
         env:
           RESULT: ${{ needs.check.result }}
-        run: test "$RESULT" = success
+          AFFECTED: ${{ needs.e2e-affected-shards.result }}
+        run: test "$RESULT" = success && { test "$AFFECTED" = success || test "$AFFECTED" = skipped; }
 
   e2e-shards:
     if: ${{ !inputs.native_only && !inputs.skip_e2e }}
@@ -95,6 +96,51 @@ jobs:
           name: playwright-report-${{ matrix.os }}-${{ matrix.shard }}
           path: apps/desktop/test-results
           retention-days: 7
+
+  e2e-affected-shards:
+    if: ${{ !inputs.native_only && inputs.skip_e2e }}
+    name: Electron affected (${{ matrix.os }}) shard ${{ matrix.shard }}/4
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-26-intel]
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
+      - run: pnpm --filter desktop build
+      - run: node scripts/e2e-affected.mjs --shard=${{ matrix.shard }}/4
+        env:
+          ENGRAM_CHECK_BASE: origin/next
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-affected-${{ matrix.os }}-${{ matrix.shard }}
+          path: apps/desktop/test-results
+          retention-days: 7
+
+  e2e-affected:
+    if: ${{ always() && !inputs.native_only && inputs.skip_e2e }}
+    name: end-to-end (affected)
+    needs: e2e-affected-shards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every affected shard to pass
+        env:
+          RESULT: ${{ needs.e2e-affected-shards.result }}
+        run: test "$RESULT" = success
 
   e2e:
     if: ${{ always() && !inputs.native_only && !inputs.skip_e2e }}

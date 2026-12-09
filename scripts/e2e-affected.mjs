@@ -25,6 +25,8 @@ const base = process.env.ENGRAM_CHECK_BASE || 'origin/main'
 const args = process.argv.slice(2)
 const listOnly = args.includes('--list')
 const given = args.filter(arg => !arg.startsWith('--'))
+const shard = args.filter(arg => arg.startsWith('--shard='))
+const everySpec = () => readdirSync(e2e).filter(name => name.endsWith('.spec.ts'))
 
 function versionOnly(path) {
   if (!/^(apps\/desktop\/)?package\.json$/.test(path)) return false
@@ -48,22 +50,23 @@ for (const path of paths) {
   const normalized = path.replace(/\\/g, '/')
   if (versionOnly(normalized)) continue
   if (/(^|\/)package\.json$|^pnpm-[^/]+\.yaml$/.test(normalized)) {
-    for (const spec of readdirSync(e2e).filter(name => name.endsWith('.spec.ts'))) chosen.add(spec)
+    for (const spec of everySpec()) chosen.add(spec)
     continue
   }
   if (/\.(md|txt|png|ico|svg)$/.test(normalized)) continue
   if (/^scripts\/(e2e-|check-)[^/]+\.mjs$/.test(normalized)) continue
   if (/(^|\/)test\/.*\.test\.ts$/.test(normalized)) continue
   if (/^apps\/desktop\/e2e\//.test(normalized) && normalized.endsWith('.spec.ts')) { if (existsSync(join(e2e, normalized.split('/').pop()))) chosen.add(normalized.split('/').pop()); continue }
+  if (/^apps\/desktop\/(src\/renderer\/|e2e\/)/.test(normalized)) { for (const spec of everySpec()) chosen.add(spec); continue }
   let matched = false
   for (const [pattern, specs] of AREAS) if (pattern.test(normalized)) { matched = true; for (const spec of specs) chosen.add(spec) }
-  if (!matched) for (const spec of readdirSync(e2e).filter(name => name.endsWith('.spec.ts'))) chosen.add(spec)
+  if (!matched) for (const spec of everySpec()) chosen.add(spec)
 }
 const specs = [...chosen].sort()
 for (const spec of specs) if (!existsSync(join(e2e, spec))) throw new Error(`Mapped spec does not exist: ${spec}`)
 console.log(`${paths.length} changed path(s) → ${specs.length} spec(s): ${specs.join(' ')}`)
 if (listOnly) process.exit(0)
 if (specs.length === 0) process.exit(0)
-const result = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', ...specs.map(spec => `e2e/${spec}`)], { cwd: join(root, 'apps/desktop'), stdio: 'inherit', windowsHide: true })
+const result = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--pass-with-no-tests', ...shard, ...specs.map(spec => `e2e/${spec}`)], { cwd: join(root, 'apps/desktop'), stdio: 'inherit', windowsHide: true })
 if (result.error) throw result.error
 process.exit(result.status ?? 1)

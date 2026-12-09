@@ -58,7 +58,7 @@ async function size(page: Page, width: number, height: number): Promise<void> {
 
 async function shoot(page: Page, name: string, sizes: readonly Size[] = SIZES): Promise<void> {
   for (const [label, width, height] of sizes) {
-    await size(page, width, height)
+    if (width) await size(page, width, height)
     for (const theme of THEMES) {
       await page.evaluate(one => { document.documentElement.dataset['theme'] = one }, theme)
       await page.evaluate(() => document.fonts.ready)
@@ -188,18 +188,6 @@ async function engineStates(states: readonly unknown[]): Promise<void> {
   }, states)
 }
 
-async function lone(hash: string, width: number, height: number): Promise<Page> {
-  const opened = app.waitForEvent('window')
-  await app.evaluate(({ BrowserWindow }, [route, w, h]) => {
-    const main = BrowserWindow.getAllWindows().find(one => /renderer\/index\.html$/.test(one.webContents.getURL().replace(/#.*$/, '')))!, prefs = main.webContents.getLastWebPreferences()!
-    const win = new BrowserWindow({ show: false, width: w, height: h, frame: false, transparent: true, webPreferences: { preload: prefs.preload!, sandbox: !!prefs.sandbox, contextIsolation: prefs.contextIsolation !== false } })
-    void win.loadURL(`${main.webContents.getURL().replace(/#.*$/, '')}#${route}`)
-  }, [hash, width, height] as const)
-  const page = await opened
-  await page.waitForLoadState('domcontentloaded')
-  return page
-}
-
 async function flowShots(): Promise<void> {
   const fresh = await scratch()
   await writeFile(join(fresh.userData, 'settings.json'), JSON.stringify({ uiLanguage: 'ko', theme: 'light' }))
@@ -279,9 +267,11 @@ async function flowShots(): Promise<void> {
   await shoot(page, 'settings', MAIN)
   await page.keyboard.press('Escape')
 
-  const quick = await lone('quick', 720, 220)
+  await page.evaluate(() => window.engram.showQuickBot())
+  const quick = app.windows().find(window => window.url().endsWith('#quick'))!
+  await quick.getByTestId('quick-capture').waitFor()
   await quick.getByTestId('quick-input').fill('내일 오전 회의 자료 한 장으로 줄여 줘')
-  await shoot(quick, 'quick-bar', [['', 720, 220]])
+  await shoot(quick, 'quick-bar', [['', 0, 0]])
 }
 
 try {

@@ -81,6 +81,7 @@ body.quick-host { background: transparent; }
 .quick-close { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; color: var(--text-3); }
 .quick-close:hover { background: var(--fill-control); color: var(--text); }
 .quick-capture textarea { flex: 1; width: 0; min-height: 0; max-height: 100%; padding: 6px 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font: var(--t-chat); letter-spacing: -0.01em; resize: none; }
+.quick-capture textarea:focus { border: 0; outline: none; box-shadow: none; }
 .quick-menu { align-self: flex-start; display: flex; flex-direction: column; min-width: 152px; padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
 .quick-menu button { display: flex; align-items: center; gap: var(--space-2); height: var(--control); padding: 0 var(--space-3) 0 var(--space-2); border-radius: 8px; font: var(--t-body); text-align: left; }
 .quick-menu button > svg { flex: none; color: var(--text-2); }
