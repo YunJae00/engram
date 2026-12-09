@@ -142,7 +142,7 @@ export interface PeerHost {
   open(friend: Friend, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }>
 }
 
-const choice = (friend: Friend) => `${friend.name} (${friend.owner})`
+const choice = (friend: Friend, bot = friend.name) => `${bot} (${friend.owner})`
 
 export function askPeerTool(host: PeerHost): AgentTool {
   return {
@@ -155,9 +155,9 @@ export function askPeerTool(host: PeerHost): AgentTool {
       if (!who || !question) return JSON.stringify({ refused: 'Give who and question.' })
       if (question.length > QUESTION_CHARS) return JSON.stringify({ refused: `A question holds at most ${QUESTION_CHARS} characters.` })
       const { friends } = await readFriends(host.paths)
-      const picked = friends.filter(one => choice(one) === who)
+      const picked = friends.filter(one => [one.name, ...friendBots(one).map(bot => bot.name)].some(bot => choice(one, bot) === who))
       const found = picked.length ? picked : friends.filter(one => one.name === who || friendBots(one).some(bot => bot.name === who))
-      if (found.length > 1) return JSON.stringify({ refused: 'More than one friend has a bot by that name.', choose: found.map(choice) })
+      if (found.length > 1) return JSON.stringify({ refused: 'More than one friend has a bot by that name.', choose: found.map(one => choice(one)) })
       const [friend] = found
       if (!friend) return JSON.stringify({ refused: 'No friend by that name.' })
       if (friend.status !== 'active') return JSON.stringify({ refused: friend.status === 'blocked' ? 'That friend is blocked.' : 'That friend has not finished adding the person yet.' })
