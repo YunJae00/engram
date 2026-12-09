@@ -16,7 +16,7 @@
 .list-icon { display: inline-flex; align-items: center; justify-content: center; width: var(--control); height: var(--control); border-radius: 50%; color: var(--text-2); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .list-icon:hover { background: var(--fill-control); color: var(--text); }
 .list-tools .list-icon { background: var(--bg-raised); color: var(--text); box-shadow: 0 0 0 1px var(--line), var(--shadow-raised); }
-.list-tools .list-icon:hover { background: var(--bg-raised); filter: brightness(0.97); }
+.list-tools .list-icon:hover { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--bg-raised); }
 .list-icon.small { width: 18px; height: 18px; }
 .list-anchor { position: relative; }
 .list-menu { position: absolute; top: calc(var(--control) + 6px); right: 0; z-index: 20; min-width: 152px; padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); transform-origin: top right; animation: pop-in var(--motion) var(--ease); }
@@ -65,10 +65,10 @@
 .list-row-face > .list-dot { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--bg-sidebar); }
 .list-empty { padding: var(--space-6) var(--space-4); text-align: center; color: var(--text-2); font: var(--t-secondary); }
 .list-empty p { margin-bottom: var(--space-3); }
-.list-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--control); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-body); font-weight: 600; transition: background var(--motion) var(--ease), filter var(--motion) var(--ease); }
+.list-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--control); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-body); font-weight: 600; transition: background var(--motion) var(--ease); }
 .list-pill:hover { background: var(--fill-selected); }
 .list-pill.tint { background: var(--accent); color: var(--on-accent); }
-.list-pill.tint:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.list-pill.tint:hover:not(:disabled) { background: var(--accent-strong); }
 .list-pill:disabled { opacity: 0.45; cursor: default; }
 .list-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-3) var(--space-3); }
 .list-chip { display: inline-flex; padding: 2px; border-radius: 50%; transition: background var(--motion) var(--ease); }

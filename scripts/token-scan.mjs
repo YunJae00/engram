@@ -8,6 +8,9 @@ const TOKENS = join(RENDERER, 'tokens.css')
 const FONTS = join(RENDERER, 'assets', 'fonts', 'fonts.css')
 const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(|(?<![-\w])(?:black|white)(?![-\w(])/i
 const PAINT = /\b(?:fill|stroke|color|background|backgroundColor|borderColor|stopColor)\s*[=:]\s*\{?\s*['"`](?!(?:none|currentColor|transparent|inherit)['"`]|var\()[a-z]+['"`]/i
+const TINTING = /(?<![-\w])filter\s*:[^;}]*\b(?:brightness|contrast|saturate|hue-rotate|invert|sepia|grayscale)\(/i
+const MAIN = join('apps', 'desktop', 'src', 'main')
+const PAGE_CONTENT = ['masked-frame.ts', 'page-mask.ts', 'render-file.ts']
 const FAMILY = /font-family\s*:\s*(?!\s|var\(--(?:font|mono)\)|inherit)[^;}]+/i
 
 export const NEUTRAL = ['--bg-window', '--bg-sidebar', '--bg-raised', '--fill-card']
@@ -56,6 +59,7 @@ export function scanSheet(file, text, defined, local) {
     const where = `${file}:${index + 1}`
     const bare = line.replace(/url\([^)]*\)/g, '')
     if (COLOUR.test(bare)) hits.push(`${where} colour literal: ${line.trim().slice(0, 90)}`)
+    if (TINTING.test(bare)) hits.push(`${where} colour changed by a filter instead of a token`)
     if (FAMILY.test(bare)) hits.push(`${where} font-family outside the token file`)
     for (const use of bare.matchAll(/var\((--[\w-]+)/g)) if (!defined.has(use[1]) && !local.has(use[1])) hits.push(`${where} ${use[1]} is not a token of both themes`)
   })
@@ -79,6 +83,11 @@ export function scanCode(file, text) {
   return text.split('\n').flatMap((line, index) => COLOUR.test(line.replace(/&#x?[0-9a-f]+;/gi, '')) || PAINT.test(line) ? [`${file}:${index + 1} colour literal: ${line.trim().slice(0, 90)}`] : [])
 }
 
+export function scanNative(file, text, tokens) {
+  const palette = new Set([...tokens.matchAll(/#[0-9a-f]{3,8}\b/gi)].map(match => match[0].toLowerCase()))
+  return text.split('\n').flatMap((line, index) => [...line.matchAll(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]*\)/gi)].filter(match => !palette.has(match[0].toLowerCase()) && !/^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(match[0])).map(match => `${file}:${index + 1} window colour ${match[0]} is not a value of the token file`))
+}
+
 export function scan(root = process.cwd()) {
   const files = walk(join(root, RENDERER))
   const tokens = readFileSync(join(root, TOKENS), 'utf8')
@@ -94,6 +103,7 @@ export function scan(root = process.cwd()) {
     ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local)),
     ...scanPairs(sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))),
     ...code.flatMap(file => scanCode(repoPath(root, file), readFileSync(file, 'utf8'))),
+    ...walk(join(root, MAIN)).filter(file => file.endsWith('.ts') && !PAGE_CONTENT.some(name => file.endsWith(name))).flatMap(file => scanNative(repoPath(root, file), readFileSync(file, 'utf8'), tokens)),
   ]
 }
 

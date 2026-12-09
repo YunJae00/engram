@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { NEUTRAL, scan, scanCode, scanPairs, scanSheet, TEXT_ON, themeTokens, TINTS } from '../../../scripts/token-scan.mjs'
+import { NEUTRAL, scan, scanCode, scanNative, scanPairs, scanSheet, TEXT_ON, themeTokens, TINTS } from '../../../scripts/token-scan.mjs'
 
 const ROOT = join(__dirname, '../../..')
 const SRC = join(__dirname, '../src/renderer/src')
@@ -113,6 +113,17 @@ describe('token scan', () => {
     expect(pairs('.row[data-on] { background: var(--accent); color: var(--on-accent); }\n.row[data-on] .when, .other { color: var(--text-3); }\n.row[data-on]:hover small { color: var(--accent-text); }')).toEqual(['.row[data-on] .when, .other: --text-3 on --accent is not a checked pair', '.row[data-on]:hover small: --accent-text on --accent is not a checked pair'])
     expect(pairs('.row { background: var(--badge); color: var(--on-accent); }\n.rows .when { color: var(--text-3); }\n.row:disabled { background: var(--fill-control); color: var(--text-3); }\n.row b { color: var(--on-accent); }\n.row a { color: inherit; }\n.row svg { color: var(--vendor-warm); }')).toEqual([])
     expect(Object.values(TEXT_ON).every(surfaces => surfaces.length > 0)).toBe(true)
+  })
+
+  it('flags a colour shifted by a filter, and a window colour in the main process that the token file does not hold', () => {
+    for (const css of ['.a:hover { filter: brightness(1.08); }', '.a { filter: drop-shadow(0 1px 2px var(--text)) hue-rotate(40deg); }', '.a { filter:invert(1) }']) expect(hits(css), css).toEqual(['colour changed by a filter instead of a token'])
+    for (const css of ['.a { filter: drop-shadow(0 1px 2px var(--text)); }', '.a { backdrop-filter: blur(3px) saturate(1.2); }', '.a { transition: filter 120ms; }']) expect(hits(css), css).toEqual([])
+    const native = (line: string) => scanNative('x.ts', line, "[data-theme='light'] {\n  --bg-window: #FAF7F0;\n}").map(hit => hit.replace(/^x\.ts:\d+ /, ''))
+    expect(native("new BrowserWindow({ backgroundColor: '#ffffff' })")).toEqual(['window colour #ffffff is not a value of the token file'])
+    expect(native("const bar = { color: 'rgb(30, 30, 30)', symbolColor: '#faf7f0' }")).toEqual(['window colour rgb(30, 30, 30) is not a value of the token file'])
+    expect(native("new BrowserWindow({ backgroundColor: '#FAF7F0' })")).toEqual([])
+    expect(native("new BrowserWindow({ transparent: true, backgroundColor: '#00000000' })")).toEqual([])
+    for (const theme of ['light', 'dark'] as const) for (const name of ['--bg-window', '--text-2']) expect(readFileSync(join(ROOT, 'apps/desktop/src/main/index.ts'), 'utf8'), `${theme} ${name}`).toContain(`'${raw(theme, name)}'`)
   })
 
   it('counts a token only when both themes define it, or the shared block does', () => {

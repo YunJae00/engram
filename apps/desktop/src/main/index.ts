@@ -156,14 +156,14 @@ function hardenWebContents(contents: WebContents): void {
   })
 }
 
-const GROUND = { dark: '#1e1e1e', light: '#ffffff' } as const
+const GROUND = { dark: '#1F1D1A', light: '#FDFBF6' } as const
 
 function appGround(): string {
   return nativeTheme.shouldUseDarkColors ? GROUND.dark : GROUND.light
 }
 
 function titleBarColors(): { color: string; symbolColor: string } {
-  return nativeTheme.shouldUseDarkColors ? { color: GROUND.dark, symbolColor: '#9a9ba6' } : { color: GROUND.light, symbolColor: '#585a66' }
+  return nativeTheme.shouldUseDarkColors ? { color: GROUND.dark, symbolColor: '#CDC6BB' } : { color: GROUND.light, symbolColor: '#544E48' }
 }
 
 function windowFrame(): Partial<Electron.BrowserWindowConstructorOptions> {
