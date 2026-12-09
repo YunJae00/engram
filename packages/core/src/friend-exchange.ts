@@ -56,6 +56,9 @@ export async function readExchanges(paths: VaultPaths, friend?: string): Promise
   return (await lines(paths)).map(parsed).filter((one): one is Exchange => !!one && (!friend || one.friend === friend)).slice(-LOG_LIST)
 }
 
+export type ShownExchange = Omit<Exchange, 'friend'>
+export const shownExchanges = async (paths: VaultPaths, friend?: string): Promise<ShownExchange[]> => (await readExchanges(paths, friend)).reverse().map(({ friend: _id, ...shown }) => shown)
+
 export function dropExchanges(paths: VaultPaths, friend?: string): Promise<number> {
   return queued(paths, async () => {
     const all = await lines(paths)

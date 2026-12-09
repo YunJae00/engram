@@ -35,7 +35,7 @@ async function workshop(words: string, card = false, files: Record<string, strin
     close: async () => undefined,
   }
   const cards: string[] = []
-  for (const [friend, question] of [[daepae, '의자 다리 몇 개 깎았어?'], [kkeul, '대패질 끝났어?'], [daepae, '선반 언제 돼?']] as const) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered' })
+  for (const [friend, question, extra] of [[daepae, '의자 다리 몇 개 깎았어?', {}], [kkeul, '대패질 끝났어?', {}], [daepae, '선반 언제 돼?', { used: ['납품 일정'], gated: { title: '단가표', agreed: true } }]] as const) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered', ...extra })
   return { tool: friendTool({ paths, desk, named: () => words, card: async what => { cards.push(what.url); return card ? 'approve' : 'cancel' }, file: async name => files[name] }), done, paths, cards, daepae }
 }
 const run = async (words: string, args: Record<string, unknown>, card = false) => {
@@ -79,9 +79,13 @@ it('sharing is turned off for a friend only when that friend is named, and range
   expect((await readFriends(planted.paths)).ranges).toEqual(['10.156.0.0/16'])
 })
 
-it('the exchange log is listed without asking, one named friend\'s lines go without a card, and everything goes only after the card', async () => {
+it('the exchange log is listed newest first without asking, with what each answer drew on and whether an ask-first item was approved, one named friend\'s lines go without a card, and everything goes only after the card', async () => {
   const listed = await run('대패랑 뭐 주고받았어?', { log: { who: '대패' } })
-  expect(listed.result.log.exchanges.map((one: { question: string }) => one.question)).toEqual(['의자 다리 몇 개 깎았어?', '선반 언제 돼?'])
+  expect(listed.result.log.exchanges.map((one: { question: string }) => one.question)).toEqual(['선반 언제 돼?', '의자 다리 몇 개 깎았어?'])
+  expect(listed.result.log.exchanges[0]).toMatchObject({ used: ['납품 일정'], gated: { title: '단가표', agreed: true } })
+  const everyone = await run('친구들이 누가 뭐 물어봤어?', { log: {} })
+  expect(everyone.result.log.exchanges.map((one: { name: string }) => one.name)).toEqual(['대패', '끌', '대패'])
+  expect(everyone.result.log.exchanges.every((one: object) => !('friend' in one))).toBe(true)
   expect(listed.cards).toEqual([])
   const one = await run('대패랑 나눈 얘기 지워줘', { log: { who: '대패', delete: true } })
   expect(one.result.log).toEqual({ deleted: 2 })

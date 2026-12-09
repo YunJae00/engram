@@ -1,6 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
 import { loadBots } from './bots.js'
-import { dropExchanges, readExchanges, type OutboxEntry } from './friend-exchange.js'
+import { dropExchanges, shownExchanges, type OutboxEntry } from './friend-exchange.js'
 import { QUESTION_CHARS } from './friend-link.js'
 import { changeFriends, readFriends, shownTo, type Friend } from './friends.js'
 import { readShared, shareItem, unshareItem } from './shared-info.js'
@@ -72,7 +72,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       if (!friend && !['approve', 'always'].includes(await deps.card({ words: 'friend log', url: FRIEND_LOG_CARD }))) return { declined: true }
       return { deleted: await dropExchanges(deps.paths, friend?.id) }
     }
-    return { exchanges: (await readExchanges(deps.paths, friend?.id)).map(({ at, name, direction, question, answer, state }) => ({ at, name, direction, question, ...answer === undefined ? {} : { answer }, state })) }
+    return { exchanges: await shownExchanges(deps.paths, friend?.id) }
   }
   const friendsOf = async (names: string[]): Promise<Friend[] | { refused: string; name: string }> => {
     const found: Friend[] = []
