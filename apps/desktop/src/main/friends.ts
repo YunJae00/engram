@@ -140,10 +140,10 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     here = presence({
       relay, me, now, peers: active,
       changed: (peer, state) => {
-        const seen = here?.seen(peer)
-        void write(friends => { const friend = friends.find(one => one.id === peer); if (friend && seen) friend.seen = seen }).catch(() => undefined)
+        notify()
         if (state === 'online') void deliver(peer).catch(() => undefined)
       },
+      saw: seen => void changeFriends(deps.paths, friends => { for (const friend of friends) friend.seen = seen.get(friend.id) ?? friend.seen }).catch(() => undefined),
     })
   }
   async function took(me: Identity, envelope: Envelope): Promise<void> {
