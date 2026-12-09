@@ -206,3 +206,14 @@ it('every choice ask_peer offers for a shared bot name is accepted back as who a
   for (const who of choose) expect(await shop.ask({ who, question: '마감 언제예요?' })).toMatchObject({ asked: who.slice(0, who.indexOf(' (')) })
   expect(shop.opened).toEqual(['대패: 마감 언제예요?', '연필: 마감 언제예요?'])
 })
+
+it('a shared bot name with its owner in brackets, as the @ list writes it, reaches that owner\'s friend', async () => {
+  const shop = await asking('둘 다한테 오늘 마감 언제인지 물어봐줘', ['always', 'always'])
+  const other = await keepFriend(shop.paths, { key: (await keyOf()).key, bot: '연필', owner: '바다' }, 'active') as Friend
+  await changeFriends(shop.paths, friends => {
+    friends.find(one => one.id === shop.daepae.id)!.card = { bots: [{ id: 'lead', name: '대패', lead: true }, { id: 'desk', name: '책상' }], scopes: ['work'] }
+    friends.find(one => one.id === other.id)!.card = { bots: [{ id: 'lead', name: '연필', lead: true }, { id: 'desk', name: '책상' }], scopes: ['work'] }
+  })
+  expect(await shop.ask({ who: '책상 (바다)', question: '마감 언제예요?' })).toMatchObject({ asked: '연필' })
+  expect(shop.opened).toEqual(['연필: 마감 언제예요?'])
+})

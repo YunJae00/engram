@@ -27,7 +27,7 @@ import { BotEmpty } from '../components/BotEmpty.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import type { Mentionable } from '../components/ChatComposer.js'
-import { awayMentioned, friendBotsOf } from '../lib/mentionHelp.js'
+import { awayMentioned, friendBotsOf, handleOf, withHandles } from '../lib/mentionHelp.js'
 import { rowTime } from '../list/time.js'
 
 function RoomHead({ row, children }: { row: ListRow | undefined; children?: ReactNode }) {
@@ -54,13 +54,13 @@ function useBots(): BotDto[] {
 function useRoster(room: string, bots: readonly BotDto[], rows: ListRows | null): Mentionable[] {
   const [ids, setIds] = useState<readonly string[]>([])
   useEffect(() => { void api.botsRoster(room).then(setIds).catch(() => undefined) }, [room, bots])
-  return useMemo(() => [...bots.filter(bot => ids.includes(bot.id)), ...friendBotsOf(rows)], [bots, ids, rows])
+  return useMemo(() => withHandles([...bots.filter(bot => ids.includes(bot.id)), ...friendBotsOf(rows)]), [bots, ids, rows])
 }
 
 function MentionAway({ room, roster }: { room: string; roster: readonly Mentionable[] }) {
   const draft = useSyncExternalStore(botThreads.subscribeDraft, () => botThreads.thread(room).draft)
   const first = awayMentioned(draft, roster)
-  return first ? <p className="chat-notice" role="status" data-testid="mention-away"><span>{t('composer.mentionAway', { name: first.name })}</span></p> : null
+  return first ? <p className="chat-notice" role="status" data-testid="mention-away"><span>{t('composer.mentionAway', { name: handleOf(first) })}</span></p> : null
 }
 
 function ChatNotice() {
@@ -77,7 +77,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const bots = useBots()
   const roster = useRoster(room, bots, rows)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
-  const names = useMemo(() => roster.map(bot => bot.name), [roster])
+  const names = useMemo(() => roster.map(handleOf), [roster])
   const zone = useRef<HTMLDivElement | null>(null)
   const resend = useCallback(() => void resendFailed(api, botThreads, room), [room])
   const bot = bots.find(one => one.id === room)

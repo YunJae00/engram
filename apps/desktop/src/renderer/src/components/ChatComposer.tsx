@@ -6,7 +6,7 @@ import type { ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, type AttachmentRefusal } from '../../../shared/attachments.js'
 import { t } from '../i18n.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
-import { mentionMatches, mentionQuery, withMention, type Callable } from '../lib/mentionHelp.js'
+import { handleOf, mentionMatches, mentionQuery, withMention, type Callable } from '../lib/mentionHelp.js'
 import { Avatar, avatarFace } from './Avatar.js'
 
 const REFUSAL_MS = 4000
@@ -144,7 +144,7 @@ export const ChatComposer = memo(
         event.preventDefault()
         if (event.key === 'Escape') setShut(asked!.at)
         else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setAt((chosen + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
-        else mention(matches[chosen]!.name)
+        else mention(handleOf(matches[chosen]!))
         return
       }
       if (event.key === 'Escape' && busy) { event.preventDefault(); onStop(); return }
@@ -157,7 +157,7 @@ export const ChatComposer = memo(
       <div className="chat-write">
         {over && dropZone?.current && createPortal(<div className="room-drop" data-testid="room-drop"><span>{t('composer.dropHere')}</span></div>, dropZone.current)}
         {matches.length > 0 && <div className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
-          {matches.map((one, index) => <button type="button" key={one.id} role="option" aria-selected={index === chosen} data-testid="mention-option" onMouseDown={event => { event.preventDefault(); mention(one.name) }}>
+          {matches.map((one, index) => <button type="button" key={one.id} role="option" aria-selected={index === chosen} data-testid="mention-option" onMouseDown={event => { event.preventDefault(); mention(handleOf(one)) }}>
             <span className="mention-face"><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined && <small className="mention-owner">{one.owner}</small>}
           </button>)}
         </div>}

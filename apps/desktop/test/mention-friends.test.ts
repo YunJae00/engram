@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ListRows } from 'core'
-import { awayMentioned, friendBotsOf } from '../src/renderer/src/lib/mentionHelp.js'
+import { awayMentioned, friendBotsOf, handleOf, mentionMatches, withHandles, withMention } from '../src/renderer/src/lib/mentionHelp.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 
 const rows: ListRows = {
@@ -38,6 +38,17 @@ it('a mention is read against every name in the room, so an off bot whose name s
   expect(awayMentioned('@echo 이거 번역해 줘', roster)).toBeUndefined()
   expect(awayMentioned('@하늘 내일 회의 몇 시야?', roster)?.id).toBe('a')
   expect(awayMentioned('@하늘빛 그리고 @ec 도 봐줘', roster)?.id).toBe('d')
+})
+
+it('bots that share a name are each picked into the draft by a handle with their owner, so each choice stays its own and the off notice names the right one', () => {
+  const roster = withHandles([{ id: 'mine', name: '책갈피' }, { id: 'x', name: '책갈피', owner: '나래', on: true }, { id: 'y', name: '책갈피', owner: '가온', on: false }, { id: 'z', name: '연필꽂이', owner: '가온', on: false }])
+  const picked = mentionMatches(roster, '책갈').map(one => withMention('@책갈 내일 와?', 0, 3, handleOf(one)).text)
+  expect(picked).toEqual(['@책갈피 내일 와?', '@책갈피 (나래) 내일 와?', '@책갈피 (가온) 내일 와?'])
+  expect(new Set(picked).size).toBe(picked.length)
+  expect(awayMentioned(picked[0]!, roster)).toBeUndefined()
+  expect(awayMentioned(picked[1]!, roster)).toBeUndefined()
+  expect(awayMentioned(picked[2]!, roster)?.id).toBe('y')
+  expect(handleOf(roster[3]!)).toBe('연필꽂이')
 })
 
 it('every presence line has Korean words and no wiring word, and the notice names the bot', () => {
