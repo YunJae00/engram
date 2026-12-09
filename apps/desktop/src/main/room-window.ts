@@ -5,7 +5,7 @@ export interface RoomShell { make(): BrowserWindow; load(win: BrowserWindow, has
 const rooms = new Map<string, BrowserWindow>()
 const focusListeners = new Set<(room: string) => void>()
 let shell: RoomShell | undefined
-const windowListeners = new Set<(room: string, open: boolean) => void>()
+const windowListeners = new Set<(rooms: string[]) => void>()
 let front: string | undefined
 let shown: string | undefined
 let mainFront = false
@@ -13,12 +13,15 @@ let mainFront = false
 export const setRoomShell = (given: RoomShell): void => { shell = given }
 export const onRoomFocus = (listener: (room: string) => void): void => { focusListeners.add(listener) }
 export const isRoomWindow = (contents: WebContents): boolean => [...rooms.values()].some(win => !win.isDestroyed() && win.webContents === contents)
-export const onRoomWindow = (listener: (room: string, open: boolean) => void): void => { windowListeners.add(listener) }
+export const roomWindows = (): string[] => [...rooms.keys()]
+export const onRoomWindows = (listener: (rooms: string[]) => void): void => { windowListeners.add(listener) }
 const detached = (room: string): boolean => { const win = rooms.get(room); return !!win && !win.isDestroyed() }
 export const roomFocused = (room: string): boolean => front === room && detached(room) || shown === room && (mainFront || !!shell?.hidden)
 const toFront = (room: string) => { front = room; for (const listener of focusListeners) listener(room) }
 const leave = (room: string) => { if (front === room) front = undefined }
-const windowed = (room: string, open: boolean) => { for (const listener of windowListeners) listener(room, open) }
+const registered = () => { for (const listener of windowListeners) listener(roomWindows()) }
+const register = (room: string, win: BrowserWindow) => { rooms.set(room, win); registered() }
+const unregister = (room: string, win: BrowserWindow) => { if (rooms.get(room) !== win) return; rooms.delete(room); leave(room); registered() }
 
 export function showInMain(room: string | null): boolean {
   if (room && detached(room)) { void openRoom(room); return false }
@@ -44,13 +47,12 @@ export async function openRoom(room: string): Promise<void> {
   }
   if (!shell) return
   const win = shell.make()
-  rooms.set(room, win)
   if (shown === room) shown = undefined
-  windowed(room, true)
+  register(room, win)
   win.on('focus', () => toFront(room))
   win.on('blur', () => leave(room))
   win.on('minimize', () => leave(room))
-  win.on('closed', () => { leave(room); if (rooms.get(room) === win) { rooms.delete(room); windowed(room, false) } })
+  win.on('closed', () => unregister(room, win))
   try {
     await shell.load(win, `room/${encodeURIComponent(room)}`)
     if (!win.isDestroyed()) toFront(room)
@@ -63,6 +65,7 @@ export async function openRoom(room: string): Promise<void> {
 
 export function closeRoom(room: string): void {
   const win = rooms.get(room)
-  rooms.delete(room)
-  if (win && !win.isDestroyed()) win.close()
+  if (!win) return
+  unregister(room, win)
+  if (!win.isDestroyed()) win.close()
 }

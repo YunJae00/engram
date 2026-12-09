@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { appendBotTurn, createBot, initVault } from 'core'
 import { lookAt, readList, roomSeen, seeLanded, storedSeen, type RoomSeen } from '../src/main/rooms.js'
-import { mainRoomFocus, onRoomFocus, onRoomWindow, openRoom, roomFocused, setRoomShell, showInMain } from '../src/main/room-window.js'
+import { mainRoomFocus, onRoomFocus, onRoomWindows, openRoom, roomFocused, setRoomShell, showInMain } from '../src/main/room-window.js'
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 8, 3, minute)).toISOString()
 
@@ -114,13 +114,13 @@ it('unread counts are kept on disk: a restart reads them back, a looked-at room 
 it('the room shown in the main window is seen only while that window has the person\'s eyes, and a room in its own window is never shown there too', async () => {
   const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
   const shownBot = await createBot(paths, { name: '가람' }), other = await createBot(paths, { name: '누리' })
-  const seen = roomSeen(new Date(at(0))), focused: string[] = [], windows: [string, boolean][] = []
+  const seen = roomSeen(new Date(at(0))), focused: string[] = [], windows: string[][] = []
   const closed: Record<string, () => void> = {}
   let making = ''
   setRoomShell({ make: () => { const room = making; return { on: (name: string, run: () => void) => { if (name === 'closed') closed[room] = run }, isDestroyed: () => false, isMinimized: () => false, show: () => undefined, focus: () => undefined } as never }, load: async () => undefined })
   seeLanded(paths, seen, () => undefined)
   onRoomFocus(room => focused.push(room))
-  onRoomWindow((room, open) => windows.push([room, open]))
+  onRoomWindows(rooms => windows.push(rooms))
   const unread = () => readList(paths, [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
   mainRoomFocus(false)
   expect(showInMain(shownBot.id)).toBe(true)
@@ -135,7 +135,8 @@ it('the room shown in the main window is seen only while that window has the per
   await vi.waitFor(async () => expect(await unread()).toEqual({ [shownBot.id]: 0, [other.id]: 1 }))
   making = other.id
   await openRoom(other.id)
-  expect(windows).toEqual([[other.id, true]])
+  expect(windows).toHaveLength(1)
+  expect(windows[0]).toContain(other.id)
   expect(showInMain(other.id)).toBe(false)
   expect(roomFocused(shownBot.id)).toBe(true)
   making = shownBot.id
@@ -143,7 +144,8 @@ it('the room shown in the main window is seen only while that window has the per
   mainRoomFocus(true)
   expect(focused.at(-1)).not.toBe(undefined)
   closed[shownBot.id]!()
-  expect(windows.at(-1)).toEqual([shownBot.id, false])
+  expect(windows.at(-1)).toContain(other.id)
+  expect(windows.at(-1)).not.toContain(shownBot.id)
   expect(showInMain(shownBot.id)).toBe(true)
   expect(showInMain(null)).toBe(true)
   expect(roomFocused(shownBot.id)).toBe(false)

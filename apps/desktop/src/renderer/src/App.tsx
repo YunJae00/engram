@@ -10,6 +10,7 @@ import { t } from './i18n.js'
 import { threadLang, threadWords } from './lib/threadLang.js'
 import { botThreads } from './lib/botThreadsLive.js'
 import { ListBody, useListRows } from './list/ListWindow.js'
+import { shownAfter } from './lib/shownRoom.js'
 import type { ListRows } from 'core'
 import type { FirstSetupDto, UpdateCheckDto } from '../../shared/types.js'
 
@@ -68,7 +69,7 @@ function useNarrow(): boolean {
 
 function useShownRoom(rows: ListRows | null, narrow: boolean) {
   const [selected, setSelected] = useState<string | null>(null)
-  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
+  const away = useRef<ReadonlySet<string>>(new Set())
   const back = useRef<string | null>(null), began = useRef(false), known = useRef<ReadonlySet<string>>(new Set())
   const lead = rows?.people[0]?.rows[0]?.room
   const select = (room: string | null) => setSelected(current => { if (current !== room) back.current = current; return room })
@@ -84,13 +85,14 @@ function useShownRoom(rows: ListRows | null, narrow: boolean) {
     void api.roomShow(narrow ? null : selected).then(here => { if (live && !here) setSelected(null) }).catch(() => undefined)
     return () => { live = false }
   }, [narrow, selected])
-  useEffect(() => api.onEvent(e => {
-    if (e.type !== 'room:window') return
-    setAway(rooms => { const next = new Set(rooms); if (e.open) next.add(e.room); else next.delete(e.room); return next })
-    setSelected(current => e.open ? current === e.room ? back.current === e.room ? null : back.current : current : current ?? e.room)
-  }), [])
+  useEffect(() => {
+    let heard = false
+    const take = (rooms: string[]) => { const was = away.current, now = new Set(rooms); away.current = now; setSelected(current => shownAfter(current, back.current, was, now)) }
+    void api.roomWindows().then(rooms => { if (!heard) take(rooms) }).catch(() => undefined)
+    return api.onEvent(e => { if (e.type === 'room:window') { heard = true; take(e.rooms) } })
+  }, [])
   const detach = (room: string) => void api.roomOpen(room)
-  return { selected, detach, pick: (room: string) => { if (narrow || away.has(room)) detach(room); else select(room) } }
+  return { selected, detach, pick: (room: string) => { if (narrow || away.current.has(room)) detach(room); else select(room) } }
 }
 
 function MainPanes({ personName, notices, onSettings }: { personName: string; notices: ReactNode; onSettings(): void }) {

@@ -86,6 +86,7 @@ const api: EngramApi = {
   roomsList: () => ipcRenderer.invoke('rooms:list'),
   roomOpen: (room: string) => ipcRenderer.invoke('rooms:open', room),
   roomShow: (room: string | null) => ipcRenderer.invoke('rooms:show', room),
+  roomWindows: () => ipcRenderer.invoke('rooms:windows'),
   friendInvite: () => ipcRenderer.invoke('friends:invite'),
   friendAccept: (text: string) => ipcRenderer.invoke('friends:accept', text),
   roomTurns: (room: string) => ipcRenderer.invoke('rooms:turns', room),

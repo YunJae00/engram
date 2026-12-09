@@ -129,7 +129,7 @@ import { connectorSecrets } from './connector-secrets.js'
 import { friendDesk, friendStanding, OWNER_MS, qrImage } from './friends.js'
 import { isRoom } from '../shared/rooms.js'
 import { isOwnRoom, lookAt, readList, seeLanded, storedSeen } from './rooms.js'
-import { closeRoom, onRoomFocus, onRoomWindow, openRoom, showInMain } from './room-window.js'
+import { closeRoom, onRoomFocus, onRoomWindows, openRoom, roomWindows, showInMain } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
@@ -700,7 +700,7 @@ export function registerIpc(ctx: VaultContext): void {
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   onRoomFocus(room => { void warmLead(room); void look(room).then(() => broadcast({ type: 'room:changed', room })) })
-  onRoomWindow((room, open) => broadcast({ type: 'room:window', room, open }))
+  onRoomWindows(rooms => broadcast({ type: 'room:window', rooms }))
   hearLink = async link => {
     const primary = (await loadBots(paths)).find(bot => bot.primary)
     if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).map(turn => ({ role: turn.role, text: turn.text })) })
@@ -709,6 +709,7 @@ export function registerIpc(ctx: VaultContext): void {
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
   ipcMain.handle('rooms:list', async () => readList(paths, await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
+  ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })
   ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) void warmLead(open); return open ? readBotTranscript(paths, open) : [] })
   const sheetLink = (link: unknown): FriendSheetDto => typeof link === 'string' ? { link, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: true }
