@@ -88,3 +88,16 @@ it('fifty friends cost fifty pings a period and nothing more', async () => {
   await vi.advanceTimersByTimeAsync(PING_MS * PING_MISSES)
   expect(sent).toHaveLength(150)
 })
+
+it('pokes that overlap share one ping, so a burst of pokes counts one miss and never turns a friend off early', async () => {
+  const { watch, other, pings, flips, answer } = await pair()
+  expect(watch.state(other.id)).toBe('online')
+  answer.pong = false
+  const before = pings.length
+  const burst = Promise.all(Array.from({ length: PING_MISSES * 4 }, () => watch.poke(other.id)))
+  await vi.advanceTimersByTimeAsync(PONG_MS)
+  expect(await burst).toEqual(Array.from({ length: PING_MISSES * 4 }, () => 'online'))
+  expect(pings.length - before).toBe(1)
+  expect(flips).toEqual(['online'])
+  watch.close()
+})
