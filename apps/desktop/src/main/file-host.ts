@@ -12,7 +12,8 @@ import { renderTool } from './render-file.js'
 export const appFileHost: FileHost = { app, assertDesktopTurnNotStopped, fitImage, renderTool }
 
 const VIEWABLE = new Set(['.md', '.txt', '.csv', '.tsv', '.json', '.html', '.svg', '.py', '.js', '.ts', '.sh', '.ps1'])
-const THUMBS = new Set(['.png', '.jpg', '.jpeg', '.gif'])
+const THUMBS = new Set(['.png', '.jpg', '.jpeg'])
+const AS_IS: Record<string, string> = { '.svg': 'image/svg+xml', '.gif': 'image/gif' }
 const VIEW_BYTES = 2_000_000
 const OPENABLE = new Set(['.xlsx', '.docx', '.pptx', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.hwpx', '.zip'])
 
@@ -45,8 +46,13 @@ export function registerArtifactIpc(paths: VaultPaths): void {
     const path = await findArtifact(artifactDirectory(paths), id)
     const { size } = await stat(path), previous = await previousVersions(paths, basename(path))
     try {
-      if (THUMBS.has(kindOf(path))) return { size, previous, thumb: { data: (await nativeImage.createThumbnailFromPath(path, { width: 480, height: 320 })).toPNG(), mime: 'image/png' } }
-      if (kindOf(path) === '.svg' && size <= 1_000_000) return { size, previous, thumb: { data: await readFile(path), mime: 'image/svg+xml' } }
+      const image = THUMBS.has(kindOf(path)) ? nativeImage.createFromPath(path) : undefined
+      if (image && !image.isEmpty()) {
+        const { width, height } = image.getSize(), scale = Math.min(1, 480 / width, 320 / height)
+        return { size, previous, thumb: { data: image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }).toPNG(), mime: 'image/png' } }
+      }
+      const raw = AS_IS[kindOf(path)]
+      if (raw && size <= 1_000_000) return { size, previous, thumb: { data: await readFile(path), mime: raw } }
     } catch {}
     return { size, previous }
   })
