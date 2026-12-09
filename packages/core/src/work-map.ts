@@ -1,7 +1,7 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from './json-file.js'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { collectResult, extractJson, type Engine, type EngineCwd } from './engine/types.js'
-import { renameWithRetry } from './rename-with-retry.js'
 import type { Note } from './schema.js'
 import type { VaultPaths } from './vault.js'
 import { outside } from './outside.js'
@@ -183,11 +183,5 @@ export async function readWorkMap(paths: VaultPaths): Promise<WorkMap | null> {
 
 export async function writeWorkMap(paths: VaultPaths, map: WorkMap, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted()
-  await mkdir(paths.cache, { recursive: true })
-  const scratch = `${mapFile(paths)}.${process.pid}.tmp`
-  try {
-    await writeFile(scratch, JSON.stringify(map, null, 1))
-    signal?.throwIfAborted()
-    await renameWithRetry(scratch, mapFile(paths))
-  } finally { await rm(scratch, { force: true }) }
+  await writeJsonFile(mapFile(paths), map, { space: 1 })
 }

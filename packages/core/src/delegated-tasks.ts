@@ -1,9 +1,9 @@
-import { constants, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from './json-file.js'
+import { constants, copyFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { HANDED_BACK } from './prompt.js'
 import { outside } from './outside.js'
-import { renameWithRetry } from './rename-with-retry.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
@@ -157,9 +157,8 @@ async function keepFirstCopy(target: string): Promise<void> {
 
 async function writeTasks(paths: VaultPaths, { tasks, unreadable }: TaskFile): Promise<void> {
   await mkdir(paths.cache, { recursive: true })
-  const target = file(paths), scratch = `${target}.${process.pid}.tmp`
-  await writeFile(scratch, JSON.stringify({ tasks, ...(unreadable.length ? { unreadable } : {}) }, null, 2))
-  await renameWithRetry(scratch, target)
+  const target = file(paths)
+  await writeJsonFile(target, { tasks, ...(unreadable.length ? { unreadable } : {}) }, { space: 2 })
 }
 
 let queue: Promise<unknown> = Promise.resolve()

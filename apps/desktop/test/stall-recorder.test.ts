@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 const fake = vi.hoisted(() => ({ write: vi.fn(), log: vi.fn() }))
 vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => 'fixture' } }))
-vi.mock('node:fs/promises', () => ({ writeFile: fake.write, readdir: async () => [], rm: vi.fn() }))
+vi.mock('node:fs/promises', () => ({ readdir: async () => [], rm: vi.fn() }))
+vi.mock('core', () => ({ writeJsonFile: fake.write }))
 vi.mock('../src/main/flog.js', () => ({ flog: fake.log }))
 import { recordStalls } from '../src/main/stall-recorder.js'
 
@@ -18,7 +19,7 @@ it('keeps the preceding profile when a stall is reported after rotation', async 
   expect(fake.write).not.toHaveBeenCalled()
   report(3_000)
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(fake.write.mock.calls.map(call => call[1])).toEqual(['{"sample":1}', '{"sample":2}'])
+  expect(fake.write.mock.calls.map(call => call[1])).toEqual([{ sample: 1 }, { sample: 2 }])
   await vi.advanceTimersByTimeAsync(60_000)
   expect(fake.write).toHaveBeenCalledTimes(2)
 })

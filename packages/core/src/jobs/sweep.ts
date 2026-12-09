@@ -1,5 +1,6 @@
+import { writeJsonFile } from '../json-file.js'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createCard, listCards } from '../cards.js'
 import type { Engine } from '../engine/types.js'
@@ -68,7 +69,7 @@ export async function loadState(paths: VaultPaths): Promise<SweepState> {
 
 async function saveState(paths: VaultPaths, state: SweepState): Promise<void> {
   await mkdir(paths.cache, { recursive: true })
-  await writeFile(join(paths.cache, 'state.json'), JSON.stringify(state, null, 2))
+  await writeJsonFile(join(paths.cache, 'state.json'), state, { space: 2 })
 }
 
 interface SweepOptions extends RunnerOptions {

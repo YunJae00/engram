@@ -1,5 +1,5 @@
+import { readJsonFile, writeJsonFile } from 'core'
 import { app, screen, type BrowserWindow, type Rectangle } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export interface WindowState {
@@ -17,12 +17,7 @@ function file(name: WindowName): string {
 }
 
 export async function loadWindowState(name: WindowName): Promise<WindowState> {
-  try {
-    const parsed = JSON.parse(await readFile(file(name), 'utf8')) as WindowState
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
+  return readJsonFile(file(name), value => value && typeof value === 'object' ? value as WindowState : undefined) ?? {}
 }
 
 function visible(bounds: Rectangle): boolean {
@@ -51,7 +46,7 @@ export function keepWindowState(win: BrowserWindow, name: WindowName, saved: (st
       if (win.isDestroyed()) return
       const next: WindowState = { bounds: win.getNormalBounds(), maximized: win.isMaximized() }
       saved(next)
-      void writeFile(file(name), JSON.stringify(next)).catch(() => undefined)
+      void writeJsonFile(file(name), next, { backup: true }).catch(() => undefined)
     }, SAVE_AFTER_MS)
   }
   win.on('resize', save)

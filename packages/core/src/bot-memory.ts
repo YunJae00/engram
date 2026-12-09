@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from './json-file.js'
+import { cp, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { withoutReplies } from './agent-history.js'
@@ -88,7 +89,7 @@ const kindOf = (fact: BotFact): FactKind => fact.kind === 'how' || fact.kind ===
 async function saveBotMemory(paths: VaultPaths, botId: string, file: BotMemoryFile): Promise<void> {
   await copiedBeforeKinds(paths)
   await mkdir(join(paths.cache, MEMORY_DIR), { recursive: true })
-  await writeFile(memoryPath(paths, botId), JSON.stringify(file, null, 2))
+  await writeJsonFile(memoryPath(paths, botId), file, { space: 2 })
 }
 
 export function memorableTurn(message: string, answer: string): boolean {

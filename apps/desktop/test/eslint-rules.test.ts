@@ -29,6 +29,20 @@ describe('eslint repo rules', () => {
     expect(await rulesHit('apps/desktop/src/main/garden-shed.ts', "export const lamp = /lantern/.test('x')\n")).toEqual([])
   })
 
+  it('reports JSON state written straight to its file, in product code with and without Korean text of its own', async () => {
+    const code = [
+      "import { writeFileSync } from 'node:fs'",
+      "import fs, { writeFile } from 'node:fs/promises'",
+      "export const ledger = (file: string, rows: string[]) => writeFile(file, JSON.stringify(rows, null, 2))",
+      "export const tally = (file: string, rows: string[]) => { writeFileSync(file, JSON.stringify(rows)) }",
+      "export const shelf = (file: string, rows: string[]) => fs.writeFile(file, JSON.stringify(rows))",
+      "export const note = (file: string, text: string) => writeFile(file, text)",
+    ].join('\n')
+    for (const path of ['apps/desktop/src/main/garden-shed.ts', 'apps/desktop/src/main/ipc.ts', 'packages/core/src/orchard.ts', 'packages/core/src/locale/orchard.ts'])
+      expect(await rulesHit(path, code)).toEqual(['3:no-restricted-syntax', '4:no-restricted-syntax', '5:no-restricted-syntax'])
+    expect(await rulesHit('apps/desktop/src/renderer/src/garden-shed.ts', code)).toEqual([])
+  })
+
   it('reports skipped, narrowed and conditionally skipped tests in a new test file', async () => {
     const narrowed = (runner: string, mode: string) => [runner, mode].join('.')
     const code = [

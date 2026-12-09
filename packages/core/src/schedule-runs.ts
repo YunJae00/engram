@@ -1,7 +1,7 @@
+import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry } from './rename-with-retry.js'
 import type { VaultPaths } from './vault.js'
 
 export type RunState = 'started' | 'done' | 'failed' | 'stopped' | 'missed' | 'capped' | 'unread'
@@ -45,9 +45,7 @@ function changeRuns(paths: VaultPaths, work: (runs: unknown[]) => void): Promise
     }
     work(stored.runs)
     await mkdir(paths.cache, { recursive: true })
-    const scratch = `${target}.${process.pid}.tmp`
-    await writeFile(scratch, JSON.stringify({ runs: stored.runs.slice(-RUN_LINES) }, null, 2))
-    await renameWithRetry(scratch, target)
+    await writeJsonFile(target, { runs: stored.runs.slice(-RUN_LINES) }, { space: 2 })
   })
   queue = next.catch(() => undefined)
   return next

@@ -1,7 +1,7 @@
+import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { renameWithRetry } from './rename-with-retry.js'
 
 export interface RecordFile { records: unknown[]; rest: Record<string, unknown>; broken?: Buffer }
 
@@ -29,9 +29,7 @@ export function changeRecordFile<T>(file: string, field: string, work: (stored: 
     }
     const result = work(stored)
     await mkdir(dirname(file), { recursive: true })
-    const scratch = `${file}.${process.pid}.tmp`
-    await writeFile(scratch, JSON.stringify({ ...stored.rest, [field]: stored.records }, null, 2))
-    await renameWithRetry(scratch, file)
+    await writeJsonFile(file, { ...stored.rest, [field]: stored.records }, { space: 2 })
     return result
   })
   queues.set(file, next.catch(() => undefined))

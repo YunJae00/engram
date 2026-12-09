@@ -1,6 +1,6 @@
 import { app } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
-import { renameWithRetry } from 'core'
+import { readFile } from 'node:fs/promises'
+import { writeJsonFile } from 'core'
 import { join } from 'node:path'
 
 export interface AppSettings {
@@ -85,8 +85,7 @@ export function onSettingsSaved(listener: (settings: AppSettings) => void): void
 
 async function saveSettings(settings: AppSettings): Promise<void> {
   const target = settingsPath()
-  await writeFile(`${target}.tmp`, JSON.stringify(settings, null, 2))
-  await renameWithRetry(`${target}.tmp`, target)
+  await writeJsonFile(target, settings, { space: 2 })
   for (const listener of saved) listener(settings)
 }
 

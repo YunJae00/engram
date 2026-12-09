@@ -1,5 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { renameWithRetry, type SessionTurn } from 'core'
+import { readFile } from 'node:fs/promises'
+import { writeJsonFile, type SessionTurn } from 'core'
 
 export interface SessionCursor {
   offset: number
@@ -29,7 +29,5 @@ export async function readSessionCursors(file: string): Promise<Map<string, Sess
 }
 
 export async function writeSessionCursors(file: string, cursors: Map<string, SessionCursor>): Promise<void> {
-  const temporary = `${file}.tmp`
-  await writeFile(temporary, JSON.stringify(Object.fromEntries(cursors)))
-  await renameWithRetry(temporary, file)
+  await writeJsonFile(file, Object.fromEntries(cursors))
 }

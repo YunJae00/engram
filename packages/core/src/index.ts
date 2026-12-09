@@ -134,6 +134,7 @@ export { auditDeck, deckBodyLayout, describeDeckFindings, type DeckSlide } from 
 export { withoutMissingParts } from './package-tidy.js'
 export { resolveTheme, HOUSE_THEME, faceFor, type OfficeTheme } from './office-theme.js'
 export { renameWithRetry } from './rename-with-retry.js'
+export { readJsonFile, writeJsonFile } from './json-file.js'
 export { resetBotsToV2 } from './bots-reset.js'
 export { preferences, widens, type Preferences, type PreferenceHost } from './preferences-tools.js'
 export { mergeWorkspace } from './workspace-merge.js'

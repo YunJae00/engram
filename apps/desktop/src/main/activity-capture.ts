@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from 'core'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { updateDailyWorklog } from './daily-worklog.js'
 import { composeWorklog, readActivityRange } from './activity-watch.js'
@@ -28,7 +29,6 @@ export async function captureDeskActivity(ctx: VaultContext, now = Date.now()): 
     wrote = true
   }
   await mkdir(directory, { recursive: true })
-  await writeFile(`${cursorFile}.tmp`, JSON.stringify({ through: until }))
-  await rename(`${cursorFile}.tmp`, cursorFile)
+  await writeJsonFile(cursorFile, { through: until })
   return wrote
 }

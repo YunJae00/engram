@@ -1,7 +1,7 @@
+import { writeJsonFile } from './json-file.js'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry } from './rename-with-retry.js'
 import type { VaultPaths } from './vault.js'
 
 export interface NoticeItem {
@@ -35,8 +35,7 @@ export function changeNotices(paths: VaultPaths, change: (items: NoticeItem[]) =
   const next = queue.then(async () => {
     const items = change(await readNotices(paths)).slice(0, KEEP)
     await mkdir(paths.cache, { recursive: true })
-    await writeFile(`${file(paths)}.tmp`, JSON.stringify(items, null, 2))
-    await renameWithRetry(`${file(paths)}.tmp`, file(paths))
+    await writeJsonFile(file(paths), items, { space: 2 })
     return items
   })
   queue = next.then(() => undefined, () => undefined)

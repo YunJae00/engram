@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, realpath, rmdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rmdir } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { artifactHref, fileWorkTools, renameWithRetry, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
+import { writeJsonFile, artifactHref, fileWorkTools, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
 import { artifactDirectory, ensureTaskFolder, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
@@ -246,7 +246,7 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
   await recordOwnCopies(cwd, result.steps, names, shown())
   const hashes = new Set((await readFile(twinsFile(paths, await realpath(cwd).catch(() => cwd)), 'utf8').catch(() => '')).split('\n').filter(Boolean).map(line => line.split('\0', 2).join('\0')))
   const named = await mentionedOutputs(cwd, shown(), since, oversized, artifactDirectory(paths), names, hashes)
-  if (JSON.stringify(names) !== before) await mkdir(dirname(file), { recursive: true }).then(() => writeFile(file, JSON.stringify(names))).catch(error => flog('native-tools', `hand-in names not saved: ${error instanceof Error ? error.message : String(error)}`))
+  if (JSON.stringify(names) !== before) await writeJsonFile(file, names).catch(error => flog('native-tools', `hand-in names not saved: ${error instanceof Error ? error.message : String(error)}`))
   for (const path of named) {
     try {
       const name = names[sourceKey(cwd, path)]!
@@ -297,8 +297,7 @@ export function rememberWorkFolder(paths: VaultPaths, channel: string, folder: s
     if (claims[channel] === target || [taskRoot(paths), legacyRoot(paths)].some(root => target === resolve(join(root, sanitized(channel))))) return
     claims[channel] = target
     await mkdir(join(paths.cache, 'work'), { recursive: true })
-    await writeFile(`${claimsFile(paths)}.tmp`, JSON.stringify(claims))
-    await renameWithRetry(`${claimsFile(paths)}.tmp`, claimsFile(paths))
+    await writeJsonFile(claimsFile(paths), claims)
   })
   claimWrites = pending.catch(() => undefined)
   return pending

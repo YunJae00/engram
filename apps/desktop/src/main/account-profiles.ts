@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { renameWithRetry } from 'core'
+import { writeJsonFile } from 'core'
 import type { AccountProfiles, AccountProvider } from '../shared/account-profiles.js'
 import { connectionEnvironment } from './brain-connections.js'
 
@@ -56,10 +56,8 @@ function profilePath(provider: AccountProvider, id: string): string {
   return join(root, id)
 }
 async function save(next: AccountProfiles): Promise<void> {
-  const pending = join(root, `${randomUUID()}.tmp`)
   await mkdir(root, { recursive: true })
-  await writeFile(pending, JSON.stringify({ ...next, systemPaths }), { mode: 0o600 })
-  await renameWithRetry(pending, join(root, 'profiles.json'))
+  await writeJsonFile(join(root, 'profiles.json'), { ...next, systemPaths }, { mode: 0o600 })
   state = next
 }
 export function addAccountProfile(provider: AccountProvider, name: string): Promise<AccountProfiles> {

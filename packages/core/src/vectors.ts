@@ -1,3 +1,4 @@
+import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -55,7 +56,7 @@ export async function saveVectorIndex(paths: VaultPaths, index: VectorIndex): Pr
   await mkdir(paths.cache, { recursive: true })
   const meta: VectorMeta = { model: index.model, dim: index.dim, ids: index.ids, digests: index.digests }
   await writeFile(join(paths.cache, BIN_FILE), Buffer.from(index.vectors.buffer, index.vectors.byteOffset, index.vectors.byteLength))
-  await writeFile(join(paths.cache, META_FILE), JSON.stringify(meta))
+  await writeJsonFile(join(paths.cache, META_FILE), meta)
 }
 
 export function staleForEmbedding(notes: Note[], index: VectorIndex): Note[] {

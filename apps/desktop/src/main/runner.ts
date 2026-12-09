@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { writeJsonFile, addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, readExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -180,7 +180,7 @@ async function seedKept(world: World, kept: NonNullable<EvalCase['kept']>): Prom
     })
     if (!facts.length) continue
     await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, `${id}.json`), JSON.stringify({ facts, turns: 0 }, null, 2))
+    await writeJsonFile(join(dir, `${id}.json`), { facts, turns: 0 }, { space: 2 })
   }
 }
 
@@ -200,7 +200,7 @@ async function seedTasks(world: World, kept: KeptTask[], now: Date): Promise<{ i
     if (one.old) {
       const file = join(world.paths.cache, 'bots.json'), stored = JSON.parse(await readFile(file, 'utf8')) as { bots: { tasks?: Record<string, unknown>[] }[] }
       for (const saved of stored.bots.flatMap(bot => bot.tasks ?? [])) if (saved['id'] === task.id) delete saved['since']
-      await writeFile(file, JSON.stringify(stored, null, 2))
+      await writeJsonFile(file, stored, { space: 2 })
     }
     made.push({ id: task.id, what: one.what, ...(one.time ? { time: one.time } : {}) })
   }
@@ -678,7 +678,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
   const end = personStopped ? 'done' : stop.signal.aborted ? 'stop' : trace?.end ?? 'error'
   const calls = { thinking: meter.thinking, rounds: meter.rounds[askedAt] ?? 0 }
   const host = { smallTierSilent: calls.thinking === 0, ...(one.maxRounds === undefined ? {} : { rounds: calls.rounds <= one.maxRounds }) }
-  await writeFile(join(out, `${one.id}.json`), JSON.stringify({ id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks: { ...checks, ...host }, calls, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, null, 2))
+  await writeJsonFile(join(out, `${one.id}.json`), { id: one.id, ...(before.length ? { before } : {}), ...trace, ...(turns.length ? { turns } : {}), ...(thread.length ? { thread } : {}), ...(far ? { farThread: far.history } : {}), end, site: log, checks: { ...checks, ...host }, calls, ...(parts.length ? { parts } : {}), ...(restarted ? { restarted } : {}), ...(error ? { error } : {}) }, { space: 2 })
   return { id: one.id, pass: !error && end === 'done' && Object.values({ ...checks, ...host }).every(Boolean), checks, host, firstMs: trace?.first?.ms ?? null, finalMs: one.as ? trace?.final.ms ?? 0 : doneMs || trace?.final.ms || 0, end, ...(error ? { error } : {}) }
 }
 

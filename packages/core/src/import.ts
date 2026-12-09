@@ -1,3 +1,4 @@
+import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
@@ -54,7 +55,7 @@ export async function loadAbsorbState(paths: VaultPaths): Promise<AbsorbState> {
 
 export async function saveAbsorbState(paths: VaultPaths, state: AbsorbState): Promise<void> {
   await mkdir(paths.cache, { recursive: true })
-  await writeFile(join(paths.cache, ABSORB_FILE), JSON.stringify(state))
+  await writeJsonFile(join(paths.cache, ABSORB_FILE), state)
 }
 
 interface ImportReport {

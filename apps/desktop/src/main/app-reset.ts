@@ -1,9 +1,10 @@
+import { writeJsonFile } from 'core'
 import { app, dialog, ipcMain, session, type BrowserWindow } from 'electron'
-import { lstat, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validatedWorkspaceRoots } from './workspaces.js'
 
-const RESET_FILES = ['settings.json', 'settings.json.tmp', 'connections.json', 'vaults.json', 'vault.json', 'activity-state.json', 'keeper-state.json', 'site-icons.json', 'window-state.json', 'list-window.json', 'main-window.json', 'room-window.json', 'rooms-seen.json', 'logs', 'tmp']
+const RESET_FILES = ['settings.json', 'settings.json.tmp', 'connections.json', 'vaults.json', 'vault.json', 'activity-state.json', 'keeper-state.json', 'site-icons.json', 'window-state.json', 'list-window.json', 'main-window.json', 'main-window.json.bak', 'room-window.json', 'room-window.json.bak', 'rooms-seen.json', 'rooms-seen.json.bak', 'logs', 'tmp']
 const markerPath = () => join(app.getPath('userData'), 'reset-request.json')
 
 async function resetTargets(): Promise<string[]> {
@@ -31,7 +32,7 @@ export function registerAppReset(window: () => BrowserWindow | null, restart: ()
         buttons: ['Cancel', 'Reset Openus'], defaultId: 0, cancelId: 0, noLink: true,
       })
       if (choice.response !== 1) return false
-      await writeFile(markerPath(), JSON.stringify({ roots }))
+      await writeJsonFile(markerPath(), { roots })
       setImmediate(restart)
       return true
     } finally { resetting = false }

@@ -1,5 +1,6 @@
+import { writeJsonFile } from 'core'
 import { app, type WebContents } from 'electron'
-import { readdir, rm, writeFile } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { flog } from './flog.js'
 
@@ -23,7 +24,7 @@ export function recordStalls(contents: WebContents): (ms: number) => void {
   const keep = async (held: number, profiles: unknown[]): Promise<void> => {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const names = profiles.map((_, index) => `renderer-stall-${stamp}-${index + 1}.cpuprofile`)
-    await Promise.all(profiles.map((profile, index) => writeFile(join(dir, names[index]!), JSON.stringify(profile))))
+    await Promise.all(profiles.map((profile, index) => writeJsonFile(join(dir, names[index]!), profile)))
     flog('renderer-stall', `${held}ms kept as ${names.join(', ')}`)
     const kept = (await readdir(dir)).filter(file => file.startsWith('renderer-stall-')).sort()
     for (const old of kept.slice(0, -KEPT)) await rm(join(dir, old), { force: true })

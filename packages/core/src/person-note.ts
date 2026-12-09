@@ -1,7 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from './json-file.js'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { forgetFactText, loadBotMemory, normalizeFact, PERSON_MEMORY, recordFacts } from './bot-memory.js'
-import { renameWithRetry } from './rename-with-retry.js'
 import { readNote, writeNote } from './notes.js'
 import type { Note } from './schema.js'
 import type { VaultPaths } from './vault.js'
@@ -55,7 +55,5 @@ async function sync(paths: VaultPaths, now: Date, forgotten: string[]): Promise<
     body,
   })
   await mkdir(paths.cache, { recursive: true })
-  const scratch = `${snapshot}.${process.pid}.tmp`
-  await writeFile(scratch, JSON.stringify(profileLines(body)))
-  await renameWithRetry(scratch, snapshot)
+  await writeJsonFile(snapshot, profileLines(body))
 }

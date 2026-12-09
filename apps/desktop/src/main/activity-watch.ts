@@ -1,10 +1,10 @@
 import { ProcessClient } from './process-client.js'
 import os from 'node:os'
-import { appendFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import { isScreen } from 'core'
+import { writeJsonFile, isScreen } from 'core'
 import { activityScript } from './activity-script.js'
 import { rememberAppPath } from './app-icons.js'
 import { flog } from './flog.js'
@@ -106,7 +106,7 @@ export function isActivityWatchEnabled(): boolean {
 }
 
 export async function setActivityWatchEnabled(enabled: boolean): Promise<void> {
-  await writeFile(stateFile(), JSON.stringify({ enabled })).catch(() => undefined)
+  await writeJsonFile(stateFile(), { enabled }).catch(() => undefined)
   if (enabled) startSampler()
   else stopActivityWatch()
 }

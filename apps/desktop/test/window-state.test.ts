@@ -6,9 +6,9 @@ vi.mock('electron', () => ({ app: { getPath: () => '/user-data' }, screen: {
   getPrimaryDisplay: () => ({ workArea: area }),
   getAllDisplays: () => [{ workArea: area }],
 } }))
-vi.mock('node:fs/promises', () => ({
-  readFile: async (path: string) => { reads.push(path); return JSON.stringify({ bounds: { x: 1, y: 2, width: 400, height: 700 } }) },
-  writeFile: async () => undefined,
+vi.mock('core', () => ({
+  readJsonFile: (path: string, read: (value: unknown) => unknown) => { reads.push(path); return read({ bounds: { x: 1, y: 2, width: 400, height: 700 } }) },
+  writeJsonFile: async () => undefined,
 }))
 import { keepWindowState, loadWindowState, MAIN_SIZE, placeWindow, ROOM_SIZE } from '../src/main/window-state.js'
 

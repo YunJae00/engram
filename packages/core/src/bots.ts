@@ -1,3 +1,4 @@
+import { writeJsonFile } from './json-file.js'
 import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -158,9 +159,7 @@ async function writeBotsFile(paths: VaultPaths, file: Record<string, unknown>): 
   await mkdir(paths.cache, { recursive: true })
   const target = botsPath(paths)
   await copyOnce(paths, target)
-  const scratch = `${target}.${process.pid}.tmp`
-  await writeFile(scratch, JSON.stringify(file, null, 2))
-  await renameWithRetry(scratch, target)
+  await writeJsonFile(target, file, { space: 2 })
 }
 
 const queues = new Map<string, Promise<unknown>>()

@@ -1,5 +1,6 @@
+import { writeJsonFile } from 'core'
 import { ipcMain } from 'electron'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FirstSetupDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'
@@ -24,7 +25,7 @@ const tell = (): void => { void current(vault).then(status => broadcast({ type: 
 
 export async function markFirstSetup(ctx: VaultContext): Promise<void> {
   progress = { phase: 'ai', done: 0, total: 0, startedAt: Date.now() }
-  if (!await exists(join(ctx.paths.cache, FILED))) await writeFile(join(ctx.paths.cache, PENDING), JSON.stringify({ at: new Date().toISOString() }))
+  if (!await exists(join(ctx.paths.cache, FILED))) await writeJsonFile(join(ctx.paths.cache, PENDING), { at: new Date().toISOString() })
   tell()
 }
 

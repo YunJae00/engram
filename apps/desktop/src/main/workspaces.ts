@@ -1,7 +1,7 @@
-import { renameWithRetry } from 'core'
+import { writeJsonFile } from 'core'
 import { app, dialog, shell } from 'electron'
 import { randomBytes } from 'node:crypto'
-import { lstat, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 
 interface WorkspaceInfo {
@@ -65,9 +65,7 @@ async function loadRegistry(): Promise<Registry> {
 }
 
 async function saveRegistry(reg: Registry): Promise<void> {
-  const pending = `${registryPath()}.${newId()}.tmp`
-  await writeFile(pending, JSON.stringify(reg, null, 2))
-  await renameWithRetry(pending, registryPath())
+  await writeJsonFile(registryPath(), reg, { space: 2 })
 }
 
 async function deletionRoot(vault: WorkspaceInfo, reg: Registry): Promise<string | null> {

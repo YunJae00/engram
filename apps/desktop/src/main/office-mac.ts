@@ -1,12 +1,12 @@
 import { app } from 'electron'
 import { execFile } from 'node:child_process'
 import { constants, existsSync } from 'node:fs'
-import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { OFFICE_CLOSED, type OfficeOp } from 'core'
+import { writeJsonFile, OFFICE_CLOSED, type OfficeOp } from 'core'
 import { planOfficeEdits, type OfficeText } from './office-edit-plan.js'
 import { DesktopHost } from './desktop-host.js'
 
@@ -54,7 +54,7 @@ export async function macOfficeRequest(op: OfficeOp, args: Record<string, unknow
     controller.signal.throwIfAborted()
     assertActive?.()
     const file = join(directory, 'request.json')
-    await writeFile(file, JSON.stringify({ op: operation, args: input }), { mode: 0o600 })
+    await writeJsonFile(file, { op: operation, args: input }, { mode: 0o600 })
     const output = await new Promise<string>((resolve, reject) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', script(), file],
       { encoding: 'utf8', timeout: 90_000, maxBuffer: 2_000_000, signal: controller.signal }, (error, stdout, stderr) => {
         if (error) reject(new Error(`Office automation failed: ${stderr.trim() || error.message}. Read the document before retrying a write; changes may be partial.`))

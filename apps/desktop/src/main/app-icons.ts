@@ -1,10 +1,10 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from 'core'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app } from 'electron'
 
 const file = (): string => join(app.getPath('userData'), 'app-paths.json')
 let paths: Promise<Record<string, string>> | null = null
-let saving: Promise<void> = Promise.resolve()
 const icons = new Map<string, Promise<string | undefined>>()
 
 function known(): Promise<Record<string, string>> {
@@ -24,6 +24,5 @@ export async function rememberAppPath(name: string, path: string): Promise<void>
   held[key] = path
   icons.delete(`${key}:true`)
   icons.delete(`${key}:false`)
-  saving = saving.then(() => writeFile(file(), JSON.stringify(held)), () => writeFile(file(), JSON.stringify(held)))
-  await saving
+  await writeJsonFile(file(), held)
 }

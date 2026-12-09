@@ -1,3 +1,4 @@
+import { writeJsonFile } from '../json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -98,7 +99,7 @@ export class JobRunner {
       entries.sort((a, b) => (a[1].at < b[1].at ? 1 : -1))
       journal = Object.fromEntries(entries.slice(0, JOURNAL_MAX))
     }
-    await writeFile(this.journalPath(), JSON.stringify(journal, null, 2))
+    await writeJsonFile(this.journalPath(), journal, { space: 2 })
   }
 
   private async pruneLogs(): Promise<void> {

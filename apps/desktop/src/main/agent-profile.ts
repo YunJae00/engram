@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from 'core'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { flog } from './flog.js'
 
@@ -31,6 +32,6 @@ export async function markAgentProfile(profileDir: string): Promise<void> {
   profile['name'] = PROFILE_NAME
   Object.assign(theme, THEME)
   await mkdir(join(profileDir, 'Default'), { recursive: true })
-  await writeFile(file, JSON.stringify(prefs))
+  await writeJsonFile(file, prefs)
   flog('agent-browser', 'profile marked as the agent window')
 }

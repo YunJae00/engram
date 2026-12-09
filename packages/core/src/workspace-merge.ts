@@ -1,3 +1,4 @@
+import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { appendFile, copyFile, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -39,9 +40,7 @@ async function readJson(path: string): Promise<unknown> {
 
 async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(join(path, '..'), { recursive: true })
-  const scratch = `${path}.${process.pid}.merge.tmp`
-  await writeFile(scratch, JSON.stringify(value, null, 2))
-  await renameWithRetry(scratch, path)
+  await writeJsonFile(path, value, { space: 2 })
 }
 
 async function names(dir: string): Promise<string[]> {

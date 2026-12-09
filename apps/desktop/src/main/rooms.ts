@@ -1,6 +1,4 @@
-import { listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListRows, type VaultPaths } from 'core'
-import { readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readJsonFile, writeJsonFile, listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 
@@ -10,14 +8,14 @@ export interface RoomSeen { since: string; seen: Map<string, string>; file?: str
 
 export const roomSeen = (now = new Date()): RoomSeen => ({ since: now.toISOString(), seen: new Map() })
 
-const keep = (seen: RoomSeen): Promise<void> => seen.file ? writeFile(seen.file, JSON.stringify({ since: seen.since, seen: Object.fromEntries(seen.seen) })).catch(() => undefined) : Promise.resolve()
+const keep = (seen: RoomSeen): Promise<void> => seen.file ? writeJsonFile(seen.file, { since: seen.since, seen: Object.fromEntries(seen.seen) }, { backup: true }).catch(() => undefined) : Promise.resolve()
 
 export function storedSeen(file: string, now = new Date()): RoomSeen {
-  try {
-    const stored = JSON.parse(readFileSync(file, 'utf8')) as { since: string; seen: Record<string, string> }
-    if (typeof stored.since === 'string' && stored.seen && typeof stored.seen === 'object') return { since: stored.since, seen: new Map(Object.entries(stored.seen).filter(([, key]) => typeof key === 'string')), file }
-  } catch {
-  }
+  const kept = readJsonFile(file, value => {
+    const stored = value as { since?: unknown; seen?: unknown } | null
+    return typeof stored?.since === 'string' && stored.seen && typeof stored.seen === 'object' ? { since: stored.since, seen: new Map(Object.entries(stored.seen).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), file } : undefined
+  })
+  if (kept) return kept
   const fresh = { ...roomSeen(now), file }
   void keep(fresh)
   return fresh

@@ -1,8 +1,7 @@
 import { app, net, safeStorage } from 'electron'
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry } from 'core'
+import { writeJsonFile } from 'core'
 import type { BrainConnectionDto, BrainConnectionInput, BrainConnectionProvider } from '../shared/types.js'
 import { flog } from './flog.js'
 import { activeAccountProfile } from './account-profiles.js'
@@ -51,9 +50,7 @@ export async function loadBrainConnections(): Promise<Store> {
 
 async function save(store: Store): Promise<void> {
   await mkdir(app.getPath('userData'), { recursive: true })
-  const pending = `${path()}.${randomUUID()}.tmp`
-  await writeFile(pending, JSON.stringify(store, null, 2), { mode: 0o600 })
-  await renameWithRetry(pending, path())
+  await writeJsonFile(path(), store, { space: 2, mode: 0o600 })
   cache = store
 }
 

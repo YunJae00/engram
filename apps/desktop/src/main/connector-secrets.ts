@@ -1,7 +1,7 @@
 import { safeStorage } from 'electron'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ConnectorError, renameWithRetry, type VaultPaths } from 'core'
+import { writeJsonFile, ConnectorError, type VaultPaths } from 'core'
 import type { SecretStore } from './connectors.js'
 
 function seal(value: string): string {
@@ -21,9 +21,7 @@ export function connectorSecrets(paths: VaultPaths, name = 'connector-sign-ins.j
       const kept = await read()
       work(kept)
       await mkdir(paths.cache, { recursive: true })
-      const scratch = `${file}.${process.pid}.tmp`
-      await writeFile(scratch, JSON.stringify(kept))
-      await renameWithRetry(scratch, file)
+      await writeJsonFile(file, kept)
     })
     queue = next.catch(() => undefined)
     return next

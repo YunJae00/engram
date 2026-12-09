@@ -89,7 +89,7 @@ it('any turn stored in the room the person has in front counts as seen, in an ow
   expect(changed).toContain(friend)
 })
 
-it('unread counts are kept on disk: a restart reads them back, a looked-at room stays read, and an install with no file starts all-read', async () => {
+it('unread counts are kept on disk: a restart reads them back, a looked-at room stays read, an unreadable file is read from the state before it, and an install with no state starts all-read', async () => {
   const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
   const file = resolve(await mkdtemp(resolve('tmp/list-seen-')), 'rooms-seen.json')
   const read = await createBot(paths, { name: '나래' }), left = await createBot(paths, { name: '미르' })
@@ -104,6 +104,10 @@ it('unread counts are kept on disk: a restart reads them back, a looked-at room 
   expect(again.since).toBe(first.since)
   expect(await counts(again)).toEqual({ [read.id]: 0, [left.id]: 1 })
   writeFileSync(file, '{broken')
+  const before = storedSeen(file, new Date(at(40)))
+  expect(before.since).toBe(first.since)
+  expect(await counts(before)).toEqual({ [read.id]: 1, [left.id]: 1 })
+  for (const one of [file, `${file}.bak`]) writeFileSync(one, '{broken')
   expect(await counts(storedSeen(file, new Date(at(40))))).toEqual({ [read.id]: 0, [left.id]: 0 })
 })
 
@@ -143,4 +147,23 @@ it('the room shown in the main window is seen only while that window has the per
   expect(showInMain(shownBot.id)).toBe(true)
   expect(showInMain(null)).toBe(true)
   expect(roomFocused(shownBot.id)).toBe(false)
+})
+
+it('rooms looked at in the same moment are all kept across a restart, and a seen file that turns unreadable falls back to the state before it', async () => {
+  const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
+  const file = resolve(paths.cache, 'rooms-seen.json')
+  const names = ['라온', '다솜', '가람', '마루', '나래', '보람', '새론', '아름']
+  const bots = await Promise.all(names.map(name => createBot(paths, { name })))
+  const seen = storedSeen(file, new Date(at(0)))
+  for (const [index, bot] of bots.entries()) await appendBotTurn(paths, bot.id, { role: 'assistant', text: `${'장바구니 목록이에요. '.repeat((names.length - index) * 200)}`, at: at(index + 1) })
+  await Promise.all(bots.map(bot => lookAt(paths, seen, bot.id)))
+  expect([...storedSeen(file).seen.keys()].sort()).toEqual(bots.map(bot => bot.id).sort())
+  await appendBotTurn(paths, bots[0]!.id, { role: 'assistant', text: '우유는 빼 뒀어요.', at: at(20) })
+  await lookAt(paths, seen, bots[0]!.id)
+  writeFileSync(file, readFileSync(file, 'utf8').slice(0, 30))
+  const back = storedSeen(file, new Date(at(40)))
+  expect(back.since).toBe(at(0))
+  expect(back.seen.size).toBe(names.length)
+  const unread = (await readList(paths, [], [], back)).people[0]!.rows.map(row => row.unread)
+  expect(unread.reduce((sum, count) => sum + count, 0)).toBe(1)
 })

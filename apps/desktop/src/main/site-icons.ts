@@ -1,5 +1,6 @@
+import { writeJsonFile } from 'core'
 import { app, net } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const icons = new Map<string, Promise<string | null>>()
@@ -22,7 +23,7 @@ async function persist(disk: Map<string, string>): Promise<void> {
   const file = cacheFile()
   if (!file) return
   while (disk.size > DISK_CAP) disk.delete(disk.keys().next().value!)
-  await writeFile(file, JSON.stringify(Object.fromEntries(disk))).catch(() => undefined)
+  await writeJsonFile(file, Object.fromEntries(disk)).catch(() => undefined)
 }
 
 export async function siteIcon(origin: string): Promise<string | null> {

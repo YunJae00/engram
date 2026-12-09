@@ -1,8 +1,8 @@
 import { withModelCallContext } from './model-call-metrics.js'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import {
+import { writeJsonFile,
   distillPrompt,
   ENGINE_BUDGETS,
   engineBackoff,
@@ -50,7 +50,7 @@ async function readState(): Promise<KeeperState> {
 
 async function writeState(patch: Partial<KeeperState>): Promise<void> {
   const next = { ...(await readState()), ...patch }
-  await writeFile(stateFile(), JSON.stringify(next)).catch(() => undefined)
+  await writeJsonFile(stateFile(), next).catch(() => undefined)
 }
 
 async function collectResult(engine: Engine, prompt: string, workdir: ReturnType<typeof engineCwd>): Promise<string | null> {

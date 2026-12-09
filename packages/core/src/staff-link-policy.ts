@@ -1,9 +1,9 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from './json-file.js'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadBots } from './bots.js'
 import { employees } from './company-tools.js'
 import { TEAM_MAX_DEPTH } from './delegated-tasks.js'
-import { renameWithRetry } from './rename-with-retry.js'
 import type { VaultPaths } from './vault.js'
 
 export interface LinkRule { from: string; to: string; days?: number[]; hours?: { from: number; to: number }; perHour?: number; approve?: true }
@@ -86,9 +86,8 @@ export function changeLinks<T>(paths: VaultPaths, work: (links: StaffLinks) => T
     const links: StaffLinks = { rules: raw.rules.filter(validRule), log: raw.log.filter(validExchange) }
     const out = await work(links)
     await mkdir(paths.cache, { recursive: true })
-    const target = file(paths), scratch = `${target}.${process.pid}.tmp`
-    await writeFile(scratch, JSON.stringify({ rules: [...links.rules, ...raw.rules.filter(r => !validRule(r))], log: [...raw.log.filter(e => !validExchange(e)), ...links.log].slice(-LOG_KEEP) }, null, 2))
-    await renameWithRetry(scratch, target)
+    const target = file(paths)
+    await writeJsonFile(target, { rules: [...links.rules, ...raw.rules.filter(r => !validRule(r))], log: [...raw.log.filter(e => !validExchange(e)), ...links.log].slice(-LOG_KEEP) }, { space: 2 })
     return out
   })
   queue = next.catch(() => undefined)

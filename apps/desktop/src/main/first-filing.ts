@@ -1,7 +1,7 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { engineBackoff, prepareInitialFiling, readWorkMap } from 'core'
+import { writeJsonFile, engineBackoff, prepareInitialFiling, readWorkMap } from 'core'
 import { flog } from './flog.js'
 import { noteRunOutcome, revalidateEngines } from './engine-health.js'
 import { loadSettings } from './settings.js'
@@ -67,7 +67,7 @@ export function startFirstFiling(ctx: VaultContext, exclusive: (signal: AbortSig
     for (let attempt = 0; ; attempt++) {
       try {
         await exclusive(signal, () => fileOnce(ctx, signal))
-        await writeFile(marker, JSON.stringify({ at: new Date().toISOString() }))
+        await writeJsonFile(marker, { at: new Date().toISOString() })
         await firstSetupDone(ctx)
         onFiled?.()
         return

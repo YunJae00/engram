@@ -1,6 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { writeJsonFile } from './json-file.js'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry } from './rename-with-retry.js'
 import { routineTask } from './routine-task.js'
 import type { TurnStep } from './routine-record.js'
 import type { VaultPaths } from './vault.js'
@@ -54,9 +54,7 @@ export function recordPlaybook(paths: VaultPaths, goal: string, steps: TurnStep[
     if (earlier >= 0) kept.splice(earlier, 1)
     kept.push({ goal: task.goal, urls: task.urls, method: task.method, at: now.toISOString(), count })
     await mkdir(paths.cache, { recursive: true })
-    const scratch = `${file(paths)}.${process.pid}.tmp`
-    await writeFile(scratch, JSON.stringify(kept.slice(-KEEP)))
-    await renameWithRetry(scratch, file(paths))
+    await writeJsonFile(file(paths), kept.slice(-KEEP))
     return true
   })
   queue = next.catch(() => undefined)

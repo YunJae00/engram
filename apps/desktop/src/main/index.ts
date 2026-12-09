@@ -1,4 +1,4 @@
-import { createPidLedger, engineCwd, isFriendLink, joinTeam, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
+import { writeJsonFile, createPidLedger, engineCwd, isFriendLink, joinTeam, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
 import { app, BrowserWindow, crashReporter, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -458,7 +458,7 @@ async function runImportTypeMigration(ctx: VaultContext): Promise<void> {
   if (flags['importedTypeInference']) return
   try {
     const changed = await reclassifyImported(ctx.paths)
-    await writeFile(marker, JSON.stringify({ ...flags, importedTypeInference: true }))
+    await writeJsonFile(marker, { ...flags, importedTypeInference: true })
     if (changed > 0) broadcast({ type: 'vault:changed' })
   } catch (err) {
     console.error('import-type migration failed (non-fatal):', err)

@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { writeJsonFile } from './json-file.js'
+import { createHash } from 'node:crypto'
 import { cp, lstat, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import matter from 'gray-matter'
@@ -6,7 +7,6 @@ import { noteTitle } from './schema.js'
 import type { Note } from './schema.js'
 import type { VaultPaths } from './vault.js'
 import { extractJson } from './engine/types.js'
-import { renameWithRetry } from './rename-with-retry.js'
 import type { AgentLoopResult } from './agent-loop.js'
 import { contentWords } from './search-template.js'
 import { outside } from './outside.js'
@@ -73,9 +73,7 @@ export async function readSkillsLedger(paths: VaultPaths): Promise<SkillsLedger>
 export async function writeSkillsLedger(paths: VaultPaths, ledger: SkillsLedger): Promise<void> {
   await mkdir(join(paths.workspace, '.engram'), { recursive: true })
   const file = ledgerFile(paths)
-  const temporary = `${file}.${randomUUID()}.tmp`
-  await writeFile(temporary, JSON.stringify(ledger, null, 2))
-  await renameWithRetry(temporary, file)
+  await writeJsonFile(file, ledger, { space: 2 })
 }
 
 function sourceHash(notes: Note[]): string {
