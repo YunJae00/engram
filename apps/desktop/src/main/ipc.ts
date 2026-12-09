@@ -167,6 +167,7 @@ import type {
   NoteDto,
   SweepReportDto,
 } from '../shared/types.js'
+import { holdWaiting, stillWaiting } from './waiting-events.js'
 import { broadcast, tapBroadcast, engineDto, markEngineOk, noteEngineFailure, noteRunOutcome, revalidateEngines } from './engine-health.js'
 import { semanticQuery, semanticQueryIfLive } from './semantic.js'
 import { syncSessionContext } from './session-context.js'
@@ -702,6 +703,13 @@ export function registerIpc(ctx: VaultContext): void {
     room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
+  tapBroadcast(holdWaiting)
+  ipcMain.handle('events:waiting', event => {
+    for (const waiting of stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
+      : one.type === 'routine:wall' ? routineWallWaiters.has(one.routineId)
+      : one.type === 'routine:submit' ? routineSubmitWaiters.has(one.routineId)
+      : runningRoutineIds.has(one.routineId))) event.sender.send('engram:event', waiting)
+  })
   onRoomFocus(room => { void warmLead(room); void look(room).then(() => broadcast({ type: 'room:changed', room })) })
   onRoomWindows(rooms => broadcast({ type: 'room:window', rooms }))
   hearLink = async link => {

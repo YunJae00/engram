@@ -3,19 +3,20 @@ import type { EngramEvent } from '../src/shared/types.js'
 import { t } from '../src/renderer/src/i18n.js'
 
 const fake = vi.hoisted(() => ({
-  effect: undefined as (() => (() => void)) | undefined,
+  effects: [] as (() => (() => void) | void)[],
   event: undefined as ((event: EngramEvent) => void) | undefined,
   api: {
     vaultReady: vi.fn(async () => false),
     brainFabric: vi.fn(async () => ({ edges: [] })),
     onEvent: vi.fn(),
+    eventsWaiting: vi.fn(async () => {}),
   },
 }))
-vi.mock('react', () => ({ useEffect: (effect: () => (() => void)) => { fake.effect = effect } }))
+vi.mock('react', () => ({ useEffect: (effect: () => (() => void) | void) => { fake.effects.push(effect) } }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
 import { useAppEvents } from '../src/renderer/src/lib/useAppEvents.js'
 
-afterEach(() => { vi.useRealTimers(); vi.clearAllMocks() })
+afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); fake.effects.length = 0 })
 
 it('coalesces graph refreshes during note bursts and cancels them on unmount', async () => {
   vi.useFakeTimers()
@@ -37,7 +38,9 @@ it('coalesces graph refreshes during note bursts and cancels them on unmount', a
     },
   }
   useAppEvents(options)
-  const cleanup = fake.effect!()
+  const [cleanup] = fake.effects.map(effect => effect()) as [() => void]
+  expect(fake.api.eventsWaiting).toHaveBeenCalledOnce()
+  expect(fake.api.onEvent.mock.invocationCallOrder[0]).toBeLessThan(fake.api.eventsWaiting.mock.invocationCallOrder[0]!)
   const delta = () => fake.event!({ type: 'notes:delta', upserts: [], removed: [] })
   for (let i = 0; i < 100; i++) delta()
   expect(fake.api.brainFabric).not.toHaveBeenCalled()

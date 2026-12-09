@@ -50,7 +50,7 @@ export class MockEngine implements Engine {
       return
     }
     const kind = jobKindOf(job.prompt) ?? /^JOB: (\S+)/m.exec(job.prompt)?.[1] ?? 'default'
-    const canned = this.responses[kind] ?? this.responses['default']
+    const canned = (job.tier === 'big' ? this.responses[`${kind}.big`] : undefined) ?? this.responses[kind] ?? this.responses['default']
     if (canned === undefined) {
       yield { type: 'error', message: `mock: no canned response for job kind "${kind}"` }
       return

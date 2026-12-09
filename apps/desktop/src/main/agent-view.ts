@@ -24,6 +24,13 @@ interface Mirror {
 
 let mirror: Mirror | null = null
 let viewers = 0
+const looked = new Set<string>()
+let standIn: string | null = null
+
+function viewLane(): string {
+  const chosen = activeLaneName()
+  return !lanePage(chosen) && standIn && lanePage(standIn) ? standIn : chosen
+}
 const QUIET_MS = 1_500
 
 async function shoot(m: Mirror, now = false): Promise<void> {
@@ -53,8 +60,8 @@ async function shoot(m: Mirror, now = false): Promise<void> {
   }
 }
 
-function say(on: boolean): void {
-  broadcast({ type: 'agent:live', on, lane: activeLaneName(), ...(on && mirror ? { url: mirror.page.url(), lane: mirror.lane } : {}) })
+function say(on: boolean, lane = viewLane()): void {
+  broadcast({ type: 'agent:live', on, lane, ...(on && mirror ? { url: mirror.page.url(), lane: mirror.lane } : {}) })
 }
 
 async function stream(m: Mirror, on: boolean): Promise<void> {
@@ -92,10 +99,10 @@ let following: Promise<void> = Promise.resolve()
 let followGeneration = 0
 
 function follow(page: Page): Promise<void> {
-  if (page !== lanePage(activeLaneName())) return Promise.resolve()
+  if (page !== lanePage(viewLane())) return Promise.resolve()
   const generation = ++followGeneration
   following = following.catch(() => undefined).then(async () => {
-    if (generation !== followGeneration || page !== lanePage(activeLaneName()) || page.isClosed()) return
+    if (generation !== followGeneration || page !== lanePage(viewLane()) || page.isClosed()) return
     await followNow(page, generation)
   })
   return following
@@ -109,12 +116,12 @@ async function followNow(page: Page, generation: number): Promise<void> {
   } catch {
     return
   }
-  if (generation !== followGeneration || page !== lanePage(activeLaneName()) || page.isClosed()) {
+  if (generation !== followGeneration || page !== lanePage(viewLane()) || page.isClosed()) {
     await cdp.detach().catch(() => undefined)
     return
   }
   const size = page.viewportSize() ?? { width: 1280, height: 860 }
-  const m: Mirror = { page, cdp, lane: laneOf(page) ?? activeLaneName(), width: size.width, height: size.height, streaming: false, streamRevision: 0, painted: 0, shooting: false, again: false }
+  const m: Mirror = { page, cdp, lane: laneOf(page) ?? viewLane(), width: size.width, height: size.height, streaming: false, streamRevision: 0, painted: 0, shooting: false, again: false }
   mirror = m
   const navigated = (frame: Frame) => {
     if (mirror === m && frame === page.mainFrame()) say(true)
@@ -122,9 +129,9 @@ async function followNow(page: Page, generation: number): Promise<void> {
   const closed = () => {
     if (mirror !== m) return
     void drop().then(() => {
-      const next = lanePage(activeLaneName())
+      const lane = viewLane(), next = lanePage(lane)
+      if (lane !== m.lane || !next) say(false, m.lane)
       if (next) void follow(next)
-      else say(false)
     })
   }
   page.on('framenavigated', navigated)
@@ -143,7 +150,8 @@ export function startAgentView(): void {
     if (lane) touched.set(lane, Date.now())
   })
   watchAgentPages((page, lane) => {
-    if (lane === activeLaneName()) void follow(page)
+    if (lane && looked.has(lane) && !lanePage(activeLaneName())) standIn = lane
+    if (lane === viewLane()) void follow(page)
   })
   setPointerSink((page, x, y, kind) => {
     if (mirror?.page === page) broadcast({ type: 'agent:pointer', x, y, kind })
@@ -157,7 +165,10 @@ export function touchedAt(lane: string): number {
 }
 
 export async function lookAtLane(lane: string): Promise<{ on: boolean; url?: string }> {
+  const shown = viewLane()
+  if (lanePage(shown)) standIn = shown
   setActiveLane(lane)
+  looked.add(lane)
   const page = lanePage(lane)
   if (mirror?.page === page && page) return { on: true, url: page.url() }
   if (page) {
@@ -165,6 +176,7 @@ export async function lookAtLane(lane: string): Promise<{ on: boolean; url?: str
     if (mirror?.page === page) void shoot(mirror, true)
     return { on: true, url: page.url() }
   }
+  if (lanePage(viewLane())) return { on: false }
   ++followGeneration
   await drop()
   say(false)
@@ -173,9 +185,10 @@ export async function lookAtLane(lane: string): Promise<{ on: boolean; url?: str
 
 export async function resetLaneView(lane: string): Promise<void> {
   const page = lanePage(lane)
+  const viewed = lane === viewLane()
   if (page && mirror?.page === page) await drop()
   await resetLane(lane)
-  if (lane === activeLaneName()) say(false)
+  if (viewed) say(false)
 }
 
 export function laneState(lane: string): { on: boolean; url?: string } {
@@ -204,12 +217,12 @@ const BUTTON = { left: 'left', right: 'right', middle: 'middle', none: 'none' } 
 
 export async function agentViewInput(input: AgentInputDto, lane: string): Promise<void> {
   const m = mirror
-  if (!m || m.lane !== lane || activeLaneName() !== lane) return
+  if (!m || m.lane !== lane || viewLane() !== lane) return
   const hands = input.kind === 'key' || input.kind === 'text' || (input.kind === 'mouse' && (input.type === 'pressed' || input.type === 'released'))
-  if (hands) touched.set(laneOf(m.page) ?? activeLaneName(), Date.now())
+  if (hands) touched.set(laneOf(m.page) ?? viewLane(), Date.now())
   try {
     await withPreviewInput(m.page, async () => {
-      if (mirror !== m || activeLaneName() !== lane || m.page.isClosed()) return
+      if (mirror !== m || viewLane() !== lane || m.page.isClosed()) return
       if (input.kind === 'mouse') {
         const size = m.page.viewportSize() ?? { width: m.width, height: m.height }
         const x = Math.round(Math.min(1, Math.max(0, input.x)) * size.width)
@@ -222,7 +235,7 @@ export async function agentViewInput(input: AgentInputDto, lane: string): Promis
         if (input.type === 'wheel') {
           await m.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, modifiers: input.modifiers ?? 0 })
           await painted()
-          if (mirror !== m || activeLaneName() !== lane || m.page.isClosed()) return
+          if (mirror !== m || viewLane() !== lane || m.page.isClosed()) return
         }
         await m.cdp.send('Input.dispatchMouseEvent', {
           type,
@@ -248,7 +261,7 @@ export async function agentViewInput(input: AgentInputDto, lane: string): Promis
         await m.cdp.send('Input.insertText', { text: input.text })
       }
     })
-    if (input.kind === 'mouse' && input.type === 'wheel' && mirror === m && activeLaneName() === lane) await shoot(m, true)
+    if (input.kind === 'mouse' && input.type === 'wheel' && mirror === m && viewLane() === lane) await shoot(m, true)
   } catch (err) {
     flog('agent-view', `input failed: ${String(err instanceof Error ? err.message : err).slice(0, 120)}`)
   }

@@ -247,4 +247,5 @@ export function useAppEvents(options: AppEventsOptions): void {
       }
     }
   }, [refresh, refreshCardsInboxSoon, refreshPendingSoon, schedulePublish])
+  useEffect(() => { void api.eventsWaiting().catch(() => undefined) }, [])
 }

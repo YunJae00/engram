@@ -118,6 +118,7 @@ if (process.env['ENGRAM_DISABLE_GPU'] === '1') {
 
 const isDev = !!process.env['ELECTRON_RENDERER_URL']
 const isHidden = process.env['ENGRAM_HIDDEN'] === '1'
+if (isHidden) for (const off of ['disable-renderer-backgrounding', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(off)
 if (friendLoopback()) app.commandLine.appendSwitch('allow-loopback-in-peer-connection')
 
 let mainWin: BrowserWindow | null = null

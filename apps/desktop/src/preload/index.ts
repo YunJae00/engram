@@ -71,6 +71,7 @@ const api: EngramApi = {
   brainFabric: () => ipcRenderer.invoke('brain:fabric'),
   chatAbort: (channel?: string, said?: string) => ipcRenderer.invoke('chat:abort', channel, said),
   chatActive: () => ipcRenderer.invoke('chat:active'),
+  eventsWaiting: () => ipcRenderer.invoke('events:waiting'),
   chatQueued: (botId: string, pending: boolean) => ipcRenderer.invoke('chat:queued', botId, pending),
   chatSay: (channel: string, text: string) => ipcRenderer.invoke('chat:say', channel, text),
   botsList: () => ipcRenderer.invoke('bots:list'),
