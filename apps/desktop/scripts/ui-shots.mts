@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, initVault, keepFriend, loadBots, resetBotsToV2, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, createTask, initVault, keepFriend, loadBots, ownerCard, resetBotsToV2, shareItem, updateTask, type VaultPaths } from 'core'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
@@ -131,9 +131,12 @@ async function mainShots(): Promise<void> {
   await say(seoyeon.id, 12, [{ role: 'user', text: '이번 주 새로 나온 협업 도구 소식 있어?' }, { role: 'assistant', text: '두 곳이 새 기능을 냈어요. 표로 정리했어요.' }, { role: 'assistant', text: '한 곳은 가격도 바뀌었어요.' }])
   await say(doyun.id, 60 * 26, [{ role: 'assistant', text: '회의록 요약본 만들어 뒀어요.' }, { role: 'user', text: '워드 파일로도 하나 만들어 줘' }])
   const haneul = await friendRoom(paths, '하늘', '하람'), dam = await friendRoom(paths, '담이', '소담')
-  const book = JSON.parse(await readFile(join(paths.cache, 'friends.json'), 'utf8')) as { friends: { owner: string; card?: unknown }[] }
-  book.friends.find(friend => friend.owner === '하람')!.card = { bots: [{ id: '', name: '하늘', lead: true }, { id: 'bot-bada', name: '바다' }], scopes: ['work'] }
+  const book = JSON.parse(await readFile(join(paths.cache, 'friends.json'), 'utf8')) as { friends: { id: string; owner: string; card?: unknown }[] }
+  const haram = book.friends.find(friend => friend.owner === '하람')!
+  haram.card = { bots: [{ id: '', name: '하늘', lead: true }, { id: 'bot-bada', name: '바다' }], scopes: ['work'] }
   await writeFile(join(paths.cache, 'friends.json'), JSON.stringify(book))
+  await shareItem(paths, { title: '출시 일정표', text: '1월 둘째 주 출시, 셋째 주 회고', file: { name: '출시 일정.xlsx' }, to: 'all' }, new Date())
+  await shareItem(paths, { title: '휴가 날짜', text: '12월 22일부터 26일까지 쉬어요.', to: [haram.id], ask: true }, new Date())
   await say(haneul, 48, [{ role: 'user', text: '하람 님 이번 주 배포 준비 어디까지 됐어?' }, { role: 'assistant', text: '검수까지 끝났고, 목요일에 올릴 예정이에요.' }])
   await say(`${haneul}-bot-bada`, 60 * 50, [{ role: 'assistant', text: '디자인 시안은 금요일에 공유한대요.' }])
   await say(dam, 60 * 24 * 9, [{ role: 'user', text: '소담 님 다음 주 휴가야?' }, { role: 'assistant', text: '네, 수요일부터 금요일까지 쉬어요.' }])
@@ -169,6 +172,13 @@ async function mainShots(): Promise<void> {
   await page.getByTestId(`list-row-${haneul}`).locator('.list-row-face').click()
   await shoot(page, 'main-profile-friend', MAIN)
   await page.keyboard.press('Escape')
+
+  const card = await createTask(paths, '하늘', haneul)
+  await updateTask(paths, card.id, task => { task.state = 'running'; task.approvals.push({ id: 'owner-1', words: '휴가 날짜를 알려줘도 될까요?', host: '', url: ownerCard('하람', '휴가 날짜'), at: new Date().toISOString() }) })
+  await everyWindow({ type: 'tasks:changed' })
+  await page.getByTestId(`list-row-${haneul}`).click()
+  await page.getByTestId('task-approval-owner-1').waitFor()
+  await shoot(page, 'main-owner-card', MAIN)
 
   await shoot(page, 'main-narrow', LIST)
   const room = await roomWindow(app, seoyeon.id)
