@@ -453,7 +453,7 @@ export const ko4 = {
   'pill.atWork': '{app}에서 일하는 중',
   'pill.using': '컴퓨터에서 일하는 중',
   'pill.mouseYours': '마우스는 그대로 쓰셔도 돼요 · Esc로 멈춤',
-  'pill.planning': '다음 할 일을 정하는 중 · Esc로 직접 하기',
+  'pill.planning': '이어서 할 동작을 고르는 중 · Esc로 직접 하기',
   'pill.takeOver': 'Esc로 직접 하기',
   'pill.tookOver': '직접 하고 계세요',
   'pill.waiting': '손을 멈추면 이어서 할게요',
