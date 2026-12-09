@@ -85,6 +85,29 @@ describe('avatar', () => {
     expect(rules.join('\n')).not.toMatch(/animation|transition|gradient|box-shadow|border:|#[0-9a-f]{3,8}\b/i)
   })
 
+  it('gives one bot the same colour in its list row, its room chip, its bubbles and its empty room, because each passes the bot\'s id as the seed', () => {
+    const read = (file: string) => readFileSync(join(SRC, file), 'utf8')
+    expect(read('list/ListWindow.tsx')).toContain('<Avatar name={row.name} seed={row.room}')
+    expect(read('list/Sheets.tsx')).toContain('<Avatar name={row.name} seed={row.room}')
+    expect(read('views/RoomView.tsx')).toContain('<Avatar name={row.name} seed={row.room}')
+    expect(read('views/RoomView.tsx')).toMatch(/const self: Speaker \| undefined = bot \? \{ id: bot\.id, /)
+    expect(read('components/BotMessages.tsx')).toContain('<Avatar name={speaker.name} seed={speaker.id}')
+    expect(read('components/BotEmpty.tsx')).toContain('<Avatar name={bot.name} seed={bot.id}')
+    const hues = [20, 28, 40, 72].map(size => /data-hue="(\d)"/.exec(render({ seed: 'bot-shared', size: size as 20 | 28 | 40 | 72 }))![1])
+    expect(new Set(hues).size).toBe(1)
+  })
+
+  it('sizes the initial to sit inside its circle at every size', () => {
+    const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
+    for (const size of SIZES) {
+      const font = Number(new RegExp(`\\.avatar\\[data-size='${size}'\\] \\{[^}]*font-size: (\\d+)px;`).exec(css)?.[1])
+      expect(font, `${size}px`).toBeGreaterThanOrEqual(10)
+      expect(font / size, `${size}px`).toBeLessThanOrEqual(0.5)
+      expect(font / size, `${size}px`).toBeGreaterThanOrEqual(0.4)
+    }
+    expect(css).toMatch(/\.avatar \{[^}]*overflow: hidden;[^}]*line-height: 1;/)
+  })
+
   it('keeps each initial readable on its fill in both themes', () => {
     const tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
     for (const theme of ['light', 'dark']) {
