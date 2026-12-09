@@ -252,6 +252,7 @@ test('session app previews stay inside the conversation and preserve drafts', as
     return box.left >= parent.left && box.right <= parent.right && box.top >= parent.top && box.bottom <= parent.bottom
   })).toBe(true)
   await chat.setViewportSize({ width: 1000, height: 600 })
+  await chat.getByTestId('work-chip').click()
   expect(await preview.locator('.preview-card-stage').evaluate(element => {
     const box = element.getBoundingClientRect(), parent = element.closest('.preview-card')!.getBoundingClientRect()
     return box.bottom <= parent.bottom
