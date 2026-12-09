@@ -10,7 +10,9 @@ import { seedVisualVault } from './visual/seed.js'
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
 const apps: ElectronApplication[] = []
 const dirs: string[] = []
-const FORM = '[data-testid^="create-bot-"], [data-testid="avatar-picker"], input[type="file"], [role="dialog"]'
+const UPLOAD = 'input[type="file"]:not([data-testid="bots-input-files"])'
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const FORM = '[data-testid^="create-bot-"], [data-testid="avatar-picker"], ' + UPLOAD + ', [role="dialog"]'
 
 async function launch(theme: 'light' | 'dark', engine = 'none'): Promise<{ app: ElectronApplication; list: Page }> {
   await mkdir(TMP, { recursive: true })
@@ -76,8 +78,9 @@ test.describe('new bot without a dialog', () => {
     expect(created.templateId).toBeFalsy()
     expect(created.label).toBeFalsy()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
-    await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
-    await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar`)).toHaveAttribute('data-hue', /^[0-7]$/)
+    const face = room.locator('[data-testid="bot-empty"] .avatar img')
+    await expect(face).toBeVisible()
+    await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar img`)).toHaveAttribute('src', (await face.getAttribute('src'))!)
     await list.waitForTimeout(1000)
     await expect(room.locator('.bubble-turn.mine')).toHaveCount(0)
   })
@@ -87,11 +90,11 @@ test.describe('new bot without a dialog', () => {
     const { room, id } = await newBot(app, list)
     for (const page of [list, room]) {
       await expect(page.getByTestId('avatar-picker')).toHaveCount(0)
-      await expect(page.locator('input[type="file"]')).toHaveCount(0)
+      await expect(page.locator(UPLOAD)).toHaveCount(0)
     }
-    await list.evaluate(one => window.engram.botUpdate(one, { avatar: { character: 'orb-blue' } }), id)
-    await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ character: 'orb-blue' })
-    await expect(room.locator('[data-testid="bot-empty"] .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
+    await list.evaluate(([one, image]) => window.engram.botUpdate(one!, { avatar: { image: image! } }), [id, PIXEL])
+    await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ image: PIXEL })
+    await expect(room.locator('[data-testid="bot-empty"] .avatar img')).toHaveAttribute('src', PIXEL)
   })
 
   test('first paint of the new room shows the face, the name and the input only', async () => {
@@ -102,7 +105,7 @@ test.describe('new bot without a dialog', () => {
     await expect(room.getByTestId('bots-input')).toBeVisible()
     await expect(room.locator('[data-testid^="create-bot-"]')).toHaveCount(0)
     await expect(room.locator('select, details')).toHaveCount(0)
-    await expect(room.locator('input[type="file"]')).toHaveCount(0)
+    await expect(room.locator(UPLOAD)).toHaveCount(0)
     await expect(room.locator('.bubble-turn')).toHaveCount(0)
   })
 
