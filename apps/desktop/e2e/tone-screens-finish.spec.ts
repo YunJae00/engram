@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, initVault } from 'core'
+import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,19 @@ import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const SHOTS = fileURLToPath(new URL('../../../tmp/visual/rd-apple-white-larger-faces/', import.meta.url))
-const INK = 'rgb(28, 28, 30)', USER_BUBBLE = 'rgb(242, 242, 247)', TINT = 'rgb(10, 108, 220)', BUBBLE_IN = 'rgb(233, 233, 235)', WHITE = 'rgb(255, 255, 255)', SURFACE = 'rgb(255, 255, 255)', CANVAS = 'rgb(255, 255, 255)', DANGER = 'rgb(166, 61, 47)'
+const TOKENS = ['--bg-window', '--bg-raised', '--fill-card', '--text', '--text-2', '--accent', '--on-accent', '--danger-text'] as const
+type Tone = Record<typeof TOKENS[number], string>
+const CLEAR = 'rgba(0, 0, 0, 0)'
+
+async function tone(page: Page): Promise<Tone> {
+  return page.evaluate(tokens => Object.fromEntries(tokens.map(token => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.color = `var(${token})`
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return [token, color]
+  })), [...TOKENS]) as Promise<Tone>
+}
 const LAST = '로컬 데스크톱 에이전트는 이미 로그인된 환경을 그대로 쓸 수 있어요.'
 const DRAFT = '레이아웃을 바꿔도 남아 있어야 하는 초안'
 
@@ -25,6 +37,7 @@ test('messenger screen finish and empty state', async () => {
   let app: ElectronApplication | undefined
   try {
     const paths = await initVault(vault, { git: false })
+    await resetBotsToV2(paths)
     const start = Date.now() - 3_600_000
     const chat = await createBot(paths, { name: '뉴스 정리' }, new Date(start))
     const turns: Array<[role: 'user' | 'assistant', text: string]> = [['user', '이번 주 AI 에이전트 뉴스 정리해줘'], ['assistant', '이번 주 주요 소식 세 가지예요.'], ['user', '2번 좀 더 자세히'], ['assistant', LAST]]
@@ -58,6 +71,9 @@ test('messenger screen finish and empty state', async () => {
     const thread = page.locator('.bots-thread')
     await expect(thread).toContainText(LAST)
     await shot(page, 'room-chat-input.png')
+    const tokens = await tone(page)
+    const radius = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim())
+    expect(radius).toMatch(/^\d+px$/)
     const bubbles = await page.evaluate(() => {
       const view = document.querySelector('.bots-thread')!.getBoundingClientRect()
       const read = (node: Element) => { const style = getComputedStyle(node), box = node.getBoundingClientRect(); return { background: style.backgroundColor, color: style.color, radius: style.borderTopLeftRadius, leftGap: box.left - view.left, rightGap: view.right - box.right } }
@@ -66,11 +82,11 @@ test('messenger screen finish and empty state', async () => {
     expect(bubbles.user.length).toBe(2)
     expect(bubbles.assistant.length).toBe(2)
     for (const one of bubbles.user) {
-      expect(one).toMatchObject({ background: TINT, color: WHITE, radius: '18px' })
+      expect(one).toMatchObject({ background: tokens['--accent'], color: tokens['--on-accent'], radius })
       expect(one.rightGap, 'user bubbles sit on the right').toBeLessThan(one.leftGap)
     }
     for (const one of bubbles.assistant) {
-      expect(one, 'answers sit in a grey bubble with ink text').toMatchObject({ background: BUBBLE_IN, color: INK, radius: '18px' })
+      expect(one, 'answers sit in a card with the text colour').toMatchObject({ background: tokens['--fill-card'], color: tokens['--text'], radius })
       expect(one.leftGap, 'answers sit on the left').toBeLessThan(one.rightGap)
     }
 
@@ -78,46 +94,40 @@ test('messenger screen finish and empty state', async () => {
     const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toPNG().toString('base64'), size)
     const lane = `bot-${chat.id}`
     for (const event of [{ type: 'bot:working', channel: lane, working: true }, { type: 'bot:step', channel: lane, line: 'read_open_page: news.example.com' }, { type: 'agent:live', on: true, url: 'https://news.example.com/', lane }, { type: 'agent:frame', lane, url: 'https://news.example.com/', data, ...size }]) await sendEngramEvent(app, event)
-    const card = page.locator('.bots-chat').getByTestId('preview-card')
+    const panel = page.getByTestId('work-panel')
+    await expect(panel).toHaveAttribute('data-mode', 'docked')
+    const card = panel.getByTestId('preview-card')
     await expect(card).toBeVisible()
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     const live = await page.evaluate(() => {
       const rect = (node: Element) => { const one = node.getBoundingClientRect(); return { left: one.left, top: one.top, right: one.right, bottom: one.bottom } }
-      const card = document.querySelector('.bots-chat [data-testid="preview-card"]')!
-      const face = getComputedStyle(card.querySelector('.preview-card-caption')!, '::before')
+      const panel = document.querySelector('[data-testid="work-panel"]')!, card = panel.querySelector('[data-testid="preview-card"]')!
       const composer = document.querySelector('[data-testid="bots-input"]')!.closest('.chat-write')!
       const last = [...document.querySelectorAll('.bots-thread .bubble-msg')].at(-1)!
-      return { background: getComputedStyle(card).backgroundColor, shadow: getComputedStyle(card).boxShadow, face: { image: face.backgroundImage, radius: face.borderTopLeftRadius, width: face.width, height: face.height }, card: rect(card), composer: rect(composer), last: rect(last) }
+      const style = getComputedStyle(panel), root = getComputedStyle(document.documentElement)
+      return { background: style.backgroundColor, faces: panel.querySelectorAll('.avatar, .preview-card-stage img').length, motion: { name: style.animationName, duration: style.animationDuration, timing: style.animationTimingFunction, slow: root.getPropertyValue('--motion-slow').trim(), ease: root.getPropertyValue('--ease').trim() }, card: rect(card), panel: rect(panel), composer: rect(composer), last: rect(last) }
     })
-    expect(live.background).toBe(SURFACE)
-    expect(live.shadow).toContain('rgba(28, 28, 30, 0.06)')
-    expect(live.face.image).toContain('radial-gradient')
-    expect(live.face).toMatchObject({ width: '20px', height: '20px' })
-    expect(live.face.image, 'the live-card face needs no image file').not.toContain('url(')
-    expect(live.face.radius, 'the live-card face is a round orb').toBe('50%')
-    expect(overlaps(live.card, live.composer), 'live card leaves the composer clear').toBe(false)
-    expect(overlaps(live.card, live.last), 'live card leaves the last message clear').toBe(false)
-    const deckMotion = await page.evaluate(() => {
-      const deck = document.querySelector('.bots-chat .preview-deck-card[data-position="0"]')!, inner = getComputedStyle(deck.querySelector('.preview-card')!), style = getComputedStyle(deck)
-      return { name: style.animationName, timing: style.transitionTimingFunction.split(', '), durations: style.transitionDuration.split(', ').map(parseFloat), cardDuration: parseFloat(inner.animationDuration), cardTiming: inner.animationTimingFunction }
-    })
-    expect(deckMotion.name, 'the deck has no overshoot animation').toBe('none')
-    expect(deckMotion.timing.every(one => one === 'ease')).toBe(true)
-    expect(deckMotion.durations.every(one => one >= 0.15 && one <= 0.2)).toBe(true)
-    expect(deckMotion.cardDuration).toBeGreaterThanOrEqual(0.15)
-    expect(deckMotion.cardDuration).toBeLessThanOrEqual(0.2)
-    expect(deckMotion.cardTiming).toBe('ease')
+    expect(live.background).toBe(tokens['--bg-window'])
+    expect(live.faces, 'the panel shows the screen and no face or image file').toBe(0)
+    expect(overlaps(live.panel, live.composer), 'the work panel leaves the composer clear').toBe(false)
+    expect(overlaps(live.card, live.last), 'the live card leaves the last message clear').toBe(false)
+    expect(live.motion.name).toBe('panel-in')
+    expect(parseFloat(live.motion.duration) * 1000).toBe(parseFloat(live.motion.slow))
+    expect(live.motion.timing.replace(/\s/g, '')).toBe(live.motion.ease.replace(/\s/g, ''))
+    const curve = live.motion.timing.match(/-?\d*\.?\d+/g)!.map(Number)
+    expect(curve[1]! >= 0 && curve[1]! <= 1 && curve[3]! >= 0 && curve[3]! <= 1, 'the panel has no overshoot').toBe(true)
     await shot(page, 'live-card.png')
 
     const failed = await open(failing.id)
-    const error = failed.locator('.bots-thread .bubble-msg.assistant.error')
+    const error = failed.getByTestId('bubble-failed')
     await expect(error).toBeVisible()
-    const errorStyle = await error.evaluate(node => ({ color: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor, line: getComputedStyle(node.querySelector('.answer-error p')!).color, extras: node.querySelectorAll('.answer-error-heading, button, details').length }))
-    expect(errorStyle).toEqual({ color: DANGER, background: USER_BUBBLE, line: DANGER, extras: 0 })
+    await expect(failed.locator('.bots-thread .bubble-msg.assistant')).toHaveCount(0)
+    const errorStyle = await error.evaluate(node => ({ color: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor, line: getComputedStyle(node.querySelector('p')!).color, extras: node.querySelectorAll('.answer-error-heading, details').length, actions: [...node.querySelectorAll('button')].map(one => one.dataset['testid']) }))
+    expect(errorStyle).toEqual({ color: tokens['--danger-text'], background: CLEAR, line: tokens['--danger-text'], extras: 0, actions: ['bubble-resend'] })
     await shot(failed, 'error-card.png')
 
-    const emptyState = async (id: string, line: string) => {
+    const emptyState = async (id: string, lines: string[]) => {
       const room = await open(id)
       const empty = room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')
       await expect(empty).toBeVisible()
@@ -125,12 +135,11 @@ test('messenger screen finish and empty state', async () => {
         const shown = (one: Element) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(one).visibility !== 'hidden' }
         const texts = [...node.querySelectorAll('h2, p, button')].filter(shown)
         const avatar = node.querySelector('.avatar')!.getBoundingClientRect()
-        return { texts: texts.map(one => one.textContent), color: texts[0] && getComputedStyle(texts[0]).color, faces: [...node.querySelectorAll('.avatar')].filter(shown).length, faceSize: avatar.width, lines: texts[0] ? Math.round(texts[0].getBoundingClientRect().height / parseFloat(getComputedStyle(texts[0]).lineHeight)) : 0 }
+        return { texts: texts.map(one => one.textContent), color: texts[0] && getComputedStyle(texts[0]).color, faces: [...node.querySelectorAll('.avatar')].filter(shown).length, faceSize: avatar.width, chatFace: Number(getComputedStyle(document.documentElement).getPropertyValue('--avatar-gutter').replace('px', '')), lines: texts[0] ? Math.round(texts[0].getBoundingClientRect().height / parseFloat(getComputedStyle(texts[0]).lineHeight)) : 0 }
       })
-      expect(seen.texts, 'one short line and no suggestion chips').toEqual([line])
-      expect(seen).toMatchObject({ color: 'rgb(110, 110, 115)', faces: 1, lines: 1 })
-      expect(seen.faceSize).toBeGreaterThanOrEqual(76)
-      expect(seen.faceSize).toBeLessThanOrEqual(84)
+      expect(seen.texts, 'the name, its label when it has one, and no suggestion chips').toEqual(lines)
+      expect(seen).toMatchObject({ color: tokens['--text'], faces: 1, lines: 1 })
+      expect(seen.faceSize, 'the empty state face is larger than a chat face').toBeGreaterThanOrEqual(seen.chatFace * 2)
       await expect(empty.getByTestId('bot-empty-chip')).toHaveCount(0)
       await expect(room.getByTestId('bots-title-pill')).toHaveCount(0)
       await expect(room.getByTestId('bot-info-pane')).toHaveCount(0)
@@ -138,21 +147,17 @@ test('messenger screen finish and empty state', async () => {
       await expect(room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .avatar')).toHaveCount(1)
       return room
     }
-    await shot(await emptyState(plain.id, '빈 대화'), 'empty-plain.png')
-    await shot(await emptyState(research.id, '자료 조사'), 'empty-research.png')
+    await shot(await emptyState(plain.id, ['빈 대화']), 'empty-plain.png')
+    await shot(await emptyState(research.id, ['리서치', '자료 조사']), 'empty-research.png')
 
     await list.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
     await openSettings(app)
     const settings = list.locator('[data-testid="settings-view"]')
     await shot(list, 'settings.png')
-    const toggleOn = await settings.evaluate(view => {
-      const real = [...view.querySelectorAll<HTMLInputElement>('input.switch:checked')].find(one => one.getBoundingClientRect().width > 0)
-      if (real) return getComputedStyle(real).backgroundColor
-      const probe = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'switch', checked: true })
-      view.append(probe)
-      try { return getComputedStyle(probe).backgroundColor } finally { probe.remove() }
-    })
-    expect(toggleOn, 'a toggle that is on is ink').toBe(INK)
+    await expect(settings.locator('.appearance-option > input:checked')).toHaveCount(1)
+    const chosen = await settings.locator('.appearance-option:has(> input:checked)').evaluate(node => ({ name: getComputedStyle(node.querySelector('.appearance-name')!).color, ring: getComputedStyle(node.querySelector('.appearance-preview')!).boxShadow }))
+    expect(chosen.name, 'the choice that is on is named in the text colour').toBe(tokens['--text'])
+    expect(chosen.ring, 'the choice that is on is ringed in the text colour').toContain(tokens['--text'])
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('engines:states')
       ipcMain.handle('engines:states', (_event, ids?: string[]) => (ids ?? ['claude', 'codex']).map(id => ({ id, installed: true, loggedIn: id === 'codex', conclusive: true })))
@@ -161,10 +166,11 @@ test('messenger screen finish and empty state', async () => {
       ipcMain.removeHandler('accounts:states')
       ipcMain.handle('accounts:states', () => [{ id: 'system', provider: 'codex', name: 'System account', selected: true, installed: true, loggedIn: true, conclusive: true, healthy: true }])
     })
-    await settings.locator('button[aria-label*="ChatGPT"]').first().click()
-    const accounts = list.locator('.account-profile-dialog')
+    await settings.getByTestId('brain-codex-accounts').click()
+    const accounts = settings.getByTestId('accounts-codex')
     await expect(accounts).toBeVisible()
-    expect(await accounts.evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node.querySelector('h2')!).color])).toEqual([SURFACE, INK])
+    await expect(list.locator('dialog')).toHaveCount(0)
+    expect(await accounts.evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node.querySelector('strong')!).color])).toEqual([tokens['--fill-card'], tokens['--text']])
     await shot(list, 'settings-dialog.png')
     await list.keyboard.press('Escape')
     await expect(accounts).toHaveCount(0)
@@ -185,7 +191,7 @@ test('messenger screen finish and empty state', async () => {
 
     await page.getByTestId('bots-input').fill(DRAFT)
     const rowFace = list.locator(`[data-testid="list-row-${chat.id}"] .avatar`)
-    const rowAvatar = async () => { await expect(rowFace).toBeVisible(); return rowFace.getAttribute('data-character') }
+    const rowAvatar = async () => { await expect(rowFace).toBeVisible(); return rowFace.locator('img').getAttribute('src') }
     const character = await rowAvatar()
     expect(character).toBeTruthy()
     for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
@@ -195,7 +201,8 @@ test('messenger screen finish and empty state', async () => {
     expect(await open(chat.id)).toBe(page)
     await expect(page.getByTestId('bots-input')).toHaveValue(DRAFT)
     expect(await rowAvatar()).toBe(character)
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'the chat stays canvas, never black').toBe(CANVAS)
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'the chat stays on the window ground, never black').not.toBe('rgb(0, 0, 0)')
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.room-window')!).backgroundColor)).toBe(tokens['--bg-window'])
     await shot(page, 'single-chat.png')
   } finally {
     await closeTestApp(app)
@@ -226,10 +233,10 @@ test('onboarding keeps the cream surface', async () => {
     const surface = async (primary: string) => {
       const seen = await page.evaluate(primary => {
         const card = document.querySelector('.onboard-card')!, button = document.querySelector(`[data-testid="${primary}"]`)!
-        return { image: getComputedStyle(card).backgroundImage, title: getComputedStyle(card.querySelector('h1')!).color, primary: getComputedStyle(button).backgroundColor }
+        return { ground: getComputedStyle(card).backgroundColor, title: getComputedStyle(card.querySelector('h1')!).color, primary: getComputedStyle(button).backgroundColor }
       }, primary)
-      expect(seen.image).toContain(SURFACE)
-      expect(seen).toMatchObject({ title: INK, primary: INK })
+      const tokens = await tone(page)
+      expect(seen).toEqual({ ground: tokens['--bg-raised'], title: tokens['--text'], primary: tokens['--accent'] })
     }
     await surface('onboard-ai-next')
     const boxes = await page.evaluate(() => {
