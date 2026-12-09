@@ -60,7 +60,9 @@ function slideEdits(parts: Map<string, Buffer>, edits: readonly Record<string, u
 export function documentTools(
   read: (path: string, signal?: AbortSignal, revision?: string) => Promise<Source>,
   save: (name: string, bytes: Buffer, signal?: AbortSignal) => ReturnType<typeof saveArtifact>,
+  locate: (given: string, signal?: AbortSignal) => Promise<string>,
 ): AgentTool[] {
+  const named = async (given: unknown, signal?: AbortSignal): Promise<string> => documentPath(typeof given === 'string' ? await locate(given, signal) : given)
   return [
     {
       name: 'file_read_workbook', acts: false,
@@ -68,7 +70,7 @@ export function documentTools(
       argsSchema: { type: 'object', additionalProperties: false, properties: { path: string, sheet: string, range: string }, required: ['path', 'sheet'] },
       async run(args, context) {
         if (Object.keys(args).some(key => !['path', 'sheet', 'range'].includes(key))) throw new Error('Unsupported workbook-read argument.')
-        const path = documentPath(args['path'])
+        const path = await named(args['path'], context.signal)
         if (extname(path).toLowerCase() !== '.xlsx' || typeof args['sheet'] !== 'string' || !args['sheet']) throw new Error('Supply an XLSX path and sheet name.')
         const source = await read(path, context.signal)
         const { readPackage, validatePackage } = await import('./document-package.js')
@@ -112,7 +114,7 @@ export function documentTools(
       argsSchema: { type: 'object', additionalProperties: false, properties: { path: string, part: string, offset: { type: 'integer', minimum: 0 }, outline: { type: 'boolean' } }, required: ['path'] },
       async run(args, context) {
         if (Object.keys(args).some((key) => !['path', 'part', 'offset', 'outline'].includes(key))) throw new Error('Unsupported package-read argument.')
-        const path = documentPath(args['path'])
+        const path = await named(args['path'], context.signal)
         const offset = args['offset'] ?? 0
         if (!Number.isSafeInteger(offset) || (offset as number) < 0 || (offset as number) > 2_000_000) throw new Error('Invalid package offset.')
         const source = await read(path, context.signal)

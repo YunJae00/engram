@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileWorkTools, resolveArtifact, saveArtifact } from '../src/file-work.js'
+import { findLocalFiles } from '../src/file-search.js'
 import { workbookTool } from '../src/file-workbook.js'
 
 let root: string
@@ -304,4 +305,45 @@ it('a bare name opens only this chat\'s outputs, never a same-named file another
   expect(asked).toEqual([earlier.path])
   const stranger = fileWorkTools({ directory, approveRead: async () => true }).find((tool) => tool.name === 'file_read')!
   await expect(stranger.run({ path: '등산-준비물.txt' }, context)).rejects.toThrow('Supply an absolute path to a supported saved file.')
+})
+
+const shelf = async (files: Record<string, string | Buffer>, approveRead = async () => true) => {
+  const home = join(root, '서류함'), hidden = join(root, 'private')
+  await mkdir(hidden, { recursive: true })
+  for (const [name, content] of Object.entries(files)) { await mkdir(join(home, name, '..'), { recursive: true }); await writeFile(join(home, name), content) }
+  const all = fileWorkTools({ directory: join(root, 'outputs'), approveRead, findFiles: (query, signal) => findLocalFiles([home], hidden, query, signal) })
+  return { home, call: async (name: string, args: Record<string, unknown>) => JSON.parse(await all.find((tool) => tool.name === name)!.run(args, context)) }
+}
+
+it('file_read opens a saved file by the name the person said, in one call, when exactly one file has it', async () => {
+  const { home, call } = await shelf({ '등산 모임 회비 정산.md': '# 회비\n- 가을 산행 4만 원\n', '동호회/악보 목록 (봄).csv': '곡,조\n봄의 왈츠,G\n', '동호회/연습 일지.txt': '화요일 합주\n' })
+  expect(await call('file_read', { path: '등산 모임 회비 정산.md' })).toMatchObject({ path: join(home, '등산 모임 회비 정산.md'), content: '# 회비\n- 가을 산행 4만 원\n' })
+  expect((await call('file_read', { path: '악보 목록 (봄).csv' })).content).toBe('곡,조\n봄의 왈츠,G\n')
+  expect((await call('file_read', { path: '동호회/연습 일지.txt' })).content).toBe('화요일 합주\n')
+  expect((await call('file_read', { path: '동호회\\연습 일지.txt' })).content).toBe('화요일 합주\n')
+  expect((await call('file_read', { path: '등산 모임 회비 정산.md'.normalize('NFD') })).content).toContain('가을 산행')
+})
+
+it('file_read names every candidate when several files share the name, and says so when none does', async () => {
+  const { home, call } = await shelf({ '2월/화분 물주기 표.csv': '화분,요일\n몬스테라,월\n', '3월/화분 물주기 표.csv': '화분,요일\n몬스테라,목\n', '화분 물주기 표 초안.csv': 'x\n' })
+  const several = await call('file_read', { path: '화분 물주기 표.csv' }).catch((error: Error) => error.message)
+  expect(several).toContain('2 saved files have that name')
+  expect(several).toContain(join(home, '2월', '화분 물주기 표.csv'))
+  expect(several).toContain(join(home, '3월', '화분 물주기 표.csv'))
+  expect(several).not.toContain('초안')
+  expect((await call('file_read', { path: '3월/화분 물주기 표.csv' })).content).toContain('목')
+  await expect(call('file_read', { path: '분갈이 일정.csv' })).rejects.toThrow('No saved file is named 분갈이 일정.csv')
+  await expect(call('file_read', { path: '물주기 표.csv' })).rejects.toThrow('No saved file is named')
+})
+
+it('a file found by name still passes the read approval, and the workbook and package readers take a name too', async () => {
+  const XLSX = await import('xlsx')
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['모종', 12], ['상토', 3]]), '텃밭')
+  const files = { '텃밭 준비물.xlsx': XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer, '씨앗 주문.md': '상추 2봉\n' }
+  const refused = await shelf(files, async () => false)
+  await expect(refused.call('file_read', { path: '씨앗 주문.md' })).rejects.toThrow('declined')
+  const { call } = await shelf(files)
+  expect(JSON.stringify(await call('file_read_workbook', { path: '텃밭 준비물.xlsx', sheet: '텃밭' }))).toContain('모종')
+  expect(JSON.stringify(await call('file_read_package', { path: '텃밭 준비물.xlsx' }))).toContain('xl/workbook.xml')
 })

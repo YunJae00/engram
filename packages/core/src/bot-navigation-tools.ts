@@ -62,10 +62,13 @@ export function isResultsPage(url: string, template: string): boolean {
   }
 }
 
+export const ALREADY_READ = 'Already read in this turn, with nothing done on the page since. The same text again:'
+
 export function navigationTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = []
   const slow = new Set<string>()
   const insisted = new Set<string>()
+  const read = new Map<string, string>()
   if (deps.courier) {
     const courier = measuredCourier(deps.courier, deps.onMetric)
     const batch = deps.batchReads !== false
@@ -92,6 +95,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
               return `${local} could not be opened in the built-in browser (${err instanceof Error ? err.message.slice(0, 160) : String(err)}). Check the path; do not open it in another app or an external browser.`
             }
           }
+          const key = JSON.stringify([url, partOf(args), findOf(args)])
+          const held = read.get(key)
+          if (held) return `${ALREADY_READ}\n\n${held}`
           const shape = deps.searchTemplate ? await deps.searchTemplate() : null
           if (shape && isResultsPage(url, shape))
             return `${url} is a results page — use search_web for it, or open one of the result addresses`
@@ -127,6 +133,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           const report = refused + pageReport(page, partOf(args), findOf(args))
           if (!refused && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape)))
             context.onObservedAfterAction?.()
+          if (!refused) read.set(key, report)
           return report
         },
         async runRich(args, context) {
@@ -220,5 +227,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
     tools.push(...pageTools({ wallMet: deps.wallMet }, courier))
   }
 
-  return tools
+  return tools.map(tool => tool.name === 'open_page' ? tool : {
+    ...tool,
+    run: (args, context) => { read.clear(); return tool.run(args, context) },
+    ...(tool.runRich ? { runRich: (args, context) => { read.clear(); return tool.runRich!(args, context) } } : {}),
+  })
 }

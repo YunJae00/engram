@@ -243,10 +243,21 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     } else textOf(data, name)
     return { data, sheets }
   }
-  const outputNamed = (name: string): string => {
-    const own = [...options.outputs?.() ?? [], ...saved].filter((path) => ARTIFACT_PREFIX.test(basename(path)) && displayName(basename(path)) === name)
-    if (!own.length) throw new Error(UNREADABLE)
-    return own.at(-1)!
+  const locate = async (given: string, signal?: AbortSignal): Promise<string> => {
+    if (isAbsolute(given)) return given
+    const own = [...options.outputs?.() ?? [], ...saved].filter((path) => ARTIFACT_PREFIX.test(basename(path)) && displayName(basename(path)) === given)
+    if (own.length) return own.at(-1)!
+    if (!options.findFiles) throw new Error(UNREADABLE)
+    options.assertActive?.()
+    const parts = given.normalize('NFC').split(/[\\/]+/).filter(Boolean)
+    if (!parts.length || given.length > 120 || given.includes('\0')) throw new Error(UNREADABLE)
+    const found = await options.findFiles(parts.join(' '), signal)
+    const hits = found.matches.filter((file) => {
+      const at = [...file.folder.normalize('NFC').split(/[\\/]+/), file.name.normalize('NFC')]
+      return parts.every((part, index) => at[at.length - parts.length + index] === part)
+    })
+    if (hits.length === 1) return hits[0]!.path
+    throw new Error(hits.length ? `${hits.length} saved files have that name. Read the one meant by its path: ${hits.map((file) => file.path).join(' | ')}` : `No saved file is named ${given}${found.limited ? ' in the folders searched so far' : ''}. find_files searches by words in a name.`)
   }
   const readFile = async (args: Record<string, unknown>, context: { signal?: AbortSignal }): Promise<{ text: string; image?: { data: string; mimeType: string } }> => {
     if (Object.keys(args).some((key) => !['path', 'offset'].includes(key))) throw new Error('Unsupported file-read argument.')
@@ -255,7 +266,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     if (typeof given !== 'string' || !(TEXT.has(ext) || SCRIPTS.has(ext) || DOCUMENTS.has(ext) || IMAGES.has(ext))) throw new Error(UNREADABLE)
     const offset = args['offset'] ?? 0
     if (!Number.isSafeInteger(offset) || (offset as number) < 0) throw new Error('Invalid file offset.')
-    const { path, data, sha256 } = await readSource(isAbsolute(given) ? given : outputNamed(given), context.signal)
+    const { path, data, sha256 } = await readSource(await locate(given, context.signal), context.signal)
     if (IMAGES.has(ext)) {
       const mimeType = IMAGES.get(ext)!
       return { text: JSON.stringify({ path, sha256, bytes: data.length, mimeType, note: 'A picture: a brain that can see receives it with this reading; the text alone has no pixels.' }), image: { data: data.toString('base64'), mimeType } }
@@ -270,7 +281,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     calculationTool(options.assertActive),
     {
       name: 'file_read', acts: false,
-      description: 'Read a saved file at a path the person approves: text, CSV and scripts as they are; DOCX, PPTX, XLSX, PDF, HWPX as text; images as pictures. Up to 20 MB, in pages by offset until nextOffset is null.',
+      description: 'Read a saved file by its name or path: text, CSV and scripts as they are; DOCX, PPTX, XLSX, PDF, HWPX as text; images as pictures. Up to 20 MB, in pages by offset until nextOffset is null.',
       argsSchema: schema({ path: key, offset: { type: 'integer', minimum: 0 } }, ['path']),
       run: async (args, context) => (await readFile(args, context)).text,
       runRich: readFile,
@@ -308,7 +319,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
           ...inspect(data, result.path) })
       },
     },
-    ...documentTools(readSource, save),
+    ...documentTools(readSource, save, locate),
     ...(options.findFiles ? [{
       name: 'find_files', acts: false,
       description: 'Find the person\'s saved files by words in their names, in folders they made available. Returns paths and names only, no content.',

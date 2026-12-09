@@ -33,7 +33,7 @@ it('asks for no caveat about a check nobody asked for', () => {
   expect(rules).toContain(SPEAK_RULE)
   expect(rules).not.toMatch(/Never say what you did not do or check unless asked/)
   expect(rules).not.toContain('파일 링크')
-  const tools = documentTools(async () => { throw new Error('unused') }, async () => { throw new Error('unused') })
+  const tools = documentTools(async () => { throw new Error('unused') }, async () => { throw new Error('unused') }, async given => given)
   const said = JSON.stringify(tools.map(tool => tool.description)) + readSource()
   expect(said).not.toContain('not proof of visual layout')
   expect(said).not.toContain('or prove layout')
