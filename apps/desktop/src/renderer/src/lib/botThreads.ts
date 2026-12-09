@@ -56,7 +56,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}) })
+const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -65,6 +65,12 @@ function alignAt(coverage: string[], next: string[]): number {
     if (same) return start
   }
   return -1
+}
+
+export function turnStart(list: readonly BotMessage[], at: number): number {
+  let from = at - 1
+  while (from >= 0 && (list[from]!.role !== 'user' || list[from]!.aside)) from--
+  return from
 }
 
 export function botChannel(botId: string): string {
@@ -334,9 +340,10 @@ export function createBotThreads(initialSelected: string | null = null) {
     fail,
     takeFailed(id: string): { text: string; attachments: string[] } | null {
       const messages = thread(id).messages
-      const failed = messages.at(-1), asked = messages.at(-2)
-      if (thread(id).busy || !failed?.error || asked?.role !== 'user') return null
-      patch(id, { messages: messages.slice(0, -2) })
+      const from = thread(id).busy || !messages.at(-1)?.error ? -1 : turnStart(messages, messages.length - 1)
+      const asked = messages[from]
+      if (!asked) return null
+      patch(id, { messages: messages.slice(0, from) })
       return { text: asked.text, attachments: asked.attachments ?? [] }
     },
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
