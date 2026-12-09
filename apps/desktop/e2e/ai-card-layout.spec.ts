@@ -14,8 +14,10 @@ test.beforeEach(async () => {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'ai-card-layout-vault-'))
   await initVault(vault, { git: false })
+  const userData = await mkdtemp(join(TMP, 'ai-card-layout-userdata-'))
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   app = await electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: {
-    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: await mkdtemp(join(TMP, 'ai-card-layout-userdata-')),
+    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData,
     ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   page = await listWindow(app)
@@ -42,8 +44,8 @@ async function screenshot(name: string) {
 test('AI cards separate account details from actions and show a calm connected badge', async () => {
   await openSettings(app)
   const settings = page.getByTestId('settings-view')
-  const claude = settings.getByRole('region', { name: 'Claude connection', exact: true })
-  const codex = settings.getByRole('region', { name: 'ChatGPT connection', exact: true })
+  const claude = settings.getByRole('group', { name: 'Claude connection', exact: true })
+  const codex = settings.getByRole('group', { name: 'ChatGPT connection', exact: true })
   await expect(claude.getByRole('button', { name: 'Install Claude runtime', exact: true })).toBeVisible()
   const connected = page.getByTestId('brain-codex-status')
   await expect(connected).toHaveText('Connected')
@@ -52,19 +54,25 @@ test('AI cards separate account details from actions and show a calm connected b
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    await expect(connected).toHaveCSS('color', theme === 'light' ? 'rgb(61, 116, 83)' : 'rgb(159, 199, 173)')
     await expect(connected).toHaveAttribute('data-connected', 'true')
-    expect(await connected.evaluate(node => getComputedStyle(node, '::before').backgroundColor)).toBe(theme === 'light' ? 'rgb(61, 116, 83)' : 'rgb(159, 199, 173)')
+    await expect.poll(() => connected.evaluate(node => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--ok)'
+      node.append(probe)
+      const ok = getComputedStyle(probe).color
+      probe.remove()
+      return { text: getComputedStyle(node).color === ok, dot: getComputedStyle(node, '::before').backgroundColor === ok }
+    })).toEqual({ text: true, dot: true })
     for (const width of [1024, 600]) {
       await page.setViewportSize({ width, height: 800 })
       for (const card of [claude, codex]) {
         const geometry = await card.evaluate(node => {
           const rect = node.getBoundingClientRect()
-          const heading = node.querySelector('.engine-card-heading')!.getBoundingClientRect()
+          const heading = node.querySelector('.settings-item-text')!.getBoundingClientRect()
           const actions = node.querySelector('.engine-actions')!.getBoundingClientRect()
           const buttons = [...node.querySelectorAll('.engine-actions button')].map(value => value.getBoundingClientRect())
           return {
-            separation: actions.top - heading.bottom,
+            separation: Math.max(actions.left - heading.right, actions.top - heading.bottom),
             contained: buttons.every(box => box.left >= rect.left && box.right <= rect.right),
             nonOverlapping: buttons.every((a, index) => buttons.slice(index + 1).every(b => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)),
             noOverflow: node.scrollWidth <= node.clientWidth,
