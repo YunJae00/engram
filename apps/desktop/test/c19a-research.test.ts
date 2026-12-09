@@ -10,6 +10,8 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { assigned } from './assigned.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 const leadOnly = (lead: (job: ToolSessionJob) => Promise<string>): Engine => ({ id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => ({ answer: await lead(job) }) }) as unknown as Engine
 

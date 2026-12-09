@@ -13,6 +13,8 @@ import { turnRunning, yielding } from '../src/main/bot-memory.js'
 import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 const ipc = readFileSync(join(__dirname, '../src/main/ipc.ts'), 'utf8')
 const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')

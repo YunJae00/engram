@@ -5,6 +5,8 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { officeTools, runToolSession, type AgentLoopOptions, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 async function turn(draft: string, said: string, options: AgentLoopOptions = {}, wait = 0) {
   const jobs: ToolSessionJob[] = [], voiced: string[] = []

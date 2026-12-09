@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { UTILITY_BASE } from 'core'
 import { CodexVoice, VoiceLost } from '../src/main/engine-codex-voice.js'
 import type { CodexRpcFactory } from '../src/main/codex-native.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 type Data = Record<string, unknown>
 type Sent = { method: string; params: Data }

@@ -3,6 +3,8 @@ import { SESSION_BASE, type NativeTools, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 import { claimCodexWorkFolder, closeCodexSessions, openCodexSpare, runCodexNative, warmCodexSession, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { NATIVE_TOOLS_OFF, RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 type Data = Record<string, unknown>
 type Script = (server: { notify(method: string, params: Data): void; request(method: string, params: Data): Promise<unknown> }) => Promise<void>
 function fakeServer(script: Script, sent: { method: string; params: Data }[] = []): CodexRpcFactory {

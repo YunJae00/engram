@@ -5,8 +5,9 @@ import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, 
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
-import { ripe, settled } from './helpers/fake-clock.js'
+import { ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
 import { randomUUID } from 'node:crypto'
+fakeClockEach()
 
 const open: Desk[] = []
 afterEach(async () => { vi.useRealTimers(); await Promise.all(open.splice(0).map(desk => desk.close())) })

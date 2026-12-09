@@ -16,6 +16,8 @@ test('a test that sleeps, polls or reads the wall clock off the fake clock is na
     '/r/test/bound.test.ts': 'await engine.run(job, { timeoutMs: 250 })',
     '/r/test/through.test.ts': "import { later } from './helpers/later.js'\nawait later()",
     '/r/test/helpers/later.ts': 'export const later = () => new Promise(go => setTimeout(go, 15))',
+    '/r/test/one-faked.test.ts': "const slow = () => new Promise(go => setTimeout(go, 80))\nit('faked', async () => { vi.useFakeTimers(); await slow() })\nit('real', async () => { await slow() })",
+    '/r/test/beside-faked.test.ts': "it('faked', async () => { vi.useFakeTimers(); await vi.advanceTimersByTimeAsync(5) })\nit('real', async () => { await new Promise(go => setTimeout(go, 30)) })",
   }
   assert.deepEqual(Object.fromEntries(Object.keys(files).filter(file => file.endsWith('.test.ts')).map(file => [file.slice(8, -8), scan(files, file.slice(8))])), {
     sleep: ['sleeps on setTimeout'],
@@ -27,6 +29,8 @@ test('a test that sleeps, polls or reads the wall clock off the fake clock is na
     deadline: ['compares against the wall clock'],
     bound: ['hands product code a wall deadline'],
     through: ['sleeps on setTimeout'],
+    'one-faked': ['sleeps on setTimeout'],
+    'beside-faked': ['sleeps on setTimeout'],
   })
 })
 
@@ -40,6 +44,7 @@ test('a timestamp value, a zero tick, a turn-based wait and anything under the f
     '/r/test/mocked.test.ts': "import { setTimeout as sleep } from 'node:timers/promises'\nvi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))\nexpect(sleep).toHaveBeenCalledWith(50)",
     '/r/test/faked.test.ts': 'vi.useFakeTimers()\nconst from = Date.now()\nconst done = new Promise(go => setTimeout(go, 30_000))\nawait vi.advanceTimersByTimeAsync(30_000)\nconst took = Date.now() - from\nexpect(took).toBe(30_000)\nawait engine.run(job, { timeoutMs: 250 })',
     '/r/test/clocked.test.ts': "import { fakeClock } from './helpers/fake-clock.js'\nbeforeEach(() => { fakeClock() })\nawait new Promise(done => setTimeout(done, 40))",
+    '/r/test/each-faked.test.ts': "const slow = () => new Promise(go => setTimeout(go, 80))\nit('one', async () => { fakeClock(); await slow() })\nit('two', async () => { vi.useFakeTimers(); await slow() })\nit('plain', () => { expect(1).toBe(1) })",
     '/r/test/helpers/fake-clock.ts': "export const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })",
   }
   for (const file of Object.keys(files).filter(file => file.endsWith('.test.ts'))) assert.deepEqual(scan(files, file.slice(8)), [], file)

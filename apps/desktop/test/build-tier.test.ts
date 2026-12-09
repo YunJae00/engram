@@ -6,6 +6,8 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
 import { chatMenu } from '../src/main/tool-kit.js'
 import { appWorld, scratchRoot } from './app-jobs.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))

@@ -12,6 +12,8 @@ import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { updateBot } from 'core/src/bots'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }

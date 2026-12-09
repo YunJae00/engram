@@ -4,8 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, isOpen, listTasks, loadBots, openSession, readOutbox, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { ANSWER_MS, friendDesk, roomOf, type AnswerPorts, type Desk, type OwnerSaid } from '../src/main/friends.js'
-import { ripe } from './helpers/fake-clock.js'
+import { ripe, fakeClockEach } from './helpers/fake-clock.js'
 import { stateTurn } from '../src/shared/rooms.js'
+fakeClockEach()
 
 const writes = vi.hoisted(() => ({ slowMs: 0 }))
 vi.mock('core', async real => {

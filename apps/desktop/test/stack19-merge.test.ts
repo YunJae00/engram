@@ -13,6 +13,8 @@ import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const root = fileURLToPath(new URL('../../../', import.meta.url))

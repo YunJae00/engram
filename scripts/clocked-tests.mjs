@@ -38,23 +38,6 @@ const SLOW_MACHINE_BOUND = /\bruntimeMs\s*\(/
 
 const FIXED_TIMEOUT = ['kills real work at a fixed wall timeout', /\btimeout\s*:\s*[1-9]/]
 
-function* callArgs(text, name) {
-  for (const match of text.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))) {
-    const args = ['']
-    let depth = 0, quote
-    for (let i = match.index + match[0].length; i < text.length; i++) {
-      const c = text[i]
-      if (quote) { if (c === '\\') { i++; continue } if (c === quote) quote = undefined; continue }
-      if ('\'"`'.includes(c)) { quote = c; continue }
-      if ('([{'.includes(c)) depth++
-      else if (')]}'.includes(c)) { if (depth-- === 0) break }
-      else if (c === ',' && depth === 0) { args.push(''); continue }
-      args[args.length - 1] += c
-    }
-    yield args.map(arg => arg.trim())
-  }
-}
-
 function code(text) {
   const spans = []
   const visit = node => {
@@ -65,7 +48,34 @@ function code(text) {
   return spans.reduce((out, [from, to]) => out.slice(0, from) + ' '.repeat(to - from) + out.slice(to), text)
 }
 
-const sleeps = text => [...callArgs(text, 'setTimeout')].some(args => args.length > 1 && !/^0?$/.test(args[1]))
+const CLOCK_CALL = /^(useFakeTimers|fakeClock|fakeClockEach)$/
+
+const last = call => call.expression.getText().split('.').pop()
+
+function clocked(text) {
+  const found = { sleeps: false, everyTest: false, tests: [] }
+  const visit = (node, test, hook, inside) => {
+    if (ts.isCallExpression(node)) {
+      const name = last(node)
+      if (!test && /^(it|test)$/.test(node.expression.getText().split('.')[0])) {
+        if (node.arguments.some(arg => ts.isFunctionLike(arg) && arg.modifiers?.some(one => one.kind === ts.SyntaxKind.AsyncKeyword))) found.tests.push(FAKE_CLOCK.test(node.getText()))
+        for (const arg of node.arguments) visit(arg, node, hook, inside)
+        return
+      }
+      if (/^before(Each|All)$/.test(name)) { for (const arg of node.arguments) visit(arg, test, true, inside); return }
+      if (CLOCK_CALL.test(name) && (hook || !inside)) found.everyTest = true
+      if (name === 'setTimeout' && node.arguments.length > 1 && !/^0?$/.test(node.arguments[1].getText()) && !(test && FAKE_CLOCK.test(test.getText()))) found.sleeps = true
+    }
+    ts.forEachChild(node, child => visit(child, test, hook, inside || ts.isFunctionLike(node)))
+  }
+  visit(ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true))
+  return { sleeps: found.sleeps, everyTest: found.everyTest || found.tests.length > 0 && found.tests.every(Boolean) }
+}
+
+const sleeps = texts => {
+  const all = texts.map(clocked)
+  return !all.some(one => one.everyTest) && all.some(one => one.sleeps)
+}
 
 const IMPORT = /\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]|\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]/g
 
@@ -112,7 +122,7 @@ export function realWaits(file, read = onDisk) {
   ]
   return [
     ...(!spawned && sources.some(text => TIMERS_PROMISES.test(text) && !mocked(text, 'node:timers/promises') && !mocked(text, 'timers/promises')) ? ['sleeps on node:timers/promises'] : []),
-    ...(!faked && !spawned && texts.some(sleeps) ? ['sleeps on setTimeout'] : []),
+    ...(!spawned && sleeps(sources) ? ['sleeps on setTimeout'] : []),
     ...rules.filter(([, pattern]) => texts.some(text => pattern.test(text))).map(([name]) => name),
   ]
 }

@@ -9,6 +9,8 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, sessionRules } from '../../../packages/core/test/rules.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Back = { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
@@ -19,17 +21,19 @@ const SAID = (city: string): string => `${city}은 엔화 약세로 원화 환�
 const three = () => ['도쿄', '오사카', '후쿠오카'].map(city => ({ who: city, brief: `${city} 환율 영향` }))
 afterEach(() => { vi.useRealTimers() })
 
-async function lane(tag: string, ask: string, opts: { delay?: number; hang?: boolean } = {}) {
+async function lane(tag: string, ask: string, opts: { hold?: boolean; hang?: boolean } = {}) {
   const paths = await vault(tag)
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const models: string[] = [], quick: string[] = [], prompts: string[] = [], signals = new Map<string, AbortSignal>()
+  let release = (): void => undefined
+  const held = opts.hold ? new Promise<void>(resolve => { release = resolve }) : undefined
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.(); models.push(prompt.slice(0, 20)); prompts.push(`${options.persona ? `${options.persona.who}\n${options.persona.rule}` : ''}\n${prompt}`)
     const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', city = Object.keys(PAGE).find(name => part.includes(name)) ?? '도쿄'
     if (options.signal) signals.set(city, options.signal)
     if (opts.hang) await new Promise((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
-    await new Promise(resolve => setTimeout(resolve, opts.delay ?? 0))
+    await held
     await deps.tools.find(t => t.name === 'hand_back')?.run({ items: [{ text: SAID(city), sources: [PAGE[city]!] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
   }
@@ -41,7 +45,7 @@ async function lane(tag: string, ask: string, opts: { delay?: number; hang?: boo
   const steer = async (args: Record<string, unknown>) => JSON.parse(await tools.find(t => t.name === 'steer')!.run(args, { task: '' })) as { started: unknown[]; takenOff?: string[] }
   const members = async () => (await listTasks(paths))[0]!.team!.members
   const working = () => vi.waitFor(async () => expect((await members()).every(m => m.state === 'working')).toBe(true))
-  return { paths, job, steer, members, working, team, assign: tools.find(t => t.name === 'assign')!, models, quick, prompts, signals }
+  return { paths, job, steer, members, working, release, team, assign: tools.find(t => t.name === 'assign')!, models, quick, prompts, signals }
 }
 
 describe('c16a: one writer for the helpers\' answer (cause M)', () => {
@@ -67,10 +71,11 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
   })
 
   it('a part added mid-work ("오키나와도 넣어") comes back with the first three in the one hand-back', async () => {
-    const { job, steer, members, working } = await lane('steer', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { delay: 80 })
+    const { job, steer, members, working, release } = await lane('steer', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { hold: true })
     const done = job(three())
     await working()
     expect((await steer({ ask: '도쿄 오사카 후쿠오카 오키나와 환율 영향', add: [{ who: '오키나와', brief: '오키나와 환율 영향' }] })).started).toHaveLength(1)
+    release()
     await done
     await vi.waitFor(async () => expect((await members()).map(m => [m.role, m.state, m.result])).toEqual(['도쿄', '오사카', '후쿠오카', '오키나와'].map(city => [city, 'done', SAID(city)])))
   })
@@ -188,10 +193,11 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
 
 describe('c16a r2: review findings', () => {
   it('#3: a part the person replaces mid-work ("후쿠오카 말고 오키나와로") is no part of the hand-back; the new part is', async () => {
-    const { job, steer, members, working } = await lane('swap', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { delay: 80 })
+    const { job, steer, members, working, release } = await lane('swap', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { hold: true })
     const done = job(three())
     await working()
     expect((await steer({ ask: '도쿄 오사카 오키나와 환율 영향', job: '후쿠오카', replace: [{ who: '오키나와', brief: '오키나와 환율 영향' }] })).takenOff).toHaveLength(1)
+    release()
     await done
     await vi.waitFor(async () => expect((await members()).filter(m => m.state === 'done').map(m => [m.role, m.result])).toEqual(['도쿄', '오사카', '오키나와'].map(city => [city, SAID(city)])))
     const member = (await members()).find(m => m.role === '후쿠오카')!
@@ -201,7 +207,7 @@ describe('c16a r2: review findings', () => {
   })
 
   it('c16a r3 (Codex r2 #2): a part the person replaces mid-work stops working at once, not only leaves the answer', async () => {
-    const { job, steer, signals, working } = await lane('halt', '삿포로 나고야 후쿠오카 환율 영향 각각 알아봐줘', { delay: 300 })
+    const { job, steer, signals, working, release } = await lane('halt', '삿포로 나고야 후쿠오카 환율 영향 각각 알아봐줘', { hold: true })
     const done = job(three())
     await working()
     await vi.waitFor(() => expect(signals.size).toBe(3))
@@ -209,14 +215,16 @@ describe('c16a r2: review findings', () => {
     await steer({ ask: '도쿄 오사카 환율 영향', job: '후쿠오카', replace: [] })
     expect(signals.get('후쿠오카')!.aborted).toBe(true)
     expect(signals.get('도쿄')!.aborted).toBe(false)
+    release()
     expect((await done).filter(m => m.state === 'done').map(m => m.role)).toEqual(['도쿄', '오사카'])
   })
 
   it('#3: taking one part off with nothing new lets the rest finish and hands back those alone', async () => {
-    const { job, steer, working } = await lane('drop', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { delay: 80 })
+    const { job, steer, working, release } = await lane('drop', '도쿄 오사카 후쿠오카 환율 영향 각각 알아봐서 정리해줘', { hold: true })
     const done = job(three())
     await working()
     await steer({ ask: '도쿄 후쿠오카 환율 영향', job: '오사카', replace: [] })
+    release()
     expect((await done).filter(m => m.state === 'done').map(m => [m.role, m.result])).toEqual(['도쿄', '후쿠오카'].map(city => [city, SAID(city)]))
   })
 

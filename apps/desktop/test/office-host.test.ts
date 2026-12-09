@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { idle } from './helpers/fake-clock.js'
 
 const fake = vi.hoisted(() => ({ spawn: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => 'unused' } }))
@@ -68,7 +69,7 @@ it('kills only the bridge on cancellation and waits for exit before another requ
   expect((await result as Error).message).toContain('partial')
   expect(proc.kill).toHaveBeenCalledOnce()
   const next = host.officeRequest('probe', {}).catch((e: Error) => e)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await idle()
   expect(fake.spawn).toHaveBeenCalledOnce()
   proc.exitCode = 0
   proc.emit('exit', 0)
@@ -137,6 +138,6 @@ it('does not acknowledge a window if the request is cancelled while the overlay 
   await vi.waitFor(() => expect(activity).toHaveBeenCalled())
   controller.abort(); show()
   expect(await result).toBeInstanceOf(Error)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await idle()
   expect(proc.stdin.write).toHaveBeenCalledOnce()
 })

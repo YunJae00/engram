@@ -13,6 +13,8 @@ import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/e
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 const src = (file: string): string => readFileSync(join(__dirname, '../src/main', file), 'utf8')
 const ipc = src('ipc.ts')

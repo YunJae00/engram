@@ -14,6 +14,8 @@ vi.mock('../src/main/process-client.js', () => ({
 }))
 import { claudeEnv, SessionPool, WARM_ROOMS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { claudeTiers } from '../src/main/engine-claude.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+fakeClockEach()
 
 function fakeSdk(log: string[], compact = false) {
   let processes = 0
