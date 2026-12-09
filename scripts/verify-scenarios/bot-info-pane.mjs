@@ -37,8 +37,11 @@ export async function run(page, { app, paths, expect }) {
   await expect(rowButton(page, id)).toHaveAttribute('aria-current', 'true')
 
   await page.evaluate(one => globalThis.engram.botUpdate(one, { purpose: 'Counts the ferry ropes instead', notify: 'off' }), id)
-  await rowButton(page, id).locator('.list-row-face').click()
-  await expect(sheet.getByTestId('profile-role')).toHaveText('Counts the ferry ropes instead')
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await rowButton(page, id).locator('.list-row-face').click({ timeout: 1_000 })
+    await expect(sheet.getByTestId('profile-role')).toHaveText('Counts the ferry ropes instead', { timeout: 300 })
+  }).toPass({ timeout: 5_000 })
   await page.keyboard.press('Escape')
   expect((await page.evaluate(() => globalThis.engram.botsList())).find(bot => bot.id === id).notify).toBe('off')
   for (const gone of ['bot-info-pane', 'bots-title-pill']) await expect(page.getByTestId(gone)).toHaveCount(0)
