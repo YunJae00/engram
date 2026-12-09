@@ -81,7 +81,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
   }
   const info = async (value: unknown): Promise<Record<string, unknown>> => {
     const { title, text, file, to, ask, stop } = (value ?? {}) as Record<string, unknown>, listed = strings(to)
-    const book = (await readFriends(deps.paths)).friends, names = (ids: 'all' | string[]) => ids === 'all' ? 'all' : ids.map(id => book.find(one => one.id === id)?.name ?? '')
+    const book = (await readFriends(deps.paths)).friends, names = (ids: 'all' | string[]) => ids === 'all' ? 'all' : ids.map(id => book.find(one => one.id === id)?.name ?? '').filter(Boolean)
     if (title === undefined) return { items: (await readShared(deps.paths)).map(one => ({ title: one.title, firstLine: one.text.split('\n')[0]!.slice(0, 80), with: names(one.to), askFirst: !!one.ask, ...one.file ? { file: one.file.name } : {}, sharedOn: one.at.slice(0, 10) })) }
     if (typeof title !== 'string' || !listed || [text, file].some(one => one !== undefined && typeof one !== 'string') || [ask, stop].some(one => one !== undefined && typeof one !== 'boolean')) return { refused: 'Give title with text or file, or with stop.' }
     const friends = await friendsOf(listed)
