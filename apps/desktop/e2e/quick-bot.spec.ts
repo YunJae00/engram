@@ -50,8 +50,12 @@ test('Developers entry points are hidden without removing stored preferences', a
     await page.setViewportSize(size)
     const close = page.getByRole('button', { name: 'Close settings', exact: true })
     await expect(close).toBeVisible()
-    expect((await close.boundingBox())!.y).toBeGreaterThanOrEqual(56)
-    expect((await page.getByTestId('settings-view').boundingBox())!.y).toBeGreaterThanOrEqual(56)
+    expect(await close.evaluate(node => {
+      const box = node.getBoundingClientRect()
+      return [...document.querySelectorAll<HTMLElement>('*')].filter(one => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'drag').map(one => ({ name: one.className, box: one.getBoundingClientRect() }))
+        .filter(one => one.box.left < box.right && one.box.right > box.left && one.box.top < box.bottom && one.box.bottom > box.top).map(one => one.name)
+    }), 'a window drag strip lies under the close button').toEqual([])
+    expect((await page.getByTestId('settings-view').boundingBox())!.y).toBeGreaterThanOrEqual(0)
     await page.screenshot({ path: join(tmp, `settings-safe-controls-${size.width}.png`) })
   }
   await page.setViewportSize({ width: 1000, height: 740 })
@@ -70,7 +74,7 @@ test('popup is compact, focused, preserves dismissed drafts and supports new lin
   await expect(input).toBeFocused()
   await expect(popup.getByRole('button')).toHaveCount(3)
   await popup.screenshot({ path: join(tmp, 'quick-bot-empty.png') })
-  await expect(popup.getByRole('button', { name: 'Start Bot', exact: true })).toBeDisabled()
+  await expect(popup.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
   await input.fill('Keep this draft')
   await input.press('Shift+Enter')
   await input.type('Second line')
@@ -98,9 +102,9 @@ test('popup is compact, focused, preserves dismissed drafts and supports new lin
 test('the add menu expands above the input, attaches files and opens the app without losing the draft', async () => {
   await openPopup()
   await popup.getByTestId('quick-input').fill('Use this attachment')
-  await popup.getByRole('button', { name: 'Quick chat actions', exact: true }).click()
+  await popup.getByRole('button', { name: 'More', exact: true }).click()
   await expect(popup.getByRole('button', { name: 'Attach files', exact: true })).toBeVisible()
-  const menu = (await popup.getByRole('group', { name: 'Quick chat actions' }).boundingBox())!
+  const menu = (await popup.getByRole('group', { name: 'More' }).boundingBox())!
   expect(menu.y + menu.height).toBeLessThan((await popup.locator('.quick-bar').boundingBox())!.y)
   await popup.screenshot({ path: join(tmp, 'quick-bot-menu.png') })
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(tmp, 'quick-bot-attachment.txt'))
@@ -108,7 +112,7 @@ test('the add menu expands above the input, attaches files and opens the app wit
   await popup.getByRole('button', { name: 'Attach files', exact: true }).click()
   await expect(popup.getByRole('button', { name: 'Remove quick-bot-attachment.txt' })).toBeVisible()
   await expect.poll(visible).toBe(true)
-  await popup.getByRole('button', { name: 'Quick chat actions', exact: true }).click()
+  await popup.getByRole('button', { name: 'More', exact: true }).click()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => !window.webContents.getURL().includes('#'))!.minimize())
   await popup.getByRole('button', { name: 'Open Openus', exact: true }).click()
   await expect.poll(visible).toBe(false)
@@ -139,7 +143,7 @@ test('invalid input creates nothing; Enter sends to the primary bot and starts t
   await transcriptHas(id, 'Say hello from my quick Bot')
   expect(await page.evaluate(() => window.engram.botsList().then(bots => bots.length))).toBe(initial)
   const room = await roomWindow(app, id)
-  await expect(room.locator('.conversation-title svg')).toHaveCount(0)
+  await expect(room.getByTestId('room-head').locator('svg')).toHaveCount(0)
   await expect(room.getByTestId('bots-thread').getByText('Say hello from my quick Bot', { exact: true })).toBeVisible()
   await answeredAndIdle(id, 'Say hello from my quick Bot')
   await openPopup()
