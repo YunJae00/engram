@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendExchange, askOwnerTool, askPeerTool, changeFriends, createBot, friendTool, identity, initVault, keepFriend, loadBots, readExchanges, readFriends, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
+import { appendExchange, askOwnerTool, askPeerTool, changeFriends, createBot, friendTool, identity, initVault, keepFriend, loadBots, readExchanges, readFriends, type Exchange, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const keyOf = async () => {
@@ -35,7 +35,7 @@ async function workshop(words: string, card = false, files: Record<string, strin
     close: async () => undefined,
   }
   const cards: string[] = []
-  for (const [friend, question, extra] of [[daepae, '의자 다리 몇 개 깎았어?', {}], [kkeul, '대패질 끝났어?', {}], [daepae, '선반 언제 돼?', { used: ['납품 일정'], gated: { title: '단가표', agreed: true } }]] as const) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered', ...extra })
+  for (const [friend, question, extra] of [[daepae, '의자 다리 몇 개 깎았어?', {}], [kkeul, '대패질 끝났어?', {}], [daepae, '선반 언제 돼?', { used: ['납품 일정'], gated: { title: '단가표', agreed: true } }]] satisfies [Friend, string, Pick<Exchange, 'used' | 'gated'>][]) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered', ...extra })
   return { tool: friendTool({ paths, desk, named: () => words, card: async what => { cards.push(what.url); return card ? 'approve' : 'cancel' }, file: async name => files[name] }), done, paths, cards, daepae }
 }
 const run = async (words: string, args: Record<string, unknown>, card = false) => {
