@@ -48,7 +48,7 @@ async function measure(theme: typeof THEMES[number], lang: 'en' | 'ko'): Promise
     await expect(pane).toHaveCount(0)
     await expect(view.getByRole('tab')).toHaveCount(0)
     await expect(view.getByRole('tablist')).toHaveCount(0)
-    await expect(view.getByTestId('bots-input')).toHaveAttribute('placeholder', lang === 'en' ? 'Message your bot…' : '봇에게 메시지 보내기…')
+    await expect(view.getByTestId('bots-input')).toHaveAttribute('placeholder', lang === 'en' ? 'Send a message' : '메시지 보내기')
     overflow.push(...await overflowUnder(page))
     const paneCount = await pane.count()
     await view.getByTestId('bots-input').focus()

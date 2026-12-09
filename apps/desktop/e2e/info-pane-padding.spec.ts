@@ -42,8 +42,10 @@ test('no details pane: the chat fills the window to its right edge and its conte
       const items = [...node.querySelectorAll('.bubble-msg, .chat-write')]
         .filter(el => el.checkVisibility())
         .map(el => { const r = el.getBoundingClientRect(); return { name: `${el.tagName}.${el.className}`, left: r.left, right: r.right } })
+      let painted: Element | null = node, bg = ''
+      for (; painted; painted = painted.parentElement) { bg = getComputedStyle(painted).backgroundColor; if (!/, 0\)$/.test(bg)) break }
       const pane = node.getBoundingClientRect(), thread = node.querySelector('[data-testid="bots-thread"]')!.getBoundingClientRect()
-      return { pane: { left: pane.left, right: pane.right }, items, width: innerWidth, top: thread.top, bottom: thread.bottom, bg: getComputedStyle(node).backgroundColor }
+      return { pane: { left: pane.left, right: pane.right }, items, width: innerWidth, top: thread.top, bottom: thread.bottom, bg }
     })
     expect(Math.abs(m.pane.right - m.width), `PANE-PADDING ${theme}: chat right ${m.pane.right} vs window ${m.width}`).toBeLessThanOrEqual(1)
     expect(m.items.length).toBeGreaterThan(1)

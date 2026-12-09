@@ -57,7 +57,7 @@ test('a message sent mid-stream never shows the earlier answer suggestion tail',
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
   await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]'), 'SUGGESTION-LEAK suggestions never show as chips').toHaveCount(0)
   await expect(page.getByTestId('bots-thread'), 'SUGGESTION-LEAK suggestion words on screen').not.toContainText(/up to 50|Use themes|that is all/)
-  const texts = await page.locator('.bubble-msg.assistant').allInnerTexts()
+  const texts = await page.locator('.bubble-msg.assistant').allTextContents()
   for (const text of texts) {
     expect(text, `SUGGESTION-LEAK assistant bubble shows suggestion text: ${JSON.stringify(text)}`).not.toMatch(/up to 50|Use themes|that is all|```/)
     expect(text.trim(), `SUGGESTION-LEAK empty or placeholder assistant bubble: ${JSON.stringify(texts)}`).not.toMatch(/^…?$/)
