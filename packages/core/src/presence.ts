@@ -14,7 +14,7 @@ export interface Presence {
 
 export const PING_MISSES = 3, PONG_MS = 3_000
 
-interface Peer { here: Here; misses: number; seen?: string; waits: Map<string, () => void> }
+interface Peer { here: Here; misses: number; seen?: string; waits: Map<string, () => void>; flight?: Promise<Here> }
 
 export function presence(deps: { relay: Relay; me: Identity; peers(): Promise<readonly PeerId[]>; now(): Date; changed(peer: PeerId, here: Here): void }): Presence {
   const known = new Map<PeerId, Peer>()
@@ -32,8 +32,13 @@ export function presence(deps: { relay: Relay; me: Identity; peers(): Promise<re
     flip(peer, one, 'online')
   }
 
-  const ping = async (peer: PeerId): Promise<Here> => {
-    const one = of(peer), id = envelopeId()
+  const ping = (peer: PeerId): Promise<Here> => {
+    const one = of(peer)
+    return one.flight ??= once(peer, one).finally(() => { one.flight = undefined })
+  }
+
+  const once = async (peer: PeerId, one: Peer): Promise<Here> => {
+    const id = envelopeId()
     let answered = false, timeout: NodeJS.Timeout | undefined
     const pong = new Promise<void>(done => { one.waits.set(id, done); timeout = setTimeout(done, PONG_MS) })
     const sent = await deps.relay.send(sealed(deps.me, { id, to: peer, kind: 'ping', at: deps.now().getTime(), ttl: 0, body: '' })).catch(() => 'unreachable' as const)
