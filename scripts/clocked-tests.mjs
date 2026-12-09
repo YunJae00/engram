@@ -26,7 +26,6 @@ const ANYWHERE = [
 const WALL_WAITS = [
   ['polls with setInterval', /\bsetInterval\s*\(/],
   ['passes setTimeout on as a value', /(?<!typeof\s+|[.\w])setTimeout\b(?!\s*[(:]|\s+as\b)|\.setTimeout\b(?!\s*\()/],
-  ['hands product code a wall deadline', /\b(timeout|deadline|settle)Ms\s*:\s*[1-9]/],
 ]
 
 const WALL_READINGS = [
@@ -48,12 +47,23 @@ function code(text) {
   return spans.reduce((out, [from, to]) => out.slice(0, from) + ' '.repeat(to - from) + out.slice(to), text)
 }
 
+const SOURCE_FILE = /^(packages\/[^/]+|apps\/desktop)\/src\/.*\.ts$/
+
+const OPTION_WINDOW = /\b(?:deps|options|opts)\??\.(\w+Ms)\b/g
+
+let windows
+
+const productWindows = () => windows ??= new Set(execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0')
+  .filter(file => SOURCE_FILE.test(file) && !file.endsWith('.test.ts'))
+  .flatMap(file => [...readFileSync(join(ROOT, file), 'utf8').matchAll(OPTION_WINDOW)].map(match => match[1])))
+
 const CLOCK_CALL = /^(useFakeTimers|fakeClock|fakeClockEach)$/
 
 const last = call => call.expression.getText().split('.').pop()
 
 function clocked(text) {
-  const found = { sleeps: false, everyTest: false, tests: [] }
+  const found = { sleeps: false, window: false, everyTest: false, tests: [] }
+  const unfaked = test => !(test && FAKE_CLOCK.test(test.getText()))
   const visit = (node, test, hook, inside) => {
     if (ts.isCallExpression(node)) {
       const name = last(node)
@@ -64,12 +74,13 @@ function clocked(text) {
       }
       if (/^before(Each|All)$/.test(name)) { for (const arg of node.arguments) visit(arg, test, true, inside); return }
       if (CLOCK_CALL.test(name) && (hook || !inside)) found.everyTest = true
-      if (name === 'setTimeout' && node.arguments.length > 1 && !/^0?$/.test(node.arguments[1].getText()) && !(test && FAKE_CLOCK.test(test.getText()))) found.sleeps = true
+      if (name === 'setTimeout' && node.arguments.length > 1 && !/^0?$/.test(node.arguments[1].getText()) && unfaked(test)) found.sleeps = true
     }
+    if (ts.isPropertyAssignment(node) && productWindows().has(node.name.getText()) && /^[1-9]/.test(node.initializer.getText()) && unfaked(test)) found.window = true
     ts.forEachChild(node, child => visit(child, test, hook, inside || ts.isFunctionLike(node)))
   }
   visit(ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true))
-  return { sleeps: found.sleeps, everyTest: found.everyTest || found.tests.length > 0 && found.tests.every(Boolean) }
+  return { sleeps: found.sleeps, window: found.window, everyTest: found.everyTest || found.tests.length > 0 && found.tests.every(Boolean) }
 }
 
 const ADVANCE = /^advanceTimers(ByTime|ToNextTimer)(Async)?$/
@@ -92,9 +103,9 @@ function stepsUntilDone(text) {
   return found
 }
 
-const sleeps = texts => {
+const unclocked = (texts, kind) => {
   const all = texts.map(clocked)
-  return !all.some(one => one.everyTest) && all.some(one => one.sleeps)
+  return !all.some(one => one.everyTest) && all.some(one => one[kind])
 }
 
 const IMPORT = /\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]|\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]/g
@@ -146,7 +157,8 @@ export function realWaits(file, read = onDisk) {
   ]
   return [
     ...(!spawned && sources.some(text => TIMERS_PROMISES.test(text) && !mocked(text, 'node:timers/promises') && !mocked(text, 'timers/promises')) ? ['sleeps on node:timers/promises'] : []),
-    ...(!spawned && sleeps(sources) ? ['sleeps on setTimeout'] : []),
+    ...(!spawned && unclocked(sources, 'sleeps') ? ['sleeps on setTimeout'] : []),
+    ...(!spawned && unclocked(sources, 'window') ? ['hands product code a wall deadline'] : []),
     ...rules.filter(([, pattern]) => texts.some(text => pattern.test(text))).map(([name]) => name),
     ...(touchesFiles(sources) && sources.some(stepsUntilDone) ? ['steps the fake clock until work ends'] : []),
   ]

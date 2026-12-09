@@ -67,6 +67,25 @@ test('a loop that steps the fake clock until work ends is named when the work to
   })
 })
 
+test('a time window handed to product code under a name the product reads off its options is named unless that test runs on the fake clock', () => {
+  const files = {
+    '/r/test/helper-window.test.ts': "const world = () => teamRunner({ run, answerMs: 700 })\nit('reports once', async () => { await world().assign() })",
+    '/r/test/one-unfaked.test.ts': "it('faked', async () => { fakeClock(); team({ answerMs: 60 }) })\nit('real', async () => { team({ answerMs: 60 }) })",
+    '/r/test/each-test-faked.test.ts': "it('faked', async () => { fakeClock(); team({ answerMs: 60 }) })\nit('plain', () => { expect(1).toBe(1) })",
+    '/r/test/hooked.test.ts': "beforeEach(() => { fakeClock() })\nconst world = () => teamRunner({ run, answerMs: 700 })",
+    '/r/test/data-field.test.ts': "const row = { hiddenMs: 40, waitedMs: 4200 }\nexpect(format(row)).toContain('4200')",
+    '/r/test/zero.test.ts': 'team({ answerMs: 0, cacheMs: 0 })',
+  }
+  assert.deepEqual(Object.fromEntries(Object.keys(files).map(file => [file.slice(8, -8), scan(files, file.slice(8))])), {
+    'helper-window': ['hands product code a wall deadline'],
+    'one-unfaked': ['hands product code a wall deadline'],
+    'each-test-faked': [],
+    hooked: [],
+    'data-field': [],
+    zero: [],
+  })
+})
+
 test('a real wait is caught however it is worded', () => {
   const worded = {
     'sleeps on setTimeout': [
