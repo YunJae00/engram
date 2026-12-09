@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTO_REVIEW, createBot, createTask, employeeWriteBack, handBacks, listTasks, loadBots, MockEngine, runToolSession, settleMember, teamTool, updateTask, type AgentTool, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
@@ -12,6 +12,9 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Handed = { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }

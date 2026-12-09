@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTask, handBacks, handoffBrief, keepRead, keepSources, runToolSession, settleMember, skipWalls, timeBoxed, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -11,6 +11,9 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const looking = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set<string>()), []), () => 28_000)

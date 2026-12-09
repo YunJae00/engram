@@ -13,6 +13,9 @@ vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => ({ workMap
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
 import { primeWorkMap, refreshWorkMap, startWorkMap, workMapSettingChanged, workMapShortcuts } from '../src/main/work-map-job.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const bookmarks = [{ title: 'Tracker', url: 'https://tracker.example/board', folder: 'Dev', managed: false }]
 beforeEach(async () => {

@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { runBot, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { inside } from '../../../packages/core/test/outside-text.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 async function turn(page: string, ask: string, draft: string, quick = vi.fn(async () => '')) {

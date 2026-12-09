@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import { activityLine, preferences, PREFERENCE_ACTIONS, widens, type PreferenceAsk, type PreferenceHost } from '../src/preferences-tools.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 function fakeHost(over: Partial<PreferenceHost> = {}) {
   const calls: string[] = []

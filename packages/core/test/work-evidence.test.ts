@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { checkPage, evidenceFault, evidenceTools } from '../src/work-evidence.js'
 import { readArtifact, saveArtifact, resolveArtifact } from '../src/file-work.js'
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
@@ -7,6 +7,9 @@ import type { AgentLoopStep } from '../src/agent-loop.js'
 import { routineTask } from '../src/routine-task.js'
 import { pickTools } from '../src/agent-prompt.js'
 import { openRuleLines } from './rules.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const page = { url: 'https://example.test/app', title: 'App', text: 'Ready Saved', links: [] }
 const check = { id: 'save', url: page.url, ready: 'Ready', present: ['Saved'], absent: ['Failed'] }

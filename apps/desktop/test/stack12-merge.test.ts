@@ -2,13 +2,16 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { calendarLine, createBot, createTask, handBacks, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { updateBot } from 'core/src/bots'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
@@ -105,7 +108,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     const stoppedAt = Date.now()
     await team.stop('bot-b1')
     await team.reportPending(created.id)
-    await vi.waitFor(() => expect(ended).toBeGreaterThan(0), { timeout: 2_000 })
+    await vi.waitFor(() => expect(ended).toBeGreaterThan(0))
     expect(ended - stoppedAt).toBeLessThan(250)
   }, 10_000)
 })

@@ -4,6 +4,9 @@ import type { Engine, EngineEvent } from '../src/engine/types.js'
 import { JobRunner, type JobSpec } from '../src/jobs/runner.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 function engineOf(id: string, handler: (prompt: string) => EngineEvent[]): Engine {
   return {

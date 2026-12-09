@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { readNotices, type DelegatedTask, type NoticeItem, type VaultPaths } from 'core'
 import { AWAY_MS, awayChanges, awayReady, awayText, mainFocus, vaultIo, type AwayIo } from '../src/main/away-summary.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const T0 = Date.parse('2026-11-01T09:00:00Z'), MIN = 60_000
 const iso = (min: number) => new Date(T0 + min * MIN).toISOString()

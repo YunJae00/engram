@@ -1,9 +1,12 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const open: FriendDesk[] = []
 afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close())) })

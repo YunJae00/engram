@@ -1,10 +1,13 @@
 import { finalDesktopFailure, outputCards } from '../src/agent-session-result.js'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { inside, unwrapped } from './outside-text.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 

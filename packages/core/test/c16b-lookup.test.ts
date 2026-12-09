@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
 import { handBacks } from '../src/company-tools.js'
@@ -8,6 +8,9 @@ import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../sr
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { unwrapped } from './outside-text.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const page = (query: string, rows: string[], words = ''): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows, ...(words ? ['', words] : [])].join('\n')
 const row = (n: number, title: string, host = 'news.example', snippet = 'x'): string => `- ${title} — https://${host}/${n} — ${snippet} — 11월 ${n}일`

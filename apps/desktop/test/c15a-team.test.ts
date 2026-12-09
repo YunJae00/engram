@@ -1,12 +1,15 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const handBack = (tools: AgentTool[], items: { text: string; sources: string[]; date?: string }[]) => tools.find(t => t.name === 'hand_back')!.run({ items, status: 'done' }, { task: '' })
@@ -74,7 +77,7 @@ it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the 
   const kit: TurnKit = { engine: { id: 'claude' } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', parts: [{ who: '다온', brief: '도서관 겨울 휴관일 찾기' }, { who: '세린', brief: '도서관 야간 개방 시간 찾기' }], then: { after: '세린', who: '우진', brief: '안내 문구를 2개 쓰기' } }, { task: '' })) as { started: { who: string; thenTo?: string }[] }
   expect(out.started).toMatchObject([{ who: '다온' }, { who: '세린', thenTo: '우진' }])
-  await vi.waitFor(() => expect(cards).toHaveLength(1), { timeout: 10_000 })
+  await vi.waitFor(() => expect(cards).toHaveLength(1))
   expect(prompts.get('우진')).toContain('야간 개방은 평일 밤 10시까지예요.')
   expect(prompts.get('우진')).toContain(NIGHT)
   await new Promise(resolve => setTimeout(resolve, 50))

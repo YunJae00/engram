@@ -10,6 +10,9 @@ import { pathToFileURL } from 'node:url'
 import { artifactDirectory, botFileTools as fileTools, linkedOutputs, placeInTask, previousVersions, taskOutputs, twinsFile } from '../src/main/file-work.js'
 import { appFileHost, registerArtifactIpc } from '../src/main/file-host.js'
 import { workspaceRoute } from '../src/main/native-tools.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const hostFileTools = (paths: Parameters<typeof fileTools>[0], lane: string, attached?: string[], handIn?: string[], consent?: Parameters<typeof fileTools>[4]) => fileTools(paths, lane, attached, handIn, consent, appFileHost)
 

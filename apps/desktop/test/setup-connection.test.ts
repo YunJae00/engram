@@ -6,6 +6,9 @@ vi.mock('../src/main/engine-health.js', () => ({ markEngineOk: fake.ok, noteEngi
 vi.mock('../src/main/engine-cloud.js', () => ({ cloudEngine: () => ({ forgetStatus: fake.forget }) }))
 vi.mock('../src/main/account-profiles.js', () => ({ activeAccountProfile: () => fake.profile }))
 import { verifySetupConnection } from '../src/main/setup-connection.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const cwd = engineCwd({ workspace: 'tmp/connection-fixture', privateDir: '' })
 beforeEach(() => { vi.clearAllMocks(); fake.profile = 'system'; engineBackoff.noteOk() })

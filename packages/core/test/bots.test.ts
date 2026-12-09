@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { addBotTask, appendBotTurn, createBot, declineStanding, deleteBot, dismissBotSuggestion, loadBots, loadDismissedSuggestions, readBotTranscript, recommendBots, renameBot, titleFromMessage, UNTITLED_BOT_NAME, updateBot } from '../src/bots.js'
 import { AVATAR_RANGES as FIELD_RANGES, botPatchError, isBotAvatar } from '../src/bot-fields.js'
 import { initVault } from '../src/vault.js'
@@ -7,6 +7,9 @@ import { recordBotSites } from '../src/bots.js'
 import { archiveBotTranscript } from '../src/bots.js'
 import { access, appendFile, mkdir, readFile, readdir, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 it('keeps concurrent appends intact through compaction and serializes archiving', async () => {
   const paths = await initVault(await tmpVaultRoot('chat-compaction'), { git: false })

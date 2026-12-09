@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { lineOf } from '../../../packages/core/src/list-rows.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 test('a list row line removes formatting, keeps the first said line and bounds long text', () => {
   expect(lineOf('**Hello** [site](https://example.com)\nagain')).toBe('Hello site')

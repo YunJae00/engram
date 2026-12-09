@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBot, createTask, LOOKUP_TOOLS, TEAM_ANSWER_MS, updateTask, WORK_REPLY_RULE, type AgentTool, type VaultPaths } from 'core'
 import type { ToolSessionJob } from '../../../packages/core/src/engine/types.js'
 import { CHOICE_RULE } from '../../../packages/core/src/prompt.js'
@@ -10,6 +10,9 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { updateBot } from 'core/src/bots'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack13-${tag}-`)), '.engram') } as unknown as VaultPaths }
@@ -28,7 +31,7 @@ describe('stack-13 merge: prompt selection reaches a lookup teammate', () => {
     const menu = [...LOOKUP_TOOLS, 'collect_results', 'file_create_copy', 'page_steps'].map(name => stub(name, async () => name === 'search_web' ? 'results for "수원 마라톤" at https://search.example/?q=1:\n- 수원 마라톤 — https://run.example/1 — 11월 22일' : ''))
     const kit: TurnKit = { engine, workdir: '/tmp' as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...menu] }
     await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '이번 주 수원 마라톤 소식 알아봐줘', parts: [{ who: '하람', brief: '이번 주 수원 마라톤 소식 조사' }] }, { task: '' })
-    await vi.waitFor(() => expect(jobs.length).toBeGreaterThan(0), { timeout: 3_000 })
+    await vi.waitFor(() => expect(jobs.length).toBeGreaterThan(0))
     const first = jobs[0]!, chars = first.system.length + first.prompt.length
     console.log(`[stack13] lookup teammate prompt: system ${first.system.length} + prompt ${first.prompt.length} = ${chars} chars`)
     expect(first.system).not.toContain('Before the final answer after browser work')

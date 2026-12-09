@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
 import { askedCount as partCount, handBacks } from '../src/company-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import { askedCount, searchResults, withoutRepeats } from '../src/search-template.js'
 import { ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, settleMember, timeBoxed } from '../src/team-hire-tools.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 type Row = { title: string; url: string; says: string }
 const row = (n: number, title: string, host = `daily-${n}.example`): Row => ({ title, url: `https://${host}/${n}`, says: `전통시장 소식 ${n}` })

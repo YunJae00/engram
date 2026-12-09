@@ -1,5 +1,5 @@
 import { HANDED_BACK } from '../src/prompt.js'
-import { expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
@@ -13,6 +13,9 @@ import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { unwrapped } from './outside-text.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 interface HandBack { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 async function lead(ask: string, draft: string, handed?: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {

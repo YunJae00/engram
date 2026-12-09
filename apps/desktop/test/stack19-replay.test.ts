@@ -1,10 +1,13 @@
 import { existsSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handBacks, keepRead, keepSources, partOutcome, runToolSession, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
 const handed = (members: TeamMember[], added: string[] = []): { added?: string[]; reports: Report[]; note: string } => JSON.parse(handBacks(members, added)) as { added?: string[]; reports: Report[]; note: string }

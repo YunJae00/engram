@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
 import { appendBotTurn, createTask, listTasks, readBotTranscript, updateTask, type AgentTool } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
@@ -10,6 +10,9 @@ import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { lineOf } from '../../../packages/core/src/list-rows.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const BOT = 'bot-stop-1'
 const channel = botChannel(BOT)

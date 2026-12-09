@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatTurnDto } from '../src/shared/types.js'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const BOT = 'bot-earlier-1'
 

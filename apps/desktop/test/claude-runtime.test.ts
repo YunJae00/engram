@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { c as archive } from 'tar'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { afterFirstClaudeSession, claudeSessionStarted, installedClaudeBinary, installClaudeRuntime, registryArchive, safeRuntimeEntry } from '../src/main/claude-runtime.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const state = vi.hoisted(() => ({ root: '', fetch: vi.fn(), locked: false }))
 vi.mock('node:fs/promises', async importOriginal => {

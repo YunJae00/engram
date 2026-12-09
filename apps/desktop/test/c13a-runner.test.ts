@@ -2,12 +2,15 @@ import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { continuationPrompt, teamContext, createBot, createTask, type DelegatedTask, lateShown, type TeamMember, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
 import { updateBot } from 'core/src/bots'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock(); for (const who of Object.keys(back)) delete back[who] })
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const MS = 280, S = MS / 28
@@ -54,7 +57,7 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
 
 it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result step, each with its own answer as written, when the last is in', async () => {
   const w = await world({ 하람: 22, 이든: 26 }, [['하람', '배추'], ['이든', '무']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.reported[0]!).toBeGreaterThanOrEqual(back['이든']!)
   expect(w.reported[0]! - back['이든']!).toBeLessThan(5 * S)
   expect(w.reported[0]! - started).toBeGreaterThanOrEqual(25 * S)
@@ -67,7 +70,7 @@ it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result
 
 it('a slow part (40 s) reaches the result step as working at the deadline, keeps working, and its own answer and pages follow once', async () => {
   const w = await world({ 하람: 12, 소율: 40 }, [['하람', '배추'], ['소율', '고추']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.reported[0]! - started).toBeGreaterThanOrEqual(29 * S - 5)
   expect(w.reported[0]! - started).toBeLessThan(35 * S)
   const at = await w.task()
@@ -76,7 +79,7 @@ it('a slow part (40 s) reaches the result step as working at the deadline, keeps
   expect(of(at, '소율')).toEqual({ who: '소율', part: '고추 텃밭 소식', state: 'working' })
   expect(await teamContext(w.paths, '', await listTasks(w.paths))).toMatch(/^- 소율[^\n]*Now: working on /m)
   await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(39 * S)
   const last = handed(await w.task())
   expect(last.map(r => r.who)).toEqual(['소율'])
@@ -88,13 +91,13 @@ it('a slow part (40 s) reaches the result step as working at the deadline, keeps
 
 it('every part still at work at the deadline (34 s and 38 s): none is cut, all reach the result step as working, and their own answers follow together', async () => {
   const w = await world({ 하람: 34, 이든: 38 }, [['하람', '배추'], ['이든', '무']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.reported[0]! - started).toBeLessThan(33 * S)
   const at = await w.task()
   expect(at.team!.members.map(m => [m.state, m.late])).toEqual([['working', true], ['working', true]])
   expect(handed(at).map(r => [r.who, r.part, r.state])).toEqual([['하람', '배추 텃밭 소식', 'working'], ['이든', '무 텃밭 소식', 'working']])
   await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(37 * S)
   const last = await w.task()
   for (const who of ['하람', '이든']) expect(of(last, who)).toMatchObject({ state: 'done', result: expect.stringContaining(said(who)) })
@@ -104,7 +107,7 @@ it('every part still at work at the deadline (34 s and 38 s): none is cut, all r
 
 it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plain part (44 s) still at work then follows; the hand-off\'s part reaches the result step by its state', async () => {
   const w = await world({ 하람: 44, 이든: 10, 소율: 34 }, [['하람', '배추'], ['이든', '무', '소율']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.reported[0]! - started).toBeGreaterThanOrEqual(38 * S)
   expect(w.reported[0]! - started).toBeLessThan(42 * S)
   const at = await w.task()
@@ -114,7 +117,7 @@ it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plai
   expect(of(at, '이든')?.state).toBe('done')
   expect(of(at, '소율')?.state === 'working').toBe(!!soyul.late)
   await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(43 * S)
   const last = await w.task()
   expect(of(last, '하람')!.result).toContain(said('하람'))
@@ -126,7 +129,7 @@ it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plai
 
 it('a hand-off that lands near the 39 s due time does not hold the result: the receiver still at work reaches the result step as working at the due time, and its own answer follows once', async () => {
   const w = await world({ 이든: 31, 소율: 58 }, [['이든', '상추', '소율']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.reported[0]! - started).toBeGreaterThanOrEqual(38 * S)
   expect(w.reported[0]! - started).toBeLessThan(42 * S)
   const at = await w.task()
@@ -134,7 +137,7 @@ it('a hand-off that lands near the 39 s due time does not hold the result: the r
   expect(of(at, '이든')!.result).toContain(said('이든'))
   expect(of(at, '소율')?.state).toBe('working')
   await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 3_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(57 * S)
   const last = handed(await w.task())
   expect(last.map(r => [r.who, r.state])).toEqual([['소율', 'done']])
@@ -146,7 +149,7 @@ it('a hand-off that lands near the 39 s due time does not hold the result: the r
 it('while handed-on work is still owed, every stored state of the job shows a part at work, so a due time landing between the two teammates still finds someone working', async () => {
   const states: TeamMember[][] = []
   const w = await world({ 하람: 6, 이든: 12 }, [['하람', '시금치', '이든']], tasks => states.push(tasks.flatMap(t => t.team?.members ?? [])))
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   const owed = states.filter(members => members.length && !members.some(m => m.role === '이든' && m.state === 'done'))
   expect(owed.some(members => members.some(m => m.role === '하람' && m.state === 'done'))).toBe(true)
   for (const members of owed) expect(members.map(m => m.state)).toContainEqual(expect.stringMatching(/^(hired|working)$/))
@@ -155,14 +158,14 @@ it('while handed-on work is still owed, every stored state of the job shows a pa
 
 it('stop during a late part halts it within 3 s and nothing is posted after', async () => {
   const w = await world({ 하람: 10, 이든: 'stall' }, [['하람', '피그마'], ['이든', '캔바']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect((await w.task()).team!.members[1]).toMatchObject({ state: 'working', late: true })
   await updateTask(w.paths, w.id, lateShown)
   await wait(20)
   const stoppedAt = Date.now()
   void w.team.stop('bot-b1')
   await updateTask(w.paths, w.id, t => { t.state = 'stopped' })
-  await vi.waitFor(() => expect(w.ended).toHaveLength(2), { timeout: 1_000 })
+  await vi.waitFor(() => expect(w.ended).toHaveLength(2))
   expect(w.ended[1]! - stoppedAt).toBeLessThan(3 * S)
   await wait(LATE * 1.2)
   expect(w.reported).toHaveLength(1)
@@ -172,10 +175,10 @@ const LATE = 90 * S
 
 it('a part that never answers stops at its ceiling and reaches the result step once as not done, with the page it read', async () => {
   const w = await world({ 하람: 10, 이든: 'stall' }, [['하람', '배추'], ['이든', '무']])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(of(await w.task(), '이든')).toMatchObject({ state: 'working' })
   await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 3_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(MS + LATE - 5)
   const last = of(await w.task(), '이든')!
   expect(last.state).not.toBe('working')
@@ -208,9 +211,9 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
 
 it('three teammates handed farm-stand price checks start together, and their one result comes back to the thread that asked', async () => {
   const w = await world({ 하람: 8, 이든: 9, 소율: 10 }, [['하람', '사과'], ['이든', '배'], ['소율', '감']])
-  await vi.waitFor(() => expect(w.calls).toHaveLength(3), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.calls).toHaveLength(3))
   expect(Object.values(back).filter(at => at >= started)).toEqual([])
-  await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2_000 })
+  await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.rooms).toEqual(['bot-b1'])
   expect(handed(await w.task()).map(r => [r.who, r.state])).toEqual([['하람', 'done'], ['이든', 'done'], ['소율', 'done']])
 })
@@ -247,7 +250,7 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   const facts = JSON.parse(reply)
   expect(facts.started).toEqual([{ who: '하람', part: '토요일 리프트 운영 시간' }, { who: 'helper', part: '스키 렌탈 요금' }])
   expect(/[가-힣]/.test(`${Object.keys(facts).join(' ')} ${facts.runs}`)).toBe(false)
-  await vi.waitFor(() => expect(rooms).toEqual(['bot-b1']), { timeout: 2_000 })
+  await vi.waitFor(() => expect(rooms).toEqual(['bot-b1']))
   const task = (await listTasks(paths)).find(t => t.id === created.id)!
   expect(task.team!.ask).toBe(card)
   expect(task.team!.members.map(m => [m.role, m.botId === undefined, m.want, m.period, m.background])).toEqual([['하람', false, undefined, { from: '2026-12-05', to: '2026-12-05' }, true], ['helper', true, 2, undefined, true]])

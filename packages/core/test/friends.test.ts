@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
 import { resolveCharacter } from '../src/bot-character.js'
 import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const secrets = (): FriendSecrets & { kept: Map<string, string> } => {
   const kept = new Map<string, string>()

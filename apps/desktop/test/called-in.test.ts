@@ -1,9 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CALLED_IN_MS, CALLED_IN_STEPS, createTask, listTasks, loadBots, teamTool, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { answer, callIn, openWorld } from '../src/main/answer.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const scratch: string[] = []
 const temp = async () => { const dir = await mkdtemp(join(tmpdir(), 'called-in-')); scratch.push(dir); return dir }

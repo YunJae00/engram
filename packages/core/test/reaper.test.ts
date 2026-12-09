@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPidLedger, sweepStaleEnginePids, type LedgerEntry, type ProcessProbe } from '../src/engine/reaper.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const T = 1_753_900_000_000
 

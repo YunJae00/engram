@@ -14,6 +14,9 @@ import { initVault, type VaultPaths } from '../src/vault.js'
 import { asNote, tmpVaultRoot } from './helpers.js'
 import { JOB_SCHEMAS } from '../src/jobs/schemas.js'
 import { inside } from './outside-text.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 let paths: VaultPaths
 const prompts: string[] = []

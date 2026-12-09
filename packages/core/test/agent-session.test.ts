@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runBot, runToolSession, SESSION_MAX_CALLS, withSteer } from '../src/agent-session.js'
 import { SPEAK_RULE, whoLine } from '../src/prompt.js'
@@ -9,6 +9,9 @@ import { handBackTool } from '../src/team-hire-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { unwrapped } from './outside-text.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 

@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MockEngine } from '../src/engine/mock.js'
 import { killAllEngineChildrenSync } from '../src/engine/spawn.js'
 import { initVault } from '../src/vault.js'
 import { JobRunner } from '../src/jobs/runner.js'
 import { tmpVaultRoot } from './helpers.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 
 

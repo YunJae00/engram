@@ -3,10 +3,13 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { inside } from '../../../packages/core/test/outside-text.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn<(prompt: string) => Promise<string>>(async () => '')

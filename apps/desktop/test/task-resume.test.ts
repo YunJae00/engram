@@ -1,11 +1,14 @@
 import { cp, mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { addUnread, createTask, listTasks, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type VaultPaths } from 'core'
 import { command, done, setup } from './task-runner-fixture.js'
 import { readResume } from '../src/main/record-store.js'
 import { restartTask } from '../src/main/runner.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const crashed = async (paths: VaultPaths, goal: string, change: (task: DelegatedTask) => void = () => undefined, at = new Date()) => {
   const task = await createTask(paths, goal, 'bot-1')

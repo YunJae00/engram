@@ -2,6 +2,9 @@ import { rename } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renameWithRetry } from '../src/rename-with-retry.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 vi.mock('node:fs/promises', () => ({ rename: vi.fn() }))
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))

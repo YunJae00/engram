@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { searchResults, withoutRepeats } from '../src/search-template.js'
 import { keepRead, MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const RESULTS = 'results for "솔숲 도서관 개관" at https://search.example/?q=library:\n- 솔숲 도서관 개관 안내 — https://city.example/library — 3월 2일 문을 열어요 — 2월 20일\n- 솔숲 도서관 다녀온 후기 — https://blog.naver.com/reader/77 — 개관 첫날 풍경'
 const searching = (run: AgentTool['run']): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run })

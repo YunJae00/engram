@@ -10,6 +10,9 @@ import { desktopOptIn } from '../src/main/desktop-opt-in.js'
 import { catalogHost } from '../src/main/desktop-access.js'
 import { osascript } from '../src/main/desktop-volume.js'
 import { permissionFailure } from '../src/main/desktop-permission.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 beforeEach(() => { vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin'); fake.ax = false; fake.screen = 'denied' })
 afterEach(() => vi.restoreAllMocks())

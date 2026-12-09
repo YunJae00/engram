@@ -5,6 +5,7 @@ import { addConnector, connectorTools, CONNECTORS_MAX, readConnectors, vaultPath
 import { connectorAddressRule, connectorClient, memorySecrets, type SecretStore } from '../src/main/connectors.js'
 import { serveConnector, type ScriptedTool } from '../src/main/connector-script.js'
 import { connectorSecrets } from '../src/main/connector-secrets.js'
+import { fakeClock } from './helpers/fake-clock.js'
 
 const storage = vi.hoisted(() => ({ backend: 'keychain' }))
 vi.mock('electron', () => ({ safeStorage: {
@@ -264,6 +265,7 @@ it('a sign-in another room is still adding survives a listing; a sign-in nobody 
 })
 
 it('a listing that reads sign-ins while another room finishes adding keeps the finished sign-in', async () => {
+  fakeClock()
   const paths = await vault(), secrets = memorySecrets()
   let finish: () => void = () => undefined
   const finished = new Promise<void>(resolve => { finish = resolve })
@@ -295,6 +297,7 @@ it('a listing that reads sign-ins while another room finishes adding keeps the f
 })
 
 it('two rooms naming one service at two addresses at once keep one record and no stray sign-in', async () => {
+  fakeClock()
   const paths = await vault(), secrets = memorySecrets()
   const client: ConnectorClient = {
     reach: async connector => { await secrets.set(connector.id, 'tokens'); await new Promise(resolve => setTimeout(resolve, 5)); return [{ name: 'menu_today', description: '', schema: { type: 'object' }, readOnly: true }] },

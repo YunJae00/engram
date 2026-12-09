@@ -12,6 +12,9 @@ vi.mock('core', async importOriginal => {
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { createTask, listTasks, updateTask, type VaultPaths } from 'core'
 import { checkpointsMoved, clearUnread, readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 let paths: VaultPaths
 beforeEach(async () => { paths = { cache: await mkdtemp(join(tmpdir(), 'engram-record-store-')) } as VaultPaths; writes.count = 0 })
@@ -25,7 +28,7 @@ it('coalesces fifty tool results in 100 ms into at most two writes', async () =>
   await record.start()
   writes.count = 0
   for (let i = 0; i < 50; i++) { record.observe('open_page', `Campsite ${i}: 12 pitches`); await new Promise(done => setTimeout(done, 2)) }
-  await vi.waitFor(async () => expect((await recordOf(task.id))!.recent?.at(-1)?.observation).toBe('Campsite 49: 12 pitches'), { timeout: 2000 })
+  await vi.waitFor(async () => expect((await recordOf(task.id))!.recent?.at(-1)?.observation).toBe('Campsite 49: 12 pitches'))
   expect(writes.count).toBeLessThanOrEqual(2)
   expect((await recordOf(task.id))!.recent).toHaveLength(8)
 })

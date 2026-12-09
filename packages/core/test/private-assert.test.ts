@@ -1,7 +1,7 @@
 import { readdir, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { collectResult, engineCwd, PrivatePathError, type Engine, type EngineCwd } from '../src/engine/types.js'
 import { GitLayer } from '../src/git.js'
 import { startMcpServer } from '../src/mcp.js'
@@ -10,6 +10,9 @@ import { serializeNote } from '../src/schema.js'
 import { NoteStore } from '../src/store.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 describe('private physical separation', () => {
   it('collectResult refuses private paths regardless of engine', async () => {

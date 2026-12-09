@@ -9,6 +9,7 @@ import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js
 import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { fakeClock } from './helpers/fake-clock.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
 const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
@@ -59,7 +60,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   const reported: string[] = []
   team.reportTo((channel, taskId) => { reported.push(`${channel} ${taskId}`) })
   const job = async (parts: Record<string, unknown>[], channel = 'bot-b1') => JSON.parse(await use(team.tools(channel, kit, () => undefined), 'assign', { ask: 'parts', parts })) as { started: { who: string }[]; refused?: { who: string; reason: string }[] }
-  const settled = async () => { await vi.waitFor(() => expect(reported).toEqual([`bot-b1 ${created.id}`]), { timeout: 5000 }); return members() }
+  const settled = async () => { await vi.waitFor(() => expect(reported).toEqual([`bot-b1 ${created.id}`])); return members() }
   return { paths, pool, team, kit, lead, task, members, closed, seen, ended, peak, busy, reported, job, settled, id: created.id }
 }
 
@@ -132,6 +133,7 @@ describe('team runner', () => {
   })
 
   it('keeps a truthful partial ferry hand-back when its due time arrives', async () => {
+    fakeClock()
     let rounds = 0
     const w = await world(2, async turn => {
       rounds++
@@ -145,6 +147,7 @@ describe('team runner', () => {
     expect(one).toMatchObject({ state: 'done', result: '07:40 departure', handBack: { status: 'partial', items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
   })
   it('runs the reading parts of one job side by side in one slot even when the pool target is 1', async () => {
+    fakeClock()
     const w = await world(1, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny https://weather.example/${turn.role}` })
     const lease = (await w.pool.lease())!
     await withLease(lease, () => w.job(three.map(({ who, brief }) => ({ who, brief }))))
@@ -156,6 +159,7 @@ describe('team runner', () => {
   })
 
   it('unnamed lookup parts for separate questions run at the same time, each hand-back keeps its address, and one that cannot finish is said as unfinished', async () => {
+    fakeClock()
     const towns = ['Mapo', 'Eunpyeong', 'Seodaemun']
     const w = await world(1, async turn => {
       const town = towns.find(one => turn.prompt.includes(`${one} library`))!
@@ -175,6 +179,7 @@ describe('team runner', () => {
   })
 
   it('runs three parts concurrently up to the pool target and the one result gets each one\'s words', async () => {
+    fakeClock()
     const w = await world(2, async turn => { await new Promise(resolve => setTimeout(resolve, 20)); return `${turn.role} is sunny` })
     await w.job(three)
     const members = await w.settled()
@@ -345,7 +350,7 @@ describe('team runner', () => {
     expect((await w.members())[0]).toMatchObject({ state: 'waiting', result: 'Which wing of the library do you mean?' })
     const out = facts(await w.lead('steer', { ask: 'Library reading room opening time, east wing', replace: [{ brief: 'Library reading room opening time, the east wing', make: true }] }))
     expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
-    await vi.waitFor(() => expect(w.reported).toHaveLength(2), { timeout: 5000 })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(2))
     expect((await w.members()).map(m => m.state)).toEqual(['released', 'done'])
     expect(handed(await w.task()).map(part => part.result)).toEqual(['The east wing reading room opens at 09:00'])
     expect(briefs).toHaveLength(2)
@@ -462,7 +467,7 @@ describe('team runner', () => {
       return 'late result'
     })
     await w.job([three[0]!, three[1]!])
-    await vi.waitFor(() => expect(signals).toHaveLength(2), { timeout: 5000 })
+    await vi.waitFor(() => expect(signals).toHaveLength(2))
     await w.team.stop('bot-b1')
     await vi.waitFor(() => expect(w.pool.running).toBe(0))
     expect(signals.every(signal => signal.aborted)).toBe(true)
@@ -481,7 +486,7 @@ describe('team runner', () => {
     expect(w.team.note('bot-b1')).toContain('role m3 (m3) [done] — kept')
     await updateTask(w.paths, w.id, t => { t.state = 'running' })
     w.team.tools('bot-b1', w.kit, () => undefined)
-    await vi.waitFor(async () => expect((await w.members()).map(m => [m.state, m.result])).toEqual([['done', 'the harbour office opens at eight'], ['waiting', 'Which branch office?'], ['done', 'kept']]), { timeout: 5000 })
+    await vi.waitFor(async () => expect((await w.members()).map(m => [m.state, m.result])).toEqual([['done', 'the harbour office opens at eight'], ['waiting', 'Which branch office?'], ['done', 'kept']]))
   })
 
   it('releases members of a task that ended and fails members whose lead turn ended', async () => {
@@ -576,7 +581,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
       return ''
     }, { answerMs: 2_800 })
     await w.assign({ ask: '열람실 마감', parts: [{ who: '지민', brief: '열람실 주말 마감 시간' }] })
-    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 8_000 })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     const last = w.seen.filter(turn => turn.role === '지민').at(-1)!
     expect(last.prompt.startsWith(ANSWER_NOW)).toBe(true)
     expect(last.prompt).toContain('열람실은 토요일 6시에 닫는다\nhttps://library.example/hours')
@@ -639,6 +644,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('stop during an ask ends the asked part and the asker at once', async () => {
+    fakeClock()
     const outs: string[] = []
     let asking!: () => void
     const begun = new Promise<void>(go => { asking = go })
@@ -700,7 +706,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
       const quick = async () => { extra[id]!++; return { text: JSON.stringify({ keep: [1], same: [], search: 'ceramics studio news' }) } }
       const kit: TurnKit = { ...w.kit, engine: { id, quick } as unknown as TurnKit['engine'], toolsFor: async lane => [...await w.kit.toolsFor(lane), search] }
       await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '이번 주 도자기 소식 2개 찾아줘', parts: [{ who: '지민', brief: '이번 주 도자기 소식 2개 찾기', want: 2 }] })
-      await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 20_000 })
+      await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     }
     expect(extra).toEqual({ claude: 0, codex: 0 })
   })
@@ -765,6 +771,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('c9: a hand-off nobody waits on reaches the result step once, after the second teammate hands back, with both hand-backs; a stop between leaves no result', async () => {
+    fakeClock(2_000)
     for (const stopped of [false, true]) {
       let go!: () => void
       const gate = new Promise<void>(resolve => { go = resolve })
@@ -797,6 +804,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('parts that come back while the lead is still in its turn wait for that turn to end, and a part it adds meanwhile joins the one result', async () => {
+    fakeClock()
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
     const w = await staffed(async turn => {
@@ -826,6 +834,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a part that is back but not yet written up can still be swapped out, and the one result carries only its replacement', async () => {
+    fakeClock()
     const w = await staffed(async turn => {
       const flower = /(\S+) 개화 시기/.exec(turn.prompt)?.[1]
       return found(`${flower}는 4월 초에 펴요.`, `https://bloom.example/${flower === '벚꽃' ? 'cherry' : 'azalea'}`)
@@ -847,6 +856,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a change that arrives while the result is being written still swaps the part, and the next result carries only the new one', async () => {
+    fakeClock()
     const w = await staffed(async turn => {
       const mountain = /(\S+) 단풍 절정/.exec(turn.prompt)?.[1]
       return found(`${mountain} 단풍은 10월 말이 절정이에요.`, `https://foliage.example/${mountain === '설악산' ? 'seorak' : 'naejang'}`)
@@ -875,6 +885,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a background agent outlives the lead\'s turn, takes a handoff given meanwhile, and the lead is told once when all have ended', async () => {
+    fakeClock(2_000)
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
     const w = await staffed(async turn => { if (turn.role === '지민') { turn.usage(1000); await gate; return '행사 3건 https://example.com/events' } return `문구 3개 <- ${turn.prompt.includes('행사 3건') ? '지민 자료' : '없음'}` })
@@ -936,12 +947,13 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(await texts()).toEqual(['제 질문이에요'])
     await appendBotTurn(w.paths, w.kim.id, { role: 'assistant', text: '제 답이에요', at: new Date().toISOString() })
     w.busy.delete(`bot-${w.kim.id}`)
-    await vi.waitFor(async () => expect(await texts()).toEqual(['제 질문이에요', '제 답이에요', '피그마 새 기능 조사', back[0]!.result]), { timeout: 3000 })
+    await vi.waitFor(async () => expect(await texts()).toEqual(['제 질문이에요', '제 답이에요', '피그마 새 기능 조사', back[0]!.result]))
   })
 
   const trelloJira = { ask: '트렐로, 지라 새 기능', parts: ['트렐로', '지라'].map((topic, i) => ({ who: ['지민', '서연'][i]!, brief: `${topic} 새 기능 찾아봐줘` })) }
 
   it('a change to handed-off work while teammates still work it: an added part joins the one result, a part taken off is stopped and hands nothing back', async () => {
+    fakeClock(2_000)
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
     const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found(`${/(\S+) 최근 업데이트/.exec(turn.prompt)?.[1]} 쪽 소식이에요.`, `https://cad.example/${turn.role === '지민' ? 'k' : 'p'}`))) }))
@@ -1032,6 +1044,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('stop in any wording ends the waiting job as stopped through the room\'s stop, stores one stop line, and nothing posts after it', async () => {
+    fakeClock(2_000)
     let go!: () => void, endTurn!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
     const leadTurn = new Promise<void>(resolve => { endTurn = resolve })
@@ -1093,6 +1106,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a handed-on part starts only after its giver hands back, and gets that hand-back exactly as it was given', async () => {
+    fakeClock()
     const back = { items: [{ text: '토요일 첫 배는 07:50에 떠나요', sources: ['https://port.example/wando?day=sat'], date: '2026-12-05' }], status: 'done' }
     const order: string[] = [], prompts = new Map<string, string>()
     let go!: () => void
@@ -1136,6 +1150,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('at the cap the result step gets what is back and the slow part as still working, and that part\'s hand-back alone when it lands', async () => {
+    fakeClock()
     const { lateShown } = await import('core')
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })
@@ -1162,6 +1177,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a teammate handed the work just before the job is due still gets a whole part of time to read, and its finding lands after the labeled result', async () => {
+    fakeClock()
     const { TEAM_ANSWER_MS } = await import('core')
     const left: number[] = []
     const w = await staffed(async turn => {
@@ -1179,13 +1195,14 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await w.assign({ ask: '빵집 여는 시간 찾고 전단 문구', parts: [{ who: '지민', brief: '동네 빵집 여는 시간 찾아줘' }], then: { who: '서연', brief: '그 시간으로 전단 첫 줄 찾아줘' } })
     await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
     await w.team.turnEnded('bot-b1')
-    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 3000 })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'working', true]])
     expect(left[0]).toBeGreaterThan(TEAM_ANSWER_MS * 0.8)
-    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']), { timeout: 3000 })
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
   })
 
   it('a job assigned long after the person asked waits out each named part\'s own window, so a part back inside it lands in the one result', async () => {
+    fakeClock()
     const w = await staffed(async turn => {
       if (turn.role === '서연') await new Promise(resolve => setTimeout(resolve, 250))
       return found(`${turn.role}: 시립 도서관은 일요일에도 열어요.`, `https://library.example/${turn.role === '지민' ? 'east' : 'west'}`)
@@ -1194,7 +1211,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await w.assign({ ask: '동쪽, 서쪽 도서관 일요일 운영', parts: [{ who: '지민', brief: '동쪽 도서관 일요일 운영' }, { who: '서연', brief: '서쪽 도서관 일요일 운영' }] })
     await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
     await w.team.turnEnded('bot-b1')
-    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 2000 })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(w.reported).toHaveLength(1)
     expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'done', undefined]])
@@ -1202,6 +1219,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a job that passes its due time while the lead is still talking gets one result once the lead is done, and nothing is owed after it', async () => {
+    fakeClock()
     const { lateOwed, lateShown } = await import('core')
     const w = await staffed(async turn => found(`${turn.role}: 한강 수영장은 7월에 열어요.`, `https://pool.example/${turn.role === '지민' ? 'a' : 'b'}`), { answerMs: 20 })
     const engine = { runTools: async () => {
@@ -1221,6 +1239,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('nothing is reported early when everyone is back before the cap; with nothing back at the cap every part is labeled and follows', async () => {
+    fakeClock()
     const quick = await staffed(async turn => `${turn.role} 새 기능이 나왔어요 https://example.com/a`, { answerMs: 40 })
     await quick.assign({ ask: 'a, b', parts: [{ who: '지민', brief: 'a' }, { who: '서연', brief: 'b' }] })
     await updateTask(quick.paths, quick.id, t => { t.state = 'waiting' })
@@ -1254,6 +1273,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
   })
 
   it('a stop aborts background agents and no report follows', async () => {
+    fakeClock(2_000)
     const w = await staffed(turn => new Promise((_resolve, reject) => turn.signal.addEventListener('abort', () => reject(new Error('aborted')))))
     await w.assign({ ask: 'a, b', parts: [{ who: '지민', brief: 'a' }, { who: '서연', brief: 'b' }] })
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'working']))
@@ -1277,7 +1297,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect((await w.members()).map(m => [m.state, m.hiredAt === was])).toEqual([['done', true], ['hired', false]])
     await updateTask(w.paths, w.id, t => { t.state = 'running' })
     w.team.tools('bot-b1', w.kit, () => undefined)
-    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]), { timeout: 5000 })
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
     expect(briefs).toHaveLength(1)
     expect(briefs[0]).toContain('리니어 이번 주 신기능')
     expect((await w.members()).map(m => [m.role, m.state, m.result])).toEqual([['지민', 'done', '노션은 회의록 요약을 냈어요'], ['서연', 'done', '리니어는 이번 주 일정 보기를 냈어요']])
@@ -1375,7 +1395,7 @@ describe('a part owned by a friend\'s bot', () => {
     const queued: Entry[] = []
     const w = await world(2, async () => '', { answerMs: 60, peer: async entry => { queued.push(entry); return { reachable: true } } })
     await w.team.askFriend('bot-b1', w.kit, daepae, '선반은 언제 와요?', true)
-    await vi.waitFor(() => expect(w.reported).toHaveLength(1), { timeout: 5000 })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     expect(continuationPrompt(await w.task(), 'report')).toContain('대패 [waiting for their bot')
     expect(await backgroundOpenOf(w)).toBe(false)
     await updateTask(w.paths, w.id, t => { t.state = 'done' })
@@ -1389,6 +1409,7 @@ describe('a part owned by a friend\'s bot', () => {
   })
 
   it('a friend that is away is queued at once and detached from the start, so the job does not wait and no result step runs until the answer lands', async () => {
+    fakeClock()
     const queued: Entry[] = []
     const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable: false } } })
     await w.team.askFriend('bot-b1', w.kit, daepae, '대패 날 갈았어요?', false)

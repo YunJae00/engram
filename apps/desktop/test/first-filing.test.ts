@@ -11,6 +11,9 @@ vi.mock('../src/main/work-map-job.js', () => ({ primeWorkMap: fake.prime }))
 vi.mock('../src/main/desk-sources.js', () => ({ refreshDeskNotes: fake.desk, withheldDeskNotes: async () => [] }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
 import { startFirstFiling } from '../src/main/first-filing.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const done = { executed: 3, skipped: 0, failed: [], deferred: 0, noteIds: ['n-a', 'n-b', 'n-c'] }
 
@@ -64,7 +67,7 @@ it('goes ahead at once without the work map when the map could not be made', asy
   const ctx = await vault()
   const filed = vi.fn()
   startFirstFiling(ctx, (_signal, run) => run(), new AbortController().signal, filed)
-  await vi.waitFor(() => expect(filed).toHaveBeenCalledOnce(), { timeout: 2000 })
+  await vi.waitFor(() => expect(filed).toHaveBeenCalledOnce())
   expect(fake.filing).toHaveBeenCalledWith(ctx.paths, ctx.engines, expect.objectContaining({ includeWorkMap: false }))
 })
 

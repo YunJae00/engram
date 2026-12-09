@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { appendBotTurn, readBotTranscript, type VaultPaths } from 'core'
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<unknown>>())
 vi.mock('electron', () => ({ ipcMain: { removeHandler: vi.fn(), handle: (name: string, fn: (...args: unknown[]) => Promise<unknown>) => handlers.set(name, fn) } }))
@@ -22,6 +22,9 @@ const acknowledge = (paths: VaultPaths, botId: string, read: string[]) => turnRe
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
 import { inside, unwrapped } from '../../../packages/core/test/outside-text.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 it('hands a message said as the turn completes to the running turn once', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
