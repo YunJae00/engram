@@ -10,19 +10,9 @@ import { latencyTable } from './latency-table.mts'
 interface Ask { id: string; text: string; cap: number; waitBefore?: number }
 const [outArg, asksArg] = process.argv.slice(2)
 const runtimes = process.env['ENGRAM_MEASURE_RUNTIMES']
-if (!outArg || !runtimes || !existsSync(runtimes)) throw new Error('usage: ENGRAM_MEASURE_RUNTIMES=<a userData runtimes folder> measure-room.mts <outdir> [asks.json]; build first with pnpm --filter desktop build')
+if (!outArg || !asksArg || !runtimes || !existsSync(runtimes)) throw new Error('usage: ENGRAM_MEASURE_RUNTIMES=<a userData runtimes folder> measure-room.mts <outdir> <asks.json: [{ id, text, cap seconds, waitBefore? seconds }]>; build first with pnpm --filter desktop build')
 const desktop = fileURLToPath(new URL('..', import.meta.url)), out = resolve(outArg)
-const asks: Ask[] = asksArg ? JSON.parse(readFileSync(asksArg, 'utf8')) : [
-  { id: 'first-greeting', text: '좋은 아침이에요, 오늘도 잘 부탁해요', cap: 60 },
-  { id: 'open-question', text: '안녕, 오늘 뭐부터 하면 좋을까?', cap: 60 },
-  { id: 'simple-fact', text: '삼각형 내각의 합은 몇 도야?', cap: 60 },
-  { id: 'thanks', text: '고마워', cap: 60 },
-  { id: 'fact-after-idle', text: '1년은 몇 초야?', cap: 60, waitBefore: 75 },
-  { id: 'remember', text: '나 다음 달부터 화요일마다 재택이야', cap: 60 },
-  { id: 'table-known', text: '서울, 부산, 대구, 인천, 광주 인구를 아는 대로 표로 정리해줘. 검색은 하지 말고, 도시 / 인구 / 기준 연도 / 비고 네 칸으로', cap: 90 },
-  { id: 'long-markdown', text: '신입 사원 온보딩 체크리스트를 제목, 굵은 소제목이 있는 목록, 짧은 코드 블록 예시 하나 넣어서 정리해줘', cap: 120 },
-  { id: 'build-doc', text: '회의록 양식을 워드 파일로 하나 만들어줘', cap: 180 },
-]
+const asks: Ask[] = JSON.parse(readFileSync(asksArg, 'utf8'))
 const vault = join(out, 'scratch-vault'), profile = join(out, 'scratch-profile')
 rmSync(vault, { recursive: true, force: true })
 rmSync(profile, { recursive: true, force: true })
