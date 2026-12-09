@@ -47,24 +47,27 @@ async function room(app: ElectronApplication, id: string): Promise<Page> {
 const rowAvatar = (page: Page, id: string) => page.locator(`[data-testid="list-row-${id}"] .avatar`)
 const list = (page: Page) => page.evaluate(() => window.engram.botsList())
 
-async function sharp(avatar: Locator, px: number) {
+async function sharp(avatar: Locator, px: number): Promise<string> {
+  await avatar.scrollIntoViewIfNeeded()
+  await expect(avatar.locator('img')).toHaveCount(1)
+  await expect.poll(() => avatar.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   const m = await avatar.evaluate(node => {
-    const orb = node.querySelector('.bot-orb')!
-    const a = node.getBoundingClientRect(), b = orb.getBoundingClientRect()
+    const img = node.querySelector('img')!
+    const a = node.getBoundingClientRect(), b = img.getBoundingClientRect()
     let clipped = false
     for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
       const r = el.getBoundingClientRect(), s = getComputedStyle(el)
       if (s.overflow !== 'visible' && (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5)) clipped = true
     }
-    return { box: [a.width, a.height], orb: [b.width, b.height], layers: [...orb.querySelectorAll('svg')].map(svg => svg.getAttribute('class')), canvases: node.querySelectorAll('canvas').length, images: node.querySelectorAll('img').length, clipped, motion: orb.getAttribute('data-motion') }
+    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas, .bot-orb').length, clipped, moving: node.getAnimations({ subtree: true }).length, src: img.getAttribute('src')! }
   })
   expect(m.box).toEqual([px, px])
-  expect(m.orb).toEqual([px, px])
-  expect(m.layers).toEqual(['bot-orb-wave', 'bot-orb-work'])
+  expect(m.face).toEqual([px, px])
   expect(m.canvases).toBe(0)
-  expect(m.images).toBe(0)
   expect(m.clipped).toBe(false)
-  return m.motion
+  expect(m.moving).toBe(0)
+  expect(m.src).not.toMatch(/bot-avatars|^blob:/)
+  return m.src
 }
 
 test.afterEach(async () => {
@@ -72,13 +75,11 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('8-orb assignment, faces on the list and in the room, and no picker or photo', async () => {
+test('8-character assignment, one mascot face on the list and in the room, and no picker or photo', async () => {
   const { app, page } = await launch()
 
-  for (const id of [CHAT_ID, 'vis-budget', PHOTO_ID]) {
-    await expect(rowAvatar(page, id)).toHaveAttribute('data-hue', /^[0-7]$/)
-    await expect(rowAvatar(page, id).locator('img')).toHaveCount(0)
-  }
+  const face = await sharp(rowAvatar(page, CHAT_ID), 40)
+  for (const id of ['vis-budget', PHOTO_ID]) expect(await sharp(rowAvatar(page, id), 40)).toBe(face)
 
   const before = (await list(page)).length
   for (let i = 0; i < 5; i++) await page.evaluate(n => window.engram.botCreate({ name: `Chat ${n}` }), i)
@@ -90,37 +91,34 @@ test('8-orb assignment, faces on the list and in the room, and no picker or phot
     const expected = defaultCharacter(made[i]!.id, characterIndex(resolveCharacter(prev.id, prev.avatar)))
     expect(made[i]!.avatar).toEqual({ character: expected })
     expect(expected).not.toBe(resolveCharacter(prev.id, prev.avatar))
-    await expect(rowAvatar(page, made[i]!.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+    expect(await sharp(rowAvatar(page, made[i]!.id), 40)).toBe(face)
   }
 
   await page.reload()
   await expect(page.getByTestId('list-window')).toBeVisible()
-  for (const bot of made) await expect(rowAvatar(page, bot.id)).toHaveAttribute('data-hue', /^[0-7]$/)
+  for (const bot of made) expect(await sharp(rowAvatar(page, bot.id), 40)).toBe(face)
   expect((await list(page)).slice(-5).map(b => b.avatar)).toEqual(made.map(b => b.avatar))
 
   const target = made[2]!
-  expect(await sharp(rowAvatar(page, target.id), 40)).toBe('idle')
-
   const chat = await room(app, target.id)
   const empty = chat.locator('[data-testid="bot-empty"] > .avatar')
-  await expect(empty).toHaveAttribute('data-hue', /^[0-7]$/)
-  expect(await sharp(empty, 80)).not.toBe('static')
-  expect(await sharp(chat.getByTestId('room-head').locator('.avatar'), 32)).toBe('static')
+  expect(await sharp(empty, 72)).toBe(face)
+  expect(await sharp(chat.getByTestId('room-head').locator('.avatar'), 20)).toBe(face)
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar', 'avatar-picker', 'create-bot-dialog']) await expect(chat.getByTestId(id)).toHaveCount(0)
   await expect(chat.getByTestId('room-view').getByRole('tab')).toHaveCount(0)
   await expect(chat.getByRole('radio')).toHaveCount(0)
 
   const choice = ORBS.find(id => id !== (target.avatar as { character: string }).character)!
   await page.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [target.id, choice])
-  await expect(rowAvatar(page, target.id)).toHaveAttribute('data-hue', /^[0-7]$/)
-  await expect(empty).toHaveAttribute('data-hue', /^[0-7]$/)
   await expect.poll(async () => (await list(page)).find(b => b.id === target.id)?.avatar).toEqual({ character: choice })
+  expect(await sharp(rowAvatar(page, target.id), 40)).toBe(face)
+  expect(await sharp(empty, 72)).toBe(face)
 
   const photo = await room(app, PHOTO_ID)
   const view = photo.getByTestId('room-view')
   await expect(photo.getByTestId('bot-info-pane')).toHaveCount(0)
   await expect(view.getByText(/restore|photo|upload/i)).toHaveCount(0)
   await expect(view.locator('img[src*="bot-avatars"], img[src^="blob:"]')).toHaveCount(0)
-  await expect(photo.locator('[data-testid="bot-empty"] > .avatar')).toHaveAttribute('data-hue', /^[0-7]$/)
-  await expect(page.locator(`[data-testid="list-row-${PHOTO_ID}"] img`)).toHaveCount(0)
+  expect(await sharp(photo.locator('[data-testid="bot-empty"] > .avatar'), 72)).toBe(face)
+  await expect(page.locator(`[data-testid="list-row-${PHOTO_ID}"] img[src*="bot-avatars"]`)).toHaveCount(0)
 })
