@@ -113,7 +113,7 @@ async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draf
   const again = !!store.thread(botId).restored
   const nextDraft = store.thread(botId).draft
   const nextFiles = store.thread(botId).attachments
-  const history = store.begin(botId, message, ids, false, shown)
+  const history = store.begin(botId, message, ids, false, shown), turn = store.thread(botId).turn
   if (queued) { store.setDraft(botId, nextDraft); store.setAttachments(botId, nextFiles) }
   let settled = false
   const putBack = () => {
@@ -131,7 +131,7 @@ async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draf
     else if (event.type === 'chat:error' && event.channel === channel) fail(event.message)
   })
   try {
-    await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId })
+    await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId, ...(turn ? { turn } : {}) })
   } catch (cause) { fail(cause instanceof Error ? cause.message : String(cause)) }
   finally { unsubscribe(); seats(active, store).delete(botId); void flushQueuedBotMessages(api, store, botId) }
 }

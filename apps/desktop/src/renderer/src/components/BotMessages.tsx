@@ -1,6 +1,6 @@
 import { Clock } from 'lucide-react'
 import { memo, useId, type CSSProperties, type ReactNode } from 'react'
-import { turnStart, type BotMessage } from '../lib/botThreads.js'
+import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarImage } from './Avatar.js'
 import { drawnBubbles, laterFiles, linkedFiles, restatedAnswers, staleLinks } from '../markdown.js'
@@ -98,7 +98,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
       return <MessageTurn key={firstKey + i} message={m} kind={kinds[i]!} typing={kinds[i] === 'pending' ? `${speaker?.name ?? ''} ${threadWords(lang).typing}`.trim() : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         work={live ? workLines : m.work ?? (i === lastAssistant ? keptWork : [])} skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
-        onResend={!busy && i === shown.length - 1 && failed(m) && turnStart(shown, i) >= 0 ? onResend : undefined} />
+        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />
     })}
     {children}
   </ChatFiles.Provider>

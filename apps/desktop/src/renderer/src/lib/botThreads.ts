@@ -19,6 +19,7 @@ function withWork(messages: BotMessage[], work: string[]): BotMessage[] {
 
 export interface BotThread {
   unapplied: string[]
+  turn?: string | undefined
   queued: { id: string; draft: string; attachments: ChatAttachmentDto[]; shown?: boolean }[]
   messages: BotMessage[]
   loaded: boolean
@@ -56,7 +57,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}) })
+const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.turn ? { turn: turn.turn } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -67,10 +68,10 @@ function alignAt(coverage: string[], next: string[]): number {
   return -1
 }
 
-export function turnStart(list: readonly BotMessage[], at: number): number {
-  let from = at - 1
-  while (from >= 0 && (list[from]!.role !== 'user' || list[from]!.aside)) from--
-  return from
+export function failedTurnAsks(list: readonly BotMessage[], at: number): BotMessage[] {
+  const failure = list[at], above = list[at - 1]
+  if (failure?.turn) return list.filter(m => m.role === 'user' && m.turn === failure.turn)
+  return above?.role === 'user' && !above.aside ? [above] : []
 }
 
 export function botChannel(botId: string): string {
@@ -89,11 +90,12 @@ function streamingAt(list: BotMessage[]): number {
   return -1
 }
 
-function seated(list: BotMessage[]): BotMessage[] {
+function seated(list: BotMessage[], turn?: string): BotMessage[] {
   let at = list.length
   while (at > 0 && list[at - 1]!.role === 'user') at--
   if (at < list.length) at++
-  return [...list.slice(0, at), { role: 'assistant', text: '', streaming: true }, ...list.slice(at)]
+  const rows = turn && list[at - 1]?.role === 'user' ? list.map((m, i) => i === at - 1 ? { ...m, turn } : m) : list
+  return [...rows.slice(0, at), { role: 'assistant', text: '', streaming: true }, ...rows.slice(at)]
 }
 
 const asidesEnd = (list: BotMessage[], at: number): number => { let to = at + 1; while (list[to]?.aside) to++; return to }
@@ -165,11 +167,12 @@ export function createBotThreads(initialSelected: string | null = null) {
     }
   }
   const settle = (id: string, messages: BotMessage[], extra: Partial<BotThread> = {}) =>
-    patch(id, { busy: !!thread(id).taskWorking, adopted: false, workLines: [], keptWork: thread(id).workLines, startedAt: thread(id).taskWorking ? thread(id).startedAt : null, messages: withWork(messages, thread(id).workLines), doneSeen: thread(id).doneSeen + 1, ...extra })
+    patch(id, { busy: !!thread(id).taskWorking, adopted: false, workLines: [], keptWork: thread(id).workLines, startedAt: thread(id).taskWorking ? thread(id).startedAt : null, messages: withWork(messages, thread(id).workLines), doneSeen: thread(id).doneSeen + 1, turn: undefined, ...extra })
   const fail = (id: string, text: string, kind?: string, provider?: string) => {
     const kept = thread(id).messages.filter((m) => !(m.role === 'assistant' && m.streaming))
     const earlier = kept.at(-1)?.error ? kept.at(-1)! : undefined
-    const said: BotMessage = { role: 'assistant', text: text || earlier?.text || '', error: true, ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
+    const turn = thread(id).turn
+    const said: BotMessage = { role: 'assistant', text: text || earlier?.text || '', error: true, ...(turn ? { turn } : {}), ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
     settle(id, [...(earlier ? kept.slice(0, -1) : kept), said], { queued: [] })
   }
 
@@ -301,7 +304,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       emit()
     },
     begin(id: string, message: string, attachments: string[] = [], scheduled = false, alreadyShown = false): ChatTurnDto[] {
-      const current = thread(id)
+      const current = thread(id), turn = `t-${Date.now().toString(36)}-${++queueSerial}`
       const history = current.messages
         .filter((m) => !m.streaming && !m.error && !m.progress)
         .map((m) => ({ role: m.role, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }))
@@ -313,8 +316,9 @@ export function createBotThreads(initialSelected: string | null = null) {
         startedAt: Date.now(),
         workLines: [],
         keptWork: [],
+        turn,
         ...(scheduled ? {} : { draft: '', attachments: [], restored: false }),
-        messages: alreadyShown ? seated(current.messages) : [...current.messages, { role: 'user' as const, text: message, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
+        messages: alreadyShown ? seated(current.messages, turn) : [...current.messages, { role: 'user' as const, text: message, turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
       })
       return history
     },
@@ -340,16 +344,12 @@ export function createBotThreads(initialSelected: string | null = null) {
     fail,
     failedAsks(id: string): { text: string; attachments: string[] }[] {
       const { messages, busy } = thread(id)
-      let from = busy || !messages.at(-1)?.error ? -1 : turnStart(messages, messages.length - 1)
-      if (from < 0) return []
-      for (let at = from - 1; at >= 0 && (messages[at]!.role === 'user' || ((messages[at]!.progress || messages[at]!.by) && !messages[at]!.error)); at--) if (messages[at]!.role === 'user') from = at
-      return messages.slice(from)
-        .filter((m, at, turn) => m.role === 'user' && !(m.aside && turn[at + 1]?.role === 'assistant' && turn[at + 1]!.aside))
-        .map(m => ({ text: m.text, attachments: m.attachments ?? [] }))
+      if (busy || !messages.at(-1)?.error) return []
+      return failedTurnAsks(messages, messages.length - 1).map(m => ({ text: m.text, attachments: m.attachments ?? [] }))
     },
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
       const current = thread(id), at = current.busy && absorbed ? streamingAt(current.messages) : -1
-      const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}) }
+      const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}), ...(current.busy && current.turn ? { turn: current.turn } : {}) }
       const above = at >= 0 && !current.messages[at]!.text.trim()
       const messages: BotMessage[] = above ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
       if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })

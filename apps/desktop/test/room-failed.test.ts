@@ -49,30 +49,38 @@ it('sending again sends the same words and the same files once as a new turn, an
 })
 
 const FILE = '0f8fad5b-d9cb-469f-a165-70867728950e-택배.pdf', LATER = '1c9e6679-7425-40de-944b-e07fc1f90ae7-반품.pdf'
-const opened = { role: 'user' as const, text: '지난달 택배비 영수증 합쳐서 얼마였는지 봐 줘\n\nAttached: 택배.pdf', attachments: [FILE] }
-const broke = { role: 'assistant' as const, text: 'socket hang up', error: true }
-const added = { role: 'user' as const, text: '반품비는 빼고요', aside: true }
-const withFile = { role: 'user' as const, text: '이 반품 영수증도 같이 봐 줘\n\nAttached: 반품.pdf', attachments: [LATER] }
-const shapes: Record<string, { between: Messages; asks: Messages; live?: boolean }> = {
-  'right after my message': { between: [], asks: [opened] },
-  'after one interim line': { between: [{ role: 'assistant', text: '영수증부터 열어 볼게요.', progress: true }], asks: [opened] },
-  'after several interim lines and an answer': { between: [{ role: 'assistant', text: '영수증부터 열어 볼게요.', progress: true }, { role: 'assistant', text: '세 장 중 두 장 읽었어요.', progress: true }, { role: 'assistant', text: '두 장 합계는 8,400원이에요.' }], asks: [opened] },
-  'after a tool step': { between: [{ role: 'assistant', text: '', work: ['read: 택배.pdf'] }, { role: 'assistant', text: '파일 여는 중이에요.', progress: true, work: ['read: 택배.pdf'] }], asks: [opened] },
-  'after a called-in teammate': { between: [{ role: 'assistant', text: '하람한테 물어볼게요.', progress: true }, { role: 'assistant', text: '세 번째 장은 흐려서 못 읽었어요.', by: { id: 'bot-2', name: '하람' } }], asks: [opened] },
-  'after something I added mid-work': { between: [{ role: 'assistant', text: '영수증부터 열어 볼게요.', progress: true }, added, { role: 'assistant', text: '반품비는 뺄게요.', progress: true }], asks: [opened, added] },
-  'after two things I added mid-work': { between: [added, { role: 'assistant', text: '반품비는 뺄게요.', progress: true }, { role: 'user', text: '합계는 원 단위로요', aside: true }], asks: [opened, added, { role: 'user', text: '합계는 원 단위로요' }] },
-  'after a mid-work question that was answered at once': { between: [{ role: 'user', text: '우체국은 몇 시에 닫죠', aside: true }, { role: 'assistant', text: '여섯 시에 닫아요.', aside: true }, added], asks: [opened, added] },
-  'after a file I added mid-work that was still waiting': { between: [{ role: 'assistant', text: '영수증부터 열어 볼게요.', progress: true }, withFile], asks: [opened, withFile], live: true },
+type Row = Messages[number]
+const T = 't-failed', EARLIER = 't-earlier'
+const mine = (text: string, turn?: string, more: Partial<Row> = {}): Row => ({ role: 'user', text, ...(turn ? { turn } : {}), ...more })
+const said = (text: string, more: Partial<Row> = {}): Row => ({ role: 'assistant', text, ...more })
+const broken = (turn?: string): Row => ({ role: 'assistant', text: 'socket hang up', error: true, ...(turn ? { turn } : {}) })
+const opened = mine('지난달 택배비 영수증 합쳐서 얼마였는지 봐 줘\n\nAttached: 택배.pdf', T, { attachments: [FILE] })
+const added = mine('반품비는 빼고요', T, { aside: true })
+const withFile = mine('이 반품 영수증도 같이 봐 줘\n\nAttached: 반품.pdf', T, { attachments: [LATER] })
+const hello = [mine('안녕하세요', EARLIER), said('안녕하세요, 나래예요.')]
+const teammate = { id: 'bot-2', name: '하람' }
+const shapes: Record<string, { rows: Messages; asks: Messages; live?: boolean }> = {
+  'right after my message': { rows: [...hello, opened, broken(T)], asks: [opened] },
+  'after one interim line': { rows: [...hello, opened, said('영수증부터 열어 볼게요.', { progress: true }), broken(T)], asks: [opened] },
+  'after several interim lines and an answer': { rows: [...hello, opened, said('영수증부터 열어 볼게요.', { progress: true }), said('세 장 중 두 장 읽었어요.', { progress: true }), said('두 장 합계는 8,400원이에요.'), broken(T)], asks: [opened] },
+  'after a tool step': { rows: [...hello, opened, said('', { work: ['read: 택배.pdf'] }), said('파일 여는 중이에요.', { progress: true, work: ['read: 택배.pdf'] }), broken(T)], asks: [opened] },
+  'after a called-in teammate': { rows: [...hello, opened, said('하람한테 물어볼게요.', { progress: true }), said('세 번째 장은 흐려서 못 읽었어요.', { by: teammate }), broken(T)], asks: [opened] },
+  'after something I added mid-work': { rows: [...hello, opened, said('영수증부터 열어 볼게요.', { progress: true }), added, said('반품비는 뺄게요.', { progress: true }), broken(T)], asks: [opened, added] },
+  'after two things I added mid-work': { rows: [...hello, opened, added, said('반품비는 뺄게요.', { progress: true }), mine('합계는 원 단위로요', T, { aside: true }), broken(T)], asks: [opened, added, mine('합계는 원 단위로요')] },
+  'after a file I added mid-work that was still waiting': { rows: [...hello, opened, said('영수증부터 열어 볼게요.', { progress: true }), withFile, broken(T)], asks: [opened, withFile], live: true },
+  'after an earlier turn a teammate answered': { rows: [mine('하람아 지난주 회의록 찾아 줘', EARLIER), said('회의록 찾았어요.', { by: teammate }), said('하람이 찾아 준 거 정리했어요.', { by: teammate }), opened, broken(T)], asks: [opened] },
+  'after an earlier turn a called-in teammate answered with captions between': { rows: [mine('@하람 요약해 줘', EARLIER), said('잠깐 볼게요.', { progress: true, by: teammate }), said('요약은 세 줄이에요.', { by: teammate }), mine('반품 기한은 언제까지죠', EARLIER, { aside: true }), opened, said('영수증부터 열어 볼게요.', { progress: true }), broken(T)], asks: [opened] },
+  'twice in a row, the second time on my sending again': { rows: [...hello, mine('택배비 봐 줘', EARLIER), broken(EARLIER), opened, added, broken(T)], asks: [opened, added] },
+  'three times in a row with no answer between': { rows: [mine('하나', 't-1'), broken('t-1'), mine('둘', 't-2'), broken('t-2'), opened, broken(T)], asks: [opened] },
+  'on rows stored before turns were recorded, right after my message': { rows: [mine('안녕하세요'), said('안녕하세요, 나래예요.', { by: teammate }), mine('택배비 봐 줘'), broken()], asks: [mine('택배비 봐 줘')] },
 }
 const cases = Object.entries(shapes).flatMap(([shape, one]) => [[shape, 'live', one] as const, ...(one.live ? [] : [[shape, 'read again', one] as const])])
 
-it.each(cases)('a turn that failed %s (%s): sending again removes no row and sends each thing I said that got no answer once, in order', async (_shape, how, { between, asks }) => {
-  const earlier: Messages = [{ role: 'user', text: '안녕하세요' }, { role: 'assistant', text: '안녕하세요, 나래예요.' }]
-  const turns = [...earlier, opened, ...between, broke]
+it.each(cases)('a turn that failed %s (%s): sending again removes no row and sends each thing I said in that turn once, in order', async (_shape, how, { rows, asks }) => {
   const api = { onEvent: () => () => undefined, chatSend: vi.fn(async () => undefined) }
   const store = createBotThreads()
-  if (how === 'live') for (const turn of turns) store.append('bot-1', turn)
-  else store.load('bot-1', turns.map((turn, at) => ({ ...turn, at: new Date(Date.UTC(2026, 2, 4, 1, 0, at)).toISOString() })))
+  if (how === 'live') for (const row of rows) store.append('bot-1', row)
+  else store.load('bot-1', rows.map((row, at) => ({ ...row, at: new Date(Date.UTC(2026, 2, 4, 1, 0, at)).toISOString() })))
   const before = store.thread('bot-1').messages
   expect(count(draw(before), 'data-testid="bubble-resend"')).toBe(1)
   expect(draw(before, true)).not.toContain('bubble-resend')
@@ -84,16 +92,48 @@ it.each(cases)('a turn that failed %s (%s): sending again removes no row and sen
   expect(api.chatSend).toHaveBeenCalledTimes(1)
   const sent = (api.chatSend.mock.calls[0] as unknown as [{ message: string; attachments: string[] }])[0]
   const words = asks.map(ask => ask.text.split('\n\nAttached: ')[0]!)
-  expect(sent.message.split('\n\n').slice(0, words.length)).toEqual(words)
+  expect(sent.message.split('\n\n').filter(part => !part.startsWith('Attached: '))).toEqual(words)
   expect(sent.attachments).toEqual(asks.flatMap(ask => ask.attachments ?? []))
-  for (const said of turns.filter(turn => turn.role === 'user').map(turn => turn.text.split('\n\nAttached: ')[0]!)) expect(count(sent.message, said)).toBe(words.includes(said) ? 1 : 0)
   const html = draw(after)
   expect(html).not.toContain('bubble-resend')
-  expect(count(html, 'bubble-failed past')).toBe(1)
+  expect(count(html, 'bubble-failed past')).toBe(rows.filter(row => row.error).length)
+})
+
+it.each([
+  ['something I added mid-work', [mine('택배비 봐 줘'), mine('반품비는 빼고요', undefined, { aside: true }), broken()]],
+  ['an interim line', [mine('택배비 봐 줘'), said('영수증부터 열어 볼게요.', { progress: true }), broken()]],
+  ['a teammate answer', [mine('택배비 봐 줘'), said('세 번째 장은 흐려요.', { by: teammate }), broken()]],
+])('a failure stored before turns were recorded with %s above it offers no way to send again and carries nothing', (_shape, rows) => {
+  const store = createBotThreads()
+  store.load('bot-1', rows.map((row, at) => ({ ...row, at: new Date(Date.UTC(2026, 2, 4, 1, 0, at)).toISOString() })))
+  expect(store.failedAsks('bot-1')).toEqual([])
+  expect(draw(store.thread('bot-1').messages)).not.toContain('bubble-resend')
+})
+
+it('the turn a message opened or joined is recorded as it is sent, so a later failure carries exactly that turn', async () => {
+  const listeners = new Set<(event: EngramEvent) => void>()
+  const api = { onEvent: (listener: (event: EngramEvent) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }, chatSend: vi.fn(async () => undefined), chatSay: vi.fn(async () => ({ ok: true })) }
+  const store = createBotThreads()
+  const channel = 'bot-bot-1'
+  await sendBotMessage(api, store, 'bot-1', '회의실 예약 현황 봐 줘')
+  store.handleEvent({ type: 'chat:done', channel, text: '세 개 비어 있어요.' })
+  store.handleEvent({ type: 'chat:done', channel: 'bot-bot-2', text: 'x', by: teammate })
+  void sendBotMessage(api, store, 'bot-1', '이번 주 출장비 합계 알려줘')
+  await sendBotMessage(api, store, 'bot-1', '교통비만요')
+  store.handleEvent({ type: 'chat:error', channel, message: 'socket hang up' })
+  const first = store.thread('bot-1').messages
+  expect(store.failedAsks('bot-1').map(ask => ask.text)).toEqual(['이번 주 출장비 합계 알려줘', '교통비만요'])
+  await resendFailed(api, store, 'bot-1')
+  store.handleEvent({ type: 'chat:error', channel, message: 'socket hang up' })
+  expect(store.thread('bot-1').messages.slice(0, first.length)).toEqual(first)
+  expect(store.failedAsks('bot-1').map(ask => ask.text)).toEqual(['이번 주 출장비 합계 알려줘\n\n교통비만요'])
+  const turns = api.chatSend.mock.calls.map(call => (call as unknown as [{ turn?: string }])[0].turn)
+  expect(new Set(turns).size).toBe(3)
+  expect(turns.every(Boolean)).toBe(true)
 })
 
 it('a failure with nothing of mine above it offers no way to send again', () => {
-  expect(draw([{ role: 'assistant', text: '안녕하세요, 나래예요.' }, broke])).not.toContain('bubble-resend')
+  expect(draw([{ role: 'assistant', text: '안녕하세요, 나래예요.' }, broken()])).not.toContain('bubble-resend')
 })
 
 it('the composer says sign in or check the connection only when no AI can answer, from the health the list banner reads', () => {

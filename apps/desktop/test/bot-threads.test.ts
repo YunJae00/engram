@@ -199,9 +199,11 @@ describe('botThreads', () => {
     expect(store.thread(BOT).busy).toBe(false)
     expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'Stopped.', streaming: false })
     store.begin(BOT, 'again')
+    const turn = store.thread(BOT).turn
     store.handleEvent({ type: 'chat:error', channel, message: 'no engine' })
     expect(store.thread(BOT).busy).toBe(false)
-    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'no engine', error: true })
+    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'no engine', error: true, turn })
+    expect(store.thread(BOT).turn).toBeUndefined()
   })
 
   it('adopts an answer that was already running elsewhere', () => {
