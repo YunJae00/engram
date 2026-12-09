@@ -333,13 +333,16 @@ describe('jobs reached through the answer path', () => {
   })
 
   it.each([
-    { id: 'visible-before-report', afterMs: 40, live: true },
-    { id: 'visible-after-report', afterMs: 360, live: false },
-  ])('grades $id by first visible reply text; a report waits for an aside the lead is answering', async ({ id, afterMs, live }) => {
+    { id: 'visible-before-report', second: { afterMs: 0, from: 'part' as const }, live: true },
+    { id: 'visible-after-report', second: { afterMs: 360 }, live: false },
+  ])('grades $id by first visible reply text; a report waits for an aside the lead is answering', async ({ id, second, live }) => {
+    let heard = () => {}
+    const asideHeard = new Promise<void>(resolve => { heard = resolve })
     const engine = fakeEngine(async (job, call) => {
-      if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 300)); return '개장 시간은 아홉 시예요. http://example.org/garden' }
+      if (!job.tools.some(tool => tool.name === 'assign')) { if (live) await asideHeard; return '개장 시간은 아홉 시예요. http://example.org/garden' }
       if (job.prompt.includes('몇 달')) {
         job.onToken?.('열두 달이에요.')
+        heard()
         await new Promise(resolve => setTimeout(resolve, 400))
         return '열두 달이에요.'
       }
@@ -347,7 +350,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '정원 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '정원 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id, team: [{ name: '지민', role: '조사 담당' }], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { afterMs, text: '한 해는 몇 달이야?' }, grade: run => ({ live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id, team: [{ name: '지민', role: '조사 담당' }], ask: () => '정원 개장 시간을 지민에게 맡겨줘', second: { ...second, text: '한 해는 몇 달이야?' }, grade: run => ({ live: run.inputReady, report: run.reports.length > 0 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ live, report: true })
   })
 
