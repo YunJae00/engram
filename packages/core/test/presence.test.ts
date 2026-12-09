@@ -11,7 +11,7 @@ async function pair(answer: { pong: boolean; lateMs?: number } = { pong: true })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const hub = memoryHub(), near = memoryRelay(hub, { holds: false, private: false, pingMs: PING_MS }), far = memoryRelay(hub, { holds: false, private: false, pingMs: PING_MS })
   const me = await keyOf(), other = await keyOf()
-  const pings: Envelope[] = [], flips: Here[] = []
+  const pings: Envelope[] = [], flips: Here[] = [], saved: string[] = []
   near.allow([other.id]); far.allow([me.id])
   await far.open(other.id, async envelope => {
     if (envelope.kind !== 'ping') return
@@ -21,10 +21,10 @@ async function pair(answer: { pong: boolean; lateMs?: number } = { pong: true })
     if (answer.lateMs) setTimeout(pong, answer.lateMs)
     else pong()
   })
-  const watch = presence({ relay: near, me, now: () => new Date(), peers: async () => [other.id], changed: (_peer, here) => flips.push(here) })
+  const watch = presence({ relay: near, me, now: () => new Date(), peers: async () => [other.id], changed: (_peer, here) => flips.push(here), saw: seen => { saved.push(seen.get(other.id)!) } })
   await near.open(me.id, async envelope => watch.heard(envelope))
   await vi.advanceTimersByTimeAsync(0)
-  return { watch, me, other, pings, flips, answer }
+  return { watch, me, other, pings, flips, saved, answer }
 }
 
 it('a friend goes off at exactly the third ping in a row with no answer, not at the second', async () => {
@@ -57,6 +57,21 @@ it('any signed envelope from a friend turns it on at once, and a pong past three
   expect(flips).toEqual(['online'])
 })
 
+it('a friend that stays on has its last answer time handed out every ping period, so a restart while it is on never shows an hours-old time once it goes off', async () => {
+  const { watch, other, flips, saved, answer } = await pair()
+  const first = saved.at(-1)!
+  await vi.advanceTimersByTimeAsync(PING_MS * 4)
+  expect(flips).toEqual(['online'])
+  expect(saved).toHaveLength(5)
+  expect(Date.parse(saved.at(-1)!) - Date.parse(first)).toBe(PING_MS * 4)
+  answer.pong = false
+  const last = saved.at(-1)
+  await vi.advanceTimersByTimeAsync(PING_MS * PING_MISSES + PONG_MS)
+  expect(watch.state(other.id)).toBe('offline')
+  expect(saved.at(-1)).toBe(last)
+  watch.close()
+})
+
 it('a poke answers within three seconds and counts as one ping, and waking from sleep pokes every friend', async () => {
   const { watch, other, pings, answer } = await pair({ pong: false })
   const started = Date.now()
@@ -79,7 +94,7 @@ it('fifty friends cost fifty pings a period and nothing more', async () => {
   const me = await keyOf(), friends = Array.from({ length: 50 }, (_, n) => `${n}`.padStart(64, '0'))
   const sent: Envelope[] = []
   const relay: Relay = { traits: { holds: false, private: false, pingMs: PING_MS, bodyBytes: 1_000 }, open: async () => {}, allow: () => {}, send: async envelope => { sent.push(envelope); return 'unreachable' }, invite: async () => { throw new Error('no') }, accept: async () => 'unreachable', close: async () => {} }
-  const watch = presence({ relay, me: me as Identity, now: () => new Date(), peers: async () => friends, changed: () => {} })
+  const watch = presence({ relay, me: me as Identity, now: () => new Date(), peers: async () => friends, changed: () => {}, saw: () => {} })
   await vi.advanceTimersByTimeAsync(PING_MS * 3 - 1)
   expect(sent).toHaveLength(150)
   expect(new Set(sent.map(one => one.to)).size).toBe(50)

@@ -49,7 +49,7 @@ it('a peer on the wire from before envelopes still answers a question, takes a c
   expect(asked).toEqual(['오늘 몇 시에 끝나요?'])
   expect(cards).toEqual([{ bots: [], scopes: ['work'] }])
   const seen: string[] = []
-  const watch = presence({ relay, me, now: () => new Date(), peers: async () => [old.id], changed: (peer, here) => seen.push(`${peer === old.id ? 'old' : peer}:${here}`) })
+  const watch = presence({ relay, me, now: () => new Date(), peers: async () => [old.id], changed: (peer, here) => seen.push(`${peer === old.id ? 'old' : peer}:${here}`), saw: () => {} })
   expect(await watch.poke(old.id)).toBe('online')
   watch.close()
   expect(seen[0]).toBe('old:online')
