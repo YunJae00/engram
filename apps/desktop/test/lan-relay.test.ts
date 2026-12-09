@@ -1,7 +1,10 @@
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { envelopeId, HELLO_MS, openSession, pairedHub, pairedTransport, presence, sealed, servedMemory, type Identity, type PairedHub, type PeerId, type Serve } from 'core'
 import { keyOf, relayContract, type Trio } from '../../../packages/core/test/relay-contract.js'
 import { lanRelay, type LanRelay } from '../src/main/lan-relay.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
 
 const declined: Serve = async () => ({ refused: 'not_shared' })
 

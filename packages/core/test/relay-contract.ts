@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { envelopeId, identity, sealed, type Envelope, type EnvelopeKind, type FriendSecrets, type Identity, type PeerId, type Relay } from '../src/index.js'
 
 export interface Trio { a: Relay; b: Relay; c: Relay; ids: { a: Identity; b: Identity; c: Identity }; cut(peer: PeerId): void; heal(peer: PeerId): void }
@@ -25,6 +26,8 @@ const until = async (done: () => boolean) => { const end = Date.now() + 5_000; w
 
 export function relayContract(name: string, make: () => Promise<Trio>): void {
   describe(`relay contract: ${name}`, () => {
+    beforeEach(() => { fakeClock() })
+
     it('says delivered only after the handler resolved, and a handler that throws leaves the envelope unacknowledged and held when the relay holds', async () => {
       const trio = await make()
       let release!: () => void, fail = true
