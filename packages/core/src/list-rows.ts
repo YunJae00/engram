@@ -3,7 +3,7 @@ import { scriptLanguage } from './task-proposal.js'
 
 export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
-export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
+export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListInput { bots: readonly ListBot[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
 
 export interface ListRow {
@@ -23,6 +23,7 @@ export interface ListRow {
   avatar?: BotAvatar
   owner?: string
   connected?: boolean
+  seen?: string
   tells?: boolean
 }
 export interface ListSection { friend?: string; owner?: string; connected?: boolean; rows: ListRow[] }
@@ -70,7 +71,7 @@ export function listRows(input: ListInput): ListRows {
     friend,
     owner,
     connected: list.some(one => one.connected),
-    rows: list.map(one => ({ ...row(one.room, 'friend', one.name, one.turns, input), owner, connected: one.connected, tells: one.tells, ...one.avatar ? { avatar: one.avatar } : {} })),
+    rows: list.map(one => ({ ...row(one.room, 'friend', one.name, one.turns, input), owner, connected: one.connected, ...one.seen ? { seen: one.seen } : {}, tells: one.tells, ...one.avatar ? { avatar: one.avatar } : {} })),
   }))
   const people: ListSection[] = [{ rows: mine }, ...friends]
   const chats = people.flatMap(section => section.rows).filter(one => one.at).sort((a, b) => b.at!.localeCompare(a.at!))

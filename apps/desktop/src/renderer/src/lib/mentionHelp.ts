@@ -1,3 +1,7 @@
+import type { ListRows } from 'core'
+
+export interface Callable { id: string; name: string; avatar?: unknown; owner?: string; on?: boolean }
+
 const fold = (text: string): string => text.normalize('NFC').toLowerCase()
 
 export function mentionQuery(text: string, caret: number): { at: number; query: string } | null {
@@ -27,4 +31,12 @@ export function mentionParts(text: string, names: readonly string[]): { text: st
   }
   if (from < text.length) parts.push({ text: text.slice(from) })
   return parts
+}
+
+export const friendBotsOf = (rows: ListRows | null): Callable[] => (rows?.people ?? []).filter(section => section.owner !== undefined).flatMap(section => section.rows.map(one => ({ id: one.room, name: one.name, ...one.avatar ? { avatar: one.avatar } : {}, owner: section.owner!, on: !!one.connected })))
+
+export function awayMentioned(draft: string, roster: readonly Callable[]): Callable | undefined {
+  const away = roster.filter(one => one.on === false)
+  const named = new Set(mentionParts(draft, away.map(one => one.name)).filter(part => part.mention).map(part => part.text.slice(1).normalize('NFC').toLowerCase()))
+  return away.find(one => named.has(one.name.trim().normalize('NFC').toLowerCase()))
 }
