@@ -32,6 +32,14 @@ it('the off notice shows only while a mention of an off friend bot is in the dra
   expect(awayMentioned('', roster)).toBeUndefined()
 })
 
+it('a mention is read against every name in the room, so an off bot whose name starts an on bot\'s name never flags the on one', () => {
+  const roster = [{ id: 'a', name: '하늘', on: false }, { id: 'b', name: '하늘빛', on: true }, { id: 'c', name: 'Echo', on: true }, { id: 'd', name: 'Ec', on: false }]
+  expect(awayMentioned('@하늘빛 내일 회의 몇 시야?', roster)).toBeUndefined()
+  expect(awayMentioned('@echo 이거 번역해 줘', roster)).toBeUndefined()
+  expect(awayMentioned('@하늘 내일 회의 몇 시야?', roster)?.id).toBe('a')
+  expect(awayMentioned('@하늘빛 그리고 @ec 도 봐줘', roster)?.id).toBe('d')
+})
+
 it('every presence line has Korean words and no wiring word, and the notice names the bot', () => {
   for (const key of ['list.online', 'list.offline', 'room.friendOn', 'room.friendOff', 'room.friendSeen', 'room.friendAway', 'composer.mentionAway']) {
     expect(tIn('ko', key), key).toMatch(/[가-힣]/)

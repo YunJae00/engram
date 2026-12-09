@@ -106,6 +106,24 @@ export function relayContract(name: string, make: () => Promise<Trio>): void {
       expect(got.c.map(one => one.body)).toEqual(['안녕하세요'])
     })
 
+    it('keeps a held envelope for a peer that opens before it allows the sender, and hands it over once allowed, never acknowledging it unread', async () => {
+      const trio = await make()
+      if (!trio.a.traits.holds) return
+      const got: Envelope[] = []
+      trio.a.allow([trio.ids.b.id])
+      await trio.a.open(trio.ids.a.id, async () => {})
+      expect(await trio.a.send(letter(trio.ids.a, trio.ids.b, '내일 자료 보내 줄 수 있어요?'))).toBe('held')
+      await trio.b.open(trio.ids.b.id, async envelope => { got.push(envelope) })
+      await new Promise(next => setTimeout(next, 30))
+      expect(got).toEqual([])
+      trio.b.allow([trio.ids.c.id])
+      await new Promise(next => setTimeout(next, 30))
+      expect(got).toEqual([])
+      trio.b.allow([trio.ids.a.id])
+      await until(() => got.length === 1)
+      expect(got.map(one => one.body)).toEqual(['내일 자료 보내 줄 수 있어요?'])
+    })
+
     it('refuses a body over its size', async () => {
       const trio = await make()
       await opened(trio)
