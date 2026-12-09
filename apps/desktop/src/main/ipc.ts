@@ -1326,7 +1326,7 @@ export function registerIpc(ctx: VaultContext): void {
         ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
       } } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
-      friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name); return path ? fileText(path) : undefined } },
+      friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },
       plan: permission === 'plan',
     })
   }

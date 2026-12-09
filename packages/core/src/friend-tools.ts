@@ -28,7 +28,7 @@ const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask', FRIEND_SHARE_CARD = 'engram://friends/share'
 export const ownerCard = (from: string, tell: { item: string } | { says: string }): string => `${FRIEND_OWNER_CARD}?${new URLSearchParams({ from, ...tell })}`
 
-export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<string | undefined> }): AgentTool {
+export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }): AgentTool {
   const pick = async (who: string): Promise<Friend | { refused: string }> => {
     const words = deps.named(), name = who.trim()
     const found = (await readFriends(deps.paths)).friends.filter(one => [one.name, one.bot, one.owner].includes(name))
@@ -92,9 +92,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       return !left ? { refused: 'Nothing is shared by that title.', titles: (await readShared(deps.paths)).map(one => one.title) } : left === 'removed' ? { removed: title.trim() } : { shared: left.title, with: names(left.to) }
     }
     if ((text === undefined) === (file === undefined)) return { refused: 'Give either text or file.' }
-    const body = typeof file === 'string' ? await deps.file?.(file.trim()) : text as string
-    if (body === undefined) return { refused: 'That file was not attached or named this turn, or it has no text.' }
-    const shown = [title, ...typeof file === 'string' ? [] : [body]].map(one => one.trim())
+    const given = typeof file === 'string' ? await deps.file?.(file.trim()) : { text: text as string, attached: false }
+    if (given === undefined) return { refused: 'That file was not attached or named this turn, or it has no text.' }
+    const body = given.text
+    const shown = [title, ...typeof file !== 'string' ? [body] : given.attached ? [] : [file]].map(one => one.trim())
     if (!shown.every(one => deps.named().includes(one)) && !['approve', 'always'].includes(await deps.card({ words: shown.join(': '), url: FRIEND_SHARE_CARD }))) return { declined: true }
     const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...to === undefined ? {} : { to: ids.length ? ids : 'all' }, ...typeof ask === 'boolean' ? { ask } : {} }, new Date())
     return 'refused' in made ? made : { shared: made.title, with: names(made.to), askFirst: !!made.ask }

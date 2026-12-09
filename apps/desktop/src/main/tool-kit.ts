@@ -58,7 +58,7 @@ export interface MenuInputs extends ToolKitInputs {
   team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
   apps?: { desk: DeskPort; office: OfficePort; consent: Consent }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
-  friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<string | undefined> }
+  friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }
   plan?: boolean
 }
 
