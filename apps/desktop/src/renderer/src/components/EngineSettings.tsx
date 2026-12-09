@@ -80,7 +80,7 @@ export function EngineSettings() {
                 </> : connected ? <button className="secondary" data-testid={`brain-${id}-disconnect`} onClick={() => run(api.engineDisconnect(id).then(() => { setLogins((prior) => prior.filter((one) => one.id !== id)); setAttempt((value) => value + 1) }))}>{t('settingsUi.disconnect')}</button>
                   : state?.conclusive === false && state.healthReason !== 'auth' ? <button className="secondary" onClick={() => setAttempt(value => value + 1)}>{t('settingsUi.retryConnection')}</button>
                     : notInstalled ? <InstallClaude onInstalled={() => setAttempt(value => value + 1)} />
-                      : <button className="secondary" data-testid={`brain-${id}-connect`} disabled={!state?.installed} onClick={() => run(api.engineConnect(id))}>{t('settingsUi.signIn')}</button>}
+                      : <button className="secondary" data-testid={`brain-${id}-connect`} disabled={!state?.installed} onClick={() => run(api.engineConnect(id))}>{t('banner.login')}</button>}
               </span>
             </SettingsItem>
             <SettingsItem title={t('settingsUi.account')} description={profileName} below={managing === id && <AccountProfiles provider={id} />}>
