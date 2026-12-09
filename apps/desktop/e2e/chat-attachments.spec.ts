@@ -31,20 +31,30 @@ test.beforeAll(async () => {
 })
 test.afterAll(async () => { await app?.close() })
 
-test('one-line composer keeps one keyboard-accessible attach button and no menu in both themes', async () => {
+test('one-line composer keeps one keyboard-accessible add button whose menu offers files and photos in both themes', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const [width, theme] of [[1280, 'light'], [620, 'dark']] as const) {
     await page.setViewportSize({ width, height: 840 })
     await page.evaluate(async theme => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme }), theme)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    const add = page.getByTestId('bots-input-add'), menu = page.getByLabel('Conversation actions', { exact: true })
+    const add = page.getByTestId('bots-input-add'), menu = page.getByTestId('composer-menu')
+    await expect(page.locator('.chat-add-button')).toHaveCount(1)
     await expect(menu).toHaveCount(0)
-    await expect(add).toHaveAttribute('aria-label', 'Attach files')
-    const chooser = page.waitForEvent('filechooser')
+    await expect(add).toHaveAttribute('aria-label', 'Add to conversation')
     await add.focus(); await page.keyboard.press('Enter')
+    await expect(menu.getByRole('menuitem')).toHaveText(['Attach files', 'Attach photos'])
+    await expect(page.getByTestId('composer-add-file')).toBeFocused()
+    await writeFile(join(REPO_TMP, `composer-add-${theme}.png`), await windowPng(app, page))
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(page.getByTestId('bots-input')).toBeFocused()
+    await add.focus(); await page.keyboard.press('Enter')
+    const chooser = page.waitForEvent('filechooser')
+    await page.keyboard.press('Enter')
     await (await chooser).setFiles([])
     await expect(menu).toHaveCount(0)
-    await writeFile(join(REPO_TMP, `composer-add-${theme}.png`), await windowPng(app, page))
+    await add.click()
+    await expect(menu).toBeVisible()
     await page.getByTestId('bots-input').click()
     await expect(menu).toBeHidden()
     const resting = await page.locator('.chat-write').evaluate(node => node.getBoundingClientRect().height)
@@ -60,8 +70,9 @@ test('one-line composer keeps one keyboard-accessible attach button and no menu 
 })
 
 test('native picker attaches a file to a new bot room without importing it into the notes', async () => {
-  const chooser = page.waitForEvent('filechooser')
   await page.getByTestId('bots-input-add').click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByTestId('composer-add-file').click()
   await (await chooser).setFiles(input)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
   await expect(page.getByTestId('bots-input-send')).toBeEnabled()
@@ -114,7 +125,7 @@ test('keeps pending attachments in their own room window, removes them, and acce
 
 test('rejects unsupported inputs visibly and accepts an image', async () => {
   await page.getByTestId('bots-input-files').setInputFiles({ name: 'unsupported.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('not allowed') })
-  await expect(page.getByRole('alert')).toContainText('Attach text, PDF, Office documents')
+  await expect(page.getByRole('alert')).toHaveText('This kind of file can\'t be attached')
   await expect(page.getByLabel('Attached files')).toHaveCount(0)
   const pixel = await app.evaluate(({ nativeImage }) => nativeImage.createFromBitmap(Buffer.from([0, 0, 255, 255]), { width: 1, height: 1 }).toPNG().toString('base64'))
   await page.getByTestId('bots-input-files').setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') })
@@ -178,7 +189,8 @@ test('long pasted text previews stay bounded while copy preserves the entire sav
   }, text)
   await expect(page.getByTestId('bots-input')).toHaveValue('')
   const files = page.getByLabel('Attached files')
-  await expect(files).toContainText('Pasted text.txt')
+  await expect(files.locator('summary strong')).toHaveText('Reference for the task')
+  await expect(files.locator('summary small')).toHaveText('Pasted text · Click to read')
   await files.locator('summary').click()
   await expect(files.locator('pre')).toHaveText(text.slice(0, 60_000))
   await app.evaluate(({ clipboard }) => {

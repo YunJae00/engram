@@ -187,7 +187,7 @@ test('conversation footer controls align inside narrow composers without a model
     const composer = room.locator('.chat-write').filter({ has: input })
     await expect(composer.getByTestId('model-picker')).toHaveCount(0)
     await expect(composer.getByTestId('bots-memory-toggle')).toHaveCount(0)
-    const add = composer.getByRole('button', { name: 'Attach files', exact: true })
+    const add = composer.getByRole('button', { name: 'Add to conversation', exact: true })
     await expect(add).toHaveAttribute('title', /\S/)
     await expect(add).not.toHaveAttribute('popovertarget')
     if (width === 1280) {
@@ -202,8 +202,8 @@ test('conversation footer controls align inside narrow composers without a model
       const centers = icons.map(box => box.top + box.height / 2)
       return {
         height: node.getBoundingClientRect().height,
-        inputCenter: node.querySelector('textarea')!.getBoundingClientRect().top + node.querySelector('textarea')!.getBoundingClientRect().height / 2,
-        footerCenter: footer.top + footer.height / 2,
+        inputBottom: node.querySelector('textarea')!.getBoundingClientRect().bottom,
+        footerTop: footer.top,
         buttons: buttons.map(box => box.height), icons: icons.map(box => [box.width, box.height]),
         iconButtons: [...tools.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect().width),
         centerSpread: Math.max(...centers) - Math.min(...centers),
@@ -213,11 +213,11 @@ test('conversation footer controls align inside narrow composers without a model
       }
     })
     const diagnostic = JSON.stringify({ width, ...geometry })
-    expect(geometry.height, diagnostic).toBeLessThanOrEqual(54)
-    expect(Math.abs(geometry.inputCenter - geometry.footerCenter), diagnostic).toBeLessThanOrEqual(1)
-    expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => 30))
+    expect(geometry.height, diagnostic).toBeLessThanOrEqual(88)
+    expect(geometry.footerTop, diagnostic).toBeGreaterThanOrEqual(geometry.inputBottom - 1)
+    expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => 32))
     expect(geometry.iconButtons, diagnostic).toEqual(geometry.iconButtons.map(() => 32))
-    expect(geometry.icons, diagnostic).toEqual(geometry.icons.map(() => [16, 16]))
+    expect(geometry.icons.every(([w, h]) => w === h && w! >= 16 && w! <= 20), diagnostic).toBe(true)
     expect(geometry.centerSpread, diagnostic).toBeLessThanOrEqual(0.5)
     expect(geometry.gaps.slice(0, -1), diagnostic).toEqual(geometry.gaps.slice(0, -1).map(() => 4))
     if (geometry.gaps.length) expect(geometry.gaps.at(-1), diagnostic).toBeGreaterThanOrEqual(4)
@@ -281,7 +281,14 @@ test('Claude keeps its brand color on the sign-in card in both themes', async ()
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
     const icon = page.locator('.engine-identity > .provider-icon[data-provider="claude"]')
     await expect(icon).toBeVisible()
-    await expect(icon).toHaveCSS('color', 'rgb(197, 118, 85)')
+    await expect(icon).toHaveCSS('color', await page.evaluate(() => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--vendor-warm)'
+      document.body.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    }))
     await page.screenshot({ path: join(TMP, `claude-sign-in-${theme}.png`) })
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
