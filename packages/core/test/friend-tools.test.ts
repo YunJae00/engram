@@ -199,3 +199,12 @@ it('updating a narrow ask-first item by title with only new text does not widen 
   expect(await call({ title: '납품처 연락처', text: '옛 번호', to: ['누리'], ask: true })).toEqual({ shared: '납품처 연락처', with: ['대패'], askFirst: true })
   expect(await call({ title: '납품처 연락처', text: '새 번호' })).toEqual({ shared: '납품처 연락처', with: ['대패'], askFirst: true })
 })
+
+it('an ask-first item can be opened up again by chat, and an open one gated, without sharing it anew', async () => {
+  const shop = await workshop('화분 물 주는 날은 이제 그냥 알려줘도 돼, 대신 열쇠 위치는 먼저 물어보고')
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '화분 물 주는 날', text: '수요일', ask: true })).toMatchObject({ askFirst: true })
+  expect(await call({ title: '화분 물 주는 날', text: '수요일', ask: false })).toEqual({ shared: '화분 물 주는 날', with: 'all', askFirst: false })
+  expect(await call({ title: '열쇠 위치', text: '현관 화분 아래' })).toMatchObject({ askFirst: false })
+  expect(await call({ title: '열쇠 위치', text: '현관 화분 아래', ask: true })).toMatchObject({ askFirst: true })
+})

@@ -88,3 +88,14 @@ it('sharing a title again with only new text keeps who it goes to and its ask-fi
   expect((await readShared(paths))[1]).toMatchObject({ to: 'all' })
   expect((await readShared(paths))[1]!.ask).toBeUndefined()
 })
+
+it('sharing a title again takes every setting the owner gives, true or false, and keeps every one left out', async () => {
+  for (const before of [undefined, false, true]) for (const given of [undefined, false, true]) for (const to of [undefined, ['b']]) {
+    const paths = await vault()
+    await shareItem(paths, { title: '창고 열쇠', text: '처음', to: ['a'], ...before === undefined ? {} : { ask: before } }, now)
+    await shareItem(paths, { title: '창고 열쇠', text: '다음', ...given === undefined ? {} : { ask: given }, ...to ? { to } : {} }, now)
+    const [item] = await readShared(paths)
+    expect(!!item!.ask, `${before} ${given}`).toBe(given ?? !!before)
+    expect(item!.to).toEqual(to ?? ['a'])
+  }
+})

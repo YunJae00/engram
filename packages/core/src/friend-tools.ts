@@ -94,7 +94,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     if ((text === undefined) === (file === undefined)) return { refused: 'Give either text or file.' }
     const body = typeof file === 'string' ? await deps.file?.(file.trim()) : text as string
     if (body === undefined) return { refused: 'That file was not attached or named this turn, or it has no text.' }
-    const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...ids.length ? { to: ids } : {}, ...ask ? { ask: true as const } : {} }, new Date())
+    const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...ids.length ? { to: ids } : {}, ...typeof ask === 'boolean' ? { ask } : {} }, new Date())
     return 'refused' in made ? made : { shared: made.title, with: names(made.to), askFirst: !!made.ask }
   }
   return {

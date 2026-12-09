@@ -30,7 +30,7 @@ export async function fileText(path: string): Promise<string | undefined> {
   return (await extractDocumentText(path, { minLength: 1 }))?.trim() || undefined
 }
 
-export function shareItem(paths: VaultPaths, add: Omit<SharedItem, 'id' | 'at' | 'to'> & { to?: SharedItem['to'] }, now: Date): Promise<SharedItem | { refused: string }> {
+export function shareItem(paths: VaultPaths, add: Omit<SharedItem, 'id' | 'at' | 'to' | 'ask'> & { to?: SharedItem['to']; ask?: boolean }, now: Date): Promise<SharedItem | { refused: string }> {
   const title = add.title.trim(), text = redactSecrets(add.text.trim())
   if (!title || title.length > SHARED_TITLE) return Promise.resolve({ refused: `A title holds 1 to ${SHARED_TITLE} characters.` })
   if (!text) return Promise.resolve({ refused: 'There is no text to share.' })
@@ -40,7 +40,7 @@ export function shareItem(paths: VaultPaths, add: Omit<SharedItem, 'id' | 'at' |
     if (items.length >= SHARED_ITEMS) return { refused: `At most ${SHARED_ITEMS} items can be shared.` }
     const total = items.reduce((sum, one) => sum + one.text.length, text.length)
     if (total > SHARED_ALL_CHARS) return { refused: `All items together hold at most ${SHARED_ALL_CHARS} characters; this would make ${total}.` }
-    const item: SharedItem = { id: randomUUID(), title, text, ...add.file ? { file: { name: add.file.name } } : {}, to: add.to ?? old?.to ?? 'all', ...add.ask || old?.ask ? { ask: true as const } : {}, at: now.toISOString() }
+    const item: SharedItem = { id: randomUUID(), title, text, ...add.file ? { file: { name: add.file.name } } : {}, to: add.to ?? old?.to ?? 'all', ...add.ask ?? old?.ask ? { ask: true as const } : {}, at: now.toISOString() }
     stored.records.splice(0, stored.records.length, ...kept, item)
     return item
   })
