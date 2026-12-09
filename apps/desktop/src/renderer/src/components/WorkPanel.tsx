@@ -1,0 +1,80 @@
+import { useEffect, useId, useState } from 'react'
+import { AppWindow, Maximize2, X } from 'lucide-react'
+import { api } from '../api.js'
+import { threadWords, type ThreadLang } from '../lib/threadLang.js'
+import { webPane } from '../lib/webPane.js'
+import { setAppPreviewVisible } from '../lib/appPreviewStream.js'
+import { PreviewCard, previewIcon } from './PreviewCard.js'
+import type { PreviewFrame } from './usePreviewFrames.js'
+
+type Choice = 'auto' | 'open' | 'closed'
+const choices = new Map<string, Choice>()
+
+export function shownFrames(all: PreviewFrame[], busy: boolean): PreviewFrame[] {
+  return all.filter(frame => frame.phase !== 'empty' && (busy || frame.phase !== 'activity'))
+}
+export function frontFrame(frames: PreviewFrame[], selected?: string): PreviewFrame | undefined {
+  return frames.find(frame => frame.id === selected) ?? frames.reduce<PreviewFrame | undefined>((newest, frame) => !newest || frame.at > newest.at ? frame : newest, undefined)
+}
+export function previewNeighbor(frames: PreviewFrame[], id: string, direction: number): string {
+  return frames[(frames.findIndex(frame => frame.id === id) + direction + frames.length) % frames.length]!.id
+}
+export function previewSlot(frame: Pick<PreviewFrame, 'id' | 'source'>, lane: string): string {
+  return frame.source === 'web' ? `${lane}:web` : frame.id
+}
+export function panelShown(choice: Choice, compact: boolean): boolean {
+  return choice === 'open' || (choice === 'auto' && !compact)
+}
+export function previewAppVisible(frame: PreviewFrame | undefined, shown: boolean): boolean {
+  return shown && frame?.source === 'app' && frame.phase !== 'activity'
+}
+
+export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, compact: boolean) {
+  const presence = useId()
+  const frames = shownFrames(all, busy)
+  const [choice, setChoice] = useState<Choice>(() => choices.get(lane) ?? 'auto')
+  const [selected, setSelected] = useState<string>()
+  const choose = (next: Choice) => { choices.set(lane, next); setChoice(next) }
+  useEffect(() => { setChoice(choices.get(lane) ?? 'auto'); setSelected(undefined) }, [lane])
+  const working = busy && frames.length > 0
+  useEffect(() => { if (working && choices.get(lane) === 'closed') choose('auto') }, [working, lane])
+  const shown = frames.length > 0 && panelShown(choice, compact)
+  const front = frontFrame(frames, selected)
+  const live = frames.some(frame => previewAppVisible(frame, shown))
+  useEffect(() => {
+    const update = () => setAppPreviewVisible(lane, live && document.visibilityState !== 'hidden', presence)
+    update(); document.addEventListener('visibilitychange', update)
+    return () => { document.removeEventListener('visibilitychange', update); setAppPreviewVisible(lane, false, presence) }
+  }, [lane, live, presence])
+  return { lane, frames, front, shown, compact, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
+}
+type Panel = ReturnType<typeof useWorkPanel>
+
+export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
+  if (!panel.front || panel.shown) return null
+  const Icon = previewIcon(panel.front)
+  return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden />{threadWords(lang).workPreview.show}</button>
+}
+
+export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; lang: ThreadLang }) {
+  const { front, frames, lane } = panel
+  if (!front || !panel.shown) return null
+  const words = threadWords(lang).workPreview
+  const bigger = () => { if (panel.compact) webPane.expand(lane, true); else webPane.open(lane) }
+  return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
+    <header className="work-panel-head">
+      <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
+        if (frames.length < 2 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+        event.preventDefault()
+        panel.select(previewNeighbor(frames, front.id, event.key === 'ArrowRight' ? 1 : -1))
+      }}>{frames.map(frame => {
+        const Icon = previewIcon(frame)
+        return <button key={previewSlot(frame, lane)} type="button" role="tab" className="work-tab" data-frame={frame.id} aria-selected={frame.id === front.id} tabIndex={frame.id === front.id ? 0 : -1} onClick={() => panel.select(frame.id)}><Icon size={13} aria-hidden /><span>{frame.title || words.browser}</span></button>
+      })}</div>
+      {!!front.hiddenByEngram && <button type="button" className="work-panel-act" aria-label={words.showApp} title={words.showApp} onClick={() => { void api.desktopShowApp(lane).catch(() => {}) }}><AppWindow size={15} aria-hidden /></button>}
+      {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={bigger}><Maximize2 size={15} aria-hidden /></button>}
+      <button type="button" className="work-panel-act" data-testid="work-panel-close" aria-label={words.hide} title={words.hide} onClick={panel.close}><X size={15} aria-hidden /></button>
+    </header>
+    <PreviewCard key={previewSlot(front, lane)} frame={front} busy={busy} lang={lang} lane={lane} />
+  </aside>
+}

@@ -95,7 +95,7 @@ export const ko1 = {
   'bots.stepResume': '페이지를 다시 읽고 이어서 진행해요',
   'bots.new': '새 봇',
   'bots.untitled': '새 봇',
-  'bots.placeholder': '봇에게 메시지 보내기…',
+  'bots.placeholder': '메시지 보내기',
   'schedule.days': '{days} {time}',
   'live.fold': '페이지 접기',
   'live.back': '뒤로',

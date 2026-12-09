@@ -10,7 +10,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
-import { answerBubbles } from '../src/renderer/src/markdown.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -178,7 +178,7 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
     const draft = [LINES.join('\n'), '', block, '', '막차 시간도 필요하면 말해 주세요.'].join('\n')
     const out = await posted(draft)
     expect(out).toBe(draft)
-    expect(answerBubbles(out)).toEqual([draft])
+    expect(drawnBubbles({ text: out }, 'ko')).toEqual([draft])
   })
   it('each part is handed to the lead once, and a draft that says each part once is posted with each page linked once', async () => {
     const got = JSON.parse(handBacks(members)) as { reports: { who: string; result: string; sources: string[] }[] }

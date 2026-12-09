@@ -4,21 +4,24 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }), botsList: async () => [], botTranscript: async () => [], tasksList: async () => [], chatActive: async () => [] } }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [] }))
-vi.mock('../src/renderer/src/components/PreviewDeck.js', () => ({ PreviewDeck: () => null }))
 vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
 vi.mock('../src/renderer/src/components/ThreadAsks.js', () => ({ ThreadAsks: () => null }))
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
-vi.mock('../src/renderer/src/components/BotSurface.js', () => ({ BotSurface: () => null }))
+vi.mock('../src/renderer/src/components/WebPane.js', () => ({ WebPane: () => null }))
 const { RoomView } = await import('../src/renderer/src/views/RoomView.js')
 const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
 const { botThreads } = await import('../src/renderer/src/lib/botThreadsLive.js')
 
+const { createBotThreads } = await import('../src/renderer/src/lib/botThreads.js')
+
 const at = (h: number, m: number, s = 0) => new Date(2026, 11, 8, h, m, s).toISOString()
 const self = { id: 'bot-lead', name: '지우' }
-const render = (messages: Parameters<typeof BotMessages>[0]['messages'], typing = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self, busy: typing, typing, workLines: [], keptWork: [] }))
+type Messages = Parameters<typeof BotMessages>[0]['messages']
+const render = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self, busy, workLines: [], keptWork: [] }))
+const count = (html: string, needle: string) => html.split(needle).length - 1
 
-it('an incoming run shows the sender\'s avatar and name once, each bubble, and the time beside the last bubble of each minute', () => {
+it('an incoming run shows the sender\'s avatar and name once, and each bubble carries its exact time as a tooltip instead of a stamp under it', () => {
   const html = render([
     { role: 'user', text: '강릉 바다 물때 봐줘', at: at(9, 0) },
     { role: 'assistant', text: '지금 확인할게요.', at: at(9, 0, 5) },
@@ -30,22 +33,99 @@ it('an incoming run shows the sender\'s avatar and name once, each bubble, and t
   expect(html.match(/class="bubble-turn theirs/g)).toHaveLength(4)
   const speakers = [...html.matchAll(/data-testid="bubble-speaker">.*?<span>([^<]+)<\/span>/g)].map(match => match[1])
   expect(speakers).toEqual(['지우', '서연'])
-  expect(html.match(/data-testid="bubble-time"/g)).toHaveLength(4)
+  expect(count(html, 'class="avatar"')).toBe(2)
+  expect(html).not.toContain('bubble-time"')
+  expect(html).not.toContain('<time')
+  expect([...html.matchAll(/class="bubble-msg [^"]*"[^>]*title="([^"]+)" aria-description="\1"/g)]).toHaveLength(5)
   for (const text of ['지금 확인할게요.', '부산은 맑아요.', '내일은 비가 와요.']) expect(html).toContain(text)
-  expect(html.indexOf('부산은 맑아요.')).toBeLessThan(html.indexOf('data-testid="bubble-time"', html.indexOf('지금 확인할게요.')))
 })
 
-it('the typing bubble shows while a reply is being made with no text yet and is gone once the first words arrive', async () => {
+it('a day change or a quiet quarter of an hour puts one centred divider before the next message, and a new run starts after it', () => {
+  const html = render([
+    { role: 'assistant', text: '어제 정리해 둔 표예요.', at: new Date(2026, 11, 7, 23, 58).toISOString() },
+    { role: 'assistant', text: '자정이 지나서 새 날짜로 다시 뽑았어요.', at: new Date(2026, 11, 8, 0, 3).toISOString() },
+    { role: 'assistant', text: '오전 것도 더했어요.', at: new Date(2026, 11, 8, 0, 9).toISOString() },
+    { role: 'assistant', text: '점심 뒤에 한 번 더 볼게요.', at: new Date(2026, 11, 8, 0, 40).toISOString() },
+  ])
+  expect(count(html, 'class="bubble-time-divider" role="separator"')).toBe(2)
+  expect(count(html, 'data-testid="bubble-speaker"')).toBe(3)
+})
+
+it('the reply being made is one card with dots under one avatar, the header says nothing about it, and the words arrive in that same card', async () => {
   const room = 'bot-typing'
   botThreads.begin(room, '다음 주 서울 행사 정리해줘')
   const waiting = renderToStaticMarkup(createElement(RoomView, { room }))
-  expect(waiting).toContain('data-testid="bots-typing"')
-  expect(waiting).toContain('data-testid="room-status"')
+  expect(count(waiting, 'data-testid="bots-typing"')).toBe(1)
+  expect(waiting).toMatch(/<div class="bubble-msg assistant pending" data-testid="bots-typing" role="status" aria-label="입력 중"><span class="bubble-dots" aria-hidden="true">/)
+  expect(waiting).not.toContain('typing-row')
+  const head = /<header class="room-head"[\s\S]*?<\/header>/.exec(waiting)![0]
+  expect(head).not.toMatch(/입력|Typing|Working|일하는|room-status/)
   botThreads.handleEvent({ type: 'chat:token', channel: `bot-${room}`, text: '네, 정리할게요.' })
   await vi.waitFor(() => expect(botThreads.thread(room).messages.at(-1)?.text).toBe('네, 정리할게요.'))
   const writing = renderToStaticMarkup(createElement(RoomView, { room }))
   expect(writing).toMatch(/class="bubble-turn theirs live/)
   expect(writing).not.toContain('data-testid="bots-typing"')
+  expect(count(writing, 'class="bubble-msg assistant"')).toBe(1)
+})
+
+it('every way a reply can be pending draws exactly one avatar and one typing card in its run, and no speaker row without a bubble', async () => {
+  const mate = { id: 'bot-mate', name: '서연' }
+  const states: Record<string, (store: ReturnType<typeof createBotThreads>, id: string) => void | Promise<void>> = {
+    'just sent': (store, id) => { store.begin(id, '창고 재고 세어 줘') },
+    'picked up with later messages already typed': (store, id) => { store.load(id, [{ role: 'assistant', text: '어제 것은 끝냈어요.' }, { role: 'user', text: '오늘 입고분도 봐줘' }, { role: 'user', text: '아, 반품도 같이' }]); store.adopt(id) },
+    'carrying on by itself': (store, id) => { store.load(id, [{ role: 'user', text: '끝나면 알려줘' }, { role: 'assistant', text: '절반쯤 했어요.' }]); store.carryOn(id) },
+    'a message added mid-work': (store, id) => { store.begin(id, '부산 지점 매출 뽑아줘'); store.noteUser(id, '울산도 넣어줘', [], true) },
+    'after a first sentence and a tool step': async (store, id) => {
+      store.begin(id, '택배 어디쯤인지 봐줘')
+      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '송장 번호부터 볼게요.' })
+      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '', reset: true })
+      await vi.waitFor(() => expect(store.thread(id).messages.at(-1)?.text).toBe(''))
+    },
+    'a called-in teammate between its sentences': async (store, id) => {
+      store.begin(id, '서연한테 물어봐 줘')
+      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '지도부터 열게요.', by: mate })
+      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '', reset: true, by: mate })
+      await vi.waitFor(() => expect(store.thread(id).messages.at(-1)).toMatchObject({ text: '', by: mate }))
+    },
+  }
+  for (const [name, reach] of Object.entries(states)) {
+    const store = createBotThreads(), id = 'bot-pending'
+    await reach(store, id)
+    const thread = store.thread(id)
+    expect(thread.busy, name).toBe(true)
+    const html = render(thread.messages, thread.busy)
+    expect(count(html, 'data-testid="bots-typing"'), name).toBe(1)
+    expect(count(html, 'role="status"'), name).toBe(1)
+    const run = html.slice(html.lastIndexOf('data-testid="bubble-speaker"'))
+    expect(count(run, 'class="avatar"'), name).toBe(1)
+    expect(count(run, 'data-testid="bots-typing"'), name).toBe(1)
+    for (const turn of html.split('<div class="bubble-turn theirs').slice(1)) if (turn.includes('data-testid="bubble-speaker"')) expect(turn, name).toMatch(/class="bubble-(msg|caption)/)
+  }
+})
+
+it('a turn with interim sentences draws the first as a bubble, each later one as a caption and the answer as one card, while it runs and after it is read back', async () => {
+  const final = '일요일에도 여는 곳은 두 곳이에요.\n\n- 온누리약국 10시\n- 새봄약국 9시\n\n\n가기 전에 전화 한 번 해 보세요.\n\n원하시면 지도도 열어 드릴게요.'
+  const interim = ['당번 약국부터 찾아볼게요.', '구청 안내에는 토요일만 있어서 약사회 목록도 볼게요.', '일요일 시간을 한 곳씩 확인하는 중이에요.', '마지막으로 전화번호를 모으고 있어요.']
+  for (const n of [1, 2, 4]) {
+    const said = interim.slice(0, n), store = createBotThreads(), id = `bot-interim-${n}`, channel = `bot-${id}`
+    store.begin(id, '주말에 여는 약국 찾아줘')
+    for (const text of said) { store.handleEvent({ type: 'chat:token', channel, text }); store.handleEvent({ type: 'chat:token', channel, text: '', reset: true }) }
+    store.handleEvent({ type: 'chat:token', channel, text: final })
+    store.handleEvent({ type: 'chat:done', channel, text: final })
+    await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
+    const again = createBotThreads()
+    again.load(id, [{ role: 'user', text: '주말에 여는 약국 찾아줘' }, ...said.map(text => ({ role: 'assistant' as const, text, progress: true })), { role: 'assistant', text: final }])
+    for (const html of [render(store.thread(id).messages), render(again.thread(id).messages)]) {
+      expect(count(html, 'data-kind="bubble"'), `${n} bubble`).toBe(1)
+      expect(count(html, 'data-testid="bubble-caption"'), `${n} captions`).toBe(n - 1)
+      expect(count(html, 'data-kind="card"'), `${n} card`).toBe(1)
+      expect(count(html, 'class="bubble-msg assistant"'), `${n} filled boxes`).toBe(2)
+      expect(count(html, 'class="avatar"'), `${n} avatar`).toBe(1)
+      const order = [...said, '일요일에도 여는 곳은 두 곳이에요.', '원하시면 지도도 열어 드릴게요.'].map(text => html.indexOf(text))
+      expect(order.every(at => at >= 0), `${n} every sentence kept`).toBe(true)
+      expect([...order].sort((a, b) => a - b), `${n} order`).toEqual(order)
+    }
+  }
 })
 
 it('my own bot\'s room holds its header, one thread and the input, and no list, sidebar or second chat', () => {

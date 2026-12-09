@@ -1,32 +1,22 @@
-@import './team-tree.css';
-.decision-card { container-type: inline-size; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 10px 10px 12px; border-radius: 16px; background: var(--panel-bg); box-shadow: inset 0 0 0 1px var(--border-soft); text-align: left; animation: fade-in 180ms ease; }
+.decision-card { container-type: inline-size; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 10px 10px 12px; border-radius: 16px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line); text-align: left; animation: fade-in 180ms ease; }
 .decision-card-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.decision-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--hover-bg); color: var(--clay); }
-.decision-card.info .decision-card-icon { color: var(--fg-dim); }
+.decision-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--fill-hover); color: var(--danger-text); }
+.decision-card.info .decision-card-icon { color: var(--text-2); }
 .decision-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
-.decision-card-label { color: var(--clay); font-weight: 600; font-size: var(--fs-micro, 11px); }
-.decision-card.info .decision-card-label { color: var(--fg-faint); }
-.decision-card-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--fg); font-size: var(--fs-small); font-weight: 600; overflow-wrap: anywhere; }
+.decision-card-label { color: var(--danger-text); font-weight: 600; font-size: var(--fs-micro, 11px); }
+.decision-card.info .decision-card-label { color: var(--text-3); }
+.decision-card-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--text); font-size: var(--fs-small); font-weight: 600; overflow-wrap: anywhere; }
 .decision-card-title:empty { display: none; }
-.decision-card-sub { overflow: hidden; color: var(--fg-faint); font-size: var(--fs-micro, 11px); text-overflow: ellipsis; white-space: nowrap; }
+.decision-card-sub { overflow: hidden; color: var(--text-3); font-size: var(--fs-micro, 11px); text-overflow: ellipsis; white-space: nowrap; }
 .decision-card-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .decision-card-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-small); }
 .decision-card-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-left: 42px; font-size: var(--fs-small); }
-.decision-card-body .bubble-msg-body { color: var(--fg); line-height: 1.6; }
 .approval-command { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 240px; overflow: auto; font-size: var(--fs-small); }
-.decision-card-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--fg-dim); font-size: var(--fs-micro, 11px); text-decoration: underline; cursor: pointer; }
+.decision-card-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--fs-micro, 11px); text-decoration: underline; cursor: pointer; }
 .decision-card-more summary { cursor: pointer; list-style: none; }
 .decision-card-more summary::-webkit-details-marker { display: none; }
 .decision-card-more[open] summary { margin-bottom: 4px; }
-.decision-card .bot-keep-name { font-size: var(--fs-small); }
-.decision-card .bot-keep-instructions { margin-top: 0; }
-.decision-card .bot-keep-instructions textarea { min-height: 64px; margin: 6px 0 4px; }
 .decision-stack { display: flex; flex-direction: column; gap: 6px; }
-
-.bots-view .bots-chat > :is(.chat-approval, .decision-card) { width: min(var(--composer-width), calc(100% - 2 * var(--page-gutter))); margin: 0 auto 8px; box-sizing: border-box; }
-.bots-run-status:empty { display: none; }
-.bots-run-status { display: flex; flex-direction: column; gap: 6px; }
-.mini-chat-thread :is(.bots-offer, .bot-keep) { margin: 2px 0; }
 
 @container (max-width: 480px) {
   .decision-card-row { flex-wrap: wrap; }
@@ -34,25 +24,7 @@
   .decision-card-body { padding-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .decision-card { animation: none; } }
-
-:is(.bots-thread, .mini-chat-thread) .decision-card { align-self: flex-start; width: min(88%, 560px); padding: 16px; border-radius: var(--radius-panel); background: var(--panel-bg); box-shadow: inset 0 0 0 1px var(--border-soft); }
-:is(.bots-thread, .mini-chat-thread) .decision-card-row { flex-wrap: wrap; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-actions { justify-content: flex-start; width: 100%; padding-left: 42px; box-sizing: border-box; }
 .decision-card > .decision-card-actions { justify-content: flex-end; }
-:is(.bots-thread, .mini-chat-thread) .decision-card > .decision-card-actions { justify-content: flex-start; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-title { font-size: var(--fs-chat, 14px); font-weight: 500; -webkit-line-clamp: 3; }
-:is(.bots-thread, .mini-chat-thread) > :is(.chat-approval, [data-testid='routine-live']) { align-self: stretch; max-height: none; overflow: visible; }
-:is(.bots-thread, .mini-chat-thread) .chat-approval { display: flex; flex-direction: column; gap: 6px; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-body { padding-left: 42px; }
-:is(.bots-thread, .mini-chat-thread):has(.decision-card.ask) .bubble-typing { display: none; }
-.mini-chat-thread .decision-card-actions, .mini-chat-thread .decision-card-body { padding-left: 0; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-actions { flex-wrap: wrap; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-actions button { max-width: 100%; white-space: normal; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-actions button { min-height: 36px; box-sizing: border-box; }
-:is(.bots-thread, .mini-chat-thread) .decision-card-badge { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-blue); color: var(--cta-fg, #fff); font-weight: 600; }
-@container (max-width: 420px) {
-  :is(.bots-thread, .mini-chat-thread) .decision-card-actions, :is(.bots-thread, .mini-chat-thread) .decision-card-body { padding-left: 0; }
-}
 
 .permission-card { animation: permission-card-in 180ms ease-out both; }
 @keyframes permission-card-in { from { opacity: 0; } to { opacity: 1; } }

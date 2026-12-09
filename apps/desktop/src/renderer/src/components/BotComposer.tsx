@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { t } from '../i18n.js'
 import { botThreads } from '../lib/botThreadsLive.js'
 import { ChatComposer } from './ChatComposer.js'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
@@ -8,35 +7,15 @@ interface Props {
   botId: string
   initialDraft: string
   busy: boolean
+  placeholder: string
   onSend(message: string, attachments: ChatAttachmentDto[]): void
   onStop(): void
 }
 
-export function BotComposer({ botId, initialDraft, busy, onSend, onStop }: Props) {
+export function BotComposer({ botId, initialDraft, busy, placeholder, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const composer = rootRef.current
-    const host = composer?.closest<HTMLElement>('.bots-main')
-    if (!composer || !host) return
-    const measure = () => {
-      const style = getComputedStyle(composer)
-      const space = composer.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
-      host.style.setProperty('--composer-space', `${space}px`)
-      const box = composer.querySelector('.chat-write textarea')
-      if (!box) return
-      const text = getComputedStyle(box)
-      const oneLine = parseFloat(text.lineHeight) + parseFloat(text.paddingTop) + parseFloat(text.paddingBottom)
-      composer.toggleAttribute('data-multiline', box.getBoundingClientRect().height > oneLine + 1)
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(composer)
-    measure()
-    return () => { observer.disconnect(); host.style.removeProperty('--composer-space') }
-  }, [])
 
   useEffect(() => {
     if (initialDraft === valueRef.current) return
@@ -71,13 +50,13 @@ export function BotComposer({ botId, initialDraft, busy, onSend, onStop }: Props
   }
 
   return (
-    <div className="bots-write conversation-dock bots-column" ref={rootRef}>
+    <div className="bots-write">
       <ChatComposer
         testId="bots-input"
         autoFocus
         putBack={putBack}
         value={value}
-        placeholder={t('bots.placeholder')}
+        placeholder={placeholder}
         maxLength={2000}
         busy={busy}
         canQueue

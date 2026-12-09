@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { EXIT_MS, FALLBACK_RATIO, heldLayers, lingerStep, recallPaint, rememberPaint, shownRatio } from '../src/renderer/src/lib/previewMotion.js'
+import * as motion from '../src/renderer/src/lib/previewMotion.js'
+import { FALLBACK_RATIO, heldLayers, recallPaint, rememberPaint, shownRatio } from '../src/renderer/src/lib/previewMotion.js'
 
 const PICTURE = 'data:image/png;base64,x'
-const css = readFileSync(new URL('../src/renderer/src/components/preview-card.css', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
 const rule = (selector: string) => css.split('\n').find(line => line.startsWith(`${selector} {`)) ?? ''
 
 it('keeps the last size and picture of a frame across a remount', () => {
@@ -30,17 +31,13 @@ it('forgets the oldest frames past the limit', () => {
   expect(recallPaint('cap', 'id59')).toBeDefined()
 })
 
-it('animates a ratio change: the stage height follows width/ratio and transitions instead of jumping', () => {
+it('keeps the frame at its own aspect from one ratio variable, narrower when the window is short, never stretched', () => {
   expect(css).not.toMatch(/@property --pc-ratio/)
-  expect(rule('.preview-card')).not.toContain('transition: --pc-ratio')
-  expect(rule('.preview-card-stage')).toContain('height: calc(100cqi / var(--pc-ratio')
-  expect(rule('.preview-card-stage')).toContain('transition: height')
-  expect(rule('.preview-card-stage')).toContain('max-height: min(var(--pc-stage-cap, 50vh), var(--live-fit-stage, 100vh))')
-  expect(rule('.preview-card-stage')).not.toContain('aspect-ratio')
-  expect(rule('.preview-card-stage')).not.toContain('animation')
-  expect(rule('.preview-card')).toContain('container: preview / inline-size')
-  expect(rule('.preview-deck .preview-card')).toContain('* var(--pc-ratio')
-  expect(css).toMatch(/prefers-reduced-motion: reduce\) \{[^\n]*\.preview-card-stage, \.preview-card-stage canvas \{ transition: none; \}/)
+  expect(rule('.preview-card-stage')).toContain('aspect-ratio: var(--pc-ratio, 1.6)')
+  expect(rule('.preview-card-stage')).toContain('width: min(100%, calc(min(70vh, 640px) * var(--pc-ratio, 1.6)))')
+  expect(rule('.preview-card-stage')).not.toMatch(/[^-]height:|max-height|animation/)
+  expect(rule('.preview-card-stage :is(img, canvas)')).toContain('object-fit: cover')
+  expect(css).toMatch(/prefers-reduced-motion: reduce\) \{[\s\S]*\.preview-card-stage canvas \{ transition: none; \}/)
 })
 
 it('holds the last picture under a front that has not painted, and none for a frame with no picture', () => {
@@ -52,14 +49,7 @@ it('holds the last picture under a front that has not painted, and none for a fr
   for (const phase of ['unavailable', 'empty', 'activity', 'no-snapshot']) expect(heldLayers(phase, 'canvas', 'own', 'old')).toEqual([])
 })
 
-it('schedules the deck exit before it unmounts', () => {
-  const deck = { key: 'deck' }
-  const gone = lingerStep([], [deck], [], 1000, EXIT_MS)
-  expect(gone).toEqual([{ item: deck, until: 1160 }])
-  expect(lingerStep(gone, [deck], [], 1100, EXIT_MS)).toBe(gone)
-  expect(lingerStep(gone, [], [], 1160, EXIT_MS)).toEqual([])
-  expect(lingerStep(gone, [], [deck], 1050, EXIT_MS)).toEqual([])
-  expect(lingerStep([], [deck], [], 1000, 0)).toEqual([])
-  const idle: never[] = []
-  expect(lingerStep(idle, [deck], [deck], 1000, EXIT_MS)).toBe(idle)
+it('has no exit timer or stacked deck left: the panel goes when its frames go', () => {
+  expect(Object.keys(motion).sort()).toEqual(['FALLBACK_RATIO', 'HOLD_MS', 'heldLayers', 'recallPaint', 'recordStageSize', 'rememberPaint', 'shownRatio', 'stageRatio'])
+  expect(css).not.toMatch(/preview-deck|data-leaving|live-overlay/)
 })

@@ -26,7 +26,7 @@ describe('the waiting line in a Korean thread', () => {
     expect(html.replace(/<[^>]+>/g, '').trim()).toBe('')
     expect(html).toContain('aria-hidden="true"')
     expect(threadWords('ko').typing).not.toMatch(/[A-Za-z]{2,}/)
-    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toMatch(/data-testid="bots-typing" role="status" aria-label=\{threadWords\(lang\)\.typing\}[^\n]*<ThinkingDots \/>/)
+    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toMatch(/data-testid="bots-typing" role="status" aria-label=\{typing \?\? undefined\}><ThinkingDots \/>/)
   })
 })
 

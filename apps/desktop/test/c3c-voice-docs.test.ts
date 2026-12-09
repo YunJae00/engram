@@ -11,7 +11,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { sessionRules } from '../../../packages/core/test/rules.js'
 import { SPEAK_RULE, promptParts } from '../../../packages/core/src/prompt.js'
-import { answerBubbles } from '../src/renderer/src/markdown.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { answer, openWorld } from '../src/main/answer.js'
 import { chatMenu } from '../src/main/tool-kit.js'
@@ -109,7 +109,7 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
     expect(source('ipc.ts')).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
     const rules = sessionRules({ engineId: 'claude', desktop: false, tools: [] })
     expect(rules).toContain(SPEAK_RULE)
-    expect(answerBubbles(`${reply}\n\n- ${reply}`)).toHaveLength(1)
+    expect(drawnBubbles({ text: `${reply}\n\n- ${reply}` }, 'ko')).toHaveLength(1)
     expect(rules).not.toContain('kept as is after a few warm Korean words')
     expect(source('engine-claude-session.ts')).toContain('if (text && this.turn) this.turn.answer = text')
     expect(source('codex-native.ts')).toContain("if (type === 'agentMessage') turn.answer = text(item['text']) || turn.answer")

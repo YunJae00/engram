@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import * as markdown from '../src/renderer/src/markdown.js'
-import { answerBubbles, BUBBLES_AT_MOST, drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerText } from '../src/renderer/src/markdown.js'
+import { drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerText } from '../src/renderer/src/markdown.js'
 import { displayTaskAnswer, type ThreadLang } from '../src/renderer/src/lib/threadLang.js'
 
+const answerBubbles = (text: string) => drawnBubbles({ text }, 'en')
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const sameAsShown = (bubbles: string[], shownText: string) => bubbles.every(Boolean) && new RegExp('^' + bubbles.map(escapeRegExp).join('\\n(?:[ \\t]*\\n)+') + '$').test(shownText.trim())
 const shown = (message: { text: string; files?: { name: string; href: string }[] }, lang: ThreadLang) => answerText(displayTaskAnswer(withFiles(message), lang))
@@ -119,14 +120,32 @@ describe('answerHtml', () => {
 describe('found items and suggested replies', () => {
   const table = '| Company | Size | Deadline |\n| --- | --- | --- |\n| [AhnLab](https://example.com/a) | Mid-size | Oct 25 |\n| Kyowon | Mid-size |  |'
 
-  it('shows a table of items as cards, keeping two-column tables as tables', () => {
+  it('draws every table one way: a scrolling box around the table, short cells kept on one line, number columns set to the right', () => {
     const html = answerHtml(`Found these:\n\n${table}`)
-    expect(html).toContain('class="answer-cards"')
-    expect(html.match(/class="answer-card"/g)).toHaveLength(2)
-    expect(html).toContain('<div class="answer-card-title"><a href="https://example.com/a">AhnLab</a></div>')
-    expect(html).toContain('<dt>Deadline</dt><dd>Oct 25</dd>')
-    expect(html).not.toContain('<dt>Deadline</dt><dd></dd>')
-    expect(answerHtml('| Day | Hours |\n| --- | --- |\n| Mon | 8 |')).toContain('<table>')
+    expect(html).not.toMatch(/answer-card|<dl>|<dt>/)
+    expect(html.match(/<div class="answer-table" tabindex="0"><table>/g)).toHaveLength(1)
+    expect(html).toContain('<td data-cell="short"><a data-short="true" href="https://example.com/a">AhnLab</a></td>')
+    expect(html).toContain('<th data-cell="short">Deadline</th>')
+    const prices = answerHtml('| 품목 | 값 | 받는 날 | 메모 |\n|---|---|---|---|\n| 원목 선반 | 48,500원 | 4/2(목)→4/5(일) | 벽에 다는 못은 따로 사야 하고 조립에 이십 분쯤 걸려요 |\n| 철제 선반 | 1,203,900원 | 4/9(목) | [가구살림](https://shop.example/steel-rack) |')
+    expect(prices).toContain('<td data-cell="short" data-num="true">48,500원</td>')
+    expect(prices).toContain('<td data-cell="short" data-num="true">1,203,900원</td>')
+    expect(prices).toContain('<td data-cell="short">4/2(목)→4/5(일)</td>')
+    expect(prices).toContain('<td>벽에 다는 못은 따로 사야 하고 조립에 이십 분쯤 걸려요</td>')
+    expect(prices).toContain('<th data-cell="short" data-num="true">값</th>')
+    expect(answerHtml('| a | b |\n|---|:-:|\n| https://very.long.example/path/that/never/breaks/anywhere/at/all | 7 |')).toMatch(/<td data-cell="short"><a href=[^>]+>https:\/\/very\.long[^<]+<\/a><\/td><td data-cell="short" align="center">7<\/td>/)
+    expect(answerHtml('| Day | Hours |\n| --- | --- |\n| Mon | 8 |')).toContain('<div class="answer-table" tabindex="0"><table>')
+  })
+
+  it('draws a task list with a drawn box and no native input, a code block with one copy button named from the catalog, and marks short links', () => {
+    const tasks = answerHtml('- [x] 물 주기\n- [ ] 분갈이')
+    expect(tasks).not.toContain('<input')
+    expect(tasks.match(/class="answer-check"/g)).toHaveLength(2)
+    expect(tasks.match(/data-checked="true"/g)).toHaveLength(1)
+    const code = answerHtml('```sh\nls -la\n```')
+    expect(code).toMatch(/^<div class="answer-code"><div class="answer-code-head"><button type="button" data-copy-code="true" aria-label="[^"]+" title="[^"]+"><svg[^>]*aria-hidden="true">.*<\/svg><\/button><\/div><pre><code class="language-sh">ls -la\n<\/code><\/pre>/)
+    expect(code.match(/<button/g)).toHaveLength(1)
+    expect(answerHtml('[약사회 목록](https://pharm.example/duty)')).toContain('<a data-short="true" href="https://pharm.example/duty">')
+    expect(answerHtml('[이 문장은 스무 글자를 넘는 꽤 긴 링크 글이에요](https://pharm.example/duty)')).toContain('<a href="https://pharm.example/duty">')
   })
 
   it('keeps a comparison of three or more rows as one table, with the source link of every row', () => {
@@ -134,8 +153,8 @@ describe('found items and suggested replies', () => {
     expect(html.match(/<table>/g)).toHaveLength(1)
     expect(html).not.toContain('answer-card')
     expect(html.match(/<tr>/g)).toHaveLength(4)
-    for (const city of ['서울', '부산', '제주']) expect(html).toContain(`<td>${city}</td>`)
-    expect(html.match(/<a href="https:\/\/weather\.naver\.com\/today\/\d+"/g)).toHaveLength(3)
+    for (const city of ['서울', '부산', '제주']) expect(html).toContain(`<td data-cell="short">${city}</td>`)
+    expect(html.match(/<a data-short="true" href="https:\/\/weather\.naver\.com\/today\/\d+"/g)).toHaveLength(3)
   })
 
   it('never draws a replies block, and the renderer has no reply list', () => {
@@ -149,7 +168,7 @@ describe('found items and suggested replies', () => {
   })
 })
 
-describe('an answer as a few short messages', () => {
+describe('an answer is one card', () => {
   it('keeps reliable localized suggestions without splitting code or reply fences', () => {
     expect(drawnBubbles({ text: '찾았어요.' }, 'ko')).toEqual(['찾았어요.'])
     expect(drawnBubbles({ text: 'Done.' }, 'en')).toEqual(['Done.'])
@@ -157,9 +176,12 @@ describe('an answer as a few short messages', () => {
     expect(drawnBubbles({ text: 'Done.' }, 'en').join('')).not.toMatch(/Tell me more|Summarize/)
     expect(drawnBubbles({ text: 'Done.\n```replies\nMore\nMore\n```' }, 'en')).toEqual(['Done.'])
     expect(answerBubbles('~~~js\na\n\nb\n~~~')).toEqual(['~~~js\na\n\nb\n~~~'])
-    expect(answerBubbles('Done.\n\nDetails.\n```replies\nMore\n\n```')).toEqual(['Done.', 'Details.'])
+    expect(answerBubbles('Done.\n\nDetails.\n```replies\nMore\n\n```')).toEqual(['Done.\n\nDetails.'])
   })
-  it('splits only between two paragraphs, keeps a block with the text before it, and keeps an answer without a blank line whole, dashes included', () => {
+  it('never splits an answer, however many blank lines it holds', () => {
+    const many = Array.from({ length: 9 }, (_, n) => `Paragraph ${n + 1}.`).join('\n\n\n')
+    expect(answerBubbles(many)).toEqual([many])
+    expect(answerBubbles('연못은 얼었어요.\n\n오리는 남쪽 둑에 있어요.\n\n먹이는 주지 마세요.\n\n원하시면 사진도 찾아 드릴게요.')).toHaveLength(1)
     expect(answerBubbles('Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.')).toEqual(['Found 3 ferries.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n\nThe last one is at dusk.'])
     expect(answerBubbles('```\na\n\n\nb\n```')).toEqual(['```\na\n\n\nb\n```'])
     expect(answerBubbles('두 곳은 일요일에도 열어요.\n\n- 망원 11시\n- 연남 10시')).toEqual(['두 곳은 일요일에도 열어요.\n\n- 망원 11시\n- 연남 10시'])
@@ -209,7 +231,7 @@ describe('an answer as a few short messages', () => {
     expect(staleLinks({ text })).toBe('')
   })
 
-  it('keeps file cards with the last bubble, one card per file', () => {
+  it('keeps file cards under the one answer card, one card per file', () => {
     const card = (name: string) => `[${name}](engram-artifact:0a1b2c3d-1111-2222-3333-444455556666-${name})`
     const words = 'The tide chart is ready.\n\nLow water is marked in blue.'
     const shown = withFiles({ text: words, files: [{ name: 'tides.xlsx', href: '0a1b2c3d-1111-2222-3333-444455556666-tides.xlsx' }, { name: 'tides.pdf', href: '0a1b2c3d-1111-2222-3333-444455556666-tides.pdf' }] })
@@ -217,9 +239,8 @@ describe('an answer as a few short messages', () => {
     expect(withFiles({ text: words })).toBe(words)
     expect(withFiles({ text: words, files: [] })).toBe(words)
     const bubbles = answerBubbles(shown)
-    expect(bubbles).toEqual(['The tide chart is ready.', `Low water is marked in blue.\n\n${card('tides.xlsx')}\n\n${card('tides.pdf')}`])
-    expect(answerFiles(bubbles[0]!).files).toEqual([])
-    expect(answerFiles(bubbles[1]!)).toEqual({ text: 'Low water is marked in blue.\n\n', files: [{ id: '0a1b2c3d-1111-2222-3333-444455556666-tides.xlsx', name: 'tides.xlsx' }, { id: '0a1b2c3d-1111-2222-3333-444455556666-tides.pdf', name: 'tides.pdf' }] })
+    expect(bubbles).toEqual([`${words}\n\n${card('tides.xlsx')}\n\n${card('tides.pdf')}`])
+    expect(answerFiles(bubbles[0]!)).toEqual({ text: `${words}\n\n`, files: [{ id: '0a1b2c3d-1111-2222-3333-444455556666-tides.xlsx', name: 'tides.xlsx' }, { id: '0a1b2c3d-1111-2222-3333-444455556666-tides.pdf', name: 'tides.pdf' }] })
     expect(answerBubbles(card('tides.pdf'))).toEqual([card('tides.pdf')])
     const written = { role: 'assistant', text: `Here it is.\n\n${card('tides.pdf')}`, files: [{ name: 'tides.pdf', href: '0a1b2c3d-1111-2222-3333-444455556666-tides.pdf' }] }
     expect(answerBubbles(withFiles(written)).flatMap(bubble => answerFiles(bubble).files)).toEqual([{ id: '0a1b2c3d-1111-2222-3333-444455556666-tides.pdf', name: 'tides.pdf' }])
@@ -259,7 +280,7 @@ it('opens the exact Accessibility settings link through the external window hand
 describe('qa143 one answer, one bubble, one card', () => {
   it('S14/S26 shows a lead line and its details as the blocks the model set apart, with code whole and no heading made of the lead', () => {
     const bubbles = answerBubbles('It is Gyeongbokgung.\n\nBuilt in 1395.\n\n```\na\n\nb\n```\n```replies\nMore\n```')
-    expect(bubbles).toEqual(['It is Gyeongbokgung.', 'Built in 1395.\n\n```\na\n\nb\n```'])
+    expect(bubbles).toEqual(['It is Gyeongbokgung.\n\nBuilt in 1395.\n\n```\na\n\nb\n```'])
     expect(bubbles.map(bubble => answerHtml(bubble)).join('')).not.toMatch(/<h2|<hr/)
     expect(answerBubbles('Just one line.')).toEqual(['Just one line.'])
   })
@@ -331,34 +352,33 @@ describe('restatedAnswers (qa143 S32)', () => {
   })
 })
 
-describe('bubbles are cut by block, at most two, and change no character of what is shown', () => {
+describe('an answer is drawn as one card and changes no character of what is shown', () => {
   const pinned: [string, { text: string; files?: { name: string; href: string }[] }, ThreadLang, number][] = [
     ['a loose list', { text: '창고 정리했어요.\n\n- 노 6개\n\n- 구명조끼 4개\n\n- 밧줄 2개' }, 'ko', 1],
     ['a table after an empty line', { text: 'Two ferries leave before noon.\n\n| Boat | Leaves |\n|---|---|\n| Gull | 07:40 |\n| Heron | 11:10 |' }, 'en', 1],
-    ['four paragraphs', { text: 'The orchard opens at nine.\n\nPicking ends at four.\n\nBring your own basket.\n\nParking is free on weekdays.' }, 'en', 2],
+    ['four paragraphs', { text: 'The orchard opens at nine.\n\nPicking ends at four.\n\nBring your own basket.\n\nParking is free on weekdays.' }, 'en', 1],
     ['a block holding only a file card', { text: 'The seating plan is ready.', files: [{ name: 'seats.xlsx', href: '0a1b2c3d-1111-2222-3333-444455556666-seats.xlsx' }] }, 'en', 1],
     ['an answer ending in a replies block', { text: '견적은 공급처 확인이 올 때까지 보관해 둘게요.\n\n```replies\n지금 견적 보내줘\n공급처에 다시 물어봐\n```' }, 'ko', 1],
-    ['a not-verified answer', { text: 'Not verified as complete.\n\nThe last batch stopped early.\n\nUnverified response:\nThe hall seats 120.\n\nThe stage is 8 metres wide.' }, 'en', 2],
-    ['text split around a tool call', { text: '사진 폴더부터 볼게요.\n\n사진은 날짜별로 세 폴더에 나눠 뒀어요.\n\n가장 많은 건 3월이에요.' }, 'ko', 2],
+    ['a not-verified answer', { text: 'Not verified as complete.\n\nThe last batch stopped early.\n\nUnverified response:\nThe hall seats 120.\n\nThe stage is 8 metres wide.' }, 'en', 1],
+    ['text split around a tool call', { text: '사진 폴더부터 볼게요.\n\n사진은 날짜별로 세 폴더에 나눠 뒀어요.\n\n가장 많은 건 3월이에요.' }, 'ko', 1],
   ]
   it.each(pinned)('%s', (_name, message, lang, count) => {
     const bubbles = drawnBubbles(message, lang)
     expect(bubbles).toHaveLength(count)
-    expect(bubbles.length).toBeLessThanOrEqual(BUBBLES_AT_MOST)
     expect(sameAsShown(bubbles, shown(message, lang))).toBe(true)
     expect(bubbles.join('\n')).not.toMatch(/```|replies/)
   })
   it('keeps the list, the table and every later paragraph whole inside a bubble', () => {
     expect(drawnBubbles(pinned[0]![1], 'ko')[0]).toContain('- 노 6개\n\n- 구명조끼 4개\n\n- 밧줄 2개')
     expect(drawnBubbles(pinned[1]![1], 'en')[0]).toMatch(/^Two ferries leave before noon\.\n\n\| Boat/)
-    expect(drawnBubbles(pinned[2]![1], 'en')).toEqual(['The orchard opens at nine.', 'Picking ends at four.\n\nBring your own basket.\n\nParking is free on weekdays.'])
+    expect(drawnBubbles(pinned[2]![1], 'en')).toEqual(['The orchard opens at nine.\n\nPicking ends at four.\n\nBring your own basket.\n\nParking is free on weekdays.'])
     expect(answerFiles(drawnBubbles(pinned[3]![1], 'en')[0]!).files.map(file => file.name)).toEqual(['seats.xlsx'])
-    expect(drawnBubbles(pinned[5]![1], 'en')[0]).toBe('The hall seats 120.')
+    expect(drawnBubbles(pinned[5]![1], 'en')).toEqual(['The hall seats 120.\n\nThe stage is 8 metres wide.'])
   })
   it('the identity check fails when a character is changed, dropped or a bubble is empty', () => {
     const message = pinned[2]![1], bubbles = drawnBubbles(message, 'en'), text = shown(message, 'en')
-    expect(sameAsShown([bubbles[0]!.replace('nine', 'ten'), bubbles[1]!], text)).toBe(false)
-    expect(sameAsShown([bubbles[0]!], text)).toBe(false)
+    expect(sameAsShown([bubbles[0]!.replace('nine', 'ten')], text)).toBe(false)
+    expect(sameAsShown([bubbles[0]!.slice(0, -10)], text)).toBe(false)
     expect(sameAsShown([...bubbles, ''], text)).toBe(false)
   })
 })

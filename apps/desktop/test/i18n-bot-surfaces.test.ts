@@ -29,7 +29,6 @@ const ENGLISH: Record<string, string> = {
   'onboard.notVerified': 'Your AI connection is not verified. Connect it and try again.',
   'onboard.finishFailed': 'Could not finish setup. Please try again.',
   'onboard.loginWindowFailed': 'Could not update the sign-in window. Please try again.',
-  'answer.code': 'Code',
   'answer.copyCode': 'Copy code',
   'answer.copy': 'Copy answer',
   'answer.copyFailed': 'Could not copy. Select the text and copy it manually.',
@@ -148,14 +147,14 @@ describe('bot surface strings', () => {
     expect(['System account', '5-hour limit', 'Weekly limit'].map(usageLabel)).toEqual(['System account', '5-hour limit', 'Weekly limit'])
   })
 
-  it('the code block header follows the UI language', async () => {
+  it('the code block copy button is named in the UI language', async () => {
     await language('ko')
     const korean = answerHtml('```\nx\n```')
-    expect(korean).toContain('<span>코드</span>')
-    expect(korean).toContain('>코드 복사</button>')
+    expect(korean).toContain('<button type="button" data-copy-code="true" aria-label="코드 복사" title="코드 복사">')
     expect(korean).not.toContain('Copy code')
+    expect(korean.replace(/<[^>]+>/g, '').trim()).toBe('x')
     await language('en')
-    expect(answerHtml('```\nx\n```')).toContain('<span>Code</span><button type="button" data-copy-code="true">Copy code</button>')
+    expect(answerHtml('```\nx\n```')).toContain('<button type="button" data-copy-code="true" aria-label="Copy code" title="Copy code">')
   })
 
   it('connection labels and effort names follow the UI language', async () => {

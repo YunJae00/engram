@@ -4,7 +4,7 @@ import { handBacks, keepRead, keepSources, partOutcome, runToolSession, skipWall
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
-import { answerBubbles, drawnBubbles } from '../src/renderer/src/markdown.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 
 type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
 const handed = (members: TeamMember[], added: string[] = []): { added?: string[]; reports: Report[]; note: string } => JSON.parse(handBacks(members, added)) as { added?: string[]; reports: Report[]; note: string }
@@ -96,7 +96,6 @@ describe('stack-19 replay H2/H3: a repaired desk answer keeps its replies block,
     expect(out).toEqual({ answer: draft, quick: 0 })
     expect(out.answer).toContain(block)
     expect(drawnBubbles({ text: out.answer }, 'ko')).toEqual([line])
-    expect(answerBubbles(out.answer)).toEqual([line])
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 })

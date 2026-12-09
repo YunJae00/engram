@@ -96,7 +96,7 @@ describe('the merge turn: answer first, one table last, a source link in every r
     expect(mergeFaults(good, ['하늘', '보라'])).toEqual([])
     expect(mergeFaults(`${good}\n\n월요일은 못 찾았어요.`)).toEqual(['text after the table'])
     expect(mergeFaults(good.replace('\n', '\n\n'), ['하늘', '보라'])).toEqual([])
-    expect(mergeFaults(`세 매장 다 열어요.\n\n${good}`, ['하늘', '보라'])).toEqual(['2 bubbles'])
+    expect(mergeFaults(`세 매장 다 열어요.\n\n${good}`, ['하늘', '보라'])).toEqual([])
     expect(mergeFaults(good.split('\n').slice(1).join('\n'))).toEqual(['no answer before the table'])
     expect(mergeFaults('정리했어요.\n| a | b |\n|---|---|\n| 1 [x](https://bakery.example/x) | 2 |\n가운데 글이에요.\n| c | d |\n|---|---|\n| 3 | 4 |')).toEqual(['2 tables', 'a row with no source link: | 3 | 4 |'])
     expect(mergeFaults(good, ['하늘', '보라', '도경'])).toEqual(['no row for 도경'])
@@ -105,7 +105,7 @@ describe('the merge turn: answer first, one table last, a source link in every r
   it('finds exactly the shape faults in the real merge turns, so a new one fails here', () => {
     expect(faultsOf(text => mergeFaults(text), 'merge')).toEqual(['15', '16', '30', '43'].flatMap(at => {
       const from = replies.replies[Number(at)]!.from
-      return ['no answer before the table', 'text after the table', ...(['15', '16'].includes(at) ? ['2 bubbles'] : [])].map(fault => `${at} ${from}: ${fault}`)
+      return ['no answer before the table', 'text after the table'].map(fault => `${at} ${from}: ${fault}`)
     }))
   })
 })
@@ -129,7 +129,7 @@ describe('the first line shown apart from its answer', () => {
 describe('exchanges: what the person saw, per message they sent', () => {
   it('collects the ask, its language, the first line, every shown text and the result row', () => {
     expect(exchanges([me('도서관 반납 기한 알려줘'), firstLine('반납 기한 볼게요.'), bot('2주 남았어요.\n\n연장은 한 번 돼요.'), bot('셋 다 찾았어요.', undefined, true)], ['하늘'])).toEqual([
-      { asked: '도서관 반납 기한 알려줘', korean: true, first: '반납 기한 볼게요.', ack: true, shown: ['반납 기한 볼게요.', '2주 남았어요.\n연장은 한 번 돼요.', '셋 다 찾았어요.'], result: '셋 다 찾았어요.', parts: ['하늘'], bannerAfterAnswer: false },
+      { asked: '도서관 반납 기한 알려줘', korean: true, first: '반납 기한 볼게요.', ack: true, shown: ['반납 기한 볼게요.', '2주 남았어요.\n\n연장은 한 번 돼요.', '셋 다 찾았어요.'], result: '셋 다 찾았어요.', parts: ['하늘'], bannerAfterAnswer: false },
     ])
   })
 

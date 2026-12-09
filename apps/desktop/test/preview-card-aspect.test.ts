@@ -60,31 +60,11 @@ describe('preview card stage aspect', () => {
     expect(card.paintedSize(null)).toEqual([0, 0])
   })
 
-  it('follows chat resizes for the height cap and disconnects the observer on unmount', () => {
-    const observers: FakeObserver[] = []
-    class FakeObserver {
-      observed: unknown[] = []
-      disconnected = false
-      constructor(readonly callback: () => void) { observers.push(this) }
-      observe(target: unknown) { this.observed.push(target) }
-      disconnect() { this.disconnected = true }
-    }
-    Object.assign(globalThis, { ResizeObserver: FakeObserver })
-    let height = 600
-    const chat = { getBoundingClientRect: () => ({ height }) }
-    const stage = { closest: (selector: string) => selector.includes('.bots-chat') ? chat : null } as unknown as Element
-    const caps: number[] = []
-    const stop = card.observeChatCap(stage, cap => caps.push(cap))
-    expect(caps).toEqual([300])
-    expect(observers[0]?.observed).toEqual([chat])
-    height = 400
-    observers[0]?.callback()
-    observers[0]?.callback()
-    expect(caps).toEqual([300, 200])
-    height = 0
-    observers[0]?.callback()
-    expect(caps).toEqual([300, 200])
-    stop()
-    expect(observers[0]?.disconnected).toBe(true)
+  it('caps the frame by the window through the stylesheet alone, with no observer measuring the chat', async () => {
+    const { readFileSync } = await import('node:fs')
+    expect(Object.keys(card).sort()).toEqual(['PreviewCard', 'paintedSize', 'previewCaption', 'previewIcon'])
+    const source = readFileSync(new URL('../src/renderer/src/components/PreviewCard.tsx', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/ResizeObserver|--pc-stage-cap|\.bots-chat/)
+    expect(readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')).toContain('calc(min(70vh, 640px) * var(--pc-ratio, 1.6))')
   })
 })

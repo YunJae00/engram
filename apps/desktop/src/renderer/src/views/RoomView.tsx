@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowDown } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ListRow } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
 import type { BotDto, ChatAttachmentDto } from '../../../shared/types.js'
@@ -13,29 +14,27 @@ import { botChannel } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, openChoices } from '../components/Choices.js'
-import { PreviewDeck } from '../components/PreviewDeck.js'
+import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
 import { usePreviewFrames } from '../components/usePreviewFrames.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
-import { BotSurface } from '../components/BotSurface.js'
+import { WebPane } from '../components/WebPane.js'
 import { ThreadAsks } from '../components/ThreadAsks.js'
 import { PermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
-import { Face } from '../list/Face.js'
+import { Avatar, avatarImage } from '../components/Avatar.js'
 import { useListRows } from '../list/ListWindow.js'
 
-const typingNow = (busy: boolean, last: { role: string; text: string } | undefined): boolean => busy && (last?.role !== 'assistant' || !last.text)
-
-function RoomHead({ row, typing, busy }: { row: ListRow | undefined; typing: boolean; busy: boolean }) {
-  const status = typing ? t('roomHead.typing') : busy || row?.working ? t('roomHead.working') : row?.kind === 'friend' ? `${t('list.friendBots', { owner: row.owner ?? '' })} · ${t(row.connected ? 'list.online' : 'list.offline')}` : ''
+function RoomHead({ row, children }: { row: ListRow | undefined; children?: ReactNode }) {
   useEffect(() => { if (row) document.title = row.name }, [row])
   return <header className="room-head" data-testid="room-head">
-    {row && <Face name={row.name} size={32} row={row} />}
-    <span className="room-head-text">
+    <span className="room-chip">
+      {row && <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={20} />}
       <strong>{row?.name ?? ''}</strong>
-      {status && <small data-testid="room-status">{status}</small>}
     </span>
+    {row?.kind === 'friend' && <small data-testid="room-status">{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</small>}
+    {children}
   </header>
 }
 
@@ -58,9 +57,10 @@ function BotRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(room))
   const { compact } = useCompactBrowser()
+  const panel = useWorkPanel(botChannel(room), frames, busy, compact)
   const lang = threadLang(messages)
   useEffect(() => { void loadBotThread(room).catch(() => undefined) }, [room])
-  useStickToBottom(listRef, messages.slice(older), room)
+  const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
   const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
     if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments)
@@ -71,23 +71,23 @@ function BotRoom({ room, row }: { room: string; row: ListRow | undefined }) {
     void api.chatAbort(botChannel(room), said).catch(() => undefined)
   }
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
-  const typing = typingNow(busy, messages.at(-1))
   return <>
-    <RoomHead row={row} typing={typing} busy={busy} />
+    <RoomHead row={row}><WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main">
       <div className="bots-chat">
-        <PreviewDeck overlay active frames={frames} compact={compact} lane={botChannel(room)} busy={busy} lang={lang} state={messages.at(-1)?.error ? 'stopped' : choices.length ? 'waiting' : 'recorded'} />
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
-          {messages.length === 0 && loaded && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} typing={typing} workLines={workLines} keptWork={keptWork}>
+          {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
+          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} keptWork={keptWork}>
             <Choices options={choices} onPick={text => send(text)} />
             <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
           </BotMessages>
         </div>
-        <BotComposer botId={room} initialDraft={draft} busy={busy} onSend={send} onStop={stop} />
+        {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
+        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} onSend={send} onStop={stop} />
       </div>
-      <BotSurface channel={botChannel(room)} name={row?.name ?? ''} busy={busy} onStop={stop} />
+      <WorkPanel panel={panel} busy={busy} lang={lang} />
+      <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} onStop={stop} />
     </section>
   </>
 }
@@ -116,16 +116,16 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
     void api.roomSend(room, text, attachments.map(one => one.id))
   }
   return <>
-    <RoomHead row={row} typing={false} busy={false} />
+    <RoomHead row={row} />
     <section className="room-body bots-main">
       <div className="bots-chat">
         <div className="bots-thread conversation-thread" data-testid="room-thread" data-room={room} ref={listRef}>
-          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} typing={false} workLines={[]} keptWork={[]}>
-            {state && <p className="chat-status-line room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
+          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} keptWork={[]}>
+            {state && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>
-        <BotComposer botId={room} initialDraft="" busy={false} onSend={send} onStop={() => undefined} />
+        <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} onSend={send} onStop={() => undefined} />
       </div>
     </section>
   </>

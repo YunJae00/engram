@@ -1,0 +1,151 @@
+:root {
+  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Spline Sans Mono', ui-monospace, 'SF Mono', Consolas, 'Pretendard Variable', monospace;
+
+  --t-display: 700 22px/30px var(--font);
+  --t-title: 600 16px/22px var(--font);
+  --t-name: 600 14px/20px var(--font);
+  --t-chat: 400 15px/24px var(--font);
+  --t-body: 400 14px/20px var(--font);
+  --t-secondary: 400 13px/18px var(--font);
+  --t-caption: 500 12px/16px var(--font);
+  --t-micro: 600 11px/14px var(--font);
+
+  --fs-badge: 10px;
+  --fs-micro: 11px;
+  --fs-small: 12px;
+  --fs-meta: 13px;
+  --fs-body: 14px;
+  --fs-lead: 15px;
+  --fs-title: 18px;
+  --fs-head: 20px;
+  --fs-display: 26px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-chip: 6px;
+  --radius-row: 10px;
+  --radius-menu: 12px;
+  --radius-box: 14px;
+  --radius-sheet: 16px;
+  --radius-bubble: 18px;
+  --radius-composer: 22px;
+  --radius-full: 999px;
+
+  --title-height: 48px;
+  --toolbar-height: 44px;
+  --section-height: 56px;
+  --control: 32px;
+  --row-height: 60px;
+  --chat-column: 760px;
+  --bubble-max: 520px;
+  --card-max: 640px;
+  --avatar-gutter: 36px;
+  --panel-width: 360px;
+  --hairline: 1px;
+  --page-gutter: 16px;
+  --panel-gutter: 12px;
+  --dialog-gutter: 24px;
+
+  --motion: 160ms;
+  --motion-slow: 220ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --shade: #000000;
+  --paper: #FFFFFF;
+  --control-tint: #527FE3;
+  --control-tint-paused: #C58C45;
+  --control-glow: #648CEF;
+  --control-pill: #17243F;
+  --control-pill-line: #7697ED;
+  --control-pill-text: #F7F9FF;
+  --control-pill-dim: #C8D5EF;
+  --control-pill-mark: #91B3FF;
+  --control-pill-resume: #D9E5FF;
+  --swatch-light: #FAFAFA;
+  --swatch-light-bar: #ECECEC;
+  --swatch-light-line: #DCDCDC;
+  --swatch-dark: #232323;
+  --swatch-dark-bar: #4A4A4A;
+  --swatch-mid: #9A9A9A;
+  --vendor-warm: #C57655;
+}
+@media (min-resolution: 2dppx) { :root { --hairline: 0.5px; } }
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-window: #FFFFFF;
+  --bg-sidebar: #F6F6F7;
+  --bg-raised: #FFFFFF;
+  --fill-card: #F1F1F3;
+  --fill-control: rgba(0, 0, 0, 0.05);
+  --fill-hover: rgba(0, 0, 0, 0.04);
+  --fill-selected: rgba(0, 0, 0, 0.07);
+  --text: #17171A;
+  --text-2: #5C5C63;
+  --text-3: #8A8A91;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.16);
+  --accent: #2563EB;
+  --accent-text: #1D4ED8;
+  --on-accent: #FFFFFF;
+  --badge: #E5484D;
+  --ok: #2E9E5B;
+  --ok-fill: #EDF5EF;
+  --warn: #9A5B00;
+  --danger-text: #C0352B;
+  --ring: rgba(37, 99, 235, 0.45);
+  --scrim: rgba(0, 0, 0, 0.25);
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.14);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --avatar-0: #FDE2CF; --avatar-ink-0: #9A3D0B;
+  --avatar-1: #FBE7B5; --avatar-ink-1: #7A5200;
+  --avatar-2: #D9F0C5; --avatar-ink-2: #2F6B12;
+  --avatar-3: #C8EDE4; --avatar-ink-3: #0F6B5A;
+  --avatar-4: #CFE6FB; --avatar-ink-4: #14568F;
+  --avatar-5: #DAD9FB; --avatar-ink-5: #3C36A8;
+  --avatar-6: #EBD7F8; --avatar-ink-6: #6B2A93;
+  --avatar-7: #FAD6E3; --avatar-ink-7: #9A1F52;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-window: #1B1B1D;
+  --bg-sidebar: #222224;
+  --bg-raised: #2A2A2D;
+  --fill-card: #2A2A2D;
+  --fill-control: rgba(255, 255, 255, 0.08);
+  --fill-hover: rgba(255, 255, 255, 0.05);
+  --fill-selected: rgba(255, 255, 255, 0.10);
+  --text: #F2F2F4;
+  --text-2: #A9A9B0;
+  --text-3: #7C7C84;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --accent: #2F6FED;
+  --accent-text: #7AA7FF;
+  --on-accent: #FFFFFF;
+  --badge: #E5484D;
+  --ok: #3DD68C;
+  --ok-fill: #28392E;
+  --warn: #EDAC66;
+  --danger-text: #FF8A80;
+  --ring: rgba(122, 167, 255, 0.55);
+  --scrim: rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --avatar-0: #59341B; --avatar-ink-0: #FDE6D6;
+  --avatar-1: #554617; --avatar-ink-1: #FCEBC0;
+  --avatar-2: #304B20; --avatar-ink-2: #DFF2CE;
+  --avatar-3: #194743; --avatar-ink-3: #D0F0E8;
+  --avatar-4: #243F58; --avatar-ink-4: #D6EAFC;
+  --avatar-5: #323058; --avatar-ink-5: #E0DFFC;
+  --avatar-6: #462D58; --avatar-ink-6: #EEDDF9;
+  --avatar-7: #57273C; --avatar-ink-7: #FBDCE7;
+}

@@ -1,6 +1,0 @@
-.mission-browser-dialog { box-sizing: border-box; width: min(1100px, calc(100vw - 40px)); height: min(760px, calc(100dvh - 112px)); max-height: calc(100dvh - 112px); margin: auto; padding: 0; border: 1px solid var(--border-soft); border-radius: 18px; background: var(--panel-bg); color: var(--fg); overflow: hidden; }
-.mission-browser-dialog[open] { display: flex; flex-direction: column; animation: browser-preview-in 160ms var(--ease-out); }
-.mission-browser-dialog::backdrop { background: #0005; backdrop-filter: blur(3px); }
-.mission-browser-dialog .dialog-title { font-size: var(--fs-body); }
-@media (prefers-reduced-motion: reduce) { .mission-browser-dialog[open] { animation: none; } }
-@keyframes browser-preview-in { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: none; } }

@@ -2,36 +2,42 @@ import { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { PreviewDeck } from '../src/renderer/src/components/PreviewDeck.js'
-import { previewOrder, previewAppVisible, previewNeighbor, previewSlot } from '../src/renderer/src/components/PreviewDeck.js'
+import { WorkChip, WorkPanel, frontFrame, panelShown, previewAppVisible, previewNeighbor, previewSlot, shownFrames, useWorkPanel } from '../src/renderer/src/components/WorkPanel.js'
 import type { PreviewFrame } from '../src/renderer/src/components/usePreviewFrames.js'
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
-vi.mock('../src/renderer/src/lib/webPane.js', () => ({ useWebPane: () => ({}), webPane: {} }))
+vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: {} }))
+vi.mock('../src/renderer/src/lib/appPreviewStream.js', () => ({ setAppPreviewVisible: () => undefined }))
 vi.mock('../src/renderer/src/lib/agentMirrorLive.js', () => ({ agentMirror: {} }))
 const frame = (id: string, at: number, source: 'web' | 'app' = 'app'): PreviewFrame => ({ id, at, source, title: id, phase: 'ready' })
-it('keeps one card slot for a lane\'s web frame across navigations', () => {
+function Room({ frames, busy = true, compact = false, lane = 'unit-panel' }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; lane?: string }) {
+  const panel = useWorkPanel(lane, frames, busy, compact)
+  return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko' }))
+}
+const room = (props: Parameters<typeof Room>[0]) => renderToStaticMarkup(createElement(Room, props))
+
+it('keeps one slot for a lane\'s web frame across navigations', () => {
   expect(previewSlot(frame('one:web:https://a.example', 1, 'web'), 'one')).toBe(previewSlot(frame('one:web:https://b.example', 2, 'web'), 'one'))
   expect(previewSlot(frame('one:window:1', 1), 'one')).toBe('one:window:1')
 })
-it('starts with the newest frame and brings new frames forward', () => {
-  expect(previewOrder([], [frame('old', 1), frame('new', 2)])).toEqual(['new', 'old'])
-  expect(previewOrder(['old'], [frame('old', 1), frame('new', 2)])).toEqual(['new', 'old'])
+it('shows the newest frame until one is picked', () => {
+  expect(frontFrame([frame('old', 1), frame('new', 2)])?.id).toBe('new')
+  expect(frontFrame([frame('new', 2), frame('old', 1)])?.id).toBe('new')
+  expect(frontFrame([])).toBeUndefined()
 })
-it('retains the selected front card and inserts new cards immediately behind it', () => {
-  expect(previewOrder(['a', 'b'], [frame('a', 1), frame('b', 2), frame('c', 3)], 'b')).toEqual(['b', 'c', 'a'])
-  expect(previewOrder(['b', 'c', 'a'], [frame('a', 4), frame('b', 2), frame('c', 3)], 'b')).toEqual(['b', 'c', 'a'])
-  expect(previewOrder(['a', 'b'], [frame('a', 1)], 'b')).toEqual(['a'])
+it('keeps the picked tab while its frame lasts and returns to the newest when it is gone', () => {
+  expect(frontFrame([frame('a', 1), frame('b', 2), frame('c', 3)], 'b')?.id).toBe('b')
+  expect(frontFrame([frame('a', 4), frame('b', 2), frame('c', 3)], 'b')?.id).toBe('b')
+  expect(frontFrame([frame('a', 1), frame('c', 3)], 'b')?.id).toBe('c')
 })
-it('opens the app stream only for an expanded app front card', () => {
-  const expanded = { hidden: false, collapsed: false }
-  expect(previewAppVisible(frame('app', 1), expanded)).toBe(true)
-  expect(previewAppVisible(frame('web', 1, 'web'), expanded)).toBe(false)
-  expect(previewAppVisible(frame('app', 1), { ...expanded, collapsed: true })).toBe(false)
-  expect(previewAppVisible(frame('app', 1), { ...expanded, hidden: true })).toBe(false)
-  expect(previewAppVisible({ ...frame('office', 1), phase: 'activity' }, expanded)).toBe(false)
+it('opens the app stream only while the panel is on screen', () => {
+  expect(previewAppVisible(frame('app', 1), true)).toBe(true)
+  expect(previewAppVisible(frame('web', 1, 'web'), true)).toBe(false)
+  expect(previewAppVisible(frame('app', 1), false)).toBe(false)
+  expect(previewAppVisible({ ...frame('office', 1), phase: 'activity' }, true)).toBe(false)
+  expect(previewAppVisible(undefined, true)).toBe(false)
 })
 
-it('cycles all three frames even after each selected card moves to the front', () => {
+it('walks every tab with the arrow keys, round and round', () => {
   const frames = [frame('a', 1), frame('b', 2), frame('c', 3)]
   expect(previewNeighbor(frames, 'a', 1)).toBe('b')
   expect(previewNeighbor(frames, 'b', 1)).toBe('c')
@@ -39,48 +45,40 @@ it('cycles all three frames even after each selected card moves to the front', (
   expect(previewNeighbor(frames, 'a', -1)).toBe('c')
 })
 
-it('keeps every deck position on its own app chrome after the current card changes', () => {
+it('gives every page and app its own tab with its own name and icon, with the newest one selected', () => {
   const office = (title: string, activity: string, at: number, current: boolean): PreviewFrame => ({ id: `office:bot-x:${title}`, source: 'app', title, activity, at, current, phase: 'activity' })
   const web: PreviewFrame = { id: 'bot-x:web:https://example.test/', source: 'web', title: 'example.test', at: 3, phase: 'ready' }
-  const positions = (frames: PreviewFrame[]) => {
-    const html = renderToStaticMarkup(createElement(PreviewDeck, { frames, busy: true, state: 'recorded', lang: 'en', lane: 'unit-deck-chrome', compact: false }))
-    return html.split('data-position=').slice(1)
-  }
-  const before = [office('Outlook', 'Checking your mail', 1, false), office('Excel', 'Working with documents', 2, true), web]
-  const [front, second, third] = positions(before)
-  expect(front).toContain(`data-frame="${web.id}"`)
-  expect(front).toContain('data-source="web"')
-  expect(front).toContain('lucide-globe')
-  expect(second).toContain('aria-label="Excel"')
-  expect(third).toContain('aria-label="Outlook"')
-  const after = [office('Outlook', 'Checking your calendar', 4, true), office('Excel', 'Working with documents', 2, false), web]
-  const kept = previewOrder(previewOrder([], before), after)
-  expect(kept).toEqual([web.id, 'office:bot-x:Excel', 'office:bot-x:Outlook'])
-  for (const block of positions(after)) {
-    const id = /data-frame="([^"]+)"/.exec(block)![1]!
-    const own = after.find(frame => frame.id === id)!
-    if (block.startsWith('"0"')) expect(block).toContain(own.title === 'Outlook' ? 'Outlook · Checking your calendar' : own.title)
-    else expect(block).toContain(`aria-label="${own.title}"`)
-    for (const other of after) if (other.id !== id) expect(block).not.toContain(`aria-label="${other.title}"`)
-  }
+  const html = room({ frames: [office('Outlook', 'Checking your mail', 1, false), office('Excel', 'Working with documents', 2, true), web] })
+  const tabs = html.split('role="tab"').slice(1)
+  expect(tabs).toHaveLength(3)
+  expect(tabs.map(tab => /aria-selected="(true|false)"/.exec(tab)![1])).toEqual(['false', 'false', 'true'])
+  expect(tabs[0]).toContain('lucide-mail')
+  expect(tabs[0]).toContain('<span>Outlook</span>')
+  expect(tabs[1]).toContain('lucide-file-spreadsheet')
+  expect(tabs[1]).toContain('<span>Excel</span>')
+  expect(tabs[2]).toContain('lucide-globe')
+  expect(html.match(/data-testid="preview-card"/g)).toHaveLength(1)
+  expect(html).toContain('data-testid="work-panel-bigger"')
+  expect(room({ frames: [office('Excel', 'Working with documents', 2, true)] })).not.toContain('data-testid="work-panel-bigger"')
 })
 
-it('takes the Bots overlay deck and its pill out of flow in every state, docked in a permanent slot', () => {
-  const css = readFileSync(new URL('../src/renderer/src/components/live-overlay.css', import.meta.url), 'utf8')
-  const rule = (selector: string) => new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? ''
-  const render = (overlay: boolean) => renderToStaticMarkup(createElement(PreviewDeck, { frames: [frame('a', 1)], busy: true, state: 'recorded', lang: 'en', lane: `unit-deck-flow-${overlay}`, compact: false, overlay }))
-  expect(render(true)).toContain('class="preview-deck live-overlay-deck"')
-  expect(render(false)).toContain('class="preview-deck"')
-  expect(rule('.bots-chat > .live-overlay-deck')).toMatch(/position: absolute;.*margin: 0;/)
-  expect(rule('.bots-chat > .preview-card-reopen')).toMatch(/position: absolute;.*margin: 0;/)
-  expect(rule('.bots-chat')).toContain('position: relative;')
-  expect(css).not.toContain('.bots-chat::before')
-  expect(css).not.toMatch(/\.bots-chat[^{]*:has\(/)
-  expect(css).not.toMatch(/\.bots-chat > \.live-overlay-deck\[data-floating\]/)
+it('docks beside the chat when there is room and is a chip when there is not, never both, and never floats over a bubble', () => {
+  expect([panelShown('auto', false), panelShown('auto', true), panelShown('open', true), panelShown('closed', false)]).toEqual([true, false, true, false])
+  const wide = room({ frames: [frame('a', 1)], lane: 'unit-wide' }), narrow = room({ frames: [frame('a', 1)], compact: true, lane: 'unit-narrow' })
+  expect(wide).toContain('data-testid="work-panel" data-mode="docked"')
+  expect(wide).not.toContain('work-chip')
+  expect(narrow).toContain('data-testid="work-chip"')
+  expect(narrow).toContain('화면 보기')
+  expect(narrow).not.toContain('work-panel')
+  const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => css.split('\n').find(line => line.startsWith(`${selector} {`)) ?? ''
+  expect(rule(".work-panel[data-mode='docked']")).toBe(".work-panel[data-mode='docked'] { flex: none; width: var(--panel-width); }")
+  expect(rule(".work-panel[data-mode='sheet']")).toContain('position: absolute; inset: 0 0 0 auto;')
+  expect(rule('.work-chip')).toContain('position: absolute; top: 8px; right: 12px;')
+  expect(css).not.toMatch(/data-dragging|cursor: grab|--live-clear-right/)
 })
 
-it('shows no card for a browser with no page open, and keeps the card of a page that is open', async () => {
-  const { shownFrames } = await import('../src/renderer/src/components/PreviewDeck.js')
+it('shows no panel for a browser with no page open, and keeps the panel of a page that is open', () => {
   const empty: PreviewFrame = { id: 'one:web:', at: 0, source: 'web', title: '', phase: 'empty' }
   const page: PreviewFrame = { id: 'one:web:https://accounts.example/login', at: 1, source: 'web', title: 'accounts.example', phase: 'ready' }
   const office: PreviewFrame = { id: 'one:office', at: 2, source: 'app', title: 'Excel', phase: 'activity' }
@@ -90,5 +88,6 @@ it('shows no card for a browser with no page open, and keeps the card of a page 
   expect(shownFrames([page], false)).toEqual([page])
   expect(shownFrames([office, page], false)).toEqual([page])
   expect(shownFrames([office, page], true)).toEqual([office, page])
-  expect(renderToStaticMarkup(createElement(PreviewDeck, { frames: [empty], busy: true, state: 'recorded', lang: 'ko', lane: 'one', compact: true }))).toBe('')
+  expect(room({ frames: [empty], lane: 'one' })).toBe('<div></div>')
+  expect(room({ frames: [empty], compact: true, lane: 'one' })).toBe('<div></div>')
 })

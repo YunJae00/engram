@@ -1,5 +1,5 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
-import { answerBubbles, drawnBubbles } from '../src/renderer/src/markdown.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { threadLang } from '../src/renderer/src/lib/threadLang.js'
 import { FRIEND_LINK } from '../../../packages/core/src/friends.js'
 
@@ -56,7 +56,6 @@ export function mergeFaults(text: string, parts: string[] = []): string[] {
     ...(tables === 1 ? [] : [`${tables} tables`]),
     ...(rows[0] === 0 ? ['no answer before the table'] : []),
     ...(rows.length && rows.at(-1) !== lines.length - 1 ? ['text after the table'] : []),
-    ...(answerBubbles(text).length > 1 ? [`${answerBubbles(text).length} bubbles`] : []),
     ...body.filter(at => !new RegExp(LINK.source).test(lines[at]!)).map(at => `a row with no source link: ${lines[at]!.trim()}`),
     ...parts.filter(name => !body.some(at => lines[at]!.includes(name))).map(name => `no row for ${name}`),
   ]

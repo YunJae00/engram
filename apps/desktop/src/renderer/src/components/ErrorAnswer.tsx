@@ -22,7 +22,7 @@ export function errorLine(text: string, kind: string | undefined, lang: 'en' | '
   return { outage: false, line: readable ? brief : t('error.stopped') }
 }
 
-export function ErrorAnswer({ text, kind, lang = 'en' }: { text: string; kind?: string; provider?: string; lang?: 'en' | 'ko' }) {
+export function ErrorAnswer({ text, kind, lang = 'en' }: { text: string; kind?: string | undefined; lang?: 'en' | 'ko' }) {
   const { outage, line } = errorLine(text, kind, lang)
   return <div className={`answer-error${outage ? ' outage' : ''}`} role={outage ? 'status' : 'alert'} data-testid={outage ? 'answer-outage' : undefined}><p>{line}</p></div>
 }

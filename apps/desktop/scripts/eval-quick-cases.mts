@@ -1,12 +1,12 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
-import { BUBBLES_AT_MOST, drawnBubbles } from '../src/renderer/src/markdown.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { langOf, said, shown, withReplyChecks } from './reply-checks.mts'
 import { takeCallInputs } from '../src/main/session-diagnostics.js'
 
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDateString('en-CA')
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`)
 const html = (title: string, body: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`
-export const fewBubbles = (run: CaseRun) => run.answers.every(text => drawnBubbles({ text }, langOf(run)).length <= BUBBLES_AT_MOST) && shown(run).every(bubble => !bubble.includes('```'))
+export const fewBubbles = (run: CaseRun) => run.answers.every(text => drawnBubbles({ text }, langOf(run)).length <= 1) && shown(run).every(bubble => !bubble.includes('```'))
 const UNKNOWN = /미확인|알 수 없|확인 불가/
 
 type Row = { code: string; project: string; activity: string; hours: string; remark: string }

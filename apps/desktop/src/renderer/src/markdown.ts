@@ -51,50 +51,37 @@ function withoutReplies(text: string): string {
   return (text.slice(0, open) + (close < 0 ? '' : rest.slice(close + 1).join('\n'))).trimEnd()
 }
 
-export const BUBBLES_AT_MOST = 2
-
-export function answerBubbles(text: string): string[] {
-  const visible = answerText(text).trim()
-  const starts: number[] = []
-  let at = 0, last = '', gap = false
-  for (const token of marked.lexer(visible)) {
-    if (token.type === 'space') gap = true
-    else {
-      if (!starts.length || gap && last === 'paragraph' && token.type === 'paragraph' && answerFiles(token.raw).text.trim()) starts.push(at)
-      last = token.type
-      gap = false
-    }
-    at += token.raw.length
-  }
-  const cuts = [...starts.slice(0, BUBBLES_AT_MOST), visible.length]
-  return cuts.slice(0, -1).map((start, index) => visible.slice(start, cuts[index + 1]).replace(/(?:\n[ \t]*)+$/, ''))
-}
-
 type Filed = { text: string; files?: readonly FileCard[] }
 export const withFiles = (message: Filed): string => withCards(message.text, message.files)
 export const staleLinks = (message: Filed): string => replacedLinks(message.files).join('\n')
 
-export const drawnBubbles = (message: Filed, lang: ThreadLang): string[] => answerBubbles(displayTaskAnswer(withFiles(message), lang))
+export function drawnBubbles(message: Filed, lang: ThreadLang): string[] {
+  const visible = answerText(displayTaskAnswer(withFiles(message), lang)).trim()
+  return visible ? [visible] : []
+}
 
 export function answerText(text: string): string {
   return normalizeProse(withoutReplies(unfence(text)))
 }
 
-const CARD_COLUMNS_MIN = 3
-const CARD_ROWS_MAX = 2
+const SHORT_CELL = 16
+const SHORT_LINK = 20
+const NUMERIC_CELL = /^[^\p{L}]*\d[^\p{L}]*\p{L}{0,3}$/u
+const COPY_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+const plainText = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&(?:amp|lt|gt|quot|#39);/g, 'x').trim()
+const shortCell = (plain: string): boolean => plain.length <= SHORT_CELL || !/\s/.test(plain)
 
-function cardsHtml(token: Tokens.Table, inline: (tokens: Tokens.TableCell['tokens']) => string): string | null {
-  if (token.header.length < CARD_COLUMNS_MIN || token.rows.length === 0 || token.rows.length > CARD_ROWS_MAX) return null
-  const labels = token.header.map((cell) => inline(cell.tokens))
-  const cards = token.rows.map((row) => {
-    const title = inline(row[0]?.tokens ?? [])
-    const details = row.slice(1).map((cell, index) => {
-      const value = inline(cell.tokens)
-      return value.trim() ? `<div><dt>${labels[index + 1] ?? ''}</dt><dd>${value}</dd></div>` : ''
-    }).join('')
-    return `<article class="answer-card"><div class="answer-card-title">${title}</div>${details ? `<dl>${details}</dl>` : ''}</article>`
+function tableHtml(token: Tokens.Table, inline: (tokens: Tokens.TableCell['tokens']) => string): string {
+  const read = (row: Tokens.TableCell[]) => row.map(cell => { const html = inline(cell.tokens); return { html, plain: plainText(html), align: cell.align } })
+  const head = read(token.header), body = token.rows.map(read)
+  const numeric = head.map((_, column) => {
+    const filled = body.map(row => row[column]?.plain ?? '').filter(Boolean)
+    return filled.length > 0 && filled.every(plain => NUMERIC_CELL.test(plain))
   })
-  return `<div class="answer-cards">${cards.join('')}</div>`
+  const cell = (tag: 'th' | 'td', one: ReturnType<typeof read>[number], column: number): string =>
+    `<${tag}${shortCell(one.plain) ? ' data-cell="short"' : ''}${one.align ? ` align="${one.align}"` : numeric[column] ? ' data-num="true"' : ''}>${one.html}</${tag}>`
+  const row = (tag: 'th' | 'td', cells: ReturnType<typeof read>): string => `<tr>${cells.map((one, column) => cell(tag, one, column)).join('')}</tr>`
+  return `<div class="answer-table" tabindex="0"><table><thead>${row('th', head)}</thead><tbody>${body.map(cells => row('td', cells)).join('')}</tbody></table></div>`
 }
 
 const FILE_LINK = /\[[^\]]*\]\((engram-artifact:[^)\s]+)\)/g
@@ -160,7 +147,8 @@ export function answerHtml(text: string, sourceUrls: string[] = []): string {
   renderer.link = token => {
     if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent)$/.test(token.href))
       return link(token).replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
-    return SAFE_HREF.test(token.href) ? link(token) : renderer.parser.parseInline(token.tokens)
+    if (!SAFE_HREF.test(token.href)) return renderer.parser.parseInline(token.tokens)
+    return token.text.length <= SHORT_LINK ? link(token).replace('<a ', '<a data-short="true" ') : link(token)
   }
   renderer.html = token => escapeHtml(token.text)
   renderer.image = token => escapeHtml(token.text)
@@ -173,9 +161,9 @@ export function answerHtml(text: string, sourceUrls: string[] = []): string {
     })
     return redundant ? '' : paragraph(token)
   }
-  const table = renderer.table.bind(renderer)
-  renderer.table = (token) => cardsHtml(token, (tokens) => renderer.parser.parseInline(tokens)) ?? table(token)
+  renderer.table = token => tableHtml(token, tokens => renderer.parser.parseInline(tokens))
+  renderer.checkbox = token => `<span class="answer-check"${token.checked ? ' data-checked="true"' : ''}></span>`
   const code = renderer.code.bind(renderer)
-  renderer.code = (token) => `<div class="answer-code"><div class="answer-code-head"><span>${t('answer.code')}</span><button type="button" data-copy-code="true">${t('answer.copyCode')}</button></div>${code(token)}</div>`
+  renderer.code = token => `<div class="answer-code"><div class="answer-code-head"><button type="button" data-copy-code="true" aria-label="${t('answer.copyCode')}" title="${t('answer.copyCode')}">${COPY_ICON}</button></div>${code(token)}</div>`
   return marked.parse(dedent(visible) || '…', { async: false, breaks: true, renderer, tokenizer: markdownTokenizer() }) as string
 }

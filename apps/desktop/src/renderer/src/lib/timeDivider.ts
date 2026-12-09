@@ -13,7 +13,7 @@ export function dividerBefore(messages: readonly { at?: string }[]): boolean[] {
   let last: number | null = null
   for (let i = 0; i < messages.length; i++) {
     const t = timeOf(messages[i]!.at)
-    out.push(i > 0 && t !== null && last !== null && t - last >= DIVIDER_GAP_MS)
+    out.push(i > 0 && t !== null && last !== null && (t - last >= DIVIDER_GAP_MS || new Date(t).toDateString() !== new Date(last).toDateString()))
     if (t !== null) last = t
   }
   return out

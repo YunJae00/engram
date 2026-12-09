@@ -1,43 +1,6 @@
-:root {
-  --work-running: #1C1C1E;
-  --work-waiting: #6E6E73;
-  --work-error: #A63D2F;
-}
-[data-theme='dark'] {
-  --work-running: #77aff5;
-  --work-waiting: #edac66;
-  --work-error: #e9959a;
-}
-.sidebar-section-toggle > svg { transition: transform 180ms ease; }
-.sidebar-section-toggle[aria-expanded='false'] > svg { transform: rotate(-90deg); }
-.sidebar-disclosure {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition: grid-template-rows 180ms ease, opacity 160ms ease, visibility 0s;
-}
-.sidebar-disclosure[data-open='false'] {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-  transition: grid-template-rows 180ms ease, opacity 160ms ease, visibility 0s 180ms;
-}
-.sidebar-disclosure-content { min-width: 0; min-height: 0; overflow: hidden; }
-.sidebar-conversations { view-transition-name: conversation-list; }
 ::view-transition-group(conversation-list) { animation-duration: 200ms; animation-timing-function: ease-out; }
 ::view-transition-old(conversation-list), ::view-transition-new(conversation-list) { animation-duration: 160ms; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-.sidebar-disclosure[data-open='true'][data-settled='true'] > .sidebar-disclosure-content { overflow: visible; }
-.bot-activity-icon { flex: none; width: 14px; height: 14px; }
-.bot-activity-icon[data-state='running'] { color: var(--work-running); animation: bot-working 1.2s linear infinite; }
-.bot-activity-icon[data-state='waiting'] { color: var(--work-waiting); }
-.bot-activity-icon[data-state='error'] { color: var(--work-error); }
-.sidebar-item-main > .bot-activity-icon { margin-right: 7px; }
-.mission-tile[data-state]:not([data-state='ready']) .mission-status { color: var(--work-color); }
-@keyframes bot-working { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(conversation-list), ::view-transition-old(conversation-list), ::view-transition-new(conversation-list) { animation: none; }
-  .sidebar-section-toggle > svg, .sidebar-disclosure, .sidebar-disclosure[data-open='false'] { transition: none; }
-  .bot-activity-icon[data-state='running'] { animation: none; }
 }

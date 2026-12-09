@@ -3,13 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { AppWindow, Calendar, FileSpreadsheet, FileText, Globe, Mail, Presentation } from 'lucide-react'
 import type { WorkPreviewDto } from '../src/shared/desktop.js'
-const pane = vi.hoisted(() => ({ attention: false }))
-vi.mock('../src/renderer/src/lib/webPane.js', () => ({ useWebPane: () => pane, webPane: {} }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
 vi.mock('../src/renderer/src/lib/agentMirrorLive.js', () => ({ agentMirror: {} }))
 import { appPreviewFrame, previewGaveUp } from '../src/renderer/src/components/usePreviewFrames.js'
-import { PreviewCard, previewIcon } from '../src/renderer/src/components/PreviewCard.js'
-import { PreviewDeck } from '../src/renderer/src/components/PreviewDeck.js'
+import { PreviewCard, previewCaption, previewIcon } from '../src/renderer/src/components/PreviewCard.js'
 import { threadWords } from '../src/renderer/src/lib/threadLang.js'
 
 const frame: WorkPreviewDto = { id: 'window-1', lane: 'bot-one', title: 'Document', at: 123, data: 'data:image/png;base64,safe', current: false }
@@ -30,44 +27,42 @@ describe('unified preview adapter', () => {
     expect(appPreviewFrame({ ...frame, captureReason: 'capture_unavailable', captureState: 'unavailable' })).toMatchObject({ phase: 'unavailable', reason: undefined })
   })
 })
-it('formats snapshot age with localized seconds and whole minutes', () => {
-  expect([0, 59, 60, 125].map(threadWords('en').workPreview.snapshotAge)).toEqual(['0s', '59s', '1m', '2m'])
-  expect([0, 59, 60, 125].map(threadWords('ko').workPreview.snapshotAge)).toEqual(['0초 전', '59초 전', '1분 전', '2분 전'])
+it('says just now for a fresh screen, then localized seconds and whole minutes', () => {
+  expect([0, 4, 5, 59, 60, 125].map(threadWords('en').workPreview.snapshotAge)).toEqual(['just now', 'just now', '5s ago', '59s ago', '1m ago', '2m ago'])
+  expect([0, 4, 5, 59, 60, 125].map(threadWords('ko').workPreview.snapshotAge)).toEqual(['방금', '방금', '5초 전', '59초 전', '1분 전', '2분 전'])
 })
 
-it.each([true, false])('starts expanded regardless of whether the turn is busy (%s)', busy => {
-  const html = renderToStaticMarkup(createElement(PreviewDeck, { frames: [appPreviewFrame(frame)], busy, state: 'recorded', lang: 'en', lane: `unit-${busy}`, compact: false }))
+const card = (over: Partial<Parameters<typeof PreviewCard>[0]> = {}) => renderToStaticMarkup(createElement(PreviewCard, { frame: appPreviewFrame(frame), busy: false, lang: 'en', lane: 'unit-card', ...over }))
+
+it.each([true, false])('draws the frame with one caption under it whether the turn is busy or not (%s)', busy => {
+  const html = card({ busy })
   expect(html).toContain('data-testid="preview-card"')
-  expect(html).toContain('Last snapshot')
-  expect(html).not.toContain('data-testid="preview-card-collapsed"')
+  expect(html.match(/<figcaption/g)).toHaveLength(1)
+  expect(html).toMatch(/<figcaption class="preview-card-caption" role="status">Document · \d+m ago<\/figcaption>/)
+  expect(html).not.toContain('<button')
 })
-it('stays expanded with a waiting label during approval waits and attention', () => {
-  const render = (state: 'recorded' | 'waiting') => renderToStaticMarkup(createElement(PreviewDeck, { frames: [appPreviewFrame(frame)], busy: false, state, lang: 'en', lane: 'unit-wait', compact: false }))
-  expect(render('waiting')).toContain('Document · Needs you')
-  pane.attention = true
-  try { expect(render('recorded')).toContain('Document · Needs you') }
-  finally { pane.attention = false }
+it('prints only the screen and its age in the caption, never a working, waiting or recorded state', () => {
+  for (const busy of [true, false]) for (const lang of ['en', 'ko'] as const) expect(card({ busy, lang }).replace(/<span[^>]*sr-only[^>]*>[^<]*<\/span>/, '')).not.toMatch(/Needs you|Working|Recorded|Last snapshot|확인 필요|작업 기록|마지막 화면/)
+  expect(previewCaption({ title: '', stream: undefined }, false, 0, false, 'ko')).toBe('브라우저')
+  expect(previewCaption({ title: 'shop.example' }, true, 3, false, 'ko')).toBe('shop.example · 방금')
+  expect(previewCaption({ title: 'shop.example' }, true, 90, false, 'ko')).toBe('shop.example · 1분 전')
 })
 
-
-it.each(['en', 'ko'] as const)('labels stopped streams and reconnection in %s without changing completed snapshots', lang => {
+it.each(['en', 'ko'] as const)('labels a live stream and a reconnection in %s, and gives a stopped or finished one its age', lang => {
   const words = threadWords(lang).workPreview
-  const render = (busy: boolean, reconnecting = false, live = false) => renderToStaticMarkup(createElement(PreviewCard, {
-    frame: { ...appPreviewFrame(frame), stream: () => () => {}, live, reconnecting },
-    busy, state: 'recorded', lang, lane: 'unit-stream', compact: false, onCollapse() {}, onHide() {},
-  }))
-  expect(render(true)).toContain(words.stoppedFrame)
-  expect(render(true)).toContain(new Date(frame.at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', hour12: false }))
-  expect(render(true, true)).toContain(words.reconnecting)
-  expect(render(true, false, true)).toContain(words.live)
-  expect(render(false)).toContain(words.lastSnapshot)
-  expect(render(false)).not.toContain(words.stoppedFrame)
+  const render = (busy: boolean, reconnecting = false, live = false) => card({ frame: { ...appPreviewFrame(frame), stream: () => () => {}, live, reconnecting }, busy, lang, lane: 'unit-stream' })
+  expect(render(true, true)).toContain(`Document · ${words.reconnecting}`)
+  expect(render(true, false, true)).toContain(`Document · ${words.live}`)
+  for (const html of [render(true), render(false)]) {
+    expect(html).not.toContain(words.live)
+    expect(html).toMatch(/Document · \d+/)
+  }
 })
 
 it.each(['en', 'ko'] as const)('shows connecting instead of stale capture-unsafe while a stream starts in %s', lang => {
   const render = (connecting: boolean) => renderToStaticMarkup(createElement(PreviewCard, {
     frame: { ...appPreviewFrame({ ...frame, data: undefined, captureState: 'unavailable', captureReason: 'capture_unsafe' }), stream: () => () => {}, live: false, connecting },
-    busy: true, state: 'recorded', lang, lane: 'unit-connecting', compact: false, onCollapse() {}, onHide() {},
+    busy: true, lang, lane: 'unit-connecting',
   }))
   expect(render(true)).toContain(threadWords(lang).workPreview.firstFrame)
   expect(render(true)).not.toContain(threadWords(lang).workPreview.captureUnsafe)
@@ -86,17 +81,17 @@ it('derives each card icon from its own app, never from another card', () => {
 })
 
 it('renders Outlook and Excel activity cards with their own chrome whichever is current', () => {
-  const card = (id: string, title: string, activity: string, current: boolean) => renderToStaticMarkup(createElement(PreviewCard, {
+  const office = (id: string, title: string, activity: string, current: boolean) => renderToStaticMarkup(createElement(PreviewCard, {
     frame: appPreviewFrame({ id, lane: 'bot-mix', title, activity, captureState: 'activity', current, at: 1 }),
-    busy: true, state: 'recorded', lang: 'en', lane: 'bot-mix', compact: false, onCollapse() {}, onHide() {},
+    busy: true, lang: 'en', lane: 'bot-mix',
   }))
-  const excel = card('office:bot-mix:Excel', 'Excel', 'Working with documents', true)
-  const outlook = card('office:bot-mix:Outlook', 'Outlook', 'Checking your mail', false)
+  const excel = office('office:bot-mix:Excel', 'Excel', 'Working with documents', true)
+  const outlook = office('office:bot-mix:Outlook', 'Outlook', 'Checking your mail', false)
   expect(excel).toContain('lucide-file-spreadsheet')
   expect(excel).toContain('Excel · Working with documents')
   expect(excel).not.toContain('lucide-mail')
   expect(outlook).toContain('lucide-mail')
-  expect(outlook).toContain('Outlook · Working')
+  expect(outlook).toContain('role="status">Outlook</figcaption>')
   expect(outlook).not.toContain('Excel')
 })
 

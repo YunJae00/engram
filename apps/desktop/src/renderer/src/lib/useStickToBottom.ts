@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 type Message = { role: string; streaming?: boolean }
 const AT_FOOT = 48
 
-export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: Message[], thread?: string | null): void {
+export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: Message[], thread?: string | null): { away: boolean; toFoot(): void } {
+  const [away, setAway] = useState(false)
   const state = useRef<{ list: HTMLElement; thread?: string | null; users: number; follow(fresh?: boolean): void; disconnect(): void }>()
   useLayoutEffect(() => {
     const list = ref.current
@@ -11,6 +12,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
     if (state.current?.list !== list || state.current?.thread !== thread) {
       state.current?.disconnect()
       state.current = undefined
+      setAway(false)
       if (!list) return
       let pinned = true
       let frame = 0
@@ -19,7 +21,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       let from = 0
       const reduced = matchMedia('(prefers-reduced-motion: reduce)')
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
-      const stop = () => { pinned = false; cancelAnimationFrame(frame); frame = 0 }
+      const stop = () => { pinned = false; cancelAnimationFrame(frame); frame = 0; setAway(bottom() - list.scrollTop > AT_FOOT) }
       const tick = (now: number) => {
         frame = 0
         if (!pinned) return
@@ -30,7 +32,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         if (progress < 1) frame = requestAnimationFrame(tick)
       }
       const follow = (fresh = false) => {
-        if (fresh) pinned = true
+        if (fresh) { pinned = true; setAway(false) }
         if (!pinned || frame) return
         from = list.scrollTop
         applied = from
@@ -42,7 +44,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         if (Math.abs(list.scrollTop - applied) < 1) return
         const atFoot = bottom() - list.scrollTop <= AT_FOOT
         if (list.scrollTop < applied && !atFoot) stop()
-        if (atFoot) pinned = true
+        if (atFoot) { pinned = true; setAway(false) }
         applied = list.scrollTop
       }
       const wheel = (event: WheelEvent) => { if (event.deltaY < 0) stop() }
@@ -79,4 +81,5 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
     current.follow(fresh)
   })
   useEffect(() => () => { state.current?.disconnect(); state.current = undefined }, [])
+  return { away, toFoot: useCallback(() => state.current?.follow(true), []) }
 }

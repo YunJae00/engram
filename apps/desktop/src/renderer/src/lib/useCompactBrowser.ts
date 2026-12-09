@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export function compactBrowser(width: number, height: number): boolean {
-  return width < 960 || height < 560
+  return width < 980 || height < 560
 }
 
 export function useCompactBrowser() {
   const [host, setHost] = useState<Element | null>(null)
-  const [compact, setCompact] = useState(() => compactBrowser(window.innerWidth - 290, window.innerHeight))
+  const [compact, setCompact] = useState(() => compactBrowser(window.innerWidth, window.innerHeight))
   const elementRef = useCallback((element: HTMLElement | null) => {
     if (element) setHost(element.closest('.bots-main'))
   }, [])
