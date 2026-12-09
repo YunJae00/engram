@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('Office activity events show a localized card without an image', async () => {
@@ -17,11 +17,13 @@ test('Office activity events show a localized card without an image', async () =
   } })
   try {
     const page = await roomWindow(app, bot.id)
+    await windowSize(app, page, 1440, 900)
     const lane = `bot-${bot.id}`
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
-    await expect(page.getByTestId('preview-card-collapsed')).toHaveCount(0)
-    const card = page.getByTestId('preview-card')
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'docked')
+    await expect(page.getByTestId('work-chip')).toHaveCount(0)
+    const card = page.getByTestId('work-panel').getByTestId('preview-card')
     await expect(card.locator('.preview-card-caption')).toHaveText('Outlook · 메일 확인')
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
     await expect(card.locator('img, canvas')).toHaveCount(0)
@@ -47,6 +49,7 @@ test('Office activity card can be closed without hover so it stops covering the 
   } })
   try {
     const page = await roomWindow(app, bot.id)
+    await windowSize(app, page, 800, 700)
     const lane = `bot-${bot.id}`
     const thread = page.getByTestId('bots-thread')
     await expect(thread.locator('.bubble-msg')).not.toHaveCount(0)
@@ -54,16 +57,18 @@ test('Office activity card can be closed without hover so it stops covering the 
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
     const card = page.getByTestId('preview-card')
+    const pill = page.getByTestId('work-chip')
+    await pill.click()
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'sheet')
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
     await page.mouse.move(1, 1)
-    const collapse = card.getByRole('button', { name: '접기' })
-    await expect.poll(() => collapse.evaluate(node => Number(getComputedStyle(node.parentElement!).opacity))).toBeGreaterThan(0)
+    const collapse = page.getByTestId('work-panel').getByRole('button', { name: '닫기' })
+    await expect.poll(() => collapse.evaluate(node => Number(getComputedStyle(node).opacity))).toBeGreaterThan(0)
     await collapse.click()
-    const pill = page.getByTestId('preview-card-collapsed')
     await expect(pill).toBeVisible()
     await expect(card).toHaveCount(0)
     const overlaps = () => page.evaluate(() => {
-      const box = document.querySelector('[data-testid="preview-card-collapsed"]')!.getBoundingClientRect()
+      const box = document.querySelector('[data-testid="work-chip"]')!.getBoundingClientRect()
       const view = document.querySelector('[data-testid="bots-thread"]')!.getBoundingClientRect()
       return [...document.querySelectorAll('[data-testid="bots-thread"] .bubble-msg')].map(node => node.getBoundingClientRect())
         .filter(rect => rect.bottom > view.top && rect.top < view.bottom)
@@ -90,6 +95,7 @@ test('Office activity cards for different apps keep their own look when the curr
   } })
   try {
     const page = await roomWindow(app, bot.id)
+    await windowSize(app, page, 1440, 900)
     const lane = `bot-${bot.id}`
     const now = Date.now()
     const frames = (outlookCurrent: boolean) => [
@@ -98,23 +104,25 @@ test('Office activity cards for different apps keep their own look when the curr
     ]
     const send = async (events: Record<string, unknown>[]) => { for (const event of events) await sendEngramEvent(app, event) }
     await send([{ type: 'bot:working', channel: lane, working: true }, { type: 'desktop:preview', frames: frames(false) }])
-    const deck = page.getByTestId('preview-deck')
-    const front = deck.locator('[data-position="0"] [data-testid="preview-card"]')
+    const panel = page.getByTestId('work-panel')
+    const front = panel.getByTestId('preview-card')
+    const tab = (title: string) => panel.locator(`.work-tab[data-frame="office:${lane}:${title}"]`)
     await expect(front.locator('.preview-card-caption')).toHaveText('Excel · 문서 작업')
     await expect(front.locator('.preview-card-state svg.lucide-file-spreadsheet')).toHaveCount(1)
-    await expect(deck.locator('[data-position="1"]:not([data-leaving])')).toHaveAttribute('data-frame', `office:${lane}:Outlook`)
-    await expect(deck.locator('[data-position="1"]:not([data-leaving]) .preview-deck-title')).toHaveText('Outlook')
+    await expect(tab('Outlook')).toHaveText('Outlook')
+    await expect(tab('Outlook')).toHaveAttribute('aria-selected', 'false')
+    await tab('Excel').click()
     await send([{ type: 'desktop:preview', frames: frames(true) }])
-    await expect(deck.locator('[data-position="1"]:not([data-leaving])')).toHaveAttribute('data-frame', `office:${lane}:Outlook`)
-    await expect(deck.locator('[data-position="1"]:not([data-leaving]) .preview-deck-title')).toHaveText('Outlook')
+    await expect(tab('Outlook')).toHaveText('Outlook')
+    await expect(tab('Outlook')).toHaveAttribute('aria-selected', 'false')
     await expect(front.locator('.preview-card-state svg.lucide-file-spreadsheet')).toHaveCount(1)
     await expect(front.locator('.preview-card-caption')).toHaveText(/^Excel/)
     await expect(front.locator('.preview-card-caption')).not.toContainText('Outlook')
-    await deck.locator('[data-position="1"]:not([data-leaving]) .preview-deck-back').press('Enter')
+    await tab('Outlook').press('Enter')
     await expect(front.locator('.preview-card-caption')).toHaveText('Outlook · 일정 확인')
     await expect(front.locator('.preview-card-state svg.lucide-calendar')).toHaveCount(1)
-    await expect(deck.locator('[data-position="1"]:not([data-leaving])')).toHaveAttribute('data-frame', `office:${lane}:Excel`)
-    await expect(deck.locator('[data-position="1"]:not([data-leaving]) .preview-deck-title')).toHaveText('Excel')
+    await expect(tab('Excel')).toHaveText('Excel')
+    await expect(tab('Excel')).toHaveAttribute('aria-selected', 'false')
   } finally { await closeTestApp(app) }
 })
 
@@ -132,9 +140,10 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
   } })
   try {
     const page = await roomWindow(app, bot.id)
+    await windowSize(app, page, 1440, 900)
     const lane = `bot-${bot.id}`
     const thread = page.getByTestId('bots-thread')
-    await expect(thread.locator('.bubble-msg')).toHaveCount(length === 'long' ? 42 : 3)
+    await expect(thread.locator('.bubble-msg')).toHaveCount(length === 'long' ? 28 : 2)
     const settle = () => page.evaluate(async () => {
       await Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined)))
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
