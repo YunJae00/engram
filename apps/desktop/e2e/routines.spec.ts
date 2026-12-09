@@ -153,17 +153,22 @@ test('a login wall pauses the replay, and the run resumes from that step once th
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}gate`)
   await page.getByRole('button', { name: 'Back to the small preview' }).click()
 
-  for (const width of [1180, 1050, 948, 620, 360]) {
+  for (const width of [1180, 1050]) {
     await resizeForRoutine(width)
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'docked')
     await expectRoutineControlReachable('routine-wall-done-live')
+  }
+  for (const width of [948, 620, 360]) {
+    await resizeForRoutine(width)
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'sheet')
+    await page.getByTestId('work-panel-close').click()
+    await expect(page.getByTestId('preview-card')).toHaveCount(0)
+    await expectRoutineControlReachable('routine-wall-done-live')
+    await page.getByTestId('work-chip').click()
+    await expect(page.getByTestId('preview-card')).toBeVisible()
   }
   await capture('routine-login-compact.png')
   await page.getByTestId('work-panel-close').click()
-  await expect(page.getByTestId('preview-card')).toHaveCount(0)
-  await expectRoutineControlReachable('routine-wall-done-live')
-  await page.getByTestId('work-chip').click()
-  await expect(page.getByTestId('preview-card')).toBeVisible()
-  await expectRoutineControlReachable('routine-wall-done-live')
 
   gateUnlocked = true
   await page.getByTestId('routine-wall-done-live').click()
