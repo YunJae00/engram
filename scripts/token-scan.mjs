@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { repoPath } from './repo-path.mjs'
 
 const RENDERER = join('apps', 'desktop', 'src', 'renderer', 'src')
 const TOKENS = join(RENDERER, 'tokens.css')
@@ -46,11 +47,12 @@ export function scan(root = process.cwd()) {
   const files = walk(join(root, RENDERER))
   const tokens = readFileSync(join(root, TOKENS), 'utf8')
   const { defined, oneSided } = themeTokens(tokens)
-  const sheets = files.filter(file => file.endsWith('.css') && ![TOKENS, FONTS].some(skip => file.endsWith(skip)))
+  const skipped = [TOKENS, FONTS].map(file => repoPath('', file))
+  const sheets = files.filter(file => file.endsWith('.css') && !skipped.includes(repoPath(root, file)))
   const local = new Set()
   for (const file of sheets) for (const name of names(readFileSync(file, 'utf8'))) local.add(name)
   for (const file of files.filter(file => /\.tsx?$/.test(file))) for (const match of readFileSync(file, 'utf8').matchAll(/['"`](--[\w-]+)['"`]/g)) local.add(match[1])
-  return [...oneSided.map(name => `${TOKENS} ${name} is defined for one theme only`), ...sheets.flatMap(file => scanSheet(relative(root, file), readFileSync(file, 'utf8'), defined, local))]
+  return [...oneSided.map(name => `${skipped[0]} ${name} is defined for one theme only`), ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local))]
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
