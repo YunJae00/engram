@@ -158,7 +158,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
           <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} keptWork={[]}>
-            {state && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
+            {state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>

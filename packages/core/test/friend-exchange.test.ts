@@ -67,17 +67,19 @@ it('one exchange is one log line with secrets redacted, a bad line is skipped on
   expect(await readFile(join(paths.cache, 'friend-log.jsonl'), 'utf8')).toBe('')
 })
 
-it('the outbox keeps entries in the order queued, settles one id once, marks open entries undelivered a day after they were queued, refuses the fifty-first open one for a friend, and resend queues the undelivered again', async () => {
+it('the outbox keeps entries in the order queued, settles one id once, marks open entries undelivered a week after they were queued, refuses the fifty-first open one for a friend, and resend queues the undelivered again', async () => {
   const paths = { cache: join(await tmpVaultRoot('outbox'), '.engram') } as unknown as import('../src/index.js').VaultPaths
   const at = new Date(2026, 11, 7, 9, 0)
   const ask = (id: string, friend = 'nuri') => queueOutbox(paths, { id, friend, text: `선반 ${id}개 언제 돼?`, from: 'bot', thread: 'bot-b1' }, at)
   for (const id of ['1', '2', '3']) await ask(id)
   await ask('x', 'boram')
-  expect(sendable(await readOutbox(paths), 'nuri').map(one => one.id)).toEqual(['1', '2', '3'])
-  expect(await settleOutbox(paths, '1', { state: 'sent', task: 't1' })).toMatchObject({ state: 'sent', task: 't1' })
+  expect(sendable(await readOutbox(paths), 'nuri', false).map(one => one.id)).toEqual(['1', '2', '3'])
+  expect(await settleOutbox(paths, '1', { state: 'sent' })).toMatchObject({ state: 'sent' })
+  expect(sendable(await readOutbox(paths), 'nuri', true).map(one => one.id)).toEqual(['1', '2', '3'])
   expect(await settleOutbox(paths, '1', { state: 'answered', answer: '목요일에 끝나요.' })).toMatchObject({ state: 'answered' })
   expect(await settleOutbox(paths, '1', { state: 'answered', answer: '다시' })).toBeUndefined()
-  expect(sendable(await readOutbox(paths), 'nuri').map(one => one.id)).toEqual(['2', '3'])
+  expect(sendable(await readOutbox(paths), 'nuri', true).map(one => one.id)).toEqual(['2', '3'])
+  expect(OUTBOX_MS).toBe(7 * 86_400_000)
   expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS - 1))).length).toBe(0)
   expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS))).map(one => one.id)).toEqual(['2', '3', 'x'])
   for (let n = 0; n < OUTBOX_OPEN; n++) expect(await ask(`more-${n}`)).toHaveProperty('id')
@@ -90,14 +92,14 @@ it('the outbox keeps entries in the order queued, settles one id once, marks ope
   expect((await readOutbox(paths)).find(one => one.id === 'x')!.state).toBe('undelivered')
 })
 
-it('resend queues again only what never reached the friend: a message the friend accepted keeps its one delivery even after it went unanswered for a day', async () => {
+it('resend queues every undelivered message again under its own id and at a fresh time, so one the friend already took keeps its id for the far side to know it', async () => {
   const paths = { cache: join(await tmpVaultRoot('outbox'), '.engram') } as unknown as import('../src/index.js').VaultPaths
-  const at = new Date(2026, 3, 2, 14, 30)
+  const at = new Date(2026, 3, 2, 14, 30), later = new Date(at.getTime() + OUTBOX_MS + 5_000)
   for (const id of ['took', 'never']) await queueOutbox(paths, { id, friend: 'hana', text: `화분 ${id} 분갈이 했어?`, from: 'person', thread: 'friend-hana' }, at)
-  await settleOutbox(paths, 'took', { state: 'sent', task: 'far-7' })
+  await settleOutbox(paths, 'took', { state: 'sent' })
   expect((await expireOutbox(paths, new Date(at.getTime() + OUTBOX_MS))).map(one => one.id)).toEqual(['took', 'never'])
-  expect(await resendOutbox(paths, 'hana', at)).toBe(1)
-  expect(sendable(await readOutbox(paths), 'hana').map(one => one.id)).toEqual(['never'])
+  expect(await resendOutbox(paths, 'hana', later)).toBe(2)
+  expect(sendable(await readOutbox(paths), 'hana', false).map(one => [one.id, one.at])).toEqual([['took', later.toISOString()], ['never', later.toISOString()]])
 })
 
 it('an outbox file that is not JSON reads as empty and is copied before the first write over it', async () => {

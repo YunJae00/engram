@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto'
 import { fingerprint, signedBy, type Identity } from './friends.js'
 
 export type PeerId = string
@@ -17,6 +17,8 @@ export interface Envelope {
   body: string
   sig: string
 }
+
+export type Draft = Omit<Envelope, 'v' | 'from' | 'sig'>
 
 export type Sent = 'delivered' | 'held' | 'unreachable' | 'refused'
 
@@ -44,7 +46,7 @@ export const envelopeId = (): string => randomBytes(12).toString('base64url')
 
 const signed = (one: Omit<Envelope, 'sig'>): string => [one.v, one.id, one.from, one.to, one.kind, one.at, one.re ?? '', one.ttl, createHash('sha256').update(one.body).digest('hex')].join('\n')
 
-export function sealed(me: Identity, draft: Omit<Envelope, 'v' | 'from' | 'sig'>): Envelope {
+export function sealed(me: Identity, draft: Draft): Envelope {
   const plain: Omit<Envelope, 'sig'> = { v: 1, id: draft.id, from: me.id, to: draft.to, kind: draft.kind, at: draft.at, ...draft.re !== undefined ? { re: draft.re } : {}, ttl: draft.ttl, body: draft.body }
   return { ...plain, sig: me.sign(signed(plain)) }
 }
@@ -56,6 +58,29 @@ export function verified(envelope: unknown, key: string, me: PeerId, now: number
   if (one.re !== undefined && (typeof one.re !== 'string' || !ID.test(one.re))) return undefined
   const plain: Envelope = { v: 1, id: one.id, from: one.from, to: one.to, kind: one.kind!, at: one.at!, ...one.re !== undefined ? { re: one.re } : {}, ttl: one.ttl!, body: one.body, sig: one.sig }
   return signedBy(key, signed(plain), plain.sig) ? plain : undefined
+}
+
+const boxKey = (me: Identity, theirs: string, from: PeerId, to: PeerId): Buffer | undefined => {
+  const shared = me.agree(theirs)
+  return shared && Buffer.from(hkdfSync('sha256', shared, Buffer.alloc(0), `openus box\n${from}\n${to}`, 32))
+}
+
+export function sealBody(me: Identity, theirs: string, to: PeerId, body: string): string | undefined {
+  const key = boxKey(me, theirs, me.id, to)
+  if (!key) return undefined
+  const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv)
+  const data = Buffer.concat([cipher.update(body, 'utf8'), cipher.final()])
+  return [iv, cipher.getAuthTag(), data].map(part => part.toString('base64url')).join('.')
+}
+
+export function openBody(me: Identity, theirs: string, from: PeerId, body: string): string | undefined {
+  const [iv, tag, data] = body.split('.').map(part => Buffer.from(part, 'base64url'))
+  const key = boxKey(me, theirs, from, me.id)
+  if (!key || !iv || !tag || !data || iv.length !== 12 || tag.length !== 16) return undefined
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, iv).setAuthTag(tag)
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+  } catch { return undefined }
 }
 
 export const withinSend = <T>(work: Promise<T>, late: T, ms = SEND_MS): Promise<T> => {

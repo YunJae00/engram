@@ -309,7 +309,7 @@ const storedFiles = async (paths: VaultPaths): Promise<Record<string, string>> =
   return Object.fromEntries(await Promise.all((await readdir(dir).catch(() => [] as string[])).map(async id => [id.slice(37), await readFile(join(dir, id), 'utf8')] as const)))
 }
 const friendRows = async (paths: VaultPaths): Promise<FriendRow[]> => (await readFriends(paths)).friends.map(({ name, owner, status }) => ({ name, owner, status }))
-const frameKind = (frame: string): string => { try { const value = JSON.parse(frame) as Record<string, unknown>; return typeof value['method'] === 'string' ? value['method'] : value['result'] ? 'result' : Object.keys(value)[0] ?? '' } catch { return 'unread' } }
+const frameKind = (frame: string): string => { try { const value = JSON.parse(frame) as Record<string, unknown>; const kind = (value['params'] as { envelope?: { kind?: unknown } } | undefined)?.envelope?.kind; return typeof kind === 'string' ? kind : typeof value['method'] === 'string' ? value['method'] : value['result'] ? 'result' : Object.keys(value)[0] ?? '' } catch { return 'unread' } }
 
 export interface CallMeter { thinking: number; rounds: number[] }
 export function metered(engine: Engine, meter: CallMeter): Engine {

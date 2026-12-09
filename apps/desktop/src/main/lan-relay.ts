@@ -1,4 +1,4 @@
-import { HELLO_MS, openSession, servedMemory, withinSend, type Channel, type Envelope, type Identity, type PeerId, type Relay, type RelayTraits, type Routes, type Serve, type Session, type Transport } from 'core'
+import { HELLO_MS, openSession, readAsk, type Outcome, type Refusal, servedMemory, withinSend, type Channel, type Envelope, type Identity, type PeerId, type Relay, type RelayTraits, type Routes, type Serve, type Session, type Transport } from 'core'
 
 export const AGAIN_MS = 10_000
 export const LAN_TRAITS: RelayTraits = { holds: false, private: true, pingMs: 15_000, bodyBytes: 1_500_000 }
@@ -11,6 +11,7 @@ export interface LanDeps {
   serve: Serve
   card(from: PeerId, value: unknown): void
   up(peer: PeerId): void
+  old(peer: PeerId, ask: string, said: Outcome | 'waiting'): void
   now(): Date
 }
 
@@ -53,6 +54,20 @@ export function lanRelay(deps: LanDeps): LanRelay {
     return await connect(channel, id => id === peer) ? sessions.get(peer) : undefined
   }
 
+  const following = new Set<string>()
+  async function oldAsk(envelope: Envelope, session: Session): Promise<'delivered' | 'refused'> {
+    const ask = readAsk(envelope.body)
+    if (!ask) return 'refused'
+    const view = await session.send({ id: envelope.id, text: ask.text, files: ask.files, ...ask.bot ? { bot: ask.bot } : {} })
+    if (following.has(envelope.id)) return 'delivered'
+    following.add(envelope.id)
+    const tell = (said: Outcome | 'waiting') => deps.old(envelope.to, envelope.id, said)
+    void session.wait(view.id, () => tell('waiting'))
+      .then(done => tell(done.answer !== undefined ? { answer: done.answer } : { refused: (done.refused ?? 'no_answer') as Refusal }), (error: unknown) => { if (String(error).includes('not found')) tell({ refused: 'no_answer' }) })
+      .finally(() => following.delete(envelope.id))
+    return 'delivered'
+  }
+
   deps.transport.incoming(channel => void connect(channel, id => peers.has(id)).catch(() => undefined))
 
   return {
@@ -66,7 +81,7 @@ export function lanRelay(deps: LanDeps): LanRelay {
         const session = sessions.get(envelope.to) ?? await redial(envelope.to)
         if (!session) return 'unreachable' as const
         const said = await session.envelope(envelope)
-        if (said === 'old') return envelope.kind === 'ping' ? 'delivered' as const : 'refused' as const
+        if (said === 'old') return envelope.kind === 'ping' ? 'delivered' as const : envelope.kind === 'ask' ? await oldAsk(envelope, session) : 'refused' as const
         return said === 'delivered' ? 'delivered' as const : 'unreachable' as const
       })().catch(() => 'unreachable' as const), 'unreachable')
     },

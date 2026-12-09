@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
 import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
 import { isCharacterId, resolveCharacter } from './bot-character.js'
@@ -13,11 +13,11 @@ export interface FriendSecrets {
   delete(key: string): Promise<void>
 }
 
-export interface Identity { key: string; id: string; sign(data: string): string }
+export interface Identity { key: string; id: string; box: string; sign(data: string): string; agree(box: string): Buffer | undefined }
 
 export type FriendStatus = 'pending' | 'active' | 'blocked'
 export interface FriendBot { id: string; name: string; lead?: true; avatar?: BotAvatar }
-export interface FriendCard { bots: FriendBot[]; scopes: 'work'[] }
+export interface FriendCard { bots: FriendBot[]; scopes: 'work'[]; box?: string }
 export interface Friend { id: string; key: string; name: string; bot: string; owner: string; status: FriendStatus; scopes: 'work'[]; addedAt: string; link?: string; seen?: string; day?: { date: string; asked: number; bytes?: number }; shows?: string[]; card?: FriendCard }
 
 export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
@@ -45,6 +45,7 @@ export function signedBy(key: string, data: string, signature: string): boolean 
   return !!object && Buffer.from(key, 'base64url').length === 32 && verify(null, Buffer.from(data), object, Buffer.from(signature, 'base64url'))
 }
 
+const X25519_PKCS8 = Buffer.from('302e020100300506032b656e04220420', 'hex')
 const making = new WeakMap<FriendSecrets, Promise<unknown>>()
 
 async function storedKey(secrets: FriendSecrets): Promise<string | 'no_secure_storage'> {
@@ -70,7 +71,12 @@ export async function identity(secrets: FriendSecrets, make: boolean): Promise<I
   if (!stored) return undefined
   const { x, d } = JSON.parse(stored) as { x: string; d: string }
   const own = createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', x, d }, format: 'jwk' })
-  return { key: x, id: fingerprint(x), sign: data => sign(null, Buffer.from(data), own).toString('base64url') }
+  const boxed = createPrivateKey({ key: Buffer.concat([X25519_PKCS8, createHash('sha256').update(`box\n${d}`).digest()]), format: 'der', type: 'pkcs8' })
+  return {
+    key: x, id: fingerprint(x), box: createPublicKey(boxed).export({ format: 'jwk' }).x!,
+    sign: data => sign(null, Buffer.from(data), own).toString('base64url'),
+    agree: box => { try { return diffieHellman({ privateKey: boxed, publicKey: createPublicKey({ key: { kty: 'OKP', crv: 'X25519', x: box }, format: 'jwk' }) }) } catch { return undefined } },
+  }
 }
 
 const check = (encoded: string) => createHash('sha256').update(encoded).digest().subarray(0, 4).toString('base64url')
@@ -170,12 +176,12 @@ const wireAvatar = (value: unknown): BotAvatar | undefined => {
   return parts.every(part => Number.isInteger(part) && (part as number) >= 0 && (part as number) < AVATAR_PART_MAX) ? { body: parts[0] as number, face: parts[1] as number, accessory: parts[2] as number, palette: parts[3] as number } : undefined
 }
 
-export function cardFor(friend: Pick<Friend, 'shows' | 'scopes'>, bots: readonly Pick<Bot, 'id' | 'name' | 'primary' | 'avatar'>[]): FriendCard {
-  return { bots: shownTo(friend, bots).slice(0, CARD_BOTS).map(bot => ({ id: bot.id, name: wireName(bot.name), ...bot.primary ? { lead: true as const } : {}, avatar: wireAvatar(bot.avatar) ?? { character: resolveCharacter(bot.id, bot.avatar) } })), scopes: friend.scopes.includes('work') ? ['work'] : [] }
+export function cardFor(friend: Pick<Friend, 'shows' | 'scopes'>, bots: readonly Pick<Bot, 'id' | 'name' | 'primary' | 'avatar'>[], box?: string): FriendCard {
+  return { ...box ? { box } : {}, bots: shownTo(friend, bots).slice(0, CARD_BOTS).map(bot => ({ id: bot.id, name: wireName(bot.name), ...bot.primary ? { lead: true as const } : {}, avatar: wireAvatar(bot.avatar) ?? { character: resolveCharacter(bot.id, bot.avatar) } })), scopes: friend.scopes.includes('work') ? ['work'] : [] }
 }
 
 export function readFriendCard(value: unknown): FriendCard | undefined {
-  const { bots, scopes } = (value ?? {}) as { bots?: unknown; scopes?: unknown }
+  const { bots, scopes, box } = (value ?? {}) as { bots?: unknown; scopes?: unknown; box?: unknown }
   if (!Array.isArray(bots) || bots.length > CARD_BOTS || !Array.isArray(scopes)) return undefined
   const read: FriendBot[] = []
   for (const one of bots as Record<string, unknown>[]) {
@@ -183,5 +189,5 @@ export function readFriendCard(value: unknown): FriendCard | undefined {
     if (typeof id !== 'string' || !BOT_ID.test(id) || !name || read.some(bot => bot.id === id)) return undefined
     read.push({ id, name, ...one['lead'] === true && !read.some(bot => bot.lead) ? { lead: true as const } : {}, ...avatar ? { avatar } : {} })
   }
-  return { bots: read, scopes: scopes.includes('work') ? ['work'] : [] }
+  return { ...typeof box === 'string' && Buffer.from(box, 'base64url').length === 32 ? { box } : {}, bots: read, scopes: scopes.includes('work') ? ['work'] : [] }
 }

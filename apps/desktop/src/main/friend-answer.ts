@@ -1,4 +1,4 @@
-import { addressedBot, appendExchange, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, guard, listTasks, loadBots, localDay, outside, runBot, sharedWith, type Bot, type BotTurn, type DelegatedTask, type Engine, type Friend, type FriendFile, type Guarded, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
+import { addressedBot, ANSWER_CHARS, appendExchange, endInbox, envelopeId, keepInbox, outcomeOf, readInbox, OUTBOX_MS, type InboxEntry, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, guard, listTasks, loadBots, localDay, outside, runBot, sharedWith, type Bot, type BotTurn, type DelegatedTask, type Engine, type Friend, type FriendFile, type Guarded, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
 import { attachmentError } from '../shared/attachments.js'
 import type { RoomState } from '../shared/rooms.js'
 
@@ -24,24 +24,28 @@ export interface AnswerDeps {
   keepTurn(room: string, turn: Omit<BotTurn, 'at'>): Promise<void>
   keepState(room: string, state: RoomState): Promise<void>
   inLane<T>(id: string, work: () => Promise<T>): Promise<T>
+  told: Tell
 }
+
+export interface Tell { waiting(entry: InboxEntry): void; done(entry: InboxEntry): void }
+export interface Asked { from: string; id: string; at: number; question: string; files: FriendFile[]; bot?: string }
 
 export const sized = (files: readonly FriendFile[]) => files.map(one => ({ name: one.name, size: one.bytes.length }))
 
-export function friendAnswer(deps: AnswerDeps): { serve: Serve; halt(id: string, reason: Refusal): Promise<void>; stopAll(): void } {
+export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Asked, tell?: Tell): Promise<void>; resume(): Promise<void>; halt(id: string, reason: Refusal): Promise<void>; stopAll(): void } {
   const { now, keepTurn, keepState, inLane } = deps
   const lastMinute = new Map<string, number[]>()
   const steps = new Map<string, Set<{ stop(reason: Refusal): void }>>()
 
-  const admit = (id: string, question: string, files: readonly FriendFile[], bots: readonly Bot[], addressed?: string) => changeFriends(deps.paths, (friends): { refused: Guarded | 'file_refused'; friend?: Friend } | { friend: Friend; bot: Bot } => {
+  const admit = (id: string, question: string, files: readonly FriendFile[], bots: readonly Bot[], addressed: string | undefined, asked: number) => changeFriends(deps.paths, (friends): { refused: Guarded | 'file_refused'; friend?: Friend } | { friend: Friend; bot: Bot } => {
     const at = now(), friend = friends.find(one => one.id === id)
     const recent = (lastMinute.get(id) ?? []).filter(time => time > at.getTime() - 60_000)
     const bot = friend && addressedBot(friend, bots, addressed)
-    const refused = guard(friend, question, at, recent) ?? (bot ? undefined : 'hidden') ?? (friend && fileGuard(friend, sized(files), at, attachmentError))
+    const refused = guard(friend, question, at, recent) ?? (bot ? undefined : 'hidden') ?? (friend && fileGuard(friend, sized(files), at, attachmentError)) ?? (asked + OUTBOX_MS < at.getTime() ? 'rate' : undefined)
     if (refused || !friend || !bot) return { refused: refused || 'removed', ...friend ? { friend } : {} }
     const day = localDay(at), same = friend.day?.date === day
     friend.day = { date: day, asked: (same ? friend.day!.asked : 0) + 1, bytes: (same ? friend.day!.bytes ?? 0 : 0) + sized(files).reduce((sum, one) => sum + one.size, 0) }
-    lastMinute.set(id, [...recent, at.getTime()])
+    lastMinute.set(id, [...recent, asked])
     return { friend: { ...friend }, bot }
   })
 
@@ -99,26 +103,50 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; halt(id: string,
     return outcome
   }
 
-  const serving = new Map<string, Set<Promise<Outcome>>>()
+  const serving = new Map<string, Set<Promise<unknown>>>()
   const keepFiles = async (files: readonly FriendFile[]): Promise<string[] | undefined> => {
     if (files.length && !deps.files) return undefined
     const kept: string[] = []
     for (const file of files) { const id = await deps.files!.save(file.name, file.bytes).catch(() => undefined); if (!id) return undefined; kept.push(id) }
     return kept
   }
-  const serveOne = async (id: string, question: string, waiting: () => void, files: FriendFile[], bot?: string): Promise<Outcome> => {
-    const admitted = await admit(id, question, files, await loadBots(deps.paths), bot)
-    const kept = 'refused' in admitted ? undefined : await keepFiles(files)
-    const outcome: Outcome = 'refused' in admitted ? { refused: admitted.refused } : !kept ? { refused: 'file_refused' } : await inLane(id, () => answerFriend(id, admitted.bot.id, question, waiting, kept))
-    const friend = admitted.friend
-    if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, ...'answer' in outcome ? { answer: outcome.answer } : {}, ...files.length ? { files: sized(files) } : {}, state: 'answer' in outcome ? 'answered' : outcome.refused })
-    return outcome
+  const log = async (entry: InboxEntry, files: readonly { name: string; size: number }[]) => {
+    const friend = (await deps.friends()).find(one => one.id === entry.from)
+    if (friend) await appendExchange(deps.paths, { at: now().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question: entry.question, ...entry.answer !== undefined ? { answer: entry.answer } : {}, ...files.length ? { files: [...files] } : {}, state: entry.state === 'answered' ? 'answered' : entry.reason ?? 'no_answer' })
   }
-  const serve: Serve = (id, question, waiting, files, bot) => {
-    const one = serveOne(id, question, waiting, files, bot)
-    serving.set(id, new Set([...serving.get(id) ?? [], one]))
-    void one.finally(() => serving.get(id)?.delete(one))
-    return one
+  const track = <T>(id: string, work: Promise<T>): Promise<T> => {
+    serving.set(id, new Set([...serving.get(id) ?? [], work]))
+    void work.finally(() => serving.get(id)?.delete(work)).catch(() => undefined)
+    return work
+  }
+  const run = (entry: InboxEntry, tell: Tell, files: readonly { name: string; size: number }[]) => track(entry.from, inLane(entry.from, () => answerFriend(entry.from, entry.bot ?? '', entry.question, () => tell.waiting(entry), entry.files ?? []))
+    .then(async outcome => {
+      if (deps.closed()) return
+      const ended = await endInbox(deps.paths, entry.from, entry.id, 'answer' in outcome && outcome.answer.length > ANSWER_CHARS ? { refused: 'too_long' } : outcome, now().getTime())
+      if (!ended) return
+      await log(ended, files)
+      tell.done(ended)
+    }))
+
+  const take = (asked: Asked, tell: Tell = deps.told): Promise<void> => track(asked.from, inLane(`in:${asked.from}`, async () => {
+    const known = (await readInbox(deps.paths)).find(one => one.from === asked.from && one.id === asked.id)
+    if (known) { if (known.state !== 'received') tell.done(known); return }
+    const at = now().getTime(), base = { from: asked.from, id: asked.id, at: asked.at, question: asked.question, ...asked.bot ? { bot: asked.bot } : {} }
+    const admitted = await admit(asked.from, asked.question, asked.files, await loadBots(deps.paths), asked.bot, asked.at)
+    const kept = 'refused' in admitted ? undefined : await keepFiles(asked.files)
+    const refused = 'refused' in admitted ? admitted.refused : kept ? undefined : 'file_refused'
+    const entry = await keepInbox(deps.paths, refused ? { ...base, state: 'refused', reason: refused, ended: at } : { ...base, state: 'received', bot: (admitted as { bot: Bot }).bot.id, ...kept!.length ? { files: kept } : {} }, at)
+    if (entry.state === 'received') { void run(entry, tell, sized(asked.files)); return }
+    await log(entry, sized(asked.files))
+    tell.done(entry)
+  }))
+
+  const serve: Serve = (from, question, waiting, files, bot) => new Promise(resolve => {
+    void take({ from, id: envelopeId(), at: now().getTime(), question, files, ...bot ? { bot } : {} }, { waiting, done: entry => resolve(outcomeOf(entry)) }).catch(() => resolve({ refused: 'no_answer' }))
+  })
+
+  async function resume(): Promise<void> {
+    for (const entry of (await readInbox(deps.paths)).filter(one => one.state === 'received').sort((a, b) => a.at - b.at)) void run(entry, deps.told, [])
   }
 
   async function halt(id: string, reason: Refusal): Promise<void> {
@@ -127,5 +155,5 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; halt(id: string,
     await new Promise(done => setImmediate(done))
   }
 
-  return { serve, halt, stopAll: () => { for (const step of [...steps.values()].flatMap(one => [...one])) step.stop('no_answer') } }
+  return { serve, take, resume, halt, stopAll: () => { for (const step of [...steps.values()].flatMap(one => [...one])) step.stop('no_answer') } }
 }

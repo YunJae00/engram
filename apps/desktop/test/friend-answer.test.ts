@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { allowedAddress, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, isOpen, listTasks, loadBots, openSession, readOutbox, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
+import { allowedAddress, PING_MISSES, changeFriends, createBot, DEFAULT_RANGES, identity, initVault, isOpen, listTasks, loadBots, openSession, readOutbox, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, recordFacts, TEAM_MEMORY, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { ANSWER_MS, type AnswerPorts, type OwnerSaid } from '../src/main/friend-answer.js'
@@ -190,9 +190,9 @@ it('the answer clock covers only the model step: however long the answering side
   slow = true
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   void sodam.desk.send(room, '의자 다 됐어?')
-  await ripe(async () => (await said(sodam.paths, room)).length > 1, 1_000, 20_000)
+  await ripe(async () => (await said(sodam.paths, room)).some(line => line.startsWith('대패')), 1_000, 20_000)
   vi.useRealTimers()
-  expect(await said(sodam.paths, room)).toEqual(['me: 의자 다 됐어?', '대패: 의자는 다 됐어요.'])
+  expect((await said(sodam.paths, room)).filter(line => line !== 'queued')).toEqual(['me: 의자 다 됐어?', '대패: 의자는 다 됐어요.'])
   expect(nuri.jobs).toHaveLength(1)
 })
 
@@ -225,9 +225,9 @@ it('with sharing off the addressed bot still answers as itself from an empty dat
 it('a message to a friend that is off waits in the outbox and the room says so', async () => {
   const { hub, sodam, nuri, room } = await workshop(async () => '네.')
   hub.off(nuri.address)
-  await new Promise(done => setTimeout(done, 20))
+  for (let n = 0; n < PING_MISSES; n++) await sodam.desk.poke(room)
   await sodam.desk.send(room, '요즘 바빠?')
-  expect((await said(sodam.paths, room)).at(-1)).toBe('queued')
+  await vi.waitFor(async () => expect((await said(sodam.paths, room)).at(-1)).toBe('queued'))
   expect((await readOutbox(sodam.paths)).filter(isOpen).map(one => one.text)).toEqual(['요즘 바빠?'])
 })
 
