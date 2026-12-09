@@ -31,6 +31,13 @@ it('no test turns a file URL into a path with .pathname, which breaks on a drive
   expect(tests().filter(([, text]) => /import\.meta\.url\)?\.pathname|\.pathname\b.*import\.meta\.url/.test(text)).map(([file]) => file)).toEqual([])
 })
 
+it('no test names a file by cutting its root folder off the front, which keeps the system separator; repoName gives the same name on every system', () => {
+  const cut = /\.slice\(\s*[\w.]+\.length\s*\)/
+  expect(tests().filter(([, text]) => /\breaddirSync\b/.test(text) && cut.test(text)).map(([file]) => file)).toEqual([])
+  expect(cut.test('files(ROOT).map(path => path.slice(ROOT.length))')).toBe(true)
+  expect(cut.test('list.slice(0, 4)')).toBe(false)
+})
+
 it('the unit project leaves out every test that starts a real process, and the timing project runs exactly those, with no retry and the same fake clock set up', () => {
   const projects = (config.test?.projects ?? []) as { test: { name: string; include: string[]; exclude?: string[]; retry?: number; setupFiles?: string[] } }[]
   const [unit, timing] = ['unit', 'timing'].map(name => projects.find(project => project.test.name === name)!.test)

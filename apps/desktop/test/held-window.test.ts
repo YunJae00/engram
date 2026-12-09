@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { heldWindow, heldWindows } from '../src/main/held-window.js'
+import { repoName } from './helpers/repo.js'
 
 const MAIN = fileURLToPath(new URL('../src/main/', import.meta.url))
 const WINDOW = /\b(?:BrowserWindow|BaseWindow|WebContents|WebContentsView|BrowserView)\b/
@@ -28,7 +29,7 @@ function unboundWindows(files: Record<string, string>): string[] {
   })
 }
 
-const live = () => Object.fromEntries(sources(MAIN).map(file => [file.slice(MAIN.length), readFileSync(file, 'utf8')]))
+const live = () => Object.fromEntries(sources(MAIN).map(file => [repoName(file), readFileSync(file, 'utf8')]))
 
 describe('every window a main-process module holds is bound to its close', () => {
   it('no module keeps a window, its page or a view outside the shared binder', () => {
