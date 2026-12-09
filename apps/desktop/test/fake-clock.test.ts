@@ -1,5 +1,8 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ripe, settled } from './helpers/fake-clock.js'
+import { fakeClock, remaining, ripe, settled } from './helpers/fake-clock.js'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -25,3 +28,66 @@ it('the fake clock follows real time while the work is pending, not faster', asy
   expect(Date.now() - from).toBeLessThanOrEqual(performance.now() - started + 1)
   expect(Date.now() - from).toBeGreaterThanOrEqual(40)
 })
+
+const nap = (ms: number) => new Promise<void>(done => setTimeout(done, ms))
+
+it('under fakeClock a sleep of an hour comes back at once, and the faked clocks moved by exactly that hour', async () => {
+  fakeClock()
+  const from = Date.now(), started = performance.now()
+  await nap(3_600_000)
+  expect(Date.now() - from).toBe(3_600_000)
+  expect(performance.now() - started).toBe(3_600_000)
+})
+
+it('under fakeClock timers fire in due order and file work takes no time on the clock', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'fake-clock-'))
+  fakeClock()
+  const from = Date.now(), seen: [string, number][] = []
+  const work = async (name: string, ms: number): Promise<void> => {
+    await nap(ms)
+    for (let i = 0; i < 20; i++) { await writeFile(join(dir, name), `${name} ${i}`); await readFile(join(dir, name), 'utf8') }
+    seen.push([name, Date.now() - from])
+  }
+  await Promise.all([work('late', 900), work('early', 300), work('middle', 301)])
+  expect(seen).toEqual([['early', 300], ['middle', 301], ['late', 900]])
+  await rm(dir, { recursive: true, force: true })
+})
+
+it('under fakeClock a wait moves the clock only as far as its check needs', async () => {
+  fakeClock()
+  const from = Date.now(), rang: number[] = []
+  for (const ms of [50, 400, 28_000]) setTimeout(() => rang.push(ms), ms)
+  await vi.waitFor(() => expect(rang).toEqual([50, 400]))
+  expect(Date.now() - from).toBe(400)
+})
+
+it('fakeClock with a reach never jumps a longer gap, so a far deadline stays unfired while near timers run', async () => {
+  fakeClock(2_000)
+  const rang: number[] = []
+  setTimeout(() => rang.push(28_000), 28_000)
+  await nap(500)
+  await nap(1_500)
+  await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+  for (let turns = 0; turns < 200; turns++) await new Promise(next => setImmediate(next))
+  expect(rang).toEqual([])
+})
+
+it('under fakeClock a delay of a fraction of a millisecond still takes a millisecond, as on the real clock', async () => {
+  fakeClock()
+  const from = Date.now()
+  await nap(0.25)
+  expect(Date.now() - from).toBe(1)
+})
+
+it('a test that sets fake timers of its own takes the clock over from fakeClock', async () => {
+  fakeClock()
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-08T20:40:00.000Z') })
+  expect(new Date().toISOString()).toBe('2026-11-08T20:40:00.000Z')
+  await new Promise(done => setTimeout(done, 1))
+  expect(new Date().toISOString()).toBe('2026-11-08T20:40:00.000Z')
+})
+
+it('remaining is what is left of nine tenths of the test timeout', () => {
+  expect(remaining()).toBeGreaterThan(0)
+  expect(remaining()).toBeLessThanOrEqual(4_500)
+}, 5_000)

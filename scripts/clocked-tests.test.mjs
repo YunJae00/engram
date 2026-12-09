@@ -1,21 +1,96 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clocked } from './clocked-tests.mjs'
+import { realProcess, realWaits } from './clocked-tests.mjs'
 
-test('a test that sleeps, races or reads the clock, or drives a fake one, is clocked, whatever words it uses', () => {
+const scan = (files, name) => realWaits(`/r/test/${name}`, file => files[file.replaceAll('\\', '/')])
+
+test('a test that sleeps, polls or reads the wall clock off the fake clock is named with what it does', () => {
   const files = {
+    '/r/test/sleep.test.ts': 'await new Promise(done => setTimeout(done, 40))',
     '/r/test/nap.test.ts': "import { setTimeout as nap } from 'node:timers/promises'\nawait nap(40)",
-    '/r/test/race.test.ts': 'const t0 = performance.now()\nexpect(performance.now() - t0).toBeLessThan(900)',
-    '/r/test/drive.test.ts': 'while (!done) await vi.advanceTimersToNextTimerAsync()',
     '/r/test/poll.test.ts': 'const id = setInterval(check, 5)',
-    '/r/test/settle.test.ts': 'await runCases(cases, { settleMs: 50 })',
+    '/r/test/stock-poll.test.ts': 'await expect.poll(() => rows.length).toBe(3)',
+    '/r/test/until.test.ts': 'await vi.waitUntil(() => rows.length === 3)',
+    '/r/test/elapsed.test.ts': 'const t0 = performance.now()\nawait work()\nconst took = performance.now() - t0\nexpect(took).toBeLessThan(900)',
+    '/r/test/deadline.test.ts': 'const end = Date.now() + 500\nwhile (Date.now() < end) await step()',
     '/r/test/bound.test.ts': 'await engine.run(job, { timeoutMs: 250 })',
-    '/r/test/through.test.ts': "import { later } from './helpers/later.js'",
-    '/r/test/helpers/later.ts': 'export const later = () => new Promise(go => setImmediate(go))',
-    '/r/test/pinned.test.ts': "vi.useFakeTimers()\nvi.setSystemTime(new Date('2026-01-01'))\nexpect(day()).toBe('목')",
-    '/r/test/plain.test.ts': "import { REPO } from './helpers/repo.js'\nexpect(sum(1, 2)).toBe(3)",
-    '/r/test/helpers/repo.ts': "export const REPO = '/r'",
+    '/r/test/through.test.ts': "import { later } from './helpers/later.js'\nawait later()",
+    '/r/test/helpers/later.ts': 'export const later = () => new Promise(go => setTimeout(go, 15))',
+  }
+  assert.deepEqual(Object.fromEntries(Object.keys(files).filter(file => file.endsWith('.test.ts')).map(file => [file.slice(8, -8), scan(files, file.slice(8))])), {
+    sleep: ['sleeps on setTimeout'],
+    nap: ['sleeps on node:timers/promises'],
+    poll: ['polls with setInterval'],
+    'stock-poll': ['polls with expect.poll'],
+    until: ['polls with vi.waitUntil'],
+    elapsed: ['measures elapsed wall time'],
+    deadline: ['compares against the wall clock'],
+    bound: ['hands product code a wall deadline'],
+    through: ['sleeps on setTimeout'],
+  })
+})
+
+test('a timestamp value, a zero tick, a turn-based wait and anything under the fake clock pass', () => {
+  const files = {
+    '/r/test/stamp.test.ts': 'const row = { at: Date.now(), old: Date.now() - 86_400_000, soon: new Date(Date.now() + HOUR).toISOString() }\nexpect(saved.at).toBeGreaterThanOrEqual(row.at)',
+    '/r/test/tick.test.ts': 'await new Promise(next => setTimeout(next, 0))\nawait new Promise(next => setTimeout(next))\nawait new Promise(next => setImmediate(next))',
+    '/r/test/wait.test.ts': 'await vi.waitFor(() => expect(rows).toHaveLength(3))',
+    '/r/test/typed.test.ts': 'let timer: ReturnType<typeof setTimeout> | undefined\nclearTimeout(timer)',
+    '/r/test/quoted.test.ts': "expect(source).not.toMatch(/setTimeout|setInterval\\(/)\nexpect(text).toBe('await new Promise(go => setTimeout(go, 500))')",
+    '/r/test/mocked.test.ts': "import { setTimeout as sleep } from 'node:timers/promises'\nvi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))\nexpect(sleep).toHaveBeenCalledWith(50)",
+    '/r/test/faked.test.ts': 'vi.useFakeTimers()\nconst from = Date.now()\nconst done = new Promise(go => setTimeout(go, 30_000))\nawait vi.advanceTimersByTimeAsync(30_000)\nconst took = Date.now() - from\nexpect(took).toBe(30_000)\nawait engine.run(job, { timeoutMs: 250 })',
+    '/r/test/clocked.test.ts': "import { fakeClock } from './helpers/fake-clock.js'\nbeforeEach(() => { fakeClock() })\nawait new Promise(done => setTimeout(done, 40))",
+    '/r/test/helpers/fake-clock.ts': "export const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })",
+  }
+  for (const file of Object.keys(files).filter(file => file.endsWith('.test.ts'))) assert.deepEqual(scan(files, file.slice(8)), [], file)
+})
+
+test('a real wait is caught however it is worded', () => {
+  const worded = {
+    'sleeps on setTimeout': [
+      'await new Promise(done => setTimeout(done, 40))',
+      'await new Promise<void>(go => { globalThis.setTimeout(() => go(), PAUSE) })',
+      'const rest = (ms: number) => new Promise(wake => setTimeout(wake, ms))\nawait rest(3)',
+      'setTimeout(function () { finish({ ok: true, rows: [1, 2] }) }, 2 * 50)',
+    ],
+    'passes setTimeout on as a value': [
+      'const rest = promisify(setTimeout)\nawait rest(40)',
+      'const later = globalThis.setTimeout\nlater(done, 40)',
+    ],
+    'sleeps on node:timers/promises': [
+      "const { setTimeout: rest } = await import('timers/promises')\nawait rest(40)",
+      "const timers = require('node:timers/promises')\nawait timers.setTimeout(40)",
+    ],
+    'measures elapsed wall time': [
+      'const began = Date.now()\nawait work()\nconst took = Date.now() - began\nexpect(took).toBeLessThan(500)',
+      'expect(performance.now( ) - run.startedAt).toBeLessThan(500)',
+    ],
+    'compares against the wall clock': [
+      'for (const until = Date.now() + 500; Date.now() <= until;) await step()',
+      'while (deadline > performance.now()) await step()',
+    ],
+  }
+  for (const [kind, texts] of Object.entries(worded)) for (const text of texts) assert.ok(realWaits('/r/test/one.test.ts', () => text).includes(kind), `${kind}: ${text}`)
+})
+
+test('a test that starts or signals a real process is told apart by what it imports and calls, and keeps real waits but no wall-clock verdict', () => {
+  const files = {
+    '/r/test/spawned.test.ts': "import { spawnSync } from 'node:child_process'\nconst run = spawnSync('node', ['-v'], { timeout: remaining() })\nawait new Promise(done => setTimeout(done, 300))",
+    '/r/test/killed.test.ts': "import { start } from '../src/start.js'\nconst child = start()\nprocess.kill(child.pid!)\nawait new Promise(done => setTimeout(done, 300))",
+    '/r/test/capped.test.ts': "import { spawnSync } from 'node:child_process'\nspawnSync('node', ['-v'], { timeout: 15_000 })",
+    '/r/test/raced.test.ts': "import { execFile } from 'node:child_process'\nconst t0 = Date.now()\nawait run(execFile)\nconst took = Date.now() - t0\nexpect(took).toBeLessThan(900)",
+    '/r/test/allowed.test.ts': "import { execFile } from 'node:child_process'\nconst t0 = Date.now()\nawait run(execFile)\nexpect(Date.now() - t0).toBeLessThan(runtimeMs(900))",
+    '/r/test/served.test.ts': "import { createServer } from 'node:http'\nawait new Promise(done => setTimeout(done, 20))",
+    '/r/test/stubbed.test.ts': "import { spawn } from 'node:child_process'\nvi.mock('node:child_process', () => ({ spawn: vi.fn() }))\nawait new Promise(done => setTimeout(done, 20))",
+    '/r/test/own-pid.test.ts': 'const lock = `${dir}/bots.json.${process.pid}.tmp`',
   }
   const read = file => files[file.replaceAll('\\', '/')]
-  assert.deepEqual(Object.keys(files).filter(file => file.endsWith('.test.ts') && clocked(file, read)).sort(), ['bound', 'drive', 'nap', 'poll', 'race', 'settle', 'through'].map(name => `/r/test/${name}.test.ts`))
+  assert.deepEqual(Object.keys(files).filter(file => realProcess(file, read)).map(file => file.slice(8, -8)), ['spawned', 'killed', 'capped', 'raced', 'allowed', 'served'])
+  assert.deepEqual(scan(files, 'spawned.test.ts'), [])
+  assert.deepEqual(scan(files, 'killed.test.ts'), [])
+  assert.deepEqual(scan(files, 'capped.test.ts'), ['kills real work at a fixed wall timeout'])
+  assert.deepEqual(scan(files, 'raced.test.ts'), ['measures elapsed wall time'])
+  assert.deepEqual(scan(files, 'allowed.test.ts'), [])
+  assert.deepEqual(scan(files, 'served.test.ts'), [])
+  assert.deepEqual(scan(files, 'stubbed.test.ts'), ['sleeps on setTimeout'])
 })

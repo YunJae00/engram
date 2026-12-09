@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
-import { clockedTests } from './scripts/clocked-tests.mjs'
+import { realProcessTests } from './scripts/clocked-tests.mjs'
 
-const CLOCKED = clockedTests()
+const REAL_PROCESS = realProcessTests()
+
+const SETUP = ['apps/desktop/test/helpers/fake-clock.ts']
 
 const MACHINE = { TZ: 'Asia/Seoul' }
 
@@ -23,7 +25,8 @@ export default defineConfig({
             'apps/desktop/test/**/*.test.ts',
             'orchestration/**/*.test.mjs',
           ],
-          exclude: ['**/node_modules/**', ...CLOCKED],
+          setupFiles: SETUP,
+          exclude: ['**/node_modules/**', ...REAL_PROCESS],
         },
       },
       {
@@ -33,8 +36,8 @@ export default defineConfig({
           env: MACHINE,
           testTimeout: 120_000,
           hookTimeout: 120_000,
-          include: CLOCKED,
-          retry: 2,
+          setupFiles: SETUP,
+          include: REAL_PROCESS,
         },
       },
     ],
