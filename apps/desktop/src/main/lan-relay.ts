@@ -77,13 +77,17 @@ export function lanRelay(deps: LanDeps): LanRelay {
     async send(envelope) {
       if (closed) throw new Error('closed')
       if (Buffer.byteLength(envelope.body) > LAN_TRAITS.bodyBytes || !peers.has(envelope.to)) return 'refused'
-      return withinSend((async () => {
-        const session = sessions.get(envelope.to) ?? await redial(envelope.to)
+      const used: { session?: Session } = {}
+      const sent = await withinSend((async () => {
+        const session = used.session = sessions.get(envelope.to) ?? await redial(envelope.to)
         if (!session) return 'unreachable' as const
         const said = await session.envelope(envelope)
         if (said === 'old') return envelope.kind === 'ping' ? 'delivered' as const : envelope.kind === 'ask' ? await oldAsk(envelope, session) : 'refused' as const
         return said === 'delivered' ? 'delivered' as const : 'unreachable' as const
-      })().catch(() => 'unreachable' as const), 'unreachable')
+      })().catch(() => 'unreachable' as const), 'silent' as const)
+      if (sent !== 'silent') return sent
+      used.session?.close()
+      return 'unreachable'
     },
     async invite() {
       const invitation = await deps.transport.invite()

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { envelopeId, HELLO_MS, openSession, pairedHub, pairedTransport, presence, sealed, servedMemory, type Identity, type PairedHub, type PeerId, type Serve } from 'core'
 import { keyOf, relayContract, type Trio } from '../../../packages/core/test/relay-contract.js'
-import { lanRelay, type LanRelay } from '../src/main/lan-relay.js'
+import { AGAIN_MS, lanRelay, type LanRelay } from '../src/main/lan-relay.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -75,4 +75,23 @@ it('with no saved route and no open session a send is unreachable, and a second 
   expect(await ping()).toBe('unreachable')
   expect(dials).toBe(1)
   await relay.close()
+})
+
+it('a peer that went quiet without closing is dropped after one silent send, so the next send dials it again and reaches it after it came back', async () => {
+  const hub = pairedHub(), near = await keyOf(), far = await keyOf(), got: string[] = []
+  const a = lanAt(hub, '127.0.0.1', near), gone = lanAt(hub, '127.0.0.2', far)
+  await paired(a, near, gone, far)
+  a.allow([far.id])
+  gone.allow([near.id])
+  await gone.open(far.id, () => new Promise(() => {}))
+  const back = lanAt(hub, '127.0.0.2', far)
+  back.allow([near.id])
+  await back.open(far.id, async envelope => { got.push(envelope.body) })
+  const ask = (body: string) => a.send(sealed(near, { id: envelopeId(), to: far.id, kind: 'ask', at: Date.now(), ttl: 60_000, body }))
+  expect(await ask('첫 질문')).toBe('unreachable')
+  await new Promise(next => setTimeout(next, AGAIN_MS))
+  expect(await ask('다시 묻는 질문')).toBe('delivered')
+  expect(got).toEqual(['다시 묻는 질문'])
+  await a.close()
+  await back.close()
 })
