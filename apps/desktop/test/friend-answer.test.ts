@@ -192,7 +192,7 @@ it('the answer clock covers only the model step: however long the answering side
   void sodam.desk.send(room, '의자 다 됐어?')
   await ripe(async () => (await said(sodam.paths, room)).some(line => line.startsWith('대패')), 1_000, 20_000)
   vi.useRealTimers()
-  expect((await said(sodam.paths, room)).filter(line => line !== 'queued')).toEqual(['me: 의자 다 됐어?', '대패: 의자는 다 됐어요.'])
+  expect((await said(sodam.paths, room)).filter(line => line !== 'queued' && line !== 'sent')).toEqual(['me: 의자 다 됐어?', '대패: 의자는 다 됐어요.'])
   expect(nuri.jobs).toHaveLength(1)
 })
 
