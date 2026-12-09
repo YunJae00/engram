@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { NativeSurfaceDto } from '../shared/types.js'
 import { lanePage } from './agent-browser.js'
+import { heldWindow, heldWindows } from './held-window.js'
 import { focusNativeOwner, isNativePage, nativeBrowserEnabled, nativeTarget, placeNativePages, setNativeBrowserOwner, type NativeHome } from './native-browser.js'
 
-let window: BrowserWindow | null = null
-const windows = new Set<BrowserWindow>()
+const windows = heldWindows<BrowserWindow, BrowserWindow>()
+const window = heldWindow<BrowserWindow>(handOver)
 let home: NativeHome | undefined
 let revision = 0
 let visible = false
@@ -43,8 +44,8 @@ export function normalizeNativeSurfaces(value: unknown, width: number, height: n
 
 async function layout(requested: unknown): Promise<void> {
   const generation = ++revision
-  const win = window
-  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) {
+  const win = window.get()
+  if (!win || !win.isVisible() || win.isMinimized()) {
     visible = false
     await place([])
     return
@@ -67,30 +68,37 @@ async function layout(requested: unknown): Promise<void> {
 }
 
 function own(win: BrowserWindow): void {
-  window = win
+  window.set(win)
   setNativeBrowserOwner(win, home!)
 }
 
+function handOver(closed: BrowserWindow): void {
+  visible = false
+  requestedLayout = []
+  const next = windows.values().find(win => win !== closed)
+  if (next) own(next)
+  void refreshNativeLayout()
+}
+
 const senderOf = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): BrowserWindow | undefined =>
-  [...windows].find(win => !win.isDestroyed() && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
+  windows.values().find(win => event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
 
 export function attachNativeLayout(win: BrowserWindow): void {
   registerNativeLayout()
-  windows.add(win)
+  windows.set(win, win)
   home = {
     executable: app.isPackaged
       ? join(process.resourcesPath, 'bin', 'browser', 'EngramBrowser.exe')
       : fileURLToPath(new URL('../../native-bin/browser/EngramBrowser.exe', import.meta.url)),
     profile: join(app.getPath('userData'), 'webview2-profile'),
   }
-  if (!window || window.isDestroyed()) own(win)
+  if (!window.get()) own(win)
   if (process.defaultApp && process.env['ENGRAM_HIDDEN'] === '1') Object.assign(globalThis, { __engramNativePlacer: (next?: typeof placeNativePages) => { place = next ?? placeNativePages } })
-  const hide = () => { if (win !== window) return; visible = false; ++revision; void place([]).catch(() => undefined) }
+  const hide = () => { if (win !== window.get()) return; visible = false; ++revision; void place([]).catch(() => undefined) }
   win.on('hide', hide)
   win.on('minimize', hide)
   win.webContents.on('did-start-loading', hide)
   win.webContents.on('render-process-gone', hide)
-  win.once('closed', () => { hide(); windows.delete(win); if (window === win) window = null })
 }
 
 function registerNativeLayout(): void {
@@ -111,15 +119,15 @@ function registerNativeLayout(): void {
     } catch { return null } finally { clearTimeout(timer); await cdp.detach().catch(() => undefined) }
   })
   ipcMain.on('native:focus-shell', event => {
-    if (!window || window.isDestroyed() || !window.isVisible() || !window.isFocused() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return
-    window.webContents.focus()
-    const win = window
+    const win = window.get()
+    if (!win || !win.isVisible() || !win.isFocused() || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return
+    win.webContents.focus()
     void focusNativeOwner().then(() => { if (!win.isDestroyed() && win.isFocused()) win.webContents.focus() }).catch(() => undefined)
   })
   ipcMain.handle('native:layout', async (event, surfaces: unknown) => {
     const from = senderOf(event)
-    if (!from || (from !== window && !(Array.isArray(surfaces) && surfaces.length))) return
-    if (from !== window) own(from)
+    if (!from || (from !== window.get() && !(Array.isArray(surfaces) && surfaces.length))) return
+    if (from !== window.get()) own(from)
     requestedLayout = surfaces
     await layout(surfaces)
   })

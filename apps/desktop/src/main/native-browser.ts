@@ -7,8 +7,9 @@ import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import type { Browser, BrowserContext, Page } from 'playwright-core'
 import { flog } from './flog.js'
+import { heldWindow } from './held-window.js'
 
-let owner: BrowserWindow | null = null
+const owner = heldWindow<BrowserWindow>()
 let home: NativeHome | null = null
 let running: NativeBrowser | null = null
 const nativeContexts = new WeakSet<BrowserContext>()
@@ -23,7 +24,7 @@ export function nativeBrowserEnabled(): boolean {
 }
 
 export interface NativeHome { executable: string; profile: string }
-export function setNativeBrowserOwner(window: BrowserWindow, where: NativeHome): void { owner = window; home = where }
+export function setNativeBrowserOwner(window: BrowserWindow, where: NativeHome): void { owner.set(window); home = where }
 export function isNativePage(page: Page): boolean { return nativeContexts.has(page.context()) }
 export function isNativeContext(context: BrowserContext): boolean { return nativeContexts.has(context) }
 export function nativeBrowserPid(): number | undefined { return running?.pid }
@@ -101,12 +102,13 @@ async function freePort(): Promise<number> {
 
 export async function openNativeBrowser(): Promise<BrowserContext> {
   if (running?.context) return running.context
-  if (!owner || owner.isDestroyed() || !home) throw new Error('Open the main window before starting the embedded browser')
+  const parent = owner.get()
+  if (!parent || !home) throw new Error('Open the main window before starting the embedded browser')
   const executable = home.executable
   if (!existsSync(executable)) throw new Error('Embedded browser is missing. Reinstall Openus or build the browser host.')
   const requestedPort = Number(process.env['ENGRAM_AGENT_CDP'])
   const port = Number.isInteger(requestedPort) && requestedPort >= 1024 && requestedPort <= 65535 ? requestedPort : await freePort()
-  const handle = windowHandle(owner)
+  const handle = windowHandle(parent)
   const helper = new NativeBrowser(new ProcessClient(executable, [handle, home.profile, String(port)]))
   running = helper
   try {
