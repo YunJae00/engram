@@ -57,7 +57,7 @@ export async function readExchanges(paths: VaultPaths, friend?: string): Promise
 }
 
 export type ShownExchange = Omit<Exchange, 'friend'>
-export const shownExchanges = async (paths: VaultPaths, friend?: string): Promise<ShownExchange[]> => (await readExchanges(paths, friend)).reverse().map(({ friend: _id, ...shown }) => shown)
+export const shownExchanges = async (paths: VaultPaths, friend?: string): Promise<ShownExchange[]> => (await readExchanges(paths, friend)).reverse().map(one => Object.fromEntries(Object.entries(one).filter(([key]) => key !== 'friend')) as ShownExchange)
 
 export function dropExchanges(paths: VaultPaths, friend?: string): Promise<number> {
   return queued(paths, async () => {
