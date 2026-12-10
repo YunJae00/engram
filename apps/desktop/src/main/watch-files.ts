@@ -12,8 +12,16 @@ const FIELD_CHARS = 80
 const ABOUT_CHARS = 240
 
 export function aboutItem(fields: Record<string, unknown>): string | undefined {
-  const parts = Object.entries(fields).flatMap(([name, value]) => name !== 'id' && ['string', 'number', 'boolean'].includes(typeof value) && String(value).trim() ? [`${name} ${String(value).replace(/\s+/g, ' ').trim().slice(0, FIELD_CHARS)}`] : [])
-  return parts.length ? parts.join('; ').slice(0, ABOUT_CHARS) : undefined
+  const parts = Object.entries(fields).flatMap(([name, value]) => name !== 'id' && ['string', 'number', 'boolean'].includes(typeof value) && String(value).trim() ? [{ name, value: String(value).replace(/\s+/g, ' ').trim() }] : [])
+  let left = ABOUT_CHARS - parts.reduce((sum, part) => sum + part.name.length + 3, -2)
+  const room = new Map<number, number>()
+  parts.map((part, at) => ({ at, length: Math.min(part.value.length, FIELD_CHARS) })).sort((a, b) => a.length - b.length).forEach((part, done) => {
+    const take = Math.max(0, Math.min(part.length, Math.floor(left / (parts.length - done))))
+    room.set(part.at, take)
+    left -= take
+  })
+  const shown = parts.flatMap((part, at) => room.get(at) ? [`${part.name} ${part.value.slice(0, room.get(at))}`] : [])
+  return shown.length ? shown.join('; ') : undefined
 }
 
 async function folderOf(paths: VaultPaths, folder: unknown): Promise<{ root: string; real: string }> {

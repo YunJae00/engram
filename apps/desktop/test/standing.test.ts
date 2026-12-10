@@ -333,4 +333,13 @@ describe('a watched schedule: the person sees the words they saved, the model re
     expect(item!.about).toContain('subject 가')
     expect(item!.about).not.toContain('nested')
   })
+
+  it('every short field of an item survives whole however long the fields before it are', () => {
+    const received = '2026-12-09 17:45'
+    const [item] = watchKeys(JSON.stringify({ value: [{ id: 'm1', subject: '분기 예산 재검토 '.repeat(30), from: '홍길동 (재무기획) '.repeat(20), cc: 'someone@example.org; '.repeat(40), received, unread: true, preview: '본문 '.repeat(300) }] }))
+    expect(item!.about!.length).toBeLessThanOrEqual(240)
+    expect(item!.about).toContain(`received ${received}`)
+    expect(item!.about).toContain('unread true')
+    for (const name of ['subject 분기', 'from 홍길동', 'cc someone', 'preview 본문']) expect(item!.about).toContain(name)
+  })
 })
