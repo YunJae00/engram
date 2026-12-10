@@ -140,14 +140,25 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const item = title === undefined ? undefined : await gatedItem(deps.paths, friend.id, title)
       if (title !== undefined && !item) return { refused: 'No ask-first item has that title.', askFirst }
       const agreed = (text?: string) => { if (item) seen.gated = { title: item.title, agreed: true }; return { agreed: true, ...text === undefined ? {} : { text } } }
-      if (item && await deps.standing?.covers(friend.id, item.id)) return agreed(item.text)
+      const unchanged = async (): Promise<boolean | undefined> => {
+        const live = await access(id, addressed)
+        if ('refused' in live && live.refused !== 'hidden') { end(live.refused); return undefined }
+        return !item || (await gatedItem(deps.paths, friend.id, item.title))?.id === item.id
+      }
+      const denied = (still: boolean | undefined) => {
+        if (item) seen.gated = { title: item.title, agreed: false }
+        if (still === undefined) return { agreed: false }
+        tick()
+        return { refused: 'That ask-first item changed while the owner was asked.', askFirst }
+      }
+      if (item && await deps.standing?.covers(friend.id, item.id)) { const still = await unchanged(); return still ? agreed(item.text) : denied(still) }
       clearTimeout(clock)
       waiting()
       const owner = new AbortController(), wait = setTimeout(() => owner.abort(), OWNER_MS)
       abort.signal.addEventListener('abort', () => owner.abort(), { once: true })
       const said = await deps.answer.owner(room, friend, { asked: question, says: words, ...item ? { item: item.title } : {} }, owner.signal).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
       const yes = said === 'approve' || said === 'always'
-      if (yes && item && (await gatedItem(deps.paths, friend.id, item.title))?.id !== item.id) { seen.gated = { title: item.title, agreed: false }; tick(); return { refused: 'That ask-first item changed while the owner was asked.', askFirst } }
+      if (yes) { const still = await unchanged(); if (!still) return denied(still) }
       if (item) seen.gated = { title: item.title, agreed: yes }
       if (said === 'always' && item) await deps.standing?.keep(friend.id, item.id)
       if (yes) { tick(); return agreed(item?.text) }

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, changeFriends, createBot, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readOutbox, recordFacts, shareItem, unshareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, changeFriends, createBot, gatedItem, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readOutbox, recordFacts, shareItem, unshareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type OwnerSaid } from '../src/main/friends.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -164,5 +164,23 @@ it('an ask-first item changed while its owner card is open never reaches the ans
     expect(request(nuri.jobs[0]!, nuri.heard), `${how} ${pressed}`).not.toContain(later)
     expect(nuri.standing.size, `${how} ${pressed}`).toBe(0)
     expect((await readExchanges(nuri.paths)).at(-1), `${how} ${pressed}`).toMatchObject({ gated: { title: SEEN.gatedTitle, agreed: false } })
+  }
+})
+
+it('a friend blocked or removed while an ask-first item waits on a standing rule or the owner\'s press never gets its text, even before the step is stopped', async () => {
+  for (const status of ['blocked', 'removed'] as const) for (const path of ['standing', 'owner'] as const) {
+    let shelf: VaultPaths | undefined
+    const drop = () => changeFriends(shelf!, friends => { for (const one of friends) one.status = status })
+    const { sodam, nuri, asker, room } = await workshop(async (job, heard) => {
+      if (path === 'standing') await drop()
+      heard.push(await job.tools[0]!.run({ question: '판재 값 알려 드려도 될까요?', item: SEEN.gatedTitle }, { task: '' }) as string)
+      return heard.at(-1)!.includes(NEVER.gated) ? `합판은 ${NEVER.gated}이에요.` : '못 알려 드려요.'
+    }, async () => { await drop(); return 'always' })
+    shelf = nuri.paths
+    if (path === 'standing') nuri.standing.add(`${asker.id} ${(await gatedItem(nuri.paths, asker.id, SEEN.gatedTitle))!.id}`)
+    expect(await ask(sodam, room, '판재 사 온 값이 궁금해요'), `${status} ${path}`).not.toBe('answered')
+    expect(request(nuri.jobs[0]!, nuri.heard), `${status} ${path}`).not.toContain(NEVER.gated)
+    expect(JSON.stringify(await readBotTranscript(sodam.paths, room)), `${status} ${path}`).not.toContain(NEVER.gated)
+    expect(nuri.cards, `${status} ${path}`).toHaveLength(path === 'owner' ? 1 : 0)
   }
 })
