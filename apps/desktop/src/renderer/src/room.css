@@ -155,7 +155,7 @@
 .bots-main:has(> .web-pane.expanded) > :is(.bots-chat, .work-panel) { display: none; }
 .web-pane.closing { opacity: 0; pointer-events: none; transition: opacity var(--motion-slow) var(--ease); }
 .web-pane-grip { position: absolute; inset: 0 auto 0 -4px; z-index: 1; width: 8px; cursor: ew-resize; }
-.web-pane-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-window); }
+.web-pane-inner { container: web-pane / inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-window); }
 .web-pane .routine-submit { margin: 0 var(--space-3) 10px; }
 @container conversation (max-width: 979px) {
   .bots-main { flex-direction: column; }

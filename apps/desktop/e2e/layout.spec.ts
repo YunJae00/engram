@@ -164,6 +164,39 @@ test('one conversation fills the window at every width and its page opens beside
   }
 })
 
+test('the page address keeps room to read and type at every page pane width, with every control inside the pane', async () => {
+  const lane = `bot-${scout}`
+  for (const [width, held] of [[1440, 0], [1000, 380], [340, 0]] as const) {
+    await inRoom()
+    await page.setViewportSize({ width, height: 760 })
+    await page.evaluate((held) => held ? localStorage.setItem('engram.webpane.width', String(held)) : localStorage.removeItem('engram.webpane.width'), held)
+    await pageWork()
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+    await page.getByTestId('work-panel-bigger').click()
+    await expect(page.getByTestId('web-pane-stop')).toBeVisible()
+    await expect.poll(() => page.getByTestId('web-pane').evaluate((pane) => {
+      const bar = pane.querySelector('.web-pane-bar')!.getBoundingClientRect()
+      const input = pane.querySelector<HTMLInputElement>('[data-testid="live-address"]')!
+      const style = getComputedStyle(input)
+      const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const outside = [...pane.querySelectorAll('.web-pane-bar button, .web-pane-bar input')].filter((node) => {
+        const box = node.getBoundingClientRect()
+        return box.width < 1 || box.left < bar.left - 1 || box.right > bar.right + 1
+      }).length
+      return { room: room >= 200, outside }
+    })).toEqual({ room: true, outside: 0 })
+    await screenshot(`web-pane-address-${width}.png`)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
+    if (width >= 980) await page.getByTestId('web-pane-fold').click()
+    else {
+      await page.getByTestId('web-pane-expand').click()
+      await page.getByTestId('work-panel-close').click()
+    }
+    await expect(page.getByTestId('web-pane')).toHaveCount(0)
+  }
+  await page.evaluate(() => localStorage.removeItem('engram.webpane.width'))
+})
+
 test('the conversation shows one animated live line and no answer card while it works', async () => {
   await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })

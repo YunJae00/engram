@@ -33,4 +33,9 @@
 .web-pane-empty { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--bg-window); color: var(--text-2); font: var(--t-secondary); text-align: center; }
 .browser-start-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--fill-control); color: var(--text-2); }
 .web-pane-empty p { max-width: 260px; }
+@container web-pane (max-width: 559px) {
+  .web-pane-bar { flex-wrap: wrap; row-gap: var(--space-2); }
+  .browser-actions { margin-right: auto; }
+  .browser-address-field { order: 1; flex-basis: 100%; }
+}
 @media (prefers-reduced-motion: reduce) { .web-work-status, .live-dock-act { transition: none; } }
