@@ -20,7 +20,7 @@ export interface Transport {
   incoming(listener: (channel: Channel) => void): void
 }
 
-export const FRAME_BYTES = 65_536, HELLO_MS = 5_000, QUESTION_CHARS = 8_000, ANSWER_CHARS = 16_000, PIECE_CHARS = 10_000, JOINED_BYTES = 1_572_864, JOIN_MS = 30_000
+export const FRAME_BYTES = 65_536, HELLO_MS = 5_000, REPLY_MS = 10_000, QUESTION_CHARS = 8_000, ANSWER_CHARS = 16_000, PIECE_CHARS = 10_000, JOINED_BYTES = 1_572_864, JOIN_MS = 30_000
 const HELLO_TAG = 'engram-friend-hello-1'
 const KEPT_TASKS = 200
 
@@ -164,12 +164,13 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
   }
 
   const call = (method: string, params: Record<string, unknown>): Promise<Task> => new Promise((resolve, reject) => {
-    const id = ++lastCall
+    const id = ++lastCall, silent = setTimeout(() => channel.close(), REPLY_MS)
     calls.set(id, frame => {
+      clearTimeout(silent)
       const task = (frame['result'] as { task?: Task } | undefined)?.task
       if (task) { tasks.set(task.id, task); resolve(task) } else reject(new Error(String((frame['error'] as { message?: string } | undefined)?.message ?? 'No task')))
     })
-    void closed.then(() => { if (calls.delete(id)) reject(new Error('closed')) })
+    void closed.then(() => { clearTimeout(silent); if (calls.delete(id)) reject(new Error('closed')) })
     put(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
   })
 
