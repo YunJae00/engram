@@ -1,5 +1,5 @@
 import type { AgentTool } from './agent-loop.js'
-import { BOT_LABEL_CHARS, TINTS } from './bot-fields.js'
+import { BOT_LABEL_CHARS, cleanName, TINTS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot, type BotAvatar } from './bots.js'
 import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
@@ -58,7 +58,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       const renaming: { bot: Bot; name?: string; role?: string; how?: string; voice?: string }[] = []
       for (const row of rows(args['rename'])) {
         const from = said(row['who'], 60), bot = held.get(from)
-        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
+        const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
         if (!bot) { nobody(from); continue }
         if (!team.includes(bot)) { refused.push({ who: from, reason: 'This is one of the person\'s own chats, not a teammate.' }); continue }
         if (name && name !== from) {
@@ -80,7 +80,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       }
       const adding: { name: string; role: string; how: string; voice?: string; back?: Bot }[] = []
       for (const row of rows(args['add'])) {
-        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS)
+        const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS)
         if (!name || !role) throw new Error('add needs a name and a role for each teammate.')
         if (held.has(name)) { taken(name); continue }
         const back = gone.filter(one => one.name.trim() === name).at(-1)

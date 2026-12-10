@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, createPublicKey, diffieHellman, generateK
 import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
 import { isCharacterId, resolveCharacter } from './bot-character.js'
-import { isAvatarImage, isTint } from './bot-fields.js'
+import { cleanName, isAvatarImage, isTint } from './bot-fields.js'
 import type { Bot, BotAvatar } from './bots.js'
 import { ConnectorError } from './connectors.js'
 import type { InviteRefusal } from './friend-invite.js'
@@ -24,7 +24,7 @@ export interface Friend { id: string; key: string; name: string; bot: string; ow
 
 export const FRIEND_KEY = 'friend-identity'
 export const DEFAULT_RANGES = ['10.156.0.0/16']
-export const FRIENDS_MAX = 50, CARD_BOTS = 20, BOT_NAME_CHARS = 40, AVATAR_PART_MAX = 64, CARD_BYTES = 200_000
+export const FRIENDS_MAX = 50, CARD_BOTS = 20, AVATAR_PART_MAX = 64, CARD_BYTES = 200_000
 const BOT_ID = /^[\w-]{1,64}$/
 
 const friendsPath = (paths: VaultPaths) => join(paths.cache, 'friends.json')
@@ -74,7 +74,6 @@ export async function identity(secrets: FriendSecrets, make: boolean): Promise<I
   }
 }
 
-export const wireName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('') : ''
 
 const isFriend = (value: unknown): value is Friend => {
   const one = value as Friend | null
@@ -137,7 +136,7 @@ const wireAvatar = (value: unknown): BotAvatar | undefined => {
 }
 
 export function cardFor(friend: Pick<Friend, 'shows' | 'scopes'>, bots: readonly Pick<Bot, 'id' | 'name' | 'primary' | 'avatar'>[], box?: string): FriendCard {
-  return { ...box ? { box } : {}, bots: shownTo(friend, bots).slice(0, CARD_BOTS).map(bot => ({ id: bot.id, name: wireName(bot.name), ...bot.primary ? { lead: true as const } : {}, avatar: wireAvatar(bot.avatar) ?? { character: resolveCharacter(bot.id, bot.avatar) } })), scopes: friend.scopes.includes('work') ? ['work'] : [] }
+  return { ...box ? { box } : {}, bots: shownTo(friend, bots).slice(0, CARD_BOTS).map(bot => ({ id: bot.id, name: cleanName(bot.name), ...bot.primary ? { lead: true as const } : {}, avatar: wireAvatar(bot.avatar) ?? { character: resolveCharacter(bot.id, bot.avatar) } })), scopes: friend.scopes.includes('work') ? ['work'] : [] }
 }
 
 export function readFriendCard(value: unknown): FriendCard | undefined {
@@ -145,7 +144,7 @@ export function readFriendCard(value: unknown): FriendCard | undefined {
   if (!Array.isArray(bots) || bots.length > CARD_BOTS || !Array.isArray(scopes) || JSON.stringify(value).length > CARD_BYTES) return undefined
   const read: FriendBot[] = []
   for (const one of bots as Record<string, unknown>[]) {
-    const id = one?.['id'], name = wireName(one?.['name']), avatar = wireAvatar(one?.['avatar'])
+    const id = one?.['id'], name = cleanName(one?.['name']), avatar = wireAvatar(one?.['avatar'])
     if (typeof id !== 'string' || !BOT_ID.test(id) || !name || read.some(bot => bot.id === id)) return undefined
     read.push({ id, name, ...one['lead'] === true && !read.some(bot => bot.lead) ? { lead: true as const } : {}, ...avatar ? { avatar } : {} })
   }

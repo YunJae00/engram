@@ -106,6 +106,7 @@ export {
   recordFacts,
   rememberPrompt,
   recallFacts,
+  shownFacts,
   REMEMBER_SCHEMA,
   type BotFact,
 } from './bot-memory.js'
@@ -161,7 +162,7 @@ export { heldForPerson, jobEnded, LEFT_FOR_PERSON, sent, typedFor, typedUnsent, 
 export * from './connectors.js'
 export * from './friends.js'
 export * from './friend-invite.js'
-export { isAvatarImage } from './bot-fields.js'
+export { isAvatarImage, BOT_NAME_CHARS } from './bot-fields.js'
 export * from './friend-link.js'
 export * from './friend-tools.js'
 export * from './friend-exchange.js'

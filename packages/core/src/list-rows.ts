@@ -1,5 +1,6 @@
 import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
+import { isUntitledBotName } from './untitled-bot.js'
 
 export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
@@ -19,6 +20,7 @@ export interface ListRow {
   saying?: string
   failed?: true
   primary?: true
+  untitled?: true
   role?: string
   avatar?: BotAvatar
   owner?: string
@@ -64,7 +66,7 @@ export function listRows(input: ListInput): ListRows {
   const ids = new Set<string>()
   const bots = input.bots.filter(bot => { if (ids.has(bot.id)) return false; ids.add(bot.id); return true })
   const ordered = [...bots].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || a.createdAt.localeCompare(b.createdAt))
-  const mine = ordered.map(bot => ({ ...row(bot.id, 'bot', bot.name, bot.turns, input), ...bot.primary ? { primary: true as const } : {}, ...bot.role?.trim() ? { role: bot.role.trim() } : {}, ...bot.avatar ? { avatar: bot.avatar } : {} }))
+  const mine = ordered.map(bot => ({ ...row(bot.id, 'bot', bot.name, bot.turns, input), ...bot.primary ? { primary: true as const } : {}, ...isUntitledBotName(bot.name.trim()) ? { untitled: true as const } : {}, ...bot.role?.trim() ? { role: bot.role.trim() } : {}, ...bot.avatar ? { avatar: bot.avatar } : {} }))
   const byFriend = new Map<string, ListFriend[]>()
   for (const one of input.friends) byFriend.set(one.friend, [...byFriend.get(one.friend) ?? [], one])
   const friends = [...byFriend].map(([friend, list]) => ({ friend, owner: list[0]!.owner.trim() || list[0]!.name, list })).sort((a, b) => a.owner.localeCompare(b.owner, 'ko') || a.friend.localeCompare(b.friend)).map(({ friend, owner, list }) => ({
