@@ -40,7 +40,7 @@ const followedUp = (messages: readonly BotMessage[], index: number): boolean => 
 }
 
 const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
-  messages.map((message, index) => index === pending || (pending < 0 && message.by && message.streaming) ? 'pending'
+  messages.map((message, index) => index === pending || (message.by && message.streaming) ? 'pending'
     : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
 const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {

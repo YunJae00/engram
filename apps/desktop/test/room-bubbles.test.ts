@@ -73,7 +73,7 @@ it('the reply being made is one live line with dots and a step word under one av
   expect(count(written, 'class="bubble-msg assistant"')).toBe(1)
 })
 
-it('every way a reply can be pending draws exactly one avatar and one typing card in its run, and no speaker row without a bubble', async () => {
+it('every way a reply can be pending draws exactly one avatar and one typing card in the run of each bot at work, and no speaker row without a bubble', async () => {
   const mate = { id: 'bot-mate', name: '서연' }
   const states: Record<string, (store: ReturnType<typeof createBotThreads>, id: string) => void | Promise<void>> = {
     'just sent': (store, id) => { store.begin(id, '창고 재고 세어 줘') },
@@ -99,11 +99,14 @@ it('every way a reply can be pending draws exactly one avatar and one typing car
     const thread = store.thread(id)
     expect(thread.busy, name).toBe(true)
     const html = render(thread.messages, thread.busy)
-    expect(count(html, 'data-testid="bots-typing"'), name).toBe(1)
-    expect(count(html, 'role="status"'), name).toBe(1)
-    const run = html.slice(html.lastIndexOf('data-testid="bubble-speaker"'))
-    expect(count(run, 'class="avatar"'), name).toBe(1)
-    expect(count(run, 'data-testid="bots-typing"'), name).toBe(1)
+    const working = new Set(thread.messages.filter(message => message.streaming && message.by).map(message => message.by!.id)).size + 1
+    expect(count(html, 'data-testid="bots-typing"'), name).toBe(working)
+    expect(count(html, 'role="status"'), name).toBe(working)
+    const runs = html.split('data-testid="bubble-speaker"').slice(-working)
+    for (const run of runs) {
+      expect(count(run, 'class="avatar"'), name).toBe(1)
+      expect(count(run, 'data-testid="bots-typing"'), name).toBe(1)
+    }
     for (const turn of html.split('<div class="bubble-turn theirs').slice(1)) if (turn.includes('data-testid="bubble-speaker"')) expect(turn, name).toMatch(/class="(bubble-msg|activity-line)/)
   }
 })

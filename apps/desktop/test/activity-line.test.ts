@@ -204,6 +204,22 @@ describe('the live activity line', () => {
     expect(text(draw(store))).not.toContain('구청 공지부터 볼게요.')
   })
 
+  it('gives every bot working at once its own line under its name, never its sentence, while the room\'s own bot works too', async () => {
+    const store = working(), mates = [{ id: 'bot-river', name: '강' }, { id: 'bot-hill', name: '언덕' }]
+    for (const mate of mates) {
+      store.handleEvent({ type: 'chat:token', channel, by: mate, text: `${mate.name} 쪽 자료부터 모을게요.` })
+      store.handleEvent({ type: 'chat:token', channel, by: mate, text: '', reset: true })
+    }
+    expect(store.thread(id).busy).toBe(true)
+    const html = draw(store)
+    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(3))
+    for (const mate of mates) expect(text(html)).toContain(mate.name)
+    for (const hidden of [ack, ...narration, ...mates.map(mate => `${mate.name} 쪽 자료부터 모을게요.`)]) expect(html).not.toContain(hidden)
+    store.handleEvent({ type: 'chat:done', channel, by: mates[0], text: '강 쪽은 세 건이에요.' })
+    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(2))
+    expect(text(draw(store))).toContain('강 쪽은 세 건이에요.')
+  })
+
   it('names the page the bot is on, from an address or a title, also while it reads the page it opened', async () => {
     const store = createBotThreads()
     store.begin(id, '다음 주 회의 일정 봐줘')
