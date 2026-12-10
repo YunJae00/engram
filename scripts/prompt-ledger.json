@@ -1267,6 +1267,10 @@
       "calls": 1,
       "owner": "carrier"
     },
+    "packages/core/src/engine/types.ts#collectText": {
+      "calls": 1,
+      "owner": "carrier"
+    },
     "packages/core/src/jobs/runner.ts#JobRunner": {
       "calls": 1,
       "owner": "step3-pgen-g"
