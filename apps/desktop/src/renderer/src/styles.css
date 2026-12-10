@@ -151,7 +151,6 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .mirror-screen canvas { width: 100%; height: 100%; object-fit: contain; }
 .mirror-screen canvas:not([data-painted]) { visibility: hidden; }
 .mirror-waiting { position: absolute; inset: auto; }
-.bots-work-lines { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .routine-submit {
   display: flex; flex-direction: column; gap: 8px;
   border: 1px solid var(--danger-text); border-radius: var(--radius-box); padding: 10px 12px;
