@@ -119,7 +119,7 @@ test('a reload keeps every chat, a new bot shows its room in the same window wit
   await screenshot('ui-settings.png', list)
   await list.getByRole('button', { name: 'Close settings', exact: true }).click()
   await expect(list.getByTestId('settings-view')).toHaveCount(0)
-  expect((await list.evaluate(() => window.engram.settingsGet())).computerUse).toBe(true)
+  expect(await list.evaluate(() => window.engram.settingsGet())).not.toHaveProperty('computerUse')
 })
 test('the room composer offers no model choice and stays inside the room at every window size', async () => {
   page = await roomWindow(app, deployId)

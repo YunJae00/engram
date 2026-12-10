@@ -109,13 +109,13 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
   }
   return [
     {
-      name: 'excel_workbooks',
+      name: 'excel_workbooks', acts: false,
       description: 'List the workbooks open in Excel, with their sheets and which one is active. No arguments.',
       argsSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: (args, context) => { if (!plain(args) || Object.keys(args).length) return Promise.resolve('excel_workbooks takes no arguments.'); return call('excel.workbooks', {}, context) },
     },
     {
-      name: 'excel_read',
+      name: 'excel_read', acts: false,
       description: 'Read up to 4000 cells of a named workbook and sheet in Excel, or list the open workbooks and their sheets when no workbook is given. Returns the cell values.',
       argsSchema: { type: 'object', additionalProperties: false, properties: { range: { type: 'string' }, workbook: { type: 'string' }, sheet: { type: 'string' } } },
       run: (args, context) => {
@@ -129,7 +129,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'excel_write',
+      name: 'excel_write', acts: true,
       description: 'Write cells, formats and charts to a named sheet of a workbook open in Excel, or to a new workbook. Saved only when save or saveAs says so. Returns the workbook and sheet written.',
       argsSchema: {
         type: 'object', additionalProperties: false, required: ['cells', 'workbook', 'sheet'],
@@ -168,7 +168,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'outlook_mail',
+      name: 'outlook_mail', acts: false,
       description: 'List recent mail in an Outlook folder, optionally only mail matching search words. Returns each mail with an ID.',
       argsSchema: { type: 'object', additionalProperties: false, properties: { folder: { type: 'string' }, search: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
       run: (args, context) => {
@@ -181,7 +181,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'outlook_read',
+      name: 'outlook_read', acts: false,
       description: 'Read one mail in full by its id from the mail list. Attached files come back with a saved path each.',
       argsSchema: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string' } } },
       run: (args, context) => {
@@ -191,7 +191,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'outlook_draft',
+      name: 'outlook_draft', acts: true,
       description: 'Write a mail as a draft and open it in Outlook for the person to read and send. Never sends. A reply takes the ID of the mail it answers. Returns the draft.',
       argsSchema: {
         type: 'object', additionalProperties: false, required: ['body'],
@@ -208,7 +208,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'outlook_calendar',
+      name: 'outlook_calendar', acts: false,
       description: 'List the person\'s Outlook calendar for 1 to 60 days starting at a date, today by default. Returns the events.',
       argsSchema: { type: 'object', additionalProperties: false, properties: { days: { type: 'integer', minimum: 1, maximum: 60 }, from: { type: 'string' } } },
       run: (args, context) => {
@@ -220,7 +220,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'word_write',
+      name: 'word_write', acts: true,
       description: 'Build a Word file from blocks in order: titles, headings, paragraphs, lists, tables and page breaks. Saved with the chat\'s outputs and attached; Word is not opened. Returns the saved file and any problems found.',
       argsSchema: {
         type: 'object', additionalProperties: false, required: ['blocks'],
@@ -272,7 +272,7 @@ export function officeTools(courier: OfficeCourier): AgentTool[] {
       },
     },
     {
-      name: 'ppt_build',
+      name: 'ppt_build', acts: true,
       description: 'Build a PowerPoint file from slides, each with a title and optional subtitle, bullets, table, chart and notes. Saved with the chat\'s outputs and attached. Returns the saved file and any problems found.',
       argsSchema: {
         type: 'object', additionalProperties: false, required: ['slides'],

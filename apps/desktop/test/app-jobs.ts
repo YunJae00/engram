@@ -84,7 +84,7 @@ export interface AppWorld {
   engine: Engine
   jobs: ToolSessionJob[]
   team: ReturnType<typeof import('../src/main/team-runner.js')['teamRunner']>
-  toolSet(input: { channel: string; native: ToolSessionJob['native']; computerUse: boolean; attachments: Attachments; primary?: boolean; named?: string }): Promise<AgentTool[]>
+  toolSet(input: { channel: string; native: ToolSessionJob['native']; attachments: Attachments; primary?: boolean; named?: string }): Promise<AgentTool[]>
 }
 
 export async function appWorld(engineId: EngineId, root: string): Promise<AppWorld> {
@@ -135,7 +135,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', toolsFor: lane => toolSet({ ...input, channel: lane, native: undefined }) }, changed: () => undefined },
-      apps: { desk: appDesk, office: appOffice, consent: { enabled: async () => input.computerUse, enable: async () => undefined, ask: async () => 'cancel' } },
+      apps: { desk: appDesk, office: appOffice, ask: async () => 'cancel' },
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.named ?? '' },
       friends: { desk: friends, named: () => input.named ?? '' },
     })
@@ -143,7 +143,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   return { engineId, root, paths, ctx, bot, channel: `bot-${bot.id}`, engine, jobs, team, toolSet }
 }
 
-export interface LeadScene { message?: string; computerUse?: boolean; history?: HistoryTurn[]; attachments?: Attachments; report?: DelegatedTask }
+export interface LeadScene { message?: string; history?: HistoryTurn[]; attachments?: Attachments; report?: DelegatedTask }
 
 export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promise<{ job: ToolSessionJob }> {
   const core = await import('core')
@@ -161,7 +161,6 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const message = report ? core.continuationPrompt(report, 'report') : scene.message ?? GREETING
   const history = scene.history ?? []
   const attachments = scene.attachments ?? { context: '', paths: [], evidencePaths: [], tools: [] }
-  const computerUse = scene.computerUse === true
   await core.syncPersonNote(paths)
   const memory = [await workGuide(paths), await workMapShortcuts(ctx), taskRecall(ctx.store, message)].filter(Boolean).join('\n\n')
   const onScreen = screenLine({ on: false }, undefined)
@@ -169,7 +168,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const named = [message, ...history.filter(one => one.role === 'user').map(one => one.text)].join('\n')
   const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
   const earlierOutputs = await linkedOutputs(artifactDirectory(paths), history)
-  const everyTool = await world.toolSet({ channel, native, computerUse, attachments, primary: bot.primary === true, named })
+  const everyTool = await world.toolSet({ channel, native, attachments, primary: bot.primary === true, named })
   const handedBack = core.employeesAnswer(report)
   const from = world.jobs.length
   await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, {
@@ -190,7 +189,7 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   const created = await core.createTask(paths, ask, bot.id)
   await core.updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
   const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
-  const tools = await world.toolSet({ channel, native, computerUse: false, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true, named: ask })
+  const tools = await world.toolSet({ channel, native, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true, named: ask })
   const from = world.jobs.length
   await core.teamTool(paths, () => undefined).run({ add: [{ name: 'Haneul', role: 'research' }, { name: 'Doyun', role: 'spreadsheets' }, { name: 'Bora', role: 'copy' }] }, { task: '' })
   await tools.find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }, { who: 'Doyun', brief: '피그마 새 기능 표를 엑셀 파일로 만들기', make: true }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기', after: 'Haneul' } }, { task: ask })

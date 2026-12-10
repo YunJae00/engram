@@ -212,7 +212,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const compactPage = pageDelta()
   const plan = taskPlan(steps, options.plan, options.onPlan)
   const collection = collectionProgress(steps)
-  const tools = [...deps.tools, ...(browser ? [collection.tool] : []), ...(planned && desktop ? [plan.tool] : [])]
+  const tools = [...deps.tools, ...(browser ? [collection.tool] : []), ...(planned && deps.tools.some(tool => isDesktopTool(tool.name) && tool.acts !== false) ? [plan.tool] : [])]
   const allowance = () => Math.min(options.maxCalls ?? 120, 120, baseCalls + plan.completed() * 20)
   const started = Date.now()
   let working = started

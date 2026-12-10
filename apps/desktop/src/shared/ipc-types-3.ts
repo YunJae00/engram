@@ -136,7 +136,6 @@ export interface AppSettingsDto {
   agentBrowser?: string
   claudeModel?: string
   codexModel?: string
-  computerUse?: boolean
   workMap?: boolean
   workFiles?: boolean
   workApps?: boolean

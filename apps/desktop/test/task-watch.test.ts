@@ -16,7 +16,7 @@ vi.mock('../src/main/notification-watch.js', () => ({ peekToasts: mocks.notifica
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.settings.mockResolvedValue({ computerUse: true, appsOff: [] })
+  mocks.settings.mockResolvedValue({ appsOff: [] })
   mocks.run.mockResolvedValue(JSON.stringify({ items: [{ id: 'mail-1' }] }))
   mocks.tools.mockReturnValue([{ name: 'outlook_mail', run: mocks.run }])
 })
@@ -46,10 +46,8 @@ it('only calls a read-only listing, preserving its arguments and timeout', async
   expect(mocks.run).not.toHaveBeenCalled()
 })
 
-it('does not read when app work or Outlook is off, or its tool is unavailable', async () => {
-  mocks.settings.mockResolvedValueOnce({ computerUse: false, appsOff: [] })
-  expect(await peekWatch(PATHS, { tool: 'outlook_mail', args: {} })).toBeNull()
-  mocks.settings.mockResolvedValueOnce({ computerUse: true, appsOff: [{ app: 'olk', label: 'Outlook' }] })
+it('does not read when Outlook is kept out of reach, or its tool is unavailable', async () => {
+  mocks.settings.mockResolvedValueOnce({ appsOff: [{ app: 'olk', label: 'Outlook' }] })
   expect(await peekWatch(PATHS, { tool: 'outlook_mail', args: {} })).toBeNull()
   mocks.tools.mockReturnValueOnce([])
   expect(await peekWatch(PATHS, { tool: 'outlook_mail', args: {} })).toBeNull()

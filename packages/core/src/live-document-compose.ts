@@ -10,7 +10,7 @@ const box = { type: 'object', additionalProperties: false, required: ['text', 'x
 
 export function liveDocumentCompose(run: (args: Record<string, unknown>, context: AgentToolContext) => Promise<string>): AgentTool {
   return {
-    name: 'compose_live_document',
+    name: 'compose_live_document', acts: true,
     description: 'Add content to the open document after reading it: slides of text boxes, styled paragraphs, or formatting for the cells just read. Sizes are in points of the page read. Returns what was added.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['snapshot'], properties: {
       snapshot: { type: 'string', pattern: '^[a-f0-9]{32}$' },

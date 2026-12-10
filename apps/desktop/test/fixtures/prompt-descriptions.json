@@ -94,7 +94,7 @@
       87
     ],
     "build": [
-      188
+      217
     ],
     "collect_results": [
       168
@@ -193,13 +193,13 @@
       201
     ],
     "ppt_read": [
-      171
+      164
     ],
     "ppt_edit": [
       188
     ],
     "word_read": [
-      171
+      164
     ],
     "word_edit": [
       188
@@ -341,8 +341,8 @@
     "outlook_calendar": "List the person's Outlook calendar for 1 to 60 days starting at a date, today by default. Returns the events.",
     "word_write": "Build a Word file from blocks in order: titles, headings, paragraphs, lists, tables and page breaks. Saved with the chat's outputs and attached; Word is not opened. Returns the saved file and any problems found.",
     "ppt_build": "Build a PowerPoint file from slides, each with a title and optional subtitle, bullets, table, chart and notes. Saved with the chat's outputs and attached. Returns the saved file and any problems found.",
-    "word_read": "Read a .docx file that is open in its app, by file path, unsaved edits included. Returns its text and a revision ID for editing. A file too large to read whole is refused.",
-    "ppt_read": "Read a .pptx file that is open in its app, by file path, unsaved edits included. Returns its text and a revision ID for editing. A file too large to read whole is refused.",
+    "word_read": "Read a .docx file that is open in its app, by file path, unsaved edits included. Returns the file's text and a revision ID for editing; too large a file is refused.",
+    "ppt_read": "Read a .pptx file that is open in its app, by file path, unsaved edits included. Returns the deck's text and a revision ID for editing; too large a deck is refused.",
     "word_edit": "Edit a .docx file that is open in its app, using the revision ID from its last read. Changes stay unsaved unless save or saveAs is given. Returns what changed; a stale revision is refused.",
     "ppt_edit": "Edit a .pptx file that is open in its app, using the revision ID from its last read. Changes stay unsaved unless save or saveAs is given. Returns what changed; a stale revision is refused.",
     "reveal": "Open the folded part of the open page that holds the given words, such as a closed section or an unselected tab. Returns what came into view.",

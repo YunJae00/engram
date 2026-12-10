@@ -27,7 +27,7 @@ beforeAll(async () => {
   freezeDate()
   root = await scratchRoot('tool-contract')
   const world = await appWorld('claude', root)
-  const menu: Listed[] = [...(await appLeadJob(world, { computerUse: true })).job.tools, ...sessionShape({ engine: { id: 'claude' } as Engine, tools: await world.toolSet({ channel: world.channel, native: undefined, computerUse: true, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true }) }).tools, ...pageTools({}, stub()), ...desktopTools(stub()), ...evidenceTools(stub()), ...(MEMORY_MCP_TOOLS as unknown as Listed[])]
+  const menu: Listed[] = [...(await appLeadJob(world)).job.tools, ...sessionShape({ engine: { id: 'claude' } as Engine, tools: await world.toolSet({ channel: world.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true }) }).tools, ...pageTools({}, stub()), ...desktopTools(stub()), ...evidenceTools(stub()), ...(MEMORY_MCP_TOOLS as unknown as Listed[])]
   for (const tool of menu) if (!tools.has(tool.name)) tools.set(tool.name, tool as AgentTool)
 }, 120_000)
 afterAll(async () => { vi.useRealTimers(); await rm(root, { recursive: true, force: true }) })

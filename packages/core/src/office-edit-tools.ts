@@ -41,8 +41,8 @@ export function officeEditTools(courier: OfficeCourier): AgentTool[] {
     const target = { file: { type: 'string' } }
     const identity = (path: string) => `${app}:${path.startsWith('/') ? path : path.toLowerCase()}`
     return [{
-      name: `${app}_read`,
-      description: `Read a ${app === 'ppt' ? '.pptx' : '.docx'} file that is open in its app, by file path, unsaved edits included. Returns its text and a revision ID for editing. A file too large to read whole is refused.`,
+      name: `${app}_read`, acts: false,
+      description: `Read a ${app === 'ppt' ? '.pptx' : '.docx'} file that is open in its app, by file path, unsaved edits included. Returns the ${app === 'ppt' ? 'deck' : 'file'}'s text and a revision ID for editing; too large a ${app === 'ppt' ? 'deck' : 'file'} is refused.`,
       argsSchema: { type: 'object', additionalProperties: false, required: ['file'], properties: target },
       async run(args, context) {
         if (!object(args)) throw new Error('Supply a file.')
@@ -58,7 +58,7 @@ export function officeEditTools(courier: OfficeCourier): AgentTool[] {
         return JSON.stringify(result)
       },
     }, {
-      name: `${app}_edit`,
+      name: `${app}_edit`, acts: true,
       description: `Edit a ${app === 'ppt' ? '.pptx' : '.docx'} file that is open in its app, using the revision ID from its last read. Changes stay unsaved unless save or saveAs is given. Returns what changed; a stale revision is refused.`,
       argsSchema: { type: 'object', additionalProperties: false, required: ['file', 'revision', 'edits'], properties: {
         ...target, revision: { type: 'string', pattern: '^[a-f0-9]{32}$' }, save: { type: 'boolean' }, saveAs: { type: 'string' },

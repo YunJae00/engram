@@ -4,7 +4,7 @@ import type { AuditEntry } from './audit-log.js'
 export const PREFERENCE_ACTIONS = [
   'auto_start', 'app_activity', 'learn_places', 'learn_files', 'learn_apps', 'rescan_work', 'app',
   'review_rules', 'ask_first', 'auto_allow', 'activity_log', 'export_logs',
-  'backup_connect', 'backup_disconnect', 'backup_now', 'backup_auto', 'computer_control', 'theme',
+  'backup_connect', 'backup_disconnect', 'backup_now', 'backup_auto', 'theme',
 ] as const
 type PreferenceAction = typeof PREFERENCE_ACTIONS[number]
 export interface PreferenceAsk { do: PreferenceAction; on?: boolean; name?: string }
@@ -27,7 +27,6 @@ export interface PreferenceHost {
     now(): Promise<void>
     auto(on: boolean): Promise<void>
   }
-  stopComputerControl(): void
   theme(theme: 'system' | 'light' | 'dark'): Promise<void>
 }
 
@@ -136,10 +135,6 @@ async function apply(host: PreferenceHost, ask: PreferenceAsk, now: Date): Promi
       await host.backup.auto(on)
       return on ? '자동 백업을 켰어요.' : '자동 백업을 껐어요.'
     }
-    case 'computer_control':
-      if (on) return '앱을 직접 다뤄야 할 때 그때 한 번 여쭤볼게요.'
-      host.stopComputerControl()
-      return '컴퓨터 제어를 멈췄어요.'
     case 'theme': {
       const theme = name === 'dark' || name === 'light' ? name : 'system'
       await host.theme(theme)
