@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { addBotTask, createBot, initVault, loadBots, readRuns, type VaultPaths } from 'core'
+import { addBotTask, createBot, initVault, listTasks, loadBots, readRuns, updateTask, type VaultPaths } from 'core'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
 import { watchKeys } from '../src/main/task-watch.js'
@@ -324,6 +324,34 @@ describe('a watched schedule: the person sees the words they saved, the model re
     await writeFile(join(paths.workspace, '스캔본', '임대차 계약 사본.pdf'), '')
     const context = await scheduledRun(paths, '스캔본 폴더 새 파일 정리해줘', { tool: 'files', args: { folder: '스캔본' } }, watch => peekFiles(paths, watch.args['folder']))
     expect(context).toContain('- 임대차 계약 사본.pdf')
+  })
+
+  it('every later turn of the watched run, continued, answered or after a restart, still reads each new mail\'s sender and subject', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '하람' })
+    await addBotTask(paths, bot.id, { name: '메일', goal: '거래처 메일 오면 답장 초안 잡아줘', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 9, minute: 0 }, watch: { tool: 'outlook_mail', args: { folder: 'inbox' } }, seen: ['before'] }, new Date(2026, 7, 27, 8, 0))
+    const script = async (_request: unknown, turn: number) => turn === 1 ? { ...done('초안 하나 잡는 중이에요.', 1), unfinished: true, unfinishedReason: 'Second draft not written yet' } : turn === 2 ? { answer: '두 번째 건은 회신할까요?', asked: true, unfinished: false, steps: 1 } : done('초안 두 개 잡았어요.', 1)
+    const t = await setup(script, undefined, paths)
+    const finishing: Promise<void>[] = []
+    const runPrompt = async (run: ScheduledRun) => ({ ok: true as const, ended: t.runner.chat({ engineId: '', botId: run.room, channel: `bot-${run.room}`, message: run.goal, history: [], scheduled: true, ...(run.context ? { context: run.context } : {}) }).then((): RunEnd => ({ state: 'done' })) })
+    await standingTick({ paths, runRoutine: async () => ({ ok: true }), runPrompt, peek: async () => watchKeys(JSON.stringify({ messages: inbox })), now: () => new Date(2026, 7, 27, 9, 2), track: finish => finishing.push(finish) })
+    await Promise.all(finishing)
+    await t.settle('waiting')
+    await t.runner.chat({ engineId: '', botId: bot.id, channel: `bot-${bot.id}`, message: '응 둘 다', history: [] })
+    const [task] = await listTasks(paths)
+    await updateTask(paths, task!.id, one => { one.state = 'running' })
+    const reopened = await setup(async () => done('다시 이어서 마쳤어요.', 1), undefined, paths)
+    await reopened.runner.resume()
+    await vi.waitFor(() => expect(reopened.sent).toHaveLength(1))
+    const turns = [...t.sent, ...reopened.sent]
+    expect(turns).toHaveLength(4)
+    for (const { request, extra } of turns) {
+      expect(request.message).not.toMatch(FENCE)
+      for (const mail of inbox) {
+        expect(extra?.context).toContain(mail.subject)
+        expect(extra?.context).toContain(mail.from)
+      }
+    }
   })
 
   it('a long or many-field item is cut to a short summary next to its key', () => {

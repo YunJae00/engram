@@ -100,6 +100,7 @@ export interface DelegatedTask {
   awaitingEmployees?: boolean
   record?: JobRecord
   scheduled?: true
+  context?: string
   answered?: true
 }
 
