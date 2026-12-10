@@ -4,6 +4,7 @@ import type { BrowserTabDto } from '../shared/types.js'
 import { lanePage, lanePages, watchAgentPages } from './agent-browser.js'
 import { broadcast } from './engine-health.js'
 import { refreshNativeLayout } from './native-layout.js'
+import { requestFrame } from './stalled-scripts.js'
 
 const ids = new WeakMap<Page, string>()
 const titles = new WeakMap<Page, { url: string; title: string }>()
@@ -32,7 +33,7 @@ export function registerBrowserTabs(): void {
           titles.set(page, { url, title: value }); changed(lane)
         } catch {}
       }
-      const ownNavigation = (request: Request) => request.isNavigationRequest() && request.frame() === page.mainFrame()
+      const ownNavigation = (request: Request) => request.isNavigationRequest() && requestFrame(request) === page.mainFrame()
       const settled = () => { if (loading.delete(page)) changed(lane); void title() }
       page.on('request', request => { if (ownNavigation(request) && !loading.has(page)) { loading.add(page); changed(lane) } })
       page.on('requestfailed', request => { if (ownNavigation(request)) settled() })

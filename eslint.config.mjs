@@ -77,15 +77,18 @@ const KOREAN_TODAY = [
 ]
 const HANGUL = '/[가-힣]/'
 const PRODUCT_CODE = ['apps/desktop/src/main/**/*.{ts,tsx,mts}', 'packages/core/src/**/*.{ts,tsx,mts}']
-const JSON_STATE = [{
+const PRODUCT_RULES = [{
   selector: "CallExpression:matches([callee.name=/^writeFile(Sync)?$/], [callee.property.name=/^writeFile(Sync)?$/]) > CallExpression.arguments[callee.object.name='JSON'][callee.property.name='stringify']",
   message: 'Write JSON state through writeJsonFile: it queues writes per file and renames a finished temp file into place.',
+}, {
+  selector: "CallExpression[callee.property.name='frame'][arguments.length=0]",
+  message: 'Read a request frame through requestFrame: Request.frame() throws for a navigation that has no frame yet and for worker requests.',
 }]
 
 const jsonState = {
   files: PRODUCT_CODE,
   ignores: ['**/*.test.ts', 'apps/desktop/src/main/approvals.ts'],
-  rules: { 'no-restricted-syntax': ['error', ...JSON_STATE] },
+  rules: { 'no-restricted-syntax': ['error', ...PRODUCT_RULES] },
 }
 
 const koreanInCode = {
@@ -96,7 +99,7 @@ const koreanInCode = {
       { selector: `Literal[regex.pattern=${HANGUL}]`, message: KOREAN_IN_CODE },
       { selector: `Literal[value=${HANGUL}]`, message: KOREAN_IN_CODE },
       { selector: `TemplateElement[value.raw=${HANGUL}]`, message: KOREAN_IN_CODE },
-      ...JSON_STATE,
+      ...PRODUCT_RULES,
     ],
   },
 }

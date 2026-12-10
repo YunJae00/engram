@@ -46,3 +46,19 @@ test('a page the bot navigates shows as loading from the main-frame request unti
     expect(loading()).toBe(false)
   }
 })
+
+test('a navigation whose frame is not attached yet neither throws nor marks the page loading, and the next real one still does', () => {
+  const frame = {}
+  const page = Object.assign(new EventEmitter(), { url: () => 'https://harbor.example/boats', title: async () => 'Boats', isClosed: () => false, mainFrame: () => frame })
+  mocks.pages = [page]
+  mocks.selected = page
+  registerBrowserTabs()
+  ;(mocks.watch as (page: unknown, lane: string) => void)(page, 'one')
+  const loading = () => (mocks.broadcast.mock.calls.at(-1)![0] as { tabs: { loading: boolean }[] }).tabs[0]!.loading
+  const detached = { isNavigationRequest: () => true, frame: () => { throw new Error('frame not attached') } }
+  expect(() => page.emit('request', detached)).not.toThrow()
+  expect(() => page.emit('requestfailed', detached)).not.toThrow()
+  expect(loading()).toBe(false)
+  page.emit('request', { isNavigationRequest: () => true, frame: () => frame })
+  expect(loading()).toBe(true)
+})
