@@ -166,14 +166,13 @@ export function taskRunner(deps: {
           continuations.set(id, { count, reason })
           logTask(t, `Continuing unfinished work (${count}/${AUTO_CONTINUE_MAX})`)
         }
-      } else if (!outcome.answer.trim() && t.scheduled) { t.state = 'done'; continuations.delete(id); logTask(t, 'Done; nothing new to tell.') }
-      else if (!outcome.answer.trim()) { t.state = 'failed'; logTask(t, ENDED_LOG) }
+      } else if (!outcome.answer.trim() && !t.scheduled) { t.state = 'failed'; logTask(t, ENDED_LOG) }
       else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
       else if (backgroundOpen(t) || (reports.has(id) && !t.team?.lateDone) || lateOwed(t)) {
         t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
         if (lateOwed(t) && !backgroundOpen(t)) reports.set(id, channelOf(t))
       }
-      else { t.state = 'done'; continuations.delete(id); logTask(t, 'Done') }
+      else { t.state = 'done'; continuations.delete(id); logTask(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.') }
     }, t => t.state === 'failed' && !outcome?.errored && !outcome?.answer.trim() ? {} : undefined)
     return after
   }

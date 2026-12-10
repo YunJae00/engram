@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { listTasks, recordPlaybook } from 'core'
+import { listTasks, recordPlaybook, updateTask, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 
 it('starts scheduled work from a saved route and explicitly waits for expired login', async () => {
@@ -25,4 +25,20 @@ it('a scheduled run that says nothing ends done with no notice, while one that a
   expect(t.notified).toEqual(['done: 택배 온 거 있어?'])
   await t.runner.chat({ botId: 'bot-2', engineId: '', message: '우편함 정리해줘', history: [] })
   expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
+})
+
+it('a scheduled run that says nothing but handed work to a teammate waits for it, and the teammate\'s result is told then', async () => {
+  const member: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하린', brief: '이번 주 새 공지 모으기', botId: 'harin', lookup: true, background: true, state: 'working', sessionKey: 'team-x-m1', hiredAt: new Date().toISOString() }
+  const t = await setup(async (_request, turn, extra) => {
+    if (turn === 1) { await updateTask(t.paths, (await listTasks(t.paths)).at(-1)!.id, job => { job.team = { members: [member], hires: 1, maxHires: 8, maxDepth: 3, big: false } }); return done('') }
+    return extra?.report ? done('하린이 공지 두 건을 모았어요.') : undefined
+  })
+  await t.runner.chat({ botId: 'bot-1', engineId: '', message: '학교 홈페이지 새 공지 모아줘', history: [], scheduled: true })
+  expect((await listTasks(t.paths)).at(-1)).toMatchObject({ state: 'waiting', awaitingEmployees: true })
+  expect(t.notified).toEqual([])
+  const id = (await listTasks(t.paths)).at(-1)!.id
+  await updateTask(t.paths, id, job => { Object.assign(job.team!.members[0]!, { state: 'done', result: '공지 두 건 https://school.example/notice' }) })
+  await t.runner.report(id, 'bot-bot-1')
+  expect((await listTasks(t.paths)).at(-1)).toMatchObject({ state: 'done', result: '하린이 공지 두 건을 모았어요.' })
+  expect(t.notified).toEqual(['done: 학교 홈페이지 새 공지 모아줘'])
 })
