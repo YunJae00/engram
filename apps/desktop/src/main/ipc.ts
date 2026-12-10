@@ -1347,11 +1347,8 @@ export function registerIpc(ctx: VaultContext): void {
     const channel = request.channel ?? 'panel'
     const bot = (await loadBots(paths)).find((b) => b.id === request.botId)
     if (!bot) throw new Error('This chat has no bot.')
-    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? titleFromMessage(request.message) : null
-    if (firstTitle) {
-      await renameBot(paths, bot.id, firstTitle)
-      broadcast({ type: 'bots:changed' })
-    }
+    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? await renameBot(paths, bot.id, titleFromMessage(request.message)) : undefined
+    if (firstTitle) broadcast({ type: 'bots:changed' })
     await rememberSelections([channel])
     const recordAsk = async (): Promise<void> => {
       if (recovery || turn?.quiet || recordedRequests.has(request) || storedUnread(channel, request.message)) return

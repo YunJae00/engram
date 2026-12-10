@@ -83,3 +83,24 @@ it('the owner\'s profile shows what the bots keep about the person, newest first
   expect(await shownFacts(paths, '_person', 2)).toEqual(['최근 사실', '중간 사실'])
   expect(await shownFacts(paths, 'nobody', 5)).toEqual([])
 })
+
+it('no way of setting a name leaves two of my bots with one name, and untitled bots may share theirs', async () => {
+  const long = '물'.repeat(BOT_NAME_CHARS)
+  for (const [way, set] of Object.entries(ways)) {
+    for (const taken of ['노을 정리', long]) {
+      const paths = await vault()
+      await createBot(paths, { name: taken })
+      await set(paths, taken).catch(() => undefined)
+      const names = (await loadBots(paths)).map(bot => bot.name)
+      expect(new Set(names).size, way).toBe(names.length)
+      expect(names.every(name => [...name].length <= BOT_NAME_CHARS), way).toBe(true)
+    }
+  }
+  const paths = await vault()
+  await createBot(paths, { name: '노을 정리' })
+  const first = await createBot(paths, { name: '새 봇' }), second = await createBot(paths, { name: '새 봇' })
+  expect([first.name, second.name]).toEqual(['새 봇', '새 봇'])
+  expect(await renameBot(paths, first.id, ' 노을  정리 ')).toBe('노을 정리 2')
+  expect(await renameBot(paths, second.id, '노을 정리')).toBe('노을 정리 3')
+  expect(await renameBot(paths, second.id, '노을 정리 3')).toBe('노을 정리 3')
+})

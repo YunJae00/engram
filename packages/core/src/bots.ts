@@ -9,7 +9,8 @@ import { isSchedule, keptAt, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import { parseAsk } from './ask.js'
 import { withoutReplies } from './agent-history.js'
-import { botPatchError, cleanName } from './bot-fields.js'
+import { BOT_NAME_CHARS, botPatchError, cleanName } from './bot-fields.js'
+import { isUntitledBotName, UNTITLED_BOT_NAME } from './untitled-bot.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
 
 export interface BotTask {
@@ -230,7 +231,7 @@ export function dismissBotSuggestion(paths: VaultPaths, name: string): Promise<v
   })
 }
 
-export const UNTITLED_BOT_NAME = 'New bot'
+export { UNTITLED_BOT_NAME }
 const TITLE_CHARS = 40
 
 export function titleFromMessage(message: string): string {
@@ -241,6 +242,15 @@ export function titleFromMessage(message: string): string {
   const cut = chars.slice(0, TITLE_CHARS).join('')
   const space = cut.lastIndexOf(' ')
   return (space > TITLE_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/u, '')
+}
+
+function freeName(bots: readonly Bot[], name: string, self?: Bot): string {
+  const taken = new Set(bots.filter(bot => bot !== self).map(bot => bot.name.trim()))
+  if (isUntitledBotName(name) || !taken.has(name)) return name
+  for (let n = 2; ; n++) {
+    const tail = ` ${n}`, one = `${[...name].slice(0, BOT_NAME_CHARS - tail.length).join('').trim()}${tail}`
+    if (!taken.has(one)) return one
+  }
 }
 
 export async function createBot(
@@ -255,6 +265,7 @@ export async function createBot(
   const bot: Bot = { id: '', name, purpose, createdAt: now.toISOString(), updatedAt: new Date().toISOString() }
   await mutateBots(paths, (bots) => {
     bot.id = newBotId(new Set(bots.map((b) => b.id)), now)
+    bot.name = freeName(bots, name)
     bot.avatar = { character: assignCharacter(bot.id, bots.at(-1), input.character) }
     bots.push(bot)
     if (!bots.some((b) => b.primary === true)) bot.primary = true
@@ -262,12 +273,13 @@ export async function createBot(
   return bot
 }
 
-export async function renameBot(paths: VaultPaths, id: string, name: string): Promise<void> {
+export async function renameBot(paths: VaultPaths, id: string, name: string): Promise<string | undefined> {
   const next = cleanName(name)
-  if (!next) return
-  await mutateBots(paths, (bots) => {
+  if (!next) return undefined
+  return mutateBots(paths, (bots) => {
     const bot = bots.find((b) => b.id === id)
-    if (bot) bot.name = next
+    if (bot) bot.name = freeName(bots, next, bot)
+    return bot?.name
   })
 }
 
