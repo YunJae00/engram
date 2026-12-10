@@ -98,14 +98,14 @@ describe('the live activity line', () => {
     await vi.waitFor(() => expect(lines(draw(store))).toEqual([]))
   })
 
-  it('keeps the last words of a turn that ended with no answer, live and read back, and hides only words the same bot followed up', async () => {
+  it('closes a turn that ended with no answer with the fixed stop line, live and read back, and never keeps its in-between sentences', async () => {
     const store = working()
     store.handleEvent({ type: 'bot:working', channel, working: false })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     const live = draw(store)
     expect(lines(live)).toEqual([])
-    expect(text(live)).toContain(narration.at(-1))
-    for (const hidden of [ack, narration[0]!]) expect(live).not.toContain(hidden)
+    expect(text(live).match(/멈췄어요\./g)).toHaveLength(1)
+    for (const hidden of [ack, ...narration]) expect(live).not.toContain(hidden)
     const saved = createBotThreads()
     saved.load(id, [
       { role: 'user', text: '우리 동네 분리수거 요일 알려줘' },
@@ -116,8 +116,19 @@ describe('the live activity line', () => {
       { role: 'assistant', text: '지도에서 주차장 볼게요.', progress: true },
     ])
     const html = draw(saved)
-    for (const shown of ['구청 안내부터 찾아볼게요.', '내일은 맑아요.', '지도에서 주차장 볼게요.']) expect(text(html)).toContain(shown)
+    expect(text(html)).toContain('내일은 맑아요.')
+    expect(text(html).match(/멈췄어요\./g)).toHaveLength(2)
+    for (const hidden of ['구청 안내부터 찾아볼게요.', '지도에서 주차장 볼게요.']) expect(html).not.toContain(hidden)
     expect(lines(html)).toEqual([])
+  })
+
+  it('keeps an in-between sentence hidden while the same bot is still working after a new message', async () => {
+    const store = working()
+    store.noteUser(id, '그거 말고 이번 달 것도 봐줘')
+    const html = draw(store)
+    expect(lines(html)).toHaveLength(1)
+    for (const hidden of [ack, ...narration]) expect(html).not.toContain(hidden)
+    expect(text(html)).not.toContain('멈췄어요.')
   })
 
   it('shows one line for a called-in bot working in a room that is otherwise idle, carrying its sentence, gone when it answers', async () => {

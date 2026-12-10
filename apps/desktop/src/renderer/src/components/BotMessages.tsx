@@ -17,7 +17,7 @@ import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
-type TurnKind = 'narration' | 'card' | 'pending'
+type TurnKind = 'narration' | 'ended' | 'card' | 'pending'
 type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined }
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
@@ -31,17 +31,18 @@ function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
 
 const speakerOf = (message: BotMessage): string => message.by?.id ?? ''
 
-const saidLaterInTurn = (messages: readonly BotMessage[], index: number): boolean => {
+const followedUp = (messages: readonly BotMessage[], index: number): boolean => {
+  let turnOver = false
   for (const later of messages.slice(index + 1)) {
-    if (later.role !== 'assistant' && !later.aside) return false
-    if (later.role === 'assistant' && speakerOf(later) === speakerOf(messages[index]!)) return true
+    if (later.role !== 'assistant') turnOver ||= !later.aside
+    else if (speakerOf(later) === speakerOf(messages[index]!)) return !turnOver || !!later.streaming
   }
   return false
 }
 
 const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
   messages.map((message, index) => index === pending || (pending < 0 && message.by && message.streaming && !message.text.trim()) ? 'pending'
-    : message.role === 'assistant' && message.progress && saidLaterInTurn(messages, index) ? 'narration' : 'card')
+    : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
 const interimBefore = (messages: readonly BotMessage[], at: number): string => {
   const last = messages.slice(0, at).filter(message => message.role === 'assistant' && speakerOf(message) === speakerOf(messages[at]!)).at(-1)
@@ -62,7 +63,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
       ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>
       : kind === 'pending'
         ? <ActivityLine label={activity ?? ''} />
-        : drawnBubbles(m, lang).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
+        : (kind === 'ended' ? [threadT(lang)('bubble.stopped')] : drawnBubbles(m, lang)).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
             <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
           </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}
