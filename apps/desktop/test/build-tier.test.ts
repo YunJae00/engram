@@ -30,7 +30,7 @@ const BUILD_CLASSES: Record<string, string[]> = {
   'how-to': ['find_skills', 'keep_how_to', 'open_skill'],
 }
 const ACTS = Object.values(BUILD_CLASSES).flat()
-const READ_SHAPED = /_(read|mail|calendar|list|text)$|^list_|^read_/
+const READ_SHAPED = /_(read|mail|calendar|list)$|^app_text$|^list_|^read_/
 
 it('every tool says whether it acts on the computer, the chat menu is exactly the tools that do not, and a tool that writes a file never reaches it', async () => {
   const root = await scratchRoot('build-tier-menu')
@@ -62,7 +62,7 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
     const appReads = ['outlook_mail', 'outlook_read', 'outlook_calendar', 'excel_read', 'list_apps', 'read_desktop', 'app_read', 'app_text']
     expect(reading, engineId).toEqual(expect.arrayContaining(appReads))
     expect(names(chatMenu(full)), engineId).toEqual(expect.arrayContaining(reading))
-    expect(lead, engineId).toEqual(expect.arrayContaining(appReads))
+    expect(lead, engineId).toEqual(expect.arrayContaining(reading))
   }
 }, 60_000)
 

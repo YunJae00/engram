@@ -7,7 +7,7 @@ export function liveDocumentTools(run: (method: 'documentRead' | 'documentEdit' 
   const text = { type: 'string', maxLength: 8000 }
   return [{
     name: 'read_live_document', acts: false,
-    description: 'Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing. Needs the computer-control approval.',
+    description: 'Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { app: { type: 'string', maxLength: 80 }, range: { type: 'string', maxLength: 24 }, slide: { type: 'integer', minimum: 1, maximum: 10000 }, offset: { type: 'integer', minimum: 0, maximum: 100000 } } },
     async run(args, context) {
       context.signal?.throwIfAborted()

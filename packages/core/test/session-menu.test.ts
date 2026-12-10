@@ -7,7 +7,7 @@ const names = (tools: AgentTool[]) => tools.map(one => one.name)
 
 it('leaves a tool off the menu only when the tool that also does its job is offered', () => {
   expect(names(sessionMenu(['open_page', 'press', 'type_text', 'page_steps', 'list_windows', 'app_read', 'wait_for', 'verify'].map(tool))))
-    .toEqual(['open_page', 'page_steps', 'app_read', 'verify'])
+    .toEqual(['open_page', 'page_steps', 'list_windows', 'app_read', 'verify'])
   expect(names(sessionMenu(['press', 'type_text', 'list_windows', 'list_apps', 'excel_workbooks'].map(tool))))
     .toEqual(['press', 'type_text', 'list_windows', 'list_apps', 'excel_workbooks'])
 })
