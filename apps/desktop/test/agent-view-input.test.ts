@@ -52,11 +52,29 @@ describe('browser view handoffs', () => {
     const view = await import('../src/main/agent-view.js')
     await view.lookAtLane('bot-one')
     const pending = view.agentViewInput({ kind: 'text', text: 'Do not type into the old chat' }, 'bot-one')
+    await vi.waitFor(() => expect(resume).toBeTypeOf('function'))
     await view.lookAtLane('bot-two')
     await resume()
     await pending
     expect(first.cdp.send).not.toHaveBeenCalled()
   })
+  it('delivers input sent right after a chat switch to the new chat once its view is attached', async () => {
+    fixture('bot-one')
+    const second = fixture('bot-two')
+    let attach!: () => void
+    const attached = new Promise<void>(resolve => { attach = resolve })
+    second.page.context = () => ({ newCDPSession: async () => { await attached; return second.cdp } })
+    const view = await import('../src/main/agent-view.js')
+    await view.lookAtLane('bot-one')
+    const switching = view.lookAtLane('bot-two')
+    const click = view.agentViewInput({ kind: 'mouse', type: 'pressed', x: 0.5, y: 0.2, button: 'left', clicks: 1 }, 'bot-two')
+    const typed = view.agentViewInput({ kind: 'text', text: 'second' }, 'bot-two')
+    attach()
+    await Promise.all([switching, click, typed])
+    expect(second.cdp.send.mock.calls.map(call => call[0])).toEqual(['Input.dispatchMouseEvent', 'Input.insertText'])
+    expect(second.cdp.send).toHaveBeenLastCalledWith('Input.insertText', { text: 'second' })
+  })
+
   it('reports a failed navigation without discarding the existing page or its mirror', async () => {
     const first = fixture('bot-one'), second = fixture('bot-two')
     const failure = new Error('page.goto: net::ERR_CONNECTION_REFUSED')
