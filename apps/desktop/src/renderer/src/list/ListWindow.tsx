@@ -10,7 +10,7 @@ import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowPreview } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 
-const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'tasks:changed'])
+const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed'])
 const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {

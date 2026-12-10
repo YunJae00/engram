@@ -45,6 +45,10 @@ api.onEvent((event) => {
     botThreads.begin(event.botId, event.message, [], true)
     return
   }
+  if (event.type === 'bot:quiet') {
+    void reloadFromDisk(event.botId)
+    return
+  }
   if (event.type === 'bot:continue') {
     botThreads.carryOn(event.botId)
     return
@@ -58,13 +62,13 @@ api.onEvent((event) => {
   const adoptedBefore = 'channel' in event && event.channel ? botThreads.thread(botOfChannel(event.channel)).adopted : false
   const handled = botThreads.handleEvent(event)
   if (handled) {
-    if (event.type === 'chat:done' && (adoptedBefore || !event.text)) {
+    if (event.type === 'chat:done' && adoptedBefore) {
       if (botThreads.thread(handled).taskWorking) pendingReloads.add(handled)
       void reloadFromDisk(handled).then(() => flushQueuedBotMessages(api, botThreads, handled))
     }
     if (event.type === 'bot:working' && !event.working && pendingReloads.delete(handled) && !botThreads.thread(handled).stopped)
       void reloadFromDisk(handled).then(() => flushQueuedBotMessages(api, botThreads, handled))
-    else if ((event.type === 'chat:done' && !adoptedBefore && event.text) || (event.type === 'bot:working' && !event.working))
+    else if ((event.type === 'chat:done' && !adoptedBefore) || (event.type === 'bot:working' && !event.working))
       void flushQueuedBotMessages(api, botThreads, handled)
     return
   }

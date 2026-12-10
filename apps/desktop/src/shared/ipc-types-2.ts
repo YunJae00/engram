@@ -84,6 +84,7 @@ export type EngramEvent =
   | { type: 'note:open'; id: string }
   | { type: 'bot:quick'; botId: string; message: string; attachments?: string[] }
   | { type: 'bot:scheduled'; botId: string; message: string }
+  | { type: 'bot:quiet'; botId: string }
   | { type: 'brain:setup' }
   | { type: 'settings:changed'; settings: AppSettingsDto }
   | { type: 'notices:changed' }

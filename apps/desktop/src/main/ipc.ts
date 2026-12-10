@@ -1492,7 +1492,7 @@ export function registerIpc(ctx: VaultContext): void {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (request.scheduled) {
-        if (askShown) broadcast({ type: 'chat:done', channel, text: '' })
+        if (askShown) broadcast({ type: 'bot:quiet', botId: bot.id })
       } else if (!turn?.quiet) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))
         await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).catch(error => flog('chat-error-save', error))
