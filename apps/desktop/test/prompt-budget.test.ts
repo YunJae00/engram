@@ -37,7 +37,7 @@ const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)]
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1899, 'lead-runner-tools': 16383, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2212, 'lead-bare': 1417, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2201, 'app-lead-full': 2201, 'app-merge': 5162, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1899, 'lead-runner-tools': 16570, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2212, 'lead-bare': 1417, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2201, 'app-lead-full': 2201, 'app-merge': 5162, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -222,7 +222,7 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'app_read', 'app_text', 'list_apps', 'read_desktop', 'look_desktop', 'read_live_document', 'build', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'app_read', 'app_text', 'list_apps', 'read_desktop', 'look_desktop', 'read_live_document', 'permission_state', 'build', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }

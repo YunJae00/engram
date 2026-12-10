@@ -70,7 +70,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const { channel, paths, host, apps, team, connectors, friends } = inputs
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
-  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { enabled: async () => true, enable: async () => undefined, ask: apps.ask }, apps.desk).map(tool => ({ acts: true, ...tool })) : []
+  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { enabled: async () => true, enable: async () => undefined, ask: apps.ask }, apps.desk) : []
   return [...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
     ...kit.team, ...team ? team.runner.tools(channel, team.kit, team.changed) : [],
     deskActivityTool(host.activity),

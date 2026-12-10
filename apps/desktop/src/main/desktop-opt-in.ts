@@ -53,7 +53,7 @@ export function desktopOptIn(tools: AgentTool[], consent: Consent, desk: Pick<De
   const volume = systemVolumeTool(desk.volume)
   if (process.platform !== 'darwin' || !tools.some(tool => tool.name === 'list_apps')) return [...wrapped, volume]
   return [...wrapped, volume, {
-    name: 'permission_state',
+    name: 'permission_state', acts: false,
     description: PERMISSION_STATE_DESCRIPTION,
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
     run: (args, context) => desk.permissionState(args, context),

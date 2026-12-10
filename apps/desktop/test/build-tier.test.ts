@@ -19,14 +19,14 @@ const READS = [
   'app_read', 'app_text', 'ask_peer', 'ask_person', 'assign', 'choose', 'connect', 'desk_activity', 'excel_read',
   'excel_workbooks', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'find_procedure', 'friend', 'hover',
   'keep_in_mind', 'list_apps', 'list_windows', 'look', 'look_desktop', 'notifications', 'open_page', 'outlook_calendar', 'outlook_mail',
-  'outlook_read', 'page_each', 'page_steps', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',
+  'outlook_read', 'page_each', 'page_steps', 'permission_state', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',
   'propose_note', 'read_attachment', 'read_desktop', 'read_live_document', 'read_note', 'read_open_page', 'reveal', 'run_procedure', 'schedule',
   'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings',
   'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
 ]
 const BUILD_CLASSES: Record<string, string[]> = {
   'document or file': ['capture_evidence', 'compose_live_document', 'edit_live_document', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package', 'ppt_build', 'ppt_edit', 'render_file', 'word_edit', 'word_write'],
-  'an app on this computer': ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'outlook_draft', 'permission_state', 'system_volume'],
+  'an app on this computer': ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'outlook_draft', 'system_volume'],
   'how-to': ['find_skills', 'keep_how_to', 'open_skill'],
 }
 const ACTS = Object.values(BUILD_CLASSES).flat()
@@ -37,6 +37,7 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
   for (const engineId of ['claude', 'codex'] as const) {
     const app = await appWorld(engineId, join(root, engineId))
     const full = await app.toolSet({ channel: app.channel, native: undefined, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', acts: false, description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
+    expect(full.filter(tool => typeof tool.acts !== 'boolean').map(tool => tool.name), engineId).toEqual([])
     expect(Object.fromEntries(full.map(tool => [tool.name, tool.acts])), engineId).toEqual(Object.fromEntries([...READS.map(name => [name, false]), ...ACTS.map(name => [name, true])]))
     expect(names(chatMenu(full)), engineId).toEqual([...READS].sort())
     expect(full.find(tool => tool.name === 'capture_evidence')?.acts, engineId).toBe(true)

@@ -3,32 +3,32 @@
   "texts": [{"text": "\nThey write in Korean: every sentence you write is Korean, also the one short sentence before a tool call.", "replaces": ""}],
   "wireBefore": {
     "runner-lead": {
-      "claude": { "system": 1898, "tools": 35, "toolChars": 16852, "turn": 266, "conversation": 34385, "fixedTypical": 19011, "fixedCap": 53398, "withMessage": 55398, "withAttachments": null },
-      "codex": { "system": 1898, "tools": 35, "toolChars": 16397, "turn": 266, "conversation": 34385, "fixedTypical": 18558, "fixedCap": 52945, "withMessage": 54945, "withAttachments": null }
+      "claude": { "system": 1898, "tools": 36, "toolChars": 17052, "turn": 266, "conversation": 34385, "fixedTypical": 19211, "fixedCap": 53598, "withMessage": 55598, "withAttachments": null },
+      "codex": { "system": 1898, "tools": 36, "toolChars": 16584, "turn": 266, "conversation": 34385, "fixedTypical": 18745, "fixedCap": 53132, "withMessage": 55132, "withAttachments": null }
     },
     "app-lead-every-tool-computer-use-off": {
-      "claude": { "system": 1935, "tools": 53, "toolChars": 26033, "turn": 266, "conversation": 34385, "fixedTypical": 28229, "fixedCap": 62616, "withMessage": 64616, "withAttachments": 58675 },
-      "codex": { "system": 1935, "tools": 53, "toolChars": 25344, "turn": 266, "conversation": 34385, "fixedTypical": 27542, "fixedCap": 61929, "withMessage": 63929, "withAttachments": 57988 }
+      "claude": { "system": 1935, "tools": 54, "toolChars": 26233, "turn": 266, "conversation": 34385, "fixedTypical": 28429, "fixedCap": 62816, "withMessage": 64816, "withAttachments": 58875 },
+      "codex": { "system": 1935, "tools": 54, "toolChars": 25531, "turn": 266, "conversation": 34385, "fixedTypical": 27729, "fixedCap": 62116, "withMessage": 64116, "withAttachments": 58175 }
     },
     "app-lead-every-tool-computer-use-on": {
-      "claude": { "system": 1935, "tools": 53, "toolChars": 26033, "turn": 266, "conversation": 34385, "fixedTypical": 28229, "fixedCap": 62616, "withMessage": 64616, "withAttachments": 58675 },
-      "codex": { "system": 1935, "tools": 53, "toolChars": 25344, "turn": 266, "conversation": 34385, "fixedTypical": 27542, "fixedCap": 61929, "withMessage": 63929, "withAttachments": 57988 }
+      "claude": { "system": 1935, "tools": 54, "toolChars": 26233, "turn": 266, "conversation": 34385, "fixedTypical": 28429, "fixedCap": 62816, "withMessage": 64816, "withAttachments": 58875 },
+      "codex": { "system": 1935, "tools": 54, "toolChars": 25531, "turn": 266, "conversation": 34385, "fixedTypical": 27729, "fixedCap": 62116, "withMessage": 64116, "withAttachments": 58175 }
     },
     "app-lead-no-desktop-no-office": {
       "claude": { "system": 1856, "tools": 41, "toolChars": 21858, "turn": 266, "conversation": 34385, "fixedTypical": 23975, "fixedCap": 58362, "withMessage": 60362, "withAttachments": 54421 },
       "codex": { "system": 1856, "tools": 41, "toolChars": 21325, "turn": 266, "conversation": 34385, "fixedTypical": 23444, "fixedCap": 57831, "withMessage": 59831, "withAttachments": 53890 }
     },
     "app-lead-merge": {
-      "claude": { "system": 1935, "tools": 53, "toolChars": 26033, "turn": 3227, "conversation": 34385, "fixedTypical": 31195, "fixedCap": 65582, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 1935, "tools": 53, "toolChars": 25344, "turn": 3227, "conversation": 34385, "fixedTypical": 30508, "fixedCap": 64895, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 1935, "tools": 54, "toolChars": 26233, "turn": 3227, "conversation": 34385, "fixedTypical": 31395, "fixedCap": 65782, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 1935, "tools": 54, "toolChars": 25531, "turn": 3227, "conversation": 34385, "fixedTypical": 30695, "fixedCap": 65082, "withMessage": null, "withAttachments": null }
     },
     "teammate-reading": {
       "claude": { "system": 748, "tools": 11, "toolChars": 3429, "turn": 337, "conversation": 0, "fixedTypical": 4514, "fixedCap": 4514, "withMessage": null, "withAttachments": null },
       "codex": { "system": 748, "tools": 11, "toolChars": 3286, "turn": 337, "conversation": 0, "fixedTypical": 4373, "fixedCap": 4373, "withMessage": null, "withAttachments": null }
     },
     "teammate-maker": {
-      "claude": { "system": 1137, "tools": 43, "toolChars": 17735, "turn": 348, "conversation": 0, "fixedTypical": 19220, "fixedCap": 19220, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 1137, "tools": 43, "toolChars": 17176, "turn": 348, "conversation": 0, "fixedTypical": 18663, "fixedCap": 18663, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 1137, "tools": 44, "toolChars": 17935, "turn": 348, "conversation": 0, "fixedTypical": 19420, "fixedCap": 19420, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 1137, "tools": 44, "toolChars": 17363, "turn": 348, "conversation": 0, "fixedTypical": 18850, "fixedCap": 18850, "withMessage": null, "withAttachments": null }
     },
     "teammate-writer": {
       "claude": { "system": 742, "tools": 11, "toolChars": 3429, "turn": 697, "conversation": 0, "fixedTypical": 4868, "fixedCap": 4868, "withMessage": null, "withAttachments": null },
