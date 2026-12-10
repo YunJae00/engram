@@ -129,7 +129,7 @@
 .work-panel[data-mode='sheet'] { position: absolute; inset: 0 0 0 auto; width: min(var(--panel-width), 100%); box-shadow: var(--shadow-float); }
 .work-panel-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); }
 .work-panel-title { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
-.work-tabs { flex: 1; min-width: 0; display: flex; gap: var(--space-1); overflow-x: auto; scrollbar-width: none; }
+.work-tabs { flex: 1; min-width: 0; display: flex; gap: var(--space-1); overflow-x: auto; scrollbar-width: thin; }
 .work-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 10px; border-radius: var(--radius-full); color: var(--text-2); font: var(--t-caption); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .work-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-tab:hover { color: var(--text); }

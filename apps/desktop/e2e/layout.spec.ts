@@ -233,6 +233,40 @@ test('a page the bot opens shows its tabs with titles and a loading state until 
   await expect(page.getByTestId('web-pane')).toHaveCount(0)
 })
 
+test('a narrow browser panel full of pages keeps every tab label readable and scrolls the row to the chosen page', async () => {
+  const lane = `bot-${scout}`
+  await inRoom()
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await page.evaluate(() => localStorage.setItem('engram.webpane.width', '380'))
+  await pageWork()
+  await page.getByTestId('work-panel-bigger').click()
+  const row = page.getByTestId('browser-tabs')
+  const pages = (active: number) => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: Array.from({ length: 8 }, (_, at) => ({ id: `p${at}`, url: `https://shelf${at}.example/`, title: `Harbour almanac volume ${at + 1}`, active: at === active, loading: false })) })
+  const shown = () => row.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const chosen = node.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
+    return {
+      narrowest: Math.min(...[...node.querySelectorAll('.browser-tab > span')].map(label => label.getBoundingClientRect().width)),
+      scrolls: node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto',
+      inside: chosen.left >= box.left - 1 && chosen.right <= box.right + 1,
+    }
+  })
+  await pages(7)
+  await expect(row.locator('.browser-tab')).toHaveCount(8)
+  await expect.poll(shown).toEqual({ narrowest: expect.any(Number), scrolls: true, inside: true })
+  expect((await shown()).narrowest).toBeGreaterThanOrEqual(72)
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await screenshot(`web-pane-tabs-eight-${theme}.png`)
+  }
+  await pages(0)
+  await expect.poll(shown).toMatchObject({ inside: true })
+  await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [] })
+  await page.getByTestId('web-pane-fold').click()
+  await page.evaluate(() => localStorage.removeItem('engram.webpane.width'))
+})
+
 test('the conversation shows one animated live line and no answer card while it works', async () => {
   await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })

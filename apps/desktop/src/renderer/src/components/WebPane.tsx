@@ -14,6 +14,7 @@ import { BrowserActions } from './BrowserActions.js'
 import { useBrowserViewport } from '../lib/useBrowserViewport.js'
 import { browserAddress } from '../lib/browser-start.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
+import { keepTabInView } from '../lib/tabRow.js'
 
 const WIDTH_KEY = 'engram.webpane.width'
 const MIN_W = 380
@@ -75,7 +76,7 @@ function BrowserTabs({ tabs, channel }: { tabs: BrowserTabDto[]; channel: string
       {tabs.map(tab => {
         const blank = !tab.url || tab.url === 'about:blank'
         const name = tab.title || (blank ? t('web.newTab') : tab.url.replace(/^https?:\/\//, ''))
-        return <button key={tab.id} type="button" role="tab" className="browser-tab" aria-selected={tab.active} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
+        return <button key={tab.id} ref={tab.active ? keepTabInView : undefined} type="button" role="tab" className="browser-tab" aria-selected={tab.active} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
       })}
     </div>
   )
