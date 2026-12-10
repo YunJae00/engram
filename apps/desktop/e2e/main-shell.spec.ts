@@ -139,7 +139,7 @@ test('the keyboard reaches everything: find, travel through the results, open on
   const made = (await page.evaluate(() => window.engram.botsList())).find(bot => ![lead, loom, kiln].includes(bot.id))
   await shownRoom(page, made!.id)
   await expect(row(made!.id)).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByTestId('main-room').getByTestId('bots-input')).toBeFocused()
+  await expect(page.getByTestId('main-room').getByTestId('room-head').getByTestId('bot-name-field')).toBeFocused()
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   expect(app.windows()).toHaveLength(1)
 })
