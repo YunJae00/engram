@@ -74,3 +74,21 @@ it('a shown scheduled run that ends with nothing to say leaves no row, even whil
   expect(botThreads.thread('silent-watch').messages.map(m => m.text)).toEqual(['Water the plants', 'Watered'])
   expect(botThreads.thread('silent-watch').busy).toBe(false)
 })
+
+it('a shown scheduled run that streamed a line before a step and then ends with nothing to say keeps neither line', () => {
+  botThreads.load('silent-step', [{ role: 'user', text: 'Sort the receipts' }, { role: 'assistant', text: 'Sorted' }])
+  fixture.receive({ type: 'bot:scheduled', botId: 'silent-step', message: 'Look for overdue invoices' })
+  fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: 'Opening the invoice folder.' })
+  fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: '', reset: true })
+  fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: 'Still' })
+  fixture.receive({ type: 'bot:quiet', botId: 'silent-step' })
+  expect(botThreads.thread('silent-step').messages.map(m => m.text)).toEqual(['Sort the receipts', 'Sorted'])
+})
+
+it('what the person sends during a scheduled run that ends with nothing to say stays on screen', () => {
+  botThreads.load('silent-reply', [{ role: 'assistant', text: 'Morning' }])
+  fixture.receive({ type: 'bot:scheduled', botId: 'silent-reply', message: 'Check the shared calendar for changes' })
+  botThreads.noteUser('silent-reply', 'Also look at Friday')
+  fixture.receive({ type: 'bot:quiet', botId: 'silent-reply' })
+  expect(botThreads.thread('silent-reply').messages.map(m => m.text)).toEqual(['Morning', 'Also look at Friday'])
+})

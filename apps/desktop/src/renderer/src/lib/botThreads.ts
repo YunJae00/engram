@@ -329,7 +329,9 @@ export function createBotThreads(initialSelected: string | null = null) {
     },
     quiet(id: string): void {
       const { messages, turn } = thread(id)
-      settle(id, messages.filter((m, at) => !(turn && m.role === 'user' && m.turn === turn) && at !== streamingAt(messages)))
+      const ask = messages.findIndex(m => m.role === 'user' && m.scheduled && !!turn && m.turn === turn)
+      const from = ask < 0 ? streamingAt(messages) : ask
+      settle(id, messages.filter((m, at) => at !== ask && !(from >= 0 && at >= from && m.role === 'assistant' && !m.by && (m.streaming || m.progress))))
     },
     noteDone(id: string): void {
       patch(id, { doneSeen: thread(id).doneSeen + 1 })
