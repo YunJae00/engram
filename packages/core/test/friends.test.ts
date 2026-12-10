@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, newToken, openLink, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
+import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, makeCode, newToken, PASTE_CHARS, readInvite, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
 import { resolveCharacter } from '../src/bot-character.js'
 import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -46,36 +46,35 @@ it('with a store that refuses to seal, no key is made and the fact says why', as
   expect(await identity(refusing, true)).toBe('no_secure_storage')
 })
 
-it('a link opens with its sender and refuses an expired, changed, other-version or too long one', async () => {
+it('a version 2 link opens with its sender and refuses an expired, changed, other-version or too long one', async () => {
   const store = secrets(), me = await identity(store, true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
   const link = makeLink(me, body)
   expect(link.startsWith('openus://friend/')).toBe(true)
-  expect(openLink(link.replace('openus://', 'engram://'), new Date())).toMatchObject({ kind: 'invite', person: '소담', bot: '톱밥', id: me.id })
-  expect(openLink(link.replace('openus://', 'other://'), new Date())).toEqual({ refused: 'Not a friend link.' })
+  expect(readInvite(link.replace('openus://', 'engram://'), new Date())).toMatchObject({ kind: 'invite', person: '소담', bot: '톱밥', id: me.id })
+  expect(readInvite(link.replace('openus://', 'other://'), new Date())).toEqual({ refused: 'Not a friend link.', reason: 'not_invite' })
   expect(link.length).toBeLessThan(LINK_CHARS)
-  expect(openLink(link, new Date())).toMatchObject({ kind: 'invite', person: '소담', bot: '톱밥', id: me.id, token: body.token })
-  expect(openLink(link, new Date(Date.now() + 11 * 60_000))).toEqual({ refused: 'The link has expired.' })
+  expect(readInvite(link, new Date())).toMatchObject({ kind: 'invite', person: '소담', bot: '톱밥', id: me.id, token: body.token })
+  expect(readInvite(link, new Date(Date.now() + 11 * 60_000))).toEqual({ refused: 'The link has expired.', reason: 'expired' })
   const [encoded, sum] = link.slice(FRIEND_LINK.length).split('.') as [string, string]
   const [head, wire] = Buffer.from(encoded, 'base64url').toString('utf8').split('\n') as [string, string]
   const changed = JSON.parse(head) as unknown[]
   changed[3] = '끌'
-  expect(openLink(`${FRIEND_LINK}${Buffer.from(`${JSON.stringify(changed)}\n${wire}`).toString('base64url')}.${sum}`, new Date())).toEqual({ refused: 'The link is damaged.' })
+  expect(readInvite(`${FRIEND_LINK}${Buffer.from(`${JSON.stringify(changed)}\n${wire}`).toString('base64url')}.${sum}`, new Date())).toEqual({ refused: 'The link is damaged.', reason: 'damaged' })
   const flipped = `${FRIEND_LINK}${encoded.slice(0, 40)}${encoded[40] === 'A' ? 'B' : 'A'}${encoded.slice(41)}.${sum}`
-  expect(openLink(flipped, new Date())).toEqual({ refused: 'The link is damaged.' })
-  expect(openLink(`${link.slice(0, 60)}${link.slice(62)}`, new Date())).toEqual({ refused: 'The link is damaged.' })
+  expect(readInvite(flipped, new Date())).toEqual({ refused: 'The link is damaged.', reason: 'damaged' })
+  expect(readInvite(`${link.slice(0, 60)}${link.slice(62)}`, new Date())).toEqual({ refused: 'The link is damaged.', reason: 'damaged' })
   const older = Buffer.from(`${JSON.stringify([1, ...changed.slice(1)])}\n${wire}`).toString('base64url')
-  expect(openLink(`${FRIEND_LINK}${older}.${createHash('sha256').update(older).digest().subarray(0, 4).toString('base64url')}`, new Date())).toEqual({ refused: 'The link was made by another version of the app.' })
-  expect(openLink(makeLink(me, { ...body, wire: 'x'.repeat(1_400) }), new Date())).toEqual({ refused: 'The link is longer than a friend link can be.' })
-  expect(openLink('https://example.com/friend', new Date())).toEqual({ refused: 'Not a friend link.' })
+  expect(readInvite(`${FRIEND_LINK}${older}.${createHash('sha256').update(older).digest().subarray(0, 4).toString('base64url')}`, new Date())).toEqual({ refused: 'The link was made by another version of the app.', reason: 'version' })
+  expect(readInvite(makeLink(me, { ...body, wire: 'x'.repeat(PASTE_CHARS) }), new Date())).toEqual({ refused: 'Not a friend link.', reason: 'not_invite' })
+  expect(readInvite('https://example.com/friend', new Date())).toEqual({ refused: 'Not a friend link.', reason: 'not_invite' })
 })
 
 it('names from a peer link and a peer card pass the same cap and control-character strip before they are kept', async () => {
   const store = secrets(), me = await identity(store, true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
   const loud = `\u0007 ${'나'.repeat(BOT_NAME_CHARS * 3)}\u202e`
-  const opened = openLink(makeLink(me, { ...body, person: loud, bot: `물결\n\u0000표` }), new Date())
-  expect(opened).toMatchObject({ person: '나'.repeat(BOT_NAME_CHARS), bot: '물결 표' })
+  for (const made of [makeLink, makeCode]) expect(readInvite(made(me, { ...body, person: loud, bot: `물결\n\u0000표` }), new Date())).toMatchObject({ person: '나'.repeat(BOT_NAME_CHARS), bot: '물결 표' })
   expect(readFriendCard({ bots: [{ id: 'b1', name: loud }], scopes: [] })?.bots[0]?.name).toBe('나'.repeat(BOT_NAME_CHARS))
 })
 
@@ -84,18 +83,18 @@ it('a stored card is the whole truth about the bots a friend shows, so an empty 
   expect(friendBots({ bot: '모래', card: { bots: [{ id: 'bot-z', name: '자갈' }], scopes: [] } })).toEqual([{ id: 'bot-z', name: '자갈' }])
 })
 
-it('a link holds little beyond its offer and names, so a person or a bot can pass it on by hand', async () => {
+it('a code holds little beyond its offer and names, so a person or a bot can pass it on by hand', async () => {
   const me = await identity(secrets(), true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
-  const wire = JSON.stringify({ u: 'Zq3k', p: 'aB3dE5fG7hI9jK1lM3nO5pQ7', f: Buffer.alloc(32, 7).toString('base64'), s: 'actpass', c: [['10.156.3.4', 50_001], ['10.156.3.5', 50_002]] })
-  const link = makeLink(me, { ...body, person: '소담이네 공방', bot: '톱밥', wire })
-  expect(JSON.stringify({ invite: { link, validMinutes: 10 } }).length).toBeLessThan(OBSERVATION_CAP)
-  const bare = makeLink(me, { ...body, person: '', bot: '', token: newToken(), wire: '' })
-  expect(bare.length).toBeLessThanOrEqual(140)
-  expect(link.length - bare.length).toBeLessThanOrEqual(Math.ceil(Buffer.byteLength(`소담이네 공방톱밥${wire}`) * 4 / 3) + 8)
+  const wire = Buffer.alloc(70, 7).toString('base64url')
+  const code = makeCode(me, { ...body, person: '소담이네 공방', bot: '톱밥', wire })
+  expect(JSON.stringify({ invite: { link: code, validMinutes: 30 } }).length).toBeLessThan(OBSERVATION_CAP)
+  const bare = makeCode(me, { ...body, person: '', bot: '', token: newToken(), wire: '' })
+  expect(bare.length).toBeLessThanOrEqual(80)
+  expect(code.length - bare.length).toBeLessThanOrEqual(Math.ceil((Buffer.byteLength('소담이네 공방톱밥') + 70) * 1.37) + 2)
 })
 
-it('a link copied with one character dropped, doubled or changed is refused as damaged, never read as another link', async () => {
+it('a version 2 link copied with one character dropped, doubled or changed is refused as damaged, never read as another link', async () => {
   const me = await identity(secrets(), true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
   const link = makeLink(me, { ...body, person: '다온', bot: '솔잎', wire: JSON.stringify({ at: ['10.156.9.9'] }) })
@@ -104,7 +103,7 @@ it('a link copied with one character dropped, doubled or changed is refused as d
     const swap = link[at] === 'x' ? 'y' : 'x'
     for (const slip of [link.slice(0, at) + link.slice(at + 1), link.slice(0, at) + link[at] + link.slice(at), link.slice(0, at) + swap + link.slice(at + 1)]) {
       if (slip === link) continue
-      expect(openLink(slip, new Date())).toEqual({ refused: 'The link is damaged.' })
+      expect(readInvite(slip, new Date())).toEqual({ refused: 'The link is damaged.', reason: 'damaged' })
     }
   }
 })

@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, isOpen, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type FriendCard, type Serve, identity, INVITE_MINUTES, keepFriend, LINK_CHARS, listTasks, loadBots, localDay, makeLink, newToken, openLink, openSession, outside, readFriends, runBot, sharedFor, gatedItem, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Exchange, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, saveArtifact, servedMemory, fileGuard, HELLO_MS, type FriendFile, allowedAddress, appendBotTurn, appendExchange, askOwnerTool, isOpen, changeFriends, dropOutbox, expireOutbox, friendPartOpen, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sendable, settleOutbox, type OutboxEntry, DEFAULT_RANGES, engineCwd, friendPersona, guard, addressedBot, cardFor, readFriendCard, friendBots, type Bot, type FriendBot, type FriendCard, type Serve, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, localDay, codeLink, makeCode, makeLink, newToken, readInvite, openSession, outside, readFriends, runBot, sharedFor, gatedItem, updateTask, type BotTurn, type Channel, type DelegatedTask, type Engine, type Exchange, type Friend, type FriendDesk, type Identity, type OpenedLink, type FriendSecrets, type Guarded, type Invitation, type Outcome, type Refusal, type Session, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
 
-export const INVITES_MAX = 3, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, RETRY_AT = [30_000, 120_000], RETRY_EVERY = 600_000, REACH_AFTER_MS = 5_000
-const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.' }
-const FAR = { refused: 'The other bot could not be reached from this computer.' }
+export const INVITES_MAX = 3, USED_MAX = 50, ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000, RETRY_AT = [30_000, 120_000], RETRY_EVERY = 600_000, REACH_AFTER_MS = 5_000
+const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.', reason: 'no_key' }
+const FAR = { refused: 'The other bot could not be reached from this computer.', reason: 'unreachable' }
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
 export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 'lead'>): string => `${FRIEND_ROOM}${friend.id.slice(0, 16)}${bot && !bot.lead ? `-${bot.id}` : ''}`
 
@@ -81,7 +81,9 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   let allowed = allowedAddress(ranges, { loopback: deps.loopback })
   const transport = deps.transport(address => allowed(address))
   const invites = new Map<string, { invitation: Invitation; timer: NodeJS.Timeout; only?: string }>()
-  const opened = new Set<string>(), timers = new Set<NodeJS.Timeout>()
+  const used: string[] = [], timers = new Set<NodeJS.Timeout>()
+  const use = (token: string) => { used.push(token); used.splice(0, used.length - USED_MAX) }
+  const unuse = (token: string) => { if (used.includes(token)) used.splice(used.indexOf(token), 1) }
   const sessions = new Map<string, Session>(), served = servedMemory()
   const lastMinute = new Map<string, number[]>(), lanes = new Map<string, Promise<unknown>>()
   const inLane = <T>(id: string, work: () => Promise<T>): Promise<T> => {
@@ -379,43 +381,42 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const invitation = await transport.invite()
     const token = newToken(), expires = new Date(now().getTime() + INVITE_MINUTES * 60_000)
     const { person, bot } = await names()
-    const link = makeLink(me, { kind: 'invite', person, bot, token, expires: expires.toISOString(), wire: invitation.offer })
-    if (link.length > LINK_CHARS) { invitation.drop(); return { refused: 'This computer has too many network addresses for a friend link.' } }
+    const link = codeLink(makeCode(me, { kind: 'invite', person, bot, token, expires: expires.toISOString(), wire: invitation.offer }))
     if (invites.size >= INVITES_MAX) {
       const [oldest, first] = invites.entries().next().value!
       first.invitation.drop(); clearTimeout(first.timer); timers.delete(first.timer); invites.delete(oldest)
     }
     invites.set(token, { invitation, ...only ? { only: only.id } : {}, timer: later(INVITE_MINUTES * 60_000, () => { invites.get(token)?.invitation.drop(); invites.delete(token) }) })
     const card = deps.image ? (await saveArtifact(join(deps.paths.cache, 'artifacts'), 'friend-link.png', qrImage(link, deps.image), undefined, true)).markdownLink : undefined
-    return { link, validMinutes: INVITE_MINUTES, ...card ? { markdownLink: card } : {}, done: 'Nobody is a friend yet.' }
+    return { link, expires: expires.toISOString(), validMinutes: INVITE_MINUTES, ...card ? { markdownLink: card } : {}, done: 'Nobody is a friend yet.' }
   }
 
   async function accept(text: string): Promise<Record<string, unknown>> {
     await ready
-    const link = openLink(text, now())
+    const link = readInvite(text, now())
     if ('refused' in link) return link
     const me = await identity(deps.secrets, true)
     if (me === 'no_secure_storage' || !me) return NO_KEY
-    if (link.id === me.id) return { refused: 'This link was made here.' }
+    if (link.id === me.id) return { refused: 'This link was made here.', reason: 'own' }
     const known = (await book()).friends.find(one => one.id === link.id)
-    if (known?.status === 'blocked') return { refused: 'That friend is blocked.' }
+    if (known?.status === 'blocked') return { refused: 'That friend is blocked.', reason: 'blocked' }
     if (link.kind === 'reply') {
       const invited = invites.get(link.token)
-      if (!invited) return { refused: 'This reply does not answer a friend link made here, or it was already used.' }
-      invites.delete(link.token); clearTimeout(invited.timer); timers.delete(invited.timer)
-      if (invited.only && invited.only !== link.id) { invited.invitation.drop(); return { refused: 'This reply comes from another bot than the friend this link was made for.' } }
+      if (!invited) return used.includes(link.token) ? { refused: 'This reply was already used.', reason: 'used' } : { refused: 'This reply does not answer a friend link made on this computer since the app started.', reason: 'unknown_reply' }
+      invites.delete(link.token); clearTimeout(invited.timer); timers.delete(invited.timer); use(link.token)
+      if (invited.only && invited.only !== link.id) { invited.invitation.drop(); return { refused: 'This reply comes from another bot than the friend this link was made for.', reason: 'unknown_reply' } }
       const channel = await invited.invitation.open(link.wire).catch(error => { invited.invitation.drop(); throw error })
       if (channel === 'unreachable') return FAR
-      if (!await connect(channel, id => id === link.id)) return { refused: 'The bot that answered could not prove it is the one that made this reply, so nobody was added.' }
+      if (!await connect(channel, id => id === link.id)) return { refused: 'The bot that answered could not prove it is the one that made this reply, so nobody was added.', reason: 'unreachable' }
       const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'active').catch(error => { sessions.get(link.id)?.close(); throw error })
       if ('refused' in friend) { sessions.get(link.id)?.close(); return friend }
       await noteUp(friend.id, channel, true)
       return { friend: { name: friend.name, owner: friend.owner }, done: 'Friends now, on both sides.' }
     }
-    if (opened.has(link.token)) return { refused: 'This friend link was already opened.' }
-    opened.add(link.token)
-    const answered = await answerInvite(me, link).catch(error => { opened.delete(link.token); throw error })
-    if (!('reply' in answered)) opened.delete(link.token)
+    if (used.includes(link.token)) return { refused: 'This friend link was already used.', reason: 'used' }
+    use(link.token)
+    const answered = await answerInvite(me, link).catch(error => { unuse(link.token); throw error })
+    if (!('reply' in answered)) unuse(link.token)
     return answered
   }
 
@@ -425,14 +426,15 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const friend = await keepFriend(deps.paths, { key: link.key, bot: link.bot, owner: link.person }, 'pending')
     if ('refused' in friend) return friend
     const { person, bot } = await names()
-    const reply = makeLink(me, { kind: 'reply', person, bot, token: link.token, expires: link.expires, wire: accepted.answer })
+    const body = { kind: 'reply' as const, person, bot, token: link.token, expires: link.expires, wire: accepted.answer }
+    const reply = link.form ? codeLink(makeCode(me, body)) : makeLink(me, body)
     const wait = later(Math.max(0, Date.parse(link.expires) - now().getTime()), () => void dropPending(link.id))
     void accepted.channel.then(async channel => {
       clearTimeout(wait); timers.delete(wait)
       if (channel !== 'unreachable' && await connect(channel, id => id === link.id)) await noteUp(link.id, channel, true)
       else await dropPending(link.id)
     })
-    return { reply, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. This reply link goes back to ${friend.owner || friend.name}.` }
+    return { reply, expires: link.expires, from: { name: friend.name, owner: friend.owner }, done: `Not friends yet. This reply link goes back to ${friend.owner || friend.name}.` }
   }
 
   async function list(): Promise<Record<string, unknown>> {

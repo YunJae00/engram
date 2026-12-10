@@ -113,6 +113,7 @@ setTimeout(() => process.exit(0), 60000)
 `
 const STAND_IN = "const {spawn}=require('node:child_process');spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});process.stdout.write('ready\\n');process.stdin.on('data',()=>spawn(process.execPath,['family.mjs'],{stdio:'ignore'}));setInterval(()=>{},1000)"
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
+const running = (pids: number[]): number[] => { try { const listed = execFileSync('pgrep', ['-f', 'family.mjs'], { encoding: 'utf8' }).split(/\s+/).map(Number); return pids.filter(pid => listed.includes(pid)) } catch { return [] } }
 const children = (pid: number): number[] => { try { return execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
 
 it('ends a command and everything it started, its own-session child and an orphan in its group included, and leaves the runtime and what it had before alone, and on Windows says it could not so the caller closes the runtime', async () => {
@@ -134,10 +135,11 @@ it('ends a command and everything it started, its own-session child and an orpha
     const listed = (): number[] => { try { return readFileSync(join(outdir, 'family.list'), 'utf8').split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
     await vi.waitFor(() => expect(listed()).toHaveLength(4))
     await new Promise(go => setTimeout(go, 300))
+    expect(running(listed())).toHaveLength(4)
     const started = performance.now()
     expect(await runtime.endCommands()).toBe(true)
     expect(performance.now() - started).toBeLessThanOrEqual(runtimeMs(500))
-    expect(listed().filter(alive)).toEqual([])
+    expect(running(listed())).toEqual([])
     const sizes = (): number[] => ['command', 'child', 'session', 'orphan'].map(role => statSync(join(outdir, `${role}.beat`)).size)
     const at = sizes()
     await new Promise(go => setTimeout(go, 1000))

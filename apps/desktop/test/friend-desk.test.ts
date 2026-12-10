@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_MINUTES, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -85,9 +85,13 @@ it('a fourth invite drops the first, so its reply is refused; an invite cannot b
   const links: string[] = []
   for (let at = 0; at <= INVITES_MAX; at++) links.push((await sodam.desk.invite() as { link: string }).link)
   const accepted = await nuri.desk.accept(links[0]!) as { reply: string }
-  expect(await nuri.desk.accept(links[0]!)).toEqual({ refused: 'This friend link was already opened.' })
-  expect(await sodam.desk.accept(accepted.reply)).toEqual({ refused: 'This reply does not answer a friend link made here, or it was already used.' })
+  expect(await nuri.desk.accept(links[0]!)).toEqual({ refused: 'This friend link was already used.', reason: 'used' })
+  expect(await sodam.desk.accept(accepted.reply)).toEqual({ refused: 'This reply does not answer a friend link made on this computer since the app started.', reason: 'unknown_reply' })
   expect(await friendsOf(sodam.paths)).toEqual([])
+  expect(await sodam.desk.accept(`이거 내 초대야\n${links[1]!}`)).toMatchObject({ reason: 'own' })
+  const second = await nuri.desk.accept(links[1]!) as { reply: string }
+  expect(await sodam.desk.accept(second.reply)).toHaveProperty('friend')
+  expect(await sodam.desk.accept(second.reply)).toEqual({ refused: 'This reply was already used.', reason: 'used' })
 })
 
 it('two invites made at once on a fresh slow store both lead to a friendship, and one link opened twice at once is taken once', async () => {
@@ -97,7 +101,7 @@ it('two invites made at once on a fresh slow store both lead to a friendship, an
   const pier = await side(hub, '127.0.0.2', '닻줄', '바다'), dock = await side(hub, '127.0.0.3', '부표', '물결')
   const [first, second] = await Promise.all([harbor.desk.invite(), harbor.desk.invite()]) as { link: string }[]
   const both = await Promise.all([pier.desk.accept(first!.link), pier.desk.accept(first!.link)])
-  expect(both.filter(one => 'refused' in one)).toEqual([{ refused: 'This friend link was already opened.' }])
+  expect(both.filter(one => 'refused' in one)).toEqual([{ refused: 'This friend link was already used.', reason: 'used' }])
   const reply = (both.find(one => 'reply' in one) as { reply: string }).reply
   const { reply: other } = await dock.desk.accept(second!.link) as { reply: string }
   expect(await harbor.desk.accept(reply)).toEqual({ friend: { name: '닻줄', owner: '바다' }, done: 'Friends now, on both sides.' })
@@ -112,7 +116,7 @@ it('when the end that answered holds another key than its reply names, no one be
   const other = memorySecrets()
   await identity(other, true)
   await nuri.secrets.set(FRIEND_KEY, (await other.get(FRIEND_KEY))!)
-  expect(await sodam.desk.accept(reply)).toEqual({ refused: expect.stringContaining('could not prove') })
+  expect(await sodam.desk.accept(reply)).toEqual({ refused: expect.stringContaining('could not prove'), reason: 'unreachable' })
   await new Promise(done => setTimeout(done, 20))
   expect(await friendsOf(sodam.paths)).toEqual([])
   expect(await friendsOf(nuri.paths)).toEqual([])
@@ -122,14 +126,14 @@ it('an offer whose only address is outside the range yields no channel', async (
   const hub = pairedHub()
   const sodam = await side(hub, '192.168.0.9', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
   const { link } = await sodam.desk.invite() as { link: string }
-  expect(await nuri.desk.accept(link)).toEqual({ refused: expect.stringContaining('could not be reached') })
+  expect(await nuri.desk.accept(link)).toEqual({ refused: expect.stringContaining('could not be reached'), reason: 'unreachable' })
   expect(await friendsOf(nuri.paths)).toEqual([])
 })
 
 it('with no secure storage the invite returns the fact and nothing is written', async () => {
   const hub = pairedHub(), sealing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
   const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', sealing)
-  expect(await sodam.desk.invite()).toEqual({ refused: expect.stringContaining('no secure place') })
+  expect(await sodam.desk.invite()).toEqual({ refused: expect.stringContaining('no secure place'), reason: 'no_key' })
   expect((await readdir(sodam.paths.cache)).filter(name => name.startsWith('friend'))).toEqual([])
 })
 
@@ -164,7 +168,7 @@ it('a link refused for a full friend list is not spent, so it opens after a frie
     for (let at = 0; at < FRIENDS_MAX; at++) all.push({ id: fingerprint(`key-${at}`), key: `key-${at}`, name: `실패${at}`, bot: `실패${at}`, owner: '들판', status: 'active', scopes: ['work'], addedAt: new Date(0).toISOString() } satisfies Friend)
   })
   const { link } = await kite.desk.invite() as { link: string }
-  expect(await reel.desk.accept(link)).toEqual({ refused: `At most ${FRIENDS_MAX} friends.` })
+  expect(await reel.desk.accept(link)).toEqual({ refused: `At most ${FRIENDS_MAX} friends.`, reason: 'full' })
   await reel.desk.remove((await readFriends(reel.paths)).friends[0]!)
   const { reply } = await reel.desk.accept(link) as { reply: string }
   expect(await kite.desk.accept(reply)).toEqual({ friend: { name: '얼레', owner: '구름' }, done: 'Friends now, on both sides.' })
@@ -181,7 +185,21 @@ it('a reply whose opening broke in the connection window lets go of the invite i
   expect(await friendsOf(mast.paths)).toEqual([])
 })
 
-it('every way a link fails to open comes back as one reason in words, never a bare flag or a state name', async () => {
+it('an invite still works after a slow messenger round trip within its window, and after the window it is refused with the time as the reason', async () => {
+  const hub = pairedHub()
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리'), bora = await side(hub, '127.0.0.3', '끌', '보라')
+  const slow = await sodam.desk.invite() as { link: string; expires: string }
+  expect(Date.parse(slow.expires) - Date.now()).toBe(INVITE_MINUTES * 60_000)
+  await vi.advanceTimersByTimeAsync((INVITE_MINUTES - 2) * 60_000)
+  const { reply } = await nuri.desk.accept(`메신저로 받은 거 붙여요\n${slow.link}`) as { reply: string }
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await sodam.desk.accept(reply)).toHaveProperty('friend')
+  const late = await sodam.desk.invite() as { link: string }
+  await vi.advanceTimersByTimeAsync((INVITE_MINUTES + 1) * 60_000)
+  expect(await bora.desk.accept(late.link)).toMatchObject({ reason: 'expired' })
+})
+
+it('every way a link fails to open comes back as words plus one reason from the closed list, so the sheet can say which case it is', async () => {
   const hub = pairedHub(), sealing: FriendSecrets = { get: async () => undefined, set: async () => { throw new ConnectorError('no_secure_storage') }, delete: async () => undefined }
   const pine = await side(hub, '127.0.0.1', '솔방울', '가람'), cedar = await side(hub, '127.0.0.2', '향나무', '바다')
   const far = await side(hub, '10.20.0.4', '먼산', '하늘'), locked = await side(hub, '127.0.0.3', '자물쇠', '보람', sealing)
@@ -193,7 +211,8 @@ it('every way a link fails to open comes back as one reason in words, never a ba
   const { link: distant } = await far.desk.invite() as { link: string }
   const results = [await pine.desk.accept(reply), await pine.desk.accept(reply), await pine.desk.accept(link), await cedar.desk.accept(link), await pine.desk.accept(`${link}x`), await locked.desk.invite(), await locked.desk.accept(link), await cedar.desk.accept(distant)]
   for (const result of results) {
-    expect(Object.keys(result)).toEqual(['refused'])
+    expect(Object.keys(result)).toEqual(['refused', 'reason'])
     expect(String(result['refused'])).toMatch(/^[A-Z][^_]* [^_]*\.$/)
+    expect(INVITE_REASONS).toContain(result['reason'])
   }
 })

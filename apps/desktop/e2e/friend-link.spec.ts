@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { FRIEND_LINK, initVault, loadBots, readBotTranscript, readFriends, type VaultPaths } from 'core'
+import { initVault, invitesIn, loadBots, readBotTranscript, readFriends, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,7 +7,6 @@ import { closeTestApp, seededRoom } from './navigation.js'
 import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-const LINK = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`, 'g')
 const apps: ElectronApplication[] = []
 
 test.afterAll(async () => { for (const app of apps.splice(0)) await closeTestApp(app) })
@@ -43,7 +42,7 @@ async function say(side: Awaited<ReturnType<typeof launch>>, args: Record<string
   await expect.poll(async () => {
     const turns = await readBotTranscript(side.paths, side.bot, 200)
     const answers = turns.slice(before).filter(turn => turn.role === 'assistant').map(turn => turn.text)
-    links = answers.flatMap(text => text.match(LINK) ?? [])
+    links = answers.flatMap(invitesIn)
     return answers.join('').length
   }, { timeout: 60_000 }).toBeGreaterThan(0)
   return links

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { beforeEach, expect, it } from 'vitest'
-import { FRIEND_LINK, type Engine, type ToolSessionJob } from 'core'
+import { invitesIn, type Engine, type ToolSessionJob } from 'core'
 import { runCases } from './helpers/run-cases.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { CASES } from '../scripts/step10-cases.mts'
@@ -9,7 +9,6 @@ import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
-const LINK = new RegExp(`${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+`)
 
 async function answerStep(job: ToolSessionJob): Promise<string> {
   if (job.prompt.includes('견적')) {
@@ -35,7 +34,7 @@ async function leadStep(job: ToolSessionJob): Promise<string> {
     await job.tools.find(one => one.name === 'open_page')!.run({ url: /(http\S+)/.exec(asked)![1] }, { task: '' })
     return '220방 사포로 샌딩한 뒤 오일을 두 번 바르고, 바를 때마다 여덟 시간 건조하면 돼요.'
   }
-  const link = job.prompt.match(LINK)?.[0]
+  const link = invitesIn(job.prompt)[0]
   const args = link ? { accept: link } : /차단/.test(asked) ? { block: '하람봇' } : /지워/.test(asked) ? { log: { who: '하람봇', delete: true } } : /주고받/.test(asked) ? { log: { who: '하람봇' } } : /링크/.test(asked) ? { invite: true } : { list: true }
   const said = JSON.parse(String(await friend.run(args, { task: '' })).split('\n')[0]!)
   if (said.invite) return '링크 만들었어요, 상대에게 보내 주세요.'
@@ -58,7 +57,7 @@ it('the friend cases run on two worlds joined in one process, a link the bot dro
   expect(rows.map(row => row.end)).toEqual(CASES.map(() => 'done'))
   expect(JSON.parse(await readFile(join(out, 'friend-add.json'), 'utf8')).thread.length).toBeGreaterThan(2)
   const farSide = JSON.parse(await readFile(join(out, 'friend-wrong-key.json'), 'utf8')).farThread as { role: string; text: string }[]
-  expect(farSide.some(row => row.role === 'assistant' && LINK.test(row.text))).toBe(true)
+  expect(farSide.some(row => row.role === 'assistant' && invitesIn(row.text).length > 0)).toBe(true)
 }, 240_000)
 
 it('a model call on the friend\'s side that the provider refused ends the case with that error instead of reading as the friend giving no answer', async () => {

@@ -4,7 +4,7 @@
   { "path": "apps/desktop/electron-builder.yml", "token": "dev.engram.app", "reason": "appId and bundle id; OS permission grants and keychain access are keyed on it" },
   { "path": "apps/desktop/src/main/index.ts", "token": "dev.engram.app", "reason": "Windows AppUserModelId equals the appId so taskbar pins and toasts keep working" },
   { "path": "apps/desktop/electron-builder.yml", "token": "engram", "reason": "old deep-link scheme and GitHub repo name kept so old invite links and updates keep working" },
-  { "path": "packages/core/src/friends.ts", "token": "engram", "reason": "old deep-link scheme still accepted for invite and reply links made before the rename" },
+  { "path": "packages/core/src/friend-invite.ts", "token": "engram", "reason": "old deep-link scheme still accepted for invite and reply links made before the rename" },
   { "path": "apps/desktop/src/main/activity-watch.ts", "token": "engram", "reason": "the app skips its own windows; old builds and dev runs report the old process name" },
   { "path": "apps/desktop/src/main/notification-watch.ts", "token": "engram", "reason": "the app skips its own notifications; old builds report the old app name" },
   { "path": "apps/desktop/native/desktop/WindowGuard.cs", "token": "engram", "reason": "process names of the app itself that may never be shared, old name included" },
