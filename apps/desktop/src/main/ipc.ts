@@ -1365,9 +1365,10 @@ export function registerIpc(ctx: VaultContext): void {
     const showAsk = (): void => { if (request.scheduled && !turn?.quiet && !askShown) { askShown = true; broadcast({ type: 'bot:scheduled', botId: bot.id, message: request.message }) } }
     const recordAsk = async (): Promise<void> => {
       showAsk()
-      if (recovery || turn?.quiet || recordedRequests.has(request) || storedUnread(channel, request.message)) return
-      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
+      if (recordedRequests.has(request)) return
       recordedRequests.add(request)
+      if (recovery || turn?.quiet || storedUnread(channel, request.message)) return
+      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
     }
     const settings = await loadSettings()
     const engine = await chatEngine(ctx.engines)
