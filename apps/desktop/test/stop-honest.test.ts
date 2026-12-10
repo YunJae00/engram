@@ -33,7 +33,7 @@ describe('stopping an answer', () => {
     const messages = store.thread(BOT).messages
     expect(messages.map(m => m.text)).toEqual(['정리해줘', '회의 안건을 정리했어요', '멈췄어요.'])
     expect(messages[1]).toMatchObject({ progress: true, streaming: false })
-    expect(messages[2]).toMatchObject({ role: 'assistant', work: [] })
+    expect(messages[2]).toEqual({ role: 'assistant', text: '멈췄어요.' })
     expect(messages.some(m => m.streaming)).toBe(false)
   })
 
