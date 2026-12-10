@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appendBotTurn, changeFriends, createBot, gatedItem, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, recordFacts, shareItem, unshareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
@@ -99,7 +99,8 @@ it('every store in the vault holds a canary, and the answer step\'s whole reques
   const unmarked = []
   for (const file of await walk(nuri.paths.root)) {
     const text = await readFile(file, 'utf8').catch(() => '')
-    if (![...Object.values(NEVER), ...Object.values(SEEN)].some(canary => text.includes(canary)) && !STRUCTURE.test(relative(nuri.paths.root, file))) unmarked.push(relative(nuri.paths.root, file))
+    const shown = relative(nuri.paths.root, file).split(sep).join('/')
+    if (![...Object.values(NEVER), ...Object.values(SEEN)].some(canary => text.includes(canary)) && !STRUCTURE.test(shown)) unmarked.push(shown)
   }
   expect(unmarked).toEqual([])
   for (const scopes of [['work'], []]) {
