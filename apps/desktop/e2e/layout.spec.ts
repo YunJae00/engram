@@ -197,6 +197,38 @@ test('the page address keeps room to read and type at every page pane width, wit
   await page.evaluate(() => localStorage.removeItem('engram.webpane.width'))
 })
 
+test('a page the bot opens shows its tabs with titles and a loading state until it loads, in both themes', async () => {
+  const lane = `bot-${scout}`
+  await inRoom()
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await pageWork()
+  await page.getByTestId('work-panel-bigger').click()
+  const tabs = page.getByTestId('browser-tabs')
+  const opened = (loading: boolean) => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [{ id: 'one', url: 'https://ledger.example/', title: 'Quarterly ledger', active: false, loading: false }, { id: 'two', url: SITE, active: true, loading }] })
+  await opened(true)
+  await expect(tabs.locator('.browser-tab')).toHaveText(['Quarterly ledger', 'layout.example.com/'])
+  await expect(tabs.locator('.browser-tab[aria-current="true"]')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('.browser-address-field')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('.browser-address-field .computer-spinner')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await screenshot(`web-pane-tabs-loading-${theme}.png`)
+  }
+  await opened(false)
+  await expect(page.locator('.browser-address-field')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('.web-pane .computer-spinner')).toHaveCount(0)
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await screenshot(`web-pane-tabs-${theme}.png`)
+  }
+  await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [] })
+  await expect(tabs).toHaveCount(0)
+  await page.getByTestId('web-pane-fold').click()
+  await expect(page.getByTestId('web-pane')).toHaveCount(0)
+})
+
 test('the conversation shows one animated live line and no answer card while it works', async () => {
   await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })

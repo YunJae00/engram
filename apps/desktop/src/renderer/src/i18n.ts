@@ -908,6 +908,8 @@ export const en = {
   'web.address': 'Website address',
   'web.addressHint': 'Search or type an address',
   'web.opening': 'Opening the website',
+  'web.tabs': 'Open pages',
+  'web.newTab': 'New page',
   'web.startHint': 'Pages your bot opens show up here. You can also type an address above.',
   'approvals.region': 'Steps waiting for your OK',
   'quick.actions': 'More',

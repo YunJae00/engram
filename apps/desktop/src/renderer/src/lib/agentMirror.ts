@@ -1,4 +1,4 @@
-import type { EngramEvent } from '../../../shared/types.js'
+import type { BrowserTabDto, EngramEvent } from '../../../shared/types.js'
 
 interface MirrorState {
   on: boolean
@@ -7,24 +7,28 @@ interface MirrorState {
   frame: boolean
   width: number
   height: number
+  tabs: BrowserTabDto[]
 }
 
-const EMPTY: MirrorState = { on: false, lane: '', frame: false, width: 1280, height: 800 }
+const NO_TABS: BrowserTabDto[] = []
+const EMPTY: MirrorState = { on: false, lane: '', frame: false, width: 1280, height: 800, tabs: NO_TABS }
 
-export function createAgentMirror(deps: { watch(on: boolean): void; ask(): Promise<{ on: boolean; url?: string; lane?: string }> }) {
+export function createAgentMirror(deps: { watch(on: boolean): void; ask(): Promise<{ on: boolean; url?: string; lane?: string; tabs?: BrowserTabDto[] }> }) {
   let state: MirrorState = EMPTY
   let requestedLane: string | null = null
   let revision = 0
   let pixels: string | null = null
   const held = new Map<string, { data: string; width: number; height: number; url: string }>()
+  const tabs = new Map<string, BrowserTabDto[]>()
   const listeners = new Set<() => void>()
   const watchers = new Set<(data: string) => void>()
   let showing = 0
   const emit = (): void => {
     for (const listener of listeners) listener()
   }
-  const set = (next: MirrorState): void => {
-    if (next.on === state.on && next.lane === state.lane && next.url === state.url && next.frame === state.frame && next.width === state.width && next.height === state.height) return
+  const set = (shown: Omit<MirrorState, 'tabs'>): void => {
+    const next = { ...shown, tabs: tabs.get(shown.lane) ?? NO_TABS }
+    if (next.on === state.on && next.lane === state.lane && next.url === state.url && next.frame === state.frame && next.width === state.width && next.height === state.height && next.tabs === state.tabs) return
     state = next
     emit()
   }
@@ -62,10 +66,14 @@ export function createAgentMirror(deps: { watch(on: boolean): void; ask(): Promi
       const askedAt = revision
       const now = await deps.ask().catch(() => null)
       if (!now || askedAt !== revision || (requestedLane && now.lane !== requestedLane)) return
+      if (now.lane && now.tabs) tabs.set(now.lane, now.tabs)
       set({ ...state, on: now.on, ...(now.url ? { url: now.url } : {}), ...(now.lane ? { lane: now.lane } : {}) })
     },
     handleEvent(event: EngramEvent): void {
-      if (event.type === 'agent:live') {
+      if (event.type === 'agent:tabs') {
+        tabs.set(event.lane, event.tabs)
+        set(state)
+      } else if (event.type === 'agent:live') {
         if (requestedLane && event.lane !== requestedLane) return
         ++revision
         const sameLane = Boolean(event.lane && event.lane === state.lane)

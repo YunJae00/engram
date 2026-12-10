@@ -26,3 +26,23 @@ test('a watched page broadcasts its conversation tabs with the title once it loa
   ;(mocks.watch as (page: unknown, lane: string) => void)(page, '')
   expect(mocks.broadcast).toHaveBeenCalledOnce()
 })
+
+test('a page the bot navigates shows as loading from the main-frame request until it loads, fails or turns into a download', async () => {
+  const frame = {}
+  const page = Object.assign(new EventEmitter(), { url: () => 'https://orchard.example/pears', title: async () => 'Pears', isClosed: () => false, mainFrame: () => frame })
+  mocks.pages = [page]
+  mocks.selected = page
+  registerBrowserTabs()
+  ;(mocks.watch as (page: unknown, lane: string) => void)(page, 'one')
+  const loading = () => (mocks.broadcast.mock.calls.at(-1)![0] as { tabs: { loading: boolean }[] }).tabs[0]!.loading
+  const navigation = { isNavigationRequest: () => true, frame: () => frame }
+  page.emit('request', { isNavigationRequest: () => true, frame: () => ({}) })
+  page.emit('request', { isNavigationRequest: () => false, frame: () => { throw new Error('worker request') } })
+  expect(loading()).toBe(false)
+  for (const end of ['load', 'requestfailed', 'download'] as const) {
+    page.emit('request', navigation)
+    expect(loading()).toBe(true)
+    page.emit(end, navigation)
+    expect(loading()).toBe(false)
+  }
+})

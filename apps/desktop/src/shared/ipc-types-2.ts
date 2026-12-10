@@ -17,7 +17,7 @@ export interface PendingWorkDto {
   filing: boolean
 }
 
-export interface BrowserTabDto { id: string; url: string; title?: string; active: boolean }
+export interface BrowserTabDto { id: string; url: string; title?: string; active: boolean; loading: boolean }
 
 export type EngramEvent =
   | { type: 'room:changed'; room: string; added?: string }

@@ -1,6 +1,6 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
 import type { InviteReason } from '../../../../packages/core/src/friend-invite.js'
-import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto } from './types.js'
+import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, BrowserTabDto } from './types.js'
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
 
@@ -21,7 +21,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   agentResize(lane: string, width: number, height: number): Promise<void>
   agentLane(lane: string): Promise<{ on: boolean; url?: string }>
   aiCheck(): Promise<void>
-  agentState(): Promise<{ on: boolean; url?: string; lane?: string }>
+  agentState(): Promise<{ on: boolean; url?: string; lane?: string; tabs?: BrowserTabDto[] }>
   listNotes(): Promise<NoteDto[]>
   listCards(): Promise<CardDto[]>
   inboxList(): Promise<InboxDto>

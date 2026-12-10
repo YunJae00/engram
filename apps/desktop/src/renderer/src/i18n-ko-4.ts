@@ -483,6 +483,8 @@ export const ko4 = {
   'web.address': '웹사이트 주소',
   'web.addressHint': '검색하거나 주소 입력',
   'web.opening': '웹사이트 여는 중',
+  'web.tabs': '열린 페이지',
+  'web.newTab': '새 페이지',
   'web.startHint': '봇이 여는 페이지가 여기에 보여요. 위에 주소를 입력해도 돼요.',
   'approvals.region': '확인을 기다리는 단계',
   'quick.actions': '더 보기',

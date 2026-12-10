@@ -1,4 +1,5 @@
 import { ChevronsRight, Globe, LoaderCircle, Maximize2, PanelLeft, PictureInPicture2, Square } from 'lucide-react'
+import type { BrowserTabDto } from '../../../shared/types.js'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
@@ -20,7 +21,7 @@ const MAX_SHARE = 0.72
 const FOLD_MS = 220
 const DEFAULT_SHARE = 0.52
 
-function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
+function BrowserAddress({ url, channel, loading }: { url?: string; channel: string; loading: boolean }) {
   const { showToast } = useShellState()
   const [draft, setDraft] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -40,7 +41,7 @@ function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
     void api.agentGo(address, channel).then(() => setDraft(value => value === address ? null : value)).catch((error: unknown) => showToast(error instanceof Error ? error.message : 'Could not open the website')).finally(() => { navigating.current = false; setPending(false) })
   }
   return (
-    <div className="browser-address-field" aria-busy={pending}><Globe size={14} className="browser-address-icon" aria-hidden /><input
+    <div className="browser-address-field" aria-busy={pending || loading}><Globe size={14} className="browser-address-icon" aria-hidden /><input
       ref={field}
       className="live-address"
       data-testid="live-address"
@@ -62,7 +63,20 @@ function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
         e.stopPropagation()
         go()
       }}
-    />{pending && <LoaderCircle size={14} className="computer-spinner" aria-label={t('web.opening')} />}</div>
+    />{(pending || loading) && <LoaderCircle size={14} className="computer-spinner" aria-label={t('web.opening')} />}</div>
+  )
+}
+
+function BrowserTabs({ tabs }: { tabs: BrowserTabDto[] }) {
+  if (!tabs.length) return null
+  return (
+    <ul className="browser-tabs" data-testid="browser-tabs" aria-label={t('web.tabs')}>
+      {tabs.map(tab => {
+        const blank = !tab.url || tab.url === 'about:blank'
+        const name = tab.title || (blank ? t('web.newTab') : tab.url.replace(/^https?:\/\//, ''))
+        return <li key={tab.id} className="browser-tab" aria-current={tab.active || undefined} aria-busy={tab.loading} title={name}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></li>
+      })}
+    </ul>
   )
 }
 
@@ -98,7 +112,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
     void api.agentLane(channel).catch(() => {})
     void agentMirror.ask()
   }, [channel, active])
-  const { on, url, frame, lane } = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
+  const { on, url, frame, lane, tabs } = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
   const mine = lane === channel
   const liveHere = on && mine
   const frameHere = frame && mine
@@ -150,9 +164,10 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
       <div className="web-pane-grip" onMouseDown={drag} aria-hidden />
       <div className="web-pane-inner">
         {toolbar}
+        <BrowserTabs tabs={mine ? tabs : []} />
         <div className="web-pane-bar">
           <BrowserActions key={`actions-${channel}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
-          <BrowserAddress key={`address-${channel}`} channel={channel} url={mine ? url : ''} />
+          <BrowserAddress key={`address-${channel}`} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
           {busy && (
             <button className="web-pane-stop" data-testid="web-pane-stop" onClick={onStop}>
               <Square size={10} strokeWidth={2.5} aria-hidden /> {t('bubble.stop')}

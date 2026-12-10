@@ -8,6 +8,8 @@ const DESKTOP = 'apps/desktop/'
 const MAIN = `${DESKTOP}src/main/`
 const PRELOAD = `${DESKTOP}src/preload/`
 const SCENARIOS = 'scripts/verify-scenarios/'
+const RENDERER = `${DESKTOP}src/renderer/`
+const UNREAD_EVENTS = new Set(['bot:remembered', 'desktop:visibility', 'models:changed', 'notices:changed'])
 const TEST_PATH = /(^|\/)(test|tests|e2e|__tests__|fixtures)\/|\.(test|spec)\.[^/]+$/
 
 const parse = ({ path, text }) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
@@ -152,6 +154,37 @@ function unknownEngramCalls(files, names) {
   return problems
 }
 
+function broadcastTypes(files) {
+  const types = new Set()
+  for (const file of files) {
+    walk(parse(file), node => {
+      if (!ts.isCallExpression(node)) return
+      const callee = node.expression
+      const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : ''
+      const event = node.arguments[0] && unwrap(node.arguments[0])
+      if (name !== 'broadcast' || !event || !ts.isObjectLiteralExpression(event)) return
+      const type = event.properties.find(one => ts.isPropertyAssignment(one) && one.name.getText() === 'type')
+      if (type && literal(type.initializer)) types.add(literal(type.initializer))
+    })
+  }
+  return types
+}
+
+function literals(files) {
+  const found = new Set()
+  for (const file of files) walk(parse(file), node => { if (literal(node)) found.add(literal(node)) })
+  return found
+}
+
+export function unreadEventProblems(main, renderer, unread = UNREAD_EVENTS) {
+  const sent = broadcastTypes(main)
+  const read = literals(renderer)
+  const problems = []
+  for (const type of sent) if (!read.has(type) && !unread.has(type)) problems.push(`${type}: main broadcasts it and no screen reads it`)
+  for (const type of unread) if (read.has(type) || !sent.has(type)) problems.push(`${type}: listed as unread in ipc-wire-scan, remove it from the list`)
+  return problems
+}
+
 export function ipcWireProblems(files) {
   const main = files.filter(one => one.path.startsWith(MAIN) && /\.tsx?$/.test(one.path))
   const preload = files.filter(one => one.path.startsWith(PRELOAD) && /\.tsx?$/.test(one.path))
@@ -182,6 +215,7 @@ export function ipcWireProblems(files) {
     else if (call.args.some(Boolean) && !(entry.passthrough && reachable(call.args, entry.sites))) problems.push(`${call.where}: the test sends ${call.channel} a payload no screen call sends (${call.args.map(one => one ? `{${one.join(', ')}}` : '…').join(', ')})`)
   }
   problems.push(...unknownEngramCalls(callers, apiNames(preload)))
+  if (main.length) problems.push(...unreadEventProblems(main, callers.filter(one => one.path.startsWith(RENDERER))))
   return [...new Set(problems)]
 }
 
