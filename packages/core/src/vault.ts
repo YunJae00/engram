@@ -5,6 +5,7 @@ import { AGENTS_MD_SHIPPED, AGENTS_MD_V1 } from './agents-template.js'
 import type { BinaryProvider } from './binary.js'
 import { defaultBinaryProvider } from './binary.js'
 import { GitLayer } from './git.js'
+import { keepPrivate } from './engine/types.js'
 
 export interface VaultPaths {
   root: string
@@ -19,6 +20,7 @@ export interface VaultPaths {
 
 export function vaultPaths(root: string): VaultPaths {
   const workspace = join(root, 'workspace')
+  keepPrivate(join(root, 'private'))
   return {
     root,
     workspace,

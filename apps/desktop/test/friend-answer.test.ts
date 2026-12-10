@@ -23,9 +23,9 @@ function engineOf(script: Script, jobs: ToolSessionJob[]): Engine {
   return { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await script(job) } } } as unknown as Engine
 }
 
-async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: OwnerSaid | ((words: string, signal: AbortSignal) => Promise<OwnerSaid>) = 'cancel', secrets: FriendSecrets = memorySecrets(), tasks?: AnswerPorts['tasks']) {
+async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: OwnerSaid | ((words: string, signal: AbortSignal) => Promise<OwnerSaid>) = 'cancel', secrets: FriendSecrets = memorySecrets(), tasks?: AnswerPorts['tasks'], home = 'vault') {
   const root = await realpath(await mkdtemp(resolve('tmp/friend-answer-')))
-  const paths = await initVault(join(root, 'vault'), { git: false })
+  const paths = await initVault(join(root, home), { git: false })
   await createBot(paths, { name: bot })
   const jobs: ToolSessionJob[] = [], cards: string[] = [], pushed: string[] = []
   const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
@@ -62,6 +62,20 @@ const ask = async (from: { desk: Desk; paths: Parameters<typeof readBotTranscrip
   })
 }
 const said = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => (await readBotTranscript(paths, room)).map(turn => stateTurn(turn) ?? `${turn.by?.name ?? 'me'}: ${turn.text}`)
+
+it('a friend whose app keeps its vault under a folder named private, as a copy under macOS /tmp does, answers instead of giving no answer', async () => {
+  const hub = pairedHub()
+  const sodam = await side(hub, '127.0.0.1', '톱밥', '소담', silent)
+  const nuri = await side(hub, '127.0.0.2', '대패', '누리', async () => '마감 칠까지 끝났어요.', 'cancel', undefined, undefined, join('private', 'tmp', 'vault'))
+  const { link } = await sodam.desk.invite() as { link: string }
+  const { reply } = await nuri.desk.accept(link) as { reply: string }
+  await sodam.desk.accept(reply)
+  await new Promise(done => setTimeout(done, 20))
+  const [row] = await sodam.desk.rooms()
+  expect(await ask(sodam, row!.room, '마감 어떻게 돼 가?')).toBe('answered')
+  expect(await said(sodam.paths, row!.room)).toEqual(['me: 마감 어떻게 돼 가?', '대패: 마감 칠까지 끝났어요.'])
+  expect((await readExchanges(nuri.paths)).map(one => one.state)).toEqual(['answered'])
+})
 
 it('what the person types in a room goes to the friend\'s bot as typed, the answer step offers exactly ask_owner and sees only what is shared, and the answer lands as the room\'s turn', async () => {
   const { sodam, nuri, room } = await workshop(async () => '이번 주에는 의자 다리 네 개 깎았어요.')
