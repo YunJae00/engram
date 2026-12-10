@@ -1,11 +1,10 @@
-import { writeJsonFile } from './json-file.js'
+import { onPath, replaceJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readFile, writeFile } from 'node:fs/promises'
 
 export interface RecordFile { records: unknown[]; rest: Record<string, unknown>; broken?: Buffer }
 
-export async function readRecordFile(file: string, field: string): Promise<RecordFile> {
+async function readNow(file: string, field: string): Promise<RecordFile> {
   let bytes: Buffer
   try { bytes = await readFile(file) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [], rest: {} }
@@ -18,20 +17,17 @@ export async function readRecordFile(file: string, field: string): Promise<Recor
   return { records: [], rest: {}, broken: bytes }
 }
 
-const queues = new Map<string, Promise<unknown>>()
+export const readRecordFile = (file: string, field: string): Promise<RecordFile> => onPath(file, () => readNow(file, field))
 
 export function changeRecordFile<T>(file: string, field: string, work: (stored: RecordFile) => T): Promise<T> {
-  const next = (queues.get(file) ?? Promise.resolve()).then(async () => {
-    const stored = await readRecordFile(file, field)
+  return onPath(file, async () => {
+    const stored = await readNow(file, field)
     if (stored.broken) {
       const copy = `${file}.corrupt-${createHash('sha256').update(stored.broken).digest('hex').slice(0, 16)}`
       if (!(await readFile(copy).catch(() => undefined))?.equals(stored.broken)) await writeFile(copy, stored.broken)
     }
     const result = work(stored)
-    await mkdir(dirname(file), { recursive: true })
-    await writeJsonFile(file, { ...stored.rest, [field]: stored.records }, { space: 2 })
+    await replaceJsonFile(file, JSON.stringify({ ...stored.rest, [field]: stored.records }, null, 2))
     return result
   })
-  queues.set(file, next.catch(() => undefined))
-  return next
 }

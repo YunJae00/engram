@@ -1,7 +1,8 @@
 import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, rename, stat, unlink } from 'node:fs/promises'
+import { mkdir, open, stat, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { renameWithRetry } from 'core'
 
 const FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx']
 
@@ -35,7 +36,7 @@ export async function embeddingAssets(model: string, roots: string[], cache: str
       }
       if (!size) throw new Error('Model download was empty')
       await handle.close(); handle = undefined
-      await rename(temporary, target)
+      await renameWithRetry(temporary, target)
     } finally {
       await reader.cancel().catch(() => undefined)
       await handle?.close()

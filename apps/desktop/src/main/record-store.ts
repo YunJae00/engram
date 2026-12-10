@@ -1,6 +1,6 @@
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { addUnread, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
+import { renameWithRetry, addUnread, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 
 const OPEN = ['queued', 'running', 'waiting']
@@ -18,7 +18,7 @@ export function checkpointsMoved(paths: VaultPaths): Promise<void> {
 
 async function moveCheckpoints(paths: VaultPaths): Promise<void> {
   const from = join(paths.cache, 'checkpoints'), kept = join(paths.cache, 'checkpoints.pre-step4'), marker = join(kept, '.moved')
-  try { await rename(from, kept) } catch (error) { if (!['ENOENT', 'EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error }
+  try { await renameWithRetry(from, kept) } catch (error) { if (!['ENOENT', 'EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error }
   if (!await exists(kept) || await exists(marker)) return
   const found: { botId: string; context?: Record<string, unknown>; unread: string[] }[] = []
   for (const name of (await readdir(kept)).filter(one => one.endsWith('.json'))) {

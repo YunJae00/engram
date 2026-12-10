@@ -404,7 +404,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function send(room: string, text: string, files: readonly string[] = []): Promise<void> {
     const { friend, bot } = await roomBot(room) ?? {}
-    if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && room.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed')
+    if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && `${room}-`.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed')
     const id = randomUUID()
     await keepTurn(room, { role: 'user', text, turn: id, ...files.length ? { attachments: [...files] } : {} })
     const read = files.length && deps.files ? await Promise.all(files.map(id => deps.files!.bytes(id))).catch(() => undefined) : []
