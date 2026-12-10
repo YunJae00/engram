@@ -35,7 +35,7 @@ const followedUp = (messages: readonly BotMessage[], index: number): boolean => 
   let turnOver = false
   for (const later of messages.slice(index + 1)) {
     if (later.role !== 'assistant') turnOver ||= !later.aside
-    else if (speakerOf(later) === speakerOf(messages[index]!)) return !turnOver || !!later.streaming
+    else if (speakerOf(later) === speakerOf(messages[index]!) ? !turnOver || !!later.streaming : !turnOver && (!!later.text.trim() || !!later.error)) return true
   }
   return false
 }
@@ -63,7 +63,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
       ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>
       : kind === 'pending'
         ? <ActivityLine label={activity ?? ''} />
-        : (kind === 'ended' ? [threadT(lang)('bubble.stopped')] : drawnBubbles(m, lang)).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
+        : (kind === 'ended' ? [threadWords(lang).noAnswer] : drawnBubbles(m, lang)).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
             <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
           </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}

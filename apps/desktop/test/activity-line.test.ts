@@ -98,13 +98,14 @@ describe('the live activity line', () => {
     await vi.waitFor(() => expect(lines(draw(store))).toEqual([]))
   })
 
-  it('closes a turn that ended with no answer with the fixed stop line, live and read back, and never keeps its in-between sentences', async () => {
+  it('closes a turn that ended with no answer with the plain no-answer line, never a stop it did not have, live and read back, and never keeps its in-between sentences', async () => {
     const store = working()
     store.handleEvent({ type: 'bot:working', channel, working: false })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     const live = draw(store)
     expect(lines(live)).toEqual([])
-    expect(text(live).match(/멈췄어요\./g)).toHaveLength(1)
+    expect(text(live).match(/답을 받지 못하고 끝났어요\./g)).toHaveLength(1)
+    expect(text(live)).not.toContain('멈췄어요.')
     for (const hidden of [ack, ...narration]) expect(live).not.toContain(hidden)
     const saved = createBotThreads()
     saved.load(id, [
@@ -117,9 +118,30 @@ describe('the live activity line', () => {
     ])
     const html = draw(saved)
     expect(text(html)).toContain('내일은 맑아요.')
-    expect(text(html).match(/멈췄어요\./g)).toHaveLength(2)
+    expect(text(html).match(/답을 받지 못하고 끝났어요\./g)).toHaveLength(2)
+    expect(text(html)).not.toContain('멈췄어요.')
     for (const hidden of ['구청 안내부터 찾아볼게요.', '지도에서 주차장 볼게요.']) expect(html).not.toContain(hidden)
     expect(lines(html)).toEqual([])
+  })
+
+  it('ends a saved turn by what was really stored after its in-between sentence: another bot\'s answer, a stop, or an error', () => {
+    const store = createBotThreads(), mate = { id: 'bot-mate', name: '바다' }
+    store.load(id, [
+      { role: 'user', text: '이번 달 관리비 고지서 정리해 줘' },
+      { role: 'assistant', text: '바다한테 고지서 넘길게요.', progress: true },
+      { role: 'assistant', text: '관리비는 21만 4천 원이에요.', by: mate },
+      { role: 'user', text: '작년 건강검진 결과도 찾아줘' },
+      { role: 'assistant', text: '메일함부터 볼게요.', progress: true },
+      { role: 'assistant', text: '멈췄어요.' },
+      { role: 'user', text: '그럼 택배 조회해 줘' },
+      { role: 'assistant', text: '송장 번호부터 볼게요.', progress: true },
+      { role: 'assistant', text: 'HTTP 503', error: true },
+    ])
+    const html = draw(store)
+    expect(text(html)).toContain('관리비는 21만 4천 원이에요.')
+    expect(text(html).match(/멈췄어요\./g)).toHaveLength(1)
+    expect(text(html)).not.toContain('답을 받지 못하고 끝났어요.')
+    for (const hidden of ['고지서 넘길게요.', '메일함부터 볼게요.', '송장 번호부터 볼게요.']) expect(html).not.toContain(hidden)
   })
 
   it('keeps an in-between sentence hidden while the same bot is still working after a new message', async () => {
