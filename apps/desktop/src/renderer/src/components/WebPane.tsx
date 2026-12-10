@@ -21,10 +21,16 @@ const MIN_W = 380
 const MAX_SHARE = 0.72
 const FOLD_MS = 220
 const DEFAULT_SHARE = 0.52
+const addressDrafts = new Map<string, string>()
 
-function BrowserAddress({ url, channel, loading }: { url?: string; channel: string; loading: boolean }) {
+function BrowserAddress({ page, url, channel, loading }: { page: string; url?: string; channel: string; loading: boolean }) {
   const { showToast } = useShellState()
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, keepDraft] = useState<string | null>(() => addressDrafts.get(page) ?? null)
+  const setDraft = (held: string | null) => {
+    if (held === null) addressDrafts.delete(page)
+    else addressDrafts.set(page, held)
+    keepDraft(held)
+  }
   const [pending, setPending] = useState(false)
   const navigating = useRef(false)
   const field = useRef<HTMLInputElement>(null)
@@ -39,7 +45,7 @@ function BrowserAddress({ url, channel, loading }: { url?: string; channel: stri
     catch (error) { showToast(error instanceof Error ? error.message : String(error)); return }
     setDraft(address)
     navigating.current = true; setPending(true)
-    void api.agentGo(address, channel).then(() => setDraft(value => value === address ? null : value)).catch((error: unknown) => showToast(error instanceof Error ? error.message : 'Could not open the website')).finally(() => { navigating.current = false; setPending(false) })
+    void api.agentGo(address, channel).then(() => { if (addressDrafts.get(page) === address) setDraft(null) }).catch((error: unknown) => showToast(error instanceof Error ? error.message : 'Could not open the website')).finally(() => { navigating.current = false; setPending(false) })
   }
   return (
     <div className="browser-address-field" aria-busy={pending || loading}><Globe size={14} className="browser-address-icon" aria-hidden /><input
@@ -170,7 +176,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
         <BrowserTabs channel={channel} tabs={mine ? tabs : []} />
         <div className="web-pane-bar">
           <BrowserActions key={`actions-${shownPage}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
-          <BrowserAddress key={`address-${shownPage}`} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
+          <BrowserAddress key={`address-${shownPage}`} page={shownPage} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
           {busy && (
             <button className="web-pane-stop" data-testid="web-pane-stop" onClick={onStop}>
               <Square size={10} strokeWidth={2.5} aria-hidden /> {t('bubble.stop')}
