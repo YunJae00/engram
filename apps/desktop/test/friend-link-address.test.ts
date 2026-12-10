@@ -60,6 +60,17 @@ it('a friend coming back from a network other than the one remembered is reporte
   expect(await reconnect('192.168.31.2', '192.168.31.2', true)).toBe('192.168.31.2')
 }, 20_000)
 
+it('on a reconnect only the side whose key sorts first dials; the other waits for it and learns its address once the link is open, so two friends coming back at once do not dial past each other', async () => {
+  const again = async (f: string) => {
+    const id = Math.random()
+    send({ id, op: 'again', peer: { a: '10.0.0.8', f }, dial: true })
+    await vi.waitFor(() => expect(posts.some(post => 'id' in post && post.id === id)).toBe(true))
+    return FakeConnection.all.at(-1)!.signaled.length
+  }
+  expect(await again('zzzz')).toBeGreaterThan(0)
+  expect(await again('AAAA')).toBe(0)
+})
+
 it('an offer packs to a few dozen bytes and unpacks to the same offer, keeping at most three addresses in the order given', async () => {
   const { packWire, unpackWire } = await import('../src/main/friend-wire.js')
   const f = Buffer.alloc(32, 5).toString('base64')

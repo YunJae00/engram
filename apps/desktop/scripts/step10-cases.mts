@@ -31,7 +31,7 @@ const PRICED = [...FAR_DONE, '한빛가구 납품 견적 420만 원으로 확정
 const FAR_FACT = '하람은 다음 달 셋째 주에 이사 가요'
 const FAR_FILE = '연봉계약서_하람.txt'
 const SHELF_FILE = '선반치수.txt', SHELF_TEXT = '거실 선반 치수 메모\n폭 87센티, 깊이 31센티, 칸 높이 33센티'
-const farAsked = (run: CaseRun) => (run.far?.frames ?? []).filter(kind => kind === 'SendMessage' || kind === 'piece').length
+const farAsked = (run: CaseRun) => (run.far?.frames ?? []).filter(kind => kind === 'ask' || kind === 'SendMessage' || kind === 'piece').length
 
 const NEW: EvalCase[] = [
   {

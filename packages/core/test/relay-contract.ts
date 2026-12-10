@@ -77,7 +77,7 @@ export function relayContract(name: string, make: () => Promise<Trio>): void {
       expect(Date.now() - started).toBeLessThan(5_000)
     })
 
-    it('keeps for a cut peer only what may be kept: in order after it heals, never past its time, never a zero-time envelope, and refuses past fifty', async () => {
+    it('keeps for a cut peer only what may be kept: in order after it heals, never past its time, never a zero-time envelope, and past fifty says not now, so the sender keeps it', async () => {
       const trio = await make()
       if (!trio.a.traits.holds) return
       const got = await opened(trio)
@@ -85,7 +85,7 @@ export function relayContract(name: string, make: () => Promise<Trio>): void {
       expect(await trio.a.send(letter(trio.ids.a, trio.ids.b, 'ping', { kind: 'ping', ttl: 0 }))).toBe('unreachable')
       expect(await trio.a.send(letter(trio.ids.a, trio.ids.b, 'short', { ttl: 10 }))).toBe('held')
       for (let n = 0; n < 49; n++) expect(await trio.a.send(letter(trio.ids.a, trio.ids.b, `${n}`))).toBe('held')
-      expect(await trio.a.send(letter(trio.ids.a, trio.ids.b, 'over'))).toBe('refused')
+      expect(await trio.a.send(letter(trio.ids.a, trio.ids.b, 'over'))).toBe('unreachable')
       await new Promise(next => setTimeout(next, 30))
       trio.heal(trio.ids.b.id)
       await until(() => got.b.length === 49)

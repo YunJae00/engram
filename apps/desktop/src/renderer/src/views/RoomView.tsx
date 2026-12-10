@@ -11,7 +11,7 @@ import { useShellState } from '../state-slices.js'
 import { threadLang, threadT } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
-import { botChannel } from '../lib/botThreads.js'
+import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, openChoices } from '../components/Choices.js'
@@ -138,7 +138,12 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const messages = turns.filter(turn => !stateTurn(turn))
   useStickToBottom(listRef, messages, room)
   const tt = threadT(threadLang(turns))
-  const last = turns.at(-1), state = local ?? (last ? stateTurn(last) : undefined)
+  const last = turns.at(-1), state = local ?? (last && !last.turn ? stateTurn(last) : undefined)
+  const asked = new Map(turns.filter(turn => turn.role === 'assistant' && turn.turn).map(turn => [turn.turn!, stateTurn(turn)]))
+  const status = (message: BotMessage) => {
+    const shown = message.role === 'user' && message.turn ? asked.get(message.turn) : undefined
+    return shown && shown !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${shown}`)}</p>
+  }
   const send = (text: string, attachments: readonly ChatAttachmentDto[]) => {
     if (!text && !attachments.length) return
     setLocal(null)
@@ -156,8 +161,8 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]}>
-            {state && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
+          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status}>
+            {state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>

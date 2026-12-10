@@ -76,6 +76,7 @@ export interface BotTurn {
   mentions?: string[]
   options?: string[]
   turn?: string
+  key?: string
 }
 
 interface BotSuggestion {
@@ -387,13 +388,14 @@ const turnListeners = new Set<(botId: string) => void>()
 
 export const onBotTurn = (listener: (botId: string) => void): void => { turnListeners.add(listener) }
 
-export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): Promise<void> {
+export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): Promise<boolean> {
   const file = chatPath(paths, botId)
   return serialized(paths, async () => {
+    if (turn.key && (await storedRows(paths, botId, TRANSCRIPT_CAP)).some(one => one.key === turn.key)) return false
     await mkdir(join(paths.cache, CHAT_DIR), { recursive: true })
     await appendFile(file, `${JSON.stringify(turn)}\n`)
     const size = await stat(file).then(s => s.size, () => 0)
-    if (size < (compactAt.get(file) ?? TRANSCRIPT_COMPACT_BYTES)) return
+    if (size < (compactAt.get(file) ?? TRANSCRIPT_COMPACT_BYTES)) return true
     const rows = await storedRows(paths, botId, TRANSCRIPT_CAP)
     const data = `${rows.map(row => JSON.stringify(row)).join('\n')}\n`
     const scratch = `${file}.${process.pid}.tmp`
@@ -401,8 +403,11 @@ export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): 
     await renameWithRetry(scratch, file)
     if (compactAt.size >= 256) compactAt.delete(compactAt.keys().next().value!)
     compactAt.set(file, Buffer.byteLength(data) + TRANSCRIPT_COMPACT_BYTES)
-  }, file).then(() => { for (const listener of turnListeners) listener(botId) })
+    return true
+  }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
 }
+
+export const keptTurn = async (paths: VaultPaths, botId: string, key: string): Promise<BotTurn | undefined> => (await storedRows(paths, botId, TRANSCRIPT_CAP)).find(one => one.key === key)
 
 export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date = new Date()): Promise<void> {
   const live = chatPath(paths, botId)

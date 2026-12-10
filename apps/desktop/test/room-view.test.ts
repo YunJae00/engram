@@ -5,7 +5,7 @@ import { ROOM_STATES } from '../src/shared/rooms.js'
 
 const fake = vi.hoisted(() => ({ api: { roomTurns: vi.fn(async () => []), roomSend: vi.fn(async () => undefined), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
-vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: ({ children }: { children?: unknown }) => react.createElement('div', { 'data-testid': 'bot-messages' }, children as never) } })
+vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: ({ messages, after, children }: { messages: unknown[]; after?: (message: unknown) => unknown; children?: unknown }) => react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), children as never) } })
 vi.mock('../src/renderer/src/components/TaskApprovals.js', async () => { const react = await import('react'); return { TaskApprovals: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
@@ -70,4 +70,20 @@ it('a room\'s turns are the thread every part of its window takes the language f
   const html = renderToStaticMarkup(createElement(RoomView, { room }))
   expect(html).toContain(tIn('ko', 'room.waiting'))
   expect(html).not.toContain(tIn('en', 'room.waiting'))
+})
+
+it('every question to a friend that is still open shows its own state line under it, and an answered or delivered one shows none', () => {
+  const room = 'friend-00112233aabbccdd'
+  const state = (work: string, turn: string) => ({ role: 'assistant' as const, text: '', progress: true, work: [work], turn })
+  botThreads.load(room, [
+    { role: 'user', text: '창고 열쇠 어디 뒀어?', turn: 'a' }, state('queued', 'a'),
+    { role: 'user', text: '내일 아침 몇 시에 와?', turn: 'b' }, state('queued', 'b'),
+    { role: 'user', text: '견적서 받았어?', turn: 'c' }, state('queued', 'c'), state('sent', 'c'),
+    { role: 'user', text: '오늘 점심 뭐 먹었어?', turn: 'd' }, state('queued', 'd'), { role: 'assistant', text: '김밥 먹었어요.', turn: 'd' },
+    { role: 'user', text: '주말에 시간 돼?', turn: 'e' }, state('queued', 'e'), state('rate', 'e'),
+  ])
+  const html = renderToStaticMarkup(createElement(RoomView, { room }))
+  expect(html.split(tIn('ko', 'room.queued')).length - 1).toBe(2)
+  expect(html.split(tIn('ko', 'room.rate')).length - 1).toBe(1)
+  expect(html.split('data-testid="room-state"').length - 1).toBe(3)
 })
