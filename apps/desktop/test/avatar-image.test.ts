@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { isAvatarImage } from 'core'
 
@@ -21,6 +19,7 @@ vi.mock('electron', () => {
   return { nativeImage: { createFromBuffer: (bytes: Buffer) => { const ok = ended(bytes); const { width, height } = ok ? header(bytes) : { width: 0, height: 0 }; return image(width, height, !ok) } } }
 })
 import { avatarPicture, pictureSize, repainted, SOURCE_SIDE } from '../src/main/avatar-image.js'
+import { repoSources } from './helpers/repo.js'
 
 beforeEach(() => Object.assign(state, { weight: 0.5, sizes: [], crops: [] }))
 
@@ -108,11 +107,9 @@ it('re-makes a friend\'s picture from its pixels and drops one that is not a sto
 })
 
 it('is the one place a picture becomes a stored avatar: no other product file builds a picture data address or puts an image into an avatar', () => {
-  const ROOTS = [join(__dirname, '../src'), join(__dirname, '../../../packages/core/src')]
-  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(dir, entry.name)] : [])
-  const all = ROOTS.flatMap(files).filter(file => !file.endsWith(join('main', 'avatar-image.ts')))
-  const writes = all.filter(file => /\bavatar\b[^;\n]*\{\s*image\s*(?::(?!\s*string\b)|[,}])|avatar\.image\s*=[^=]/.test(readFileSync(file, 'utf8')))
-  expect(writes.map(file => file.split('/src/').at(-1))).toEqual([])
-  const built = all.filter(file => /`data:image\/[^`]*\$\{/.test(readFileSync(file, 'utf8'))).map(file => file.split('/src/').at(-1)).sort()
-  expect(built).toEqual(['lib/appPreviewStream.ts', 'main/ipc.ts', 'main/native-layout.ts'])
+  const all = repoSources(['apps/desktop/src', 'packages/core/src']).filter(([file]) => file !== 'apps/desktop/src/main/avatar-image.ts')
+  const writes = all.filter(([, text]) => /\bavatar\b[^;\n]*\{\s*image\s*(?::(?!\s*string\b)|[,}])|avatar\.image\s*=[^=]/.test(text))
+  expect(writes.map(([file]) => file)).toEqual([])
+  const built = all.filter(([, text]) => /`data:image\/[^`]*\$\{/.test(text)).map(([file]) => file).sort()
+  expect(built).toEqual(['apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/native-layout.ts', 'apps/desktop/src/renderer/src/lib/appPreviewStream.ts'])
 })

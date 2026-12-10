@@ -31,10 +31,13 @@ it('no test turns a file URL into a path with .pathname, which breaks on a drive
   expect(tests().filter(([, text]) => /import\.meta\.url\)?\.pathname|\.pathname\b.*import\.meta\.url/.test(text)).map(([file]) => file)).toEqual([])
 })
 
-it('no test names a file by cutting its root folder off the front, which keeps the system separator; repoName gives the same name on every system', () => {
-  const cut = /\.slice\(\s*[\w.]+\.length\s*\)/
+it('no test names a file by cutting its root folder off the front or splitting it at a folder name, which keeps the system separator; repoName gives the same name on every system', () => {
+  const cut = /\.slice\(\s*[\w.]+\.length\s*\)|\.split\(\s*(['"`])(?=[^'"`]*\w)[^'"`]*\/[^'"`]*\1\s*\)/
   expect(tests().filter(([, text]) => /\breaddirSync\b/.test(text) && cut.test(text)).map(([file]) => file)).toEqual([])
   expect(cut.test('files(ROOT).map(path => path.slice(ROOT.length))')).toBe(true)
+  expect(cut.test("walked.map(path => path.split('/lib/').at(-1))")).toBe(true)
+  expect(cut.test('found.map(name => name.split("pkg/").pop())')).toBe(true)
+  expect(cut.test("name.split('/').slice(0, -1)")).toBe(false)
   expect(cut.test('list.slice(0, 4)')).toBe(false)
 })
 
