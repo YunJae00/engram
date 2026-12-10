@@ -5,8 +5,8 @@ import type { Draft } from './relay.js'
 import type { VaultPaths } from './vault.js'
 
 export type InboxState = 'received' | 'answered' | 'refused'
-export interface InboxEntry { from: string; id: string; at: number; state: InboxState; question: string; files?: string[]; bot?: string; answer?: string; reason?: Refusal; acked?: boolean; ended?: number }
-export const INBOX_OPEN = 50, INBOX_KEPT = 200, INBOX_MS = 7 * 86_400_000
+export interface InboxEntry { from: string; id: string; at: number; state: InboxState; question: string; files?: string[]; bot?: string; answer?: string; reason?: Refusal; acked?: boolean }
+export const INBOX_OPEN = 50, INBOX_MS = 7 * 86_400_000
 
 const inboxPath = (paths: VaultPaths) => join(paths.cache, 'friend-inbox.json')
 const isInbox = (value: unknown): value is InboxEntry => {
@@ -25,21 +25,19 @@ export function keepInbox(paths: VaultPaths, entry: InboxEntry, now: number): Pr
   return changeInbox(paths, (entries, all) => {
     const known = entries.find(one => same(one, entry.from, entry.id))
     if (known) return { ...known }
-    const kept = entry.state === 'received' && entries.filter(one => one.from === entry.from && one.state === 'received').length >= INBOX_OPEN ? { ...entry, state: 'refused' as const, reason: 'rate' as const, ended: now } : entry
+    const kept = entry.state === 'received' && entries.filter(one => one.from === entry.from && one.state === 'received').length >= INBOX_OPEN ? { ...entry, state: 'refused' as const, reason: 'rate' as const } : entry
     all.push(kept)
-    const gone = new Set(entries.filter(one => one.acked && (one.ended ?? 0) + INBOX_MS <= now))
-    const theirs = entries.filter(one => one.from === entry.from && !gone.has(one))
-    for (const one of theirs.filter(each => each.state !== 'received').slice(0, Math.max(0, theirs.length + 1 - INBOX_KEPT))) gone.add(one)
+    const gone = new Set(entries.filter(one => one.state !== 'received' && one.at + INBOX_MS < now))
     for (let at = all.length - 1; at >= 0; at--) if (gone.has(all[at] as InboxEntry)) all.splice(at, 1)
     return { ...kept }
   })
 }
 
-export function endInbox(paths: VaultPaths, from: string, id: string, outcome: Outcome, now: number): Promise<InboxEntry | undefined> {
+export function endInbox(paths: VaultPaths, from: string, id: string, outcome: Outcome): Promise<InboxEntry | undefined> {
   return changeInbox(paths, entries => {
     const entry = entries.find(one => same(one, from, id))
     if (!entry || entry.state !== 'received') return undefined
-    Object.assign(entry, 'answer' in outcome ? { state: 'answered', answer: outcome.answer } : { state: 'refused', reason: outcome.refused }, { ended: now })
+    Object.assign(entry, 'answer' in outcome ? { state: 'answered', answer: outcome.answer } : { state: 'refused', reason: outcome.refused })
     return { ...entry }
   })
 }

@@ -132,7 +132,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
       if (deps.closed()) return
       const outcome = 'answer' in answered && answered.answer.length > ANSWER_CHARS ? { refused: 'too_long' as const } : answered
       await log({ ...entry, ...'answer' in outcome ? { state: 'answered', answer: outcome.answer } : { state: 'refused', reason: outcome.refused } }, files)
-      const ended = await endInbox(deps.paths, entry.from, entry.id, outcome, now().getTime())
+      const ended = await endInbox(deps.paths, entry.from, entry.id, outcome)
       if (ended) tell.done(ended)
     }))
 
@@ -145,7 +145,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     if ('later' in admitted) throw new Error('later')
     const kept = 'refused' in admitted ? undefined : await keepFiles(asked.files)
     const refused = 'refused' in admitted ? admitted.refused : kept ? undefined : 'file_refused'
-    const entry = await keepInbox(deps.paths, refused ? { ...base, state: 'refused', reason: refused, ended: at } : { ...base, state: 'received', bot: (admitted as { bot: Bot }).bot.id, ...kept!.length ? { files: kept } : {} }, at)
+    const entry = await keepInbox(deps.paths, refused ? { ...base, state: 'refused', reason: refused } : { ...base, state: 'received', bot: (admitted as { bot: Bot }).bot.id, ...kept!.length ? { files: kept } : {} }, at)
     if (entry.state === 'received') { void run(entry, tell, sized(asked.files)); return }
     await log(entry, sized(asked.files))
     tell.done(entry)
